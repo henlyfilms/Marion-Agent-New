@@ -1,5 +1,5 @@
-import type { AppTranslate } from "@openbot/i18n";
-import { Bell, Button, CircleCheck, FileText, Hash, Play, Send, Skeleton } from "@openbot/ui";
+import type { AppTranslate } from "@marion/i18n";
+import { Bell, Button, CircleCheck, FileText, Hash, Play, Send, Skeleton } from "@marion/ui";
 import { Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AnswerProblems } from "./workflow-answer-parts";
@@ -142,7 +142,7 @@ export function OutputNode(props: {
         <Show when={isChannel()}>
           <OutputChannelRow
             id={props.id}
-            openbot={target() === "chat-channel"}
+            marion={target() === "chat-channel"}
             connectionId={untrack(() => props.connectionId)}
             placeId={untrack(() => props.placeId)}
             disabled={locked()}

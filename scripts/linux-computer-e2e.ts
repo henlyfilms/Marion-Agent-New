@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { LINUX_COMPUTER_IMAGE } from "@openbot/contracts/ipc";
+import { LINUX_COMPUTER_IMAGE } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { handleLinuxComputerTool } from "../src/backend/agent/linux-computer-tools";
 import { spawnDockerCli } from "../src/backend/linux-computer/docker-cli";
@@ -12,7 +12,7 @@ import { dockerImageReady, makeDockerRuntime } from "../src/backend/linux-comput
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import { LinuxComputerService, linuxComputersStore } from "../src/main/linux-computer-service";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/linux-computer-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/linux-computer-e2e");
 const IMAGE_SOURCE = resolve(import.meta.dirname, "../desktop");
 const BUILD_TIMEOUT_MS = 30 * 60_000;
 const build = process.argv.includes("--build");
@@ -103,7 +103,7 @@ if (!(await Effect.runPromise(dockerImageReady(cli, LINUX_COMPUTER_IMAGE)))) {
 const tool = (name: string, args: DynamicToolCallParams["arguments"] = {}) =>
   Effect.runPromise(
     handleLinuxComputerTool(
-      { threadId: "e2e", turnId: "e2e", callId: name, namespace: "openbot", tool: name, arguments: args },
+      { threadId: "e2e", turnId: "e2e", callId: name, namespace: "marion", tool: name, arguments: args },
       computers.toolsHost,
       { agentId, approve: () => Effect.succeed("decline"), redact: (text) => text },
     ),

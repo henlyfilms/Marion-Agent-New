@@ -2,8 +2,8 @@ import {
   type ClaudeCompactWindowSetting,
   DEFAULT_CLAUDE_COMPACT_WINDOW,
   isClaudeCompactWindowTokens,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Semaphore } from "effect";
 import { PreferenceStore } from "./preference-file";
 

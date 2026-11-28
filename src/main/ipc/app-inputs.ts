@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AgentDefaults,
   AgentDockAction,
@@ -50,7 +50,7 @@ import type {
   UniversalMemoryChange,
   UniversalSkillChange,
   UpdatePreferenceChange,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   decodeExternalLinkTarget,
   GITHUB_SKILL_ID_MAX_LENGTH,
@@ -92,7 +92,7 @@ import {
   MODEL_DEFAULT_PROVIDERS,
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   type DynamicRecord,
   isBoolean,
@@ -100,8 +100,8 @@ import {
   isNumber,
   isOneOf,
   isString,
-} from "@openbot/contracts/runtime-values";
-import { validateProfileName } from "@openbot/contracts/validation";
+} from "@marion/contracts/runtime-values";
+import { validateProfileName } from "@marion/contracts/validation";
 import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, optionalBoolean, requireString } from "./validation";
 

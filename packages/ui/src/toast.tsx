@@ -1,4 +1,4 @@
-import { errorReference } from "@openbot/user-errors";
+import { errorReference } from "@marion/user-errors";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { omit, onSettled } from "solid-js";
 import { Toaster as Sonner, type ExternalToast as SonnerExternalToast, toast as sonnerToast } from "solid-sonner";

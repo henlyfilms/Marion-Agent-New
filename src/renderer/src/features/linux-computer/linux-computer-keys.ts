@@ -1,4 +1,4 @@
-import type { LinuxComputerControl } from "@openbot/contracts/ipc";
+import type { LinuxComputerControl } from "@marion/contracts/ipc";
 
 const SPECIAL_KEYS: Readonly<Record<string, string>> = {
   Enter: "Return",

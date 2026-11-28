@@ -13,7 +13,7 @@ import type {
   UniversalSkillsSnapshot,
   UpdateAgentInput,
   UpdateRoutineInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { strToU8, zipSync } from "fflate";
 import type { UniversalMemoryActor } from "../../backend/agent/universal-team-source";

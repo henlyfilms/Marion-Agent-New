@@ -1,30 +1,30 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface ProvidersPort {
-  cancelProviderCodeLogin: OpenBotDesktopApi["cancelProviderCodeLogin"];
-  connectProvider: OpenBotDesktopApi["connectProvider"];
-  connectProviderInMainlandChina: OpenBotDesktopApi["connectProviderInMainlandChina"];
-  cancelProviderSignIn: OpenBotDesktopApi["cancelProviderSignIn"];
-  refreshAgentProviders: OpenBotDesktopApi["refreshAgentProviders"];
-  setProviderOn: OpenBotDesktopApi["setProviderOn"];
-  restartProvider: OpenBotDesktopApi["restartProvider"];
-  cancelProviderRestart: OpenBotDesktopApi["cancelProviderRestart"];
-  chooseInstalledCli: OpenBotDesktopApi["chooseInstalledCli"];
-  startProviderCodeLogin: OpenBotDesktopApi["startProviderCodeLogin"];
-  providerRuntimes: OpenBotDesktopApi["providerRuntimes"];
-  connectProviderAccount: OpenBotDesktopApi["connectProviderAccount"];
-  connectProviderAccountKey: OpenBotDesktopApi["connectProviderAccountKey"];
-  cancelProviderAccountSignIn: OpenBotDesktopApi["cancelProviderAccountSignIn"];
-  renameProviderAccount: OpenBotDesktopApi["renameProviderAccount"];
-  removeProviderAccount: OpenBotDesktopApi["removeProviderAccount"];
-  setProviderAccountPool: OpenBotDesktopApi["setProviderAccountPool"];
-  setLiveVoiceAccount: OpenBotDesktopApi["setLiveVoiceAccount"];
-  signOutProvider: OpenBotDesktopApi["signOutProvider"];
-  providerUsageResets: OpenBotDesktopApi["providerUsageResets"];
-  resetProviderUsage: OpenBotDesktopApi["resetProviderUsage"];
-  providerAdmin: OpenBotDesktopApi["providerAdmin"];
+  cancelProviderCodeLogin: MarionDesktopApi["cancelProviderCodeLogin"];
+  connectProvider: MarionDesktopApi["connectProvider"];
+  connectProviderInMainlandChina: MarionDesktopApi["connectProviderInMainlandChina"];
+  cancelProviderSignIn: MarionDesktopApi["cancelProviderSignIn"];
+  refreshAgentProviders: MarionDesktopApi["refreshAgentProviders"];
+  setProviderOn: MarionDesktopApi["setProviderOn"];
+  restartProvider: MarionDesktopApi["restartProvider"];
+  cancelProviderRestart: MarionDesktopApi["cancelProviderRestart"];
+  chooseInstalledCli: MarionDesktopApi["chooseInstalledCli"];
+  startProviderCodeLogin: MarionDesktopApi["startProviderCodeLogin"];
+  providerRuntimes: MarionDesktopApi["providerRuntimes"];
+  connectProviderAccount: MarionDesktopApi["connectProviderAccount"];
+  connectProviderAccountKey: MarionDesktopApi["connectProviderAccountKey"];
+  cancelProviderAccountSignIn: MarionDesktopApi["cancelProviderAccountSignIn"];
+  renameProviderAccount: MarionDesktopApi["renameProviderAccount"];
+  removeProviderAccount: MarionDesktopApi["removeProviderAccount"];
+  setProviderAccountPool: MarionDesktopApi["setProviderAccountPool"];
+  setLiveVoiceAccount: MarionDesktopApi["setLiveVoiceAccount"];
+  signOutProvider: MarionDesktopApi["signOutProvider"];
+  providerUsageResets: MarionDesktopApi["providerUsageResets"];
+  resetProviderUsage: MarionDesktopApi["resetProviderUsage"];
+  providerAdmin: MarionDesktopApi["providerAdmin"];
 }
 
 export function providersPort(): ProvidersPort {
-  return window.openbot;
+  return window.marion;
 }

@@ -4,9 +4,9 @@ import type {
   LearningScope,
   LearningSignal,
   LearningTarget,
-} from "@openbot/contracts/ipc";
-import { LEARNING_REASON_LIMIT, LEARNING_TEXT_LIMIT } from "@openbot/contracts/ipc";
-import { classifyFailure } from "@openbot/user-errors/failure-cause";
+} from "@marion/contracts/ipc";
+import { LEARNING_REASON_LIMIT, LEARNING_TEXT_LIMIT } from "@marion/contracts/ipc";
+import { classifyFailure } from "@marion/user-errors/failure-cause";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

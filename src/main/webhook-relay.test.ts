@@ -6,7 +6,7 @@ import {
   WEBHOOK_RELAY_CLOSE,
   WEBHOOK_RELAY_PROTOCOL_VERSION,
   type WebhookRelayDelivery,
-} from "@openbot/contracts/webhook-relay-protocol";
+} from "@marion/contracts/webhook-relay-protocol";
 import { describe, expect, it } from "vitest";
 import { type RelaySocket, WebhookRelayCore } from "../../relay/src/relay-core";
 import { signGitHubWebhookBody, verifyGitHubWebhookSignature } from "./webhook-security";

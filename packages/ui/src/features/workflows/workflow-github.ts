@@ -5,7 +5,7 @@ import type {
   WorkflowGitHubRepository,
   WorkflowGitHubRepositoryOptions,
   WorkflowRunStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import type { GitHubConnection } from "../settings/GitHubConnectorPanel";
 
 interface WorkflowGitHubRun {

@@ -10,15 +10,15 @@ import type {
   ProviderAccountStatus,
   ResolvedAgentRuntime,
   UpdateAgentInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   AGENT_PROVIDERS,
   composedCustomModelId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   sameAgentModelChoice,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import type { AgentProvider } from "../agent-client";
 import { isEncodedModelOf } from "../encoded-model-id";
 import { AgentSettingsRefused } from "./agent-settings-refused";

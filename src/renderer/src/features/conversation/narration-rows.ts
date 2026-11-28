@@ -1,6 +1,6 @@
-import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
-import { isNarrationItemId, showsNarration } from "@openbot/contracts/conversation-narration";
-import type { AgentMessage } from "@openbot/ui/data";
+import type { AgentProviderRef } from "@marion/contracts/agent-providers";
+import { isNarrationItemId, showsNarration } from "@marion/contracts/conversation-narration";
+import type { AgentMessage } from "@marion/ui/data";
 import { formatMessageTime } from "../../app-message-projection";
 
 export function narrationRows(thinking: AgentMessage, provider: AgentProviderRef | undefined): AgentMessage[] {

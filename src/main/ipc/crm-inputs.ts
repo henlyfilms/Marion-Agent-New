@@ -13,8 +13,8 @@ import {
   isCrmSettings,
   isCrmSourceConnectInput,
   isCrmSourceInput,
-} from "@openbot/contracts/ipc";
-import { registerSecretValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { registerSecretValue } from "@marion/logging";
 
 export function parseCrmCustomerPage(value: unknown): CrmCustomerPageInput {
   if (!isCrmCustomerPageInput(value)) throw new Error("Invalid CRM customers request.");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 import type { CDPSession, Page } from "playwright-core";
 import { argument } from "./channel-e2e-support";
 import { type Spread, spread } from "./dev-automation/bench-stats";
@@ -10,12 +10,12 @@ import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation
 
 const NAME = "workflow-canvas-insert-perf";
 const ROOT = resolve(import.meta.dirname, "..");
-const HOST_NAME = "OpenBot Local Dev Host";
+const HOST_NAME = "Marion Agent Local Dev Host";
 const PHOTO_WIDTH = 2400;
 const PHOTO_HEIGHT = 1800;
 const WAIT_MS = 120_000;
 const FILMSTRIP_MARKS = [0, 100, 250, 500, 1000, 2000, 3000, 5000];
-const logger = createOpenBotLogger(NAME);
+const logger = createMarionLogger(NAME);
 
 const photoCount = Number(argument("pictures") ?? "6");
 const runs = Number(argument("runs") ?? "3");
@@ -23,7 +23,7 @@ const label = argument("label") ?? "run";
 const clients = (argument("clients") ?? "local,remote").split(",").filter(Boolean);
 const compare = argument("compare");
 const allowMutations = process.argv.includes("--allow-mutations");
-const outDir = join(ROOT, ".openbot-build", NAME, label);
+const outDir = join(ROOT, ".marion-build", NAME, label);
 
 interface InsertTimes {
   feedbackMs: number;
@@ -249,7 +249,7 @@ async function measureClient(clientName: string): Promise<ClientReport> {
     const result: InsertTimes[] = [];
     for (let run = 0; run < runs; run += 1) {
       const title = `Insert ${label} ${clientName} ${Date.now()}`;
-      await host.evaluate((input) => window.openbot.workflows.create(input), {
+      await host.evaluate((input) => window.marion.workflows.create(input), {
         title,
         graph: { nodes: [], edges: [], strokes: [] },
       });
@@ -338,8 +338,8 @@ writeFileSync(
       photoCount,
       photoSide: [PHOTO_WIDTH, PHOTO_HEIGHT],
       runs,
-      roundTripMs: Number(process.env.OPENBOT_DEV_RTT_MS) || 0,
-      downlinkKbps: Number(process.env.OPENBOT_DEV_DOWNLINK_KBPS) || 0,
+      roundTripMs: Number(process.env.MARION_DEV_RTT_MS) || 0,
+      downlinkKbps: Number(process.env.MARION_DEV_DOWNLINK_KBPS) || 0,
       at: new Date().toISOString(),
       reports,
     },

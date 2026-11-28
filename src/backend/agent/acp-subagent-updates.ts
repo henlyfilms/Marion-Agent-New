@@ -1,5 +1,5 @@
-import type { ConversationSubagentStepKind } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import type { ConversationSubagentStepKind } from "@marion/contracts/ipc";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { isRecord } from "../protocol";
 import {
   dropSubagent,

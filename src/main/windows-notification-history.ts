@@ -1,8 +1,8 @@
 import { createRequire } from "node:module";
 import type * as WindowsNotifications from "@indutny/simple-windows-notifications";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 
-const logger = createOpenBotLogger("windows-notification-history");
+const logger = createMarionLogger("windows-notification-history");
 const requireModule = createRequire(import.meta.url);
 
 export function clearEarlierWindowsNotifications(appUserModelId: string): void {

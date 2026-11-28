@@ -1,5 +1,5 @@
-import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@openbot/ui/features/browser/browser-suggestions";
-import { currentText } from "@openbot/ui/text";
+import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@marion/ui/features/browser/browser-suggestions";
+import { currentText } from "@marion/ui/text";
 import { createMemo, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";

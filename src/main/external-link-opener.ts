@@ -8,13 +8,13 @@ import {
   type ExternalLinkFallback,
   type ExternalLinkPreference,
   externalLinkAppName,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result, Schema } from "effect";
 import { PreferenceStore } from "./preference-file";
 
-const logger = createOpenBotLogger("external-links");
+const logger = createMarionLogger("external-links");
 
 export type ExternalLinkPreferenceStore = PreferenceStore<ExternalLinkPreference>;
 

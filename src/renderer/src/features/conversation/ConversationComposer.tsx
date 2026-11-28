@@ -1,4 +1,4 @@
-import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AccountUsageLimit,
   type AgentWait,
@@ -14,34 +14,34 @@ import {
   routineRunsTurn,
   savedCustomModelId,
   VOICE_MODELS,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { spentUsageWindow } from "@openbot/team-client/plan-limits";
-import { Button, CopyButton, Input, toast } from "@openbot/ui";
-import { AwaitingReplies } from "@openbot/ui/features/conversation/AwaitingReplies";
-import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
-import { ComposerAttachmentRow } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
-import { ComposerEditor } from "@openbot/ui/features/conversation/ComposerEditor";
-import { ComposerErrorBanner } from "@openbot/ui/features/conversation/ComposerErrorBanner";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { spentUsageWindow } from "@marion/team-client/plan-limits";
+import { Button, CopyButton, Input, toast } from "@marion/ui";
+import { AwaitingReplies } from "@marion/ui/features/conversation/AwaitingReplies";
+import { ComposerAddMenu } from "@marion/ui/features/conversation/ComposerAddMenu";
+import { ComposerAttachmentRow } from "@marion/ui/features/conversation/ComposerAttachmentRow";
+import { ComposerEditor } from "@marion/ui/features/conversation/ComposerEditor";
+import { ComposerErrorBanner } from "@marion/ui/features/conversation/ComposerErrorBanner";
 import {
   ComposerNotice,
   ComposerSignInNotice,
   ComposerUpdateNotice,
   ComposerUsageLimitNotice,
-} from "@openbot/ui/features/conversation/ComposerNotice";
-import { ComposerReplyPreview } from "@openbot/ui/features/conversation/ComposerReplyPreview";
-import { ComposerSendControl, type ComposerSendVoice } from "@openbot/ui/features/conversation/ComposerSendControl";
-import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
+} from "@marion/ui/features/conversation/ComposerNotice";
+import { ComposerReplyPreview } from "@marion/ui/features/conversation/ComposerReplyPreview";
+import { ComposerSendControl, type ComposerSendVoice } from "@marion/ui/features/conversation/ComposerSendControl";
+import { ComposerStackCard } from "@marion/ui/features/conversation/ComposerStackCard";
 import {
   ComposerCompactionNotice,
   ContextUsageMeter,
   contextUsageView,
-} from "@openbot/ui/features/conversation/ContextUsage";
-import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/OpenWaits";
-import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
-import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
-import { useText } from "@openbot/ui/text";
-import { usesTouchLayout } from "@openbot/ui/utils";
+} from "@marion/ui/features/conversation/ContextUsage";
+import { type OpenWaitItem, OpenWaits } from "@marion/ui/features/conversation/OpenWaits";
+import { SpeakingBar } from "@marion/ui/features/conversation/SpeakingBar";
+import { ComposerVoiceControls } from "@marion/ui/features/conversation/VoiceRecordingMorph";
+import { useText } from "@marion/ui/text";
+import { usesTouchLayout } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
 import { appPort } from "../../app-port";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
@@ -869,7 +869,7 @@ export function ConversationComposer() {
               multiple
               hidden
               tabindex={-1}
-              data-openbot-attachment-picker="true"
+              data-marion-attachment-picker="true"
             />
             <ComposerAddMenu
               open={showComposerActions()}
@@ -941,7 +941,7 @@ function openWaitItems(waits: readonly AgentWait[], queue: QueueSnapshot | undef
 }
 
 const QueuePanel = lazy(() =>
-  import("@openbot/ui/features/conversation/QueuePanel").then((module) => ({ default: module.QueuePanel })),
+  import("@marion/ui/features/conversation/QueuePanel").then((module) => ({ default: module.QueuePanel })),
 );
 
 function whisperModelBytes(): number {

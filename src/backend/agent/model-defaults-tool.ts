@@ -1,14 +1,14 @@
-import { type ModelDefaults, type ModelDefaultsChange, QUOTA_FALLBACK_CHAIN } from "@openbot/contracts/ipc";
+import { type ModelDefaults, type ModelDefaultsChange, QUOTA_FALLBACK_CHAIN } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { DynamicToolCallParams } from "../protocol";
+import type { MarionToolRouterHooks } from "./marion-tool-router";
 import { effectiveRuntimeView, requestedToolModel } from "./model-tools";
-import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
 import { modelDefaultsToolSchema } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
+import { type MarionToolResponse, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 
 type ModelDefaultsHooks = Pick<
-  OpenBotToolRouterHooks,
+  MarionToolRouterHooks,
   "listAgents" | "agentModels" | "modelDefaults" | "setModelDefaults" | "resolvedRuntime"
 >;
 
@@ -74,13 +74,13 @@ export const handleModelDefaultsTool = Effect.fn("ModelDefaultsTool.handle")(
     params: DynamicToolCallParams,
     senderAgentId: string,
     hooks: ModelDefaultsHooks,
-  ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+  ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
     const args = modelDefaultsToolSchema.parse(params.arguments ?? {}, { reportInput: true });
-    if (args.action === "read") return openBotToolResult(defaultsView(hooks.modelDefaults(), hooks, senderAgentId));
+    if (args.action === "read") return marionToolResult(defaultsView(hooks.modelDefaults(), hooks, senderAgentId));
     const change = requestedChange(args, hooks);
     if (Object.keys(change).length === 0) throw new Error("Pass at least one default to change.");
     const defaults = yield* hooks.setModelDefaults(change);
-    return openBotToolResult({ updated: true, ...defaultsView(defaults, hooks, senderAgentId) });
+    return marionToolResult({ updated: true, ...defaultsView(defaults, hooks, senderAgentId) });
   },
   Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
 );

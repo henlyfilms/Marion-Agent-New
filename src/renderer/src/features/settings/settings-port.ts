@@ -1,38 +1,38 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface SettingsPort {
-  getAgentDefaults: OpenBotDesktopApi["getAgentDefaults"];
-  getModelDefaults: OpenBotDesktopApi["getModelDefaults"];
-  setModelDefaults: OpenBotDesktopApi["setModelDefaults"];
-  onModelDefaults: OpenBotDesktopApi["onModelDefaults"];
-  getUniversalMemories: OpenBotDesktopApi["getUniversalMemories"];
-  changeUniversalMemories: OpenBotDesktopApi["changeUniversalMemories"];
-  onUniversalMemories: OpenBotDesktopApi["onUniversalMemories"];
-  getUniversalSkills: OpenBotDesktopApi["getUniversalSkills"];
-  setUniversalSkill: OpenBotDesktopApi["setUniversalSkill"];
-  onUniversalSkills: OpenBotDesktopApi["onUniversalSkills"];
-  skills: Pick<OpenBotDesktopApi["skills"], "localList">;
-  marionLife: OpenBotDesktopApi["marionLife"];
-  webhookRelay: OpenBotDesktopApi["webhookRelay"];
-  linuxComputer: OpenBotDesktopApi["linuxComputer"];
-  marionImport: OpenBotDesktopApi["marionImport"];
-  learning: OpenBotDesktopApi["learning"];
-  getAgentMemoryLimitPreference: OpenBotDesktopApi["getAgentMemoryLimitPreference"];
-  getAppBehaviorPreference: OpenBotDesktopApi["getAppBehaviorPreference"];
-  getApprovalAutomation: OpenBotDesktopApi["getApprovalAutomation"];
-  getBusyMessageModePreference: OpenBotDesktopApi["getBusyMessageModePreference"];
-  getExternalLinkPreference: OpenBotDesktopApi["getExternalLinkPreference"];
-  listExternalLinkBrowsers: OpenBotDesktopApi["listExternalLinkBrowsers"];
-  chooseExternalLinkApp: OpenBotDesktopApi["chooseExternalLinkApp"];
-  onExternalLinkFallback: OpenBotDesktopApi["onExternalLinkFallback"];
-  onAgentMemoryLimitPreference: OpenBotDesktopApi["onAgentMemoryLimitPreference"];
-  onApprovalAutomation: OpenBotDesktopApi["onApprovalAutomation"];
-  onOpenSettings: OpenBotDesktopApi["onOpenSettings"];
-  onOpenUpdateSettings: OpenBotDesktopApi["onOpenUpdateSettings"];
-  setAppBehaviorPreference: OpenBotDesktopApi["setAppBehaviorPreference"];
-  setExternalLinkPreference: OpenBotDesktopApi["setExternalLinkPreference"];
+  getAgentDefaults: MarionDesktopApi["getAgentDefaults"];
+  getModelDefaults: MarionDesktopApi["getModelDefaults"];
+  setModelDefaults: MarionDesktopApi["setModelDefaults"];
+  onModelDefaults: MarionDesktopApi["onModelDefaults"];
+  getUniversalMemories: MarionDesktopApi["getUniversalMemories"];
+  changeUniversalMemories: MarionDesktopApi["changeUniversalMemories"];
+  onUniversalMemories: MarionDesktopApi["onUniversalMemories"];
+  getUniversalSkills: MarionDesktopApi["getUniversalSkills"];
+  setUniversalSkill: MarionDesktopApi["setUniversalSkill"];
+  onUniversalSkills: MarionDesktopApi["onUniversalSkills"];
+  skills: Pick<MarionDesktopApi["skills"], "localList">;
+  marionLife: MarionDesktopApi["marionLife"];
+  webhookRelay: MarionDesktopApi["webhookRelay"];
+  linuxComputer: MarionDesktopApi["linuxComputer"];
+  marionImport: MarionDesktopApi["marionImport"];
+  learning: MarionDesktopApi["learning"];
+  getAgentMemoryLimitPreference: MarionDesktopApi["getAgentMemoryLimitPreference"];
+  getAppBehaviorPreference: MarionDesktopApi["getAppBehaviorPreference"];
+  getApprovalAutomation: MarionDesktopApi["getApprovalAutomation"];
+  getBusyMessageModePreference: MarionDesktopApi["getBusyMessageModePreference"];
+  getExternalLinkPreference: MarionDesktopApi["getExternalLinkPreference"];
+  listExternalLinkBrowsers: MarionDesktopApi["listExternalLinkBrowsers"];
+  chooseExternalLinkApp: MarionDesktopApi["chooseExternalLinkApp"];
+  onExternalLinkFallback: MarionDesktopApi["onExternalLinkFallback"];
+  onAgentMemoryLimitPreference: MarionDesktopApi["onAgentMemoryLimitPreference"];
+  onApprovalAutomation: MarionDesktopApi["onApprovalAutomation"];
+  onOpenSettings: MarionDesktopApi["onOpenSettings"];
+  onOpenUpdateSettings: MarionDesktopApi["onOpenUpdateSettings"];
+  setAppBehaviorPreference: MarionDesktopApi["setAppBehaviorPreference"];
+  setExternalLinkPreference: MarionDesktopApi["setExternalLinkPreference"];
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     | "listAgents"
     | "listModels"
     | "updateAgent"
@@ -41,13 +41,13 @@ export interface SettingsPort {
     | "onScopedEvent"
   >;
   dynamicIsland: Pick<
-    OpenBotDesktopApi["dynamicIsland"],
+    MarionDesktopApi["dynamicIsland"],
     "getBuiltInDisplayGeometry" | "getPreference" | "onPreference" | "setPreference" | "setXWayland"
   >;
-  notifications: Pick<OpenBotDesktopApi["notifications"], "getPreference" | "openSettings" | "setPreference" | "test">;
-  update: Pick<OpenBotDesktopApi["update"], "getPreference" | "onPreference" | "setPreference">;
+  notifications: Pick<MarionDesktopApi["notifications"], "getPreference" | "openSettings" | "setPreference" | "test">;
+  update: Pick<MarionDesktopApi["update"], "getPreference" | "onPreference" | "setPreference">;
 }
 
 export function settingsPort(): SettingsPort {
-  return window.openbot;
+  return window.marion;
 }

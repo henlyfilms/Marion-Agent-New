@@ -2,16 +2,16 @@ import {
   type AgentProviderId,
   agentProviderName,
   isProviderEnvironmentProvider,
-  type OpenBotDesktopApi,
+  type MarionDesktopApi,
   type ProviderEnvironment,
   type ProviderEnvironmentVariableInput,
-} from "@openbot/contracts/ipc";
-import type { ProviderEnvironmentControl } from "@openbot/ui/features/settings/ProviderSettingsPage";
-import { useText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { ProviderEnvironmentControl } from "@marion/ui/features/settings/ProviderSettingsPage";
+import { useText } from "@marion/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
 type HostProviderEnvironmentCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
+  MarionDesktopApi["hostAdmin"],
   "getProviderEnvironment" | "setProviderEnvironment"
 >;
 
@@ -28,7 +28,7 @@ export function createProviderEnvironment(
   status: () => unknown,
 ): () => ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined {
   const { t } = useText();
-  const calls = (): HostProviderEnvironmentCalls => source()?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostProviderEnvironmentCalls => source()?.calls ?? window.marion.hostAdmin;
 
   function open(provider: AgentProviderId): ProviderEnvironmentControl | undefined {
     if (!isProviderEnvironmentProvider(provider)) return undefined;

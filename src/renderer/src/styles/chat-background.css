@@ -1,7 +1,7 @@
-:root[data-openbot-color-scheme="dark"][data-openbot-chat-background-dark] {
-  --chat-background: oklch(from var(--openbot-chat-background-dark) min(l, 0.3) min(c, 0.05) h);
+:root[data-marion-color-scheme="dark"][data-marion-chat-background-dark] {
+  --chat-background: oklch(from var(--marion-chat-background-dark) min(l, 0.3) min(c, 0.05) h);
 }
 
-:root[data-openbot-color-scheme="light"][data-openbot-chat-background-light] {
-  --chat-background: oklch(from var(--openbot-chat-background-light) max(l, 0.95) min(c, 0.02) h);
+:root[data-marion-color-scheme="light"][data-marion-chat-background-light] {
+  --chat-background: oklch(from var(--marion-chat-background-light) max(l, 0.95) min(c, 0.02) h);
 }

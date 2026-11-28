@@ -3,20 +3,9 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   PROVIDER_ACCOUNT_LABEL_MAX_LENGTH,
   type ProviderAccountState,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import {
-  Badge,
-  buttonVariants,
-  DropdownMenu,
-  Ellipsis,
-  Input,
-  LogIn,
-  Pencil,
-  Smartphone,
-  Trash2,
-  X,
-} from "@openbot/ui";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { Badge, buttonVariants, DropdownMenu, Ellipsis, Input, LogIn, Pencil, Smartphone, Trash2, X } from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { useText } from "../text";
 import {

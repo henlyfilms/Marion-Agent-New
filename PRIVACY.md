@@ -58,4 +58,4 @@ catalog apps and skills show a neutral icon, and the online Agents and Skills ca
 ## No telemetry
 
 Marion Agent sends no product analytics, error reports, crash reports or usage data to any service.
-It does not send data to OpenBot services. Crash dumps stay on the Mac.
+It does not send data to Marion Agent services. Crash dumps stay on the Mac.

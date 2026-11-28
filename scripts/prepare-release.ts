@@ -1,9 +1,9 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
-import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger } from "@openbot/logging";
+import { isDynamicRecord, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import { assembleSection, FRAGMENT_DIR, releaseFragments, releaseNotesProblems, UNRELEASED } from "./release-notes";
 
-const logger = createOpenBotLogger("prepare-release");
+const logger = createMarionLogger("prepare-release");
 
 type Increment = "major" | "minor" | "patch";
 
@@ -16,7 +16,7 @@ interface ReleaseTarget {
 }
 
 const DESKTOP: ReleaseTarget = {
-  name: "OpenBot",
+  name: "Marion Agent",
   changelog: "CHANGELOG.md",
   fragmentDir: FRAGMENT_DIR,
   versionFiles: ["package.json"],

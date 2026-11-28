@@ -1,4 +1,4 @@
-import { decodeBrowserPermissionAnswer } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import { decodeBrowserPermissionAnswer } from "@marion/contracts/team-protocol/browser-permissions-v1";
 import type { IpcMainInvokeEvent } from "electron";
 import type { BrowserHost } from "../../backend/browser-host";
 import { runCauseEffect } from "../../backend/effect-boundary";

@@ -1,8 +1,8 @@
-import { fileQuoteId } from "@openbot/contracts/chat-tag-references";
-import { chatVisualReply } from "@openbot/contracts/chat-visual";
-import { type AttachmentSummary, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
+import { fileQuoteId } from "@marion/contracts/chat-tag-references";
+import { chatVisualReply } from "@marion/contracts/chat-visual";
+import { type AttachmentSummary, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
+import { ChatVisual } from "@marion/ui/features/conversation/ChatVisual";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { isChatVisualAppShortcut } from "./chat-visual-shortcuts";

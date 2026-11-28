@@ -1,5 +1,5 @@
-import { DEFAULT_REMOTE_CHAT_CONTENT_PREFERENCE, type RemoteChatContentPreference } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { DEFAULT_REMOTE_CHAT_CONTENT_PREFERENCE, type RemoteChatContentPreference } from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";

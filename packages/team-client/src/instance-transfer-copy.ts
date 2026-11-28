@@ -1,6 +1,6 @@
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 
-export const INSTANCE_TRANSFER_MANIFEST = "openbot-transfer.json";
+export const INSTANCE_TRANSFER_MANIFEST = "marion-transfer.json";
 const LIBRARY_PREFIX = "library/";
 
 const END = 0x06054b50;

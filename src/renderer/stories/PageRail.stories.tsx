@@ -1,5 +1,5 @@
-import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
-import { HelpMenu } from "@openbot/ui/features/updates/HelpMenu";
+import { accountUsageProviderRows } from "@marion/ui/features/account/account-usage-view";
+import { HelpMenu } from "@marion/ui/features/updates/HelpMenu";
 import {
   type CustomAgentUsageRailRow,
   type MediaCreditsRailRow,
@@ -8,8 +8,8 @@ import {
   type PageRailPage,
   type PageRailPinnablePage,
   type PageRailProps,
-} from "@openbot/ui/features/window/PageRail";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/window/PageRail";
+import { useText } from "@marion/ui/text";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";

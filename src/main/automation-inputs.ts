@@ -1,7 +1,7 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { RespondToApprovalInput } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { RespondToApprovalInput } from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 
 export class HttpError extends Error {
   constructor(

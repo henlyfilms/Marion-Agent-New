@@ -3,8 +3,8 @@ import {
   type PluginCatalog,
   pluginsForHost,
   withBundledPlugins,
-} from "@openbot/contracts/plugin-catalog";
-import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
+} from "@marion/contracts/plugin-catalog";
+import type { MarketplacePluginDetail } from "@marion/ui/features/settings/marketplace-plugins";
 import { createSignal } from "solid-js";
 import { MARKETPLACE_PLUGINS } from "./marketplace-plugin-catalog";
 

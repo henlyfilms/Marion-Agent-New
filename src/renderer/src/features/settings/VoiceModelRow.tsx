@@ -5,8 +5,8 @@ import {
   type VoiceKeyProvider,
   type VoiceModelInfo,
   type VoiceModelStatus,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
   Download,
@@ -26,8 +26,8 @@ import {
   SelectValue,
   TOAST_DURATION,
   toast,
-} from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createRoot, createStore, getOwner, onCleanup, runWithOwner, Show, untrack } from "solid-js";
 

@@ -4,8 +4,8 @@ import {
   type BrowserProxySummary,
   nextBrowserProfileHue,
   parseBrowserProxyAddress,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { createStore } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";

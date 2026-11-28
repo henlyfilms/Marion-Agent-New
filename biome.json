@@ -26,7 +26,7 @@
       "!tools/biome/anti-slop",
       "!tools/ui-foundation/fixtures",
       "!!coverage",
-      "!!.openbot-build",
+      "!!.marion-build",
       "!!scripts/provider-live/.e2e",
       "!!Agents",
       "!!Bots",
@@ -131,7 +131,7 @@
       }
     },
     {
-      "includes": ["src/**/*.ts", "src/**/*.tsx"],
+      "includes": ["src/**/*.ts", "src/**/*.tsx", "!src/backend/migrations/0*.ts"],
       "linter": {
         "rules": {
           "correctness": {
@@ -156,7 +156,7 @@
                 "patterns": [
                   {
                     "group": ["**/main/**", "**/backend/**", "**/preload/**"],
-                    "message": "The renderer reaches main only through the IPC contract. Declare a channel in packages/contracts and go through window.openbot."
+                    "message": "The renderer reaches main only through the IPC contract. Declare a channel in packages/contracts and go through window.marion."
                   }
                 ]
               }

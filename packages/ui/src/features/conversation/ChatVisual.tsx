@@ -14,9 +14,9 @@ import {
   chatVisualStaticFrameUrl,
   chatVisualThemeMessage,
   parseChatVisualMessage,
-} from "@openbot/contracts/chat-visual";
-import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import { Button, Maximize2, PanelRight, Wallpaper } from "@openbot/ui";
+} from "@marion/contracts/chat-visual";
+import type { AttachmentSummary } from "@marion/contracts/ipc";
+import { Button, Maximize2, PanelRight, Wallpaper } from "@marion/ui";
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { documentColorScheme } from "../../document-color-scheme";
@@ -35,24 +35,24 @@ import {
 } from "./SelectionActions";
 
 const THEME_TOKENS: ReadonlyArray<readonly [`--${string}`, string]> = [
-  ["--foreground", "--openbot-text-primary"],
-  ["--muted-foreground", "--openbot-text-muted"],
-  ["--muted", "--openbot-bg-surface"],
-  ["--card", "--openbot-bg-surface"],
-  ["--card-foreground", "--openbot-text-primary"],
-  ["--border", "--openbot-border-strong"],
-  ["--accent", "--openbot-accent-text"],
-  ["--destructive", "--openbot-danger-text"],
-  ["--success", "--openbot-success-text"],
-  ["--chart-1", "--openbot-chart-storage-workspaces"],
-  ["--chart-2", "--openbot-chart-storage-files"],
-  ["--chart-3", "--openbot-chart-storage-chats"],
-  ["--chart-4", "--openbot-chart-storage-downloads"],
-  ["--chart-5", "--openbot-chart-series-codex"],
-  ["--chart-6", "--openbot-chart-series-grok"],
-  ["--radius", "--openbot-radius-lg"],
-  ["--font-sans", "--openbot-font-sans"],
-  ["--font-mono", "--openbot-font-mono"],
+  ["--foreground", "--marion-text-primary"],
+  ["--muted-foreground", "--marion-text-muted"],
+  ["--muted", "--marion-bg-surface"],
+  ["--card", "--marion-bg-surface"],
+  ["--card-foreground", "--marion-text-primary"],
+  ["--border", "--marion-border-strong"],
+  ["--accent", "--marion-accent-text"],
+  ["--destructive", "--marion-danger-text"],
+  ["--success", "--marion-success-text"],
+  ["--chart-1", "--marion-chart-storage-workspaces"],
+  ["--chart-2", "--marion-chart-storage-files"],
+  ["--chart-3", "--marion-chart-storage-chats"],
+  ["--chart-4", "--marion-chart-storage-downloads"],
+  ["--chart-5", "--marion-chart-series-codex"],
+  ["--chart-6", "--marion-chart-series-grok"],
+  ["--radius", "--marion-radius-lg"],
+  ["--font-sans", "--marion-font-sans"],
+  ["--font-mono", "--marion-font-mono"],
 ];
 
 function visualTheme(element: Element): ChatVisualTheme {

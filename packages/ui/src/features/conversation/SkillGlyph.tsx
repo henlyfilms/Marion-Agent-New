@@ -1,5 +1,5 @@
-import { Puzzle } from "@openbot/ui";
-import { bundledImageUrl } from "@openbot/ui/utils";
+import { Puzzle } from "@marion/ui";
+import { bundledImageUrl } from "@marion/ui/utils";
 import { createSignal, Show } from "solid-js";
 
 export function SkillGlyph(props: { iconUrl: string | null }) {

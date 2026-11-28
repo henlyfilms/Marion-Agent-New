@@ -14,7 +14,7 @@
 }
 
 .berry-avatar-eyes {
-  fill: var(--openbot-berry-eye);
+  fill: var(--marion-berry-eye);
 }
 
 .berry-avatar[data-glow="true"] .berry-avatar-svg {
@@ -47,6 +47,6 @@
 .avatar-stem-swatch {
   width: 18px;
   height: 18px;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-pill);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-pill);
 }

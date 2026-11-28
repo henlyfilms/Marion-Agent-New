@@ -1,6 +1,6 @@
-import type { ClientAgentSummary, HostAnalytics, OwnerProfile } from "@openbot/contracts/ipc";
-import { type ProfileStats, profileStats } from "@openbot/team-client/profile-stats";
-import { Button, Pencil, Upload, UserAvatar } from "@openbot/ui";
+import type { ClientAgentSummary, HostAnalytics, OwnerProfile } from "@marion/contracts/ipc";
+import { type ProfileStats, profileStats } from "@marion/team-client/profile-stats";
+import { Button, Pencil, Upload, UserAvatar } from "@marion/ui";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
 import { ProfileActivity, type ProfileActivityPhase } from "./ProfileActivity";

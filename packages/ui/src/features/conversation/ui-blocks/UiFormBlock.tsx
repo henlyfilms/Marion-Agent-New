@@ -5,8 +5,8 @@ import {
   type UiBlockValue,
   type UiFormField,
   type UiFormBlock as UiFormSpec,
-} from "@openbot/contracts/ui-blocks";
-import { Button, Field, Input, KeyRound, Lock, NativeSelect, Textarea } from "@openbot/ui";
+} from "@marion/contracts/ui-blocks";
+import { Button, Field, Input, KeyRound, Lock, NativeSelect, Textarea } from "@marion/ui";
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../../text";
 import { cx } from "../../../utils";

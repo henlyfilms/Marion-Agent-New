@@ -7,7 +7,7 @@ const OLDEST_AT_LIMIT = 64;
 
 export function isHistoryExtentRoute(method: string, path: string): boolean {
   if (method !== "GET") return false;
-  const pathname = new URL(path, "http://openbot.invalid").pathname;
+  const pathname = new URL(path, "http://marion.invalid").pathname;
   return (
     /^\/v1\/agents\/[^/]+\/conversation-page$/u.test(pathname) ||
     /^\/v1\/direct\/conversations\/[^/]+\/page$/u.test(pathname)

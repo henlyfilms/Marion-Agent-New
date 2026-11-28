@@ -6,7 +6,7 @@ import {
   type ModelDefaults,
   QUOTA_FALLBACK_CHAIN,
   quotaFallbackModel,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 export interface QuotaFallbackCandidate {
   choice: AgentModelChoice;

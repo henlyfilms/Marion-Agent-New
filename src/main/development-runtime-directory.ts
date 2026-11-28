@@ -6,27 +6,27 @@ export function devRuntimeDirectory(
   environment: NodeJS.ProcessEnv = process.env,
   homeDirectory = homedir(),
 ): string {
-  const override = environment.OPENBOT_DEV_REGISTRY_DIR?.trim();
+  const override = environment.MARION_DEV_REGISTRY_DIR?.trim();
   if (override) {
     const path = platform === "win32" ? win32 : posix;
-    if (!path.isAbsolute(override)) throw new Error("OPENBOT_DEV_REGISTRY_DIR must be an absolute path.");
+    if (!path.isAbsolute(override)) throw new Error("MARION_DEV_REGISTRY_DIR must be an absolute path.");
     return path.normalize(override);
   }
   if (platform === "win32") {
     const localAppData = environment.LOCALAPPDATA?.trim() || win32.join(homeDirectory, "AppData", "Local");
-    return win32.join(localAppData, "OpenBot", "openbot-dev-instances");
+    return win32.join(localAppData, "Marion Agent", "marion-dev-instances");
   }
   if (platform === "darwin") return posix.join(homeDirectory, "Library", "Caches", "Marion Agent", "dev");
   const runtimeDirectory = environment.XDG_RUNTIME_DIR?.trim();
-  if (runtimeDirectory && posix.isAbsolute(runtimeDirectory)) return posix.join(runtimeDirectory, "openbot-dev");
-  return posix.join(homeDirectory, ".cache", "openbot", "dev");
+  if (runtimeDirectory && posix.isAbsolute(runtimeDirectory)) return posix.join(runtimeDirectory, "marion-dev");
+  return posix.join(homeDirectory, ".cache", "marion", "dev");
 }
 
 export function developmentRemoteConnectionPath(
   environment: NodeJS.ProcessEnv = process.env,
   runtimeDirectory = devRuntimeDirectory(process.platform, environment),
 ): string {
-  const stackId = environment.OPENBOT_DEV_STACK_ID?.trim();
+  const stackId = environment.MARION_DEV_STACK_ID?.trim();
   const name = stackId && /^\d+$/u.test(stackId) ? stackId : "default";
   const path = process.platform === "win32" ? win32 : posix;
   return path.join(runtimeDirectory, "remote", `connection-${name}.json`);

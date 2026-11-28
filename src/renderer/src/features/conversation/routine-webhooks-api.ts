@@ -1,4 +1,4 @@
-import type { ServerSummary } from "@openbot/contracts/ipc";
+import type { ServerSummary } from "@marion/contracts/ipc";
 import type {
   AgentWebhookSecret,
   EventActivity,
@@ -14,7 +14,7 @@ import type {
   SetWebhookSecretInput,
   WebhookSecret,
   WebhookTestResult,
-} from "@openbot/contracts/ipc-events";
+} from "@marion/contracts/ipc-events";
 import {
   remoteRoutineRecovery,
   serverCanAdminister,
@@ -63,7 +63,7 @@ export function desktopEventRoutinesApi(
   senderSecret = false,
   agentSecret = false,
 ): EventRoutinesApi {
-  const events = window.openbot.events;
+  const events = window.marion.events;
   return {
     ...(recovery ? { listRuns: (input: ListEventRoutineRunsInput) => events.listRoutineRuns(input, serverId) } : {}),
     ...(tests ? { sendTestEvent: (input: EventRoutineRef) => events.sendTestEvent(input, serverId) } : {}),

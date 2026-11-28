@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { type BackgroundProcessAgent, listBackgroundProcesses, stopBackgroundProcess } from "../background-processes";
 import type { IpcGroupHandlers } from "./define-ipc-group";

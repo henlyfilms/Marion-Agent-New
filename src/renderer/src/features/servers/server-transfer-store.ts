@@ -2,21 +2,21 @@ import type {
   InstanceTransferPreview,
   InstanceTransferResult,
   InstanceTransferSummary,
-  OpenBotDesktopApi,
-} from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
+  MarionDesktopApi,
+} from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
 import type {
   InstanceExportOptions,
   InstanceExportPhase,
   InstanceImportPhase,
   InstanceTransferScreen,
   TransferUploadState,
-} from "@openbot/ui/features/transfer/InstanceTransferView";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/features/transfer/InstanceTransferView";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createStore, onCleanup } from "solid-js";
 
-export type ServerTransferCalls = Omit<OpenBotDesktopApi["instanceTransfer"], "showExport"> &
-  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport">>;
+export type ServerTransferCalls = Omit<MarionDesktopApi["instanceTransfer"], "showExport"> &
+  Partial<Pick<MarionDesktopApi["instanceTransfer"], "showExport">>;
 
 interface ServerTransferState {
   screen: InstanceTransferScreen;

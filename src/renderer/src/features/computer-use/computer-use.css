@@ -1,6 +1,6 @@
 .computer-use-settings {
   display: grid;
-  gap: var(--openbot-space-6);
+  gap: var(--marion-space-6);
 }
 
 .computer-use-card:is(.ui-item-group) {
@@ -13,19 +13,19 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-accent-soft);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-accent-soft);
 }
 
 .computer-use-permission-icon svg {
   width: 16px;
   height: 16px;
-  stroke-width: var(--openbot-icon-stroke);
-  color: var(--openbot-accent-text);
+  stroke-width: var(--marion-icon-stroke);
+  color: var(--marion-accent-text);
 }
 
 .computer-use-alert {
-  margin-top: var(--openbot-space-3);
+  margin-top: var(--marion-space-3);
 }
 
 .computer-use-settings > .computer-use-alert:first-child,
@@ -40,7 +40,7 @@
 .computer-use-skeleton-icon {
   width: 30px;
   height: 30px;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
 }
 
 .computer-use-skeleton-title {
@@ -51,12 +51,12 @@
 .computer-use-skeleton-description {
   width: min(220px, 70%);
   height: 10px;
-  margin-top: var(--openbot-space-2);
+  margin-top: var(--marion-space-2);
 }
 
 .computer-use-compact {
   width: min(100%, 520px);
-  margin-top: var(--openbot-space-4);
+  margin-top: var(--marion-space-4);
   text-align: start;
 }
 
@@ -64,23 +64,23 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  margin: 0 var(--openbot-space-1) var(--openbot-space-2);
+  gap: var(--marion-space-3);
+  margin: 0 var(--marion-space-1) var(--marion-space-2);
 }
 
 .computer-use-compact-header h2 {
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-md);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-medium);
+  line-height: var(--marion-leading-md);
 }
 
 .computer-use-compact-header p {
-  margin: var(--openbot-space-0-5) 0 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  margin: var(--marion-space-0-5) 0 0;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .computer-use-compact-header > .ui-button {
@@ -88,28 +88,28 @@
 }
 
 .computer-use-compact .computer-use-card {
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-control);
 }
 
 .computer-use-compact .computer-use-row {
   min-height: 58px;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--marion-space-2) var(--marion-space-3);
 }
 
 .computer-use-compact .computer-use-row + .computer-use-row {
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--marion-border);
 }
 
 .computer-use-compact .ui-item-title {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
 }
 
 .computer-use-compact .ui-item-description {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
 }
 
 @media (max-width: 640px) {
@@ -119,23 +119,23 @@
 
   .computer-use-row .ui-item-actions {
     width: auto;
-    padding-top: var(--openbot-space-1);
+    padding-top: var(--marion-space-1);
   }
 }
 
 .computer-use-recheck {
   display: flex;
   justify-content: flex-end;
-  margin-top: var(--openbot-space-2);
+  margin-top: var(--marion-space-2);
 }
 
 .computer-use-recheck .ui-button > svg,
 .computer-use-compact-header .ui-button > svg,
 .computer-use-alert .ui-button > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .computer-use-window-highlight {
@@ -144,9 +144,9 @@
   border-radius: var(--computer-use-window-radius);
 
   box-shadow:
-    inset 0 0 0 2px var(--openbot-accent),
-    inset 0 0 44px -4px var(--openbot-accent-strong),
-    inset 0 0 120px -8px var(--openbot-accent-soft);
+    inset 0 0 0 2px var(--marion-accent),
+    inset 0 0 44px -4px var(--marion-accent-strong),
+    inset 0 0 120px -8px var(--marion-accent-soft);
   pointer-events: none;
 }
 
@@ -179,23 +179,23 @@
   width: 22px;
   height: 24px;
   overflow: visible;
-  fill: var(--openbot-accent);
-  stroke: var(--openbot-text-on-accent);
+  fill: var(--marion-accent);
+  stroke: var(--marion-text-on-accent);
   stroke-width: 5;
   paint-order: stroke fill;
-  filter: drop-shadow(0 0 6px var(--openbot-accent-strong));
+  filter: drop-shadow(0 0 6px var(--marion-accent-strong));
   pointer-events: none;
 }
 
 .computer-use-grant:is(.ui-button) {
   border-color: transparent;
-  background: var(--openbot-accent);
-  color: var(--openbot-text-on-accent);
+  background: var(--marion-accent);
+  color: var(--marion-text-on-accent);
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 601px) {
   .computer-use-grant:is(.ui-button):hover:not(:disabled):not([data-disabled]) {
-    background: var(--openbot-accent-hover);
+    background: var(--marion-accent-hover);
   }
 }
 
@@ -203,16 +203,16 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
-  padding: 44px var(--openbot-space-4) var(--openbot-space-4);
-  background: var(--openbot-bg-canvas);
+  gap: var(--marion-space-4);
+  padding: 44px var(--marion-space-4) var(--marion-space-4);
+  background: var(--marion-bg-canvas);
   text-align: start;
 }
 
 .computer-use-help-header {
   display: flex;
   align-items: flex-start;
-  gap: var(--openbot-space-3);
+  gap: var(--marion-space-3);
 }
 
 .computer-use-help-icon {
@@ -221,64 +221,64 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-accent-soft);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-accent-soft);
 }
 
 .computer-use-help-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  color: var(--openbot-accent-text);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  color: var(--marion-accent-text);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .computer-use-help h1 {
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-md);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-medium);
+  line-height: var(--marion-leading-md);
 }
 
 .computer-use-help-header p {
-  margin: var(--openbot-space-0-5) 0 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  margin: var(--marion-space-0-5) 0 0;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .computer-use-help-steps {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
   margin: 0;
-  padding-inline-start: var(--openbot-space-4);
+  padding-inline-start: var(--marion-space-4);
   list-style: decimal;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .computer-use-help-status {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--marion-space-1-5);
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .computer-use-help-status svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
   flex: 0 0 auto;
-  color: var(--openbot-success);
-  stroke-width: var(--openbot-icon-stroke);
+  color: var(--marion-success);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .computer-use-help-status.is-error {
-  color: var(--openbot-danger);
+  color: var(--marion-danger);
 }
 
 .computer-use-drag-card {
@@ -288,20 +288,20 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: var(--openbot-space-1);
+  gap: var(--marion-space-1);
   align-self: center;
   box-sizing: border-box;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-primary);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-control);
+  color: var(--marion-text-primary);
   cursor: grab;
   -webkit-app-region: no-drag;
 }
 
 .computer-use-drag-card:hover {
-  border-color: var(--openbot-accent-strong);
-  background: var(--openbot-bg-control-hover);
+  border-color: var(--marion-accent-strong);
+  background: var(--marion-bg-control-hover);
 }
 
 .computer-use-drag-card:active,
@@ -311,14 +311,14 @@
 
 .computer-use-drag-handle {
   position: absolute;
-  top: var(--openbot-space-2);
-  inset-inline-end: var(--openbot-space-2);
-  color: var(--openbot-text-dim);
+  top: var(--marion-space-2);
+  inset-inline-end: var(--marion-space-2);
+  color: var(--marion-text-dim);
 }
 
 .computer-use-drag-handle svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
 }
 
 .computer-use-drag-icon {
@@ -335,23 +335,23 @@
 }
 
 .computer-use-drag-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  color: var(--openbot-text-secondary);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  color: var(--marion-text-secondary);
 }
 
 .computer-use-drag-card strong {
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-medium);
 }
 
 .computer-use-drag-card > span:last-child {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
 }
 
 .computer-use-help-footer {
   display: flex;
   justify-content: flex-end;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }

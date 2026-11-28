@@ -2,7 +2,7 @@ import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { redactText } from "@openbot/logging";
+import { redactText } from "@marion/logging";
 import { Deferred, Effect, Schema } from "effect";
 import { perfCount } from "../backend/perf-probe-hooks";
 

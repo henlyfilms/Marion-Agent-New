@@ -11,10 +11,10 @@ import {
   type LinuxComputerOverview,
   type LinuxComputerSettings,
   type SetLinuxComputerSettingsInput,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import type { LinuxComputerToolsHost } from "../backend/agent/linux-computer-tools";
 import { isComputerAgentId, isShareFolderPath } from "../backend/linux-computer/computer-rules";
@@ -31,7 +31,7 @@ const BUILD_TIMEOUT_MS = 30 * 60_000;
 const PROGRESS_LIMIT = 200;
 const ERROR_LIMIT = 500;
 
-const logger = createOpenBotLogger("linux-computer");
+const logger = createMarionLogger("linux-computer");
 
 export interface StoredLinuxComputers {
   agents: Record<string, LinuxComputerSettings>;

@@ -1,9 +1,6 @@
-import type { WebhookRelayConnection, WebhookRelayStatus } from "@openbot/contracts/ipc";
-import {
-  WEBHOOK_RELAY_TOKEN_MAX_LENGTH,
-  WEBHOOK_RELAY_URL_MAX_LENGTH,
-} from "@openbot/contracts/webhook-relay-protocol";
-import type { AppTextKey } from "@openbot/i18n";
+import type { WebhookRelayConnection, WebhookRelayStatus } from "@marion/contracts/ipc";
+import { WEBHOOK_RELAY_TOKEN_MAX_LENGTH, WEBHOOK_RELAY_URL_MAX_LENGTH } from "@marion/contracts/webhook-relay-protocol";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
   Input,
@@ -14,7 +11,7 @@ import {
   ItemGroup,
   ItemTitle,
   SettingsSection,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createStore, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";

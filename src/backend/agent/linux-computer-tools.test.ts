@@ -12,7 +12,7 @@ import {
 const AGENT = "agent-1";
 
 function call(tool: string, args: DynamicToolCallParams["arguments"] = {}): DynamicToolCallParams {
-  return { threadId: "t", turnId: "u", callId: "c", namespace: "openbot", tool, arguments: args };
+  return { threadId: "t", turnId: "u", callId: "c", namespace: "marion", tool, arguments: args };
 }
 
 function setup(options: { enabled?: boolean; answer?: ToolApprovalDecision } = {}) {

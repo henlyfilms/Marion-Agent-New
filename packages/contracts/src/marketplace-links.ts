@@ -1,4 +1,4 @@
-export const OPENBOT_MARKETPLACE_HOST = "marketplace";
+export const MARION_MARKETPLACE_HOST = "marketplace";
 
 export type MarketplaceListingKind = "agent" | "skill";
 

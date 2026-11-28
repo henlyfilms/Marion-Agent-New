@@ -7,8 +7,8 @@ import {
   type LinuxComputerControl,
   type LinuxComputerControlInput,
   type SetLinuxComputerSettingsInput,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isBoolean, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 import { isComputerAgentId } from "../../backend/linux-computer/computer-rules";
 import { isObject, optionalBoolean } from "./validation";
 

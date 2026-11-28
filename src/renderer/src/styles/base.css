@@ -13,13 +13,13 @@ body,
 }
 
 body {
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-primary);
+  background: var(--marion-bg-canvas);
+  color: var(--marion-text-primary);
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: var(--openbot-accent-strong);
+  background: var(--marion-accent-strong);
 }
 
 button,

@@ -2,16 +2,16 @@ import {
   attachmentReferenceIds,
   expandAttachmentReferences,
   removeAttachmentReferences,
-} from "@openbot/contracts/attachment-references";
+} from "@marion/contracts/attachment-references";
 import {
   chatTagReferences,
   expandChatTagReferences,
   limitedQuoteText,
   serializeChatTagReference,
-} from "@openbot/contracts/chat-tag-references";
-import type { ConversationReaction, InstalledSkill, MessageReaction } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/chat-tag-references";
+import type { ConversationReaction, InstalledSkill, MessageReaction } from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { writeClipboardText } from "../../../clipboard";
 import { copiedFileRead, copyMessageWithAttachments } from "../composer-clipboard";

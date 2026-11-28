@@ -1,7 +1,7 @@
-import type { SaveWebhookRelayInput, WebhookRelayStatus } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { isWebhookRelayToken, normalizeWebhookRelayUrl } from "@openbot/contracts/webhook-relay-protocol";
-import { sourceText } from "@openbot/i18n/source";
+import type { SaveWebhookRelayInput, WebhookRelayStatus } from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { isWebhookRelayToken, normalizeWebhookRelayUrl } from "@marion/contracts/webhook-relay-protocol";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
 import { PreferenceStore } from "./preference-file";
 import type { VoiceApiKeyStore } from "./voice-api-key-store";

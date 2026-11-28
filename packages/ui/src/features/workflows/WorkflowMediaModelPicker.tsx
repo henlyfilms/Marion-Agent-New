@@ -1,10 +1,10 @@
-import { ProviderLogo } from "@openbot/brand";
+import { ProviderLogo } from "@marion/brand";
 import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type WorkflowMediaKind,
   workflowMediaResolutions,
   workflowVideoDurations,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   buttonVariants,
   ChevronDown,
@@ -17,7 +17,7 @@ import {
   Popover,
   Search,
   Tabs,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { isApiKeyAccount, providerAccountName } from "../../components/provider-accounts";
 import { useText } from "../../text";

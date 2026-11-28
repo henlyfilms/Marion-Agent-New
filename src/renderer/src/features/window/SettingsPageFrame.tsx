@@ -1,7 +1,7 @@
-import type { OwnerProfile } from "@openbot/contracts/ipc";
-import { Button, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@openbot/ui";
-import type { SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
-import { useText } from "@openbot/ui/text";
+import type { OwnerProfile } from "@marion/contracts/ipc";
+import { Button, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@marion/ui";
+import type { SettingsPagePlacement } from "@marion/ui/features/settings/SettingsDialogShell";
+import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { flush, onSettled, Show } from "solid-js";
 

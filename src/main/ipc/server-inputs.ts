@@ -1,6 +1,6 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { UpdateHostIdentityInput } from "@openbot/contracts/ipc";
-import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { UpdateHostIdentityInput } from "@marion/contracts/ipc";
+import { type ServerAppearance, serverAppearanceOrNull } from "@marion/contracts/team-protocol/host-appearance-v1";
 import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, requireString } from "./validation";
 

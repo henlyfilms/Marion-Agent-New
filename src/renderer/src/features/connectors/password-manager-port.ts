@@ -1,6 +1,6 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
-type DesktopPasswordManagers = OpenBotDesktopApi["passwordManagers"];
+type DesktopPasswordManagers = MarionDesktopApi["passwordManagers"];
 
 export type PasswordManagerPort = Pick<
   DesktopPasswordManagers,
@@ -8,7 +8,7 @@ export type PasswordManagerPort = Pick<
 >;
 
 export function passwordManagerPort(): PasswordManagerPort {
-  const api = () => window.openbot.passwordManagers;
+  const api = () => window.marion.passwordManagers;
   return {
     list: () => api().list(),
     connect: (input) => api().connect(input),

@@ -3,8 +3,8 @@ import {
   type RecentScreenshotList,
   SCREENSHOT_LIMITS,
   SCREENSHOT_THUMBNAIL_PREFIXES,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 

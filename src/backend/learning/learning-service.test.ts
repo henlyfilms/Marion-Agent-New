@@ -6,8 +6,8 @@ import {
   changeUniversalMemory,
   type LearningSettings,
   type UniversalMemory,
-} from "@openbot/contracts/ipc";
-import { redactSecrets } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { redactSecrets } from "@marion/logging";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { LEARNING_SCHEMA_VERSION, NewerLearningDatabaseError, prepareLearningDatabase } from "./learning-database";

@@ -18,13 +18,13 @@ export function announcementProblems(announcement: string, version: string): str
 }
 
 function changelogUrl(version: string): string {
-  return `https://openbot.run/changelog#${releaseAnchor(version)}`;
+  return `https://github.com/henlyfilms/Marion-Agent-New/blob/main/CHANGELOG.md#${releaseAnchor(version)}`;
 }
 
 function announcementMessage(highlights: readonly unknown[], version: string, roleId?: string): string {
   return [
     roleId === undefined ? "@Release Pings" : `<@&${roleId}>`,
-    `**OpenBot v${version} is out**`,
+    `**Marion Agent v${version} is out**`,
     "",
     ...highlights.map((highlight) => `- ${String(highlight).trim()}`),
     "",
@@ -45,7 +45,7 @@ if (import.meta.main) {
   if (problems.length > 0) {
     process.stderr.write(
       [
-        `The Discord announcement for OpenBot ${version} is not ready:`,
+        `The Discord announcement for Marion Agent ${version} is not ready:`,
         ...problems.map((problem) => `- ${problem}`),
         "",
         `See ${DOCS}.`,

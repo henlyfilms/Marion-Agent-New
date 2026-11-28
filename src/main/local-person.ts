@@ -7,8 +7,8 @@ import type {
   MarkConversationReadInput,
   MarkConversationUnreadInput,
   OwnerProfile,
-} from "@openbot/contracts/ipc";
-import { conversationMessageSender, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
+import { conversationMessageSender, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import { remoteDecode } from "./remote-service-effects";

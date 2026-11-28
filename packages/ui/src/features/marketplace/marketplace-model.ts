@@ -10,8 +10,8 @@ import type {
   McpServerAccess,
   McpServerConfig,
   SkillCategory,
-} from "@openbot/contracts/ipc";
-import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
+} from "@marion/contracts/ipc";
+import type { McpConnectFlow } from "@marion/contracts/mcp-connect-flows";
 import type { JSX } from "@solidjs/web";
 import type { ConnectorDetail } from "../connectors/ConnectorDetailPanel";
 import type { ConnectorId } from "../connectors/connectors";

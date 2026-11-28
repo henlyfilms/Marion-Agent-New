@@ -1,5 +1,5 @@
-import { type AppLanguagePreference, DEFAULT_APP_LANGUAGE } from "@openbot/contracts/ipc";
-import { type AppTranslate, resolveLocale, type TranslatedLocale, translateFor } from "@openbot/i18n";
+import { type AppLanguagePreference, DEFAULT_APP_LANGUAGE } from "@marion/contracts/ipc";
+import { type AppTranslate, resolveLocale, type TranslatedLocale, translateFor } from "@marion/i18n";
 import { Effect, Semaphore } from "effect";
 import { readLanguagePreference, writeLanguagePreference } from "./language-preference-store";
 import type { PreferenceFileFailure } from "./preference-file";

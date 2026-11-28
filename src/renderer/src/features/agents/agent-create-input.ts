@@ -1,6 +1,6 @@
-import type { CreateAgentInput } from "@openbot/contracts/ipc";
-import { createAgentInitialMessage } from "@openbot/ui/features/agents/agent-initial-message";
-import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
+import type { CreateAgentInput } from "@marion/contracts/ipc";
+import { createAgentInitialMessage } from "@marion/ui/features/agents/agent-initial-message";
+import type { FirstAgentDraft } from "@marion/ui/features/agents/FirstAgentSetup";
 
 export type NewAgentDraft = Pick<FirstAgentDraft, "name" | "purpose" | "avatarSeed" | "avatarHue" | "avatarColor"> &
   Partial<Pick<FirstAgentDraft, "provider" | "model" | "reasoningEffort" | "providerAccountId">>;

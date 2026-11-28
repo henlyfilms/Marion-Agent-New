@@ -1,7 +1,7 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
-export type ScreenshotsPort = Pick<OpenBotDesktopApi["screenshots"], "listRecent" | "attach">;
+export type ScreenshotsPort = Pick<MarionDesktopApi["screenshots"], "listRecent" | "attach">;
 
 export function screenshotsPort(): ScreenshotsPort {
-  return window.openbot.screenshots;
+  return window.marion.screenshots;
 }

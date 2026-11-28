@@ -15,9 +15,9 @@ import {
   parseHostTurnLimitsInput,
   type ServerNotificationLevel,
   type SkillLearningPreference,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
 import {
   parseAgentDefaults,

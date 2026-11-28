@@ -1,4 +1,4 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import type { McpServerConfig } from "@marion/contracts/ipc";
 import {
   isSecretName,
   type LogValue,
@@ -6,7 +6,7 @@ import {
   redactText,
   registerSecretValue,
   toSecretSafeValue,
-} from "@openbot/logging";
+} from "@marion/logging";
 import { mcpEnvironment } from "./mcp-provider-shapes";
 
 const MASK = "•••";

@@ -1,9 +1,9 @@
+import type { AvatarMood } from "@marion/brand/bloub-avatar-motion";
+import { Button } from "@marion/ui";
+import { bloubAvatarProfile } from "@marion/ui/bloub-avatar";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { TeamPersonAvatar } from "@marion/ui/features/team/TeamPersonAvatar";
 import { BloubBot, POSES } from "@norbert_bodziony/bloub";
-import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
-import { Button } from "@openbot/ui";
-import { bloubAvatarProfile } from "@openbot/ui/bloub-avatar";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { TeamPersonAvatar } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { createStore, For, Show } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENTS, STORY_PRESENCE } from "./fixtures";
@@ -106,10 +106,7 @@ const PLUSH_AND_FLAT_SEEDS = ["agent-alpha", "agent-beta", "agent-gamma", "agent
 
 export const SizesAndMoods: AgentStory = {
   render: () => (
-    <div
-      class="grid gap-6 p-8"
-      style={{ background: "var(--openbot-bg-canvas)", color: "var(--openbot-text-primary)" }}
-    >
+    <div class="grid gap-6 p-8" style={{ background: "var(--marion-bg-canvas)", color: "var(--marion-text-primary)" }}>
       {AVATAR_MOODS.map((mood) => (
         <section class="grid gap-3" aria-label={`${mood} avatar sizes`}>
           <strong class="text-sm capitalize">{mood}</strong>
@@ -123,7 +120,7 @@ export const SizesAndMoods: AgentStory = {
                   motion="hover"
                   style={{ width: `${size}px`, height: `${size}px` }}
                 />
-                <small style={{ color: "var(--openbot-text-muted)" }}>{size}</small>
+                <small style={{ color: "var(--marion-text-muted)" }}>{size}</small>
               </div>
             ))}
           </div>
@@ -135,10 +132,7 @@ export const SizesAndMoods: AgentStory = {
 
 export const PlushAndFlat: AgentStory = {
   render: () => (
-    <div
-      class="grid gap-6 p-8"
-      style={{ background: "var(--openbot-bg-canvas)", color: "var(--openbot-text-primary)" }}
-    >
+    <div class="grid gap-6 p-8" style={{ background: "var(--marion-bg-canvas)", color: "var(--marion-text-primary)" }}>
       {PLUSH_AND_FLAT_SEEDS.map((seed) => {
         const profile = bloubAvatarProfile(seed, null);
         return (
@@ -181,7 +175,7 @@ export const Moods: AgentStory = {
       {AVATAR_MOODS.map((mood) => (
         <div class="grid justify-items-center gap-3">
           <AgentAvatar seed="story-avatar" hue={215} mood={mood} motion="always" class="size-12" />
-          <small style={{ color: "var(--openbot-text-muted)" }}>{mood}</small>
+          <small style={{ color: "var(--marion-text-muted)" }}>{mood}</small>
         </div>
       ))}
     </div>

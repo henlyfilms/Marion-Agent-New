@@ -1,10 +1,10 @@
 .composer-wrap {
   position: relative;
   flex: 0 0 auto;
-  padding: 0 var(--openbot-space-1-5) var(--openbot-space-1-5);
+  padding: 0 var(--marion-space-1-5) var(--marion-space-1-5);
 }
 
-:root[data-openbot-ambient-motion-paused]
+:root[data-marion-ambient-motion-paused]
   :is(
     .agent-row-thinking-dots i,
     .agent-activity-shine,
@@ -21,7 +21,7 @@
   animation-play-state: paused;
 }
 
-:root[data-openbot-ambient-motion-paused] .task-list-title[data-showing="task"] .task-list-title-task-text {
+:root[data-marion-ambient-motion-paused] .task-list-title[data-showing="task"] .task-list-title-task-text {
   animation-play-state: running, paused;
 }
 
@@ -74,12 +74,12 @@
   align-items: center;
   gap: 10px;
   margin: 0 10px 6px;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-control);
   padding-block: 6px;
   padding-inline: 12px 8px;
-  box-shadow: 0 7px 22px var(--openbot-shadow-popover-ambient);
+  box-shadow: 0 7px 22px var(--marion-shadow-popover-ambient);
 }
 
 .composer-reply-preview > div {
@@ -89,15 +89,15 @@
 
 .composer-reply-preview > div > span {
   display: block;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   font-weight: 550;
   line-height: 14px;
 }
 
 .composer-reply-preview .message-reply-quote {
   margin: 1px 0 0;
-  color: var(--openbot-text-secondary);
+  color: var(--marion-text-secondary);
 }
 
 .composer-reply-preview > button {
@@ -107,14 +107,14 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
   background: transparent;
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .composer-reply-preview > button:hover {
-  background: var(--openbot-border);
-  color: var(--openbot-text-secondary);
+  background: var(--marion-border);
+  color: var(--marion-text-secondary);
 }
 
 .composer {
@@ -163,13 +163,13 @@
   min-height: 96px;
   gap: 4px;
   margin: 0 auto;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-card);
+  background: var(--marion-bg-surface);
   padding: 10px;
   box-shadow: none;
   transition:
-    border-color var(--openbot-duration-hover) var(--openbot-ease-out),
+    border-color var(--marion-duration-hover) var(--marion-ease-out),
     border-radius var(--composer-resize-duration) var(--composer-resize-ease),
     height var(--composer-resize-duration) var(--composer-resize-ease);
 }
@@ -193,11 +193,11 @@
 }
 
 .composer:focus-within {
-  border-color: var(--openbot-text-dim);
+  border-color: var(--marion-text-dim);
 }
 
 .composer:has(.composer-editor-surface[aria-disabled="true"]) {
-  border-color: var(--openbot-border);
+  border-color: var(--marion-border);
 }
 
 .composer button:disabled,
@@ -214,20 +214,20 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
 
   padding: 0;
-  background: var(--openbot-hover);
-  color: var(--openbot-text-muted);
+  background: var(--marion-hover);
+  color: var(--marion-text-muted);
   transition:
-    background-color var(--openbot-duration-hover) var(--openbot-ease-out),
-    color var(--openbot-duration-hover) var(--openbot-ease-out),
-    transform var(--openbot-duration-fast) var(--openbot-ease-out);
+    background-color var(--marion-duration-hover) var(--marion-ease-out),
+    color var(--marion-duration-hover) var(--marion-ease-out),
+    transform var(--marion-duration-fast) var(--marion-ease-out);
 }
 
 .composer-button:hover {
-  background: var(--openbot-border);
-  color: var(--openbot-text-primary);
+  background: var(--marion-border);
+  color: var(--marion-text-primary);
 }
 
 .composer-primary-actions {
@@ -237,8 +237,8 @@
 }
 
 .voice-model-progress {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   white-space: nowrap;
 }
 
@@ -301,14 +301,14 @@
   position: absolute;
   top: 12px;
   height: 28px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-primary);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-text-primary);
 }
 
 .voice-morph-bar {
   inset-inline-end: 46px;
   width: 28px;
-  transition: width var(--voice-morph-exit-duration) var(--openbot-ease-out);
+  transition: width var(--voice-morph-exit-duration) var(--marion-ease-out);
 }
 
 .voice-morph-send-blob,
@@ -322,7 +322,7 @@
 .voice-morph-finish-blob {
   transform: scale(0.5);
   transition:
-    transform var(--voice-morph-exit-duration) var(--openbot-ease-out),
+    transform var(--voice-morph-exit-duration) var(--marion-ease-out),
     opacity 0s linear var(--voice-morph-exit-duration);
 }
 
@@ -357,7 +357,7 @@
   width: 28px;
   height: 28px;
   justify-content: flex-end;
-  transition: width var(--voice-morph-exit-duration) var(--openbot-ease-out);
+  transition: width var(--voice-morph-exit-duration) var(--marion-ease-out);
 }
 
 .voice-morph[data-recording] .voice-morph-slot {
@@ -381,9 +381,8 @@
   overflow: hidden;
   padding-block: 0;
   padding-inline: 12px 3px;
-  color: var(--openbot-text-secondary);
-  animation: voice-morph-content-in var(--openbot-duration-slow) var(--openbot-ease-out) var(--openbot-duration-fast)
-    both;
+  color: var(--marion-text-secondary);
+  animation: voice-morph-content-in var(--marion-duration-slow) var(--marion-ease-out) var(--marion-duration-fast) both;
 }
 
 .voice-morph[data-countdown] {
@@ -391,18 +390,18 @@
 }
 
 .voice-recording-status[data-tone="warning"] {
-  color: var(--openbot-warning-text);
+  color: var(--marion-warning-text);
 }
 
 .voice-recording-remaining {
   flex: 0 0 auto;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .voice-recording-status[data-tone="warning"] .voice-recording-remaining {
-  color: var(--openbot-warning-text);
+  color: var(--marion-warning-text);
 }
 
 .voice-waveform {
@@ -428,7 +427,7 @@
   width: 3px;
   height: calc(3px + var(--voice-level, 0) * 15px);
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
   background: currentColor;
 }
 
@@ -440,28 +439,28 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
   padding: 0;
   background: transparent;
   transition:
-    background-color var(--openbot-duration-hover) var(--openbot-ease-out),
-    color var(--openbot-duration-hover) var(--openbot-ease-out),
-    transform var(--openbot-duration-fast) var(--openbot-ease-out);
+    background-color var(--marion-duration-hover) var(--marion-ease-out),
+    color var(--marion-duration-hover) var(--marion-ease-out),
+    transform var(--marion-duration-fast) var(--marion-ease-out);
 }
 
 .voice-recording-cancel {
-  color: var(--openbot-text-secondary);
+  color: var(--marion-text-secondary);
 }
 
 .voice-recording-finish {
-  color: var(--openbot-bg-sidebar);
-  animation: voice-morph-content-in var(--openbot-duration-slow) var(--openbot-ease-out) var(--openbot-duration-overlay)
+  color: var(--marion-bg-sidebar);
+  animation: voice-morph-content-in var(--marion-duration-slow) var(--marion-ease-out) var(--marion-duration-overlay)
     both;
 }
 
 .voice-morph .voice-recording-cancel:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
-  color: var(--openbot-text-primary);
+  background: color-mix(in srgb, var(--marion-text-primary) 10%, transparent);
+  color: var(--marion-text-primary);
 }
 
 .voice-recording-cancel:active,
@@ -495,8 +494,8 @@
 }
 
 .dictation-button:hover:not(:disabled) {
-  background: var(--openbot-border);
-  color: var(--openbot-text-primary);
+  background: var(--marion-border);
+  color: var(--marion-text-primary);
 }
 
 .composer-button svg,
@@ -511,20 +510,20 @@
 }
 
 .voice-button {
-  background: var(--openbot-text-primary);
-  color: var(--openbot-bg-sidebar);
+  background: var(--marion-text-primary);
+  color: var(--marion-bg-sidebar);
 }
 
 .voice-button-active {
-  background: var(--openbot-text-primary);
-  color: var(--openbot-bg-sidebar);
+  background: var(--marion-text-primary);
+  color: var(--marion-bg-sidebar);
 }
 
 .voice-button:hover:not(:disabled),
 .voice-button.ui-button:hover:not(:disabled),
 .voice-morph .voice-recording-finish:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--openbot-text-primary) 84%, var(--openbot-bg-sidebar));
-  color: var(--openbot-bg-sidebar);
+  background: color-mix(in srgb, var(--marion-text-primary) 84%, var(--marion-bg-sidebar));
+  color: var(--marion-bg-sidebar);
 }
 
 .composer-input-label,
@@ -631,10 +630,10 @@
   outline: 0;
   background: transparent;
   padding: 2px 4px 8px;
-  caret-color: var(--openbot-text-primary);
-  color: var(--openbot-text-primary);
+  caret-color: var(--marion-text-primary);
+  color: var(--marion-text-primary);
   cursor: text;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--marion-text-lg);
   line-height: 20px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -660,12 +659,12 @@
 }
 
 .composer-dictation-word {
-  animation: composer-dictation-word-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
-  transition: color var(--openbot-duration-slow) var(--openbot-ease-out);
+  animation: composer-dictation-word-in var(--marion-duration-slow) var(--marion-ease-out) both;
+  transition: color var(--marion-duration-slow) var(--marion-ease-out);
 }
 
 .composer-dictation-word[data-interim] {
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .composer-dictation-caret {
@@ -673,8 +672,8 @@
   width: 2px;
   height: 16px;
   margin-inline-start: 2px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-accent);
   vertical-align: -3px;
   animation: composer-dictation-caret 1s ease-in-out infinite;
 }
@@ -708,8 +707,8 @@
   position: absolute;
   top: 2px;
   inset-inline-start: 4px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-lg);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-lg);
   line-height: 20px;
   pointer-events: none;
   user-select: none;
@@ -752,10 +751,10 @@
 }
 
 .composer-mention-token.composer-tag-unavailable {
-  border: 1px dashed var(--openbot-border-strong);
+  border: 1px dashed var(--marion-border-strong);
   background: transparent;
-  padding-inline-start: var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
+  padding-inline-start: var(--marion-space-1-5);
+  color: var(--marion-text-muted);
 }
 
 .composer-file-reference {
@@ -765,24 +764,24 @@
 }
 
 .composer-file-reference-image {
-  width: var(--openbot-space-4);
-  height: var(--openbot-space-4);
+  width: var(--marion-space-4);
+  height: var(--marion-space-4);
   flex: none;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--marion-radius-sm);
   object-fit: cover;
 }
 
 .composer-file-reference-size {
   flex: none;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
 .mention-picker {
   --mention-picker-overlap: 24px;
-  --mention-picker-side-inset: calc(var(--openbot-space-1-5) + 12px);
+  --mention-picker-side-inset: calc(var(--marion-space-1-5) + 12px);
   --mention-picker-row-height: 29px;
   --mention-picker-gutter: 5px;
   --mention-picker-visible-rows: 7;
@@ -792,14 +791,14 @@
   right: var(--mention-picker-side-inset);
   bottom: calc(var(--mention-picker-bottom, 0px) - var(--mention-picker-overlap));
   left: var(--mention-picker-side-inset);
-  border: 1px solid var(--openbot-queue-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-queue-surface);
+  border: 1px solid var(--marion-queue-border);
+  border-radius: var(--marion-radius-card);
+  background: var(--marion-queue-surface);
   padding-bottom: var(--mention-picker-overlap);
-  color: var(--openbot-queue-text);
+  color: var(--marion-queue-text);
   box-shadow: none;
   transform-origin: bottom center;
-  animation: mention-picker-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: mention-picker-in var(--marion-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .composer-wrap {
@@ -819,7 +818,7 @@
 
 .mention-picker-list {
   --mention-picker-title-height: 24px;
-  --mention-picker-section-gap: var(--openbot-space-1);
+  --mention-picker-section-gap: var(--marion-space-1);
 
   position: relative;
   display: grid;
@@ -845,7 +844,7 @@
   padding: var(--mention-picker-gutter);
   overscroll-behavior: contain;
   scrollbar-width: none;
-  scroll-padding-block: var(--openbot-space-4);
+  scroll-padding-block: var(--marion-space-4);
 
   transition: none;
 }
@@ -856,9 +855,9 @@
   align-items: flex-end;
   justify-content: space-between;
   padding: 0 8px 4px;
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--marion-queue-action);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-medium);
 }
 
 .mention-picker-section-count {
@@ -874,12 +873,12 @@
   top: 0;
   right: var(--mention-picker-gutter);
   left: var(--mention-picker-gutter);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-hover);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-hover);
   pointer-events: none;
   transition:
-    transform var(--openbot-duration-fast) var(--openbot-ease-out),
-    height var(--openbot-duration-fast) var(--openbot-ease-out);
+    transform var(--marion-duration-fast) var(--marion-ease-out),
+    height var(--marion-duration-fast) var(--marion-ease-out);
 }
 
 .mention-picker-highlight[data-instant] {
@@ -904,7 +903,7 @@
 
 .mention-picker[data-leaving] {
   pointer-events: none;
-  animation: mention-picker-out var(--openbot-duration-fast) var(--openbot-ease-out) both;
+  animation: mention-picker-out var(--marion-duration-fast) var(--marion-ease-out) both;
 }
 
 .mention-picker[data-leaving] * {
@@ -927,21 +926,21 @@
   align-items: center;
   gap: 7px;
   border: 0;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
   background: transparent;
   padding: 0 8px;
-  color: var(--openbot-queue-text);
+  color: var(--marion-queue-text);
   text-align: start;
 }
 
 .mention-picker-file-option .attachment-reference-visual {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
   margin-inline: -1px;
 }
 
 .mention-picker-option[data-entering] {
-  animation: mention-picker-row-in var(--openbot-duration-fast) var(--openbot-ease-out) both;
+  animation: mention-picker-row-in var(--marion-duration-fast) var(--marion-ease-out) both;
 }
 
 @keyframes mention-picker-row-in {
@@ -953,19 +952,19 @@
 .mention-picker-option .agent-avatar {
   --agent-avatar-optical-offset: -2px;
 
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
   margin-inline: -1px;
 }
 
 .mention-picker-skill-icon {
   display: grid;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
   flex: 0 0 auto;
   place-items: center;
   margin-inline: -1px;
-  color: var(--openbot-queue-action);
+  color: var(--marion-queue-action);
 }
 
 .mention-picker-skill-icon > svg {
@@ -979,7 +978,7 @@
   max-width: 50%;
   flex: 0 1 auto;
   overflow: hidden;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--marion-text-lg);
   font-weight: 500;
   line-height: 20px;
   text-overflow: ellipsis;
@@ -990,18 +989,18 @@
   min-width: 0;
   flex: 1 1 0;
   overflow: hidden;
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--marion-queue-action);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mention-picker-slug {
   flex: 0 0 auto;
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--marion-queue-action);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
   white-space: nowrap;
 }
 
@@ -1011,9 +1010,9 @@
   align-items: center;
   margin: 0;
   padding: 0 calc(var(--mention-picker-gutter) + 8px);
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--marion-queue-action);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .mention-picker-problems {
@@ -1025,31 +1024,31 @@
 
 .mention-picker-skill-problem {
   margin: 0;
-  padding: var(--openbot-space-1) calc(var(--mention-picker-gutter) + 8px);
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  padding: var(--marion-space-1) calc(var(--mention-picker-gutter) + 8px);
+  color: var(--marion-queue-action);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .mention-picker-option[data-filtering] {
-  --mention-picker-name-color: var(--openbot-queue-action);
+  --mention-picker-name-color: var(--marion-queue-action);
 }
 
 .mention-picker-match {
   background: transparent;
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-medium);
 }
 
 .mention-picker-badge {
   margin-inline-start: auto;
   flex: 0 0 auto;
-  color: var(--openbot-queue-action);
+  color: var(--marion-queue-action);
 }
 
 .mention-picker-badge > svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--marion-icon-xs);
+  height: var(--marion-icon-xs);
 }
 
 .composer-attachments {
@@ -1075,9 +1074,9 @@
   width: 52px;
   height: 52px;
   flex: 0 0 auto;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-control);
   padding: 0;
 }
 
@@ -1086,9 +1085,9 @@
   max-width: 100%;
   height: 52px;
   gap: 10px;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-control);
   padding-block: 7px;
   padding-inline: 8px 12px;
 }
@@ -1108,15 +1107,15 @@
 }
 
 .composer-attachment-copy strong {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
   font-weight: 500;
   line-height: 16px;
 }
 
 .composer-attachment-copy small {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   line-height: 14px;
 }
 
@@ -1127,10 +1126,10 @@
   overflow: hidden;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: var(--openbot-radius-md);
-  background: var(--file-reference-soft, var(--openbot-hover));
-  color: var(--file-reference-color, var(--openbot-text-muted));
-  font-size: var(--openbot-text-sm);
+  border-radius: var(--marion-radius-md);
+  background: var(--file-reference-soft, var(--marion-hover));
+  color: var(--file-reference-color, var(--marion-text-muted));
+  font-size: var(--marion-text-sm);
   font-weight: 700;
   line-height: 1;
 }
@@ -1138,7 +1137,7 @@
 .composer-attachment[data-kind="image"] .composer-attachment-preview {
   width: 100%;
   height: 100%;
-  border-radius: var(--openbot-radius-media-preview);
+  border-radius: var(--marion-radius-media-preview);
 }
 
 .composer-attachment-preview img {
@@ -1169,11 +1168,11 @@
 }
 
 .composer-attachment[data-upload="failed"] {
-  border-color: var(--openbot-danger);
+  border-color: var(--marion-danger);
 }
 
 .composer-attachment[data-upload="failed"] .composer-attachment-copy small {
-  color: var(--openbot-danger-text);
+  color: var(--marion-danger-text);
 }
 
 .composer-upload-ring {
@@ -1183,17 +1182,17 @@
 .composer-upload-failed-icon {
   width: 18px;
   height: 18px;
-  color: var(--openbot-danger-text);
+  color: var(--marion-danger-text);
 }
 
 .composer-upload-retry {
   flex: none;
   margin-inline-end: -4px;
-  color: var(--openbot-danger-text);
+  color: var(--marion-danger-text);
 }
 
 .ui-action-menu [role="menuitem"] > svg.composer-add-record {
-  color: var(--openbot-danger);
+  color: var(--marion-danger);
 }
 
 .ui-action-menu [role="menuitem"] > svg.composer-add-record circle:last-of-type {
@@ -1203,7 +1202,7 @@
 }
 
 .composer[data-compact][data-multiline] {
-  border-radius: var(--openbot-radius-card);
+  border-radius: var(--marion-radius-card);
 }
 
 .composer[data-rows-resizing] {

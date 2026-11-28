@@ -3,8 +3,8 @@ import {
   LOCAL_SERVER_ID,
   type ServerNotificationLevel,
   type ServerSummary,
-} from "@openbot/contracts/ipc";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { currentText } from "@marion/ui/text";
 import { createMemo, createSignal, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { createSimpleContext } from "../../simple-context";

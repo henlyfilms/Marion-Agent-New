@@ -1,4 +1,4 @@
-import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
+import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@marion/contracts/ipc";
 import { createMemo, createSignal } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { useServers } from "../servers/servers-context";

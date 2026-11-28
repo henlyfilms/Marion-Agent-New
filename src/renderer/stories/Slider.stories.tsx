@@ -1,4 +1,4 @@
-import { Heading, SliderField } from "@openbot/ui";
+import { Heading, SliderField } from "@marion/ui";
 import { createSignal } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 

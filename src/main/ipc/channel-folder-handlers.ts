@@ -1,6 +1,6 @@
-import { parseBrowseChannelFoldersInput, parseChannelFolderInput } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
-import { sourceText } from "@openbot/i18n/source";
+import { parseBrowseChannelFoldersInput, parseChannelFolderInput } from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
+import { sourceText } from "@marion/i18n/source";
 import type { BrowserWindow } from "electron";
 import type { ChannelFolders } from "../channel-folders";
 import { pickFolder } from "../folder-dialog";

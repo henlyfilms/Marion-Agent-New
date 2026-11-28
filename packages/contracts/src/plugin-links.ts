@@ -1,4 +1,4 @@
-export const OPENBOT_PLUGIN_HOST = "plugins";
+export const MARION_PLUGIN_HOST = "plugins";
 
 const PLUGIN_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 

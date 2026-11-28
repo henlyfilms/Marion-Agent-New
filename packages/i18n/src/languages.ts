@@ -1,4 +1,4 @@
-import type { AppLanguage } from "@openbot/contracts/app-language";
+import type { AppLanguage } from "@marion/contracts/app-language";
 
 export interface AppLanguageOption {
   readonly id: AppLanguage;

@@ -1,5 +1,5 @@
-import type { ServerNotificationLevel, ServerSummary } from "@openbot/contracts/ipc";
-import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
+import type { ServerNotificationLevel, ServerSummary } from "@marion/contracts/ipc";
+import type { AppFormat, AppTextKey, AppTranslate } from "@marion/i18n";
 
 export const SERVER_MUTE_CHOICES: readonly { label: AppTextKey; durationMs?: number }[] = [
   { label: "server.mute.for15Minutes", durationMs: 15 * 60_000 },

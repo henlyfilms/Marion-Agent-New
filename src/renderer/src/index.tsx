@@ -1,4 +1,4 @@
-import { installPointerFocusGuard } from "@openbot/ui/pointer-focus";
+import { installPointerFocusGuard } from "@marion/ui/pointer-focus";
 import { render } from "@solidjs/web";
 import "katex/contrib/copy-tex";
 import "./selection-copy";
@@ -19,8 +19,8 @@ if (!root) {
   throw new Error("Renderer root element was not found.");
 }
 
-performance.mark("openbot:renderer-start");
-if (__OPENBOT_PERF_PROBES__) {
+performance.mark("marion:renderer-start");
+if (__MARION_PERF_PROBES__) {
   const { installRendererPerfProbes } = await import("./perf-probes");
   installRendererPerfProbes();
 }
@@ -32,7 +32,7 @@ startRendererTiming();
 
 render(
   () => (
-    <RemoteChatContentProvider value={createRemoteChatContent(window.openbot.hostAdmin)}>
+    <RemoteChatContentProvider value={createRemoteChatContent(window.marion.hostAdmin)}>
       <WindowBackdropBubbles>
         <App chatWindow={readChatWindowTarget(window.location.search)} />
       </WindowBackdropBubbles>

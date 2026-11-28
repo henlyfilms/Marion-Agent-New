@@ -1,5 +1,5 @@
 import type {
-  OpenBotDesktopApi,
+  MarionDesktopApi,
   RoutineFields,
   RoutineLimitPolicy,
   RoutineMissedPolicy,
@@ -7,8 +7,8 @@ import type {
   RoutineRunPlace,
   RoutineSchedule,
   TestRoutineInput,
-} from "@openbot/contracts/ipc";
-import type { EventRoutine, EventRoutineOwner, EventRoutineTriggerInput } from "@openbot/contracts/ipc-events";
+} from "@marion/contracts/ipc";
+import type { EventRoutine, EventRoutineOwner, EventRoutineTriggerInput } from "@marion/contracts/ipc-events";
 import type { EventRoutinesApi, RoutineWebhooksApi } from "./routine-webhooks-api";
 
 interface RoutineSaveInput {
@@ -49,7 +49,7 @@ export interface RoutinesPort {
 }
 
 export type AgentRoutinesApi = Pick<
-  OpenBotDesktopApi["agent"],
+  MarionDesktopApi["agent"],
   "listRoutines" | "listRoutineRuns" | "createRoutine" | "updateRoutine" | "deleteRoutine" | "testRoutine" | "onEvent"
 >;
 
@@ -57,7 +57,7 @@ export function agentRoutinesPort(
   agentId: string,
   runCommand?: (input: TestRoutineInput) => Promise<string>,
   localHost = false,
-  api: AgentRoutinesApi = window.openbot.agent,
+  api: AgentRoutinesApi = window.marion.agent,
   runPlace = localHost,
   onceSchedule = localHost,
 ): RoutinesPort {
@@ -99,7 +99,7 @@ export function agentRoutinesPort(
 }
 
 export type ChannelRoutinesApi = Pick<
-  OpenBotDesktopApi["agent"],
+  MarionDesktopApi["agent"],
   | "listChannelRoutines"
   | "listChannelRoutineRuns"
   | "createChannelRoutine"
@@ -111,7 +111,7 @@ export type ChannelRoutinesApi = Pick<
 
 export function channelRoutinesPort(
   channelId: string,
-  api: ChannelRoutinesApi = window.openbot.agent,
+  api: ChannelRoutinesApi = window.marion.agent,
   localHost = false,
   onceSchedule = localHost,
 ): RoutinesPort {

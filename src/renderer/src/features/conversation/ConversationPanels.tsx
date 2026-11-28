@@ -1,12 +1,12 @@
-import { LOCAL_SERVER_ID, type ServerSummary } from "@openbot/contracts/ipc";
-import { PanelResizer } from "@openbot/ui/components/PanelResizer";
-import { settingsPanelMaxWidth } from "@openbot/ui/components/SettingsPanel";
+import { LOCAL_SERVER_ID, type ServerSummary } from "@marion/contracts/ipc";
+import { PanelResizer } from "@marion/ui/components/PanelResizer";
+import { settingsPanelMaxWidth } from "@marion/ui/components/SettingsPanel";
 import {
   BrowserPageCover,
   type BrowserPageMenu,
   type CoverBrowserPage,
-} from "@openbot/ui/features/browser/browser-page-cover";
-import { BROWSER_NEW_TAB_URL, browserDisplayUrl } from "@openbot/ui/features/browser/browser-suggestions";
+} from "@marion/ui/features/browser/browser-page-cover";
+import { BROWSER_NEW_TAB_URL, browserDisplayUrl } from "@marion/ui/features/browser/browser-suggestions";
 import {
   type SidePanelBrowsers,
   SidePanelHeader,
@@ -15,13 +15,13 @@ import {
   type SidePanelPane,
   type SidePanelPaneBadge,
   SidePanelToggle,
-} from "@openbot/ui/features/conversation/SidePanel";
-import { SideQuestionPanel } from "@openbot/ui/features/conversation/SideQuestionPanel";
-import { SubagentPanel } from "@openbot/ui/features/conversation/Subagents";
-import { ThreadsPane } from "@openbot/ui/features/conversation/threads/ThreadsPane";
-import { VoicePill } from "@openbot/ui/features/conversation/VoicePill";
-import { McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPage";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/SidePanel";
+import { SideQuestionPanel } from "@marion/ui/features/conversation/SideQuestionPanel";
+import { SubagentPanel } from "@marion/ui/features/conversation/Subagents";
+import { ThreadsPane } from "@marion/ui/features/conversation/threads/ThreadsPane";
+import { VoicePill } from "@marion/ui/features/conversation/VoicePill";
+import { McpSignInRelayDialog } from "@marion/ui/features/settings/McpSignInPage";
+import { useText } from "@marion/ui/text";
 import { actionToast } from "../../action-toast";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import {
@@ -284,7 +284,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const localInstructions = { ...agentInstructionsCalls(), openLink: openInstructionsLink };
   const instructionsCalls = createMemo(() => (props.server !== undefined ? localInstructions : undefined));
   const routineRunCommand = createMemo(() =>
-    serverCanAdminister(props.server) ? window.openbot.agent.automationRunCommand : undefined,
+    serverCanAdminister(props.server) ? window.marion.agent.automationRunCommand : undefined,
   );
   const agentMemoryLimit = (): number | undefined => (props.server !== undefined ? props.agentMemoryLimit : undefined);
   const browserProfileCalls = createMemo(() => {

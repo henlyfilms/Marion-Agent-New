@@ -1,5 +1,5 @@
-import type { BrowserDisplayState } from "@openbot/contracts/ipc";
-import { useText } from "@openbot/ui/text";
+import type { BrowserDisplayState } from "@marion/contracts/ipc";
+import { useText } from "@marion/ui/text";
 import { render } from "@solidjs/web";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 import "../../styles.css";

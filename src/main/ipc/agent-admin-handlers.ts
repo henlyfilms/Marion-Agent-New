@@ -18,8 +18,8 @@ import {
   parseUpdateAgentNewChatInput,
   parseUpdateAgentPlanCardInput,
   parseUpdateBrowserProfileInput,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentAdminSettingsService } from "../agent-admin-settings";
 import type { AgentDefaultsSettingsService } from "../agent-defaults-settings";

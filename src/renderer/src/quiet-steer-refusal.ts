@@ -1,5 +1,5 @@
-import { matchingSourceKeys } from "@openbot/i18n";
-import { normalizeMessage } from "@openbot/user-errors/reference";
+import { matchingSourceKeys } from "@marion/i18n";
+import { normalizeMessage } from "@marion/user-errors/reference";
 
 const QUIET_STEER_REFUSALS: ReadonlySet<string> = new Set([
   "error.backend.steerQueuedOnly",

@@ -1,14 +1,14 @@
-import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
-import type { AgentTask } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { taskTone } from "@openbot/team-client/agent-tasks";
-import { buttonVariants } from "@openbot/ui";
-import { SwapLabel } from "@openbot/ui/components/SwapLabel";
-import type { AgentProfile } from "@openbot/ui/data";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { AgentTaskMark, agentTaskStatus } from "@openbot/ui/features/conversation/AgentTasks";
-import { useText } from "@openbot/ui/text";
-import { prefersReducedMotion } from "@openbot/ui/utils";
+import type { AvatarMood } from "@marion/brand/bloub-avatar-motion";
+import type { AgentTask } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { taskTone } from "@marion/team-client/agent-tasks";
+import { buttonVariants } from "@marion/ui";
+import { SwapLabel } from "@marion/ui/components/SwapLabel";
+import type { AgentProfile } from "@marion/ui/data";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { AgentTaskMark, agentTaskStatus } from "@marion/ui/features/conversation/AgentTasks";
+import { useText } from "@marion/ui/text";
+import { prefersReducedMotion } from "@marion/ui/utils";
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 
 interface SampleTask {

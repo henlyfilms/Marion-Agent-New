@@ -1,5 +1,5 @@
-import { LEARNING_AGENT_LIST_LIMIT, type LearningSettings } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { LEARNING_AGENT_LIST_LIMIT, type LearningSettings } from "@marion/contracts/ipc";
+import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import type { LearningSettingsSource } from "../backend/learning/learning-service";
 import { PreferenceStore } from "./preference-file";

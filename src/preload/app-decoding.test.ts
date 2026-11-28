@@ -8,7 +8,7 @@ import type {
   OwnerProfile,
   UpdateStatus,
   WorkflowNotificationOpenedEvent,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import {
   decodeAppAppearancePreference,
@@ -160,13 +160,13 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   [
     "app info",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "darwin", variant: "dev" } satisfies AppInfo,
+    { name: "Marion Agent", version: "1.0.0", platform: "darwin", variant: "dev" } satisfies AppInfo,
   ],
   [
     "app info drawn on the CPU",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "linux",
       variant: "production",
@@ -177,7 +177,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     "app info on a Mac set to a 24-hour clock",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "darwin",
       variant: "production",
@@ -188,7 +188,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     "app info on an X11 desktop with no compositor",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "linux",
       variant: "production",
@@ -199,7 +199,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     "app info on a server with no Dynamic Island",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "linux",
       variant: "production",
@@ -399,22 +399,34 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   [
     "app info with a software rendering flag that is not a boolean",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "linux", variant: "production", softwareRendering: "yes" },
+    { name: "Marion Agent", version: "1.0.0", platform: "linux", variant: "production", softwareRendering: "yes" },
   ],
   [
     "app info with an unknown hour cycle",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "darwin", variant: "production", hourCycle: "h24" },
+    { name: "Marion Agent", version: "1.0.0", platform: "darwin", variant: "production", hourCycle: "h24" },
   ],
   [
     "app info with an unknown agent dock screen support",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "linux", variant: "production", aboveAppsSupport: "no-composer" },
+    {
+      name: "Marion Agent",
+      version: "1.0.0",
+      platform: "linux",
+      variant: "production",
+      aboveAppsSupport: "no-composer",
+    },
   ],
   [
     "app info with a Dynamic Island availability that is not a boolean",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "linux", variant: "production", dynamicIslandUnavailable: "yes" },
+    {
+      name: "Marion Agent",
+      version: "1.0.0",
+      platform: "linux",
+      variant: "production",
+      dynamicIslandUnavailable: "yes",
+    },
   ],
   ["a voice server with its key", decodeVoiceServerSettings, { ...voiceServer, apiKey: "sk-secret" }],
   [
@@ -436,7 +448,7 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   [
     "app info on an unknown platform",
     decodeAppInfo,
-    { name: "OpenBot", version: "1", platform: "aix", variant: "dev" },
+    { name: "Marion Agent", version: "1", platform: "aix", variant: "dev" },
   ],
   [
     "setup state with an unknown provider",
@@ -600,7 +612,7 @@ const AGENT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 describe("pending Marketplace listing", () => {
   it.each([
     ["an agent", { kind: "agent", id: AGENT_ID }],
-    ["a curated agent", { kind: "agent", id: "openbot-curated-agent-copy-editor" }],
+    ["a curated agent", { kind: "agent", id: "marion-curated-agent-copy-editor" }],
     ["a skill", { kind: "skill", id: "release-notes" }],
   ])("keeps %s", (_name, value) => {
     expect(decodePendingMarketplaceListing(value)).toEqual(value);

@@ -1,4 +1,4 @@
-import { type AgentModelChoice, applyModelDefaultsChange, DEFAULT_MODEL_DEFAULTS } from "@openbot/contracts/ipc";
+import { type AgentModelChoice, applyModelDefaultsChange, DEFAULT_MODEL_DEFAULTS } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import { decideQuotaFallback, type QuotaFallbackState } from "./quota-fallback";
 

@@ -9,9 +9,9 @@ import {
   type WorkflowMediaServiceAccount,
   workflowFormatIsNewer,
   workflowGraphPlaceholders,
-} from "@openbot/contracts/ipc";
-import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
-import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { guardedDecoder } from "@marion/contracts/ipc-decoding";
+import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 type Json = DynamicRecord;
 

@@ -1,11 +1,11 @@
-import { isAgentTemplateId, OPENBOT_AGENT_TEMPLATE_HOST } from "@openbot/contracts/agent-template-links";
+import { isAgentTemplateId, MARION_AGENT_TEMPLATE_HOST } from "@marion/contracts/agent-template-links";
 import {
   isMarketplaceAgentId,
   isMarketplaceSkillSlug,
+  MARION_MARKETPLACE_HOST,
   type MarketplaceListingLink,
-  OPENBOT_MARKETPLACE_HOST,
-} from "@openbot/contracts/marketplace-links";
-import { isPluginSlug, OPENBOT_PLUGIN_HOST } from "@openbot/contracts/plugin-links";
+} from "@marion/contracts/marketplace-links";
+import { isPluginSlug, MARION_PLUGIN_HOST } from "@marion/contracts/plugin-links";
 
 export type DeepLink =
   | { kind: "plugin"; slug: string }
@@ -27,11 +27,11 @@ export function parseDeepLink(value: string): DeepLink | null {
     return null;
   const segments = url.pathname.replace(/^\//u, "").split("/");
   const [first, second] = segments;
-  if (url.hostname === OPENBOT_PLUGIN_HOST && segments.length === 1 && first && isPluginSlug(first))
+  if (url.hostname === MARION_PLUGIN_HOST && segments.length === 1 && first && isPluginSlug(first))
     return { kind: "plugin", slug: first };
-  if (url.hostname === OPENBOT_AGENT_TEMPLATE_HOST && segments.length === 1 && first && isAgentTemplateId(first))
+  if (url.hostname === MARION_AGENT_TEMPLATE_HOST && segments.length === 1 && first && isAgentTemplateId(first))
     return { kind: "agent-template", id: first };
-  if (url.hostname === OPENBOT_MARKETPLACE_HOST && segments.length === 2 && second) {
+  if (url.hostname === MARION_MARKETPLACE_HOST && segments.length === 2 && second) {
     if (first === "agents" && isMarketplaceAgentId(second))
       return { kind: "marketplace", link: { kind: "agent", id: second } };
     if (first === "skills" && isMarketplaceSkillSlug(second))

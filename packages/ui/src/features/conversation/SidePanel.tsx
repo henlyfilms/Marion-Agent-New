@@ -1,4 +1,4 @@
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Archive,
   ArrowDown,
@@ -29,15 +29,15 @@ import {
   Ungroup,
   Workflow,
   X,
-} from "@openbot/ui";
+} from "@marion/ui";
 import {
   AttachmentReferenceVisual,
   attachmentReferenceTone,
-} from "@openbot/ui/features/conversation/AttachmentReference";
-import { ComputerIcon } from "@openbot/ui/features/conversation/ConversationIcons";
-import { TabShape } from "@openbot/ui/features/conversation/TabShape";
-import { type ThreadItem, threadBusy } from "@openbot/ui/features/conversation/threads/thread-types";
-import { type TextValue, useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/AttachmentReference";
+import { ComputerIcon } from "@marion/ui/features/conversation/ConversationIcons";
+import { TabShape } from "@marion/ui/features/conversation/TabShape";
+import { type ThreadItem, threadBusy } from "@marion/ui/features/conversation/threads/thread-types";
+import { type TextValue, useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
 import { createTabRow } from "../../components/createTabRow";

@@ -3,9 +3,9 @@ import {
   type AgentAvatarShape,
   DEFAULT_AGENT_AVATAR_SHAPE,
   normalizeAgentAvatarShape,
-} from "@openbot/contracts/agent-berry-avatar";
-import type { AgentProviderId } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+} from "@marion/contracts/agent-berry-avatar";
+import type { AgentProviderId } from "@marion/contracts/agent-providers";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentReasoningEffort,
   type AvatarColor,
@@ -21,8 +21,8 @@ import {
   type ModelDefaultsChange,
   SKILL_DESCRIPTION_MAX_LENGTH,
   UNIVERSAL_MEMORY_TEXT_LIMIT,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import type { MarionBotsExport, MarionExportBot, MarionExportRoutine, MarionExportSkill } from "./bots-export-parser";
 
 export const MARION_IMPORT_SOURCE = "marion-agent-export";

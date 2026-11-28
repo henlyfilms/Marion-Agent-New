@@ -1,5 +1,5 @@
-import type { MarionLifeOutboxStatus } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import type { MarionLifeOutboxStatus } from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { Effect, Result } from "effect";
 import { isMarionLifeAck, MarionLifeCallFailed, type MarionLifeValue } from "./marion-life-client";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";

@@ -1,6 +1,6 @@
-import { coordinatorText } from "@openbot/contracts/coordinator-text";
-import type { ChannelSummary } from "@openbot/contracts/ipc";
-import { Badge, buttonVariants, ContextMenu } from "@openbot/ui";
+import { coordinatorText } from "@marion/contracts/coordinator-text";
+import type { ChannelSummary } from "@marion/contracts/ipc";
+import { Badge, buttonVariants, ContextMenu } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";

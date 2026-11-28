@@ -103,7 +103,7 @@ and after the relay restarts. It sends a ping every 30 seconds.
 Each webhook routine has its own URL and secret. Marion Agent can have at most 64 webhook routines.
 
 You can also ask an agent in chat to make a webhook routine. The agent calls
-`openbot.create_webhook_routine` and tells you the URL and the request format. It does not get the
+`marion.create_webhook_routine` and tells you the URL and the request format. It does not get the
 secret. A card in the chat shows the URL; press the regenerate button on the card to make the
 secret, then copy it. When the agent makes the routine for another agent, get the secret in that
 agent's routine editor.
@@ -114,13 +114,13 @@ regenerate button) on the card or in the routine editor, and confirm. Marion Age
 secret and saves it as an API key of that agent only, with a name such as `WEBHOOK_SECRET_3F2A…`
 (the routine ID in upper case, with no dashes). The old secret stops working immediately. Nobody
 copies the secret, and it does not show in the chat. The agent reads it from the key file
-(`openbot.list_api_keys` gives the path). When you regenerate the secret or use the sender's secret
+(`marion.list_api_keys` gives the path). When you regenerate the secret or use the sender's secret
 later, Marion Agent also updates the key. When you delete the routine or change its trigger to a
 schedule, Marion Agent deletes the key. A channel routine has no single agent, so it does not show
 the button.
 
 To change the event type or the filters from the chat, ask the agent: it calls
-`openbot.update_webhook_routine`. You can also change them on the card and press **Save**. The URL
+`marion.update_webhook_routine`. You can also change them on the card and press **Save**. The URL
 and the secret stay the same. Only your message can start these tools: a routine run or another
 agent's message cannot make or change a webhook routine.
 
@@ -135,7 +135,7 @@ change it back to **Webhook**, the routine gets a new URL and a new secret.
 
 In the routine editor, select **Send test event**. Marion Agent makes an event that matches the
 event type and the filters, signs it with the routine secret, and receives it as it receives a
-relayed request. The event type is `openbot.test` when the routine accepts all types. The test shows
+relayed request. The event type is `marion.test` when the routine accepts all types. The test shows
 in the history, and a match starts one run. A paused routine does not run. The test does not go
 through the relay, so it does not show whether a sender can reach the URL. To check the full path,
 send the Node example below.

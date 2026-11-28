@@ -4,8 +4,8 @@ import type {
   WorkflowGitHubHistory,
   WorkflowSummary,
   WorkflowVersion,
-} from "@openbot/contracts/ipc";
-import type { WorkflowRunView } from "@openbot/ui/features/workflows/workflow-run-view";
+} from "@marion/contracts/ipc";
+import type { WorkflowRunView } from "@marion/ui/features/workflows/workflow-run-view";
 
 export interface StoredWorkflow {
   detail: WorkflowDetail;

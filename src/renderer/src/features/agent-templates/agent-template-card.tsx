@@ -1,6 +1,6 @@
-import { AppLogo } from "@openbot/brand";
-import { AGENT_TEMPLATE_CARD, type AgentTemplatePreview } from "@openbot/contracts/ipc";
-import { avatarHeadColor, createStaticAvatarSvg } from "@openbot/ui/bloub-avatar";
+import { AppLogo } from "@marion/brand";
+import { AGENT_TEMPLATE_CARD, type AgentTemplatePreview } from "@marion/contracts/ipc";
+import { avatarHeadColor, createStaticAvatarSvg } from "@marion/ui/bloub-avatar";
 import { render } from "@solidjs/web";
 import { flush } from "solid-js";
 import { loadImage, loadSvg, withAlpha } from "../../avatar-canvas";
@@ -48,12 +48,12 @@ function themeColors(): ThemeColors {
     return value;
   };
   return {
-    canvas: token("--openbot-bg-native-canvas"),
-    primary: token("--openbot-text-primary"),
-    secondary: token("--openbot-text-secondary"),
-    muted: token("--openbot-text-muted"),
-    logo: token("--openbot-logo-production"),
-    logoEye: token("--openbot-logo-production-eye"),
+    canvas: token("--marion-bg-native-canvas"),
+    primary: token("--marion-text-primary"),
+    secondary: token("--marion-text-secondary"),
+    muted: token("--marion-text-muted"),
+    logo: token("--marion-logo-production"),
+    logoEye: token("--marion-logo-production-eye"),
   };
 }
 
@@ -113,7 +113,7 @@ async function drawColumn(
   await drawLogo(context, x, 92, 44, colors);
   context.fillStyle = colors.primary;
   context.font = `600 28px ${FONT}`;
-  context.fillText("OpenBot", x + 58, 124);
+  context.fillText("Marion Agent", x + 58, 124);
 
   let y = 154;
   context.font = `700 60px ${FONT}`;
@@ -140,7 +140,7 @@ async function drawColumn(
     y += lineHeight;
   }
 
-  const label = "Add to OpenBot";
+  const label = "Add to Marion Agent";
   context.font = `600 24px ${FONT}`;
   const pillWidth = context.measureText(label).width + 64;
   context.fillStyle = colors.primary;

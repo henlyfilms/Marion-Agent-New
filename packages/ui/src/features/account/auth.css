@@ -1,7 +1,7 @@
 .account-login-screen,
 .initial-setup-screen {
   position: absolute;
-  z-index: var(--openbot-layer-dialog);
+  z-index: var(--marion-layer-dialog);
   inset: 0;
   min-height: 100vh;
   display: grid;
@@ -12,13 +12,13 @@
 
 .account-login-screen {
   grid-template-rows: minmax(0, 1fr) auto;
-  padding: 32px 24px var(--openbot-space-4);
-  background: var(--openbot-bg-canvas);
+  padding: 32px 24px var(--marion-space-4);
+  background: var(--marion-bg-canvas);
 }
 
 .initial-setup-screen {
   padding: 52px 24px 32px;
-  background: radial-gradient(circle at 50% 18%, var(--openbot-hover), transparent 34%), var(--openbot-bg-canvas);
+  background: radial-gradient(circle at 50% 18%, var(--marion-hover), transparent 34%), var(--marion-bg-canvas);
 }
 
 .account-login-shell {
@@ -43,11 +43,11 @@
 }
 
 .account-login-wordmark {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-display);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-display);
   font-weight: 620;
   letter-spacing: -0.015em;
-  line-height: var(--openbot-leading-display);
+  line-height: var(--marion-leading-display);
 }
 
 .account-login {
@@ -60,8 +60,8 @@
 
 .account-login h1 {
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-3xl);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-3xl);
   font-weight: 580;
   letter-spacing: -0.035em;
   line-height: 30px;
@@ -69,13 +69,13 @@
 
 .account-login-description {
   margin: 8px 0 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-lg);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-lg);
   line-height: 21px;
 }
 
 .account-login-description strong {
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
   font-weight: 560;
 }
 
@@ -86,16 +86,16 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-surface-light);
-  color: var(--openbot-text-on-light);
-  font-size: var(--openbot-text-md);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-surface-light);
+  color: var(--marion-text-on-light);
+  font-size: var(--marion-text-md);
   font-weight: 650;
   transition:
-    background-color var(--openbot-duration-hover) ease,
-    border-color var(--openbot-duration-hover) ease,
-    transform var(--openbot-duration-fast) cubic-bezier(0.23, 1, 0.32, 1);
+    background-color var(--marion-duration-hover) ease,
+    border-color var(--marion-duration-hover) ease,
+    transform var(--marion-duration-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .account-login > .account-login-primary {
@@ -112,30 +112,30 @@
 .account-login-form input:not(.otp-input-native) {
   width: 100%;
   height: 44px;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-md);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-md);
   outline: 0;
-  background: var(--openbot-bg-control);
+  background: var(--marion-bg-control);
   padding: 0 12px;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-lg);
   transition:
-    border-color var(--openbot-duration-hover) ease,
-    background-color var(--openbot-duration-hover) ease,
-    box-shadow var(--openbot-duration-hover) ease;
+    border-color var(--marion-duration-hover) ease,
+    background-color var(--marion-duration-hover) ease,
+    box-shadow var(--marion-duration-hover) ease;
 }
 
 .account-login-form input:not(.otp-input-native):focus {
-  border-color: var(--openbot-border-focus);
-  background: var(--openbot-bg-surface);
+  border-color: var(--marion-border-focus);
+  background: var(--marion-bg-surface);
 }
 
 .account-login-form input:not(.otp-input-native)[aria-invalid="true"] {
-  border-color: var(--openbot-danger);
+  border-color: var(--marion-danger);
 }
 
 .account-login-form input:not(.otp-input-native)::placeholder {
-  color: var(--openbot-text-placeholder);
+  color: var(--marion-text-placeholder);
 }
 
 .account-login-primary:disabled,
@@ -148,7 +148,7 @@
 
 .account-login-code-actions {
   width: 100%;
-  min-height: var(--openbot-control-sm);
+  min-height: var(--marion-control-sm);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -161,12 +161,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .account-login-primary:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--openbot-text-primary);
+    background: var(--marion-text-primary);
   }
 
   .account-login-form input:not(.otp-input-native):hover:not(:focus) {
-    border-color: var(--openbot-border-strong);
-    background: var(--openbot-bg-surface);
+    border-color: var(--marion-border-strong);
+    background: var(--marion-bg-surface);
   }
 }
 
@@ -189,7 +189,7 @@
   margin-bottom: 7px;
   padding: 0;
   color: var(--text-secondary);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   font-weight: 560;
 }
 
@@ -198,7 +198,7 @@
   min-height: 25px;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
   margin-bottom: 7px;
 }
 
@@ -208,21 +208,21 @@
 
 .ui-button.provider-picker-refresh {
   min-height: 25px;
-  gap: var(--openbot-space-1);
-  border-radius: var(--openbot-radius-md);
-  color: var(--openbot-text-muted);
-  padding-inline: var(--openbot-space-2);
+  gap: var(--marion-space-1);
+  border-radius: var(--marion-radius-md);
+  color: var(--marion-text-muted);
+  padding-inline: var(--marion-space-2);
 }
 
 .ui-button.provider-picker-refresh:hover:not(:disabled, [aria-disabled="true"]) {
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
 }
 
 .provider-picker-list {
   overflow: hidden;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-sidebar);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-sidebar);
 }
 
 .provider-picker-option {
@@ -248,20 +248,20 @@
 
 .provider-picker-option + .provider-picker-option,
 .provider-picker-option-custom {
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--marion-border);
 }
 
 .provider-picker-option:hover:not(.provider-picker-option-unavailable),
 .provider-picker-option:focus-within {
-  background: var(--openbot-hover);
+  background: var(--marion-hover);
 }
 
 .provider-picker-option-selected {
-  background: var(--openbot-hover);
+  background: var(--marion-hover);
 }
 
 .provider-picker-option-unavailable {
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .provider-picker-option-unavailable .provider-picker-option-selection {
@@ -273,14 +273,14 @@
 }
 
 .provider-picker-option-selectable-unavailable:hover {
-  background: var(--openbot-hover);
+  background: var(--marion-hover);
 }
 
 .provider-picker-option input {
   width: 14px;
   height: 14px;
   margin: 0;
-  accent-color: var(--openbot-text-primary);
+  accent-color: var(--marion-text-primary);
 }
 
 .provider-picker-actions {
@@ -292,18 +292,18 @@
   min-width: 58px;
   min-height: 28px;
   margin-inline-end: 8px;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
   padding-inline: 9px;
 }
 
 .ui-button.provider-picker-connect {
-  background: var(--openbot-accent);
-  color: var(--openbot-text-primary);
+  background: var(--marion-accent);
+  color: var(--marion-text-primary);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .ui-button.provider-picker-connect:hover:not(:disabled):not([data-disabled]) {
-    background: var(--openbot-accent-hover);
+    background: var(--marion-accent-hover);
   }
 }
 
@@ -311,15 +311,15 @@
   width: 18px;
   height: 18px;
   overflow: visible;
-  fill: var(--openbot-provider-current);
+  fill: var(--marion-provider-current);
 }
 
 .provider-picker-custom-mark {
   width: 18px;
   height: 18px;
   grid-column: 2;
-  color: var(--openbot-text-secondary);
-  stroke-width: var(--openbot-icon-stroke-lg);
+  color: var(--marion-text-secondary);
+  stroke-width: var(--marion-icon-stroke-lg);
 }
 
 .provider-picker-option-unavailable .provider-picker-logo,
@@ -328,7 +328,7 @@
 }
 
 .provider-picker-option-runtime {
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
 }
 
 .provider-picker-option-runtime .provider-picker-logo {
@@ -348,21 +348,21 @@
 }
 
 .provider-picker-name {
-  font-size: var(--openbot-text-md);
+  font-size: var(--marion-text-md);
   font-weight: 530;
   line-height: 18px;
 }
 
 .provider-picker-email {
   color: var(--text-muted);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   line-height: 15px;
 }
 
 .provider-picker-check-error {
   overflow: hidden;
-  color: var(--openbot-warning);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-warning);
+  font-size: var(--marion-text-sm);
   line-height: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -383,13 +383,13 @@
 }
 
 .provider-picker-option-selected .provider-picker-email {
-  color: var(--openbot-text-readable);
+  color: var(--marion-text-readable);
 }
 
 .provider-picker-add-account svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .provider-picker-accounts {
@@ -417,7 +417,7 @@
 }
 
 .provider-picker-account + .provider-picker-account {
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--marion-border);
 }
 
 .provider-picker-account-copy {
@@ -445,7 +445,7 @@
 .provider-picker-version {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   font-variant-numeric: tabular-nums;
   line-height: 16px;
   text-overflow: ellipsis;
@@ -453,7 +453,7 @@
 }
 
 .provider-picker-option-selected .provider-picker-version {
-  color: var(--openbot-text-readable);
+  color: var(--marion-text-readable);
 }
 
 .provider-picker-status {
@@ -461,14 +461,14 @@
   align-items: center;
   gap: 6px;
   color: var(--text-muted);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   line-height: 16px;
   white-space: nowrap;
 }
 
 .provider-picker-custom-count {
   color: var(--text-muted);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   line-height: 16px;
   white-space: nowrap;
 }
@@ -476,68 +476,68 @@
 .ui-button.provider-picker-custom-count {
   min-height: 28px;
   margin-inline-end: 8px;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
   padding-inline: 9px;
   color: var(--text-muted);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
 }
 
 .provider-picker-status-available {
-  color: var(--openbot-success);
+  color: var(--marion-success);
 }
 
 .provider-picker-status-sign-in-required,
 .provider-picker-status-outdated,
 .provider-picker-status-update-available {
-  color: var(--openbot-warning);
+  color: var(--marion-warning);
 }
 
 .provider-picker-status-ready {
-  color: var(--openbot-success);
+  color: var(--marion-success);
 }
 
 .provider-picker-status-download-error {
-  color: var(--openbot-danger);
+  color: var(--marion-danger);
 }
 
 .provider-picker-status-finishing {
-  color: var(--openbot-warning);
+  color: var(--marion-warning);
 }
 
 .provider-picker-status-not-installed,
 .provider-picker-status-checking,
 .provider-picker-status-error {
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .provider-picker-status i {
   width: 5px;
   height: 5px;
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-dim);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-text-dim);
 }
 
 .provider-picker-status-available i {
-  background: var(--openbot-success);
+  background: var(--marion-success);
 }
 
 .provider-picker-status-sign-in-required i,
 .provider-picker-status-outdated i,
 .provider-picker-status-update-available i {
-  background: var(--openbot-warning);
+  background: var(--marion-warning);
 }
 
 .provider-picker-status-not-installed i,
 .provider-picker-status-checking i,
 .provider-picker-status-error i {
-  background: var(--openbot-text-dim);
+  background: var(--marion-text-dim);
 }
 
 .provider-picker-hint {
   margin: 7px 0 0;
   color: var(--text-muted);
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   line-height: 16px;
 }
 
@@ -546,7 +546,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
   margin-top: 7px;
 }
 
@@ -556,9 +556,9 @@
 
 .ui-button.provider-picker-more {
   flex: 0 0 auto;
-  gap: var(--openbot-space-1-5);
+  gap: var(--marion-space-1-5);
   margin-inline-start: auto;
-  margin-inline-end: calc(var(--openbot-space-2) * -1);
+  margin-inline-end: calc(var(--marion-space-2) * -1);
 }
 
 .provider-picker-logo-stack {
@@ -573,9 +573,9 @@
   height: 20px;
   display: grid;
   place-items: center;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control-active);
-  box-shadow: 0 0 0 2px var(--openbot-bg-canvas);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-bg-control-active);
+  box-shadow: 0 0 0 2px var(--marion-bg-canvas);
 }
 
 .provider-picker-logo-stack-mark + .provider-picker-logo-stack-mark {
@@ -595,27 +595,27 @@
 
 .custom-provider-dialog.provider-more-dialog {
   width: min(400px, 100%);
-  max-height: min(600px, calc(100dvh - min(14vh, 120px) - var(--openbot-space-6)));
-  padding: var(--openbot-space-2);
+  max-height: min(600px, calc(100dvh - min(14vh, 120px) - var(--marion-space-6)));
+  padding: var(--marion-space-2);
 }
 
 .provider-more-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-3) var(--openbot-space-1);
+  padding-block: var(--marion-space-1);
+  padding-inline: var(--marion-space-3) var(--marion-space-1);
 }
 
 .provider-more-title {
   margin: 0;
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--marion-text-lg);
+  font-weight: var(--marion-weight-semibold);
 }
 
 .ui-input.provider-more-search {
   flex-shrink: 0;
-  margin: var(--openbot-space-1) 0 var(--openbot-space-2);
+  margin: var(--marion-space-1) 0 var(--marion-space-2);
 }
 
 .provider-more-search::-webkit-search-cancel-button {
@@ -634,10 +634,10 @@
   grid-template-columns: 18px minmax(0, 1fr);
   justify-content: stretch;
   align-items: center;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  gap: var(--marion-space-3);
+  padding: var(--marion-space-2) var(--marion-space-3);
   border: 0;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
   color: inherit;
   font: inherit;
   line-height: normal;
@@ -646,7 +646,7 @@
 }
 
 .ui-button.provider-more-row:focus-visible {
-  outline: 2px solid var(--openbot-border-focus);
+  outline: 2px solid var(--marion-border-focus);
   outline-offset: -2px;
 }
 
@@ -656,16 +656,16 @@
 
 .provider-more-divider {
   height: 1px;
-  margin: var(--openbot-space-1) var(--openbot-space-3);
+  margin: var(--marion-space-1) var(--marion-space-3);
   border: 0;
-  background: var(--openbot-border);
+  background: var(--marion-border);
 }
 
 .provider-more-empty {
   margin: 0;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  padding: var(--marion-space-2) var(--marion-space-3);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
 }
 
 @media (max-width: 620px) {
@@ -691,17 +691,17 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .account-login {
-    animation: setup-enter var(--openbot-duration-overlay) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: setup-enter var(--marion-duration-overlay) cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
   .account-login[data-transition="forward"] .account-login-title,
   .account-login[data-transition="forward"] .account-login-description {
-    animation: account-login-copy-forward var(--openbot-duration-overlay) var(--openbot-ease-out) both;
+    animation: account-login-copy-forward var(--marion-duration-overlay) var(--marion-ease-out) both;
   }
 
   .account-login[data-transition="back"] .account-login-title,
   .account-login[data-transition="back"] .account-login-description {
-    animation: account-login-copy-back var(--openbot-duration-overlay) var(--openbot-ease-out) both;
+    animation: account-login-copy-back var(--marion-duration-overlay) var(--marion-ease-out) both;
   }
 
   .account-login[data-transition] .account-login-description {
@@ -710,11 +710,11 @@
 
   .account-login[data-transition="forward"]
     .account-login-form:is([data-auth-panel="code"], [data-auth-panel="company"]) {
-    animation: account-login-panel-forward var(--openbot-duration-overlay) 32ms var(--openbot-ease-out) both;
+    animation: account-login-panel-forward var(--marion-duration-overlay) 32ms var(--marion-ease-out) both;
   }
 
   .account-login[data-transition="back"] .account-login-form[data-auth-panel="email"] {
-    animation: account-login-panel-back var(--openbot-duration-overlay) 32ms var(--openbot-ease-out) both;
+    animation: account-login-panel-back var(--marion-duration-overlay) 32ms var(--marion-ease-out) both;
   }
 
   .account-login:dir(rtl)[data-transition="forward"] :is(.account-login-title, .account-login-description) {
@@ -792,12 +792,12 @@ button {
 button:not(.ui-button):focus-visible,
 input:not(.ui-input):focus-visible,
 textarea:not(.ui-textarea):focus-visible {
-  outline: 2px solid var(--openbot-border-focus);
+  outline: 2px solid var(--marion-border-focus);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: var(--openbot-accent-strong);
+  background: var(--marion-accent-strong);
 }
 
 * {
@@ -813,28 +813,28 @@ textarea:not(.ui-textarea):focus-visible {
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    var(--openbot-text-primary) 18px,
-    var(--openbot-text-primary) 100%
+    var(--marion-text-primary) 18px,
+    var(--marion-text-primary) 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    var(--openbot-text-primary) 18px,
-    var(--openbot-text-primary) 100%
+    var(--marion-text-primary) 18px,
+    var(--marion-text-primary) 100%
   );
 }
 
 .scroll-fade-bottom:not(.scroll-fade-top) {
   -webkit-mask-image: linear-gradient(
     to bottom,
-    var(--openbot-text-primary) 0,
-    var(--openbot-text-primary) calc(100% - 18px),
+    var(--marion-text-primary) 0,
+    var(--marion-text-primary) calc(100% - 18px),
     transparent 100%
   );
   mask-image: linear-gradient(
     to bottom,
-    var(--openbot-text-primary) 0,
-    var(--openbot-text-primary) calc(100% - 18px),
+    var(--marion-text-primary) 0,
+    var(--marion-text-primary) calc(100% - 18px),
     transparent 100%
   );
 }
@@ -843,15 +843,15 @@ textarea:not(.ui-textarea):focus-visible {
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    var(--openbot-text-primary) 18px,
-    var(--openbot-text-primary) calc(100% - 18px),
+    var(--marion-text-primary) 18px,
+    var(--marion-text-primary) calc(100% - 18px),
     transparent 100%
   );
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    var(--openbot-text-primary) 18px,
-    var(--openbot-text-primary) calc(100% - 18px),
+    var(--marion-text-primary) 18px,
+    var(--marion-text-primary) calc(100% - 18px),
     transparent 100%
   );
 }
@@ -861,14 +861,14 @@ body,
 .initial-setup-screen,
 .app-frame,
 .conversation-panel {
-  background: var(--openbot-bg-canvas);
+  background: var(--marion-bg-canvas);
 }
 
 .panel-edge,
 .settings-panel,
 .browser-panel,
 .provider-picker-list {
-  border-color: var(--openbot-border);
+  border-color: var(--marion-border);
 }
 
 .search-field,
@@ -877,9 +877,9 @@ body,
 .settings-field textarea,
 .settings-field select,
 .account-login-form input {
-  border-color: var(--openbot-border);
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
+  border-color: var(--marion-border);
+  background: var(--marion-bg-surface);
+  color: var(--marion-text-primary);
 }
 
 .search-field:focus-within,
@@ -888,8 +888,8 @@ body,
 .settings-field textarea:focus,
 .settings-field select:focus,
 .account-login-form input:focus {
-  border-color: var(--openbot-border-focus);
-  background: var(--openbot-bg-surface-raised);
+  border-color: var(--marion-border-focus);
+  background: var(--marion-bg-surface-raised);
 }
 
 .search-field input::placeholder,
@@ -897,50 +897,50 @@ body,
 .settings-field input::placeholder,
 .settings-field textarea::placeholder,
 .account-login-form input::placeholder {
-  color: var(--openbot-text-placeholder);
+  color: var(--marion-text-placeholder);
 }
 
 .provider-picker-option-selected,
 .provider-model-option-selected {
-  border-color: var(--openbot-border-focus);
-  background: var(--openbot-accent-soft);
-  color: var(--openbot-text-primary);
+  border-color: var(--marion-border-focus);
+  background: var(--marion-accent-soft);
+  color: var(--marion-text-primary);
 }
 
 .provider-picker-option,
 .provider-model-option {
-  border-color: var(--openbot-border);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-secondary);
+  border-color: var(--marion-border);
+  background: var(--marion-bg-control);
+  color: var(--marion-text-secondary);
 }
 
 .provider-picker-option:hover:not(.provider-picker-option-unavailable),
 .provider-picker-option:focus-within,
 .provider-model-option:hover,
 .provider-model-option:focus-visible {
-  background: var(--openbot-bg-control-hover);
-  color: var(--openbot-text-primary);
+  background: var(--marion-bg-control-hover);
+  color: var(--marion-text-primary);
 }
 
 .voice-button,
 .voice-button-active,
 .account-login-primary {
-  background: var(--openbot-surface-light);
-  color: var(--openbot-text-on-light);
+  background: var(--marion-surface-light);
+  color: var(--marion-text-on-light);
 }
 
 .voice-button:hover,
 .voice-button-active:hover,
 .account-login-primary:hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--openbot-text-primary);
-  color: var(--openbot-text-on-light);
+  background: var(--marion-text-primary);
+  color: var(--marion-text-on-light);
 }
 
 .provider-picker-status-available i {
-  color: var(--openbot-success);
+  color: var(--marion-success);
 }
 
 .provider-picker-status-sign-in-required i,
 .provider-picker-status-outdated i {
-  color: var(--openbot-warning);
+  color: var(--marion-warning);
 }

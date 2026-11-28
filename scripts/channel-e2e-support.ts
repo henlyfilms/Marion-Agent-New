@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isAgentProvider } from "@openbot/contracts/agent-providers";
+import { isAgentProvider } from "@marion/contracts/agent-providers";
 import type {
   AgentSummary,
   Channel,
@@ -10,18 +10,18 @@ import type {
   ChannelPage,
   ChannelSummary,
   ClientAgentSummary,
-  OpenBotDesktopApi,
+  MarionDesktopApi,
   QueueSnapshot,
   UpdateAgentInput,
-} from "@openbot/contracts/ipc";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { createMarionLogger } from "@marion/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    marion: MarionDesktopApi;
   }
 }
 
@@ -51,7 +51,7 @@ export async function connectChannelE2e(command: string): Promise<ChannelE2e> {
     instanceNamed: true,
     target: instance.instanceId,
   });
-  const session = await connectToDevApp(instance.remoteDebuggingPort, createOpenBotLogger(command), {
+  const session = await connectToDevApp(instance.remoteDebuggingPort, createMarionLogger(command), {
     expectedRendererPort: instance.rendererPort,
     ownerPid: instance.pid,
   });
@@ -59,7 +59,7 @@ export async function connectChannelE2e(command: string): Promise<ChannelE2e> {
 }
 
 export function writeReport(name: string, report: unknown): string {
-  const out = resolve(import.meta.dirname, `../.openbot-build/${name}`);
+  const out = resolve(import.meta.dirname, `../.marion-build/${name}`);
   mkdirSync(out, { recursive: true });
   const path = resolve(out, "report.json");
   writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
@@ -89,12 +89,12 @@ export class ChannelClient {
   constructor(readonly page: Page) {}
 
   async agents(): Promise<AgentSummary[]> {
-    const agents = await this.page.evaluate(() => window.openbot.agent.listAgents());
+    const agents = await this.page.evaluate(() => window.marion.agent.listAgents());
     return agents.filter((agent): agent is AgentSummary => isAgentProvider(agent.provider));
   }
 
   list(): Promise<ChannelSummary[]> {
-    return this.page.evaluate(() => window.openbot.agent.listChannels());
+    return this.page.evaluate(() => window.marion.agent.listChannels());
   }
 
   async summary(channelId: string): Promise<ChannelSummary> {
@@ -104,11 +104,11 @@ export class ChannelClient {
   }
 
   read(channelId: string): Promise<ChannelPage> {
-    return this.page.evaluate((id) => window.openbot.agent.readChannel({ channelId: id }), channelId);
+    return this.page.evaluate((id) => window.marion.agent.readChannel({ channelId: id }), channelId);
   }
 
   command(command: ChannelCommand): Promise<Channel> {
-    return this.page.evaluate((input) => window.openbot.agent.channelCommand(input), command);
+    return this.page.evaluate((input) => window.marion.agent.channelCommand(input), command);
   }
 
   async create(name: string, members: string[], leadAgentId: string | null): Promise<Channel> {
@@ -151,23 +151,23 @@ export class ChannelClient {
   }
 
   queue(agentId: string): Promise<QueueSnapshot> {
-    return this.page.evaluate((id) => window.openbot.agent.listQueue(id), agentId);
+    return this.page.evaluate((id) => window.marion.agent.listQueue(id), agentId);
   }
 
   sendToAgent(agentId: string, text: string) {
     this.chatted.add(agentId);
     return this.page.evaluate(
-      (input) => window.openbot.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }),
+      (input) => window.marion.agent.sendMessage({ ...input, clientMessageId: crypto.randomUUID() }),
       { agentId, text },
     );
   }
 
   setHidden(agentId: string, hidden: boolean) {
-    return this.page.evaluate((input) => window.openbot.agent.setAgentHidden(input), { agentId, hidden });
+    return this.page.evaluate((input) => window.marion.agent.setAgentHidden(input), { agentId, hidden });
   }
 
   update(agentId: string, change: Omit<UpdateAgentInput, "agentId">): Promise<ClientAgentSummary> {
-    return this.page.evaluate((input) => window.openbot.agent.updateAgent(input), { agentId, ...change });
+    return this.page.evaluate((input) => window.marion.agent.updateAgent(input), { agentId, ...change });
   }
 
   async stopOwnChat(agentId: string): Promise<void> {
@@ -175,7 +175,7 @@ export class ChannelClient {
     for (const delivery of snapshot?.deliveries ?? [])
       if (delivery.turnId && (delivery.status === "starting" || delivery.status === "running"))
         await this.page
-          .evaluate((input) => window.openbot.agent.interrupt(input), { agentId, turnId: delivery.turnId })
+          .evaluate((input) => window.marion.agent.interrupt(input), { agentId, turnId: delivery.turnId })
           .catch(() => undefined);
   }
 
@@ -187,7 +187,7 @@ export class ChannelClient {
         if (task.state === "queued" || task.state === "running" || task.state === "waiting")
           await this.taskCommand("stop", channelId, task.id).catch(() => undefined);
       await this.command({ type: "archive", operationId: crypto.randomUUID(), channelId }).catch(() => undefined);
-      await this.page.evaluate((id) => window.openbot.agent.deleteChannel(id), channelId).catch(() => undefined);
+      await this.page.evaluate((id) => window.marion.agent.deleteChannel(id), channelId).catch(() => undefined);
     }
   }
 }

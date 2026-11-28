@@ -1,5 +1,5 @@
-import type { AddedAgent, McpSignInState, ServerSummary } from "@openbot/contracts/ipc";
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
+import type { AddedAgent, McpSignInState, ServerSummary } from "@marion/contracts/ipc";
+import type { MarketplaceListingLink } from "@marion/contracts/marketplace-links";
 import type { ComponentProps } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Loading, omit, Show } from "solid-js";
 import type { AgentTemplateInstallCalls } from "./features/agent-templates/agent-templates-port";

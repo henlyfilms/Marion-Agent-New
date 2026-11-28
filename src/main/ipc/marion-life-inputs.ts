@@ -1,12 +1,12 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AddComposioServerInput,
   COMPOSIO_KEY_LIMIT,
   MARION_LIFE_KEY_LIMIT,
   type SetMarionLifeKeyInput,
   type SetMarionLifeOptionsInput,
-} from "@openbot/contracts/ipc";
-import { isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isString } from "@marion/contracts/runtime-values";
 import { isObject, optionalBoolean, requireString } from "./validation";
 
 export function parseSetMarionLifeKey(value: unknown): SetMarionLifeKeyInput {

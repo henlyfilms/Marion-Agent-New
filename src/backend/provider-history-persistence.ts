@@ -3,11 +3,11 @@ import type { AcpHistoryPersistence } from "./acp-client";
 import type { AgentProvider } from "./agent-client";
 import { databaseRow, optionalStringColumn, requiredStringColumn } from "./database/database-rows";
 import type { ProviderHistoryTurnCursor } from "./database/provider-history-store";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { MarionDatabase } from "./marion-database";
 import { providerSync } from "./provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryRequest } from "./provider-history";
 
-export function providerHistoryPersistence(database: OpenBotDatabase, provider: AgentProvider): AcpHistoryPersistence {
+export function providerHistoryPersistence(database: MarionDatabase, provider: AgentProvider): AcpHistoryPersistence {
   const recordsOnly = provider !== "codex" && provider !== "claude";
   const findSession = (externalSessionId: string) => {
     const row = database.connection

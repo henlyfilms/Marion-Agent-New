@@ -1,5 +1,5 @@
-import { sourceText } from "@openbot/i18n/source";
-import { errorReference } from "@openbot/user-errors/reference";
+import { sourceText } from "@marion/i18n/source";
+import { errorReference } from "@marion/user-errors/reference";
 import { Effect, Result, Schema } from "effect";
 import { runTeamEffect } from "./effect-boundary";
 

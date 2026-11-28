@@ -4,16 +4,16 @@ import {
   isQueuedAgentReply,
   type QueueDelivery,
   type QueueSnapshot,
-} from "@openbot/contracts/ipc";
-import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
+} from "@marion/contracts/ipc";
+import { markdownPreviewText } from "@marion/contracts/markdown-preview-text";
+import type { AgentMessage, AgentProfile } from "@marion/ui/data";
 import {
   type AwaitingReplyItem,
   type AwaitingReplyState,
   awaitingReplyEnded,
-} from "@openbot/ui/features/conversation/AwaitingReplies";
-import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/AwaitingReplies";
+import type { SidebarAgentWait } from "@marion/ui/features/sidebar/sidebar-agent-states";
+import { currentText } from "@marion/ui/text";
 
 const PREVIEW_LIMIT = 160;
 

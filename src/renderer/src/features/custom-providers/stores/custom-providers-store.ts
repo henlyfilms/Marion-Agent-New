@@ -3,8 +3,8 @@ import type {
   CustomProviderSummary,
   SaveCustomProviderInput,
   UpdateCustomProviderInput,
-} from "@openbot/contracts/ipc";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { currentText } from "@marion/ui/text";
 import { createStore } from "solid-js";
 import type { CustomProvidersEndpointApi } from "../custom-providers-port";
 

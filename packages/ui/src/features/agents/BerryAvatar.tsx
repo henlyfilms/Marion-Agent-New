@@ -1,5 +1,5 @@
-import { BERRY_AVATAR_GEOMETRY } from "@openbot/brand/berry-avatar-geometry";
-import type { AgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
+import { BERRY_AVATAR_GEOMETRY } from "@marion/brand/berry-avatar-geometry";
+import type { AgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
 import { createUniqueId, For, Show } from "solid-js";
 
 export interface BerryAvatarAppearance {

@@ -1,4 +1,4 @@
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppTextKey } from "@marion/i18n";
 import {
   isTalkKeyCode,
   sameTalkKey,

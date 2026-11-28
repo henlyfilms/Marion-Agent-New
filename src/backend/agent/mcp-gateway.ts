@@ -11,11 +11,11 @@ import type {
   SetMcpServerEnabledInput,
   SignOutMcpServerInput,
   TestMcpServerInput,
-} from "@openbot/contracts/ipc";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, mcpConfigErrors, normalizeMcpConfig } from "@openbot/contracts/ipc";
-import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
-import { type Logger, redactSecrets, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { GITHUB_CONNECTOR_MCP_SERVER_ID, mcpConfigErrors, normalizeMcpConfig } from "@marion/contracts/ipc";
+import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@marion/contracts/mcp-accounts";
+import { matchingSourceKeys, sourceText, sourceTextValues } from "@marion/i18n/source";
+import { type Logger, redactSecrets, toLogValue } from "@marion/logging";
 import { Effect, Exit, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";

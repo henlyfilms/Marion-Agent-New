@@ -1,4 +1,4 @@
-import { WhatsNewDialog } from "@openbot/ui/features/updates/WhatsNewDialog";
+import { WhatsNewDialog } from "@marion/ui/features/updates/WhatsNewDialog";
 import { createEffect, untrack } from "solid-js";
 import { useWhatsNew } from "./whats-new-context";
 

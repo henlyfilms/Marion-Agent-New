@@ -1,9 +1,9 @@
-import type { ServerAppearance } from "@openbot/contracts/ipc";
+import type { ServerAppearance } from "@marion/contracts/ipc";
 import { createSignal, onSettled } from "solid-js";
 import { fn } from "storybook/test";
 import { ServerSettingsModal, type ServerSettingsModalProps } from "../src/features/servers/ServerSettingsModal";
 import { STORY_SERVERS } from "../src/preview/fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 import { SettingsPageStory } from "./settings-page-story";
 
 const STORY_LOCAL_SERVER = STORY_SERVERS[0];
@@ -21,12 +21,12 @@ export const serverSettingsArgs = () =>
   }) satisfies Omit<ServerSettingsModalProps, "page">;
 
 export function ServerSettingsStory(props: { settings: Omit<ServerSettingsModalProps, "page"> }) {
-  const previous = window.openbot;
-  const mock = createMockOpenBot();
-  window.openbot = mock.api;
+  const previous = window.marion;
+  const mock = createMockMarion();
+  window.marion = mock.api;
   onSettled(() => () => {
     mock.dispose();
-    window.openbot = previous;
+    window.marion = previous;
   });
   const [appearance, setAppearance] = createSignal<ServerAppearance | null | undefined>(undefined);
   const server = () => {

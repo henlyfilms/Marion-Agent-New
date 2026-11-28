@@ -1,5 +1,5 @@
-import { type LearningEvidence, type LearningScope, learningAgentScope } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type LearningEvidence, type LearningScope, learningAgentScope } from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
@@ -13,7 +13,7 @@ import {
 } from "../learning/learning-rules";
 import type { SubmitSummary } from "../learning/learning-service";
 import type { DynamicToolCallParams } from "../protocol";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 
 export const PROPOSE_LEARNING_TOOL = "propose_learning";
 
@@ -62,14 +62,14 @@ export interface LearningToolHost {
 
 const EXPLICIT_FORGET = /\b(?:forget|delete|remove|erase)\b/iu;
 
-function summaryResult(summary: SubmitSummary): OpenBotToolResponse {
+function summaryResult(summary: SubmitSummary): MarionToolResponse {
   if (summary.blocked > 0)
-    return openBotToolFailure(
+    return marionToolFailure(
       "Learning refused this change: it touches a locked rule, an unknown item, or a full list. Do not try again.",
     );
-  if (summary.confirmed > 0) return openBotToolResult({ status: "confirmed", note: "This is already known." });
-  if (summary.applied > 0) return openBotToolResult({ status: "saved" });
-  return openBotToolResult({
+  if (summary.confirmed > 0) return marionToolResult({ status: "confirmed", note: "This is already known." });
+  if (summary.applied > 0) return marionToolResult({ status: "saved" });
+  return marionToolResult({
     status: "proposed",
     note: "The owner sees this in Learning and decides. Do not tell the owner that it is saved.",
   });
@@ -79,12 +79,12 @@ export const handleLearningTool = Effect.fn("LearningTools.handle")(function* (
   params: DynamicToolCallParams,
   agentId: string,
   host: LearningToolHost | null,
-): Effect.fn.Return<OpenBotToolResponse | null> {
+): Effect.fn.Return<MarionToolResponse | null> {
   if (params.tool !== PROPOSE_LEARNING_TOOL && params.tool !== "remember" && params.tool !== "forget_memory")
     return null;
   if (!host?.enabled(agentId)) {
     return params.tool === PROPOSE_LEARNING_TOOL
-      ? openBotToolFailure("Learning is off for you, so there is nothing to propose.")
+      ? marionToolFailure("Learning is off for you, so there is nothing to propose.")
       : null;
   }
   const owner = host.ownerMessage(agentId, params.threadId, params.turnId);
@@ -98,12 +98,11 @@ export const handleLearningTool = Effect.fn("LearningTools.handle")(function* (
 
   if (params.tool === PROPOSE_LEARNING_TOOL) {
     const parsed = proposeLearningSchema.safeParse(args);
-    if (!parsed.success)
-      return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+    if (!parsed.success) return marionToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     const input = parsed.data;
     if (input.operation !== "add" && !input.targetId)
-      return openBotToolFailure("targetId is required to change an item.");
-    if (input.operation !== "retire" && !input.text) return openBotToolFailure("text is required.");
+      return marionToolFailure("targetId is required to change an item.");
+    if (input.operation !== "retire" && !input.text) return marionToolFailure("text is required.");
     const text = input.text ?? "";
     const draft: ProposalDraft = {
       scope: scopeOf(input.universal),

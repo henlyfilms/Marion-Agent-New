@@ -1,4 +1,4 @@
-import { parseSaveAgentInstructionsInput } from "@openbot/contracts/ipc";
+import { parseSaveAgentInstructionsInput } from "@marion/contracts/ipc";
 import { shell } from "electron";
 import type { AgentInstructionsFiles } from "../agent-instructions-files";
 import { parseAgentId } from "./agent-inputs";

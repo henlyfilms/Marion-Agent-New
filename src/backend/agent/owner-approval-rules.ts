@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import type { HookCallbackMatcher, Options } from "@anthropic-ai/claude-agent-sdk";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { isPathInside } from "../path-containment";
 import { composioCall, isComposioTool } from "./composio-gate";
 
@@ -48,7 +48,7 @@ const OWNER_TOOLS_OF_APP: Readonly<Record<string, OwnerApprovalReason>> = {
   delete_routine: "deletion",
 };
 
-const APP_NAMESPACE = /openbot/u;
+const APP_NAMESPACE = /marion/u;
 
 const NAME_RULES: ReadonlyArray<readonly [RegExp, OwnerApprovalReason]> = [
   [

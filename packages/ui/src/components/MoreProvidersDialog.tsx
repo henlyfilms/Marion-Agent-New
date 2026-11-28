@@ -1,6 +1,6 @@
-import { ProviderLogo } from "@openbot/brand";
-import type { AgentProviderId } from "@openbot/contracts/ipc";
-import { Button, Dialog, IconButton, Input, SlidersHorizontal, X } from "@openbot/ui";
+import { ProviderLogo } from "@marion/brand";
+import type { AgentProviderId } from "@marion/contracts/ipc";
+import { Button, Dialog, IconButton, Input, SlidersHorizontal, X } from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { useText } from "../text";
 

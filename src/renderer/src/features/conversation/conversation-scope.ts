@@ -1,12 +1,12 @@
-import { isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
+import { isKnownAgentProvider, providerDisplayName } from "@marion/contracts/agent-providers";
 import {
   type FileQuoteTarget,
   fileQuoteId,
   fileQuoteTarget,
   limitedQuoteText,
   serializeChatTagReference,
-} from "@openbot/contracts/chat-tag-references";
-import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
+} from "@marion/contracts/chat-tag-references";
+import { isNarrationItemId } from "@marion/contracts/conversation-narration";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
@@ -14,18 +14,18 @@ import {
   type McpSignInRelayPage,
   relayableSignInLink,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
-import { dialogShown, toast } from "@openbot/ui";
-import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
-import type { AgentMessage } from "@openbot/ui/data";
-import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
-import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
-import type { AgentThreadVoice } from "@openbot/ui/features/conversation/threads/AgentThreadView";
-import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { currentText } from "@openbot/ui/text";
-import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
-import { errorReference } from "@openbot/user-errors";
+} from "@marion/contracts/ipc";
+import { dialogShown, toast } from "@marion/ui";
+import type { QuestionPromptComposerAnswer } from "@marion/ui/components/QuestionPromptBubble";
+import type { AgentMessage } from "@marion/ui/data";
+import { awaitingReplyEnded } from "@marion/ui/features/conversation/AwaitingReplies";
+import type { QuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
+import type { AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
+import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
+import { currentText } from "@marion/ui/text";
+import { prefersReducedMotion, usesTouchLayout } from "@marion/ui/utils";
+import { appendVoiceTranscript } from "@marion/ui/voice-recording";
+import { errorReference } from "@marion/user-errors";
 import type { VirtualItem } from "@tanstack/virtual-core";
 import {
   createContext,

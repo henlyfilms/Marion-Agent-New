@@ -1,6 +1,6 @@
-import { WEBHOOK_RELAY_CONNECTIONS, type WebhookRelayStatus } from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { normalizeWebhookRelayUrl } from "@openbot/contracts/webhook-relay-protocol";
+import { WEBHOOK_RELAY_CONNECTIONS, type WebhookRelayStatus } from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { normalizeWebhookRelayUrl } from "@marion/contracts/webhook-relay-protocol";
 
 export function decodeWebhookRelayStatus(value: unknown): WebhookRelayStatus {
   if (!isDynamicRecord(value)) throw new Error("Invalid webhook relay status.");

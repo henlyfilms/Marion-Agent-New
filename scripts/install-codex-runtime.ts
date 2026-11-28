@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
 import { rejectNonRegularFiles, sha256 } from "./runtime-file-checks";
@@ -14,7 +14,7 @@ import {
   safeArchivePathParts,
 } from "./runtime-install";
 
-const logger = createOpenBotLogger("install-codex-runtime");
+const logger = createMarionLogger("install-codex-runtime");
 
 type CodexRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
@@ -66,7 +66,7 @@ async function installCodexRuntime(
     throw new Error(`The ${target} Codex runtime archive checksum is invalid.`);
   }
 
-  const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-codex-install-"));
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "marion-codex-install-"));
   try {
     const archive = join(temporaryRoot, artifact.asset);
     const extracted = join(temporaryRoot, "extracted");

@@ -1,5 +1,5 @@
-import type { AgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
-import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent-providers";
+import type { AgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
+import type { AgentProviderId, AgentProviderRef } from "@marion/contracts/agent-providers";
 import type {
   AgentAccess,
   AgentExchangeSummary,
@@ -33,8 +33,8 @@ import type {
   SkillConversationEvent,
   SkillSuggestionEvent,
   VideoGenerationInfo,
-} from "@openbot/contracts/ipc";
-import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
+} from "@marion/contracts/ipc";
+import type { ConversationUiBlock } from "@marion/contracts/ui-blocks";
 
 export type MessageKind =
   | "text"

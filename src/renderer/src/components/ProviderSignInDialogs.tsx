@@ -1,7 +1,7 @@
-import { agentProviderDescriptor } from "@openbot/contracts/ipc";
-import { ProviderCodeLoginDialog } from "@openbot/ui/components/ProviderCodeLoginDialog";
-import { ProviderUseAppDialog } from "@openbot/ui/components/ProviderUseAppDialog";
-import { useText } from "@openbot/ui/text";
+import { agentProviderDescriptor } from "@marion/contracts/ipc";
+import { ProviderCodeLoginDialog } from "@marion/ui/components/ProviderCodeLoginDialog";
+import { ProviderUseAppDialog } from "@marion/ui/components/ProviderUseAppDialog";
+import { useText } from "@marion/ui/text";
 import { Show } from "solid-js";
 import type { ProviderCodeLoginOpener, ProviderConnectionApi } from "./provider-connection-api";
 

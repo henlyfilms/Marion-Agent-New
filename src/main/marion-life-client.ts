@@ -1,4 +1,4 @@
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Schema } from "effect";
 
 const REQUEST_TIMEOUT_MS = 20_000;

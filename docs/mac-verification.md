@@ -10,7 +10,7 @@ its items here. Tick an item only after you saw the result in the installed app.
       update.
 - [ ] The app installs to `/Applications` next to the old Marion Agent app. The two apps use separate
       data folders (`Marion Agent Next` and `Marion Agent`) and do not change each other's files.
-- [ ] The first launch makes a fresh profile, asks for no sign-in, and shows no OpenBot name or logo.
+- [ ] The first launch makes a fresh profile, asks for no sign-in, and shows no Marion Agent name or logo.
 - [ ] The app name in the menu bar, the Dock, the About panel and notifications is Marion Agent.
 - [ ] `~/Library/Application Support/Marion Agent Next` holds the data, and new agent workspaces are
       in `~/Marion/Agents`.
@@ -26,7 +26,7 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
       `iconutil -c icns build/macos/icon-production.iconset -o /tmp/marion.icns`. If it differs from
       `build/icon-production.icns` in Finder Get Info, copy it over and commit it.
 - [ ] The Dock, Finder, Launchpad, the About panel and Cmd+Tab show the blue rounded square with a
-      white M. Nothing shows the old OpenBot logo.
+      white M. Nothing shows the old Marion Agent logo.
 - [ ] The menu bar (tray) icon shows the M and follows the light and dark menu bar.
 - [ ] Settings > Logo color changes the Dock icon in a release build (Cobalt is the default).
 - [ ] The DMG window shows the app icon and the Applications link.
@@ -205,7 +205,7 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 - [ ] Delete the agent: its container and network go away, its volume stays and shows under
       "Disks of deleted agents". Delete disk asks first; after it, `docker volume ls` has no volume.
 - [ ] `bun run test:linux-computer -- --build` on the Mac passes and writes
-      `.openbot-build/linux-computer-e2e/report.json` and `screen.jpg`.
+      `.marion-build/linux-computer-e2e/report.json` and `screen.jpg`.
 
 ## Learning
 

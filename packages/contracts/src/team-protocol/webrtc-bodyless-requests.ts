@@ -6,7 +6,7 @@ export function teamWebRtcRemoteViewerResponse(value: unknown): TeamProtocolV2Js
 
 export function isTeamWebRtcRemoteViewerRoute(path: string): boolean {
   return /^\/v1\/remote-screen\/sessions\/[A-Za-z0-9-]+\/(?:viewer|authorize|viewer-state|moonlight(?:\/.*)?)$/u.test(
-    new URL(path, "http://openbot.invalid").pathname,
+    new URL(path, "http://marion.invalid").pathname,
   );
 }
 

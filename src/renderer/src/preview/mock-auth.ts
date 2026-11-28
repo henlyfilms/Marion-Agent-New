@@ -1,4 +1,4 @@
-import { LOCAL_OWNER_ID, type OpenBotDesktopApi, type OwnerProfile } from "@openbot/contracts/ipc";
+import { LOCAL_OWNER_ID, type MarionDesktopApi, type OwnerProfile } from "@marion/contracts/ipc";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
 
 export interface MockAuthOptions {
@@ -16,7 +16,7 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
     return clone(owner);
   }
 
-  const profile: OpenBotDesktopApi["profile"] = {
+  const profile: MarionDesktopApi["profile"] = {
     get: async () => clone(owner),
     updateName: async (name) => update({ ...owner, name }),
     updateAvatar: async (image) =>

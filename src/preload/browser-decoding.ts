@@ -22,7 +22,7 @@ import {
   type BrowserWindowModel,
   type BrowserWindowTabDetails,
   isAvatarColor,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   decodeList,
   decodeRecord,
@@ -30,8 +30,8 @@ import {
   requiredBoolean,
   requiredNumber,
   requiredString,
-} from "@openbot/contracts/ipc-decoding";
-import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc-decoding";
+import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const CONTROL_PHASES = ["acting", "waiting"] as const;
 const VIEWPORT_MODES = ["fill", "custom"] as const;

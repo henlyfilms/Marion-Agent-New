@@ -1,6 +1,6 @@
-import type { DynamicIslandPresentation } from "@openbot/contracts/ipc";
-import { computedBlur, computedScale, springKeyframes } from "@openbot/ui/spring-motion";
-import { mix } from "@openbot/ui/utils";
+import type { DynamicIslandPresentation } from "@marion/contracts/ipc";
+import { computedBlur, computedScale, springKeyframes } from "@marion/ui/spring-motion";
+import { mix } from "@marion/ui/utils";
 
 const MODE_SWAP_EXIT_DURATION = 160;
 const MODE_SWAP_STATIC_DURATION = 240;

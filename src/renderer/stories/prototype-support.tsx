@@ -1,17 +1,17 @@
 import { createStore, onSettled, untrack } from "solid-js";
 import { App } from "../src/App";
 import { skipStartupSplash } from "../src/AppView";
-import { createMockOpenBot, type MockOpenBotControls, type MockOpenBotOptions } from "../src/preview/mock-openbot";
-import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
+import { MarionPlayground } from "../src/preview/MarionPlayground";
+import { createMockMarion, type MockMarionControls, type MockMarionOptions } from "../src/preview/mock-marion";
 
-export function PrototypeApp(props: { options?: MockOpenBotOptions; setup?: (mock: MockOpenBotControls) => void }) {
+export function PrototypeApp(props: { options?: MockMarionOptions; setup?: (mock: MockMarionControls) => void }) {
   skipStartupSplash();
   return (
-    <OpenBotPlayground
+    <MarionPlayground
       options={props.options}
       dependencies={{
         createMock: (options) => {
-          const mock = createMockOpenBot(options);
+          const mock = createMockMarion(options);
           untrack(() => props.setup)?.(mock);
           return mock;
         },

@@ -1,4 +1,4 @@
-import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
+import type { QuestionPromptComposerAnswer } from "@marion/ui/components/QuestionPromptBubble";
 import { createMemo, Loading, Show } from "solid-js";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { QuestionPromptBubble, UiBlockPrompt } from "./conversation-cards";

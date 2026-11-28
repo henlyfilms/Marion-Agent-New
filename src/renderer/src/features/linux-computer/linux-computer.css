@@ -1,32 +1,32 @@
 .linux-computer-viewer {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
-  margin-top: var(--openbot-space-4);
+  gap: var(--marion-space-2);
+  margin-top: var(--marion-space-4);
 }
 .linux-computer-viewer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 .linux-computer-viewer-note {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 .linux-computer-screen {
   overflow: hidden;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-md);
   outline: none;
 }
 .linux-computer-screen[data-control] {
   cursor: crosshair;
-  border-color: var(--openbot-accent);
+  border-color: var(--marion-accent);
 }
 .linux-computer-screen:focus-visible {
-  box-shadow: var(--openbot-focus-ring);
+  box-shadow: var(--marion-focus-ring);
 }
 .linux-computer-screen img {
   display: block;

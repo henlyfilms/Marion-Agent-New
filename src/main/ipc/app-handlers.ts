@@ -1,5 +1,5 @@
-import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { CHROME_EXTENSION_URL } from "@marion/contracts/browser-extension";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AppInfo,
   type AppSetupState,
@@ -10,8 +10,8 @@ import {
   externalLinkAppName,
   GROK_BOT_EXPORT_URL,
   UNIVERSAL_SKILL_LIMIT,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions } from "electron";
 import { version as developmentVersion } from "../../../package.json";
 import type { AgentService } from "../../backend/agent-service";
@@ -30,7 +30,7 @@ import type { LanguageService } from "../language-service";
 import { aboveAppsScreenSupport } from "../linux-wayland-output";
 import type { LogoColorService } from "../logo-color-service";
 import { MAC_MICROPHONE_SETTINGS_URL, MAC_PERMISSION_URLS } from "../mac-permission-urls";
-import { exportDiagnostics, exportOpenBotData } from "../maintenance-service";
+import { exportDiagnostics, exportMarionData } from "../maintenance-service";
 import { readSetupState, writeSetupState } from "../setup-store";
 import { systemHourCycle } from "../system-hour-cycle";
 import type { UpdateService } from "../update-service";
@@ -239,7 +239,7 @@ export function appIpcHandlers({
     maintenance: {
       exportData: handler(() =>
         runCauseEffect(
-          exportOpenBotData({ service, mailbox, parentWindow: getMainWindow(), translate: language.translate }),
+          exportMarionData({ service, mailbox, parentWindow: getMainWindow(), translate: language.translate }),
         ),
       ),
       exportDiagnostics: handler(() =>

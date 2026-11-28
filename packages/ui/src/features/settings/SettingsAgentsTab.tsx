@@ -4,8 +4,8 @@ import type {
   AgentDefaultSetting,
   AgentDefaults,
   ClientAgentSummary,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertContent,
@@ -31,7 +31,7 @@ import {
   SettingsSection,
   SwitchField,
   Text,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";

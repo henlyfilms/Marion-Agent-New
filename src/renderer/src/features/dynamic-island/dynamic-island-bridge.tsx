@@ -1,5 +1,5 @@
-import type { DynamicIslandAction } from "@openbot/contracts/ipc";
-import { useText } from "@openbot/ui/text";
+import type { DynamicIslandAction } from "@marion/contracts/ipc";
+import { useText } from "@marion/ui/text";
 import { createEffect, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { withoutAgent } from "../../app-message-projection";

@@ -1,6 +1,6 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { Effect } from "effect";
-import type { CloudSessionHost } from "../backend/agent/marion-tools";
+import type { CloudSessionHost } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 
 const HELP_TIMEOUT_MS = 15_000;

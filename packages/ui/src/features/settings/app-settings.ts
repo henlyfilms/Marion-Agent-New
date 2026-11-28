@@ -8,7 +8,7 @@ import {
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   type ExternalLinkTarget,
   type QuitGuard,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import type { SendShortcutMode } from "../conversation/send-shortcut";
 
 export const SOUND_THEMES = ["default", "mech", "bubble", "press"] as const;

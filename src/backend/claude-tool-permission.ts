@@ -1,6 +1,6 @@
 import type { PermissionMode, PermissionResult } from "@anthropic-ai/claude-agent-sdk";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 
 export const CLAUDE_PERMISSION_MODE = "auto" satisfies PermissionMode;

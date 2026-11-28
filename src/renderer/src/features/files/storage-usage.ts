@@ -3,10 +3,10 @@ import type {
   GetStorageUsageInput,
   ServerSummary,
   StorageUsage,
-} from "@openbot/contracts/ipc";
-import type { AgentProfile } from "@openbot/ui/data";
-import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AgentProfile } from "@marion/ui/data";
+import type { StoredFileAction, StoredFileRow } from "@marion/ui/features/files/files-view";
+import { currentText } from "@marion/ui/text";
 import { type Accessor, createEffect, createSignal, createStore, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { toAgentProfile } from "../../app-message-projection";

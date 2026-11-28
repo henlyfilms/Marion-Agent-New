@@ -7,7 +7,7 @@ import type {
   ServerNotificationLevel,
   ServerSummary,
   UpdateStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   Alert,
   AlertActions,
@@ -18,17 +18,17 @@ import {
   HardDrive,
   Tabs,
   TriangleAlert,
-} from "@openbot/ui";
-import type { GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
+} from "@marion/ui";
+import type { GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
 import {
   SettingsDialogShell,
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
-} from "@openbot/ui/features/settings/SettingsDialogShell";
-import { SettingsProfileTab } from "@openbot/ui/features/settings/SettingsProfileTab";
-import { SettingsUpdatesTab } from "@openbot/ui/features/settings/SettingsUpdatesTab";
-import { createSettingsProfileStore } from "@openbot/ui/features/settings/stores/profile-store";
-import { createSettingsUpdatesStore } from "@openbot/ui/features/settings/stores/updates-store";
+} from "@marion/ui/features/settings/SettingsDialogShell";
+import { SettingsProfileTab } from "@marion/ui/features/settings/SettingsProfileTab";
+import { SettingsUpdatesTab } from "@marion/ui/features/settings/SettingsUpdatesTab";
+import { createSettingsProfileStore } from "@marion/ui/features/settings/stores/profile-store";
+import { createSettingsUpdatesStore } from "@marion/ui/features/settings/stores/updates-store";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";

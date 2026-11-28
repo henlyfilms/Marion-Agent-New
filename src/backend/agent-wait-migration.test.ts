@@ -2,8 +2,8 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { migrateMarionDatabase } from "./marion-database-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -21,7 +21,7 @@ function databaseAt(version: number): DatabaseSync {
 function migrateUpTo(db: DatabaseSync, version: number): void {
   db.exec(`CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migrateMarionDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
 }
 
@@ -74,7 +74,7 @@ describe("agent wait migration", () => {
       seed(db);
       if (version < 33) migrateUpTo(db, 33);
       const before = contents(db);
-      migrateOpenBotDatabase(db);
+      migrateMarionDatabase(db);
       expect(contents(db)).toEqual({
         ...withNoMemorySite(withChatRunPlace(before)),
         agent_waits: [],
@@ -122,13 +122,13 @@ describe("agent wait migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=34
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 34 failed");
+    expect(() => migrateMarionDatabase(db)).toThrow("migration to version 34 failed");
     expect(contents(db)).toEqual(before);
     expect(waitTables(db)).toEqual([]);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version=34").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     expect(contents(db)).toEqual({
       ...withNoMemorySite(withChatRunPlace(before)),
       agent_waits: [],
@@ -170,16 +170,16 @@ describe("agent wait migration", () => {
     const db = databaseAtWithSeed(33);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(72,'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version=72; DELETE FROM schema_migrations WHERE version=20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migrateMarionDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(waitTables(db)).toEqual([]);
   });
 
   it("keeps a wait when its routine is deleted, and leaves it to any routine run", () => {
     const db = databaseAtWithSeed(33);
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     db.prepare(`INSERT INTO agent_waits
       (wait_id, agent_id, request_delivery_id, request_text, note, routine_id, created_at)
       VALUES ('wait-1', 'chief', 'delivery-1', 'Ship it.', 'Build', 'routine-1', '2026-01-02')`).run();

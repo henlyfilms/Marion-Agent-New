@@ -1,14 +1,14 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import { connectorSummary } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
-import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import { isConnectorId } from "@openbot/ui/features/connectors/connectors";
+import type { McpServerConfig } from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
+import { connectorSummary } from "@marion/ui/features/connectors/ConnectorDetailPanel";
+import { CONNECTOR_LISTINGS } from "@marion/ui/features/connectors/connector-catalog";
+import { isConnectorId } from "@marion/ui/features/connectors/connectors";
 import {
   MarketplaceSuggestionCard,
   type MarketplaceSuggestionState,
-} from "@openbot/ui/features/conversation/MarketplaceSuggestionCard";
-import { isPluginAppConfig } from "@openbot/ui/features/settings/marketplace-plugins";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/MarketplaceSuggestionCard";
+import { isPluginAppConfig } from "@marion/ui/features/settings/marketplace-plugins";
+import { useText } from "@marion/ui/text";
 import { createMemo } from "solid-js";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import { marketplacePlugins } from "../settings/marketplace-plugin-source";

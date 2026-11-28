@@ -1,6 +1,6 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AvatarImageInput, OwnerProfile } from "@openbot/contracts/ipc";
-import { normalizeAccountName, validateProfileName } from "@openbot/contracts/validation";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { AvatarImageInput, OwnerProfile } from "@marion/contracts/ipc";
+import { normalizeAccountName, validateProfileName } from "@marion/contracts/validation";
 import { createEffect, createMemo, createStore, untrack } from "solid-js";
 import { normalizeAvatarFile } from "../../../avatar-image";
 import { currentText } from "../../../text";

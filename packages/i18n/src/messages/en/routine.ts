@@ -337,7 +337,7 @@ export const messages = defineMessages("routine", {
   "routine.webhook.stepSecretHint":
     "The sender signs each request with this secret. Marion Agent rejects a request without a valid signature.",
   "routine.webhook.howToSign": "How to sign a request",
-  "routine.webhook.howToSignHint": "Keep the secret in OPENBOT_WEBHOOK_SECRET on the sender. Do not put it in code.",
+  "routine.webhook.howToSignHint": "Keep the secret in MARION_WEBHOOK_SECRET on the sender. Do not put it in code.",
   "routine.webhook.stepTest": "Send a test event",
   "routine.webhook.stepTestHint":
     "Marion Agent signs an event that matches this routine and receives it as a real request. The routine runs one time.",

@@ -1,7 +1,7 @@
-import type { GlobalSearchPage } from "@openbot/ui/components/GlobalSearch";
-import type { AgentMessage } from "@openbot/ui/data";
-import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { currentText } from "@openbot/ui/text";
+import type { GlobalSearchPage } from "@marion/ui/components/GlobalSearch";
+import type { AgentMessage } from "@marion/ui/data";
+import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, onSettled, untrack } from "solid-js";
 import { toAgentMessage } from "./app-message-projection";
 import { appPort } from "./app-port";

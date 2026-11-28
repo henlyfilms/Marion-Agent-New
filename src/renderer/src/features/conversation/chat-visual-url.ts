@@ -1,11 +1,11 @@
-import { isChatVisualMimeType } from "@openbot/contracts/chat-visual";
+import { isChatVisualMimeType } from "@marion/contracts/chat-visual";
 
 export function chatVisualPageUrl(previewUrl: string | null | undefined): string | undefined {
   if (!previewUrl) return undefined;
-  const local = /^openbot-attachment:\/\/file\/([^/?#]+)$/.exec(previewUrl);
-  if (local) return `openbot-visual://file/${local[1]}`;
-  const remote = /^openbot-remote-attachment:\/\/([^/?#]+)\/([^/?#]+)$/.exec(previewUrl);
-  if (remote) return `openbot-remote-visual://${remote[1]}/${remote[2]}`;
+  const local = /^marion-attachment:\/\/file\/([^/?#]+)$/.exec(previewUrl);
+  if (local) return `marion-visual://file/${local[1]}`;
+  const remote = /^marion-remote-attachment:\/\/([^/?#]+)\/([^/?#]+)$/.exec(previewUrl);
+  if (remote) return `marion-remote-visual://${remote[1]}/${remote[2]}`;
   return undefined;
 }
 

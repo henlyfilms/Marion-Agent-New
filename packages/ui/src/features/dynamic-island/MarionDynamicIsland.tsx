@@ -1,5 +1,5 @@
-import { AppLogo } from "@openbot/brand";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { AppLogo } from "@marion/brand";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AppVariant,
   DynamicIslandAction,
@@ -9,14 +9,14 @@ import type {
   DynamicIslandPresentation,
   DynamicIslandPromptItem,
   DynamicIslandTakeoverItem,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DYNAMIC_ISLAND_DEFAULT_COMPACT_HEIGHT,
   DYNAMIC_ISLAND_SIZE_LIMITS,
   dynamicIslandCompactHeight,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
 import {
   ArrowUp,
   Badge,
@@ -37,10 +37,10 @@ import {
   Monitor,
   OctagonX,
   Spinner,
-} from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
-import { prefersReducedMotion } from "@openbot/ui/utils";
-import type { UserErrorDetails } from "@openbot/user-errors";
+} from "@marion/ui";
+import { useText } from "@marion/ui/text";
+import { prefersReducedMotion } from "@marion/ui/utils";
+import type { UserErrorDetails } from "@marion/user-errors";
 import { Dynamic, type JSX } from "@solidjs/web";
 import {
   createEffect,
@@ -73,9 +73,9 @@ import {
   primeCompactModeLayerPositions,
   restoreModeTransitionFocus,
   waitForAnimations,
-} from "./openbot-dynamic-island-motion";
+} from "./marion-dynamic-island-motion";
 
-export interface OpenBotDynamicIslandProps {
+export interface MarionDynamicIslandProps {
   presentation: DynamicIslandPresentation;
   state: DynamicIslandViewState;
   displayMode?: "notch" | "island";
@@ -114,7 +114,7 @@ const QUESTION_SWAP_EXIT_DURATION = 200;
 const QUESTION_SWAP_ENTER_DURATION = 320;
 const QUESTION_SWAP_BLUR = 6;
 const QUESTION_SWAP_MIDPOINT_OPACITY = 0.55;
-const OPENBOT_COMPACT_HOVER_MOTION = {
+const MARION_COMPACT_HOVER_MOTION = {
   leadingScale: 1.22,
   trailingScale: 1.08,
   outwardTranslateX: 10,
@@ -162,7 +162,7 @@ type StatusMode = Extract<
   "working" | "message" | "question" | "approval" | "takeover" | "failed"
 >;
 
-interface OpenBotIslandModeConfig {
+interface MarionIslandModeConfig {
   label: AppTextKey;
   ariaLive?: "polite";
   badge?: {
@@ -188,7 +188,7 @@ const STATUS_SHARED_TRAILING: SharedLeadingMotion = {
   island: { x: 124, y: 51, scale: 1.08 },
 };
 
-const OPENBOT_ISLAND_MODE_CONFIG: Record<DynamicIslandPresentation["mode"], OpenBotIslandModeConfig> = {
+const MARION_ISLAND_MODE_CONFIG: Record<DynamicIslandPresentation["mode"], MarionIslandModeConfig> = {
   idle: {
     label: "island.label.idle",
   },
@@ -286,7 +286,7 @@ function compactStatusGeometry(
     presentation.mode === "working" ? Math.min(COMPACT_INDICES.length, presentation.working.length) : 0;
   if (!agent && workingAvatarCount === 0) return undefined;
 
-  const badge = OPENBOT_ISLAND_MODE_CONFIG[mode].badge;
+  const badge = MARION_ISLAND_MODE_CONFIG[mode].badge;
   if (!badge) return undefined;
   const badgeWidth = Math.ceil(measureCompactText(t(badge.label), 600) + STATUS_COMPACT_BADGE_CHROME_WIDTH);
   const measuredNameWidth = agent ? measureCompactText(agent.name, 600) : 0;
@@ -346,7 +346,7 @@ function scaleCompactWidth(width: number, floor: number, percent: number, minimu
   return Math.max(Math.min(minimum, width), Math.ceil((floor + ((width - floor) * percent) / 100) / 2) * 2);
 }
 
-export function openBotIdleCompactWidth(
+export function marionIdleCompactWidth(
   displayMode: "notch" | "island" | undefined,
   notchSize: DynamicIslandNotchSize | undefined,
   percent: number,
@@ -405,11 +405,11 @@ function measureCompactText(text: string, weight: number): number {
   }, 0);
 }
 
-export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Element {
+export function MarionDynamicIsland(props: MarionDynamicIslandProps): JSX.Element {
   const { t } = useText();
   const initialPresentation = untrack(() => props.presentation);
   const [visiblePresentation, setVisiblePresentation] = createSignal(initialPresentation);
-  const config = () => OPENBOT_ISLAND_MODE_CONFIG[visiblePresentation().mode];
+  const config = () => MARION_ISLAND_MODE_CONFIG[visiblePresentation().mode];
   const [compactLayoutPresentation, setCompactLayoutPresentation] = createSignal(initialPresentation);
   const [outgoingPresentation, setOutgoingPresentation] = createSignal<DynamicIslandPresentation>();
   const [modeTransitioning, setModeTransitioning] = createSignal(false);
@@ -459,7 +459,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
     const geometry = compactGeometry();
     if (geometry) return props.displayMode === "island" ? geometry.island.width : geometry.notch.width;
     if (idleFoldedIntoNotch()) return props.notchSize?.width;
-    return openBotIdleCompactWidth(props.displayMode, props.notchSize, widthPercent());
+    return marionIdleCompactWidth(props.displayMode, props.notchSize, widthPercent());
   };
   const compactHeight = () => {
     const percent = heightPercent();
@@ -592,7 +592,7 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
   return (
     <div
       ref={transitionRoot}
-      class="openbot-dynamic-island-transition-root"
+      class="marion-dynamic-island-transition-root"
       data-mode-transitioning={modeTransitioning() ? "true" : undefined}
     >
       <AmbientMotion when={ambientMotion()}>
@@ -617,11 +617,11 @@ export function OpenBotDynamicIsland(props: OpenBotDynamicIslandProps): JSX.Elem
             trailing: sharedTrailing()?.[props.displayMode === "island" ? "island" : "notch"],
           }}
           hoverBehavior={config().badge ? "expand" : "grow"}
-          hoverContentMotion={OPENBOT_COMPACT_HOVER_MOTION}
+          hoverContentMotion={MARION_COMPACT_HOVER_MOTION}
           onHoverChange={setHovered}
           pointerToggle={config().badge ? false : undefined}
           class={[
-            "openbot-dynamic-island",
+            "marion-dynamic-island",
             `dynamic-island-${visiblePresentation().mode === "message" ? "message-first" : visiblePresentation().mode}`,
             config().badge ? "dynamic-island-status" : undefined,
             idleFoldedIntoNotch() ? "dynamic-island-idle-in-notch" : undefined,
@@ -825,7 +825,7 @@ function CompactAgentName(props: { name: string; displayMode?: "notch" | "island
 
 function CompactStatusBadge(props: { mode: StatusMode }): JSX.Element {
   const { t } = useText();
-  const config = () => OPENBOT_ISLAND_MODE_CONFIG[props.mode].badge;
+  const config = () => MARION_ISLAND_MODE_CONFIG[props.mode].badge;
   return (
     <Show when={config()}>
       {(badge) => (
@@ -1239,7 +1239,7 @@ function ApprovalContent(props: {
   onAction: (action: DynamicIslandAction) => Promise<boolean> | undefined;
 }): JSX.Element {
   const { t, sourceText } = useText();
-  const openInOpenBot = () =>
+  const openInMarion = () =>
     props.onAction({
       type: "review-attention",
       serverId: props.serverId,
@@ -1275,7 +1275,7 @@ function ApprovalContent(props: {
       <div class="dynamic-island-surface-actions" data-island-motion-content>
         <IslandActionError message={props.actionError} />
         <Show when={props.allowDesktopReview !== false}>
-          <Button size="sm" variant="ghost" onClick={openInOpenBot}>
+          <Button size="sm" variant="ghost" onClick={openInMarion}>
             {t("island.action.reviewInApp")}
           </Button>
         </Show>
@@ -1346,7 +1346,7 @@ function QuestionContent(props: {
       : undefined;
   };
   const questionText = () => currentQuestion()?.question ?? props.item.detail ?? props.item.title;
-  const openInOpenBot = () =>
+  const openInMarion = () =>
     props.onAction({
       type: "review-attention",
       serverId: props.serverId,
@@ -1492,7 +1492,7 @@ function QuestionContent(props: {
         <Button size="sm" variant="ghost" onClick={props.onClose}>
           {t("island.action.later")}
         </Button>
-        <Button size="sm" onClick={openInOpenBot}>
+        <Button size="sm" onClick={openInMarion}>
           {t("island.action.answerInApp")}
         </Button>
       </div>

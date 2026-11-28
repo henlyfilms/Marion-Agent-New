@@ -4,11 +4,11 @@ import {
   type ClientAgentSummary,
   type ServerNotificationLevel,
   type ServerSummary,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import type {
   NotificationMatrixAgents,
   NotificationMatrixServer,
-} from "@openbot/ui/features/settings/NotificationMatrix";
+} from "@marion/ui/features/settings/NotificationMatrix";
 import { createEffect, createMemo, createStore, onSettled } from "solid-js";
 import { settingsPort } from "./settings-port";
 

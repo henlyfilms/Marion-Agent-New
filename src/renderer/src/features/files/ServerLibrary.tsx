@@ -1,9 +1,9 @@
-import { canPreviewAttachment, type FilePreview, type ServerSummary } from "@openbot/contracts/ipc";
-import type { AgentProfile } from "@openbot/ui/data";
-import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
-import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
-import { LibraryPage } from "@openbot/ui/features/files/LibraryPage";
-import { useText } from "@openbot/ui/text";
+import { canPreviewAttachment, type FilePreview, type ServerSummary } from "@marion/contracts/ipc";
+import type { AgentProfile } from "@marion/ui/data";
+import type { AttachmentMediaSource } from "@marion/ui/features/conversation/AttachmentCards";
+import type { StoredFileAction, StoredFileRow } from "@marion/ui/features/files/files-view";
+import { LibraryPage } from "@marion/ui/features/files/LibraryPage";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, flush, Loading, lazy, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";

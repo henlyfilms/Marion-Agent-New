@@ -17,7 +17,7 @@ high-priority data message with `sealed` and, unless the notification is silent,
 and logs nothing. Firebase answers `UNREGISTERED` or `SENDER_ID_MISMATCH` for a token that no longer
 reaches the app, and the Worker answers `410`, which removes the registration.
 
-`OpenBotMessagingService.kt` (`apps/mobile/modules/android-notifications`) gets the message, also
+`MarionMessagingService.kt` (`apps/mobile/modules/android-notifications`) gets the message, also
 while the app does not run. It opens the seal with the keys that the app writes into
 `push-notifications.json` in its files folder, and gives the notification to `expo-notifications`,
 so a tap reaches the app as on iOS. Android plays the sound of the notification channel, so the app
@@ -48,7 +48,7 @@ Archiving stops channel work and retains its records. Restore makes the chat ava
 A channel can have a picture. `channel_json` keeps an optional icon (`{ name, hue }`) and an
 optional `imageUrl`. A channel save keeps both when its draft has no `icon` key. The image is a file
 for each version under `userData/avatars/channels/<sha256(channel id)>/`, served as
-`openbot-avatar://channel/<id>?v=<version>&type=<mime>`. `ChannelService.setImage` writes the new file,
+`marion-avatar://channel/<id>?v=<version>&type=<mime>`. `ChannelService.setImage` writes the new file,
 commits the URL, and then removes the old file. Archiving keeps the file; only the permanent
 delete of the channel records removes the folder. An icon or
 color choice removes the image. A name or hue that this version does not know shows the member
@@ -123,7 +123,7 @@ the user. `list_channels` lists the open channels with their lead and members.
 `send_to_channel` posts one request (`ChannelService.handoff`): a complete brief, optional
 recipient agents, and optional file paths that the channel copies as attachments. The message has
 the sending agent as a member author with the id `agent:<agentId>`. The assignment of a root task
-from it starts with "Request from OpenBot teammate <name> (<agentId>)" (`assignmentText`), so the
+from it starts with "Request from Marion Agent teammate <name> (<agentId>)" (`assignmentText`), so the
 member does not read the agent's words as the user's. A follow-up under that line names its
 sender, such as "Follow-up from the user". Routing is the same as for a person's request: each named recipient and each opening @mention gets a root task, and with none the
 lead routes it. A channel without a lead refuses a request that names nobody
@@ -141,7 +141,7 @@ the lead) to that agent, with `replyToMessageId` set to the channel request id a
 `expectsReply: false`. The text names the channel and gives the `channel_result` of the newest
 assignment of the task, or else the newest completed answer after the request, with its attachments.
 A failed or cancelled task gives a blocked note with the task error. A paused task (a person
-stopped it, or OpenBot paused it) gives a paused note that tells the agent not to send the request
+stopped it, or Marion Agent paused it) gives a paused note that tells the agent not to send the request
 again: when the task continues and finishes, a new result comes back. A paused note is not sent
 when the task already sent a note and did not run again, so archive or Stop on a failed or paused
 task sends nothing. When a person continues the task, its request message changes, so the return
@@ -353,7 +353,7 @@ the person asks for another member or for help, or when a part clearly needs ano
   review does. When the lead's provider or model is not available, the summary uses the model of
   another visible member (#3957).
 - An isolated channel (`Channel.isolated`, off by default, in `channel_json`, so no migration) keeps
-  what its members learn there (#4332). `OpenBotToolRouter` saves `openbot.remember` of a channel turn
+  what its members learn there (#4332). `MarionToolRouter` saves `marion.remember` of a channel turn
   as a channel memory (`channel_remember`), and refuses a `memoryId`, so a channel cannot change an
   agent memory. Agent memories still reach the channel. The packet gives `isolated: true` in the
   channel facts with a rule line, and a line when a person turns it off. A save without the field
@@ -369,14 +369,14 @@ the person asks for another member or for help, or when a part clearly needs ano
   agents unload their loaded threads, as for an agent folder change. A row that does not decode gives
   no folders. The packet gives the folders in the channel facts with a rule line, and a line when the
   last folder is removed. `src/main/channel-folders.ts` checks a folder as the
-  agent folder picker does: it refuses the app data, the OpenBot folder, a disk root, and a folder that
+  agent folder picker does: it refuses the app data, the Marion Agent folder, a disk root, and a folder that
   holds the shared folder or a member workspace. A save of the channel draft keeps the folders. The
   Team API channel records do not send the paths. The instance transfer and the agent import archive
   do not move them, because the paths belong to the old computer; agent folders do the same.
 - The Browser setting of a channel (`Channel.browser`, in `channel_json`, so no migration) says which
   members can use the browser there (#4135): every member (absent, or `{ kind: "members" }`), one
-  member (`{ kind: "member", agentId }`), or no member (`{ kind: "none" }`). `OpenBotToolRouter`
-  refuses an `openbot_browser` call of a channel thread that the setting forbids, and the answer tells
+  member (`{ kind: "member", agentId }`), or no member (`{ kind: "none" }`). `MarionToolRouter`
+  refuses an `marion_browser` call of a channel thread that the setting forbids, and the answer tells
   the agent to give the browser step to the browser member with `channel_assign`. The packet gives
   `browser` in the channel facts with a rule line for each member, and a line when a person gives the
   browser to every member again. A save without the field keeps the stored value. A value that this
@@ -477,12 +477,12 @@ for the Files pane. Every member who sees the channel can read them; a hidden ch
 `POST /v1/channels/read` does.
 
 On a host with `channel-picture-v1`, each channel record carries its picture: `icon` and the
-`openbot-avatar://channel/` `imageUrl`, which names only the image version. A `save` draft can carry
+`marion-avatar://channel/` `imageUrl`, which names only the image version. A `save` draft can carry
 `icon`; absent keeps the stored icon, and null removes it. `/v1/channels/image?channelId=` reads the
 image bytes by version (`GET`), sets them (`PUT`) and removes them (`DELETE`). The phone keeps the
 images beside the agent photos in its cache and edits the picture in Channel info, as the desktop
 channel settings do. The browser client cannot open the host URL, so it reads the bytes of each
-version into a data URL. A joined desktop changes the URL to `openbot-remote-avatar://<server>/channel/<id>`,
+version into a data URL. A joined desktop changes the URL to `marion-remote-avatar://<server>/channel/<id>`,
 which reads the same route. Both clients set the icon and the image as the phone does.
 
 On a host with `channel-attention-v1`, each channel summary names the threads of its members. The

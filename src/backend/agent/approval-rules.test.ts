@@ -1,4 +1,4 @@
-import type { AgentApproval, AgentEvent } from "@openbot/contracts/ipc";
+import type { AgentApproval, AgentEvent } from "@marion/contracts/ipc";
 import { Effect, Exit, Fiber } from "effect";
 import { describe, expect, it } from "vitest";
 import type { AgentClient } from "../agent-client";
@@ -100,7 +100,7 @@ function toolRequest(id: number, name: string): AppServerRequest {
       threadId: THREAD,
       turnId: TURN,
       callId: `call-${id}`,
-      namespace: "openbot",
+      namespace: "marion",
       tool: "tool_call",
       arguments: { name, arguments: {} },
     },

@@ -3,7 +3,7 @@ import {
   DEFAULT_MODEL_DEFAULTS,
   type ModelDefaults,
   type ModelDefaultsChange,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 
 export interface ModelDefaultsSource {

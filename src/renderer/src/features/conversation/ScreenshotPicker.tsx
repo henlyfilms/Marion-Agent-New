@@ -1,6 +1,6 @@
-import { type RecentScreenshot, type RecentScreenshotList, SCREENSHOT_LIMITS } from "@openbot/contracts/ipc";
-import { Button, ChevronLeft, Dialog, IconButton, Image, Kbd, X } from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+import { type RecentScreenshot, type RecentScreenshotList, SCREENSHOT_LIMITS } from "@marion/contracts/ipc";
+import { Button, ChevronLeft, Dialog, IconButton, Image, Kbd, X } from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createEffect, createStore, For, Show } from "solid-js";
 import { recentScreenshotIndex, type ScreenshotPickerMode } from "./screenshot-picker-keys";
 import type { ScreenshotsPort } from "./screenshots-port";

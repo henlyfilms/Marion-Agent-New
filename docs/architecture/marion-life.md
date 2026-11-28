@@ -59,7 +59,7 @@ for the owner approval rules (`owner-approval-rules.ts`): read tools run, write 
 
 ## Coder relays and cloud sessions
 
-`ask_coder` (`src/backend/agent/marion-tools.ts`, rules in `coder-relay-rules.ts`) runs the Claude,
+`ask_coder` (`src/backend/agent/personal-tools.ts`, rules in `coder-relay-rules.ts`) runs the Claude,
 Codex or Gemini CLI headless in a folder of the agent (`src/main/coder-relay.ts`,
 `src/main/coder-cli.ts`). It never changes the provider; a provider that is off, signed out or at its
 usage limit makes the call fail. The first run in a folder needs an approval card, unless the agent

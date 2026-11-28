@@ -1,4 +1,4 @@
-import { Toaster } from "@openbot/ui";
+import { Toaster } from "@marion/ui";
 import { AppAccessGate } from "./AppView";
 import { type AppProps, AppProviders } from "./app-providers";
 import { nativeBrowserPageShown, nativeBrowserPageToastOffset } from "./native-browser-page";

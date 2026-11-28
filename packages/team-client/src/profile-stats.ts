@@ -3,7 +3,7 @@ import {
   analyticsTokens,
   type ClientAgentSummary,
   type HostAnalytics,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 const DAY_MS = 86_400_000;
 

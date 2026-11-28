@@ -1,4 +1,4 @@
-import { SCREENSHOT_LIMITS } from "@openbot/contracts/ipc";
+import { SCREENSHOT_LIMITS } from "@marion/contracts/ipc";
 
 export type ScreenshotPickerMode = "recent" | "all";
 

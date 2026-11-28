@@ -1,5 +1,5 @@
-import type { AgentProviderId } from "@openbot/contracts/agent-providers";
-import type { CauseCode } from "@openbot/user-errors/failure-cause";
+import type { AgentProviderId } from "@marion/contracts/agent-providers";
+import type { CauseCode } from "@marion/user-errors/failure-cause";
 
 export interface FailureContext {
   causeCode?: CauseCode;

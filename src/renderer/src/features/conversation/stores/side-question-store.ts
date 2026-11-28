@@ -1,6 +1,6 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { SideQuestionExchange } from "@openbot/ui/features/conversation/SideQuestionPanel";
-import { currentText } from "@openbot/ui/text";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { SideQuestionExchange } from "@marion/ui/features/conversation/SideQuestionPanel";
+import { currentText } from "@marion/ui/text";
 import type { Store, StoreSetter } from "solid-js";
 import { conversationPort } from "../conversation-port";
 import type { ConversationProps } from "../conversation-types";

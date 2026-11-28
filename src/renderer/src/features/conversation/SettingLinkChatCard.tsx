@@ -1,13 +1,13 @@
-import type { SettingLinkId } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
+import type { SettingLinkId } from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
 import {
   AGENT_SETTING_LINK_ROWS,
   AGENT_SETTINGS_PAGE_TITLE,
   type AgentSettingLinkId,
   isAgentSettingLinkId,
-} from "@openbot/ui/features/conversation/agent-setting-links";
-import { SettingLinkCard } from "@openbot/ui/features/conversation/SettingLinkCard";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/agent-setting-links";
+import { SettingLinkCard } from "@marion/ui/features/conversation/SettingLinkCard";
+import { useText } from "@marion/ui/text";
 import { Show } from "solid-js";
 import { usePlatform } from "../../platform";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";

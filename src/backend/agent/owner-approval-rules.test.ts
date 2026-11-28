@@ -104,11 +104,11 @@ describe("requiresOwnerApproval for tool names", () => {
   });
 
   it("keeps app tools to the app list", () => {
-    expect(requiresOwnerApproval("send_message", {}, {}, "openbot")).toBeNull();
-    expect(requiresOwnerApproval("send_to_channel", {}, {}, "openbot")).toBeNull();
-    expect(requiresOwnerApproval("delete_agent", {}, {}, "openbot")).toBe("deletion");
-    expect(requiresOwnerApproval("mcp__openbot__delete_agent", {})).toBe("deletion");
-    expect(requiresOwnerApproval("mcp__openbot__send_message", {})).toBeNull();
+    expect(requiresOwnerApproval("send_message", {}, {}, "marion")).toBeNull();
+    expect(requiresOwnerApproval("send_to_channel", {}, {}, "marion")).toBeNull();
+    expect(requiresOwnerApproval("delete_agent", {}, {}, "marion")).toBe("deletion");
+    expect(requiresOwnerApproval("mcp__marion__delete_agent", {})).toBe("deletion");
+    expect(requiresOwnerApproval("mcp__marion__send_message", {})).toBeNull();
   });
 
   it("asks only for Claude shell and MCP tools", () => {
@@ -116,8 +116,8 @@ describe("requiresOwnerApproval for tool names", () => {
     expect(claudeToolOwnerApproval("Write", { file_path: "/etc/hosts" })).toBeNull();
     expect(claudeToolOwnerApproval("Bash", { command: "git push" })).toBe("publishing");
     expect(claudeToolOwnerApproval("mcp__gmail__send_email", {})).toBe("external-send");
-    expect(claudeToolOwnerApproval("mcp__openbot__delete_agent", {})).toBeNull();
-    expect(claudeToolOwnerApproval("mcp__editor_openbot_a1__delete_routine", {})).toBeNull();
+    expect(claudeToolOwnerApproval("mcp__marion__delete_agent", {})).toBeNull();
+    expect(claudeToolOwnerApproval("mcp__editor_marion_a1__delete_routine", {})).toBeNull();
   });
 
   it("reads approval text", () => {
@@ -125,6 +125,6 @@ describe("requiresOwnerApproval for tool names", () => {
     expect(approvalTextReason('Allow the gmail server to run tool "send_email"?')).toBe("external-send");
     expect(approvalTextReason("Read the calendar")).toBeNull();
     expect(approvalTextReason(null)).toBeNull();
-    expect(approvalTextReason("mcp__openbot__delete_agent")).toBeNull();
+    expect(approvalTextReason("mcp__marion__delete_agent")).toBeNull();
   });
 });

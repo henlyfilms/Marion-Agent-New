@@ -1,6 +1,6 @@
-import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
-import { feedbackSentIssue, feedbackWithdrawnItemType } from "@openbot/contracts/feedback";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@marion/contracts/agent-memory-context";
+import { feedbackSentIssue, feedbackWithdrawnItemType } from "@marion/contracts/feedback";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AcpRegistryEntry,
   AgentProviderRef,
@@ -13,7 +13,7 @@ import type {
   McpSignInAppState,
   ServerNotificationLevel,
   WebhookRelayStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   type AccountUsage,
   AGENT_DEFAULT_KEYS,
@@ -141,6 +141,7 @@ import {
   MARION_LIFE_ENDPOINT,
   type MachineAlertSettings,
   type MacPermissionId,
+  type MarionDesktopApi,
   type McpAccessSnapshot,
   type McpServerAccess,
   MESSAGE_PIN_TEXT_LIMIT,
@@ -153,7 +154,6 @@ import {
   nextBrowserProfileHue,
   normalizeMcpConfig,
   type OpenAttachmentInput,
-  type OpenBotDesktopApi,
   type OpenSharedFileInput,
   type OpenWorkspaceFileInput,
   type PinnedMessage,
@@ -200,9 +200,9 @@ import {
   type UpdateQueuedMessageInput,
   type UpdateStatus,
   type WorkspaceDirectory,
-} from "@openbot/contracts/ipc";
-import { ACTIVE_QUEUE_STATUSES } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { ACTIVE_QUEUE_STATUSES } from "@marion/contracts/team-protocol/agent-active-queues-v1";
+import { sourceText } from "@marion/i18n/source";
 import {
   AGENT_IMPORT_PREVIEW,
   AGENT_IMPORT_SKILL,
@@ -262,7 +262,7 @@ import { createMockVault } from "./mock-vault";
 import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
 
-export interface MockOpenBotOptions
+export interface MockMarionOptions
   extends MockProviderRuntimeOptions,
     MockVoiceOptions,
     MockAuthOptions,
@@ -357,8 +357,8 @@ function mockCustomProviderModels(provider: CustomProviderSummary): ClientAgentM
   });
 }
 
-export interface MockOpenBotControls {
-  api: OpenBotDesktopApi;
+export interface MockMarionControls {
+  api: MarionDesktopApi;
   emitAgentEvent: (event: AgentEvent) => void;
   onLatestConversationOpened: (listener: (agentId: string) => void) => () => void;
   readConversationSnapshot: (agentId: string) => ConversationSnapshot;
@@ -395,7 +395,7 @@ function mockWorkspaceDirectory(path: string): WorkspaceDirectory {
   return {
     name: folder.split("/").at(-1) ?? folder,
     path: folder,
-    root: "/Users/demo/OpenBot/Agents/research",
+    root: "/Users/demo/Marion/Agents/research",
     parentPath: folder === "." ? null : folder.split("/").slice(0, -1).join("/") || ".",
     entries: [
       { name: "sources", path: child("sources"), kind: "directory", size: 0, modifiedAt },
@@ -437,7 +437,7 @@ const PREVIEW_BROWSERS: ExternalLinkBrowsers = {
 const MOCK_MCP_TOOL_COUNTS: Record<string, number> = { "Local SQLite": 12, Linear: 1, Figma: 6 };
 const MOCK_MCP_SIGN_IN_URL = "https://mcp.granola.ai/mcp";
 
-export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBotControls {
+export function createMockMarion(options: MockMarionOptions = {}): MockMarionControls {
   const appInfo = clone(options.appInfo ?? STORY_APP_INFO);
   let setupState = clone<AppSetupState>(
     options.setupState ?? { completed: true, preferredProvider: "codex", preferredModel: null },
@@ -447,7 +447,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     {
       id: "48210:1",
       pid: 48210,
-      command: "node /mock/OpenBot/Agents/research/site/node_modules/.bin/vite --port 5173",
+      command: "node /mock/Marion/Agents/research/site/node_modules/.bin/vite --port 5173",
       startedAt: Date.now() - 2 * 60 * 60_000,
       ports: [5173],
       agentId: "research",
@@ -812,7 +812,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     const agent = requireMockAgent(agentId);
     return {
       workspace: agent.workspacePath,
-      shared: "/mock/OpenBot/Shared",
+      shared: "/mock/Marion/Shared",
       folders: (agent.additionalFolders ?? []).map((path) => ({ path, found: !path.endsWith("(missing)") })),
       excluded: agent.excludedFolders ?? [],
     };
@@ -1202,7 +1202,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       computerUse: input.computerUse ?? true,
       ...(input.allowAutomation ? { allowAutomation: true } : {}),
       threadId: input.threadId ?? `thread-${id}`,
-      workspacePath: input.workspacePath ?? `/mock/OpenBot/Agents/${id}`,
+      workspacePath: input.workspacePath ?? `/mock/Marion/Agents/${id}`,
       preview: input.preview ?? "No messages yet",
       updatedAt: input.updatedAt ?? null,
       avatarSeed: input.avatarSeed ?? id,
@@ -1298,7 +1298,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     }
   }
 
-  const api: OpenBotDesktopApi = {
+  const api: MarionDesktopApi = {
     getAppInfo: async () => clone(appInfo),
     getSetupState: async () => clone(setupState),
     saveSetup: async ({ preferredProvider, preferredModel }) => {
@@ -4001,7 +4001,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         }),
       export: async () => ({
         saved: true,
-        fileName: `openbot-transfer-${new Date().toISOString().slice(0, 10)}.zip`,
+        fileName: `marion-transfer-${new Date().toISOString().slice(0, 10)}.zip`,
         warnings: [],
       }),
       showExport: async () => undefined,

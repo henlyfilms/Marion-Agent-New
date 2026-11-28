@@ -1,5 +1,5 @@
-import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
-import type { ConversationMessageAuthor, ConversationReadState } from "@openbot/contracts/ipc";
+import { itemTypeCountsAsUnread } from "@marion/contracts/conversation-read";
+import type { ConversationMessageAuthor, ConversationReadState } from "@marion/contracts/ipc";
 import {
   CONTEXT_RESET_ITEM_TYPE,
   HOSTED_SITE_EVENT_ITEM_TYPE_PREFIX,
@@ -9,8 +9,8 @@ import {
   ROUTINE_RUN_EVENT_ITEM_TYPE_PREFIX,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   SKILL_EVENT_ITEM_TYPE_PREFIX,
-} from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
+} from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
 
 export type AgentAutoReadEntry =
   | { messageId: string; status: "pending"; optimisticState: ConversationReadState | null }

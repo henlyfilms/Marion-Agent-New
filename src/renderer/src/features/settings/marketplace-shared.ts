@@ -1,6 +1,6 @@
-import type { MarketplaceAgentSummary, MarketplaceSkillSummary } from "@openbot/contracts/ipc";
-import { MarketplaceHomeCache } from "@openbot/ui/features/marketplace/marketplace-listing";
-import { currentText } from "@openbot/ui/text";
+import type { MarketplaceAgentSummary, MarketplaceSkillSummary } from "@marion/contracts/ipc";
+import { MarketplaceHomeCache } from "@marion/ui/features/marketplace/marketplace-listing";
+import { currentText } from "@marion/ui/text";
 import type { MarketplaceCalls } from "./marketplace-calls";
 
 const skillHomeCaches = new WeakMap<

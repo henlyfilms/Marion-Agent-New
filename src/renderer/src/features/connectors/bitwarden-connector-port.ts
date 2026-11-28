@@ -1,7 +1,7 @@
-import type { BitwardenConnectorStatus, BitwardenHostConnectInput, OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { BitwardenConnectorStatus, BitwardenHostConnectInput, MarionDesktopApi } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 
-type DesktopBitwarden = OpenBotDesktopApi["bitwardenConnector"];
+type DesktopBitwarden = MarionDesktopApi["bitwardenConnector"];
 
 export type BitwardenConnectorPort = Pick<DesktopBitwarden, "status" | "connect" | "disconnect" | "onChanged"> & {
   connectHost: (input: BitwardenHostConnectInput) => Promise<BitwardenConnectorStatus>;
@@ -10,7 +10,7 @@ export type BitwardenConnectorPort = Pick<DesktopBitwarden, "status" | "connect"
 const unsupported = () => Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")));
 
 export function bitwardenConnectorPort(): BitwardenConnectorPort {
-  const api = window.openbot.bitwardenConnector;
+  const api = window.marion.bitwardenConnector;
   return {
     status: () => api.status(),
     connect: (key) => api.connect(key),

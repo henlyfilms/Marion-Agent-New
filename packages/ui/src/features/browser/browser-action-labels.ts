@@ -1,5 +1,5 @@
-import type { BrowserControlAction, BrowserControlDetailAction, BrowserControlSession } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import type { BrowserControlAction, BrowserControlDetailAction, BrowserControlSession } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 
 const BROWSER_ACTION_LABELS = {
   open: "browser.action.open",

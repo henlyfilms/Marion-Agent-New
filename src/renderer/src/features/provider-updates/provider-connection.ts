@@ -7,9 +7,9 @@ import {
   type ProviderAccountCodeLoginStatus,
   type ProviderCodeLoginStart,
   type ProviderRelaySignInStatus,
-} from "@openbot/contracts/ipc";
-import type { ProviderCodeLoginState } from "@openbot/ui/components/ProviderCodeLoginDialog";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { ProviderCodeLoginState } from "@marion/ui/components/ProviderCodeLoginDialog";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, flush, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import type {

@@ -1,4 +1,4 @@
-import { buildRoutineCalendar, type RoutineCalendarSource } from "@openbot/team-client/routine-calendar";
+import { buildRoutineCalendar, type RoutineCalendarSource } from "@marion/team-client/routine-calendar";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { localRoutineCalendarSource } from "../local-routine-calendar";

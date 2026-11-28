@@ -6,13 +6,13 @@ import {
   machineAlertLevel,
   machineMetricRatio,
   type ServerSummary,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { createMemo, createSignal, untrack } from "solid-js";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import { MACHINE_RESOURCES_SHOWN } from "../files/machine-resources";
 import { type SidebarCardsPort, sidebarPort } from "./sidebar-port";
 
-const DISMISSED_KEY_PREFIX = "openbot:machine-card-dismissed:";
+const DISMISSED_KEY_PREFIX = "marion:machine-card-dismissed:";
 
 interface MachineCardState {
   metric: MachineMetric;

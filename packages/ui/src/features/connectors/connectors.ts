@@ -1,6 +1,6 @@
-import { CONNECTOR_IDS, type ConnectorId } from "@openbot/contracts/ipc";
+import { CONNECTOR_IDS, type ConnectorId } from "@marion/contracts/ipc";
 
-export { CONNECTOR_IDS, type ConnectorId } from "@openbot/contracts/ipc";
+export { CONNECTOR_IDS, type ConnectorId } from "@marion/contracts/ipc";
 
 const CONNECTOR_ID_SET = new Set<string>(CONNECTOR_IDS);
 

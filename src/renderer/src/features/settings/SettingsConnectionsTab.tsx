@@ -1,4 +1,4 @@
-import { MARION_LIFE_KEY_LIMIT, type MarionLifeState, type SetMarionLifeOptionsInput } from "@openbot/contracts/ipc";
+import { MARION_LIFE_KEY_LIMIT, type MarionLifeState, type SetMarionLifeOptionsInput } from "@marion/contracts/ipc";
 import {
   Alert,
   AlertContent,
@@ -15,7 +15,7 @@ import {
   SettingsSection,
   SwitchField,
   TriangleAlert,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";

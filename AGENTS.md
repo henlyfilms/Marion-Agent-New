@@ -89,9 +89,9 @@ tool or command output.
 
 ## Shared UI
 
-`packages/ui` (`@openbot/ui`) owns shared SolidJS controls and feature components. Reuse these
+`packages/ui` (`@marion/ui`) owns shared SolidJS controls and feature components. Reuse these
 components before adding UI. Keep them independent of application contexts, desktop storage and
-`window.openbot`. Pass data and actions through typed props. Read
+`window.marion`. Pass data and actions through typed props. Read
 [packages/ui/AGENTS.md](packages/ui/AGENTS.md) before changing shared UI.
 
 The app is designed for a computer screen. The narrowest window is the `minWidth` in
@@ -99,9 +99,14 @@ The app is designed for a computer screen. The narrowest window is the `minWidth
 
 ## Internal names
 
-The workspace packages keep their `@openbot/*` names, `window.openbot` stays the preload bridge, and
-the database file stays `openbot.db`. These names are internal and the owner never sees them. Every
-name that the owner sees says Marion Agent.
+The workspace packages use the `@marion/*` scope, `window.marion` is the preload bridge, and the
+database file is `marion.db`. Every name that the owner sees says Marion Agent.
+
+The released migrations (`src/backend/migrations/0*.ts`) stay byte-identical to OpenBot 0.81.0. They
+still import `OpenBotMigration` from `./migration` and `createOpenBotLogger` from `@openbot/logging`.
+`migration.ts` exports `OpenBotMigration` as an alias of `MarionMigration`, and `@openbot/logging`
+resolves to `packages/logging/src/released-migrations.ts` through the TypeScript `paths` and the
+Vite and Vitest aliases. Keep these aliases while a released migration uses them.
 
 The app keeps its data in its own folder (`Marion Agent Next`, bundle id `app.marion.agent.next`) so
 that it never shares files with the old Marion Agent app (`Marion Agent/marion-agent.db`). It reads
@@ -122,7 +127,7 @@ fixtures, released schemas and released migrations keep their comments.
 
 ## Interface text
 
-Text that the owner reads comes from `@openbot/i18n` catalog keys. English is the only language.
+Text that the owner reads comes from `@marion/i18n` catalog keys. English is the only language.
 Do not write a literal in UI code. Errors that main or the backend send use `sourceText(key)`.
 
 ## Checks
@@ -143,7 +148,7 @@ pre-commit hook with `--no-verify`.
 ## Tests
 
 - Prefer E2E scripts under `scripts/` (`*-e2e.ts`, `*-smoke.ts`) that drive the real process with
-  fake providers and write a report under `.openbot-build/`.
+  fake providers and write a report under `.marion-build/`.
 - Vitest files are permitted for: database migrations (data-preservation fixtures for each affected
   released schema), the trust boundary, secret redaction, lint and UI check fixtures, and the
   owner's rule engines: approval supersede rules, effort and model resolution, quota fallback,

@@ -1,6 +1,6 @@
-import { isUpdateActivePhase } from "@openbot/contracts/ipc";
-import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
-import { useText } from "@openbot/ui/text";
+import { isUpdateActivePhase } from "@marion/contracts/ipc";
+import { PageRail, type PageRailPage } from "@marion/ui/features/window/PageRail";
+import { useText } from "@marion/ui/text";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";

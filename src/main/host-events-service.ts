@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { WorkflowTriggerInput, WorkflowWebhookSecret } from "@openbot/contracts/ipc";
+import type { WorkflowTriggerInput, WorkflowWebhookSecret } from "@marion/contracts/ipc";
 import type {
   AgentWebhookSecret,
   EventFilter,
@@ -14,9 +14,9 @@ import type {
   SaveEventRoutineInput,
   SetWebhookSecretInput,
   WebhookTestResult,
-} from "@openbot/contracts/ipc-events";
-import { isEventJsonValue } from "@openbot/contracts/ipc-events";
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc-events";
+import { isEventJsonValue } from "@marion/contracts/ipc-events";
+import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import {
   GITHUB_WEBHOOK_FORMAT,
   STANDARD_WEBHOOKS_FORMAT,
@@ -24,10 +24,10 @@ import {
   WEBHOOK_ROUTES_LIMIT,
   type WebhookDeliveryStatus,
   type WebhookRelayFormat,
-} from "@openbot/contracts/webhook-relay-protocol";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
-import { RoutineInputError } from "@openbot/team-client/routine-schedule";
+} from "@marion/contracts/webhook-relay-protocol";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, registerSecretValue } from "@marion/logging";
+import { RoutineInputError } from "@marion/team-client/routine-schedule";
 import { Effect, Semaphore } from "effect";
 import { RoutineOperationFailed } from "../backend/agent/routine-scheduler";
 import {
@@ -56,7 +56,7 @@ import {
   verifyWebhookSignature,
 } from "./webhook-security";
 
-const logger = createOpenBotLogger("host-events");
+const logger = createMarionLogger("host-events");
 
 export interface WebhookIngressDelivery {
   routeId: string;
@@ -69,7 +69,7 @@ export interface WebhookIngressDelivery {
 }
 const DEFAULT_ACTIVITY_LIMIT = 50;
 const DEFAULT_RUN_LIMIT = 10;
-const TEST_EVENT_TYPE = "openbot.test";
+const TEST_EVENT_TYPE = "marion.test";
 
 export interface HostWebhookRelay {
   connected(): boolean;
@@ -104,7 +104,7 @@ type WebhookIgnoredReason = "event-type" | "filter" | "inactive" | "busy" | "ref
 
 export interface WebhookDeliveryReport {
   ownerKind: WebhookRouteOwner["kind"] | null;
-  format: "openbot" | "standard" | "github";
+  format: "marion" | "standard" | "github";
   result: WebhookDeliveryResult;
   ignoredReason: WebhookIgnoredReason | null;
   status: WebhookDeliveryStatus;
@@ -296,7 +296,7 @@ function decodeGitHubWebhookBody(body: Uint8Array, event: string, receivedAt: st
 
 function reportFormat(format: WebhookRelayFormat | undefined): WebhookDeliveryReport["format"] {
   if (format === STANDARD_WEBHOOKS_FORMAT) return "standard";
-  return format === GITHUB_WEBHOOK_FORMAT ? "github" : "openbot";
+  return format === GITHUB_WEBHOOK_FORMAT ? "github" : "marion";
 }
 
 function verifyDelivery(secret: string, input: WebhookIngressDelivery): void {
@@ -495,7 +495,7 @@ export class HostEventsService implements HostEventsApi {
       JSON.stringify({ type: eventType, data: testEventData(routine.trigger.filters) }),
     );
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const deliveryId = `openbot-test-${randomUUID()}`;
+    const deliveryId = `marion-test-${randomUUID()}`;
     const { status, received } = yield* this.#deliver(
       {
         routeId: route.routeId,

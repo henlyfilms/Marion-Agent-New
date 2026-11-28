@@ -139,6 +139,7 @@ import { LIVE_VOICE_CAPABILITY } from "./live-voice-v1";
 import { LOCAL_SERVERS_CAPABILITY } from "./local-servers-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "./mac-apps-limit-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "./machine-resources-v1";
+import { MARION_CREDITS_EVENTS_CAPABILITY } from "./marion-credits-events-v1";
 import { MCP_ACCESS_CAPABILITY } from "./mcp-access-v1";
 import { MCP_MANY_SERVERS_CAPABILITY } from "./mcp-many-servers-v1";
 import { MCP_SIGN_IN_APP_CAPABILITY } from "./mcp-sign-in-app-v1";
@@ -155,7 +156,6 @@ import { MODEL_STEERING_CAPABILITY } from "./model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_CAPABILITY } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "./model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
-import { OPENBOT_CREDITS_EVENTS_CAPABILITY } from "./openbot-credits-events-v1";
 import { OWNER_TRANSFER_CAPABILITY } from "./owner-transfer-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "./password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "./pending-approval-v1";
@@ -621,7 +621,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_TURN_LIMITS_EVENTS_CAPABILITY, V10],
   [MEDIA_APPROVAL_CREDITS_CAPABILITY, V10],
   [MEDIA_APPROVAL_CHOICE_CAPABILITY, V10],
-  [OPENBOT_CREDITS_EVENTS_CAPABILITY, V10],
+  [MARION_CREDITS_EVENTS_CAPABILITY, V10],
   [TEAM_BROWSER_VIEW_FRAME_SIZE_CAPABILITY, V10],
   [AGENT_ERROR_LINK_CAPABILITY, V10],
   [BROWSER_PERMISSIONS_CAPABILITY, V10],
@@ -650,42 +650,42 @@ export type TeamCurrentCapability = (typeof TEAM_CURRENT_CAPABILITIES)[number];
 export function isConversationUnreadRoute(method: string, path: string): boolean {
   return (
     method === "POST" &&
-    /^\/v1\/agents\/[^/]+\/conversation\/unread$/u.test(new URL(path, "http://openbot.invalid").pathname)
+    /^\/v1\/agents\/[^/]+\/conversation\/unread$/u.test(new URL(path, "http://marion.invalid").pathname)
   );
 }
 
 export function isQueueSnapshotRoute(method: string, path: string): boolean {
-  return method === "GET" && /^\/v1\/agents\/[^/]+\/queue$/u.test(new URL(path, "http://openbot.invalid").pathname);
+  return method === "GET" && /^\/v1\/agents\/[^/]+\/queue$/u.test(new URL(path, "http://marion.invalid").pathname);
 }
 
 export function isConversationRoute(method: string, path: string): boolean {
   return (
     method === "GET" &&
-    /^\/v1\/agents\/[^/]+\/conversation(?:-page)?$/u.test(new URL(path, "http://openbot.invalid").pathname)
+    /^\/v1\/agents\/[^/]+\/conversation(?:-page)?$/u.test(new URL(path, "http://marion.invalid").pathname)
   );
 }
 
 export function isAgentProfileRoute(method: string, path: string): boolean {
   return (
     method === "POST" &&
-    /^\/v1\/agents\/profile\/(generate|save)$/u.test(new URL(path, "http://openbot.invalid").pathname)
+    /^\/v1\/agents\/profile\/(generate|save)$/u.test(new URL(path, "http://marion.invalid").pathname)
   );
 }
 
 export function isAgentAnalyticsRoute(method: string, path: string): boolean {
-  return method === "GET" && /^\/v1\/agents\/[^/]+\/analytics$/u.test(new URL(path, "http://openbot.invalid").pathname);
+  return method === "GET" && /^\/v1\/agents\/[^/]+\/analytics$/u.test(new URL(path, "http://marion.invalid").pathname);
 }
 
 export function isHostAnalyticsRoute(method: string, path: string): boolean {
-  return method === "GET" && new URL(path, "http://openbot.invalid").pathname === "/v1/analytics";
+  return method === "GET" && new URL(path, "http://marion.invalid").pathname === "/v1/analytics";
 }
 
 export function isAgentCreateRoute(method: string, path: string): boolean {
-  return method === "POST" && new URL(path, "http://openbot.invalid").pathname === "/v1/agents";
+  return method === "POST" && new URL(path, "http://marion.invalid").pathname === "/v1/agents";
 }
 
 export function isAgentMessageRoute(method: string, path: string): boolean {
-  return method === "POST" && /^\/v1\/agents\/[^/]+\/messages$/u.test(new URL(path, "http://openbot.invalid").pathname);
+  return method === "POST" && /^\/v1\/agents\/[^/]+\/messages$/u.test(new URL(path, "http://marion.invalid").pathname);
 }
 
 export const TEAM_BOOTSTRAP_CAPABILITIES = capabilitiesWhere((placement) => placement.bootstrap);

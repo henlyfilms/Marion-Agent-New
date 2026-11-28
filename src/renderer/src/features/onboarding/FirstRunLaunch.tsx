@@ -1,6 +1,6 @@
-import type { AppLogoVariant } from "@openbot/brand";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { useText } from "@openbot/ui/text";
+import type { AppLogoVariant } from "@marion/brand";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { useText } from "@marion/ui/text";
 import { For } from "solid-js";
 import type { OnboardingAvatarVariant } from "./onboarding-avatars";
 

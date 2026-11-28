@@ -1,4 +1,4 @@
-import { type AgentProviderId, isKeyOnlyProvider, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, isKeyOnlyProvider, isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AgentModelChoice,
   agentPermissionLevel,
@@ -8,12 +8,12 @@ import {
   sameAgentModelChoice,
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
-import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
-import { sidebarAgentWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
-import { useText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
+import type { UsageLimitAskCardProps } from "@marion/ui/features/conversation/BackupModels";
+import { unloadedHistory } from "@marion/ui/features/conversation/ChatScrollRail";
+import { sidebarAgentWaits } from "@marion/ui/features/sidebar/sidebar-agent-states";
+import { useText } from "@marion/ui/text";
 import { createMemo } from "solid-js";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import { useNavigation } from "../../navigation";
@@ -91,7 +91,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     else await connection.connect(provider, "composer");
   };
   const signInWithCode = (provider: AgentProviderId) => connection.alternative(provider, "composer");
-  const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
+  const responseStyle = createServerResponseStyle(activeServer, window.marion.hostAdmin);
   const { customAgents } = useCustomAgents();
   const localEndpoints = useCustomProviders();
   const {
@@ -474,7 +474,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         currentUserChatColor={props.account().chatColor}
         isOwnSender={isOwnSender}
         browserEnabled={!platform.landingPreview && !platform.chatWindow}
-        openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
+        openLinksInBrowser={generalSettings().externalLinkTarget.kind === "marion"}
         prompt={activePrompt()}
         promptUiBlock={activePromptUiBlock()}
         approval={activeApproval()}

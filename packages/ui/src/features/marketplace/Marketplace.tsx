@@ -1,8 +1,8 @@
-import { ErrorReference, IconButton, X } from "@openbot/ui";
-import { createScrollFades } from "@openbot/ui/components/createScrollFades";
-import { PageHeader, type PageHeaderParent } from "@openbot/ui/features/window/PageHeader";
-import { useText } from "@openbot/ui/text";
-import { holdFlag } from "@openbot/ui/utils";
+import { ErrorReference, IconButton, X } from "@marion/ui";
+import { createScrollFades } from "@marion/ui/components/createScrollFades";
+import { PageHeader, type PageHeaderParent } from "@marion/ui/features/window/PageHeader";
+import { useText } from "@marion/ui/text";
+import { holdFlag } from "@marion/ui/utils";
 import { createEffect, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
 import { MarketplaceAgentPage } from "./MarketplaceAgentPage";
 import { AgentGroupPage } from "./MarketplaceAgents";

@@ -13,7 +13,7 @@
   gap: 2px;
   padding: 4px;
   opacity: 0;
-  transition: opacity var(--openbot-duration-fast) ease;
+  transition: opacity var(--marion-duration-fast) ease;
   -webkit-app-region: drag;
 }
 
@@ -30,16 +30,16 @@
   flex: 0 0 20px;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--marion-radius-sm);
   padding: 0;
-  background: var(--openbot-bg-overlay);
-  color: var(--openbot-text-secondary);
+  background: var(--marion-bg-overlay);
+  color: var(--marion-text-secondary);
   -webkit-app-region: no-drag;
 }
 
 .browser-pip-hover-button:hover {
-  background: var(--openbot-bg-control-hover);
-  color: var(--openbot-text-primary);
+  background: var(--marion-bg-control-hover);
+  color: var(--marion-text-primary);
 }
 
 .browser-pip-hover-button .browser-toolbar-icon {
@@ -49,7 +49,7 @@
 
 .browser-pip-hover-button:active {
   transform: scale(0.96);
-  transition: transform var(--openbot-duration-fast) cubic-bezier(0.23, 1, 0.32, 1);
+  transition: transform var(--marion-duration-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .browser-toolbar-button {
@@ -57,23 +57,23 @@
   place-items: center;
   border: 0;
   background: transparent;
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .browser-toolbar-button:hover:not(:disabled) {
-  background: var(--openbot-border);
-  color: var(--openbot-text-primary);
+  background: var(--marion-border);
+  color: var(--marion-text-primary);
 }
 
 .browser-toolbar-button {
   width: 25px;
   height: 25px;
   flex: 0 0 25px;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--marion-radius-sm);
 }
 
 .browser-toolbar-button:disabled {
-  color: var(--openbot-text-dim);
+  color: var(--marion-text-dim);
   cursor: default;
 }
 
@@ -90,28 +90,28 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--marion-radius-sm);
   padding: 0 5px;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   line-height: 1;
 }
 
 .browser-recording-status {
-  background: var(--openbot-danger-soft);
-  color: var(--openbot-danger);
+  background: var(--marion-danger-soft);
+  color: var(--marion-danger);
 }
 
 .browser-diagnostic-status {
-  background: var(--openbot-warning-soft);
-  color: var(--openbot-warning);
+  background: var(--marion-warning-soft);
+  color: var(--marion-warning);
 }
 
 .browser-profile-status {
   min-width: 0;
   max-width: 240px;
   flex-shrink: 1;
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-secondary);
+  background: var(--marion-bg-control);
+  color: var(--marion-text-secondary);
 }
 
 .browser-profile-dot {
@@ -119,11 +119,11 @@
   width: 8px;
   height: 8px;
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
 }
 
 .browser-profile-dot-shared {
-  background: var(--openbot-text-muted);
+  background: var(--marion-text-muted);
 }
 
 .browser-profile-status-name {
@@ -144,7 +144,7 @@
   min-height: 0;
   flex: 1;
   overflow: hidden;
-  background: var(--openbot-bg-canvas);
+  background: var(--marion-bg-canvas);
 }
 
 .browser-empty-state {
@@ -152,15 +152,15 @@
   height: 100%;
   place-content: center;
   gap: 5px;
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
   text-align: center;
 }
 
 .browser-empty-state strong {
-  font-size: var(--openbot-text-lg);
+  font-size: var(--marion-text-lg);
   font-weight: 600;
 }
 
 .browser-empty-state span {
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
 }

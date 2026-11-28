@@ -4,8 +4,8 @@ import {
   agentProviderDescriptor,
   pasteCodeSignInSupported,
   type ServerSummary,
-} from "@openbot/contracts/ipc";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
+} from "@marion/contracts/ipc";
+import type { TeamCurrentCapability } from "@marion/contracts/team-protocol/current";
 
 export function remoteRoutineRecovery(_server: ServerSummary | undefined): boolean {
   return false;

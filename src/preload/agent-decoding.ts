@@ -41,9 +41,9 @@ import {
   type SharedTable,
   type SidebarLayoutSnapshot,
   type SidebarPinsSnapshot,
-} from "@openbot/contracts/ipc";
-import { decodeRecord, guardedDecoder, guardedListDecoder } from "@openbot/contracts/ipc-decoding";
-import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { decodeRecord, guardedDecoder, guardedListDecoder } from "@marion/contracts/ipc-decoding";
+import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 export const decodeRoutine = guardedDecoder(isRoutine, "routine response");
 export const decodeAgentHostSettingsFromMain = guardedDecoder(isAgentHostSettings, "agent host settings response");

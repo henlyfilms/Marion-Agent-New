@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   AGENT_ACCESS_MODES,
   AGENT_BACKUP_MODEL_LIMIT,
@@ -15,7 +15,7 @@ import {
   MODEL_DEFAULT_PROVIDERS,
   type UpdateAgentInput,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { z } from "zod";
 
 const AVATAR_HUE_NAMES = {

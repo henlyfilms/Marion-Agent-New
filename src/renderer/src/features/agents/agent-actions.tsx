@@ -1,15 +1,15 @@
-import type { ClientAgentSummary } from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
-import type { AgentProfile } from "@openbot/ui/data";
+import type { ClientAgentSummary } from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import type { AgentProfile } from "@marion/ui/data";
 import {
   AGENT_DELETE_UNDO_MS,
   AgentDeleteUndoToast,
   startUndoCountdown,
   type UndoCountdown,
-} from "@openbot/ui/features/agents/AgentDeleteUndoToast";
-import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
-import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/features/agents/AgentDeleteUndoToast";
+import type { FirstAgentDraft } from "@marion/ui/features/agents/FirstAgentSetup";
+import { duplicateSection as duplicateSectionWith } from "@marion/ui/features/sidebar/duplicate-section";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { toAgentProfile, withoutAgent } from "../../app-message-projection";

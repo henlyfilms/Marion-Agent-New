@@ -1,8 +1,8 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface ServersPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     | "getStatus"
     | "listAgents"
     | "listConversationReads"
@@ -25,11 +25,11 @@ export interface ServersPort {
     | "saveMcpSignInApp"
     | "removeMcpSignInApp"
   >;
-  events: OpenBotDesktopApi["events"];
-  browser: Pick<OpenBotDesktopApi["browser"], "setVisible">;
-  notifications: Pick<OpenBotDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
+  events: MarionDesktopApi["events"];
+  browser: Pick<MarionDesktopApi["browser"], "setVisible">;
+  notifications: Pick<MarionDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
 }
 
 export function serversPort(): ServersPort {
-  return window.openbot;
+  return window.marion;
 }

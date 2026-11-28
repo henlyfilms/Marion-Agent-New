@@ -5,8 +5,8 @@ import {
   type AvatarColor,
   QUIT_GUARDS,
   type QuitGuard,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Item,
   ItemActions,
@@ -22,18 +22,18 @@ import {
   SettingsSection,
   SwitchField,
   toast,
-} from "@openbot/ui";
-import { documentColorScheme } from "@openbot/ui/document-color-scheme";
-import { AppearanceSelect } from "@openbot/ui/features/settings/AppearanceSelect";
-import type { GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
-import { ChatBackgroundSetting } from "@openbot/ui/features/settings/ChatBackgroundSetting";
-import { ChatBubbleStyleSelect } from "@openbot/ui/features/settings/ChatBubbleStyleSelect";
-import { OwnChatColorTrigger } from "@openbot/ui/features/settings/ChatColorSetting";
-import { FontSelect } from "@openbot/ui/features/settings/FontSelect";
-import { LogoColorPicker } from "@openbot/ui/features/settings/LogoColorPicker";
-import { SendShortcutSelect } from "@openbot/ui/features/settings/SendShortcutSelect";
-import { SidebarChatOrderSelect } from "@openbot/ui/features/settings/SidebarChatOrderSelect";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { documentColorScheme } from "@marion/ui/document-color-scheme";
+import { AppearanceSelect } from "@marion/ui/features/settings/AppearanceSelect";
+import type { GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
+import { ChatBackgroundSetting } from "@marion/ui/features/settings/ChatBackgroundSetting";
+import { ChatBubbleStyleSelect } from "@marion/ui/features/settings/ChatBubbleStyleSelect";
+import { OwnChatColorTrigger } from "@marion/ui/features/settings/ChatColorSetting";
+import { FontSelect } from "@marion/ui/features/settings/FontSelect";
+import { LogoColorPicker } from "@marion/ui/features/settings/LogoColorPicker";
+import { SendShortcutSelect } from "@marion/ui/features/settings/SendShortcutSelect";
+import { SidebarChatOrderSelect } from "@marion/ui/features/settings/SidebarChatOrderSelect";
+import { useText } from "@marion/ui/text";
 import { createUniqueId, Show } from "solid-js";
 import { useInstalledFonts } from "../../app-fonts";
 import { useAppearanceChoice } from "../../appearance-choice";

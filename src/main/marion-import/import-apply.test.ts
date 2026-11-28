@@ -4,7 +4,7 @@ import {
   MARION_IMPORT_NORMALIZATIONS,
   type MarionImportNormalizationId,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";

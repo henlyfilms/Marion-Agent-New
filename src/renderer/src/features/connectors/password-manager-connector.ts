@@ -2,9 +2,9 @@ import {
   disconnectedPasswordManager,
   type PasswordManagerConnectMethod,
   type PasswordManagerStatus,
-} from "@openbot/contracts/ipc";
-import type { ProtonPassConnectorPanelProps } from "@openbot/ui/features/settings/ProtonPassConnectorPanel";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { ProtonPassConnectorPanelProps } from "@marion/ui/features/settings/ProtonPassConnectorPanel";
+import { currentText } from "@marion/ui/text";
 import { createSignal, onCleanup, onSettled } from "solid-js";
 import { type ConnectorController, createConnectorActions, NO_WATCH } from "./connector-controller";
 import { type PasswordManagerPort, passwordManagerPort } from "./password-manager-port";

@@ -1,6 +1,6 @@
-import type { BrowserTab, BrowserWindowAction, BrowserWindowModel } from "@openbot/contracts/ipc";
-import BrowserFullView from "@openbot/ui/features/browser/BrowserFullView";
-import { useText } from "@openbot/ui/text";
+import type { BrowserTab, BrowserWindowAction, BrowserWindowModel } from "@marion/contracts/ipc";
+import BrowserFullView from "@marion/ui/features/browser/BrowserFullView";
+import { useText } from "@marion/ui/text";
 import { render } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import "../../styles.css";

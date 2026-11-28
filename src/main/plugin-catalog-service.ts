@@ -1,4 +1,4 @@
-import type { PluginCatalog } from "@openbot/contracts/plugin-catalog";
+import type { PluginCatalog } from "@marion/contracts/plugin-catalog";
 import { Effect } from "effect";
 import type { CatalogPluginServer } from "./plugin-catalog-servers";
 

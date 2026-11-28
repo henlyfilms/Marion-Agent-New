@@ -4,8 +4,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentSummary, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { AgentSummary, MarketplaceSkillDetail } from "@marion/contracts/ipc";
 import { Effect, Schema } from "effect";
 import { zipSync } from "fflate";
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
@@ -14,13 +14,8 @@ import { type CatalogSource, CatalogUnavailable } from "../src/main/offline-cata
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
 
 const run = Effect.runPromise;
-const root = await mkdtemp(join(tmpdir(), "openbot-transfer-pack-"));
-const reportPath = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  ".openbot-build",
-  "transfer-skill-pack-e2e.json",
-);
+const root = await mkdtemp(join(tmpdir(), "marion-transfer-pack-"));
+const reportPath = join(dirname(fileURLToPath(import.meta.url)), "..", ".marion-build", "transfer-skill-pack-e2e.json");
 interface Report {
   status: "running" | "pass" | "fail";
   summarySkillCount?: number | undefined;
@@ -128,7 +123,7 @@ const decodeLock = Schema.decodeUnknownSync(
 );
 
 async function lockedFolders(workspace: string): Promise<Array<{ slug: string; folders: number }>> {
-  const lock = decodeLock(await readFile(join(workspace, ".openbot", "skills-lock.json"), "utf8"));
+  const lock = decodeLock(await readFile(join(workspace, ".marion", "skills-lock.json"), "utf8"));
   return Object.values(lock.skills)
     .map((entry) => ({ slug: entry.slug, folders: entry.folders?.length ?? 0 }))
     .sort((left, right) => left.slug.localeCompare(right.slug));

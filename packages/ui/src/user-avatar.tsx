@@ -1,4 +1,4 @@
-import type { OwnerProfile } from "@openbot/contracts/ipc";
+import type { OwnerProfile } from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 

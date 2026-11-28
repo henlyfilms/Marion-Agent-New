@@ -1,6 +1,6 @@
-import { type AgentApproval, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
-import { currentText } from "@openbot/ui/text";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { type AgentApproval, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
+import { currentText } from "@marion/ui/text";
+import { appendVoiceTranscript } from "@marion/ui/voice-recording";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
@@ -41,13 +41,13 @@ export function TasksPanel(props: TasksPanelProps) {
   const { servers } = useServers();
   const responseStyle = createServerResponseStyle(
     () => servers().find((server) => server.id === props.serverId),
-    window.openbot.hostAdmin,
+    window.marion.hostAdmin,
   );
 
   const attachmentFiles = createAttachmentDownloads({
     serverId: () => props.serverId,
     calls: () => ({
-      open: (input) => window.openbot.agent.openAttachment(input, props.serverId),
+      open: (input) => window.marion.agent.openAttachment(input, props.serverId),
     }),
     target: () => undefined,
     onError: (error) => {
@@ -76,8 +76,8 @@ export function TasksPanel(props: TasksPanelProps) {
       downloads={attachmentFiles.downloads}
       files={{
         accepted: threads.filesAccepted,
-        import: (data, serverId) => window.openbot.agent.importAttachmentData(data, serverId),
-        discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
+        import: (data, serverId) => window.marion.agent.importAttachmentData(data, serverId),
+        discard: (id, serverId) => window.marion.agent.discardDraftAttachment(id, serverId),
       }}
       approvals={approvals()}
       waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}

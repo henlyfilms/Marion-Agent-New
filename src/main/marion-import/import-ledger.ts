@@ -1,5 +1,5 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import type { Effect } from "effect";
 import { type PreferenceFileFailure, PreferenceStore } from "../preference-file";
 import { MARION_IMPORT_SOURCE, type MarionLedgerEntries, type MarionLedgerEntry } from "./import-plan";

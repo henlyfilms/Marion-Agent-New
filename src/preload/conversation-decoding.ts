@@ -40,7 +40,7 @@ import {
   type QueueSnapshot,
   WITHDRAW_FEEDBACK_STATUSES,
   type WithdrawFeedbackResult,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   decodeRecord,
   guardedListDecoder,
@@ -49,12 +49,12 @@ import {
   requiredBoolean,
   requiredNumber,
   requiredString,
-} from "@openbot/contracts/ipc-decoding";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc-decoding";
+import { isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 import {
   type AgentActiveQueues,
   decodeAgentActiveQueues,
-} from "@openbot/contracts/team-protocol/agent-active-queues-v1";
+} from "@marion/contracts/team-protocol/agent-active-queues-v1";
 
 export function decodeAttachmentImportProgress(value: unknown): AttachmentImportProgress {
   const progress = decodeRecord(value, "attachment import progress");

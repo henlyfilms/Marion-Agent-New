@@ -1,5 +1,5 @@
-import type { AgentModelId, AgentProviderId, AppSetupState } from "@openbot/contracts/ipc";
-import { errorReference } from "@openbot/user-errors";
+import type { AgentModelId, AgentProviderId, AppSetupState } from "@marion/contracts/ipc";
+import { errorReference } from "@marion/user-errors";
 import { createSignal, createStore, onSettled } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { firstRunTransition } from "./first-run-transition";

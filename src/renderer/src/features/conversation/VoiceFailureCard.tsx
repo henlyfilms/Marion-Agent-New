@@ -1,6 +1,6 @@
-import { Button } from "@openbot/ui";
-import { ComposerNotice } from "@openbot/ui/features/conversation/ComposerNotice";
-import { useText } from "@openbot/ui/text";
+import { Button } from "@marion/ui";
+import { ComposerNotice } from "@marion/ui/features/conversation/ComposerNotice";
+import { useText } from "@marion/ui/text";
 import { Show } from "solid-js";
 import type { VoiceFailureNotice } from "./dictation-failure";
 

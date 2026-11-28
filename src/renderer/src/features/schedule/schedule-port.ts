@@ -1,4 +1,4 @@
-import type { AgentEvent, RoutineCalendar, RoutineCalendarInput, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import type { AgentEvent, RoutineCalendar, RoutineCalendarInput, TeamRealtimeEvent } from "@marion/contracts/ipc";
 
 export interface ScheduleSource {
   calendar(input: RoutineCalendarInput, serverId: string): Promise<RoutineCalendar>;
@@ -16,9 +16,9 @@ function changesSchedule(event: AgentEvent | TeamRealtimeEvent): boolean {
 
 export function desktopScheduleSource(): ScheduleSource {
   return {
-    calendar: (input, serverId) => window.openbot.agent.routineCalendar(input, serverId),
+    calendar: (input, serverId) => window.marion.agent.routineCalendar(input, serverId),
     onStale(serverId, stale) {
-      const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
+      const unsubscribe = window.marion.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && changesSchedule(scoped.event)) stale();
       });
       return () => {

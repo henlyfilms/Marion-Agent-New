@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger } from "@openbot/logging";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
-import type { CoderHost, CoderRunReport, CoderRunStart } from "../backend/agent/marion-tools";
+import type { CoderHost, CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { type CoderProcessRunner, coderCommand, parseCoderOutput } from "./coder-cli";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
@@ -13,7 +13,7 @@ export const CODER_FOLDERS_FILE = "marion-coder-folders-v1.json";
 const ERROR_LIMIT = 500;
 const APPROVED_FOLDER_LIMIT = 200;
 
-const logger = createOpenBotLogger("coder-relay");
+const logger = createMarionLogger("coder-relay");
 
 interface CoderFolderApprovals {
   folders: Record<string, string[]>;

@@ -3,8 +3,8 @@ import type {
   ChannelSummary,
   ClientAgentSummary,
   ServerNotificationLevel,
-} from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
 import { agentNotificationLevel, plainPreview } from "./agent-notifications";
 
 export interface ChannelNotificationContent {

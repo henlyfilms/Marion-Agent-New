@@ -6,11 +6,11 @@ import {
   type ExternalLinkTarget,
   LOCAL_SERVER_ID,
   type McpSignInState,
-} from "@openbot/contracts/ipc";
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
-import type { AppTextKey } from "@openbot/i18n";
-import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { MarketplaceListingLink } from "@marion/contracts/marketplace-links";
+import type { AppTextKey } from "@marion/i18n";
+import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { isActionSoundEnabled, readActionSoundTheme, setActionSoundChoice } from "../../action-sounds";
 import { actionToast } from "../../action-toast";

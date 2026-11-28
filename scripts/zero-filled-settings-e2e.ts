@@ -7,10 +7,10 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { TeamStore } from "../src/main/team-store";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const OUT = join(ROOT, ".openbot-build", "zero-filled-settings-e2e");
+const OUT = join(ROOT, ".marion-build", "zero-filled-settings-e2e");
 const ZEROS = "\0".repeat(4_096);
 
-const root = await mkdtemp(join(tmpdir(), "openbot-zero-filled-"));
+const root = await mkdtemp(join(tmpdir(), "marion-zero-filled-"));
 const results: { name: string; passed: boolean; detail: string | undefined }[] = [];
 
 async function check(name: string, run: () => Promise<string | undefined>): Promise<void> {
@@ -29,12 +29,12 @@ try {
   await check("zero-filled team file is moved aside and the store starts", async () => {
     const directory = join(root, "team");
     await mkdir(directory);
-    const path = join(directory, "openbot-team-server-v2.json");
+    const path = join(directory, "marion-team-server-v2.json");
     await writeFile(path, ZEROS);
     const store = new TeamStore(path);
     await runCauseEffect(store.initialize());
     assert.equal(store.getIdentity(), null);
-    const copies = await setAsideCopies(directory, "openbot-team-server-v2.json");
+    const copies = await setAsideCopies(directory, "marion-team-server-v2.json");
     assert.equal(copies.length, 1);
     assert.equal(await readFile(join(directory, copies[0] ?? ""), "utf8"), ZEROS);
     return copies[0];

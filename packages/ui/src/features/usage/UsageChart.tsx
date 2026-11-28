@@ -1,4 +1,4 @@
-import type { HostAnalytics } from "@openbot/contracts/ipc";
+import type { HostAnalytics } from "@marion/contracts/ipc";
 import {
   Bar,
   BarChart,
@@ -10,7 +10,7 @@ import {
   type TooltipContentProps,
   XAxis,
   YAxis,
-} from "@openbot/ui/chart";
+} from "@marion/ui/chart";
 import { createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { UsageProviderMark } from "./UsageProviderMark";
@@ -55,7 +55,7 @@ export function UsageChart(props: {
       series: daily.series,
       rows: usageBucketRows(daily.rows, daily.series, bucket),
       named,
-      fill: (provider: string) => (named ? seriesColor(provider) : "var(--openbot-accent)"),
+      fill: (provider: string) => (named ? seriesColor(provider) : "var(--marion-accent)"),
       formatValue: (value: number) =>
         metric === "cost" ? usageCost(value, text) : t("usage.tokensAmount", { tokens: usageNumber(value, text) }),
       formatAxis: (value: unknown) =>
@@ -100,14 +100,14 @@ export function UsageChart(props: {
           tabIndex={0}
           aria-label={props.label}
         >
-          <CartesianGrid vertical={false} stroke="var(--openbot-border)" />
+          <CartesianGrid vertical={false} stroke="var(--marion-border)" />
           <XAxis
             dataKey="date"
             tickLine={false}
             axisLine={false}
             minTickGap={24}
             tickMargin={10}
-            stroke="var(--openbot-text-muted)"
+            stroke="var(--marion-text-muted)"
             tickFormatter={chart().formatTick}
           />
           <YAxis
@@ -115,7 +115,7 @@ export function UsageChart(props: {
             axisLine={false}
             width="auto"
             tickCount={5}
-            stroke="var(--openbot-text-muted)"
+            stroke="var(--marion-text-muted)"
             tickFormatter={chart().formatAxis}
           />
           <ChartTooltip

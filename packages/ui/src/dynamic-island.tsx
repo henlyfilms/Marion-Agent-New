@@ -1,4 +1,4 @@
-import type { DynamicIslandNotchSize } from "@openbot/contracts/ipc";
+import type { DynamicIslandNotchSize } from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { computedBlur, computedScale, type Spring, springKeyframes } from "./spring-motion";
@@ -10,7 +10,7 @@ type DynamicIslandHoverBehavior = "none" | "grow" | "expand";
 type DynamicIslandDisplayMode = "notch" | "island";
 export type DynamicIslandStateChangeReason = "pointer" | "keyboard" | "hover" | "hover-exit" | "escape";
 
-export type { DynamicIslandNotchSize } from "@openbot/contracts/ipc";
+export type { DynamicIslandNotchSize } from "@marion/contracts/ipc";
 
 interface DynamicIslandHoverContentMotion {
   leadingScale: number;

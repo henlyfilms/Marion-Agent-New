@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   CancelMcpSignInInput,
   CompleteMcpSignInRelayInput,
@@ -10,8 +10,8 @@ import type {
   SaveMcpSignInAppInput,
   SetMcpServerEnabledInput,
   TestMcpServerInput,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isBoolean, isString } from "@marion/contracts/runtime-values";
 import { isObject, requireString } from "./validation";
 
 export function parseSaveMcpServer(value: unknown): SaveMcpServerInput {

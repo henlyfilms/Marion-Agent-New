@@ -8,10 +8,10 @@ import type {
   CrmProposal,
   CrmProposedChange,
   CrmSourceKind,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { CalendarClock, CircleCheck, Pencil, Repeat, Split, Tag, UserRoundPlus, type UsersRound } from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { CalendarClock, CircleCheck, Pencil, Repeat, Split, Tag, UserRoundPlus, type UsersRound } from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import {
   daysBetween,
   daysLate,

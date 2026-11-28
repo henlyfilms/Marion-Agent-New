@@ -5,7 +5,7 @@ import {
   WEBHOOK_DELIVERY_ID_PATTERN,
   WEBHOOK_MAX_CLOCK_SKEW_SECONDS,
   WEBHOOK_TIMESTAMP_PATTERN,
-} from "@openbot/contracts/webhook-relay-protocol";
+} from "@marion/contracts/webhook-relay-protocol";
 import { Schema } from "effect";
 
 const WEBHOOK_MAX_CLOCK_SKEW_MS = WEBHOOK_MAX_CLOCK_SKEW_SECONDS * 1000;

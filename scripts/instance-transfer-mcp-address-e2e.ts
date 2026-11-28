@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { McpServerConfig } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import { unzipSync } from "fflate";
 import { INSTANCE_TRANSFER_MANIFEST } from "../src/main/instance-transfer-manifest";
@@ -12,7 +12,7 @@ import { loadCatalogPluginServers } from "../src/main/plugin-catalog-servers";
 import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
 
 const run = Effect.runPromise;
-const OUT = resolve(import.meta.dirname, "../.openbot-build/instance-transfer-mcp-address-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/instance-transfer-mcp-address-e2e");
 const SECRET = "Zk9TqW3mVb7XpL2nR8cY";
 const LINEAR = "https://mcp.linear.app/mcp";
 const ACCOUNT = `${LINEAR}#account-second`;
@@ -110,7 +110,7 @@ async function importFile(
   };
 }
 
-const root = await mkdtemp(join(tmpdir(), "openbot-transfer-mcp-"));
+const root = await mkdtemp(join(tmpdir(), "marion-transfer-mcp-"));
 try {
   const catalog = await run(loadCatalogPluginServers(resolve(import.meta.dirname, "../resources/plugin-catalog")));
   const listedServers = catalog.filter((entry) => entry.transport === "http");

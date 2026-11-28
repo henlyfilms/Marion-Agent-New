@@ -1,4 +1,4 @@
-import { isAgentTemplateId } from "@openbot/contracts/agent-template-links";
+import { isAgentTemplateId } from "@marion/contracts/agent-template-links";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
@@ -111,7 +111,7 @@ import {
   type VoiceStreamTranscript,
   type VoiceTranscriptionResult,
   type WorkflowNotificationOpenedEvent,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   decodeList,
   decodeRecord,
@@ -123,13 +123,13 @@ import {
   requiredBoolean,
   requiredNumber,
   requiredString,
-} from "@openbot/contracts/ipc-decoding";
+} from "@marion/contracts/ipc-decoding";
 import {
   isMarketplaceAgentId,
   isMarketplaceSkillSlug,
   type MarketplaceListingLink,
-} from "@openbot/contracts/marketplace-links";
-import { isPluginSlug } from "@openbot/contracts/plugin-links";
+} from "@marion/contracts/marketplace-links";
+import { isPluginSlug } from "@marion/contracts/plugin-links";
 import {
   type DynamicRecord,
   isBoolean,
@@ -137,7 +137,7 @@ import {
   isNumber,
   isOneOf,
   isString,
-} from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/runtime-values";
 
 export function decodeAppInfo(value: unknown): AppInfo {
   const info = decodeRecord(value, "app info");

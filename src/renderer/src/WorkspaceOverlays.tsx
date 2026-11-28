@@ -1,10 +1,10 @@
-import { LOCAL_SERVER_ID, type OwnerProfile, type ServerSummary } from "@openbot/contracts/ipc";
-import { isAgentAccount } from "@openbot/ui/components/provider-accounts";
-import type { AcpRegistrySettingsApi } from "@openbot/ui/features/custom-providers/AcpRegistrySettings";
-import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-providers/CustomAgentSettings";
-import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnostics/provider-diagnostics";
-import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
-import { currentText } from "@openbot/ui/text";
+import { LOCAL_SERVER_ID, type OwnerProfile, type ServerSummary } from "@marion/contracts/ipc";
+import { isAgentAccount } from "@marion/ui/components/provider-accounts";
+import type { AcpRegistrySettingsApi } from "@marion/ui/features/custom-providers/AcpRegistrySettings";
+import type { CustomAgentSettingsApi } from "@marion/ui/features/custom-providers/CustomAgentSettings";
+import { providerDiagnosticsText } from "@marion/ui/features/provider-diagnostics/provider-diagnostics";
+import { sidebarAgentOrder } from "@marion/ui/features/sidebar/sidebar-agent-order";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, Loading, Show } from "solid-js";
 import { actionToast } from "./action-toast";
 import { appPort } from "./app-port";

@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SaveCustomProviderInput } from "@openbot/contracts/ipc";
-import { redactPostText, redactText } from "@openbot/logging";
+import type { SaveCustomProviderInput } from "@marion/contracts/ipc";
+import { redactPostText, redactText } from "@marion/logging";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { type CustomProviderCipher, CustomProviderStore } from "./custom-provider-store";
@@ -19,7 +19,7 @@ const unprefixed = (label: string) => `${label}${randomBytes(8).toString("hex")}
 let directory: string;
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "openbot-custom-provider-redaction-"));
+  directory = await mkdtemp(join(tmpdir(), "marion-custom-provider-redaction-"));
 });
 
 afterEach(async () => {
@@ -86,7 +86,7 @@ describe("CustomProviderStore redaction", () => {
         headers: [
           { name: "Content-Type", value: "application/json" },
           { name: "HTTP-Referer", value: "https://studio.example.test/app" },
-          { name: "X-Title", value: "OpenBotStudio" },
+          { name: "X-Title", value: "MarionStudio" },
           { name: "X-Portkey-Provider", value: "anthropic" },
           { name: "X-Gateway-Key", value: "letmeinplease" },
           { name: "X-Tenant", value: secret },
@@ -94,12 +94,12 @@ describe("CustomProviderStore redaction", () => {
       }),
     );
 
-    const text = `Send application/json from https://studio.example.test/app as OpenBotStudio to anthropic for ${secret}`;
+    const text = `Send application/json from https://studio.example.test/app as MarionStudio to anthropic for ${secret}`;
     const expected =
-      "Send application/json from https://studio.example.test/app as OpenBotStudio to anthropic for [redacted]";
+      "Send application/json from https://studio.example.test/app as MarionStudio to anthropic for [redacted]";
     expect(redactPostText(text)).toBe(expected);
     expect(redactText(text)).toContain("application/json");
-    expect(redactText(text)).toContain("OpenBotStudio");
+    expect(redactText(text)).toContain("MarionStudio");
     expect(redactText(text)).not.toContain(secret);
     expect(redactText("gateway letmeinplease")).toBe("gateway [redacted]");
   });

@@ -10,8 +10,8 @@ rules are in `src/backend/learning/learning-rules.ts`, the store in `learning-st
 Proposals and their undo history are user data, so they live in SQLite, in their own file
 `learning.db` in the user data folder (`src/backend/learning/learning-database.ts`), not in a JSON
 file. SQLite gives one transaction for a proposal and its revisions, CHECK rules, and a cascade
-when a proposal goes away. The file is not part of `openbot.db` because the released migration tests
-pin the newest `openbot.db` version at 71 and must not change in this phase. `PRAGMA user_version`
+when a proposal goes away. The file is not part of `marion.db` because the released migration tests
+pin the newest `marion.db` version at 71 and must not change in this phase. `PRAGMA user_version`
 holds the learning schema version (1). An older build refuses a newer file and changes nothing.
 
 | Table | Contents |
@@ -85,7 +85,7 @@ Off by default. When it is on, the idle timer runs it once in 7 days. It propose
 
 ## Settings
 
-`openbot-learning-v1.json` in the user data folder keeps the switch (on by default), the weekly
+`marion-learning-v1.json` in the user data folder keeps the switch (on by default), the weekly
 cleanup (off by default), the agents with Learning off, and the time of the last cleanup.
 
 ## Limits

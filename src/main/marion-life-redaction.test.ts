@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { redactText } from "@openbot/logging";
+import { redactText } from "@marion/logging";
 import { Effect, Result } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { type MarionLifeFetch, marionLifeClient, redactMarionLifeKey } from "./marion-life-client";

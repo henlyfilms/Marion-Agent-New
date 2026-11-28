@@ -1,11 +1,11 @@
-import type { OwnerProfile } from "@openbot/contracts/ipc";
+import type { OwnerProfile } from "@marion/contracts/ipc";
 import {
   ConversationLoadNotice,
   ServerConnectionNotice,
   ServerPanelLoadNotice,
   serverWorkspacePhase,
-} from "@openbot/ui/features/servers/ServerConnectionNotice";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/servers/ServerConnectionNotice";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { useAccountUsagePolling } from "./features/account/account-usage-polling";
 import { AgentDockHost, useAgentDockPlacement } from "./features/agent-dock/AgentDockHost";

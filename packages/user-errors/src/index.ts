@@ -3,8 +3,8 @@ import {
   type SourceMessages,
   sourceTranslateFor,
   type TranslatedLocale,
-} from "@openbot/i18n/source";
-import { redactText } from "@openbot/logging";
+} from "@marion/i18n/source";
+import { redactText } from "@marion/logging";
 import { errnoCode, errorReference, NETWORK_MESSAGE, normalizeMessage } from "./reference";
 
 export { errorReference, referenceCarrierName } from "./reference";

@@ -1,4 +1,4 @@
-import type { WebhookRelayConnection, WebhookRelayStatus } from "@openbot/contracts/ipc";
+import type { WebhookRelayConnection, WebhookRelayStatus } from "@marion/contracts/ipc";
 import {
   decodeBase64,
   decodeWebhookRelayServerMessage,
@@ -9,14 +9,14 @@ import {
   type WebhookRelayDelivery,
   webhookRelayRouteUrl,
   webhookRelaySocketUrl,
-} from "@openbot/contracts/webhook-relay-protocol";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/webhook-relay-protocol";
+import { createMarionLogger } from "@marion/logging";
 import { Deferred, Effect, Schema } from "effect";
 import WebSocket from "ws";
 import type { WebhookRouteConflict } from "./host-events-api";
 import type { HostWebhookRelay, WebhookIngressDelivery } from "./host-events-service";
 
-const logger = createOpenBotLogger("webhook-relay");
+const logger = createMarionLogger("webhook-relay");
 
 const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 60_000;

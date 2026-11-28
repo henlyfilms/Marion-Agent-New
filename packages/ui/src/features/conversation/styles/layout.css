@@ -5,10 +5,10 @@
   grid-row: 1;
   min-width: 0;
   flex-direction: column;
-  background: var(--openbot-bg-canvas);
+  background: var(--marion-bg-canvas);
   transition:
-    padding-inline-end var(--panel-resize-duration, var(--openbot-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1),
-    --side-panel-reveal var(--panel-resize-duration, var(--openbot-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1);
+    padding-inline-end var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1),
+    --side-panel-reveal var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1);
   --conversation-column-width: clamp(1440px, 65vw, 1920px);
 }
 
@@ -18,12 +18,12 @@
 }
 
 .conversation-panel > .composer-wrap {
-  padding-inline: max(var(--openbot-space-1-5), calc((100% - var(--conversation-column-width) - 12px) / 2));
+  padding-inline: max(var(--marion-space-1-5), calc((100% - var(--conversation-column-width) - 12px) / 2));
 }
 
 .conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) > .composer-wrap {
   padding-inline: max(
-    var(--openbot-space-1-5),
+    var(--marion-space-1-5),
     calc((100% - var(--settings-panel-width, 360px) - var(--conversation-column-width) - 12px) / 2)
   );
 }
@@ -48,7 +48,7 @@
 
 .conversation-panel > .composer-wrap .mention-picker {
   --mention-picker-side-inset: max(
-    calc(var(--openbot-space-1-5) + 12px),
+    calc(var(--marion-space-1-5) + 12px),
     calc((100% - var(--conversation-column-width) + 12px) / 2)
   );
 }
@@ -62,14 +62,14 @@
 }
 
 .direct-message .ui-bubble-content {
-  font-size: var(--openbot-text-md);
+  font-size: var(--marion-text-md);
   line-height: 19px;
   white-space: pre-wrap;
 }
 
 .direct-message time {
-  color: var(--openbot-text-readable);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-readable);
+  font-size: var(--marion-text-sm);
 }
 
 .direct-message .ui-message-footer {

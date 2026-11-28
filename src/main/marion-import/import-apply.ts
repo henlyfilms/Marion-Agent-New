@@ -5,7 +5,7 @@ import type {
   ModelDefaultsChange,
   UpdateAgentInput,
   UpdateRoutineInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect, Result, Schema } from "effect";
 import { stringify } from "yaml";
 import type { MarionLedger } from "./import-ledger";

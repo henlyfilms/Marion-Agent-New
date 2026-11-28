@@ -1,9 +1,5 @@
-import {
-  isKeyOnlyProvider,
-  type ManagedProviderId,
-  pasteCodeSignInSupported,
-} from "@openbot/contracts/agent-providers";
-import { providerCliSource } from "@openbot/contracts/cli-version";
+import { isKeyOnlyProvider, type ManagedProviderId, pasteCodeSignInSupported } from "@marion/contracts/agent-providers";
+import { providerCliSource } from "@marion/contracts/cli-version";
 import {
   type AgentProviderId,
   type AgentStatus,
@@ -13,10 +9,10 @@ import {
   LOCAL_SERVER_ID,
   type ProviderRuntimeDownload,
   type ProviderRuntimeStatus,
-} from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
-import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import type { ProviderAccountActions } from "@marion/ui/components/provider-accounts";
+import { currentText } from "@marion/ui/text";
 import { createMemo, createSignal, flush } from "solid-js";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";

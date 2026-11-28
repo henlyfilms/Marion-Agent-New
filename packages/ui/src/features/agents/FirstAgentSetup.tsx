@@ -1,6 +1,5 @@
-import type { ExpressionId } from "@norbert_bodziony/bloub";
-import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { agentProviderDescriptor } from "@marion/contracts/agent-providers";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AccountUsage,
   AgentModelId,
@@ -13,10 +12,11 @@ import type {
   CustomAgentSummary,
   CustomProviderSummary,
   ProviderRuntimeStatus,
-} from "@openbot/contracts/ipc";
-import { BUILT_IN_REASONING_EFFORT, effortWithin } from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import { Button, Field, Input, Textarea } from "@openbot/ui";
+} from "@marion/contracts/ipc";
+import { BUILT_IN_REASONING_EFFORT, effortWithin } from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
+import { Button, Field, Input, Textarea } from "@marion/ui";
+import type { ExpressionId } from "@norbert_bodziony/bloub";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import {
   AVATAR_COLOR_CHOICES,

@@ -5,9 +5,9 @@ import {
   parseAgentFolderInput,
   parseBrowseAgentFoldersInput,
   parseChooseAgentFolderInput,
-} from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
+import { sourceText } from "@marion/i18n/source";
 import type { BrowserWindow } from "electron";
 import type { AgentFolders } from "../agent-folders";
 import { pickFolder } from "../folder-dialog";

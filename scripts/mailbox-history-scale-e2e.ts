@@ -7,9 +7,9 @@ import { isDeepStrictEqual } from "node:util";
 import type { MailboxProjectionState } from "../src/backend/database/mailbox-projection";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/mailbox-history-scale-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/mailbox-history-scale-e2e");
 const SIZES = (process.env.HISTORY_SIZES ?? "10000,70000").split(",").map(Number);
 const AGENTS = 85;
 const CYCLES = Number(process.env.HISTORY_CYCLES ?? 120);
@@ -176,8 +176,8 @@ function storeReads(mailbox: MailboxStore, failedTurns: ReadonlyMap<string, stri
 }
 
 async function runSize(size: number): Promise<SizeResult> {
-  const root = await mkdtemp(join(tmpdir(), "openbot-history-scale-"));
-  const database = new OpenBotDatabase(join(root, "state"));
+  const root = await mkdtemp(join(tmpdir(), "marion-history-scale-"));
+  const database = new MarionDatabase(join(root, "state"));
   try {
     await runCauseEffect(database.initialize());
     database.replaceMailboxState("seed", seedState(size), "mailbox.seeded");

@@ -1,5 +1,5 @@
-import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@openbot/contracts/browser-extension-x";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@marion/contracts/browser-extension-x";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AddedAgent,
   ClientAgentSummary,
@@ -19,7 +19,7 @@ import type {
   McpSignInAppState,
   McpSignInState,
   SaveMcpSignInAppInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   assignedSkillCount,
   DEFAULT_MCP_SERVER_ACCESS,
@@ -29,20 +29,20 @@ import {
   isRemovableSkill,
   isSkillEnabled,
   mcpConfigErrors,
-} from "@openbot/contracts/ipc";
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
+} from "@marion/contracts/ipc";
+import type { MarketplaceListingLink } from "@marion/contracts/marketplace-links";
 import {
   mcpAccountFragment,
   mcpAccountUrl,
   sameSignInAddress,
   withOwnMcpAccount,
-} from "@openbot/contracts/mcp-accounts";
-import { type McpConnectFlow, mcpFlowFields, savedKeyFlow } from "@openbot/contracts/mcp-connect-flows";
-import { TOAST_DURATION, toast } from "@openbot/ui";
-import { connectorSummary } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
-import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import { isConnectorId } from "@openbot/ui/features/connectors/connectors";
-import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
+} from "@marion/contracts/mcp-accounts";
+import { type McpConnectFlow, mcpFlowFields, savedKeyFlow } from "@marion/contracts/mcp-connect-flows";
+import { TOAST_DURATION, toast } from "@marion/ui";
+import { connectorSummary } from "@marion/ui/features/connectors/ConnectorDetailPanel";
+import { CONNECTOR_LISTINGS } from "@marion/ui/features/connectors/connector-catalog";
+import { isConnectorId } from "@marion/ui/features/connectors/connectors";
+import { safeBrowserUrl } from "@marion/ui/features/conversation/RichMessageText";
 import type {
   AgentListingState,
   GithubSkillRead,
@@ -58,20 +58,20 @@ import type {
   MarketplaceSkillChange,
   MarketplaceSkillRef,
   SkillRead,
-} from "@openbot/ui/features/marketplace/marketplace-model";
-import { pluginNeedsMac, X_APP_ID } from "@openbot/ui/features/marketplace/marketplace-model";
-import { serverAddress } from "@openbot/ui/features/marketplace/marketplace-view";
-import type { McpConnectSubject } from "@openbot/ui/features/settings/McpConnectShell";
+} from "@marion/ui/features/marketplace/marketplace-model";
+import { pluginNeedsMac, X_APP_ID } from "@marion/ui/features/marketplace/marketplace-model";
+import { serverAddress } from "@marion/ui/features/marketplace/marketplace-view";
+import type { McpConnectSubject } from "@marion/ui/features/settings/McpConnectShell";
 import {
   currentPluginAppConfig,
   isPluginAppConfig,
   type MarketplacePluginApp,
   type MarketplacePluginDetail,
   type MarketplacePluginPrompt,
-} from "@openbot/ui/features/settings/marketplace-plugins";
-import type { PluginUninstallPlan } from "@openbot/ui/features/settings/PluginUninstallDialog";
-import { currentText, useText } from "@openbot/ui/text";
-import { errorReference } from "@openbot/user-errors";
+} from "@marion/ui/features/settings/marketplace-plugins";
+import type { PluginUninstallPlan } from "@marion/ui/features/settings/PluginUninstallDialog";
+import { currentText, useText } from "@marion/ui/text";
+import { errorReference } from "@marion/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import type { AgentSkillCalls } from "../../skills-port";

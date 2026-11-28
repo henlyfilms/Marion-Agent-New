@@ -3,10 +3,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WorkflowGitHubHistory, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { WorkflowGitHubHistory, WorkflowGraph, WorkflowNode } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Result } from "effect";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 import { EXTERNAL_EVENT_END } from "../src/backend/webhook-trigger";
 import type { WorkflowGitHubApi, WorkflowGitHubChange } from "../src/backend/workflows/workflow-github-api";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
@@ -20,7 +20,7 @@ import {
   type WorkflowsHandle,
 } from "../src/backend/workflows/workflows";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/github-workflow-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/github-workflow-e2e");
 
 const receiveGitHubDelivery = Effect.fn("receiveGitHubDelivery")(function* (
   workflows: Pick<WorkflowsHandle, "receiveGitHub">,
@@ -38,7 +38,7 @@ const receiveGitHubDelivery = Effect.fn("receiveGitHubDelivery")(function* (
   });
   return { status: result.kind === "saved" ? 202 : 404 };
 });
-const BOT = "openbotgit";
+const BOT = "mariongit";
 
 interface Report {
   checks: string[];
@@ -131,8 +131,8 @@ const comment = (repository: string, number: number, login: string, type: "User"
   };
 };
 
-const directory = await mkdtemp(join(tmpdir(), "openbot-github-workflow-"));
-const database = new OpenBotDatabase(directory);
+const directory = await mkdtemp(join(tmpdir(), "marion-github-workflow-"));
+const database = new MarionDatabase(directory);
 let service: WorkflowsHandle | null = null;
 
 try {
@@ -265,7 +265,7 @@ try {
   check('"not a bot" refuses another bot', dependabotRow?.reason === "filter", dependabotRow);
   const ownBot = await send(comment("acme/app", 4, `${BOT}[bot]`, "Bot").body);
   const ownBotRow = await delivery(queue.summary.id, ownBot.deliveryId);
-  check('"not a bot" refuses OpenBot\'s own bot', ownBotRow?.reason === "filter", ownBotRow);
+  check('"not a bot" refuses Marion\'s own bot', ownBotRow?.reason === "filter", ownBotRow);
 
   const chainRows = [];
   for (let index = 0; index < 4; index += 1) {
@@ -273,7 +273,7 @@ try {
     chainRows.push(await delivery(chain.summary.id, sent.deliveryId));
   }
   check(
-    "OpenBot's bot starts runs until the chain is too long",
+    "Marion Agent's bot starts runs until the chain is too long",
     chainRows.slice(0, 3).every((row) => row?.outcome === "started") && chainRows[3]?.reason === "chain",
     chainRows,
   );

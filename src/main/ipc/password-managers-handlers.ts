@@ -3,13 +3,13 @@ import {
   type PasswordManagerConnectInput,
   type PasswordManagerConnectMethod,
   type PasswordManagerId,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   PASSWORD_MANAGERS_KEY_LIMIT,
   PASSWORD_MANAGERS_PASSWORD_LIMIT,
-} from "@openbot/contracts/team-protocol/password-managers-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { registerSecretValue } from "@openbot/logging";
+} from "@marion/contracts/team-protocol/password-managers-v1";
+import { sourceText } from "@marion/i18n/source";
+import { registerSecretValue } from "@marion/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { PasswordManagersService } from "../password-managers/password-managers-service";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";

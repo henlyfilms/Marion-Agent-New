@@ -1,4 +1,4 @@
-import type { Routine, RoutineRun } from "@openbot/contracts/ipc";
+import type { Routine, RoutineRun } from "@marion/contracts/ipc";
 import { onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -7,7 +7,7 @@ import AgentSettingsPanel from "../src/features/conversation/AgentSettingsPanel"
 import { desktopEventRoutinesApi } from "../src/features/conversation/routine-webhooks-api";
 import { agentRoutinesPort, eventRoutinesPort } from "../src/features/conversation/routines-port";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 
 const morningBrief: Routine = {
   id: "routine-morning-brief",
@@ -56,16 +56,16 @@ const fullPanelRuns: RoutineRun[] = [
 ];
 
 function RoutinesStory(props: { routines?: Routine[]; runs?: RoutineRun[]; localHost?: boolean }) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({ routines: { chief: props.routines ?? storyRoutines } });
-  window.openbot = mock.api;
+  const previousApi = window.marion;
+  const mock = createMockMarion({ routines: { chief: props.routines ?? storyRoutines } });
+  window.marion = mock.api;
   if (props.runs) mock.api.agent.listRoutineRuns = async () => structuredClone(props.runs ?? []);
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.marion = previousApi;
   });
   return (
-    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
+    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--marion-bg-canvas)" }}>
       <AgentRoutinesSettings
         port={agentRoutinesPort("chief", undefined, props.localHost === true, mock.api.agent)}
         onCountChange={fn()}
@@ -77,9 +77,9 @@ function RoutinesStory(props: { routines?: Routine[]; runs?: RoutineRun[]; local
 }
 
 function WebhookRoutineStory() {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({ routines: { chief: [] } });
-  window.openbot = mock.api;
+  const previousApi = window.marion;
+  const mock = createMockMarion({ routines: { chief: [] } });
+  window.marion = mock.api;
   const owner = { kind: "agent", id: "chief" } as const;
   const api = desktopEventRoutinesApi("story-server", false, true);
   const seeded = api.saveRoutine({
@@ -119,32 +119,32 @@ function WebhookRoutineStory() {
   );
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.marion = previousApi;
   });
   return (
-    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
+    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--marion-bg-canvas)" }}>
       <AgentRoutinesSettings port={port} onCountChange={fn()} onBack={fn()} onClose={fn()} />
     </main>
   );
 }
 
 function FullSettingsPanelStory() {
-  const previousApi = window.openbot;
-  const previousWidth = window.localStorage.getItem("openbot:side-panel-width");
-  const mock = createMockOpenBot({ routines: { chief: storyRoutines } });
-  window.openbot = mock.api;
+  const previousApi = window.marion;
+  const previousWidth = window.localStorage.getItem("marion:side-panel-width");
+  const mock = createMockMarion({ routines: { chief: storyRoutines } });
+  window.marion = mock.api;
   mock.api.agent.listRoutineRuns = async (input) =>
     input.routineId === morningBrief.id ? structuredClone(fullPanelRuns) : [];
-  window.localStorage.setItem("openbot:side-panel-width", "380");
+  window.localStorage.setItem("marion:side-panel-width", "380");
 
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.marion = previousApi;
     if (previousWidth === null) {
-      window.localStorage.removeItem("openbot:side-panel-width");
+      window.localStorage.removeItem("marion:side-panel-width");
       return;
     }
-    window.localStorage.setItem("openbot:side-panel-width", previousWidth);
+    window.localStorage.setItem("marion:side-panel-width", previousWidth);
   });
 
   return (
@@ -177,7 +177,7 @@ function FullSettingsPanelStory() {
 const meta = {
   title: "Settings/Agent Routines",
   component: AgentRoutinesSettings,
-  args: { port: agentRoutinesPort("chief", undefined, false, createMockOpenBot().api.agent), onCountChange: fn() },
+  args: { port: agentRoutinesPort("chief", undefined, false, createMockMarion().api.agent), onCountChange: fn() },
   parameters: { layout: "centered", a11y: { test: "error" } },
 } satisfies Meta<typeof AgentRoutinesSettings>;
 

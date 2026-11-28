@@ -12,11 +12,11 @@ import {
   type ProviderRuntimeStatus,
   type ServerSummary,
   type UpdateCustomProviderInput,
-} from "@openbot/contracts/ipc";
-import { Toaster, toast } from "@openbot/ui";
-import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
-import type { ProviderDetection } from "@openbot/ui/features/custom-providers/detected-providers";
-import type { ProviderDetectionSettingsValue } from "@openbot/ui/features/custom-providers/ProviderDetectionSettings";
+} from "@marion/contracts/ipc";
+import { Toaster, toast } from "@marion/ui";
+import type { ProviderAccountActions } from "@marion/ui/components/provider-accounts";
+import type { ProviderDetection } from "@marion/ui/features/custom-providers/detected-providers";
+import type { ProviderDetectionSettingsValue } from "@marion/ui/features/custom-providers/ProviderDetectionSettings";
 import { createSignal, onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -25,7 +25,7 @@ import { ServerSettingsModal } from "../src/features/servers/ServerSettingsModal
 import type { HostProviderSettings } from "../src/features/settings/ProviderSettingsSection";
 import { STORY_SERVERS } from "../src/preview/fixtures";
 import { createStoryDetection, STORY_DETECTED_PROVIDERS } from "./detected-providers-fixture";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 import { createFakeConnection } from "./provider-connection-fixture";
 import { SettingsPageStory } from "./settings-page-story";
 
@@ -275,8 +275,8 @@ function ServerProvidersStory(props: {
             },
           ],
         };
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot({
+  const previousApi = window.marion;
+  const mock = createMockMarion({
     ...(props.providerUpdate
       ? {
           providerRuntimeSnapshot: {
@@ -296,11 +296,11 @@ function ServerProvidersStory(props: {
     ...(props.devinModels ? { models: DEVIN_MODELS } : {}),
   });
   const runtimes = createProviderRuntimeStore(() => (props.providerUpdate ? mock.api.providerRuntimes : undefined));
-  window.openbot = mock.api;
+  window.marion = mock.api;
   onCleanup(() => {
     mock.dispose();
     toast.dismiss();
-    window.openbot = previousApi;
+    window.marion = previousApi;
   });
   const [preference, setPreference] = createSignal<AppSetupState>({
     completed: true,

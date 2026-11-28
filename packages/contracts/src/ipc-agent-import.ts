@@ -8,14 +8,14 @@ export const GROK_BOT_EXPORT_URL = "https://x.ai/bot/pOUBH2kQK8CKvM7nW8stG";
 const AGENT_IMPORT_SKILL_SOURCES = ["grok-bot", "hermes-agent"] as const;
 export type AgentImportSkillSource = (typeof AGENT_IMPORT_SKILL_SOURCES)[number];
 
-const HERMES_EXPORT_SKILL_ID = "nightly-labs/openbot/resources/agent-import/hermes-agent";
+const HERMES_EXPORT_SKILL_ID = "henlyfilms/Marion-Agent-New/resources/agent-import/hermes-agent";
 
 export const HERMES_SKILL_COMMAND = `/skills install ${HERMES_EXPORT_SKILL_ID}`;
 
-export const AGENT_IMPORT_PROMPT = "Export my agents for OpenBot";
-export const HERMES_EXPORT_PROMPT = "/openbot-export";
+export const AGENT_IMPORT_PROMPT = "Export my agents for Marion Agent";
+export const HERMES_EXPORT_PROMPT = "/marion-export";
 
-export const AGENT_IMPORT_EXPORT_AGENT_NAME = "OpenBot export";
+export const AGENT_IMPORT_EXPORT_AGENT_NAME = "Marion Agent export";
 
 export const AGENT_IMPORT_LIMITS = {
   files: 200_000,

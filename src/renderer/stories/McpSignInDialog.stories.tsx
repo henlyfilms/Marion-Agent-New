@@ -1,4 +1,4 @@
-import { McpSignInDialog } from "@openbot/ui/features/settings/McpSignInDialog";
+import { McpSignInDialog } from "@marion/ui/features/settings/McpSignInDialog";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   CONNECT_GLOBALS,

@@ -3,7 +3,7 @@ import {
   LINUX_COMPUTER_NAME_PREFIX,
   LINUX_COMPUTER_SHARE_TARGET,
   LINUX_COMPUTER_WORKSPACE,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { commandReason, type OwnerApprovalReason } from "../agent/owner-approval-rules";
 
 export const COMPUTER_LIMITS = {

@@ -1,7 +1,7 @@
-import { agentMentionRank } from "@openbot/contracts/agent-mention-rank";
-import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
-import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
-import type { AppTextKey } from "@openbot/i18n";
+import { agentMentionRank } from "@marion/contracts/agent-mention-rank";
+import { expandAttachmentReferences } from "@marion/contracts/attachment-references";
+import { expandChatTagReferences } from "@marion/contracts/chat-tag-references";
+import type { AppTextKey } from "@marion/i18n";
 import {
   ArrowDown,
   ArrowRightToLine,
@@ -20,10 +20,10 @@ import {
   type Settings,
   Spinner,
   Tabs,
-} from "@openbot/ui";
-import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import type { AgentMessage, AgentProfile } from "@marion/ui/data";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { useText } from "@marion/ui/text";
 import { Dynamic, type JSX } from "@solidjs/web";
 import {
   type Accessor,

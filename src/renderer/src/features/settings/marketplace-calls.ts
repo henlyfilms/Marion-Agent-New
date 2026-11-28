@@ -3,8 +3,8 @@ import type {
   InstallMarketplaceAgentInput,
   McpAccessSnapshot,
   SetMcpAccessInput,
-} from "@openbot/contracts/ipc";
-import type { PluginCatalog } from "@openbot/contracts/plugin-catalog";
+} from "@marion/contracts/ipc";
+import type { PluginCatalog } from "@marion/contracts/plugin-catalog";
 import { appPort } from "../../app-port";
 import { type AgentSkillCalls, agentSkillCalls, type SkillsPort, skillsPort } from "../../skills-port";
 

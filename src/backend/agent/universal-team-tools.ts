@@ -3,13 +3,13 @@ import {
   UNIVERSAL_MEMORY_TEXT_LIMIT,
   UNIVERSAL_SKILL_LIMIT,
   type UniversalMemoryRefusal,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { DynamicToolCallParams } from "../protocol";
-import { openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { marionToolFailure, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 import type { UniversalTeamSource } from "./universal-team-source";
 
@@ -48,20 +48,20 @@ export const handleUniversalTeamTool = Effect.fn("UniversalTeamTools.handle")(fu
   const actor = { byOwner: false, agentId: senderAgentId };
   const fail = (cause: unknown) => new ToolOperationFailed({ cause });
   if (params.tool === SET_UNIVERSAL_SKILL_TOOL) {
-    if (!source) return openBotToolFailure(sourceText("error.backend.universalTeamUnavailable", {}));
+    if (!source) return marionToolFailure(sourceText("error.backend.universalTeamUnavailable", {}));
     const input = setUniversalSkillSchema.parse(args);
     const result = yield* source.setSkill(input).pipe(Effect.mapError((failure) => fail(failure.cause)));
     if ("refusal" in result)
-      return openBotToolFailure(sourceText("error.backend.universalSkillFull", { limit: UNIVERSAL_SKILL_LIMIT }));
-    return openBotToolResult({ status: input.universal ? "universal" : "not universal", skillIds: result.skillIds });
+      return marionToolFailure(sourceText("error.backend.universalSkillFull", { limit: UNIVERSAL_SKILL_LIMIT }));
+    return marionToolResult({ status: input.universal ? "universal" : "not universal", skillIds: result.skillIds });
   }
   const universalRemember = params.tool === "remember" && args.universal === true;
   const universalForget = params.tool === "forget_memory" && isUniversalMemoryId(args.memoryId);
   const universalList = params.tool === "list_memories" && args.universal === true;
   if (!universalRemember && !universalForget && !universalList) return null;
-  if (!source) return openBotToolFailure(sourceText("error.backend.universalTeamUnavailable", {}));
+  if (!source) return marionToolFailure(sourceText("error.backend.universalTeamUnavailable", {}));
   if (universalList)
-    return openBotToolResult({
+    return marionToolResult({
       universalMemories: source.memories().map((memory) => ({
         memoryId: memory.id,
         text: memory.text,
@@ -74,17 +74,17 @@ export const handleUniversalTeamTool = Effect.fn("UniversalTeamTools.handle")(fu
       .changeMemory({ action: "delete", id: String(args.memoryId) }, actor)
       .pipe(Effect.mapError((failure) => fail(failure.cause)));
     return edit.ok
-      ? openBotToolResult({ status: "forgotten", memoryId: args.memoryId })
-      : openBotToolFailure(universalMemoryRefusalText(edit.refusal));
+      ? marionToolResult({ status: "forgotten", memoryId: args.memoryId })
+      : marionToolFailure(universalMemoryRefusalText(edit.refusal));
   }
-  if (!isString(args.text)) return openBotToolFailure(sourceText("error.backend.memoryTextRequired"));
+  if (!isString(args.text)) return marionToolFailure(sourceText("error.backend.memoryTextRequired"));
   const edit = yield* (
     isUniversalMemoryId(args.memoryId)
       ? source.changeMemory({ action: "update", id: args.memoryId, text: args.text }, actor)
       : source.changeMemory({ action: "add", text: args.text }, actor)
   ).pipe(Effect.mapError((failure) => fail(failure.cause)));
-  if (!edit.ok) return openBotToolFailure(universalMemoryRefusalText(edit.refusal));
-  return openBotToolResult({
+  if (!edit.ok) return marionToolFailure(universalMemoryRefusalText(edit.refusal));
+  return marionToolResult({
     status: edit.created ? "saved" : "updated",
     memoryId: edit.memory?.id ?? null,
     universal: true,

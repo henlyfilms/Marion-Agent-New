@@ -10,8 +10,8 @@ import type {
   LearningSettings,
   LearningSignal,
   LearningTarget,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertContent,
@@ -29,8 +29,8 @@ import {
   SwitchField,
   Textarea,
   TriangleAlert,
-} from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { settingsPort } from "./settings-port";

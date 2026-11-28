@@ -7,7 +7,7 @@ import { isNewerRelease } from "../packages/contracts/src/release-version";
 import { isNewerRelease as isNewerMacHostRelease } from "./host-manager-macos";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const REPORT = join(root, ".openbot-build", "release-version-comparator-e2e.json");
+const REPORT = join(root, ".marion-build", "release-version-comparator-e2e.json");
 const STABLE = /^\d+\.\d+\.\d+$/u;
 
 const casesSchema = z.object({

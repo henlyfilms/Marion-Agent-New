@@ -9,20 +9,20 @@ import {
   DEFAULT_MODEL_DEFAULTS,
   resolveAgentRuntime,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import { profileAgentToolErrorMessage } from "../src/backend/agent/profile-tools";
-import { openBotToolFailure } from "../src/backend/agent/routine-tools";
+import { marionToolFailure } from "../src/backend/agent/routine-tools";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import { handleUpdateAgentsTool } from "../src/backend/agent/update-agents-tool";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const OUT = join(ROOT, ".openbot-build", "agent-update-agents-e2e");
+const OUT = join(ROOT, ".marion-build", "agent-update-agents-e2e");
 const NEW_MODEL = "gpt-e2e-new";
 
 interface Step {
@@ -46,8 +46,8 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-const root = await mkdtemp(join(tmpdir(), "openbot-update-agents-"));
-const database = new OpenBotDatabase(join(root, "state"));
+const root = await mkdtemp(join(tmpdir(), "marion-update-agents-"));
+const database = new MarionDatabase(join(root, "state"));
 const store = new AgentStore(join(root, "state"), join(root, "home"), database);
 const busyAgentIds = new Set<string>();
 const writes: UpdateAgentInput[] = [];
@@ -99,12 +99,12 @@ try {
   const call = async (args: unknown): Promise<{ success: boolean; value: DynamicRecord }> => {
     const response = await Effect.runPromise(
       handleUpdateAgentsTool(
-        { threadId: "t", turnId: "turn", callId: "c", namespace: "openbot", tool: "update_agents", arguments: args },
+        { threadId: "t", turnId: "turn", callId: "c", namespace: "marion", tool: "update_agents", arguments: args },
         coordinator.id,
         hooks,
       ).pipe(
         Effect.catch((failure) =>
-          Effect.succeed(openBotToolFailure(profileAgentToolErrorMessage("update_agents", failure.cause))),
+          Effect.succeed(marionToolFailure(profileAgentToolErrorMessage("update_agents", failure.cause))),
         ),
       ),
     );

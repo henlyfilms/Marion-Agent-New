@@ -1,10 +1,10 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface AgentDockPort {
-  agentDock: OpenBotDesktopApi["agentDock"];
-  agent: Pick<OpenBotDesktopApi["agent"], "respondToBrowserSecret">;
+  agentDock: MarionDesktopApi["agentDock"];
+  agent: Pick<MarionDesktopApi["agent"], "respondToBrowserSecret">;
 }
 
 export function agentDockPort(): AgentDockPort {
-  return window.openbot;
+  return window.marion;
 }

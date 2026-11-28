@@ -25,7 +25,7 @@ const account = { providerAccountId: pattern(ACCOUNT_ID) };
 const runtime = fields(runtimeFields, account);
 
 export function isAgentListRoute(method: string, path: string): boolean {
-  return method === "GET" && new URL(path, "http://openbot.invalid").pathname === TEAM_API_ROUTES.agents.all;
+  return method === "GET" && new URL(path, "http://marion.invalid").pathname === TEAM_API_ROUTES.agents.all;
 }
 
 export function withAgentPendingRuntimes(

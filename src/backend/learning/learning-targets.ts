@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentMemory,
   learningAgentScope,
@@ -7,8 +7,8 @@ import {
   type UniversalMemory,
   type UniversalMemoryChange,
   type UniversalMemoryEdit,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import { isLessonText, type KnownItem, lessonText } from "./learning-rules";
 import { LearningApplyFailed, type LearningEntityChange, type LearningTargets } from "./learning-service";

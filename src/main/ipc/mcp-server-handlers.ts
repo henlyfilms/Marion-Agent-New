@@ -1,5 +1,5 @@
-import { type McpAccessSnapshot, type McpServerConfig, parseSetMcpAccessInput } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import { type McpAccessSnapshot, type McpServerConfig, parseSetMcpAccessInput } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Result } from "effect";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";

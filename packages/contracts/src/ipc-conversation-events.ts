@@ -215,7 +215,7 @@ function isHostedSiteHostname(value: string): boolean {
       parsed.pathname === "/" &&
       parsed.search === "" &&
       parsed.hash === "" &&
-      value.endsWith(".openbot.site")
+      value.endsWith(".marion.example")
     );
   } catch {
     return false;
@@ -240,10 +240,8 @@ function isHostedSiteConversationEventUrl(value: unknown, hostname: unknown): va
     if (parsed.protocol === "https:") return parsed.hostname === hostname && parsed.port === "";
     if (parsed.protocol !== "http:" || !parsed.port) return false;
     const port = Number(parsed.port);
-    const label = hostname.slice(0, -".openbot.site".length);
-    return (
-      Number.isInteger(port) && port >= 1_024 && port <= 65_535 && parsed.hostname === `${label}.openbot.localhost`
-    );
+    const label = hostname.slice(0, -".marion.example".length);
+    return Number.isInteger(port) && port >= 1_024 && port <= 65_535 && parsed.hostname === `${label}.marion.localhost`;
   } catch {
     return false;
   }

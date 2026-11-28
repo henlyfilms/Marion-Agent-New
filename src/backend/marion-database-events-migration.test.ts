@@ -4,13 +4,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { AgentSummary } from "@openbot/contracts/ipc";
+import type { AgentSummary } from "@marion/contracts/ipc";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentRoutineStore } from "./agent-routine-store";
 import { ChannelRoutineStore } from "./channel-routine-store";
 import { ChannelStore } from "./channel-store";
 import { runCauseEffect } from "./effect-boundary";
-import { OpenBotDatabase } from "./openbot-database";
+import { MarionDatabase } from "./marion-database";
 
 const roots: string[] = [];
 
@@ -18,7 +18,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-describe("OpenBot webhook routine migration", () => {
+describe("Marion Agent webhook routine migration", () => {
   it("preserves scheduled routines and runs while upgrading a version 29 database", async () => {
     const { database, routineStore } = await createDatabase();
     const agent = testAgent();
@@ -70,7 +70,7 @@ describe("OpenBot webhook routine migration", () => {
     removeWebhookSchema(legacy);
     legacy.close();
 
-    const migrated = new OpenBotDatabase(root);
+    const migrated = new MarionDatabase(root);
     await runCauseEffect(migrated.initialize());
     const migratedRoutines = new AgentRoutineStore(migrated);
     expect(migratedRoutines.get("chief", routine.id)).toMatchObject({
@@ -140,7 +140,7 @@ describe("OpenBot webhook routine migration", () => {
     legacy.exec("CREATE TABLE webhook_receipts_recent (conflict TEXT)");
     legacy.close();
 
-    const failed = new OpenBotDatabase(root);
+    const failed = new MarionDatabase(root);
     await expect(runCauseEffect(failed.initialize())).rejects.toThrow("migration to version 30 failed");
     failed.close();
 
@@ -154,7 +154,7 @@ describe("OpenBot webhook routine migration", () => {
     rolledBack.exec("DROP TABLE webhook_receipts_recent");
     rolledBack.close();
 
-    const retried = new OpenBotDatabase(root);
+    const retried = new MarionDatabase(root);
     await runCauseEffect(retried.initialize());
     expect(new AgentRoutineStore(retried).get("chief", routine.id)).toMatchObject({
       name: routine.name,
@@ -170,10 +170,10 @@ describe("OpenBot webhook routine migration", () => {
   });
 });
 
-async function createDatabase(): Promise<{ database: OpenBotDatabase; routineStore: AgentRoutineStore }> {
-  const root = await mkdtemp(join(tmpdir(), "openbot-db-events-migration-"));
+async function createDatabase(): Promise<{ database: MarionDatabase; routineStore: AgentRoutineStore }> {
+  const root = await mkdtemp(join(tmpdir(), "marion-db-events-migration-"));
   roots.push(root);
-  const database = new OpenBotDatabase(root);
+  const database = new MarionDatabase(root);
   await runCauseEffect(database.initialize());
   return { database, routineStore: new AgentRoutineStore(database) };
 }
@@ -203,8 +203,8 @@ function testAgent(): AgentSummary {
     notifications: true,
     model: "gpt-5.6-luna",
     reasoningEffort: "medium",
-    threadId: "openbot-thread-chief",
-    workspacePath: "/tmp/openbot-chief",
+    threadId: "marion-thread-chief",
+    workspacePath: "/tmp/marion-chief",
     preview: "42",
     updatedAt: "2026-08-18T10:00:01.000Z",
     avatarSeed: "chief",

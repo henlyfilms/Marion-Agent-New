@@ -1,5 +1,5 @@
-import { ProviderLogo } from "@openbot/brand";
-import { agentProviderName, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { ProviderLogo } from "@marion/brand";
+import { agentProviderName, isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   AGENT_BACKUP_MODEL_LIMIT,
   type AgentBackupModels,
@@ -10,7 +10,7 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   modelLabelOrId,
   sameAgentModelChoice,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   ArrowLeftRight,
   Button,
@@ -29,9 +29,9 @@ import {
   Switch,
   Text,
   Trash2,
-} from "@openbot/ui";
-import { SettingsLinkGroup } from "@openbot/ui/components/SettingsPanel";
-import { errorReference } from "@openbot/user-errors";
+} from "@marion/ui";
+import { SettingsLinkGroup } from "@marion/ui/components/SettingsPanel";
+import { errorReference } from "@marion/user-errors";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { providerAccountName } from "../../components/provider-accounts";
 import { currentText, useText } from "../../text";

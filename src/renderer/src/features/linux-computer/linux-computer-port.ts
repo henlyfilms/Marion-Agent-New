@@ -1,7 +1,7 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
-export type LinuxComputerPort = OpenBotDesktopApi["linuxComputer"];
+export type LinuxComputerPort = MarionDesktopApi["linuxComputer"];
 
 export function linuxComputerPort(): LinuxComputerPort {
-  return window.openbot.linuxComputer;
+  return window.marion.linuxComputer;
 }

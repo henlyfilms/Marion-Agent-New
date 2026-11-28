@@ -1,9 +1,8 @@
 {
-  "name": "OpenBotGit",
-  "url": "https://github.com/nightly-labs/openbot",
-  "description": "Gives OpenBot agents your repositories, issues and pull requests, through the GitHub MCP server, gh and git. The sign-in stays on the computer that runs OpenBot.",
-  "public": true,
-  "hook_attributes": { "url": "https://signal.openbot.run/v1/github/events", "active": true },
+  "name": "MarionGit",
+  "url": "https://github.com/henlyfilms/Marion-Agent-New",
+  "description": "Gives Marion Agent agents your repositories, issues and pull requests, through the GitHub MCP server, gh and git. The sign-in stays on the computer that runs Marion Agent.",
+  "public": false,
   "request_oauth_on_install": false,
   "setup_on_update": false,
   "default_permissions": {

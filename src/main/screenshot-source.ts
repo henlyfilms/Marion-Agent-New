@@ -3,8 +3,8 @@ import { constants } from "node:fs";
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { SCREENSHOT_LIMITS } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import { SCREENSHOT_LIMITS } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
 
 const FOLDER_LOOKUP_TIMEOUT_MS = 3_000;

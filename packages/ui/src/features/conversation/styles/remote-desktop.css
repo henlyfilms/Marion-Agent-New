@@ -8,7 +8,7 @@
   bottom: 4px;
   width: 5px;
   height: 5px;
-  border: 1px solid var(--openbot-bg-sidebar);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-success);
+  border: 1px solid var(--marion-bg-sidebar);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-success);
 }

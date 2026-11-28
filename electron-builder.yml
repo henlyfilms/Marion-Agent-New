@@ -99,7 +99,7 @@ mac:
       to: icons/tray
       filter:
         - "*.png"
-    - from: .openbot-build/voice/runtime
+    - from: .marion-build/voice/runtime
       to: voice/runtime
     - from: build/cua-driver/darwin/${arch}
       to: cua-driver/darwin/${arch}

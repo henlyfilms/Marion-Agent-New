@@ -1,7 +1,7 @@
-import type { ComputerUsePermissionApp, MacPermissionId } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { Button, FolderOpen, GripVertical, Monitor, MousePointer2 } from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+import type { ComputerUsePermissionApp, MacPermissionId } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { Button, FolderOpen, GripVertical, Monitor, MousePointer2 } from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 import { computerUsePort } from "./computer-use-port";
 
@@ -18,7 +18,7 @@ const PERMISSION_HELP: Record<MacPermissionId, { title: AppTextKey; pane: AppTex
   },
 };
 
-const OPENBOT_APP_NAME = "Marion Agent";
+const MARION_APP_NAME = "Marion Agent";
 
 const POLL_INTERVAL_MS = 1_000;
 
@@ -135,7 +135,7 @@ export function ComputerUsePermissionHelp(props: { permission: MacPermissionId }
 
       <ol class="computer-use-help-steps">
         <li>
-          <Show when={app()} fallback={t("computerUse.help.findInList", { name: OPENBOT_APP_NAME })}>
+          <Show when={app()} fallback={t("computerUse.help.findInList", { name: MARION_APP_NAME })}>
             {(bundle) => t("computerUse.help.dragIntoList", { name: bundle().name })}
           </Show>
         </li>

@@ -3,7 +3,7 @@ import type {
   LinuxComputerMouseButton,
   LinuxComputerScrollDirection,
   LinuxComputerState,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Context, type Effect, Schema } from "effect";
 
 const COMPUTER_FAILURE_CODES = [

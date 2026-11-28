@@ -1,4 +1,4 @@
-import type { CrmActor } from "@openbot/contracts/ipc";
+import type { CrmActor } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { CrmPeopleOperations } from "../../backend/crm/crm-handle";
 import {

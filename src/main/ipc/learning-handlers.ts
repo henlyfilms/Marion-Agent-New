@@ -5,7 +5,7 @@ import type {
   LearningResult,
   LearningSettings,
   UndoLearningInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import {

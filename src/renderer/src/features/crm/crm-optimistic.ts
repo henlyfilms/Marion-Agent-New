@@ -1,4 +1,4 @@
-import { CRM_TEXT_FIELDS, type CrmChange, type CrmCustomer } from "@openbot/contracts/ipc";
+import { CRM_TEXT_FIELDS, type CrmChange, type CrmCustomer } from "@marion/contracts/ipc";
 
 const CUSTOMER_EDIT_KEYS = [
   ...CRM_TEXT_FIELDS,

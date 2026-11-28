@@ -1,9 +1,9 @@
-import type { AppTextKey } from "@openbot/i18n";
-import { Clock3, Hourglass, Split, X } from "@openbot/ui";
-import { TypingDots } from "@openbot/ui/components/TypingDots";
-import { SidebarWaitIcon } from "@openbot/ui/features/sidebar/SidebarAgentIndicator";
-import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
-import { type TextValue, useText } from "@openbot/ui/text";
+import type { AppTextKey } from "@marion/i18n";
+import { Clock3, Hourglass, Split, X } from "@marion/ui";
+import { TypingDots } from "@marion/ui/components/TypingDots";
+import { SidebarWaitIcon } from "@marion/ui/features/sidebar/SidebarAgentIndicator";
+import type { SidebarWaitReason } from "@marion/ui/features/sidebar/sidebar-types";
+import { type TextValue, useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import type { ThreadStatus } from "./thread-types";

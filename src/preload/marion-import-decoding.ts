@@ -9,8 +9,8 @@ import {
   type MarionImportNormalization,
   type MarionImportPreview,
   type MarionImportResult,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const ID_LIMIT = 200;
 const COUNT_LIMIT = 1_000_000;

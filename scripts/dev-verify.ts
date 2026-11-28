@@ -199,7 +199,7 @@ function readinessReasons(setup: DevVerificationReport["setup"], runtime: DevVer
   const reasons: string[] = [];
   if (!setup.bun.ready) reasons.push(`Bun ${setup.bun.expected} is required; current version is ${setup.bun.current}.`);
   if (!setup.dependencies) reasons.push("node_modules is missing. Run bun run dev:prepare.");
-  if (!setup.developmentEnv) reasons.push(".openbot/dev-state.json is missing. Run bun run dev:prepare.");
+  if (!setup.developmentEnv) reasons.push(".marion/dev-state.json is missing. Run bun run dev:prepare.");
   if (runtime.orphanedStack) reasons.push("This worktree has an orphaned dev stack. Inspect bun run dev:status.");
   if (runtime.ambiguousApp) reasons.push("More than one app instance matches this worktree.");
   return reasons;
@@ -234,7 +234,7 @@ async function createDevVerificationState(
   const setup = {
     bun: { ready: bunCurrent === supportedBunVersion, current: bunCurrent, expected: supportedBunVersion },
     dependencies: existsSync(resolve(projectRoot, "node_modules")),
-    developmentEnv: existsSync(resolve(projectRoot, ".openbot/dev-state.json")),
+    developmentEnv: existsSync(resolve(projectRoot, ".marion/dev-state.json")),
   };
   const setupReady = setup.bun.ready && setup.dependencies && setup.developmentEnv;
 

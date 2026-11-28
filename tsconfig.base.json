@@ -15,6 +15,9 @@
     "isolatedModules": true,
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "@openbot/logging": ["./packages/logging/src/released-migrations.ts"]
+    }
   }
 }

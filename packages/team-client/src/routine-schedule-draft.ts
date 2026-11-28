@@ -1,5 +1,5 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { isRoutineDate, type RoutineSchedule } from "@openbot/contracts/ipc";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import { isRoutineDate, type RoutineSchedule } from "@marion/contracts/ipc";
 
 export type RoutineClock = string;
 

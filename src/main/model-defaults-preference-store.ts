@@ -4,8 +4,8 @@ import {
   decodeModelDefaults,
   type ModelDefaults,
   type ModelDefaultsChange,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import type { ModelDefaultsSource } from "../backend/agent/model-defaults-source";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";

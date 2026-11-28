@@ -1,10 +1,10 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface AccountPort {
-  agent: Pick<OpenBotDesktopApi["agent"], "getUsage">;
-  profile: Pick<OpenBotDesktopApi["profile"], "get" | "onChanged" | "updateAvatar" | "updateChatColor" | "updateName">;
+  agent: Pick<MarionDesktopApi["agent"], "getUsage">;
+  profile: Pick<MarionDesktopApi["profile"], "get" | "onChanged" | "updateAvatar" | "updateChatColor" | "updateName">;
 }
 
 export function accountPort(): AccountPort {
-  return window.openbot;
+  return window.marion;
 }

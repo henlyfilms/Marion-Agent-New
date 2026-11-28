@@ -1,8 +1,8 @@
-import type { ServerSummary } from "@openbot/contracts/ipc";
+import type { ServerSummary } from "@marion/contracts/ipc";
 import type {
   RoutineCalendarCreate,
   RoutineCalendarNewRoutine,
-} from "@openbot/ui/features/conversation/RoutineCalendarCreateCard";
+} from "@marion/ui/features/conversation/RoutineCalendarCreateCard";
 import { desktopChatEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import {
   type AgentRoutinesApi,
@@ -12,7 +12,7 @@ import {
 } from "../conversation/routines-port";
 
 function desktopAgentRoutinesApi(serverId: string): AgentRoutinesApi {
-  const agent = window.openbot.agent;
+  const agent = window.marion.agent;
   return {
     listRoutines: (agentId) => agent.listRoutines(agentId, serverId),
     listRoutineRuns: (input) => agent.listRoutineRuns(input, serverId),

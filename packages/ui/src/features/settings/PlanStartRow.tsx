@@ -1,4 +1,4 @@
-import { MAX_PLAN_START_AFTER_MS, MIN_PLAN_START_AFTER_MS } from "@openbot/contracts/ipc";
+import { MAX_PLAN_START_AFTER_MS, MIN_PLAN_START_AFTER_MS } from "@marion/contracts/ipc";
 import {
   Button,
   Input,
@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
   SlidingTabs,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createMemo, createStore } from "solid-js";
 import { useText } from "../../text";
 

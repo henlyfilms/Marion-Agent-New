@@ -20,8 +20,8 @@ import {
   workflowAssetType,
   workflowFieldsWithoutIds,
   workflowStepFields,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
 import {
   BringToFront,
   Button,
@@ -60,7 +60,7 @@ import {
   toast,
   Undo2,
   Ungroup,
-} from "@openbot/ui";
+} from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import {
   createEffect,

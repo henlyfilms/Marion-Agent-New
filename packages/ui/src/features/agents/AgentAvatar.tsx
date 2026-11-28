@@ -1,9 +1,9 @@
+import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@marion/brand/bloub-avatar-motion";
+import { agentAvatarShapeForId } from "@marion/contracts/agent-berry-avatar";
+import type { AgentStepActivity, AvatarColor, AvatarHue } from "@marion/contracts/ipc";
+import { prefersReducedMotion } from "@marion/ui/utils";
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
-import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
-import { agentAvatarShapeForId } from "@openbot/contracts/agent-berry-avatar";
-import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
-import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import {

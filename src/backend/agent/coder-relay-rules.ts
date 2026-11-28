@@ -1,8 +1,8 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, resolve } from "node:path";
-import type { AgentProviderId } from "@openbot/contracts/agent-providers";
-import { type AgentReasoningEffort, folderInside } from "@openbot/contracts/ipc";
+import type { AgentProviderId } from "@marion/contracts/agent-providers";
+import { type AgentReasoningEffort, folderInside } from "@marion/contracts/ipc";
 import type { ProviderStatusRow } from "./model-tools";
 
 export const CODER_PROVIDERS = ["claude", "codex", "gemini"] as const;

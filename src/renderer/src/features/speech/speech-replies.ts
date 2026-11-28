@@ -6,11 +6,11 @@ import {
   isAgentAnswer,
   latestTurnAnswer,
   type SpeechLanguage,
-} from "@openbot/contracts/ipc";
-import { speechLanguageOf } from "@openbot/contracts/speech-language";
-import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
-import { toast } from "@openbot/ui";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { speechLanguageOf } from "@marion/contracts/speech-language";
+import { speechTextFromMarkdown } from "@marion/contracts/speech-text";
+import { toast } from "@marion/ui";
+import { currentText } from "@marion/ui/text";
 import { followSpeechModel, speechModelFindsLanguage } from "./speech-model";
 import {
   loadRecording,

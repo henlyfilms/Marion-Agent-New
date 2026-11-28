@@ -3,12 +3,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-verification-link-e2e");
-const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-verification-"));
+const OUT = resolve(import.meta.dirname, "../.marion-build/antigravity-verification-link-e2e");
+const root = await mkdtemp(join(tmpdir(), "marion-antigravity-verification-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const install = join(root, "antigravity");
@@ -38,7 +38,7 @@ const STOPPED_MESSAGE = "Gemini stopped because of an error.";
 
 process.env.HOME = home;
 process.env.GEMINI_HOME = join(home, ".gemini");
-process.env.OPENBOT_ANTIGRAVITY_PATH = fakeAgy;
+process.env.MARION_ANTIGRAVITY_PATH = fakeAgy;
 
 const FAKE_AGY = `#!/usr/bin/env node
 const NL = String.fromCharCode(10);
@@ -124,7 +124,7 @@ const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { MarionDatabase } = await import("../src/backend/marion-database");
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -171,7 +171,7 @@ await writeFile(
   }),
   { mode: 0o600 },
 );
-const database = new OpenBotDatabase(userData);
+const database = new MarionDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -224,7 +224,7 @@ async function runCase(name: string, text: string, expectedMessage = VERIFY_MESS
   report.cases.push(result);
   assert.equal(status, "failed", `${name}: the message fails`);
   assert.ok(result.error?.message.includes(expectedMessage), `${name}: the error says "${expectedMessage}"`);
-  assert.equal(result.googleRequests, 0, `${name}: OpenBot sends nothing to Google`);
+  assert.equal(result.googleRequests, 0, `${name}: Marion Agent sends nothing to Google`);
   return result;
 }
 

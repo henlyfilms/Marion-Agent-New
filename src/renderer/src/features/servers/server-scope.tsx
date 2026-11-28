@@ -1,6 +1,6 @@
-import { createRemoteConnectionRecovery, type RemoteRecoveryStatus } from "@openbot/team-client/remote-recovery";
-import { currentText } from "@openbot/ui/text";
-import type { UserErrorDetails } from "@openbot/user-errors";
+import { createRemoteConnectionRecovery, type RemoteRecoveryStatus } from "@marion/team-client/remote-recovery";
+import { currentText } from "@marion/ui/text";
+import type { UserErrorDetails } from "@marion/user-errors";
 import {
   createEffect,
   createMemo,

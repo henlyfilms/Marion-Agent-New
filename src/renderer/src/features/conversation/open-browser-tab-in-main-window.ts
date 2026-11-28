@@ -1,4 +1,4 @@
-import { currentText } from "@openbot/ui/text";
+import { currentText } from "@marion/ui/text";
 import { actionToast } from "../../action-toast";
 import { conversationPort } from "./conversation-port";
 

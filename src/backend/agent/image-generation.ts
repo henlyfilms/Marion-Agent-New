@@ -1,6 +1,6 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
-import { type ConversationMessage, isImageGenerationAspectRatio } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
+import { type ConversationMessage, isImageGenerationAspectRatio } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { getRecord, getString, type ThreadItem } from "../protocol";
 
 export function isImageGenerationItem(item: ThreadItem): boolean {

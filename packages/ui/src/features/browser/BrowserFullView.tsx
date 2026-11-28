@@ -1,7 +1,7 @@
-import { Alert, AlertContent, AlertDescription, AlertTitle, ArrowLeft, Button, Tabs } from "@openbot/ui";
-import { CloseIcon, PlusIcon } from "@openbot/ui/features/conversation/ConversationIcons";
-import { useText } from "@openbot/ui/text";
-import { clamp, holdFlag } from "@openbot/ui/utils";
+import { Alert, AlertContent, AlertDescription, AlertTitle, ArrowLeft, Button, Tabs } from "@marion/ui";
+import { CloseIcon, PlusIcon } from "@marion/ui/features/conversation/ConversationIcons";
+import { useText } from "@marion/ui/text";
+import { clamp, holdFlag } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, Show } from "solid-js";
 import { BrowserAddressRow } from "./BrowserAddressRow";
 import { BrowserHttpSignInPopover } from "./BrowserHttpSignInPopover";

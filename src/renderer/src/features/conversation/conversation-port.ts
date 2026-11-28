@@ -1,9 +1,9 @@
-import type { DeleteSharedTableInput, OpenBotDesktopApi, SharedTable } from "@openbot/contracts/ipc";
+import type { DeleteSharedTableInput, MarionDesktopApi, SharedTable } from "@marion/contracts/ipc";
 
 export interface ConversationPort {
-  dynamicIsland: Pick<OpenBotDesktopApi["dynamicIsland"], "openBrowserTakeover">;
+  dynamicIsland: Pick<MarionDesktopApi["dynamicIsland"], "openBrowserTakeover">;
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     | "addPreviewPage"
     | "readAgentSessionSettings"
     | "listAgentNotificationLevels"
@@ -27,13 +27,13 @@ export interface ConversationPort {
     | "setMessagePinned"
     | "withdrawFeedback"
   >;
-  browser: Pick<OpenBotDesktopApi["browser"], "capturePreview" | "closeWindow" | "onWindowEvent">;
-  storage: Pick<OpenBotDesktopApi["storage"], "openLocation">;
-  browserDock: Pick<OpenBotDesktopApi["browserDock"], "publishPresentation" | "onAction" | "onShown">;
+  browser: Pick<MarionDesktopApi["browser"], "capturePreview" | "closeWindow" | "onWindowEvent">;
+  storage: Pick<MarionDesktopApi["storage"], "openLocation">;
+  browserDock: Pick<MarionDesktopApi["browserDock"], "publishPresentation" | "onAction" | "onShown">;
 }
 
 export function conversationPort(): ConversationPort {
-  return window.openbot;
+  return window.marion;
 }
 
 export function releaseFilePreviewPage(pageUrl: string | undefined): void {

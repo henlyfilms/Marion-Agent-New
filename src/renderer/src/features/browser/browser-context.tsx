@@ -1,4 +1,4 @@
-import type { BrowserControlState, BrowserDisplayState, BrowserTab } from "@openbot/contracts/ipc";
+import type { BrowserControlState, BrowserDisplayState, BrowserTab } from "@marion/contracts/ipc";
 import { createSignal } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";

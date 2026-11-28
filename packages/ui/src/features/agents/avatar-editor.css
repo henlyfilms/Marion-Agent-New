@@ -1,6 +1,6 @@
 .avatar-editor {
   position: relative;
-  z-index: var(--openbot-layer-popover);
+  z-index: var(--marion-layer-popover);
   width: min(284px, calc(var(--settings-panel-width, 360px) - 30px));
   max-width: calc(100vw - 24px);
   max-height: var(--kb-popper-content-available-height, none);
@@ -8,16 +8,16 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
   border: 1px solid var(--ui-menu-edge);
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--marion-radius-lg);
   background: var(--ui-popover-frost-bg);
   box-shadow:
-    0 22px 60px var(--openbot-bg-overlay),
-    0 3px 12px var(--openbot-shadow-popover-ambient),
-    inset 0 1px var(--openbot-hover);
+    0 22px 60px var(--marion-bg-overlay),
+    0 3px 12px var(--marion-shadow-popover-ambient),
+    inset 0 1px var(--marion-hover);
   -webkit-backdrop-filter: var(--ui-popover-frost-filter);
   backdrop-filter: var(--ui-popover-frost-filter);
   transform-origin: var(--kb-popover-content-transform-origin);
-  animation: avatar-editor-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: avatar-editor-in var(--marion-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 @keyframes avatar-editor-in {
@@ -33,7 +33,7 @@
 
 .avatar-editor-divider {
   height: 1px;
-  background: var(--openbot-border);
+  background: var(--marion-border);
 }
 
 .avatar-editor-heading {
@@ -44,8 +44,8 @@
   gap: 10px;
   padding-block: 7px 3px;
   padding-inline: 13px 10px;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
   font-weight: 590;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -58,7 +58,7 @@
 .avatar-editor-heading-end {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .avatar-style-tabs {
@@ -75,25 +75,25 @@
 .avatar-editor-actions button {
   min-height: 40px;
   border: 0;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
   background: transparent;
   padding: 0 9px;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
   font-weight: 540;
   transition-property: scale, background-color, color;
-  transition-duration: var(--openbot-duration-normal), var(--openbot-duration-hover), var(--openbot-duration-hover);
+  transition-duration: var(--marion-duration-normal), var(--marion-duration-hover), var(--marion-duration-hover);
   transition-timing-function: ease-out;
 }
 
 .avatar-editor-actions .ui-icon-button {
-  width: var(--openbot-control-xl);
+  width: var(--marion-control-xl);
   padding: 0;
 }
 
 .avatar-editor-actions button:hover {
-  background: var(--openbot-hover);
-  color: var(--openbot-text-primary);
+  background: var(--marion-hover);
+  color: var(--marion-text-primary);
 }
 
 .avatar-editor-actions button:disabled,
@@ -109,23 +109,23 @@
   min-height: 64px;
   align-items: center;
   margin: 4px 10px 12px;
-  border: 1px dashed var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-hover);
+  border: 1px dashed var(--marion-border-strong);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-hover);
   padding: 9px;
   grid-template-columns: 42px minmax(0, 1fr);
   gap: 11px;
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
   text-align: start;
   transition:
-    border-color var(--openbot-duration-hover) ease,
-    background-color var(--openbot-duration-hover) ease,
-    transform var(--openbot-duration-normal) ease;
+    border-color var(--marion-duration-hover) ease,
+    background-color var(--marion-duration-hover) ease,
+    transform var(--marion-duration-normal) ease;
 }
 
 .avatar-image-upload:hover:not(:disabled) {
-  border-color: var(--openbot-success);
-  background: var(--openbot-success-soft);
+  border-color: var(--marion-success);
+  background: var(--marion-success-soft);
 }
 
 .avatar-image-upload:active:not(:disabled) {
@@ -134,7 +134,7 @@
 
 .avatar-image-upload-active {
   border-style: solid;
-  border-color: var(--openbot-border-strong);
+  border-color: var(--marion-border-strong);
 }
 
 .avatar-image-upload-preview {
@@ -143,9 +143,9 @@
   height: 42px;
   place-items: center;
   overflow: hidden;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-hover);
-  color: var(--openbot-text-muted);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-hover);
+  color: var(--marion-text-muted);
 }
 
 .avatar-image-upload-preview > svg {
@@ -154,7 +154,7 @@
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
-  stroke-width: var(--openbot-icon-stroke-lg);
+  stroke-width: var(--marion-icon-stroke-lg);
 }
 
 .avatar-image-upload-preview .agent-avatar {
@@ -171,13 +171,13 @@
 
 .avatar-image-upload strong {
   margin-bottom: 3px;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   font-weight: 580;
 }
 
 .avatar-image-upload small {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   line-height: 15px;
   text-wrap: balance;
 }
@@ -207,11 +207,11 @@
   display: grid;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
   background: transparent;
-  color: var(--openbot-text-secondary);
+  color: var(--marion-text-secondary);
   transition-property: scale, background-color, box-shadow;
-  transition-duration: var(--openbot-duration-normal), var(--openbot-duration-hover), var(--openbot-duration-hover);
+  transition-duration: var(--marion-duration-normal), var(--marion-duration-hover), var(--marion-duration-hover);
   transition-timing-function: ease-out;
 }
 
@@ -222,14 +222,14 @@
 
 .avatar-face-choice:hover,
 .avatar-color-choice:hover {
-  background: var(--openbot-hover);
+  background: var(--marion-hover);
 }
 
 .avatar-choice-selected {
-  background: var(--openbot-border);
+  background: var(--marion-border);
   box-shadow:
-    inset 0 0 0 1px var(--openbot-text-muted),
-    0 1px 3px var(--openbot-shadow-popover-ambient);
+    inset 0 0 0 1px var(--marion-text-muted),
+    0 1px 3px var(--marion-shadow-popover-ambient);
 }
 
 .avatar-face-choice .agent-avatar {
@@ -276,18 +276,18 @@
   display: block;
   width: 18px;
   height: 18px;
-  border-radius: var(--openbot-radius-pill);
-  box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
+  border-radius: var(--marion-radius-pill);
+  box-shadow: inset 0 0 0 1px var(--marion-border-strong);
 }
 
 .avatar-color-swatch-auto {
   display: grid;
   place-items: center;
-  border: 1px dashed var(--openbot-text-muted);
+  border: 1px dashed var(--marion-text-muted);
   background: transparent;
   box-shadow: none;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
   font-weight: 600;
   line-height: 1;
 }

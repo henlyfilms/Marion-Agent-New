@@ -4,9 +4,9 @@ import {
   type ConversationMessage,
   isAgentAnswer,
   PLAN_CONTINUATION_ITEM_TYPE,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Cause, Duration, Effect, Schema } from "effect";
 import { type AgentProvider, MissingPiSessionError, RequestTimeoutError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -34,8 +34,8 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
 
-const logger = createOpenBotLogger("provider-history");
-const eventLogger = createOpenBotLogger("thread-event-compaction");
+const logger = createMarionLogger("provider-history");
+const eventLogger = createMarionLogger("thread-event-compaction");
 const THREAD_EVENT_COMPACTION_INTERVAL = Duration.hours(6);
 
 export interface BootRecoveryHooks {
@@ -218,7 +218,7 @@ export class BootRecovery {
   ) {
     const interrupted = {
       terminal: "interrupted" as const,
-      reason: "OpenBot restarted before this delivery reached a confirmed terminal state.",
+      reason: "Marion Agent restarted before this delivery reached a confirmed terminal state.",
     };
     const recovered = yield* Effect.gen({ self: this }, function* () {
       const { agent, client, session } = yield* recoveryStep(() => {

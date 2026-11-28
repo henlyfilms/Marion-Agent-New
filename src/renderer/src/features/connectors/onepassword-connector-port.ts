@@ -1,10 +1,10 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export type OnePasswordConnectorPort = Omit<
-  OpenBotDesktopApi["onePasswordConnector"],
+  MarionDesktopApi["onePasswordConnector"],
   "hostStatus" | "hostConnectWithToken" | "hostDisconnect"
 >;
 
 export function onePasswordConnectorPort(): OnePasswordConnectorPort {
-  return window.openbot.onePasswordConnector;
+  return window.marion.onePasswordConnector;
 }

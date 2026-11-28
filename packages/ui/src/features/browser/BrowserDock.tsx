@@ -1,15 +1,15 @@
-import type { LocalBrowserSecretResponse, QueueDelivery, QueueHold } from "@openbot/contracts/ipc";
-import { ArrowUp, Button, ChevronDown, ChevronUp } from "@openbot/ui";
-import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@openbot/ui/data";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import type { BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
-import { ComposerEditor } from "@openbot/ui/features/conversation/ComposerEditor";
-import { StopIcon } from "@openbot/ui/features/conversation/ConversationIcons";
-import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
-import type { SendShortcut } from "@openbot/ui/features/conversation/send-shortcut";
-import { EASE_OUT, ISLAND_CLOSE, ISLAND_OPEN, type Spring, springKeyframes } from "@openbot/ui/spring-motion";
-import { useText } from "@openbot/ui/text";
-import { mix, prefersReducedMotion } from "@openbot/ui/utils";
+import type { LocalBrowserSecretResponse, QueueDelivery, QueueHold } from "@marion/contracts/ipc";
+import { ArrowUp, Button, ChevronDown, ChevronUp } from "@marion/ui";
+import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@marion/ui/data";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import type { BrowserSecretVault } from "@marion/ui/features/conversation/BrowserSecretCard";
+import { ComposerEditor } from "@marion/ui/features/conversation/ComposerEditor";
+import { StopIcon } from "@marion/ui/features/conversation/ConversationIcons";
+import { QueuePanel } from "@marion/ui/features/conversation/QueuePanel";
+import type { SendShortcut } from "@marion/ui/features/conversation/send-shortcut";
+import { EASE_OUT, ISLAND_CLOSE, ISLAND_OPEN, type Spring, springKeyframes } from "@marion/ui/spring-motion";
+import { useText } from "@marion/ui/text";
+import { mix, prefersReducedMotion } from "@marion/ui/utils";
 import { createEffect, createSignal, flush, onSettled, Show, untrack } from "solid-js";
 import { type BrowserIslandContent, BrowserIslandFace, browserIslandKey } from "./BrowserIsland";
 import {

@@ -1,5 +1,5 @@
-import { withOpenBotSource } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import { withMarionSource } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 
 export function openHttpLink(url: string, openExternal: (url: string) => Promise<void>): Promise<void> {
   const parsed = new URL(url);
@@ -9,5 +9,5 @@ export function openHttpLink(url: string, openExternal: (url: string) => Promise
 }
 
 export function openMessageLink(url: string, openExternal: (url: string) => Promise<void>): Promise<void> {
-  return openHttpLink(url, (address) => openExternal(withOpenBotSource(address)));
+  return openHttpLink(url, (address) => openExternal(withMarionSource(address)));
 }

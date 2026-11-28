@@ -1,4 +1,4 @@
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppTextKey } from "@marion/i18n";
 
 export type TalkKeyPlatform = "darwin" | "win32" | "linux";
 

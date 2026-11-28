@@ -43,9 +43,9 @@ import {
   type CrmTone,
   isCrmChange,
   isCrmProposedChange,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { type SourceMessages, sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { type SourceMessages, sourceText } from "@marion/i18n/source";
 import {
   checkedColumn,
   databaseRow,
@@ -55,7 +55,7 @@ import {
   requiredStringColumn,
 } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { MarionDatabase } from "../marion-database";
 import { CrmError } from "./crm-handle";
 
 type CrmErrorKey = Exclude<Extract<keyof SourceMessages, `error.crm.${string}`>, "error.crm.amountDecimals">;
@@ -371,12 +371,12 @@ export const CRM_PAYMENT_SELECT = `SELECT p.*, c.currency, c.number AS customer_
 const ACTIVITY_PAGE_SIZE = 100;
 
 export interface CrmStoreOptions {
-  database: OpenBotDatabase;
+  database: MarionDatabase;
   now: () => Date;
 }
 
 export class CrmStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: MarionDatabase;
   readonly #now: () => Date;
 
   constructor(options: CrmStoreOptions) {

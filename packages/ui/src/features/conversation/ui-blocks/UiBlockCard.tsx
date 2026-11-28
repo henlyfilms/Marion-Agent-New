@@ -1,16 +1,5 @@
-import type { UiBlockStatus } from "@openbot/contracts/ui-blocks";
-import {
-  Badge,
-  Bubble,
-  BubbleContent,
-  Button,
-  Check,
-  CircleCheck,
-  Clock3,
-  LoaderCircle,
-  Spinner,
-  X,
-} from "@openbot/ui";
+import type { UiBlockStatus } from "@marion/contracts/ui-blocks";
+import { Badge, Bubble, BubbleContent, Button, Check, CircleCheck, Clock3, LoaderCircle, Spinner, X } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { children, createUniqueId, Match, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../../text";

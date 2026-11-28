@@ -1,9 +1,9 @@
-import type { BrowserTab } from "@openbot/contracts/ipc";
-import { Button } from "@openbot/ui";
-import { useBrowserTabTitle } from "@openbot/ui/features/browser/BrowserTabIcon";
-import { ComposerNotice } from "@openbot/ui/features/conversation/ComposerNotice";
-import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
-import { useText } from "@openbot/ui/text";
+import type { BrowserTab } from "@marion/contracts/ipc";
+import { Button } from "@marion/ui";
+import { useBrowserTabTitle } from "@marion/ui/features/browser/BrowserTabIcon";
+import { ComposerNotice } from "@marion/ui/features/conversation/ComposerNotice";
+import { ComposerStackCard } from "@marion/ui/features/conversation/ComposerStackCard";
+import { useText } from "@marion/ui/text";
 import { usePlatform } from "../../platform";
 import { useConversationViewScope } from "./conversation-scope";
 import { openBrowserTabInMainWindow } from "./open-browser-tab-in-main-window";

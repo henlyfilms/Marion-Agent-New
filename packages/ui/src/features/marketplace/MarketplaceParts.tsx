@@ -1,4 +1,4 @@
-import type { MarketplaceSkillSummary } from "@openbot/contracts/ipc";
+import type { MarketplaceSkillSummary } from "@marion/contracts/ipc";
 import {
   ArrowRight,
   Button,
@@ -10,11 +10,11 @@ import {
   Skeleton,
   Sparkles,
   Text,
-} from "@openbot/ui";
-import { ReferenceChip } from "@openbot/ui/reference-chip";
-import { SkillGradient } from "@openbot/ui/skill-gradient";
-import { useText } from "@openbot/ui/text";
-import { bundledImageUrl } from "@openbot/ui/utils";
+} from "@marion/ui";
+import { ReferenceChip } from "@marion/ui/reference-chip";
+import { SkillGradient } from "@marion/ui/skill-gradient";
+import { useText } from "@marion/ui/text";
+import { bundledImageUrl } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { CONNECTOR_LISTINGS } from "../connectors/connector-catalog";

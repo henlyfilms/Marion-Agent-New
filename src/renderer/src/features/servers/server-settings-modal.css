@@ -1,28 +1,28 @@
 .server-settings-modal-shell .settings-modal-main {
-  background: var(--openbot-bg-canvas);
+  background: var(--marion-bg-canvas);
 }
 
 .server-settings-modal-shell .settings-modal-scroll-frame::before {
   background: linear-gradient(
     to bottom,
-    var(--openbot-bg-canvas) 0%,
-    var(--openbot-bg-canvas) 28%,
-    var(--openbot-bg-canvas-clear) 100%
+    var(--marion-bg-canvas) 0%,
+    var(--marion-bg-canvas) 28%,
+    var(--marion-bg-canvas-clear) 100%
   );
 }
 
 .server-settings-modal-shell .settings-modal-scroll-frame::after {
   background: linear-gradient(
     to top,
-    var(--openbot-bg-canvas) 0%,
-    var(--openbot-bg-canvas) 28%,
-    var(--openbot-bg-canvas-clear) 100%
+    var(--marion-bg-canvas) 0%,
+    var(--marion-bg-canvas) 28%,
+    var(--marion-bg-canvas-clear) 100%
   );
 }
 
 .server-settings-panel {
   width: 100%;
-  gap: var(--openbot-space-6);
+  gap: var(--marion-space-6);
   animation: none;
 }
 
@@ -33,9 +33,9 @@
   flex: 0 0 auto;
   place-items: center;
   overflow: hidden;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control-hover);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-control-hover);
 }
 
 .server-settings-plush {
@@ -47,13 +47,13 @@
   height: 100%;
   display: block;
   object-fit: cover;
-  outline: 1px solid var(--openbot-image-outline);
+  outline: 1px solid var(--marion-image-outline);
   outline-offset: -1px;
 }
 
 .server-settings-logo-trigger {
-  border-radius: var(--openbot-radius-md);
-  color: var(--openbot-text-muted);
+  border-radius: var(--marion-radius-md);
+  color: var(--marion-text-muted);
 }
 
 .server-settings-logo-trigger .server-settings-logo {
@@ -65,12 +65,12 @@
 }
 
 .server-settings-logo-placeholder {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
 }
 
 .server-settings-item-error {
-  color: var(--openbot-danger);
+  color: var(--marion-danger);
 }
 
 .server-settings-readonly-name.ui-item {
@@ -81,23 +81,23 @@
   min-width: 180px;
   max-width: 300px;
   overflow-wrap: anywhere;
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-medium);
   text-align: end;
   user-select: text;
 }
 
 .server-settings-error-toast {
   position: absolute;
-  right: var(--openbot-space-6);
-  bottom: var(--openbot-space-6);
-  left: var(--openbot-space-6);
+  right: var(--marion-space-6);
+  bottom: var(--marion-space-6);
+  left: var(--marion-space-6);
   z-index: 3;
-  box-shadow: 0 12px 32px var(--openbot-shadow-dialog);
+  box-shadow: 0 12px 32px var(--marion-shadow-dialog);
 }
 
 .server-settings-error-toast[data-with-save-bar] {
-  bottom: calc(60px + var(--openbot-space-3));
+  bottom: calc(60px + var(--marion-space-3));
 }
 
 .server-settings-search {
@@ -109,25 +109,25 @@
 .server-settings-search > svg {
   position: absolute;
   top: 50%;
-  inset-inline-start: var(--openbot-space-3);
+  inset-inline-start: var(--marion-space-3);
   z-index: 1;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  color: var(--marion-text-muted);
   pointer-events: none;
   transform: translateY(-50%);
 }
 
 .server-settings-search .ui-input {
-  padding-inline-start: var(--openbot-space-8);
+  padding-inline-start: var(--marion-space-8);
 }
 
 .server-settings-routine-feed-row .ui-button > svg,
 .server-settings-routine-feed-actions .ui-button > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .server-settings-empty-row .ui-item-content {
@@ -153,8 +153,8 @@
   }
 
   .server-settings-error-toast {
-    right: var(--openbot-space-4);
-    left: var(--openbot-space-4);
+    right: var(--marion-space-4);
+    left: var(--marion-space-4);
   }
 }
 
@@ -167,7 +167,7 @@
 @keyframes server-settings-invite-qr-in {
   from {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--openbot-space-4)));
+    transform: translateX(calc(-1 * var(--marion-space-4)));
   }
 
   to {
@@ -179,7 +179,7 @@
 @keyframes server-settings-invite-panel-in {
   from {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--openbot-space-3))) scale(0.96);
+    transform: translateY(calc(-1 * var(--marion-space-3))) scale(0.96);
   }
 
   to {
@@ -191,7 +191,7 @@
 .server-settings-routine-feed-row {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .server-settings-routine-feed-agent {
@@ -202,7 +202,7 @@
 .server-settings-routine-feed-row .ui-input {
   flex: 1;
   min-width: 0;
-  font-family: var(--openbot-font-mono);
+  font-family: var(--marion-font-mono);
   cursor: text;
 }
 
@@ -215,15 +215,15 @@
 .server-settings-routine-feed-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--openbot-space-1);
+  gap: var(--marion-space-1);
 }
 
 .server-settings-routine-feed-loading {
   display: grid;
   place-items: center;
-  padding: var(--openbot-space-6);
-  animation: server-settings-routine-feed-loading-in var(--openbot-duration-normal) var(--openbot-ease-out)
-    var(--openbot-loading-indicator-delay) both;
+  padding: var(--marion-space-6);
+  animation: server-settings-routine-feed-loading-in var(--marion-duration-normal) var(--marion-ease-out)
+    var(--marion-loading-indicator-delay) both;
 }
 
 @keyframes server-settings-routine-feed-loading-in {
@@ -236,7 +236,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 @keyframes server-invites-empty-land {
@@ -263,5 +263,5 @@
 
 .server-settings-timezone-pending {
   width: 220px;
-  min-height: var(--openbot-control-sm);
+  min-height: var(--marion-control-sm);
 }

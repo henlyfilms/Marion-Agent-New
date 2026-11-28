@@ -1,6 +1,6 @@
-import BrowserFullView from "@openbot/ui/features/browser/BrowserFullView";
-import type { BrowserPageMenu } from "@openbot/ui/features/browser/browser-page-cover";
-import { useText } from "@openbot/ui/text";
+import BrowserFullView from "@marion/ui/features/browser/BrowserFullView";
+import type { BrowserPageMenu } from "@marion/ui/features/browser/browser-page-cover";
+import { useText } from "@marion/ui/text";
 import { createMemo, onCleanup, Show } from "solid-js";
 import { browserSessionHistory, canReopenBrowserTab } from "../browser/browser-tab-session";
 import { BrowserDockAdapter } from "./BrowserDockAdapter";

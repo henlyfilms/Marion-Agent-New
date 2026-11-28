@@ -6,8 +6,8 @@ import type {
   MarionImportNormalizationId,
   MarionImportPreview,
   MarionImportResult,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertContent,
@@ -24,8 +24,8 @@ import {
   ItemTitle,
   SettingsSection,
   TriangleAlert,
-} from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { settingsPort } from "./settings-port";
 

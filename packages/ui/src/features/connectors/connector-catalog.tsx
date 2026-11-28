@@ -1,5 +1,5 @@
-import type { SkillCategory } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import type { SkillCategory } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import { BitwardenTile, GitHubTile, OnePasswordTile, ProtonPassTile } from "../settings/brand-marks";
 import type { ConnectorId } from "./connectors";

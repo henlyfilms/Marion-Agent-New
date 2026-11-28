@@ -1,6 +1,6 @@
-import { ProviderLogo } from "@openbot/brand";
-import { modelLabelOrId } from "@openbot/contracts/ipc";
-import { Bot, Button, buttonVariants, ChevronDown, DropdownMenu, Play, TriangleAlert } from "@openbot/ui";
+import { ProviderLogo } from "@marion/brand";
+import { modelLabelOrId } from "@marion/contracts/ipc";
+import { Bot, Button, buttonVariants, ChevronDown, DropdownMenu, Play, TriangleAlert } from "@marion/ui";
 import { Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";

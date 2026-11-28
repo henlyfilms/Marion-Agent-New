@@ -1,7 +1,7 @@
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 
-const COLLAPSED_KEY = "openbot:library-collapsed-rows";
-const FAVORITES_KEY = "openbot:library-favorites";
+const COLLAPSED_KEY = "marion:library-collapsed-rows";
+const FAVORITES_KEY = "marion:library-favorites";
 
 const ROW_LIMIT = 500;
 

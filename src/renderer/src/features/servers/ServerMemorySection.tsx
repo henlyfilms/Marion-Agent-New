@@ -1,5 +1,5 @@
-import { ItemGroup, SettingsSection } from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+import { ItemGroup, SettingsSection } from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, Show } from "solid-js";
 import { ServerBrowsingMemorySetting } from "./ServerBrowsingMemorySetting";

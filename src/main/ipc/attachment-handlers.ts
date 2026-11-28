@@ -2,17 +2,17 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { IMAGE_ATTACHMENT_EXTENSIONS, isOpenableAttachmentName } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { IMAGE_ATTACHMENT_EXTENSIONS, isOpenableAttachmentName } from "@marion/contracts/attachment-files";
+import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   DownloadAttachmentsInput,
   FileAction,
   OpenAttachmentInput,
   OpenStoredFileInput,
-} from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, shell } from "electron";
 import { type Zippable, zip } from "fflate";
@@ -41,7 +41,7 @@ import { type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
 import { scopedHandler } from "./scoped-handler";
 
-const logger = createOpenBotLogger("attachments");
+const logger = createMarionLogger("attachments");
 
 export interface AttachmentIpcDependencies {
   service: Pick<

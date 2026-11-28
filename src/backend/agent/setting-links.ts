@@ -1,10 +1,10 @@
-import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
+import { AGENT_PROVIDERS } from "@marion/contracts/agent-providers";
 import {
   AGENT_PERMISSION_LEVELS,
   type AgentPermissionLevel,
   SETTING_LINK_IDS,
   type SettingLinkId,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 interface SettingLinkEntry {
   title: string;
@@ -13,7 +13,7 @@ interface SettingLinkEntry {
   words: string;
 }
 
-const APP = "OpenBot Settings";
+const APP = "Marion Agent Settings";
 const AGENT = "agent settings (side panel of the agent's chat)";
 
 const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
@@ -44,7 +44,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "general.external-links": {
     title: "Open external links in",
     place: `${APP} > General`,
-    about: "Open links from chats in the OpenBot browser or the default browser of the computer.",
+    about: "Open links from chats in the Marion Agent browser or the default browser of the computer.",
     words: "links browser chrome safari default open url",
   },
   "appearance.theme": {
@@ -56,7 +56,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "appearance.language": {
     title: "Language",
     place: `${APP} > Appearance`,
-    about: "The language of the OpenBot menus, buttons and messages.",
+    about: "The language of the Marion Agent menus, buttons and messages.",
     words: "translation locale interface english polish german spanish french",
   },
   "appearance.interface-size": {
@@ -98,7 +98,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "appearance.logo-color": {
     title: "Logo color",
     place: `${APP} > Appearance`,
-    about: "The color of the OpenBot icon in the Dock, the taskbar and the Dynamic Island.",
+    about: "The color of the Marion Agent icon in the Dock, the taskbar and the Dynamic Island.",
     words: "app icon dock icon",
   },
   "notifications.desktop": {
@@ -140,7 +140,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "voice.read-replies": {
     title: "Read replies aloud",
     place: `${APP} > Voice`,
-    about: "When the user dictates a message, OpenBot reads the agent's reply aloud.",
+    about: "When the user dictates a message, Marion Agent reads the agent's reply aloud.",
     words: "text to speech tts speak voice output read aloud audio say cloud elevenlabs xai api key",
   },
   "voice.speech-voice": {
@@ -170,9 +170,9 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     words: "openai compatible self hosted local whisper endpoint url address api key cloud transcription tts stt",
   },
   "app.launch-at-login": {
-    title: "Launch OpenBot at login",
+    title: "Launch Marion Agent at login",
     place: `${APP} > App behavior`,
-    about: "Open OpenBot when the user signs in to the computer.",
+    about: "Open Marion Agent when the user signs in to the computer.",
     words: "startup autostart boot login items",
   },
   "app.restore-workspace": {
@@ -221,13 +221,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "updates.track": {
     title: "Update track",
     place: `${APP} > Updates`,
-    about: "Stable or beta releases of OpenBot.",
+    about: "Stable or beta releases of Marion Agent.",
     words: "beta nightly channel version",
   },
   "updates.auto-install": {
     title: "Install updates automatically",
     place: `${APP} > Updates`,
-    about: "Install new OpenBot versions without a question.",
+    about: "Install new Marion Agent versions without a question.",
     words: "auto update upgrade",
   },
   "connections.marion-life": {
@@ -246,9 +246,9 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   },
   "credits.explainer": {
     title: "What are credits?",
-    place: "OpenBot > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",
+    place: "Marion Agent > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",
     about:
-      "A short explainer of OpenBot credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought.",
+      "A short explainer of Marion Agent credits: they pay for pictures, videos and voices that agents make, chats do not use them, each media model has its own price, and packs of credits can be bought.",
     words: "credits credit tokens token price prices cost costs pay balance buy pack packs media picture video free",
   },
   "agent.model": {
@@ -357,10 +357,10 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     words: "plan card confirm before start",
   },
   "agent.builtin-memory": {
-    title: "OpenBot memory",
+    title: "Marion Agent memory",
     place: `${AGENT} > Advanced`,
     about:
-      "Turn off OpenBot memory to use only a memory app that you connect, such as Mem0. The agent then does not read or save OpenBot memories. Saved memories stay.",
+      "Turn off Marion Agent memory to use only a memory app that you connect, such as Mem0. The agent then does not read or save Marion Agent memories. Saved memories stay.",
     words: "memory mem0 openviking provider external remember disable off",
   },
 };
@@ -485,7 +485,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     title: "Import",
     place: `On a computer: ${SERVER_SETTINGS} > Import. On the phone app: the server's Server settings > Import agents.`,
     about:
-      "Any member copies agents from another app into this server: Grok Bot (an export agent there makes a .zip file) or Hermes Agent (its folder or an exported .zip file). Owners and admins also see Another OpenBot computer, which opens Transfer. The user sees every item before anything changes.",
+      "Any member copies agents from another app into this server: Grok Bot (an export agent there makes a .zip file) or Hermes Agent (its folder or an exported .zip file). Owners and admins also see Another Marion Agent computer, which opens Transfer. The user sees every item before anything changes.",
     words: "importing grok hermes bot bring",
     foundWithoutServerWord: ["import", "hermes"],
   },
@@ -537,7 +537,7 @@ const CHAT_PLACES: readonly SettingLinkEntry[] = [
     place:
       "On a computer: in the agent's chat, with an empty message box, the voice button in place of Send (Start voice conversation). The voice bar has Mute the microphone, Interrupt, End voice conversation, and How you talk: Open microphone or Push to talk. On the phone app: in a chat with an agent or a channel, with an empty message box, the voice button in place of Send (Start a voice conversation). When the phone has no voice yet, it opens Settings > Voice. The button shows only where voice is available.",
     about:
-      "A continuous spoken conversation with the agent: OpenBot listens, the agent replies aloud, then OpenBot listens again, with no dictation for each message. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.",
+      "A continuous spoken conversation with the agent: Marion Agent listens, the agent replies aloud, then Marion Agent listens again, with no dictation for each message. It uses the voices of Settings > Voice. Codex live voice, an OpenAI voice with a ChatGPT sign-in, is optional, not required.",
     words: "talk talking speak spoken live realtime continuous handsfree hands call microphone listen",
   },
 ];

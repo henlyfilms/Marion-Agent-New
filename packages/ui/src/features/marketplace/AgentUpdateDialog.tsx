@@ -1,6 +1,6 @@
-import { ConfirmDialog, RadioGroup, TriangleAlert } from "@openbot/ui";
-import { createScrollFades } from "@openbot/ui/components/createScrollFades";
-import { useText } from "@openbot/ui/text";
+import { ConfirmDialog, RadioGroup, TriangleAlert } from "@marion/ui";
+import { createScrollFades } from "@marion/ui/components/createScrollFades";
+import { useText } from "@marion/ui/text";
 import { createStore, For, onCleanup, Show } from "solid-js";
 
 interface AgentUpdateChangedSkill {

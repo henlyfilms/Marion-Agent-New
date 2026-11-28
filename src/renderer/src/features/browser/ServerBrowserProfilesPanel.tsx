@@ -1,7 +1,7 @@
-import type { AgentSummary } from "@openbot/contracts/ipc";
-import { BrowserProfilesPanel } from "@openbot/ui/features/browser/BrowserProfilesPanel";
-import type { BrowserProfileProxies } from "@openbot/ui/features/browser/BrowserProxies";
-import { useText } from "@openbot/ui/text";
+import type { AgentSummary } from "@marion/contracts/ipc";
+import { BrowserProfilesPanel } from "@marion/ui/features/browser/BrowserProfilesPanel";
+import type { BrowserProfileProxies } from "@marion/ui/features/browser/BrowserProxies";
+import { useText } from "@marion/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { actionToast } from "../../action-toast";
 import type { BrowserProfilesStore } from "./stores/browser-profiles-store";

@@ -8,10 +8,10 @@ import {
   agentProviderDescriptor,
   agentSteersTurns,
   customAgentIdOfModel,
-} from "@openbot/contracts/agent-providers";
-import { sortConversationMessages } from "@openbot/contracts/conversation-order";
-import { developmentStartingModel } from "@openbot/contracts/development-defaults";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+} from "@marion/contracts/agent-providers";
+import { sortConversationMessages } from "@marion/contracts/conversation-order";
+import { developmentStartingModel } from "@marion/contracts/development-defaults";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AgentAccessLevel,
   AgentAnalyticsInput,
@@ -143,7 +143,7 @@ import type {
   VoiceLiveStart,
   WithdrawFeedbackInput,
   WithdrawFeedbackResult,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   AGENT_TASK_LIMIT_DEFAULT,
   type AgentDefaults,
@@ -200,18 +200,18 @@ import {
   type WorkflowMediaSpecs,
   workflowCatalogSource,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { AGENT_THREAD_READS_LIMIT } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
-import { browserPermissionRequests } from "@openbot/contracts/team-protocol/browser-permissions-v1";
-import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
-import { ContextCompactRefusedError } from "@openbot/contracts/team-protocol/context-compact-v1";
-import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
-import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
-import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@openbot/team-client/workflow-decoding";
-import { type CauseCode, classifyFailure, isCauseCode } from "@openbot/user-errors/failure-cause";
+} from "@marion/contracts/ipc";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
+import { AGENT_THREAD_READS_LIMIT } from "@marion/contracts/team-protocol/agent-thread-reads-v1";
+import { browserPermissionRequests } from "@marion/contracts/team-protocol/browser-permissions-v1";
+import { CLAUDE_API_KEY_ACCOUNT_ID } from "@marion/contracts/team-protocol/claude-api-key-v1";
+import { ContextCompactRefusedError } from "@marion/contracts/team-protocol/context-compact-v1";
+import { ContextResetBusyError } from "@marion/contracts/team-protocol/context-reset-v1";
+import type { QueueEditRequest } from "@marion/contracts/team-protocol/queue-edit-v1";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText, toLogValue } from "@marion/logging";
+import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@marion/team-client/workflow-decoding";
+import { type CauseCode, classifyFailure, isCauseCode } from "@marion/user-errors/failure-cause";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { AgentMemories } from "./agent/agent-memories";
 import { AgentMessageLimits } from "./agent/agent-message-limits";
@@ -263,7 +263,12 @@ import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import type { LinuxComputerToolsHost } from "./agent/linux-computer-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
 import { MailboxSync } from "./agent/mailbox-sync";
-import type { MarionToolsHost } from "./agent/marion-tools";
+import {
+  type AgentFeedback,
+  type AgentMessageSteer,
+  MarionToolRouter,
+  type McpServerOwnerHooks,
+} from "./agent/marion-tool-router";
 import {
   type GitHubConnectorSource,
   McpGateway,
@@ -290,12 +295,7 @@ import {
 } from "./agent/model-choice";
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
-import {
-  type AgentFeedback,
-  type AgentMessageSteer,
-  type McpServerOwnerHooks,
-  OpenBotToolRouter,
-} from "./agent/openbot-tool-router";
+import type { PersonalToolsHost } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -426,10 +426,10 @@ import {
   resolveWorkspaceFile,
 } from "./workspace-paths";
 
-const logger = createOpenBotLogger("agent-service");
+const logger = createMarionLogger("agent-service");
 
-const routingLogger = createOpenBotLogger("channel-routing");
-const errorLogger = createOpenBotLogger("agent-error");
+const routingLogger = createMarionLogger("channel-routing");
+const errorLogger = createMarionLogger("agent-error");
 
 const MEDIA_SERVICE_HOSTS: Readonly<Record<WorkflowCatalogProvider, string>> = {
   sunra: SUNRA_MCP_HOST,
@@ -544,7 +544,7 @@ export interface AgentServiceOptions {
   computerUseMcpServer?: () => McpServerConfig | null;
   githubConnector?: GitHubConnectorSource | null;
   mcpServerKeys?: McpServerKeys | null;
-  marionTools?: MarionToolsHost | null;
+  personalTools?: PersonalToolsHost | null;
   linuxComputer?: LinuxComputerToolsHost | null;
   passwordVault?: PasswordVault | null;
   vaultItems?: VaultItems | null;
@@ -665,7 +665,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #compaction: ContextCompaction;
   readonly #duplication: DuplicationGate;
   readonly #removal: AgentRemoval;
-  readonly #tools: OpenBotToolRouter;
+  readonly #tools: MarionToolRouter;
   readonly #sidebarLayout: AgentSidebar | null;
   readonly #libraryFolders: AgentLibraryFolders | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
@@ -982,7 +982,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               if (threadId && notification.method === "turn/started") this.#codexIdleSessions.busy(threadId, client);
               else if (threadId) this.#codexIdleSessions.idle(threadId, client);
             }
-            if (notification.method === "openbot/sessionSettings/updated") {
+            if (notification.method === "marion/sessionSettings/updated") {
               const threadId = getString(notification.params, "threadId");
               const agentId = threadId ? this.#conversation.agentForThread(threadId) : undefined;
               if (agentId) this.#emit({ type: "agent-session-settings-changed", agentId });
@@ -2090,7 +2090,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       compaction: this.#compaction,
       apiKeys: options.agentApiKeys ?? null,
       deleteWithRevokedApproval: options.deleteWithRevokedApproval ?? ((_agentId, remove) => remove()),
-      logger: createOpenBotLogger("agent-removal"),
+      logger: createMarionLogger("agent-removal"),
       hooks: {
         emit: (event) => this.#emit(event),
         listAgents: () => this.listAgents(),
@@ -2144,11 +2144,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         settleModelMoves: () => this.#endpoints.runExclusive(() => Effect.void),
       },
     });
-    this.#tools = new OpenBotToolRouter({
+    this.#tools = new MarionToolRouter({
       messageLimits: this.#messageLimits,
       universalTeam: options.universalTeam ?? null,
       learning: this.#learningTools(),
-      marionTools: options.marionTools ?? null,
+      personalTools: options.personalTools ?? null,
       linuxComputer: options.linuxComputer ?? null,
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
@@ -3333,7 +3333,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     only?: WorkflowCatalogSource,
   ) {
     if (this.#stopping) return { models: [] } satisfies WorkflowMediaCatalog;
-    if (only === "openbot") return { models: [] } satisfies WorkflowMediaCatalog;
+    if (only === "marion") return { models: [] } satisfies WorkflowMediaCatalog;
     const listed = yield* this.#mediaCatalog.catalog(only);
     return { models: listed.models.slice(0, WORKFLOW_MEDIA_CATALOG_MAX) } satisfies WorkflowMediaCatalog;
   }).bind(this);
@@ -3343,14 +3343,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     request: WorkflowMediaPriceRequest,
   ) {
     if (this.#stopping) return { credits: null } satisfies WorkflowMediaPrice;
-    if (workflowCatalogSource(request.model) === "openbot") return { credits: null } satisfies WorkflowMediaPrice;
+    if (workflowCatalogSource(request.model) === "marion") return { credits: null } satisfies WorkflowMediaPrice;
     return yield* this.#mediaCatalog.price(request);
   }).bind(this);
 
   workflowMediaProviders(): WorkflowMediaProviders {
     return {
       ...workflowMediaProvidersOf(this.#mediaServiceAccounts().map(({ account }) => account)),
-      openbot: false,
+      marion: false,
     };
   }
 
@@ -3359,9 +3359,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     only?: WorkflowCatalogSource,
   ) {
     if (this.#stopping) return { sunra: null, higgsfield: null, accounts: null } satisfies WorkflowMediaCredits;
-    const openbot = null;
-    if (only === "openbot")
-      return { sunra: null, higgsfield: null, accounts: null, openbot } satisfies WorkflowMediaCredits;
+    const marion = null;
+    if (only === "marion")
+      return { sunra: null, higgsfield: null, accounts: null, marion } satisfies WorkflowMediaCredits;
     const all = this.#mediaServiceAccounts();
     const accounts = only ? all.filter((account) => account.provider === only).slice(0, 1) : all;
     const orNull = <A>(read: Effect.Effect<A, { readonly message: string }>, service: string) =>
@@ -3383,7 +3383,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return {
       ...workflowMediaCreditsOf(listed),
       accounts: only ? null : listed,
-      ...(only ? {} : { openbot }),
+      ...(only ? {} : { marion }),
     } satisfies WorkflowMediaCredits;
   }).bind(this);
 
@@ -3408,7 +3408,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const pictures = input.images.filter(
         (image): image is { role: MediaPictureRole; attachmentId: string } => image.role !== "file",
       );
-      if (input.provider === "openbot") {
+      if (input.provider === "marion") {
         if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
         return yield* failed(sourceText("error.billing.mediaSignInRequired"));
       }
@@ -4198,7 +4198,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
   ) {
     if (!this.#mayRecoverOrphanedDeliveries(agentId)) return;
-    logger.warn("A message that no provider runs held the agent's queue. OpenBot settles it again.", { agentId });
+    logger.warn("A message that no provider runs held the agent's queue. Marion Agent settles it again.", { agentId });
     yield* this.#boot
       .reconcileUnresolvedDeliveries(agentId)
       .pipe(

@@ -1,4 +1,4 @@
-import type { ConversationMessageSender, DynamicIslandAction, SendMessageInput } from "@openbot/contracts/ipc";
+import type { ConversationMessageSender, DynamicIslandAction, SendMessageInput } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { PromptResponder } from "../backend/agent/attention-registry";
 import type { AgentLifecycleFailed } from "../backend/agent-service";

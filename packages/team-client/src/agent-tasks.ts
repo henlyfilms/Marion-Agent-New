@@ -1,5 +1,5 @@
-import { chatTagReferences } from "@openbot/contracts/chat-tag-references";
-import type { AgentTask } from "@openbot/contracts/ipc";
+import { chatTagReferences } from "@marion/contracts/chat-tag-references";
+import type { AgentTask } from "@marion/contracts/ipc";
 
 export const TASKS_CLOSED_SHOWN = 2;
 

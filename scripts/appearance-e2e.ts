@@ -2,21 +2,21 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { type AppAppearance, type AppAppearancePreference, isAppAppearance } from "@openbot/contracts/app-appearance";
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import { en } from "@openbot/i18n";
-import { createOpenBotLogger } from "@openbot/logging";
+import { type AppAppearance, type AppAppearancePreference, isAppAppearance } from "@marion/contracts/app-appearance";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
+import { en } from "@marion/i18n";
+import { createMarionLogger } from "@marion/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    marion: MarionDesktopApi;
   }
 }
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/appearance");
+const OUT = resolve(import.meta.dirname, "../.marion-build/appearance");
 const CANVAS = { dark: "#1a1a1a", light: "#f5f5f6" } as const;
 const LABEL = {
   system: en["settings.appearance.theme.system"],
@@ -37,14 +37,14 @@ assertMutationAllowed({
   instanceNamed: true,
   target: instance.instanceId,
 });
-const logger = createOpenBotLogger("appearance-e2e");
+const logger = createMarionLogger("appearance-e2e");
 const session = await connectToDevApp(instance.remoteDebuggingPort, logger, {
   expectedRendererPort: instance.rendererPort,
   ownerPid: instance.pid,
 });
 
 async function savedPreference(page: Page): Promise<AppAppearancePreference> {
-  const preference = await page.evaluate(() => window.openbot.getAppAppearancePreference());
+  const preference = await page.evaluate(() => window.marion.getAppAppearancePreference());
   assert.ok(isAppAppearance(preference.appearance));
   return preference;
 }
@@ -77,7 +77,7 @@ async function chooseAppearance(page: Page, next: AppAppearance) {
   await themeButton(page).click();
   await page.getByRole("option", { name: LABEL[next], exact: true }).click();
   await page.waitForFunction(
-    async (expected) => (await window.openbot.getAppAppearancePreference()).appearance === expected,
+    async (expected) => (await window.marion.getAppAppearancePreference()).appearance === expected,
     next,
   );
 }
@@ -88,11 +88,11 @@ async function chooseTransparentWindow(page: Page, next: boolean) {
   if ((await toggle.isChecked()) !== next)
     await page.getByText(en["settings.appearance.transparentWindow.title"], { exact: true }).click();
   await page.waitForFunction(
-    async (expected) => (await window.openbot.getAppAppearancePreference()).transparentWindow === expected,
+    async (expected) => (await window.marion.getAppAppearancePreference()).transparentWindow === expected,
     next,
   );
   await page.waitForFunction(
-    (expected) => document.documentElement.hasAttribute("data-openbot-window-glass") === expected,
+    (expected) => document.documentElement.hasAttribute("data-marion-window-glass") === expected,
     next,
   );
 }
@@ -109,8 +109,8 @@ function shownPalette(page: Page) {
     const root = document.documentElement;
     const style = getComputedStyle(root);
     return {
-      attribute: root.dataset.openbotColorScheme ?? null,
-      canvas: style.getPropertyValue("--openbot-bg-canvas").trim(),
+      attribute: root.dataset.marionColorScheme ?? null,
+      canvas: style.getPropertyValue("--marion-bg-canvas").trim(),
       colorScheme: style.colorScheme,
       bodyBackground: getComputedStyle(document.body).backgroundColor,
       systemLight: matchMedia("(prefers-color-scheme: light)").matches,
@@ -119,7 +119,7 @@ function shownPalette(page: Page) {
 }
 
 async function waitForScheme(page: Page, scheme: "light" | "dark") {
-  await page.waitForFunction((expected) => document.documentElement.dataset.openbotColorScheme === expected, scheme);
+  await page.waitForFunction((expected) => document.documentElement.dataset.marionColorScheme === expected, scheme);
   const shown = await shownPalette(page);
   assert.equal(shown.canvas, CANVAS[scheme], `The canvas token is not the ${scheme} canvas.`);
   assert.equal(shown.colorScheme, scheme, `The root color-scheme is not ${scheme}.`);
@@ -138,7 +138,7 @@ const results = [];
 const glass = [];
 try {
   if (original.transparentWindow)
-    await page.evaluate(() => window.openbot.setAppAppearancePreference({ transparentWindow: false }));
+    await page.evaluate(() => window.marion.setAppAppearancePreference({ transparentWindow: false }));
   for (const appearance of ["light", "dark"] as const) {
     await chooseAppearance(page, appearance);
     const shown = await waitForScheme(page, appearance);
@@ -162,7 +162,7 @@ try {
   }
   await page.emulateMedia({ colorScheme: null });
 
-  const { platform } = await page.evaluate(() => window.openbot.getAppInfo());
+  const { platform } = await page.evaluate(() => window.marion.getAppInfo());
   if (platform === "darwin") {
     const computerLight = light?.shown.systemLight;
     for (const appearance of ["light", "dark"] as const) {
@@ -205,7 +205,7 @@ try {
   }
 } finally {
   await page.emulateMedia({ colorScheme: null });
-  await page.evaluate((preference) => window.openbot.setAppAppearancePreference(preference), original);
+  await page.evaluate((preference) => window.marion.setAppAppearancePreference(preference), original);
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify({ original, results, glass }, null, 2)}\n`);
   await session.close();
 }

@@ -1,4 +1,4 @@
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Schema } from "effect";
 
 export const CauseCode = Schema.Literals([

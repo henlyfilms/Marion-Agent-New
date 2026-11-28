@@ -5,11 +5,12 @@ import {
   agentComputerUseEnabled,
   type ResolvedAgentRuntime,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
 import type { DynamicToolCallParams } from "../protocol";
+import type { MarionToolRouterHooks } from "./marion-tool-router";
 import {
   agentReasoningEffort,
   effectiveRuntimeView,
@@ -17,7 +18,6 @@ import {
   requestedToolModel,
   requireRunnableChange,
 } from "./model-tools";
-import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
 import {
   defaultChoiceInput,
   profileToolErrorMessage,
@@ -25,11 +25,11 @@ import {
   updateAgentsToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
-import { type OpenBotToolResponse, openBotToolResult } from "./routine-tools";
+import { type MarionToolResponse, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
 import { unknownAgentMessage } from "./unknown-agent";
 
-const logger = createOpenBotLogger("update-agents-tool");
+const logger = createMarionLogger("update-agents-tool");
 
 function agentSettings(agent: AgentSummary, models: AgentModelOption[], resolved: ResolvedAgentRuntime) {
   return {
@@ -54,7 +54,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
     params: DynamicToolCallParams,
     senderAgentId: string,
     hooks: Pick<
-      OpenBotToolRouterHooks,
+      MarionToolRouterHooks,
       | "listAgents"
       | "listModels"
       | "agentModels"
@@ -64,7 +64,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       | "redactMcp"
       | "resolvedRuntime"
     >,
-  ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+  ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
     const {
       agentIds,
       provider,
@@ -143,7 +143,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       ),
     );
     const updatedCount = results.filter((result) => result.ok).length;
-    return openBotToolResult({ updated: updatedCount, failed: results.length - updatedCount, results });
+    return marionToolResult({ updated: updatedCount, failed: results.length - updatedCount, results });
   },
   Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
 );

@@ -1,7 +1,7 @@
-import type { OpenBotDesktopApi, VoiceLiveEvent } from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
-import type { VoicePhase, VoiceTalkMode } from "@openbot/ui/features/conversation/VoicePill";
-import { currentText } from "@openbot/ui/text";
+import type { MarionDesktopApi, VoiceLiveEvent } from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import type { VoicePhase, VoiceTalkMode } from "@marion/ui/features/conversation/VoicePill";
+import { currentText } from "@marion/ui/text";
 import { createStore, onCleanup } from "solid-js";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
@@ -11,10 +11,10 @@ const LEVEL_FLOOR_DB = -60;
 const LEVEL_RANGE_DB = 50;
 const EVENTS_CHANNEL = "oai-events";
 
-export type CodexLivePort = Pick<OpenBotDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
+export type CodexLivePort = Pick<MarionDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
 
 function codexLivePort(): CodexLivePort {
-  return window.openbot.voice;
+  return window.marion.voice;
 }
 
 type LiveStep = "starting" | "listening" | "thinking" | "speaking";

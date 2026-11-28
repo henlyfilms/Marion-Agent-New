@@ -1,9 +1,9 @@
-import type { ChatWindowTarget } from "@openbot/contracts/ipc";
-import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
-import { withExecutiveFirst, withoutUnpinnedExecutive } from "@openbot/ui/features/sidebar/sidebar-pins";
-import { useText } from "@openbot/ui/text";
+import type { ChatWindowTarget } from "@marion/contracts/ipc";
+import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
+import { Sidebar } from "@marion/ui/features/sidebar/Sidebar";
+import { sidebarChannelWaits } from "@marion/ui/features/sidebar/sidebar-agent-states";
+import { withExecutiveFirst, withoutUnpinnedExecutive } from "@marion/ui/features/sidebar/sidebar-pins";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";

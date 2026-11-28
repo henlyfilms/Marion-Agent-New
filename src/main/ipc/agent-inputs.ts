@@ -1,6 +1,6 @@
-import { normalizeAgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
-import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { normalizeAgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
+import { CHAT_VISUAL_PAGE_LIMIT } from "@marion/contracts/chat-visual";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
@@ -93,11 +93,11 @@ import {
   type UpdateQueuedMessageInput,
   type UpdateRoutineInput,
   type WithdrawFeedbackInput,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { AGENT_ACTIVE_QUEUES_LIMIT } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-import { decodeQueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { isBoolean, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { AGENT_ACTIVE_QUEUES_LIMIT } from "@marion/contracts/team-protocol/agent-active-queues-v1";
+import { decodeQueueEditRequest } from "@marion/contracts/team-protocol/queue-edit-v1";
+import { sourceText } from "@marion/i18n/source";
 import type { PayloadDecoder } from "../trusted-ipc";
 import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, requireString } from "./validation";

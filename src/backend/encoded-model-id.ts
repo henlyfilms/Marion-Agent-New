@@ -1,4 +1,4 @@
-import { encodedModelId } from "@openbot/contracts/ipc";
+import { encodedModelId } from "@marion/contracts/ipc";
 
 export { encodedModelId };
 

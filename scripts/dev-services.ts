@@ -3,7 +3,7 @@ import { existsSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { cliSpawnTarget } from "../src/backend/cli";
 import {
   developmentInstanceIdForWorktree,
@@ -32,7 +32,7 @@ import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 import { resolvePackageBin } from "./package-bin";
 import { prepareDevelopmentEnvironment } from "./prepare-dev-environment";
 
-const logger = createOpenBotLogger("dev-services");
+const logger = createMarionLogger("dev-services");
 
 type DevelopmentService = "app";
 
@@ -76,11 +76,11 @@ function createDevelopmentServiceSpec(environment: NodeJS.ProcessEnv = process.e
     cwd: projectRoot,
     env: {
       ...childEnvironment,
-      OPENBOT_APP_VARIANT: "dev",
-      OPENBOT_DEV_PROFILE: "app",
-      OPENBOT_DEV_RENDERER_PORT: childEnvironment.OPENBOT_DEV_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT),
-      OPENBOT_DEV_REMOTE_DEBUGGING_PORT:
-        childEnvironment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT ?? String(DEFAULT_REMOTE_DEBUGGING_PORT),
+      MARION_APP_VARIANT: "dev",
+      MARION_DEV_PROFILE: "app",
+      MARION_DEV_RENDERER_PORT: childEnvironment.MARION_DEV_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT),
+      MARION_DEV_REMOTE_DEBUGGING_PORT:
+        childEnvironment.MARION_DEV_REMOTE_DEBUGGING_PORT ?? String(DEFAULT_REMOTE_DEBUGGING_PORT),
     },
   };
 }
@@ -90,10 +90,10 @@ function createDevInstanceRecord(
   pid: number,
   startedAt: number,
 ): DevInstanceRecord | null {
-  const rendererPort = readPort(spec.env.OPENBOT_DEV_RENDERER_PORT);
-  const remoteDebuggingPort = readPort(spec.env.OPENBOT_DEV_REMOTE_DEBUGGING_PORT);
+  const rendererPort = readPort(spec.env.MARION_DEV_RENDERER_PORT);
+  const remoteDebuggingPort = readPort(spec.env.MARION_DEV_REMOTE_DEBUGGING_PORT);
   if (!rendererPort || !remoteDebuggingPort) return null;
-  const instanceId = readDevelopmentInstanceId(spec.env.OPENBOT_DEV_INSTANCE_ID);
+  const instanceId = readDevelopmentInstanceId(spec.env.MARION_DEV_INSTANCE_ID);
   return {
     service: spec.name,
     instanceId: instanceId ?? "default",
@@ -112,7 +112,7 @@ function developmentProfileToSeed(
 ): { profile: string; env: NodeJS.ProcessEnv } | null {
   const app = specs.find((spec) => spec.name === "app");
   if (!app) return null;
-  const instanceId = readDevelopmentInstanceId(app.env.OPENBOT_DEV_INSTANCE_ID);
+  const instanceId = readDevelopmentInstanceId(app.env.MARION_DEV_INSTANCE_ID);
   const profile = resolve(
     resolveDevelopmentAppDataRoot(process.platform, app.env),
     developmentUserDataName("app", instanceId),
@@ -180,9 +180,9 @@ async function main(): Promise<void> {
   if (!dryRun) prepareVoiceRuntime();
   const developmentEnvironment = dryRun ? {} : await loadDevelopmentEnvironment(projectRoot);
   const sharedEnvironment: NodeJS.ProcessEnv = { ...process.env };
-  sharedEnvironment.OPENBOT_DEV_STACK_ID = String(process.pid);
-  if (foreground) sharedEnvironment.OPENBOT_DEV_WINDOW_FOCUS = "foreground";
-  else sharedEnvironment.OPENBOT_DEV_WINDOW_FOCUS ??= "background";
+  sharedEnvironment.MARION_DEV_STACK_ID = String(process.pid);
+  if (foreground) sharedEnvironment.MARION_DEV_WINDOW_FOCUS = "foreground";
+  else sharedEnvironment.MARION_DEV_WINDOW_FOCUS ??= "background";
 
   const { specs, stack } = await withDevPortAllocation(async (records) => {
     const conflicts = conflictingDevStacks(records, { projectRoot, services });
@@ -197,13 +197,13 @@ async function main(): Promise<void> {
       logger.warn(`This worktree already runs a dev stack:\n${detail}`);
     }
     const instanceId = developmentInstanceIdForStart({
-      configured: sharedEnvironment.OPENBOT_DEV_INSTANCE_ID,
+      configured: sharedEnvironment.MARION_DEV_INSTANCE_ID,
       shared,
       besideOwnStack: conflicts.length > 0,
       projectRoot,
     });
-    if (instanceId !== sharedEnvironment.OPENBOT_DEV_INSTANCE_ID) {
-      sharedEnvironment.OPENBOT_DEV_INSTANCE_ID = instanceId;
+    if (instanceId !== sharedEnvironment.MARION_DEV_INSTANCE_ID) {
+      sharedEnvironment.MARION_DEV_INSTANCE_ID = instanceId;
       logger.info(
         "This worktree opens its own dev profile. Pass --shared to open the shared Marion Agent Dev profile.",
       );
@@ -253,8 +253,8 @@ function createDevStackRecord(
     if (port !== undefined) ports.push({ name, port });
   };
   for (const spec of specs) {
-    addPort(`${spec.name}-renderer`, spec.env.OPENBOT_DEV_RENDERER_PORT);
-    addPort(`${spec.name}-debug`, spec.env.OPENBOT_DEV_REMOTE_DEBUGGING_PORT);
+    addPort(`${spec.name}-renderer`, spec.env.MARION_DEV_RENDERER_PORT);
+    addPort(`${spec.name}-debug`, spec.env.MARION_DEV_REMOTE_DEBUGGING_PORT);
   }
   return {
     services: specs.map((spec) => spec.name),
@@ -274,22 +274,22 @@ async function allocateDevelopmentPorts(
   const reservedPorts = new Set<number>();
   const environment = { ...developmentEnvironment, ...sharedEnvironment };
   const rendererPort = await findAvailablePort(
-    readPort(environment.OPENBOT_DEV_RENDERER_PORT) ?? DEFAULT_RENDERER_PORT,
+    readPort(environment.MARION_DEV_RENDERER_PORT) ?? DEFAULT_RENDERER_PORT,
     reservedPorts,
     heldPorts,
   );
   reservedPorts.add(rendererPort);
-  environment.OPENBOT_DEV_RENDERER_PORT = String(rendererPort);
+  environment.MARION_DEV_RENDERER_PORT = String(rendererPort);
   if (rendererPort !== DEFAULT_RENDERER_PORT) {
-    environment.OPENBOT_DEV_INSTANCE_ID ??= String(rendererPort);
+    environment.MARION_DEV_INSTANCE_ID ??= String(rendererPort);
     logger.info(`Renderer port ${DEFAULT_RENDERER_PORT} is busy. Using ${rendererPort}.`);
   }
   const remoteDebuggingPort = await findAvailablePort(
-    readPort(environment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT) ?? DEFAULT_REMOTE_DEBUGGING_PORT,
+    readPort(environment.MARION_DEV_REMOTE_DEBUGGING_PORT) ?? DEFAULT_REMOTE_DEBUGGING_PORT,
     reservedPorts,
     heldPorts,
   );
-  environment.OPENBOT_DEV_REMOTE_DEBUGGING_PORT = String(remoteDebuggingPort);
+  environment.MARION_DEV_REMOTE_DEBUGGING_PORT = String(remoteDebuggingPort);
   if (remoteDebuggingPort !== DEFAULT_REMOTE_DEBUGGING_PORT) {
     logger.info(`Electron debug port ${DEFAULT_REMOTE_DEBUGGING_PORT} is busy. Using ${remoteDebuggingPort}.`);
   }

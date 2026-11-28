@@ -1,12 +1,12 @@
-import type { MarketplaceSkillDetail } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
-import { ArrowRight, ErrorReference, IconButton, Puzzle } from "@openbot/ui";
-import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
-import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
-import { ReferenceChip } from "@openbot/ui/reference-chip";
-import { SkillGradient } from "@openbot/ui/skill-gradient";
-import { bundledImageUrl } from "@openbot/ui/utils";
-import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
+import type { MarketplaceSkillDetail } from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
+import { ArrowRight, ErrorReference, IconButton, Puzzle } from "@marion/ui";
+import { MarkdownMessageText } from "@marion/ui/features/conversation/MarkdownMessageText";
+import { safeBrowserUrl } from "@marion/ui/features/conversation/RichMessageText";
+import { ReferenceChip } from "@marion/ui/reference-chip";
+import { SkillGradient } from "@marion/ui/skill-gradient";
+import { bundledImageUrl } from "@marion/ui/utils";
+import { errorReference, type UserErrorDetails } from "@marion/user-errors";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import { currentText, useText } from "../text";
@@ -113,7 +113,7 @@ export function SkillPreview(props: {
               name={props.skill.name}
               class="skill-preview-chip"
               style={{
-                "--skill-logo-color": iconTint()?.url === iconUrl() ? iconTint()?.color : "var(--openbot-accent-text)",
+                "--skill-logo-color": iconTint()?.url === iconUrl() ? iconTint()?.color : "var(--marion-accent-text)",
               }}
               icon={
                 <Show when={iconUrl()} fallback={<Puzzle />} keyed>

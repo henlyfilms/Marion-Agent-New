@@ -1,4 +1,4 @@
-import { isOpenableAttachmentName } from "@openbot/contracts/attachment-files";
+import { isOpenableAttachmentName } from "@marion/contracts/attachment-files";
 import {
   type AttachmentSummary,
   type BrowserBounds,
@@ -6,14 +6,14 @@ import {
   type FileAction,
   type FilePreview,
   type WorkspaceDirectory,
-} from "@openbot/contracts/ipc";
-import { matchingSourceKeys } from "@openbot/i18n";
-import type { AgentSettingLinkId, AgentSettingReveal } from "@openbot/ui/features/conversation/agent-setting-links";
-import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
-import type { MessageImageFile } from "@openbot/ui/features/conversation/MarkdownMessageText";
-import { isSidePanelPane } from "@openbot/ui/features/conversation/SidePanel";
-import { currentText } from "@openbot/ui/text";
-import { normalizeMessage } from "@openbot/user-errors/reference";
+} from "@marion/contracts/ipc";
+import { matchingSourceKeys } from "@marion/i18n";
+import type { AgentSettingLinkId, AgentSettingReveal } from "@marion/ui/features/conversation/agent-setting-links";
+import type { ImageCopies } from "@marion/ui/features/conversation/ImageLightbox";
+import type { MessageImageFile } from "@marion/ui/features/conversation/MarkdownMessageText";
+import { isSidePanelPane } from "@marion/ui/features/conversation/SidePanel";
+import { currentText } from "@marion/ui/text";
+import { normalizeMessage } from "@marion/user-errors/reference";
 import { createEffect, createMemo, createSignal, onCleanup, type Store, type StoreSetter, untrack } from "solid-js";
 import { createScopeGuard } from "../../../scope-lifetime";
 import { createAttachmentDownloads } from "../attachment-downloads";
@@ -101,9 +101,9 @@ export interface PanelsStoreDeps {
   setRightPanels: (update: (current: Record<string, RightPanelMode>) => Record<string, RightPanelMode>) => void;
   panels: Store<SidePanelsState>;
   setPanels: StoreSetter<SidePanelsState>;
-  settingsProvider: () => import("@openbot/contracts/ipc").AgentProviderId;
-  settingsModel: () => import("@openbot/contracts/ipc").AgentModelId;
-  settingsReasoning: () => import("@openbot/contracts/ipc").AgentReasoningEffort;
+  settingsProvider: () => import("@marion/contracts/ipc").AgentProviderId;
+  settingsModel: () => import("@marion/contracts/ipc").AgentModelId;
+  settingsReasoning: () => import("@marion/contracts/ipc").AgentReasoningEffort;
   setBrowserPipBounds: (bounds: BrowserBounds | null) => void;
   browserWindowOpen: () => boolean;
   setBrowserWindowOpen: (open: boolean) => void;

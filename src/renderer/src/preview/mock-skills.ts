@@ -4,13 +4,13 @@ import {
   githubSkillId,
   type InstalledSkill,
   isGithubSkillId,
+  type MarionDesktopApi,
   type MarketplaceSkillDetail,
   type MarketplaceSkillPage,
   type MarketplaceSkillQuery,
   type MarketplaceSkillSummary,
-  type OpenBotDesktopApi,
   type SkillSubmission,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   STORY_INSTALLED_SKILLS,
   STORY_MARKETPLACE_SKILL_DETAILS,
@@ -95,7 +95,8 @@ function readMockGithub(link: string): GithubSkillSource {
   const match = /^(?:https?:\/\/)?(?:www\.)?github\.com\/anthropics\/skills(?:\/(?:tree|blob)\/[^/]+\/?(.*))?$/iu.exec(
     link.trim(),
   );
-  if (!match) throw new Error("OpenBot cannot open this repository. The repository is private, or it does not exist.");
+  if (!match)
+    throw new Error("Marion Agent cannot open this repository. The repository is private, or it does not exist.");
   const folder = (match[1] ?? "").replace(/\/?SKILL\.md$/iu, "").replace(/\/$/u, "");
   const source = mockGithubSource();
   const skills = source.skills.filter(
@@ -139,7 +140,7 @@ export function createMockSkills(options: MockSkillsOptions, onChanged: (agentId
     onChanged(agentId);
   }
 
-  const skills: OpenBotDesktopApi["skills"] = {
+  const skills: MarionDesktopApi["skills"] = {
     localList: async () => clone(localSkills),
     localGet: async ({ skillId, revision }) => {
       const skill = revision
@@ -271,7 +272,7 @@ export function createMockSkills(options: MockSkillsOptions, onChanged: (agentId
     },
     uninstall: async ({ agentId, skillId }) => {
       const skill = readInstalledSkills(agentId).find((item) => item.skillId === skillId);
-      if (skill?.origin === "managed") throw new Error("This skill is managed by OpenBot.");
+      if (skill?.origin === "managed") throw new Error("This skill is managed by Marion Agent.");
       writeInstalled(
         agentId,
         readInstalledSkills(agentId).filter((item) => item.skillId !== skillId),
@@ -281,7 +282,7 @@ export function createMockSkills(options: MockSkillsOptions, onChanged: (agentId
       const current = readInstalledSkills(agentId);
       const skill = current.find((item) => item.skillId === skillId);
       if (!skill) throw new Error("Skill not found.");
-      if (skill.origin === "managed") throw new Error("This skill is managed by OpenBot.");
+      if (skill.origin === "managed") throw new Error("This skill is managed by Marion Agent.");
       const next: InstalledSkill = { ...skill, enabled };
       writeInstalled(
         agentId,

@@ -5,7 +5,7 @@
 .sound-choice-item {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .sound-choice-item-play {

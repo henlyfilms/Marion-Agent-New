@@ -1,4 +1,4 @@
-import { useText } from "@openbot/ui/text";
+import { useText } from "@marion/ui/text";
 import type { McpPanelSignInApp } from "./McpSignInAppSection";
 import {
   isMcpSignInCancelled,

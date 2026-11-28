@@ -1,6 +1,6 @@
-import type { AgentSummary } from "@openbot/contracts/ipc";
-import { isGeneratedAgentId, isUuidV4 } from "@openbot/contracts/validation";
-import { sourceText } from "@openbot/i18n/source";
+import type { AgentSummary } from "@marion/contracts/ipc";
+import { isGeneratedAgentId, isUuidV4 } from "@marion/contracts/validation";
+import { sourceText } from "@marion/i18n/source";
 
 const NEAR_ID_EDITS = 2;
 

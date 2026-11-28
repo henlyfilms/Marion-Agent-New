@@ -1,5 +1,5 @@
-import { browserAddressPasteSupported } from "@openbot/contracts/agent-providers";
-import type { AgentProviderId } from "@openbot/contracts/ipc";
+import { browserAddressPasteSupported } from "@marion/contracts/agent-providers";
+import type { AgentProviderId } from "@marion/contracts/ipc";
 import { localCodeSignInProviders } from "../servers/server-capabilities";
 
 export type ProviderSignInMethod = "browser" | "relay" | "code" | "use-app" | "address";

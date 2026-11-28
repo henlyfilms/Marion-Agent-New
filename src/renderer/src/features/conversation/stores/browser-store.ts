@@ -1,9 +1,9 @@
-import type { BrowserPreview, BrowserTab, BrowserTeachStep } from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
-import type { AgentProfile } from "@openbot/ui/data";
-import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@openbot/ui/features/browser/browser-suggestions";
-import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { currentText } from "@openbot/ui/text";
+import type { BrowserPreview, BrowserTab, BrowserTeachStep } from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import type { AgentProfile } from "@marion/ui/data";
+import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@marion/ui/features/browser/browser-suggestions";
+import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { actionToast } from "../../../action-toast";
 import {

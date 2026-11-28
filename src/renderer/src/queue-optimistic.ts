@@ -1,4 +1,4 @@
-import type { QueueDelivery, QueueSnapshot } from "@openbot/contracts/ipc";
+import type { QueueDelivery, QueueSnapshot } from "@marion/contracts/ipc";
 import { queuedDeliveriesInOrder } from "./queue-reconciliation";
 
 const QUEUE_STATE_KEYS = ["status", "position", "turnId", "error"] as const satisfies readonly (keyof QueueDelivery)[];

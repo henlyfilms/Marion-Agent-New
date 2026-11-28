@@ -4,17 +4,17 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { MailboxStore } from "../mailbox-store";
-import { OpenBotDatabase } from "../openbot-database";
+import { MarionDatabase } from "../marion-database";
 import { RESTART_RESUME_LIMIT } from "./boot-recovery";
 
 const AGENT = "agent-0f8fad5b-d9cb-469f-a165-70867728950e";
-const opened: OpenBotDatabase[] = [];
+const opened: MarionDatabase[] = [];
 const roots: string[] = [];
 
 async function openMailbox(root?: string) {
   const userData = root ?? (await mkdtemp(join(tmpdir(), "marion-restart-resume-")));
   if (!root) roots.push(userData);
-  const database = new OpenBotDatabase(userData);
+  const database = new MarionDatabase(userData);
   opened.push(database);
   const mailbox = new MailboxStore(userData, join(userData, "shared"), database);
   await Effect.runPromise(mailbox.initialize());

@@ -1,5 +1,5 @@
 import { extname } from "node:path";
-import type { AttachmentDataInput, RecentScreenshot, RecentScreenshotList } from "@openbot/contracts/ipc";
+import type { AttachmentDataInput, RecentScreenshot, RecentScreenshotList } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";

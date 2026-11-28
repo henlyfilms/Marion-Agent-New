@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { AgentSummary, ConversationMessage, ConversationSnapshot, QueueSnapshot } from "@openbot/contracts/ipc";
+import type { AgentSummary, ConversationMessage, ConversationSnapshot, QueueSnapshot } from "@marion/contracts/ipc";
 import { Effect, Exit, Scope } from "effect";
 import { ConversationReader } from "../src/backend/agent/conversation-reader";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
@@ -18,10 +18,10 @@ import { withoutQueuePositions } from "../src/backend/database/conversation-writ
 import type { MailboxProjectionState } from "../src/backend/database/mailbox-projection";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 import { RoutineTimer } from "../src/backend/routine-timer";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/mailbox-page-read-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/mailbox-page-read-e2e");
 const AGENTS = Number(process.env.PAGE_READ_AGENTS ?? 85);
 const MESSAGES = Number(process.env.PAGE_READ_MESSAGES ?? 70_000);
 const ANSWERS_PER_AGENT = 150;
@@ -161,11 +161,11 @@ interface Report {
 }
 
 const report: Report = { agents: AGENTS, messages: MESSAGES, timings: {}, equivalence: [], passed: false };
-const root = await mkdtemp(join(tmpdir(), "openbot-page-read-"));
+const root = await mkdtemp(join(tmpdir(), "marion-page-read-"));
 const scope = Scope.makeUnsafe();
 let cleanup = async () => {};
 try {
-  const database = new OpenBotDatabase(join(root, "state"));
+  const database = new MarionDatabase(join(root, "state"));
   const store = new AgentStore(join(root, "state"), join(root, "home"), database);
   await runCauseEffect(store.initialize());
   const created: AgentSummary[] = [];

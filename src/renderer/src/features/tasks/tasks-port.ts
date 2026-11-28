@@ -5,7 +5,7 @@ import type {
   AgentTasksSnapshot,
   ConversationSnapshot,
   StartAgentTaskInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { noteAgentRequest } from "../../agent-requests";
 
 export type TaskEvent = Extract<
@@ -37,21 +37,21 @@ export interface TasksSource {
 
 export function desktopTasksSource(): TasksSource {
   return {
-    list: (agentId, serverId) => window.openbot.agent.listTasks(agentId, serverId),
-    read: (input, serverId) => window.openbot.agent.readTask(input, serverId),
+    list: (agentId, serverId) => window.marion.agent.listTasks(agentId, serverId),
+    read: (input, serverId) => window.marion.agent.readTask(input, serverId),
     start: (input, serverId) => {
       noteAgentRequest(serverId, input.agentId);
-      return window.openbot.agent.startTask(input, serverId);
+      return window.marion.agent.startTask(input, serverId);
     },
     send: (input, serverId) => {
       noteAgentRequest(serverId, input.agentId);
-      return window.openbot.agent.sendMessage(input, serverId);
+      return window.marion.agent.sendMessage(input, serverId);
     },
-    stop: (input, serverId) => window.openbot.agent.stopTask(input, serverId),
-    close: (input, serverId) => window.openbot.agent.closeTask(input, serverId),
-    reopen: (input, serverId) => window.openbot.agent.reopenTask(input, serverId),
+    stop: (input, serverId) => window.marion.agent.stopTask(input, serverId),
+    close: (input, serverId) => window.marion.agent.closeTask(input, serverId),
+    reopen: (input, serverId) => window.marion.agent.reopenTask(input, serverId),
     onEvent(serverId, apply) {
-      const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
+      const unsubscribe = window.marion.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && isTaskEvent(scoped.event)) apply(scoped.event);
       });
       return () => {

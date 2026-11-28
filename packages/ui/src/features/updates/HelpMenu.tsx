@@ -1,4 +1,4 @@
-import { CircleQuestionMark, DropdownMenu, Gift, MotionTooltip } from "@openbot/ui";
+import { CircleQuestionMark, DropdownMenu, Gift, MotionTooltip } from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 

@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { migrateMarionDatabase } from "./marion-database-schema";
+import recordedSchemaHistory from "./marion-database-schema-history.json";
 import { readAppliedVersions, readNormalizedDeclarations } from "./migration-harness";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
-import recordedSchemaHistory from "./openbot-database-schema-history.json";
 
 const appliedAt = "2026-09-03T10:00:00.000Z";
 
@@ -19,7 +19,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-describe("OpenBot database build paths", () => {
+describe("Marion Agent database build paths", () => {
   it("gives a new install the schema that the recorded history of every migration makes", async () => {
     const fresh = await newInstallDatabase();
     const recorded = new Map<string, string>();
@@ -40,7 +40,7 @@ describe("OpenBot database build paths", () => {
   });
 });
 
-describe("OpenBot database migration history", () => {
+describe("Marion Agent database migration history", () => {
   it("keeps the schema change of every recorded migration", async () => {
     const actual = await schemaChangesByVersion();
 
@@ -53,7 +53,7 @@ describe("OpenBot database migration history", () => {
     const missing = Object.fromEntries(unrecorded.map((version) => [version, actual[version]]));
     expect(
       unrecorded,
-      `Add each new migration to openbot-database-schema-history.json: ${JSON.stringify(missing, null, 2)}`,
+      `Add each new migration to marion-database-schema-history.json: ${JSON.stringify(missing, null, 2)}`,
     ).toEqual([]);
   });
 });
@@ -70,7 +70,7 @@ const MEASURED_LARGE_TABLE_CHANGES: Record<string, readonly string[]> = {
   ],
 };
 
-describe("OpenBot database migrations of large tables", () => {
+describe("Marion Agent database migrations of large tables", () => {
   it("lists each migration that changes a large table that exists, so that its cost is measured", () => {
     const history: Record<string, SchemaChanges> = recordedSchemaHistory;
     const existing = new Set<string>();
@@ -119,7 +119,7 @@ async function schemaChangesByVersion(): Promise<Record<string, SchemaChanges>> 
       BEGIN SELECT RAISE(ABORT, '${STOP_MESSAGE}'); END;
     `);
     try {
-      migrateOpenBotDatabase(database, { appliedAt });
+      migrateMarionDatabase(database, { appliedAt });
     } catch (error) {
       if (!(error instanceof Error && error.cause instanceof Error && error.cause.message.includes(STOP_MESSAGE))) {
         throw error;
@@ -153,14 +153,14 @@ function diffDeclarations(before: ReadonlyMap<string, string>, after: ReadonlyMa
 
 async function newInstallDatabase(): Promise<DatabaseSync> {
   const database = await openDatabase();
-  migrateOpenBotDatabase(database, { appliedAt });
+  migrateMarionDatabase(database, { appliedAt });
   return database;
 }
 
 async function openDatabase(): Promise<DatabaseSync> {
-  const root = await mkdtemp(join(tmpdir(), "openbot-schema-parity-"));
+  const root = await mkdtemp(join(tmpdir(), "marion-schema-parity-"));
   roots.push(root);
-  const database = new DatabaseSync(join(root, "openbot.db"));
+  const database = new DatabaseSync(join(root, "marion.db"));
   connections.push(database);
   return database;
 }

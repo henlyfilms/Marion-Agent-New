@@ -1,5 +1,5 @@
-import type { MachineMetrics, OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import { UsageMachineMeter } from "@openbot/ui/features/usage/UsageMachineMeter";
+import type { MachineMetrics, MarionDesktopApi } from "@marion/contracts/ipc";
+import { UsageMachineMeter } from "@marion/ui/features/usage/UsageMachineMeter";
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import { useServerSettings } from "../servers/server-settings";
@@ -8,10 +8,10 @@ import { useServers } from "../servers/servers-context";
 const MACHINE_REFRESH_MS = 5_000;
 const MACHINE_REFRESH_CHECK_MS = 1_000;
 
-type MachinePort = Pick<OpenBotDesktopApi["storage"], "getMachineMetrics" | "getDisk">;
+type MachinePort = Pick<MarionDesktopApi["storage"], "getMachineMetrics" | "getDisk">;
 
 function machinePort(): MachinePort {
-  return window.openbot.storage;
+  return window.marion.storage;
 }
 
 export function UsageMachine(props: { serverId: string }) {

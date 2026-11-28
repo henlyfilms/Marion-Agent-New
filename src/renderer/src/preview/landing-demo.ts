@@ -8,7 +8,7 @@ import {
   conversationPlanText,
   conversationSubagentsText,
   type QueueDelivery,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   LANDING_DEMO_SCENES,
   LANDING_SCRIPT_MESSAGE_PREFIX,
@@ -19,7 +19,7 @@ import {
   type LandingSceneStep,
 } from "./landing-demo-scripts";
 import { LANDING_CONTEXT_TOKENS, LANDING_LEAD_AGENT_ID, landingRuntimeSnapshot } from "./landing-fixtures";
-import type { MockOpenBotControls, MockSentMessage } from "./mock-openbot";
+import type { MockMarionControls, MockSentMessage } from "./mock-marion";
 
 interface LandingDemoControllerOptions {
   agents: readonly ClientAgentSummary[];
@@ -73,7 +73,7 @@ function isBarrier(step: LandingSceneStep): boolean {
 }
 
 export function createLandingDemoController(
-  mock: MockOpenBotControls,
+  mock: MockMarionControls,
   options: LandingDemoControllerOptions,
 ): { activate: () => void; dispose: () => void } {
   const scenes = options.scenes ?? LANDING_DEMO_SCENES;

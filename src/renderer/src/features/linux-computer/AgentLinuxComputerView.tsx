@@ -3,7 +3,7 @@ import type {
   LinuxComputerControl,
   LinuxComputerFrame,
   SetLinuxComputerSettingsInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   Alert,
   AlertContent,
@@ -18,9 +18,9 @@ import {
   ItemTitle,
   SwitchField,
   TriangleAlert,
-} from "@openbot/ui";
-import { SettingsPanelContent, SettingsPanelHeader } from "@openbot/ui/components/SettingsPanel";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { SettingsPanelContent, SettingsPanelHeader } from "@marion/ui/components/SettingsPanel";
+import { useText } from "@marion/ui/text";
 import { createStore, onSettled, Show } from "solid-js";
 import { controlForKey, screenPoint } from "./linux-computer-keys";
 import { type LinuxComputerPort, linuxComputerPort } from "./linux-computer-port";

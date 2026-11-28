@@ -13,9 +13,9 @@ import {
   SettingsSection,
   Switch,
   Text,
-} from "@openbot/ui";
-import { McpSignInLinkCopy } from "@openbot/ui/features/settings/McpSignInDialog";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { McpSignInLinkCopy } from "@marion/ui/features/settings/McpSignInDialog";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createStore, Show } from "solid-js";
 import { McpSignInAppSection } from "./McpSignInAppSection";
 import { asksForSignIn, type McpServerTools, type SettledTest, useMcpRuns } from "./mcp-server-tools";

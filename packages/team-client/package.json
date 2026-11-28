@@ -1,5 +1,5 @@
 {
-  "name": "@openbot/team-client",
+  "name": "@marion/team-client",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -30,9 +30,9 @@
   },
   "dependencies": {
     "@noble/hashes": "catalog:",
-    "@openbot/contracts": "workspace:*",
-    "@openbot/i18n": "workspace:*",
-    "@openbot/user-errors": "workspace:*",
+    "@marion/contracts": "workspace:*",
+    "@marion/i18n": "workspace:*",
+    "@marion/user-errors": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

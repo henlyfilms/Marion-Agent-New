@@ -22,8 +22,8 @@ import {
   type LearningResult,
   type LearningRevision,
   type LearningSettings,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const ID_LIMIT = 200;
 const TIME_LIMIT = 64;

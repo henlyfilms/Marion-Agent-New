@@ -6,10 +6,10 @@ import {
   type ChannelSummary,
   closedChannelTaskSequences,
   mergeChannelTasks,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import type { AgentProfile } from "@openbot/ui/data";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import type { AgentProfile } from "@marion/ui/data";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createStore, flush, onSettled, reconcile, snapshot, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { mergeChannelPage } from "./channel-page-merge";

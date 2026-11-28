@@ -1,6 +1,6 @@
-import type { SettingsCrumb } from "@openbot/ui/features/settings/SettingsDialogShell";
-import { type VaultAgentChoice, VaultPanel } from "@openbot/ui/features/vault/VaultPanel";
-import { useText } from "@openbot/ui/text";
+import type { SettingsCrumb } from "@marion/ui/features/settings/SettingsDialogShell";
+import { type VaultAgentChoice, VaultPanel } from "@marion/ui/features/vault/VaultPanel";
+import { useText } from "@marion/ui/text";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import type { LinkAccountStore } from "./stores/link-account-store";

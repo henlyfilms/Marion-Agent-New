@@ -1,7 +1,7 @@
-import { analyticsRange, type ClientAgentSummary, type HostAnalytics, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
-import type { ProfileActivityPhase } from "@openbot/ui/features/settings/ProfileActivity";
-import type { ProfileActivityState } from "@openbot/ui/features/settings/SettingsProfileTab";
-import { errorReference } from "@openbot/user-errors";
+import { analyticsRange, type ClientAgentSummary, type HostAnalytics, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
+import type { ProfileActivityPhase } from "@marion/ui/features/settings/ProfileActivity";
+import type { ProfileActivityState } from "@marion/ui/features/settings/SettingsProfileTab";
+import { errorReference } from "@marion/user-errors";
 import { createEffect, createStore, untrack } from "solid-js";
 import { createBackgroundRefresh } from "../usage/background-refresh";
 import { usagePort } from "../usage/usage-port";

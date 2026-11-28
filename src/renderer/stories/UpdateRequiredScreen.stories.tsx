@@ -1,6 +1,6 @@
-import type { UpdateStatus } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { UpdateRequiredScreen } from "@openbot/ui/features/updates/UpdateRequiredScreen";
+import type { UpdateStatus } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { UpdateRequiredScreen } from "@marion/ui/features/updates/UpdateRequiredScreen";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 

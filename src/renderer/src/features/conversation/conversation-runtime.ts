@@ -1,8 +1,8 @@
-import type { AgentNotificationLevelsSnapshot, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { AgentNotificationLevelsSnapshot, MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface ConversationRuntime {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     | "discardDraftAttachment"
     | "importAttachmentData"
     | "downloadAttachments"
@@ -19,11 +19,11 @@ export interface ConversationRuntime {
     | "respondToBrowserSecret"
     | "setMessageReaction"
   > &
-    Partial<Pick<OpenBotDesktopApi["agent"], "openMessageLink" | "pasteMessageLink" | "cancelMessageLink">> &
-    Partial<Pick<OpenBotDesktopApi["agent"], "retryAttachmentImport" | "discardAttachmentImport">> &
-    Partial<Pick<OpenBotDesktopApi["agent"], "testMcpServer">>;
+    Partial<Pick<MarionDesktopApi["agent"], "openMessageLink" | "pasteMessageLink" | "cancelMessageLink">> &
+    Partial<Pick<MarionDesktopApi["agent"], "retryAttachmentImport" | "discardAttachmentImport">> &
+    Partial<Pick<MarionDesktopApi["agent"], "testMcpServer">>;
   browser: Pick<
-    OpenBotDesktopApi["browser"],
+    MarionDesktopApi["browser"],
     | "capturePreview"
     | "closePictureInPicture"
     | "closeWindow"
@@ -46,7 +46,7 @@ export interface ConversationRuntime {
     | "takeControl"
   >;
   voice: Pick<
-    OpenBotDesktopApi["voice"],
+    MarionDesktopApi["voice"],
     | "getSettings"
     | "setSettings"
     | "getServer"
@@ -60,7 +60,7 @@ export interface ConversationRuntime {
     | "cancelStream"
     | "onStreamTranscript"
   >;
-  openUrl: OpenBotDesktopApi["openUrl"];
+  openUrl: MarionDesktopApi["openUrl"];
 }
 
 export interface AgentNotificationLevelCalls {
@@ -69,5 +69,5 @@ export interface AgentNotificationLevelCalls {
 }
 
 export function conversationRuntime(): ConversationRuntime {
-  return window.openbot;
+  return window.marion;
 }

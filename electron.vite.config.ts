@@ -6,12 +6,16 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 
-const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
+const rendererPort = readRendererPort(process.env.MARION_DEV_RENDERER_PORT);
 
 const devWatch = { exclude: ["**/node_modules/**"] };
 
-const benchBuild = process.env.OPENBOT_BENCH_BUILD === "1";
-const perfProbesDefine = { __OPENBOT_PERF_PROBES__: JSON.stringify(benchBuild) };
+const benchBuild = process.env.MARION_BENCH_BUILD === "1";
+const perfProbesDefine = { __MARION_PERF_PROBES__: JSON.stringify(benchBuild) };
+
+const releasedMigrationAliases = {
+  "@openbot/logging": resolve("packages/logging/src/released-migrations.ts"),
+};
 
 const SIGNALS_CHUNK = "signals";
 
@@ -24,16 +28,17 @@ const benchRendererOutput = {
 export default defineConfig({
   main: {
     define: perfProbesDefine,
+    resolve: { alias: releasedMigrationAliases },
     plugins: [
       benchBuildMarker(),
       externalizeDepsPlugin({
         exclude: [
-          "@openbot/brand",
-          "@openbot/contracts",
-          "@openbot/i18n",
-          "@openbot/logging",
-          "@openbot/team-client",
-          "@openbot/user-errors",
+          "@marion/brand",
+          "@marion/contracts",
+          "@marion/i18n",
+          "@marion/logging",
+          "@marion/team-client",
+          "@marion/user-errors",
         ],
       }),
     ],
@@ -54,7 +59,7 @@ export default defineConfig({
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin({ exclude: ["@openbot/contracts"] })],
+    plugins: [externalizeDepsPlugin({ exclude: ["@marion/contracts"] })],
     build: {
       watch: devWatch,
       rollupOptions: {
@@ -105,7 +110,7 @@ export default defineConfig({
 
 function benchBuildMarker(): Plugin {
   return {
-    name: "openbot-bench-build-marker",
+    name: "marion-bench-build-marker",
     apply: "build",
     writeBundle(options) {
       if (!benchBuild || !options.dir) return;
@@ -122,7 +127,7 @@ function readRendererPort(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1_024 || port > 65_535) {
-    throw new Error("OPENBOT_DEV_RENDERER_PORT must be an integer from 1024 to 65535.");
+    throw new Error("MARION_DEV_RENDERER_PORT must be an integer from 1024 to 65535.");
   }
   return port;
 }

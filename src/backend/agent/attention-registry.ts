@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
-import type { FeedbackPhone } from "@openbot/contracts/feedback";
+import type { CreditMediaGenerationKind } from "@marion/contracts/credit-media";
+import type { FeedbackPhone } from "@marion/contracts/feedback";
 import type {
   AgentApproval,
   AgentApprovalKind,
@@ -21,15 +21,15 @@ import type {
   RespondToCreditsHoldInput,
   RespondToMediaApprovalInput,
   RespondToPromptInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   AGENT_RUNTIME_ATTENTION_LIMIT,
   AGENT_WELCOME_ITEM_TYPE,
   BROWSER_TAKEOVER_REASONS,
   cardBrand,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { normalizeTwoStepKey, twoStepKeySecret } from "@openbot/contracts/two-step-code";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { normalizeTwoStepKey, twoStepKeySecret } from "@marion/contracts/two-step-code";
 import {
   type ConversationUiBlock,
   normalizeConversationUiBlock,
@@ -51,9 +51,9 @@ import {
   uiBlockResponseFromAnswers,
   uiConfirmPreviewEdit,
   validateUiBlockResponse,
-} from "@openbot/contracts/ui-blocks";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ui-blocks";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText, registerSecretValue, toLogValue } from "@marion/logging";
 import { Deferred, Effect, Option, Result, Schema } from "effect";
 import { getDomain } from "tldts";
 import type { AgentApiKeys, SavedApiKey } from "../agent-api-keys";
@@ -139,7 +139,7 @@ import {
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
 
-const logger = createOpenBotLogger("attention-registry");
+const logger = createMarionLogger("attention-registry");
 
 interface PendingPrompt {
   client: AgentClient;
@@ -274,11 +274,11 @@ interface MediaApprovalAnswer {
   readonly via: CreditAnswerVia;
 }
 
-const TOOL_APPROVAL_METHOD = "openbot/tool-approval";
+const TOOL_APPROVAL_METHOD = "marion/tool-approval";
 const MESSAGING_QUESTION_REFUSED =
   "This conversation is in an external chat, where nobody can answer a question card. Ask the question in your answer: the person replies in the conversation.";
 const MESSAGING_REQUEST_CARD_REFUSED =
-  "This request came from an external chat (Slack, Discord, Telegram or WhatsApp) through another agent, and nobody can answer a card here. Decide on your own and continue. When only the OpenBot user can unblock you, such as a sign-in, a key or a password, stop and say in your answer exactly what the OpenBot user must do in OpenBot.";
+  "This request came from an external chat (Slack, Discord, Telegram or WhatsApp) through another agent, and nobody can answer a card here. Decide on your own and continue. When only the Marion Agent user can unblock you, such as a sign-in, a key or a password, stop and say in your answer exactly what the Marion Agent user must do in Marion Agent.";
 const MCP_TOOL_CONSENT_UNANSWERABLE = {
   action: "cancel",
   content: null,
@@ -292,15 +292,15 @@ const USER_ANSWER_LIMIT_MS = 10 * 60_000;
 const TAKEOVER_ALREADY_WAITING = "A takeover of this tab already waits for the user. Wait for it to return.";
 const VAULT_UNAVAILABLE = "No Vault is available on this computer. Ask the user.";
 const ROUTINE_SAVED_LOGIN_NOT_FILLED =
-  "This is a routine run, so nobody can answer a password card. When this text says how to correct the call, correct it and call submit_secret again with the loginId. Else stop the sign-in and say in your report that the user must sign in, and why OpenBot did not fill the saved login. Do not call submit_secret without loginId or request_takeover.";
+  "This is a routine run, so nobody can answer a password card. When this text says how to correct the call, correct it and call submit_secret again with the loginId. Else stop the sign-in and say in your report that the user must sign in, and why Marion Agent did not fill the saved login. Do not call submit_secret without loginId or request_takeover.";
 const NO_LOGIN_FOR_SITE =
-  "No saved login is for the site of this page. A login fits only the site of a website saved in it, with its subdomains, and a sign-in page can be on a different site than the service. When the user says that a login for this account is saved, tell them what to check. In a password manager: add the address of this sign-in page as a website of the login, and keep the login where they share logins with OpenBot; the page of each password manager in Marketplace shows where. In the OpenBot Vault, a login has one website: save a second login for the address of this sign-in page in Server settings > Vault, and let this agent use the login under Agents. Until then, continue as for a site with no saved login.";
+  "No saved login is for the site of this page. A login fits only the site of a website saved in it, with its subdomains, and a sign-in page can be on a different site than the service. When the user says that a login for this account is saved, tell them what to check. In a password manager: add the address of this sign-in page as a website of the login, and keep the login where they share logins with Marion Agent; the page of each password manager in Marketplace shows where. In the Marion Agent Vault, a login has one website: save a second login for the address of this sign-in page in Server settings > Vault, and let this agent use the login under Agents. Until then, continue as for a site with no saved login.";
 const VAULT_LOGIN_ADD_FIELDS =
   "A new login needs website and password. When you do not have the password, call request_vault_item kind=login.";
 const VAULT_PASSWORD_EXTERNAL_REFUSED =
   "You cannot save a password in an external chat. Ask the user to add it in Server settings > Vault.";
 const VAULT_PASSWORD_PERSON_ONLY =
-  "Only a person's message, in your OpenBot chat or a thread they opened, can save a password or a two-step key. Ask the user to add it in Server settings > Vault.";
+  "Only a person's message, in your Marion Agent chat or a thread they opened, can save a password or a two-step key. Ask the user to add it in Server settings > Vault.";
 const decodePasswordArgument = Schema.decodeUnknownOption(Schema.Struct({ password: Schema.String }));
 const VAULT_TWO_STEP_KEY_INVALID =
   "twoStepKey is not an authenticator setup key. Give the base32 key (at least 16 characters) or the otpauth://totp/ link that the site shows with its QR code.";
@@ -805,14 +805,14 @@ export class AttentionRegistry {
         .map((pending) => ({
           requestId: this.#localHandle(pending),
           questions: structuredClone(pending.questions),
-          requiresOpenBot: pending.questions.some(localQuestionNeedsOpenBot),
+          requiresMarion: pending.questions.some(localQuestionNeedsMarion),
         })),
       approvals: [...this.#approvals.values()]
         .filter((pending) => pending.approval.agentId === agentId)
         .map((pending) => ({ ...structuredClone(pending.approval), requestId: this.#localHandle(pending) })),
       browserTakeovers: [...this.#takeovers.values()]
         .filter((pending) => pending.request.agentId === agentId)
-        .map((pending) => ({ requestId: this.#localHandle(pending), requiresOpenBot: true })),
+        .map((pending) => ({ requestId: this.#localHandle(pending), requiresMarion: true })),
     };
   }
 
@@ -825,7 +825,7 @@ export class AttentionRegistry {
       const pending = [...this.#prompts.values()].find(
         (entry) => entry.agentId === agentId && this.#localHandles.get(entry) === input.requestId,
       );
-      if (!pending || pending.questions.some(localQuestionNeedsOpenBot)) {
+      if (!pending || pending.questions.some(localQuestionNeedsMarion)) {
         return yield* attentionStep(() => {
           throw new InactiveAttentionRequest(sourceText("error.backend.promptInactive"));
         });
@@ -1204,7 +1204,7 @@ export class AttentionRegistry {
       if (this.#takeovers.get(input.requestId) !== pending) return;
       if (outcome === "submitted") {
         const vault = pending.vaultLoginId
-          ? `OpenBot filled saved login ${pending.vaultLoginId}; the user did not type it.`
+          ? `Marion Agent filled saved login ${pending.vaultLoginId}; the user did not type it.`
           : input.saveToVault && secret.request.method === "password"
             ? yield* this.#saveTypedPassword(pending, secret.request.origin, input.secret)
             : undefined;
@@ -1216,7 +1216,7 @@ export class AttentionRegistry {
         const reason = pending.secureInputFailed ? ` ${pending.secureInputFailed}` : "";
         pending.resolve(
           browserTakeoverError(
-            `OpenBot could not finish filling saved login ${pending.vaultLoginId}.${reason} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
+            `Marion Agent could not finish filling saved login ${pending.vaultLoginId}.${reason} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
           ),
         );
         this.#resolveBrowserTakeover(input.requestId, pending, "cancel");
@@ -1609,28 +1609,28 @@ export class AttentionRegistry {
           } else if (getString(args, "loginId") && this.#routines.runsTurn(turnId)) {
             pending.resolve(
               browserTakeoverError(
-                `${pending.vaultSkipped ?? "OpenBot did not fill a saved login: no password manager is connected."} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
+                `${pending.vaultSkipped ?? "Marion Agent did not fill a saved login: no password manager is connected."} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
               ),
             );
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
           } else if (pending.secret?.withCode) {
             pending.resolve(
               browserTakeoverError(
-                `${pending.vaultSkipped ?? "OpenBot did not fill a saved login: no password manager is connected."} Correct the call, or use request_takeover so that the user signs in.`,
+                `${pending.vaultSkipped ?? "Marion Agent did not fill a saved login: no password manager is connected."} Correct the call, or use request_takeover so that the user signs in.`,
               ),
             );
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
           } else if (pending.secret && websiteUrl(pending.secret.request.origin)?.protocol === "http:") {
             pending.resolve(
               browserTakeoverError(
-                `${pending.vaultSkipped ?? "OpenBot did not fill a saved login: no password manager is connected."} On an HTTP page, OpenBot fills only a saved login. Use request_takeover so that the user signs in.`,
+                `${pending.vaultSkipped ?? "Marion Agent did not fill a saved login: no password manager is connected."} On an HTTP page, Marion Agent fills only a saved login. Use request_takeover so that the user signs in.`,
               ),
             );
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
           } else if (pending.request.vaultSkip === "agent-script") {
             pending.resolve(
               browserTakeoverError(
-                `${pending.vaultSkipped} When OpenBot still does not fill the saved login, call submit_secret without loginId so that the user types the password, or use request_takeover.`,
+                `${pending.vaultSkipped} When Marion Agent still does not fill the saved login, call submit_secret without loginId so that the user types the password, or use request_takeover.`,
               ),
             );
             this.#resolveBrowserTakeover(requestId, pending, "cancel");
@@ -2044,7 +2044,7 @@ export class AttentionRegistry {
           connected: true,
           logins,
           unreadable,
-          next: `OpenBot could not read the saved logins of ${unreadable.join(", ")}, so this list can be incomplete. Tell the user which of them could not be read: the page of each password manager in Marketplace shows what to do. Use a listed login only when it is the account for the task; else use submit_secret without loginId.`,
+          next: `Marion Agent could not read the saved logins of ${unreadable.join(", ")}, so this list can be incomplete. Tell the user which of them could not be read: the page of each password manager in Marketplace shows what to do. Use a listed login only when it is the account for the task; else use submit_secret without loginId.`,
         }
       : logins === null
         ? { connected: false, logins: [], next: "No password vault is connected. Use submit_secret without loginId." }
@@ -2074,8 +2074,8 @@ export class AttentionRegistry {
           {
             type: "inputText",
             text: problem
-              ? `OpenBot could not create a user question: ${problem} Correct the arguments and retry.`
-              : "OpenBot could not create a user question.",
+              ? `Marion Agent could not create a user question: ${problem} Correct the arguments and retry.`
+              : "Marion Agent could not create a user question.",
           },
         ],
       });
@@ -2151,7 +2151,7 @@ export class AttentionRegistry {
     if (!threadId || !turnId || !agentId || !publicThreadId || !uiBlock || !validPromptQuestions(questions)) {
       client.respond(request.id, {
         success: false,
-        contentItems: [{ type: "inputText", text: "OpenBot could not show this block." }],
+        contentItems: [{ type: "inputText", text: "Marion Agent could not show this block." }],
       });
       return;
     }
@@ -2611,7 +2611,7 @@ export class AttentionRegistry {
   #respondToMalformedApproval(client: AgentClient, request: AppServerRequest): void {
     client.respond(
       request.id,
-      approvalReply(request.method, request.params, "decline", "OpenBot could not identify this approval."),
+      approvalReply(request.method, request.params, "decline", "Marion Agent could not identify this approval."),
     );
   }
 
@@ -2631,7 +2631,7 @@ export class AttentionRegistry {
       { loginId, card }: { loginId?: string; card?: BrowserVaultSkipReason } = {},
     ) => {
       logger.info("Shared vault fill skipped", { origin: request.origin, method: request.method, loginId, reason });
-      pending.vaultSkipped = `OpenBot did not fill a saved login: ${note}`;
+      pending.vaultSkipped = `Marion Agent did not fill a saved login: ${note}`;
       if (card) pending.request.vaultSkip = card;
       return false;
     };
@@ -2691,7 +2691,7 @@ export class AttentionRegistry {
     );
     if (Result.isFailure(found)) {
       logger.warn("Unable to fill from the shared vault", { error: toLogValue(found.failure.cause) });
-      pending.vaultSkipped = "OpenBot did not fill a saved login: the password manager could not be read.";
+      pending.vaultSkipped = "Marion Agent did not fill a saved login: the password manager could not be read.";
       if (Result.isSuccess(parsed)) pending.request.vaultSkip = "vault-unreadable";
       return false;
     }
@@ -2711,7 +2711,7 @@ export class AttentionRegistry {
     if (login.unknown)
       return skip(
         "unknown-login",
-        `no saved login for this site has the id ${login.loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example openbot:.`,
+        `no saved login for this site has the id ${login.loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example marion:.`,
         { loginId: login.loginId, ...(login.otherLogins ? { card: "login-choice" } : {}) },
       );
     if (!login.secret)
@@ -2957,7 +2957,7 @@ class AttentionOperationFailed extends Schema.TaggedError<AttentionOperationFail
   cause: Schema.Defect(),
 }) {}
 
-function localQuestionNeedsOpenBot(question: AgentPromptQuestion): boolean {
+function localQuestionNeedsMarion(question: AgentPromptQuestion): boolean {
   return (
     question.isSecret ||
     redactText(question.id) !== question.id ||

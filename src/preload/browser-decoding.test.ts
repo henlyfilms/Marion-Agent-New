@@ -7,7 +7,7 @@ import type {
   BrowserTabAgent,
   BrowserWindowEvent,
   BrowserWindowModel,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import {
   decodeBrowserBounds,

@@ -1,7 +1,7 @@
-import type { AvatarImageInput, OwnerProfile, ServerSummary, UpdateStatus } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { Button, Toaster, toast } from "@openbot/ui";
-import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
+import type { AvatarImageInput, OwnerProfile, ServerSummary, UpdateStatus } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { Button, Toaster, toast } from "@marion/ui";
+import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
 import { createSignal, onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -12,7 +12,7 @@ import { LayoutProvider } from "../src/layout";
 import { PlatformProvider } from "../src/platform";
 import { STORY_AGENTS, STORY_SERVERS } from "../src/preview/fixtures";
 import type { MockVoiceOptions } from "../src/preview/mock-voice";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 import { SettingsPageStory } from "./settings-page-story";
 import { previewStorySoundSettings } from "./sound-feedback-fixture";
 
@@ -25,7 +25,7 @@ const storyGeneralSettings: GeneralSettingsValue = {
   quitGuard: "working",
 };
 
-const storyAppInfo = { name: "OpenBot", version: "0.2.1", platform: "darwin", variant: "dev" } as const;
+const storyAppInfo = { name: "Marion Agent", version: "0.2.1", platform: "darwin", variant: "dev" } as const;
 const storyAccount: OwnerProfile = {
   id: "owner",
   name: "Norbert",
@@ -89,13 +89,13 @@ function SettingsModalStory(props: {
   codexLiveAccess?: CodexLiveAccess;
   agentDock?: boolean;
 }) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot(props.voice);
-  window.openbot = mock.api;
+  const previousApi = window.marion;
+  const mock = createMockMarion(props.voice);
+  window.marion = mock.api;
   onCleanup(() => {
     mock.dispose();
     toast.dismiss();
-    if (window.openbot === mock.api) window.openbot = previousApi;
+    if (window.marion === mock.api) window.marion = previousApi;
   });
   const [open, setOpen] = createSignal(props.initialOpen);
   const [value, setValue] = createSignal({ ...storyGeneralSettings });

@@ -5,10 +5,10 @@ import {
   chatVisualItemType,
   withChatBackdropBubbles,
   withChatBackdropRequesters,
-} from "@openbot/contracts/chat-visual";
-import { sortConversationMessages } from "@openbot/contracts/conversation-order";
-import type { Feedback, SimilarFeedbackIssue } from "@openbot/contracts/feedback";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+} from "@marion/contracts/chat-visual";
+import { sortConversationMessages } from "@marion/contracts/conversation-order";
+import type { Feedback, SimilarFeedbackIssue } from "@marion/contracts/feedback";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AgentModelChoice,
   AgentModelOption,
@@ -27,7 +27,7 @@ import type {
   SidebarLayoutSnapshot,
   UpdateAgentInput,
   VideoGenerationInfo,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   type AgentPermissionLevel,
   agentAccessRank,
@@ -53,11 +53,11 @@ import {
   skillConversationEventItemType,
   VAULT_CHANGE_ITEM_TYPE,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
-import { isString } from "@openbot/contracts/runtime-values";
-import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isString } from "@marion/contracts/runtime-values";
+import { isUiBlockId, normalizeUiBlockSpec } from "@marion/contracts/ui-blocks";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText, registerSecretValue, toLogValue } from "@marion/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
 import { type AgentApiKeys, apiKeyFailureLog, type SavedApiKey } from "../agent-api-keys";
@@ -68,12 +68,11 @@ import type { AgentTasks } from "../agent-tasks/agent-tasks";
 import type { AgentWaits } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
-import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
+import { MARION_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelService } from "../channel-service";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
 import type { MailboxStore } from "../mailbox-store";
-import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
 import {
   ACKNOWLEDGE_REQUEST_ACTIONS,
   acknowledgeRequestToolSchema,
@@ -90,7 +89,8 @@ import {
   sendToChannelToolSchema,
   setBackdropToolSchema,
   webSearchToolSchema,
-} from "../openbot-tools";
+} from "../marion-tools";
+import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
 import {
   type AppServerRequest,
@@ -161,7 +161,6 @@ import {
 } from "./library-folder-tools";
 import { handleLinuxComputerTool, LINUX_COMPUTER_TOOLS, type LinuxComputerToolsHost } from "./linux-computer-tools";
 import type { MailboxSync } from "./mailbox-sync";
-import { handleMarionTool, MARION_TOOLS, type MarionToolsHost } from "./marion-tools";
 import {
   type AgentMcpServers,
   findAgentMcpTool,
@@ -190,6 +189,7 @@ import {
   requireRunnableChange,
   requireRunnableProvider,
 } from "./model-tools";
+import { handlePersonalTool, PERSONAL_TOOLS, type PersonalToolsHost } from "./personal-tools";
 import {
   createAgentToolSchema,
   defaultChoiceInput,
@@ -205,7 +205,7 @@ import {
 import { apiKeyFormSpec, browserUserControlResult, locationFormSpec } from "./prompts";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 import {
   captureScreenToolSchema,
   type ScreenCaptureFailed,
@@ -251,7 +251,7 @@ import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } 
 import { visualPageText } from "./visual-page-text";
 import { effectiveAgentFolders } from "./workspace-sandbox";
 
-const logger = createOpenBotLogger("openbot-tool-router");
+const logger = createMarionLogger("marion-tool-router");
 
 const secretKeyArgument = z.object({ key: z.string() });
 
@@ -357,7 +357,7 @@ function listedDescription(description: string): string {
 }
 
 function captureFailure(failure: ScreenCaptureFailed) {
-  return openBotToolFailure(failure.reason);
+  return marionToolFailure(failure.reason);
 }
 
 const MAC_PERMISSION_NAMES: Record<MacPermissionId, string> = {
@@ -365,7 +365,7 @@ const MAC_PERMISSION_NAMES: Record<MacPermissionId, string> = {
   accessibility: "Accessibility",
 };
 
-export interface OpenBotToolRouterHooks {
+export interface MarionToolRouterHooks {
   listAgents(): AgentSummary[];
   listModels(): AgentModelOption[];
   hiddenModels?(provider: AgentProvider): ReadonlySet<string> | undefined;
@@ -410,7 +410,7 @@ export interface OpenBotToolRouterHooks {
   deliverAgentReport?(agentId: string, text: string, idempotencyKey: string): void;
 }
 
-export interface OpenBotToolRouterOptions {
+export interface MarionToolRouterOptions {
   messageLimits?: AgentMessageLimits;
   universalTeam?: UniversalTeamSource | null;
   learning?: LearningToolHost | null;
@@ -458,19 +458,19 @@ export interface OpenBotToolRouterOptions {
   codexSubagentParent?: ((childThreadId: string) => CodexSubagentParent | undefined) | undefined;
   clientBrowser?: ClientBrowser | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
-  marionTools?: MarionToolsHost | null | undefined;
+  personalTools?: PersonalToolsHost | null | undefined;
   linuxComputer?: LinuxComputerToolsHost | null | undefined;
-  hooks: OpenBotToolRouterHooks;
+  hooks: MarionToolRouterHooks;
 }
 
-export class OpenBotToolRouter {
+export class MarionToolRouter {
   readonly #history: HistoryTools;
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #messageLimits: AgentMessageLimits;
   readonly #universalTeam: UniversalTeamSource | null;
   readonly #learning: LearningToolHost | null;
-  readonly #marionTools: MarionToolsHost | null;
+  readonly #personalTools: PersonalToolsHost | null;
   readonly #linuxComputer: LinuxComputerToolsHost | null;
   readonly #mailboxSync: MailboxSync;
   readonly #conversation: ConversationRuntime;
@@ -514,11 +514,11 @@ export class OpenBotToolRouter {
   readonly #mcpServerOwners: McpServerOwnerHooks | null;
   readonly #apiKeys: AgentApiKeys | null;
   readonly #vaultItems: VaultItems | null;
-  readonly #hooks: OpenBotToolRouterHooks;
+  readonly #hooks: MarionToolRouterHooks;
   readonly #interruptTool: AgentInterruptTool;
   readonly #browserSchemasGiven = new Set<string>();
 
-  constructor(options: OpenBotToolRouterOptions) {
+  constructor(options: MarionToolRouterOptions) {
     this.#history = new HistoryTools({
       store: options.store,
       redact: options.hooks.redactMcpForAgent,
@@ -538,7 +538,7 @@ export class OpenBotToolRouter {
     this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
     this.#universalTeam = options.universalTeam ?? null;
     this.#learning = options.learning ?? null;
-    this.#marionTools = options.marionTools ?? null;
+    this.#personalTools = options.personalTools ?? null;
     this.#linuxComputer = options.linuxComputer ?? null;
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
@@ -604,8 +604,8 @@ export class OpenBotToolRouter {
     return { ...params, threadId: parent.threadId, turnId: parent.turnId };
   }
 
-  readonly handle = Effect.fn("OpenBotToolRouter.handle")(function* (
-    this: OpenBotToolRouter,
+  readonly handle = Effect.fn("MarionToolRouter.handle")(function* (
+    this: MarionToolRouter,
     client: AgentClient,
     request: AppServerRequest,
   ) {
@@ -643,7 +643,7 @@ export class OpenBotToolRouter {
           if (!isDynamicToolCall(request.params)) throw new Error("Invalid dynamic tool request.");
           let params = this.#asSubagentParent(request.params);
           const fromSubagent = params.threadId !== request.params.threadId;
-          if (params.namespace === "openbot") {
+          if (params.namespace === "marion") {
             const { threadId } = params;
             const invalid = (text = sourceText("error.agent.toolRequestInvalid")) => {
               const note = this.#deferredMcpNote(client, threadId);
@@ -651,7 +651,7 @@ export class OpenBotToolRouter {
             };
             if (params.tool === "tool_search" || params.tool === "tool_describe") {
               const agentId = this.#conversation.agentForThread(params.threadId);
-              if (!agentId) throw new Error("The calling OpenBot agent is unknown.");
+              if (!agentId) throw new Error("The calling Marion Agent agent is unknown.");
               let result: ReturnType<typeof discoverTools>;
               try {
                 this.#requireAgent(agentId);
@@ -659,7 +659,7 @@ export class OpenBotToolRouter {
               } catch (error) {
                 client.respond(
                   request.id,
-                  openBotToolFailure(
+                  marionToolFailure(
                     !(error instanceof UnknownToolNamesError)
                       ? invalid()
                       : mayNameMcpTool(error.names)
@@ -680,7 +680,7 @@ export class OpenBotToolRouter {
               const found = deferredMcp ? { ...result, mcpTools: deferredMcp } : result;
               client.respond(
                 request.id,
-                openBotToolResult(signIns.length > 0 ? { ...found, mcpServers: signIns } : found),
+                marionToolResult(signIns.length > 0 ? { ...found, mcpServers: signIns } : found),
               );
               return;
             }
@@ -693,7 +693,7 @@ export class OpenBotToolRouter {
                 client.respond(
                   request.id,
                   mcpResult ??
-                    openBotToolFailure(
+                    marionToolFailure(
                       deferredCallArgumentsError(params, client.provider, () =>
                         this.#deferredMcpNote(client, threadId),
                       ) ?? invalid(),
@@ -703,16 +703,16 @@ export class OpenBotToolRouter {
               }
               const nullValue = deferredNullValueError(resolved, client.provider);
               if (nullValue) {
-                client.respond(request.id, openBotToolFailure(nullValue));
+                client.respond(request.id, marionToolFailure(nullValue));
                 return;
               }
               params = resolved;
             }
           }
-          if (params.namespace === "openbot" && (params.tool === "history_search" || params.tool === "history_read")) {
+          if (params.namespace === "marion" && (params.tool === "history_search" || params.tool === "history_read")) {
             const scope = this.#conversation.historyScope(params.threadId, client);
             if (!scope || this.#channels.store.channelForThread(scope.threadId)) {
-              client.respond(request.id, openBotToolFailure(sourceText("error.agent.historyUnavailable")));
+              client.respond(request.id, marionToolFailure(sourceText("error.agent.historyUnavailable")));
               return;
             }
             const mainThreadId = this.#store.list().find((agent) => agent.id === scope.agentId)?.threadId ?? null;
@@ -741,11 +741,11 @@ export class OpenBotToolRouter {
                       : null;
             const browse = isHistoryBrowse(params.tool, params.arguments);
             if (browse && !ownConversation) {
-              client.respond(request.id, openBotToolFailure(sourceText("error.agent.historyUnavailable")));
+              client.respond(request.id, marionToolFailure(sourceText("error.agent.historyUnavailable")));
               return;
             }
             if (!browse && targetThreadId === null) {
-              client.respond(request.id, openBotToolFailure(sourceText("error.backend.threadNotFound")));
+              client.respond(request.id, marionToolFailure(sourceText("error.backend.threadNotFound")));
               return;
             }
             const searchAll =
@@ -776,10 +776,10 @@ export class OpenBotToolRouter {
                   const detail = error.issues
                     .map((issue) => `${issue.path.join(".") || "arguments"}: ${issue.message}`)
                     .join(" ");
-                  return openBotToolFailure(sourceText("error.agent.historyArgumentsInvalid", { detail }));
+                  return marionToolFailure(sourceText("error.agent.historyArgumentsInvalid", { detail }));
                 }
-                logger.warn("An OpenBot history tool failed.", { tool: params.tool, error: toLogValue(error) });
-                return openBotToolFailure(sourceText("error.agent.historyUnavailable"));
+                logger.warn("A Marion Agent history tool failed.", { tool: params.tool, error: toLogValue(error) });
+                return marionToolFailure(sourceText("error.agent.historyUnavailable"));
               });
             const result = yield* history.pipe(
               Effect.catch((failure) => historyFailure(failure.cause)),
@@ -791,7 +791,7 @@ export class OpenBotToolRouter {
                 request.id,
                 currentScope?.threadId === scope.threadId
                   ? result
-                  : openBotToolFailure(sourceText("error.agent.historyUnavailable")),
+                  : marionToolFailure(sourceText("error.agent.historyUnavailable")),
               );
             return;
           }
@@ -800,9 +800,9 @@ export class OpenBotToolRouter {
             params,
             ...(fromSubagent ? { subagent: true as const } : {}),
           };
-          if (toolRequest.params.namespace === OPENBOT_BROWSER_NAMESPACE) {
+          if (toolRequest.params.namespace === MARION_BROWSER_NAMESPACE) {
             const agentId = this.#conversation.agentForThread(toolRequest.params.threadId);
-            if (!agentId) throw new Error("The browsing OpenBot agent is unknown.");
+            if (!agentId) throw new Error("The browsing Marion Agent agent is unknown.");
             const channelRefusal = this.#channelBrowserRefusal(
               this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
               agentId,
@@ -907,7 +907,7 @@ export class OpenBotToolRouter {
             client.respond(toolRequest.id, this.#withBrowserPrimer(toolRequest.params.threadId, result));
             return;
           }
-          if (toolRequest.params.namespace === "openbot") {
+          if (toolRequest.params.namespace === "marion") {
             if (toolRequest.params.tool === "ask_user") {
               this.#attention.surfaceDynamicPrompt(client, toolRequest);
               return;
@@ -948,8 +948,9 @@ export class OpenBotToolRouter {
                     ? channelAgentToolErrorMessage(tool, error)
                     : profileAgentToolErrorMessage(tool, error),
                 );
-                if (!(error instanceof z.ZodError)) logger.warn("An OpenBot tool failed.", { tool, error: message });
-                return openBotToolFailure(message);
+                if (!(error instanceof z.ZodError))
+                  logger.warn("A Marion Agent tool failed.", { tool, error: message });
+                return marionToolFailure(message);
               });
             const correctableTool =
               PROFILE_TOOL_NAMES.has(tool) ||
@@ -966,7 +967,7 @@ export class OpenBotToolRouter {
             const correctable = (cause: unknown) =>
               correctableTool ||
               ((WORKFLOW_TOOL_NAMES.has(tool) || CRM_TOOL_NAMES.has(tool)) && cause instanceof z.ZodError);
-            const response = this.#handleOpenBotTool(client, toolRequest, toolRequest.params).pipe(
+            const response = this.#handleMarionTool(client, toolRequest, toolRequest.params).pipe(
               Effect.catch((failure) =>
                 correctable(failure.cause) ? correctableFailure(failure.cause) : Effect.fail(failure),
               ),
@@ -999,7 +1000,7 @@ export class OpenBotToolRouter {
         default:
           client.respondError(request.id, {
             code: -32601,
-            message: `OpenBot does not implement server request ${request.method}.`,
+            message: `Marion Agent does not implement server request ${request.method}.`,
           });
       }
     }).pipe(
@@ -1020,8 +1021,8 @@ export class OpenBotToolRouter {
     return codexDeferredMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? CODEX_DEFERRED_MCP_NOTE : null;
   }
 
-  readonly #userMcpTool = Effect.fn("OpenBotToolRouter.userMcpTool")(function* (
-    this: OpenBotToolRouter,
+  readonly #userMcpTool = Effect.fn("MarionToolRouter.userMcpTool")(function* (
+    this: MarionToolRouter,
     client: AgentClient,
     request: AppServerRequest,
     params: DynamicToolCallParams,
@@ -1047,7 +1048,7 @@ export class OpenBotToolRouter {
         permissions: null,
       })
       .pipe(Effect.catch(() => Effect.succeed("cancel" as const)));
-    if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
+    if (decision !== "accept") return marionToolFailure(sourceText("error.agent.mcpToolDeclined"));
     const relayed =
       client.callRelayedMcpTool?.(params.threadId, found.config, found.tool, call.arguments) ?? Effect.succeed(null);
     const outcome = yield* Effect.result(
@@ -1062,14 +1063,14 @@ export class OpenBotToolRouter {
       ),
     ).pipe(Effect.raceFirst(requestAborted(request.signal)));
     if (Result.isFailure(outcome))
-      return openBotToolFailure(servers.redact(profileToolErrorMessage(outcome.failure.cause)));
+      return marionToolFailure(servers.redact(profileToolErrorMessage(outcome.failure.cause)));
     return "error" in outcome.success
-      ? openBotToolFailure(servers.redact(outcome.success.error))
+      ? marionToolFailure(servers.redact(outcome.success.error))
       : mcpToolCallResponse(outcome.success.result);
   });
 
   #askUi(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
-    const refuse = (message: string) => client.respond(request.id, openBotToolFailure(message));
+    const refuse = (message: string) => client.respond(request.id, marionToolFailure(message));
     const parsed = askUiToolSchema.safeParse(params.arguments);
     if (!parsed.success) {
       refuse(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
@@ -1088,72 +1089,70 @@ export class OpenBotToolRouter {
 
   #locationTool(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams) {
     const agentId = this.#conversation.agentForThread(params.threadId);
-    if (!agentId) throw new Error("The calling OpenBot agent is unknown.");
+    if (!agentId) throw new Error("The calling Marion Agent agent is unknown.");
     const parsed = requestLocationToolSchema.safeParse(params.arguments);
-    if (!parsed.success)
-      return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+    if (!parsed.success) return marionToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     if (this.#channels.store.channelForThread(threadId))
-      return openBotToolFailure(
+      return marionToolFailure(
         "request_location does not work in a channel, because all members read it. Ask the person for a place in your answer.",
       );
     const spec = locationFormSpec(parsed.data.reason);
-    if (!spec) return openBotToolFailure("OpenBot could not show this card. Use a shorter reason and retry.");
+    if (!spec) return marionToolFailure("Marion Agent could not show this card. Use a shorter reason and retry.");
     this.#attention.surfaceUiBlock(client, request, { blockId: randomUUID(), spec, location: true });
     return null;
   }
 
-  readonly #apiKeyTool = Effect.fn("OpenBotToolRouter.apiKeyTool")(function* (
-    this: OpenBotToolRouter,
+  readonly #apiKeyTool = Effect.fn("MarionToolRouter.apiKeyTool")(function* (
+    this: MarionToolRouter,
     client: AgentClient,
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
     const agentId = this.#conversation.agentForThread(params.threadId);
-    if (!agentId) throw new Error("The calling OpenBot agent is unknown.");
+    if (!agentId) throw new Error("The calling Marion Agent agent is unknown.");
     const apiKeys = this.#apiKeys;
-    if (!apiKeys) return openBotToolFailure("This OpenBot server cannot save API keys.");
+    if (!apiKeys) return marionToolFailure("This Marion Agent server cannot save API keys.");
     if (this.#vaultItems) yield* this.#vaultItems.reload();
     const failed = (failure: { cause: unknown }) =>
       Effect.succeed(
-        openBotToolFailure(
+        marionToolFailure(
           failure.cause instanceof Error ? failure.cause.message : sourceText("error.backend.apiKeySaveFailed"),
         ),
       );
     if (params.tool === "list_api_keys")
       return yield* apiKeys.list(agentId).pipe(
-        Effect.map((keys) => openBotToolResult({ keys })),
+        Effect.map((keys) => marionToolResult({ keys })),
         Effect.catch((failure) =>
           Effect.sync(() => {
             logger.warn("Unable to list the saved API keys of an agent", { error: apiKeyFailureLog(failure) });
-            return openBotToolFailure(sourceText("error.backend.apiKeyListFailed"));
+            return marionToolFailure(sourceText("error.backend.apiKeyListFailed"));
           }),
         ),
       );
     if (params.tool === "remove_api_key") {
       const parsed = removeApiKeyToolSchema.safeParse(params.arguments);
       if (!parsed.success)
-        return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+        return marionToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
       const { name } = parsed.data;
       return yield* apiKeys.remove(agentId, name).pipe(
         Effect.map((removed) => {
-          if (removed) return openBotToolResult({ status: "removed", name });
+          if (removed) return marionToolResult({ status: "removed", name });
           if (this.#vaultItems?.apiKeys(agentId).some((key) => key.name === name))
-            return openBotToolFailure(
+            return marionToolFailure(
               `${name} is in the Vault, and other agents can use it. Only the user can delete it, in Server settings > Vault.`,
             );
-          return openBotToolResult({ status: "not_found", name });
+          return marionToolResult({ status: "not_found", name });
         }),
         Effect.catch(failed),
       );
     }
     if (params.tool === "save_api_key") return yield* this.#saveApiKey(apiKeys, agentId, params);
     const parsed = requestApiKeyToolSchema.safeParse(params.arguments);
-    if (!parsed.success)
-      return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+    if (!parsed.success) return marionToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     const vault = this.#vaultItems?.ready() === true;
     const spec = apiKeyFormSpec({ ...parsed.data, vault });
-    if (!spec) return openBotToolFailure("OpenBot could not show this form. Use a shorter title and retry.");
+    if (!spec) return marionToolFailure("Marion Agent could not show this form. Use a shorter title and retry.");
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
       spec,
@@ -1162,8 +1161,8 @@ export class OpenBotToolRouter {
     return null;
   });
 
-  readonly #saveApiKey = Effect.fn("OpenBotToolRouter.saveApiKey")(function* (
-    this: OpenBotToolRouter,
+  readonly #saveApiKey = Effect.fn("MarionToolRouter.saveApiKey")(function* (
+    this: MarionToolRouter,
     apiKeys: AgentApiKeys,
     agentId: string,
     params: DynamicToolCallParams,
@@ -1171,8 +1170,7 @@ export class OpenBotToolRouter {
     const raw = secretKeyArgument.safeParse(params.arguments);
     if (raw.success) registerSecretValue(raw.data.key);
     const parsed = saveApiKeyToolSchema.safeParse(params.arguments);
-    if (!parsed.success)
-      return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+    if (!parsed.success) return marionToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     const { name, key, notes } = parsed.data;
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     const channelId = this.#channels.store.channelForThread(threadId);
@@ -1182,26 +1180,26 @@ export class OpenBotToolRouter {
           .localRequestHolds(channelId, agentId, params.turnId, key)
           .pipe(Effect.catch(() => Effect.succeed(false))))
       )
-        return openBotToolFailure(
+        return marionToolFailure(
           "In a channel, you can save only a key that this computer's user wrote in the request that started your task. Call request_api_key: the user types the key in a form.",
         );
       const existing = yield* Effect.result(apiKeys.list(agentId));
       if (Result.isFailure(existing) || existing.success.some((entry) => entry.name === name))
-        return openBotToolFailure(
+        return marionToolFailure(
           `In a channel, you can only add a key with a new name, and ${name} is saved already. Call request_api_key: the user types the new key in a form.`,
         );
     } else if (!this.#requestedByPerson(agentId, params.turnId, threadId))
-      return openBotToolFailure(
-        "Only a person's message, in your OpenBot chat or a thread they opened, can save a key to the Vault. Ask the user to add it in Server settings > Vault.",
+      return marionToolFailure(
+        "Only a person's message, in your Marion Agent chat or a thread they opened, can save a key to the Vault. Ask the user to add it in Server settings > Vault.",
       );
     const vault = this.#vaultItems;
-    if (!vault?.ready()) return openBotToolFailure(vaultClosedText(vault?.status()));
+    if (!vault?.ready()) return marionToolFailure(vaultClosedText(vault?.status()));
     const agentName = this.#store.list().find((candidate) => candidate.id === agentId)?.name;
     const saved = yield* Effect.result(vault.saveApiKey({ name, key, notes }, { id: agentId, name: agentName }, false));
     if (Result.isFailure(saved)) {
       const { cause } = saved.failure;
       logger.warn("Unable to save an API key in the Vault for an agent", { error: toLogValue(cause) });
-      return openBotToolFailure(
+      return marionToolFailure(
         cause instanceof Error && !("code" in cause) ? cause.message : sourceText("error.backend.apiKeySaveFailed"),
       );
     }
@@ -1218,8 +1216,8 @@ export class OpenBotToolRouter {
       logger.warn("Unable to delete an agent's own API key after a Vault save", {
         error: toLogValue(removed.failure.cause),
       });
-      return openBotToolFailure(
-        `The Vault has ${name} now, but OpenBot could not delete your own key with this name, which you still read first. Call remove_api_key name=${name}.`,
+      return marionToolFailure(
+        `The Vault has ${name} now, but Marion Agent could not delete your own key with this name, which you still read first. Call remove_api_key name=${name}.`,
       );
     }
     const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
@@ -1228,8 +1226,8 @@ export class OpenBotToolRouter {
     const apps = (this.#mcpServers?.list() ?? [])
       .filter((config) => config.transport === "stdio" && config.env.some((pair) => pair.key === name))
       .map((config) => config.name);
-    if (apps.length === 0) return openBotToolResult({ status, name, path });
-    return openBotToolResult({
+    if (apps.length === 0) return marionToolResult({ status, name, path });
+    return marionToolResult({
       status,
       name,
       path,
@@ -1239,7 +1237,7 @@ export class OpenBotToolRouter {
   });
 
   #acknowledgeRequest(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
-    const refuse = (message: string) => client.respond(request.id, openBotToolFailure(message));
+    const refuse = (message: string) => client.respond(request.id, marionToolFailure(message));
     const agentId = this.#conversation.agentForThread(params.threadId);
     const agent = agentId ? this.#store.list().find((candidate) => candidate.id === agentId) : undefined;
     const defaults = this.#store.agentDefaults();
@@ -1338,7 +1336,7 @@ export class OpenBotToolRouter {
     return agent;
   }
 
-  readonly #readAgent = Effect.fn("OpenBotToolRouter.readAgent")(function* (this: OpenBotToolRouter, agentId: string) {
+  readonly #readAgent = Effect.fn("MarionToolRouter.readAgent")(function* (this: MarionToolRouter, agentId: string) {
     const agent = yield* toolStep(() => this.#requireAgent(agentId));
     const computerUse = agentComputerUseEnabled(agent);
     const mcpServers = agentMcpServers(this.#hooks.enabledMcpServers(agentId), computerUse);
@@ -1411,14 +1409,14 @@ export class OpenBotToolRouter {
     };
   });
 
-  readonly #handleOpenBotTool = Effect.fn("OpenBotToolRouter.handleOpenBotTool")(function* (
-    this: OpenBotToolRouter,
+  readonly #handleMarionTool = Effect.fn("MarionToolRouter.handleMarionTool")(function* (
+    this: MarionToolRouter,
     client: AgentClient,
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
     const senderAgentId = this.#conversation.agentForThread(params.threadId);
-    if (!senderAgentId) throw new Error("The sending OpenBot agent is unknown.");
+    if (!senderAgentId) throw new Error("The sending Marion Agent agent is unknown.");
 
     if (LOCAL_SKILL_TOOL_DEFINITIONS.some((tool) => tool.name === params.tool)) {
       const reportFailure = (error: unknown) =>
@@ -1432,7 +1430,7 @@ export class OpenBotToolRouter {
         });
       return yield* Effect.gen({ self: this }, function* () {
         if (!this.#localSkillTools) throw new Error("Local skill tools are unavailable.");
-        const result = openBotToolResult(
+        const result = marionToolResult(
           yield* runLocalSkillTool(
             this.#localSkillTools(),
             senderAgentId,
@@ -1481,7 +1479,7 @@ export class OpenBotToolRouter {
     const channelId = this.#channels.store.channelForThread(executionThreadId);
     if (channelId && (params.tool.startsWith("channel_") || params.tool === "send_message")) {
       if (params.tool === "send_message") throw new Error("Use channel_assign or channel_transfer for channel work.");
-      return openBotToolResult(
+      return marionToolResult(
         yield* this.#channels.tool(
           channelId,
           senderAgentId,
@@ -1498,7 +1496,7 @@ export class OpenBotToolRouter {
         contentItems: [
           {
             type: "inputText",
-            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. Use openbot.send_message for direct teammate work.",
+            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use marion.list_channels and marion.send_to_channel. Use marion.send_message for direct teammate work.",
           },
         ],
       };
@@ -1506,7 +1504,7 @@ export class OpenBotToolRouter {
 
     if (params.tool === "list_channels") {
       const args = listChannelsToolSchema.parse(params.arguments ?? {}, { reportInput: true });
-      return openBotToolResult({
+      return marionToolResult({
         channels: this.#channels
           .handoffTargets(args.archived === true)
           .map((channel) => ({ ...channel, instructions: listedDescription(channel.instructions) })),
@@ -1515,10 +1513,10 @@ export class OpenBotToolRouter {
     if (CHANNEL_AGENT_TOOL_NAMES.has(params.tool)) {
       if (channelId) {
         if (!(yield* this.#channels.requestedByLocalPerson(channelId, senderAgentId, params.turnId)))
-          return openBotToolFailure(CHANNEL_AGENT_TOOL_NEEDS_LOCAL_PERSON);
+          return marionToolFailure(CHANNEL_AGENT_TOOL_NEEDS_LOCAL_PERSON);
       } else if (!this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId))
-        return openBotToolFailure(
-          "Only a person's message, in your OpenBot chat or a thread they opened, can create or change a channel. Ask the user to request it there.",
+        return marionToolFailure(
+          "Only a person's message, in your Marion Agent chat or a thread they opened, can create or change a channel. Ask the user to request it there.",
         );
       return yield* handleChannelAgentTool(params, senderAgentId, {
         channels: this.#channels,
@@ -1528,7 +1526,7 @@ export class OpenBotToolRouter {
       });
     }
     if (params.tool === "send_to_channel") {
-      if (channelId) return openBotToolFailure("Use channel_assign or channel_transfer for channel work.");
+      if (channelId) return marionToolFailure("Use channel_assign or channel_transfer for channel work.");
       const args = sendToChannelToolSchema.parse(params.arguments, { reportInput: true });
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
       const channel = yield* this.#channels.handoff({
@@ -1540,7 +1538,7 @@ export class OpenBotToolRouter {
         recipientAgentIds: args.recipientAgentIds ?? [],
         sourcePaths: args.paths ?? [],
       });
-      return openBotToolResult({
+      return marionToolResult({
         status: "posted",
         channel: { id: channel.id, name: channel.name },
         next: "The channel members work on it in the channel, and each member that takes it sends its result back here in a later turn. Do not do the work here and do not wait: tell the user where it went, then end your turn.",
@@ -1592,11 +1590,11 @@ export class OpenBotToolRouter {
     if (params.tool === "list_library_folders") {
       const args = listLibraryFoldersToolSchema.parse(params.arguments ?? {}, { reportInput: true });
       const libraryFolders = this.#libraryFolders;
-      if (!libraryFolders) return openBotToolFailure("Library folders are not available on this OpenBot.");
+      if (!libraryFolders) return marionToolFailure("Library folders are not available on this Marion Agent.");
       const storedFiles = this.#mailbox.listStoredFiles();
       const fileAgents = yield* libraryFileAgents(libraryFolders, storedFiles);
       const fileWorkflows = yield* libraryFileWorkflows(libraryFolders, storedFiles);
-      return openBotToolResult(
+      return marionToolResult(
         listLibraryFolders(
           libraryFolders.getSnapshot(),
           storedFiles,
@@ -1611,8 +1609,8 @@ export class OpenBotToolRouter {
     if (params.tool === "organize_library") {
       const args = organizeLibraryToolSchema.parse(params.arguments ?? {}, { reportInput: true });
       const libraryFolders = this.#libraryFolders;
-      if (!libraryFolders) return openBotToolFailure("Library folders are not available on this OpenBot.");
-      return openBotToolResult(
+      if (!libraryFolders) return marionToolFailure("Library folders are not available on this Marion Agent.");
+      return marionToolResult(
         yield* organizeLibrary(libraryFolders, senderAgentId, args, this.#mailbox.listStoredFiles()),
       );
     }
@@ -1668,7 +1666,7 @@ export class OpenBotToolRouter {
           ...(openWaits.has(agent.id) ? { openWaits: openWaits.get(agent.id) } : {}),
         };
       });
-      return openBotToolResult({ agents });
+      return marionToolResult({ agents });
     }
 
     if (params.tool === "list_models") {
@@ -1720,13 +1718,13 @@ export class OpenBotToolRouter {
     if (params.tool === "start_new_chat") {
       const agent = this.#store.list().find((candidate) => candidate.id === senderAgentId);
       if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults()))
-        return openBotToolFailure(
+        return marionToolFailure(
           "The user has not allowed you to start a new chat. Ask the user to allow it in your settings, or to start a new chat there.",
         );
       if (agent.threadId !== this.#conversation.publicThreadId(senderAgentId, params.threadId))
-        return openBotToolFailure("You can start a new chat only from your own chat, not from a task or a channel.");
+        return marionToolFailure("You can start a new chat only from your own chat, not from a task or a channel.");
       this.#hooks.requestNewChat(senderAgentId);
-      return openBotToolResult({
+      return marionToolResult({
         status: "requested",
         note: "The new chat starts when this turn ends, your background subagents and commands finish, and your queue is empty. A queued message that runs first ends the request. When only routine runs wait and no background work runs, the new chat starts before them; otherwise a routine run also ends the request. Finish your answer now.",
       });
@@ -1739,7 +1737,7 @@ export class OpenBotToolRouter {
             .pipe(Effect.catch(() => Effect.succeed(null)))
         : null;
       if (channelRun?.part === "member")
-        return openBotToolFailure(
+        return marionToolFailure(
           "In a channel routine run, only the owner of the request can end the run with nothing to report. Give your result as usual.",
         );
       const shownToOwner = channelRun?.part === "owner" && !channelRun.quiet;
@@ -1750,7 +1748,7 @@ export class OpenBotToolRouter {
           this.#routines.listFor(pause.agentId).some((routine) => routine.id === pause.routineId && !routine.active),
         );
         this.#noteRoutineRunTurn(params.turnId, { ended: pausedTurn.ended, paused: stillPaused });
-        return openBotToolFailure(
+        return marionToolFailure(
           stillPaused.length > 0
             ? "You paused this routine, and it stays paused. Give a short report that says that the routine is paused, and that the user can turn it on again."
             : `Nothing to report is not a stop condition${results.includes("resumed") ? ", so this routine is on again" : ""}. When the task says to stop this routine now, pause it again and give a short report that says that it stopped and why. Otherwise call this tool again.`,
@@ -1760,12 +1758,12 @@ export class OpenBotToolRouter {
         ? "shown"
         : this.#hooks.requestNoUpdate(senderAgentId, executionThreadId, params.turnId, channelRun?.part === "owner");
       if (outcome === null)
-        return openBotToolFailure(
+        return marionToolFailure(
           "Use this tool only in a routine run, for a teammate's message (an update that wants no answer, or a request after your reply to it), or when your background work wakes you again after your report. Give your answer as usual.",
         );
       if (outcome === "unanswered")
-        return openBotToolFailure(
-          "Send your result to the teammate who asked with openbot.send_message first, then call this tool again.",
+        return marionToolFailure(
+          "Send your result to the teammate who asked with marion.send_message first, then call this tool again.",
         );
       if (
         outcome === "quiet" &&
@@ -1774,7 +1772,7 @@ export class OpenBotToolRouter {
           .some(({ delivery }) => delivery.sender.kind === "routine")
       )
         this.#endRoutineRunTurn(params, "quiet");
-      return openBotToolResult(
+      return marionToolResult(
         outcome === "quiet"
           ? {
               status: "quiet",
@@ -1793,16 +1791,16 @@ export class OpenBotToolRouter {
             .pipe(Effect.catch(() => Effect.succeed(null)))
         : null;
       if (channelRun?.part === "member")
-        return openBotToolFailure(
+        return marionToolFailure(
           "In a channel routine run, only the owner of the request can end the run as failed. Say in your result that the task could not be done, and why.",
         );
       if (!this.#hooks.reportRoutineFailure(senderAgentId, params.turnId, reason, channelRun?.part === "owner"))
-        return openBotToolFailure("Use this tool only in a routine run.");
+        return marionToolFailure("Use this tool only in a routine run.");
       const results = this.#endRoutineRunTurn(params, "failed");
-      return openBotToolResult({
+      return marionToolResult({
         status: "failed",
         note: results.includes("failed")
-          ? "This run ends as failed. OpenBot could not turn the routine on again, so it stays paused. Tell the user that the routine is paused and that they can turn it on again."
+          ? "This run ends as failed. Marion Agent could not turn the routine on again, so it stays paused. Tell the user that the routine is paused and that they can turn it on again."
           : results.includes("resumed")
             ? "This run ends as failed. A failed run does not stop its routine, so the routine is on again. Give your answer as usual."
             : "This run ends as failed. Give your answer as usual.",
@@ -1821,7 +1819,7 @@ export class OpenBotToolRouter {
     const runPause = this.#runRoutinePause(params, senderAgentId);
     const runTurn = this.#routineRunTurns.get(params.turnId);
     if (runPause !== null && runTurn?.ended)
-      return openBotToolFailure(
+      return marionToolFailure(
         runTurn.ended === "failed"
           ? "This run reported that the task could not be done. A failure is not a stop condition, so this routine stays on. Give your answer as usual."
           : "This run ended with nothing to report. Nothing to report is not a stop condition, so this routine stays on. This is not a failure: do not report one. End your turn now.",
@@ -1854,13 +1852,13 @@ export class OpenBotToolRouter {
 
     if (CRM_TOOL_NAMES.has(params.tool)) {
       if (this.#fromRemoteMember(senderAgentId, params.turnId))
-        return openBotToolFailure("A team member's message cannot use the CRM. Ask the member to use the CRM page.");
+        return marionToolFailure("A team member's message cannot use the CRM. Ask the member to use the CRM page.");
       if (this.#crmAgentVisibleToMembers(senderAgentId))
-        return openBotToolFailure(
+        return marionToolFailure(
           "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to set this agent to No access for Everyone and for each role, in the server's Roles settings.",
         );
       if (this.#channels.store.channelForThread(executionThreadId))
-        return openBotToolFailure("The CRM does not work in a channel. Use it in your own OpenBot chat.");
+        return marionToolFailure("The CRM does not work in a channel. Use it in your own Marion Agent chat.");
       const crmResult = yield* handleCrmTool(
         params.tool,
         params.arguments,
@@ -1883,13 +1881,13 @@ export class OpenBotToolRouter {
       WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) &&
       !this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId)
     )
-      return openBotToolFailure(
+      return marionToolFailure(
         this.#fromRemoteMember(senderAgentId, params.turnId)
-          ? "Only a person's message, in your OpenBot chat or a thread they opened, can change, delete or run a workflow. A team member's message cannot. Do not retry: ask the member to use Workflows."
-          : "Only a person's message, in your OpenBot chat or a thread they opened, can change, delete or run a workflow. This turn did not start with one, and an answer to ask_user or ask_ui does not change that. Do not retry in this turn: ask the user to send the request there as a new message.",
+          ? "Only a person's message, in your Marion Agent chat or a thread they opened, can change, delete or run a workflow. A team member's message cannot. Do not retry: ask the member to use Workflows."
+          : "Only a person's message, in your Marion Agent chat or a thread they opened, can change, delete or run a workflow. This turn did not start with one, and an answer to ask_user or ask_ui does not change that. Do not retry in this turn: ask the user to send the request there as a new message.",
       );
     if (WORKFLOW_TOOL_NAMES.has(params.tool) && this.#fromRemoteMember(senderAgentId, params.turnId))
-      return openBotToolFailure("A team member's message cannot read workflows. Ask the member to use Workflows.");
+      return marionToolFailure("A team member's message cannot read workflows. Ask the member to use Workflows.");
     if (WORKFLOW_TOOL_NAMES.has(params.tool)) {
       const workflowResult = yield* handleWorkflowTool(
         params.tool,
@@ -1944,7 +1942,7 @@ export class OpenBotToolRouter {
     ) {
       const args = isRecord(params.arguments) ? params.arguments : {};
       if (args.memoryId !== undefined)
-        return openBotToolFailure(
+        return marionToolFailure(
           "This channel is isolated, so a memory from it cannot change your own memories. Save the corrected fact without memoryId: it becomes a channel memory.",
         );
       const result = yield* this.#channels.tool(
@@ -1955,7 +1953,7 @@ export class OpenBotToolRouter {
         "channel_remember",
         { text: args.text },
       );
-      return openBotToolResult(
+      return marionToolResult(
         isRecord(result) && result.accepted === true
           ? {
               status: "saved",
@@ -1967,8 +1965,8 @@ export class OpenBotToolRouter {
     }
 
     if (AGENT_MEMORY_TOOLS.has(params.tool) && !this.#memoryEnabled(senderAgentId))
-      return openBotToolFailure(
-        "OpenBot memory is off for you, so this tool does not work. Use a connected memory app instead, or tell the user that they can turn on OpenBot memory in your settings.",
+      return marionToolFailure(
+        "Marion Agent memory is off for you, so this tool does not work. Use a connected memory app instead, or tell the user that they can turn on Marion Agent memory in your settings.",
       );
     const memoryResult = this.#memories.handleTool(
       params,
@@ -2005,7 +2003,7 @@ export class OpenBotToolRouter {
       const args = params.arguments;
       if (!isRecord(args) || !isString(args.app)) throw new Error("app must be a Marketplace app slug.");
       if (!MARKETPLACE_APP_IDS.includes(args.app)) {
-        return openBotToolResult({
+        return marionToolResult({
           status: "not_found",
           app: args.app,
           apps: MARKETPLACE_APP_IDS,
@@ -2013,17 +2011,17 @@ export class OpenBotToolRouter {
         });
       }
       if (args.app === "github" && this.#githubConnected())
-        return openBotToolResult({
+        return marionToolResult({
           status: "connected",
           app: args.app,
-          next: 'GitHub is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Use the GitHub MCP tools; when they are not in your tool list, search your tools for github, or use gh and git, which this connection signs in. When GitHub refuses access to a repository (HTTP 403, "Resource not accessible by integration", "Write access to repository not granted", or "Not Found" for a repository that exists, but not a rate limit), the OpenBotGit app is not installed on it or does not have the permission. Then tell the user: in OpenBot, open Marketplace > Apps > GitHub > Choose repositories, install OpenBotGit on the owner of the repository and select it, then send the request again. To create repositories, an owner of the account also approves the permission request of OpenBotGit on GitHub, in Settings > Applications > Installed GitHub Apps (for an organization, in its settings). Do not try another credential. When something else fails, tell the user in one sentence.',
+          next: 'GitHub is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Use the GitHub MCP tools; when they are not in your tool list, search your tools for github, or use gh and git, which this connection signs in. When GitHub refuses access to a repository (HTTP 403, "Resource not accessible by integration", "Write access to repository not granted", or "Not Found" for a repository that exists, but not a rate limit), the MarionGit app is not installed on it or does not have the permission. Then tell the user: in Marion Agent, open Marketplace > Apps > GitHub > Choose repositories, install MarionGit on the owner of the repository and select it, then send the request again. To create repositories, an owner of the account also approves the permission request of MarionGit on GitHub, in Settings > Applications > Installed GitHub Apps (for an organization, in its settings). Do not try another credential. When something else fails, tell the user in one sentence.',
         });
       if (isPasswordManagerId(args.app) && this.#passwordManagerConnected(args.app)) {
         const name = PASSWORD_MANAGER_BRANDS[args.app];
-        return openBotToolResult({
+        return marionToolResult({
           status: "connected",
           app: args.app,
-          next: `${name} is already connected on this server, so no card shows. Do not ask the user to connect it again. ${name} has no tools of its own: it shares the logins that the user gave OpenBot. On a sign-in page in the OpenBot browser, call openbot_browser.list_logins for the tab and sign in with a login that fits, with submit_secret and its loginId; search your tools for list_logins when it is not in your tool list. When no login fits, tell the user to add that login in ${name} to the items that they share with OpenBot.`,
+          next: `${name} is already connected on this server, so no card shows. Do not ask the user to connect it again. ${name} has no tools of its own: it shares the logins that the user gave Marion Agent. On a sign-in page in the Marion Agent browser, call marion_browser.list_logins for the tab and sign in with a login that fits, with submit_secret and its loginId; search your tools for list_logins when it is not in your tool list. When no login fits, tell the user to add that login in ${name} to the items that they share with Marion Agent.`,
         });
       }
       const appId = args.app;
@@ -2040,13 +2038,13 @@ export class OpenBotToolRouter {
           toolStep(() => this.#postMcpSignInCard(senderAgentId, executionThreadId, params.turnId, config)),
         );
       if (this.#servesTeammateRequest(senderAgentId, params.turnId, executionThreadId))
-        return openBotToolResult({
+        return marionToolResult({
           status: "ask_requester",
           app: args.app,
-          next: `In this turn you answer a teammate, not the user, so the user does not read your chat and no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls openbot.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
+          next: `In this turn you answer a teammate, not the user, so the user does not read your chat and no card shows. Do not say that a card is in the chat. When you can do the task now another way, do it. Otherwise end your answer: tell the teammate that the user must connect the app, and that the teammate calls marion.suggest_marketplace_app with app ${args.app} in its own chat, where the user sees the card.`,
         });
       suggestCard();
-      return openBotToolResult({
+      return marionToolResult({
         status: "suggested",
         app: args.app,
         next:
@@ -2067,7 +2065,7 @@ export class OpenBotToolRouter {
         const found = matches.length > 0 || serverPlaces.length > 0 || chatPlaces.length > 0;
         const apps =
           "An app in Marketplace, such as Telegram, Slack or Notion, is not a setting: for one, call suggest_marketplace_app with its id.";
-        return openBotToolResult({
+        return marionToolResult({
           status: found ? "matches" : "not_found",
           matches,
           ...(serverPlaces.length > 0 ? { serverPlaces } : {}),
@@ -2098,14 +2096,14 @@ export class OpenBotToolRouter {
         eventType: "setting.shown",
         detail: { settingId: setting },
       });
-      return openBotToolResult({
+      return marionToolResult({
         status: "shown",
         setting: shown,
         next:
           setting === "credits.explainer"
-            ? "The card is in the chat. Its Open button shows a short explainer of OpenBot credits, on the desktop app and the web client. In one or two sentences, answer the user's question about credits. Do not describe the card."
+            ? "The card is in the chat. Its Open button shows a short explainer of Marion Agent credits, on the desktop app and the web client. In one or two sentences, answer the user's question about credits. Do not describe the card."
             : SETTING_LINK_SCOPES[setting] !== "agent"
-              ? "The card is in the chat. On the OpenBot desktop app, its Open button shows the row in OpenBot Settings of the computer that shows the chat; the web client shows only where it is. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card."
+              ? "The card is in the chat. On the Marion Agent desktop app, its Open button shows the row in Marion Agent Settings of the computer that shows the chat; the web client shows only where it is. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card."
               : this.#channels.store.channelForThread(executionThreadId)
                 ? "The card is in the channel. In a channel it has no Open button: the user opens the row in your agent settings from their own chat with you. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card."
                 : "The card is in the chat. Its Open button shows the row in your agent settings in the side panel. In one or two sentences, tell the user what the setting does and what to choose there. Do not describe the card.",
@@ -2126,7 +2124,7 @@ export class OpenBotToolRouter {
 
     if (params.tool === "set_commit_co_author") {
       const setCommitCoAuthor = this.#setCommitCoAuthor;
-      if (!setCommitCoAuthor) return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
+      if (!setCommitCoAuthor) return marionToolFailure(sourceText("error.agent.toolRequestInvalid"));
       return yield* handleSetCommitCoAuthorTool(params, {
         current: () => this.#store.agentDefaults().commitCoAuthor,
         set: setCommitCoAuthor,
@@ -2142,9 +2140,9 @@ export class OpenBotToolRouter {
         redact: (text) => this.#hooks.redactMcpForAgent(text),
       });
 
-    if (MARION_TOOLS.has(params.tool)) {
+    if (PERSONAL_TOOLS.has(params.tool)) {
       const agent = this.#requireAgent(senderAgentId);
-      return yield* handleMarionTool(params, this.#marionTools, {
+      return yield* handlePersonalTool(params, this.#personalTools, {
         agent,
         grantedFolders: effectiveAgentFolders(agent),
         fullAccess: !workspaceAccessEnforced(agent),
@@ -2190,20 +2188,20 @@ export class OpenBotToolRouter {
     return yield* this.#sendMessage(params, senderAgentId);
   });
 
-  readonly #renderVisual = Effect.fn("OpenBotToolRouter.renderVisual")(function* (
-    this: OpenBotToolRouter,
+  readonly #renderVisual = Effect.fn("MarionToolRouter.renderVisual")(function* (
+    this: MarionToolRouter,
     params: DynamicToolCallParams,
     senderAgentId: string,
     executionThreadId: string,
   ) {
     const parsed = htmlRenderToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return marionToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {
-      return openBotToolResult({ status: "shown", messageId });
+      return marionToolResult({ status: "shown", messageId });
     }
     yield* this.#addGeneratedMessage({
       agentId: senderAgentId,
@@ -2220,29 +2218,29 @@ export class OpenBotToolRouter {
       eventType: "response.visual-added",
       detail: (attachmentId) => ({ turnId: params.turnId, messageId, attachmentId }),
     });
-    return openBotToolResult({ status: "shown", messageId });
+    return marionToolResult({ status: "shown", messageId });
   });
 
-  readonly #setBackdrop = Effect.fn("OpenBotToolRouter.setBackdrop")(function* (
-    this: OpenBotToolRouter,
+  readonly #setBackdrop = Effect.fn("MarionToolRouter.setBackdrop")(function* (
+    this: MarionToolRouter,
     params: DynamicToolCallParams,
     senderAgentId: string,
     executionThreadId: string,
   ) {
     if (this.#channels.store.channelForThread(executionThreadId)) {
-      return openBotToolFailure("Only a turn in your own OpenBot chat can set the backdrop.");
+      return marionToolFailure("Only a turn in your own Marion Agent chat can set the backdrop.");
     }
     if (this.#conversation.isTaskThread(executionThreadId)) {
-      return openBotToolFailure("Set the backdrop from your own chat, not from a task thread.");
+      return marionToolFailure("Set the backdrop from your own chat, not from a task thread.");
     }
     const parsed = setBackdropToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return marionToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const messageId = backdropMessageId(params.threadId, params.turnId, params.callId);
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {
-      return openBotToolResult({ status: "set", messageId });
+      return marionToolResult({ status: "set", messageId });
     }
     yield* this.#addGeneratedMessage({
       agentId: senderAgentId,
@@ -2267,11 +2265,11 @@ export class OpenBotToolRouter {
       eventType: "response.backdrop-set",
       detail: (attachmentId) => ({ turnId: params.turnId, messageId, attachmentId }),
     });
-    return openBotToolResult({ status: "set", messageId });
+    return marionToolResult({ status: "set", messageId });
   });
 
-  readonly #addGeneratedMessage = Effect.fn("OpenBotToolRouter.addGeneratedMessage")(function* (
-    this: OpenBotToolRouter,
+  readonly #addGeneratedMessage = Effect.fn("MarionToolRouter.addGeneratedMessage")(function* (
+    this: MarionToolRouter,
     message: {
       agentId: string;
       threadId: string;
@@ -2323,15 +2321,15 @@ export class OpenBotToolRouter {
     return savedPath;
   });
 
-  readonly #previewVisual = Effect.fn("OpenBotToolRouter.previewVisual")(function* (
-    this: OpenBotToolRouter,
+  readonly #previewVisual = Effect.fn("MarionToolRouter.previewVisual")(function* (
+    this: MarionToolRouter,
     params: DynamicToolCallParams,
   ) {
     const parsed = htmlPreviewToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return marionToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const preview = this.#visualPreview;
-    if (!preview) return openBotToolFailure("This OpenBot cannot draw a page. Call html_render without a preview.");
+    if (!preview) return marionToolFailure("This Marion Agent cannot draw a page. Call html_render without a preview.");
     return yield* preview
       .capture({
         html: args.html,
@@ -2348,19 +2346,19 @@ export class OpenBotToolRouter {
             ],
           }),
         ),
-        Effect.catchTag("ChatVisualPreviewFailed", (failure) => Effect.succeed(openBotToolFailure(failure.reason))),
+        Effect.catchTag("ChatVisualPreviewFailed", (failure) => Effect.succeed(marionToolFailure(failure.reason))),
       );
   });
 
-  readonly #readImage = Effect.fn("OpenBotToolRouter.readImage")(function* (
-    this: OpenBotToolRouter,
+  readonly #readImage = Effect.fn("MarionToolRouter.readImage")(function* (
+    this: MarionToolRouter,
     senderAgentId: string,
     params: DynamicToolCallParams,
   ) {
     const parsed = readImageToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return marionToolFailure(profileToolErrorMessage(parsed.error));
     const fitImage = this.#fitImage;
-    if (!fitImage) return openBotToolFailure("This OpenBot cannot open images.");
+    if (!fitImage) return marionToolFailure("This Marion Agent cannot open images.");
     const bytes = yield* Effect.acquireUseRelease(
       this.#attachments.openSources(senderAgentId, [parsed.data.path], { allowAnyReadablePath: true }),
       ([source]) =>
@@ -2378,9 +2376,9 @@ export class OpenBotToolRouter {
     );
     const image = fitImage(bytes);
     if (image === "unsupported")
-      return openBotToolFailure("OpenBot can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
+      return marionToolFailure("Marion Agent can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
     if (image === "tooLarge")
-      return openBotToolFailure("The image has too many pixels. Make a smaller copy first, such as 4000 pixels wide.");
+      return marionToolFailure("The image has too many pixels. Make a smaller copy first, such as 4000 pixels wide.");
     const { dataUrl, ...size } = image;
     return {
       success: true,
@@ -2391,14 +2389,14 @@ export class OpenBotToolRouter {
     } satisfies DynamicToolResult;
   });
 
-  readonly #readVideo = Effect.fn("OpenBotToolRouter.readVideo")(function* (
-    this: OpenBotToolRouter,
+  readonly #readVideo = Effect.fn("MarionToolRouter.readVideo")(function* (
+    this: MarionToolRouter,
     params: DynamicToolCallParams,
   ) {
     const parsed = readVideoToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return marionToolFailure(profileToolErrorMessage(parsed.error));
     const reader = this.#videoReader;
-    if (!reader) return openBotToolFailure("This OpenBot cannot read videos. Use openbot_browser to read the page.");
+    if (!reader) return marionToolFailure("This Marion Agent cannot read videos. Use marion_browser to read the page.");
     return yield* reader.read({ url: parsed.data.url, frames: parsed.data.frames ?? READ_VIDEO_DEFAULT_FRAMES }).pipe(
       Effect.map(({ frames, transcriptNote, framesNote, ...details }): DynamicToolResult => {
         const redact = (note: string | null) => (note === null ? null : this.#hooks.redactMcp(note));
@@ -2417,35 +2415,35 @@ export class OpenBotToolRouter {
         };
       }),
       Effect.catchTag("VideoReadFailed", (failure) =>
-        Effect.succeed(openBotToolFailure(this.#hooks.redactMcp(failure.reason))),
+        Effect.succeed(marionToolFailure(this.#hooks.redactMcp(failure.reason))),
       ),
     );
   });
 
-  readonly #screenCaptureTool = Effect.fn("OpenBotToolRouter.screenCaptureTool")(function* (
-    this: OpenBotToolRouter,
+  readonly #screenCaptureTool = Effect.fn("MarionToolRouter.screenCaptureTool")(function* (
+    this: MarionToolRouter,
     client: AgentClient,
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
     const agentId = this.#conversation.agentForThread(params.threadId);
     const agent = agentId ? this.#hooks.listAgents().find((candidate) => candidate.id === agentId) : undefined;
-    if (!agent) return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
-    if (!agentComputerUseEnabled(agent)) return openBotToolFailure(sourceText("error.agent.screenCaptureOff"));
+    if (!agent) return marionToolFailure(sourceText("error.agent.toolRequestInvalid"));
+    if (!agentComputerUseEnabled(agent)) return marionToolFailure(sourceText("error.agent.screenCaptureOff"));
     const host = this.#screenCapture;
-    if (!host) return openBotToolFailure(sourceText("error.agent.screenCaptureUnavailable"));
+    if (!host) return marionToolFailure(sourceText("error.agent.screenCaptureUnavailable"));
     const threadId = this.#conversation.publicThreadId(agent.id, params.threadId);
     const channelId = this.#channels.store.channelForThread(threadId);
     if (params.tool === "list_capture_sources") {
       const sources = yield* Effect.result(host.listSources());
-      return Result.isFailure(sources) ? captureFailure(sources.failure) : openBotToolResult(sources.success);
+      return Result.isFailure(sources) ? captureFailure(sources.failure) : marionToolResult(sources.success);
     }
     const parsed = captureScreenToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return marionToolFailure(profileToolErrorMessage(parsed.error));
     const capture = parsed.data;
     const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
     if (this.#conversation.ensureSnapshot(agent.id, threadId).messages.some(({ id }) => id === messageId)) {
-      return openBotToolResult({ status: "shown", messageId });
+      return marionToolResult({ status: "shown", messageId });
     }
     const target = yield* this.#captureApprovalReason(host, capture);
     if (typeof target !== "string") return target;
@@ -2475,14 +2473,14 @@ export class OpenBotToolRouter {
       },
       { alwaysAsk: channelId !== null || promptsForPermission },
     );
-    if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.screenCaptureDeclined"));
+    if (decision !== "accept") return marionToolFailure(sourceText("error.agent.screenCaptureDeclined"));
     const image = yield* Effect.result(host.capture(capture));
     if (Result.isFailure(image)) return captureFailure(image.failure);
     return yield* this.#showCapture(agent.id, threadId, params, messageId, image.success);
   });
 
-  readonly #mcpServerTool = Effect.fn("OpenBotToolRouter.mcpServerTool")(function* (
-    this: OpenBotToolRouter,
+  readonly #mcpServerTool = Effect.fn("MarionToolRouter.mcpServerTool")(function* (
+    this: MarionToolRouter,
     client: AgentClient,
     request: AppServerRequest,
     params: DynamicToolCallParams,
@@ -2490,7 +2488,7 @@ export class OpenBotToolRouter {
     const agentId = this.#conversation.agentForThread(params.threadId);
     const servers = this.#mcpServers;
     if (!agentId || !servers || !isMcpServerTool(params.tool))
-      return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
+      return marionToolFailure(sourceText("error.agent.toolRequestInvalid"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     const computerUse = agent ? agentComputerUseEnabled(agent) : false;
@@ -2524,8 +2522,8 @@ export class OpenBotToolRouter {
     });
   });
 
-  readonly #keysFromPerson = Effect.fn("OpenBotToolRouter.keysFromPerson")(function* (
-    this: OpenBotToolRouter,
+  readonly #keysFromPerson = Effect.fn("MarionToolRouter.keysFromPerson")(function* (
+    this: MarionToolRouter,
     agentId: string,
     turnId: string,
     threadId: string,
@@ -2543,8 +2541,8 @@ export class OpenBotToolRouter {
     return true;
   });
 
-  readonly #searchSignIns = Effect.fn("OpenBotToolRouter.searchSignIns")(function* (
-    this: OpenBotToolRouter,
+  readonly #searchSignIns = Effect.fn("MarionToolRouter.searchSignIns")(function* (
+    this: MarionToolRouter,
     agentId: string,
     params: DynamicToolCallParams,
   ) {
@@ -2585,7 +2583,7 @@ export class OpenBotToolRouter {
     return change.pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>
-          logger.warn("OpenBot could not update who added an MCP server.", {
+          logger.warn("Marion Agent could not update who added an MCP server.", {
             error: failure.cause instanceof Error ? failure.cause.name : "unknown",
           }),
         ),
@@ -2781,7 +2779,7 @@ export class OpenBotToolRouter {
     this.#conversation.publishConversation(snapshot);
   }
 
-  readonly #captureApprovalReason = Effect.fn("OpenBotToolRouter.captureApprovalReason")(function* (
+  readonly #captureApprovalReason = Effect.fn("MarionToolRouter.captureApprovalReason")(function* (
     host: ScreenCaptureHost,
     capture: ScreenCaptureRequest,
   ) {
@@ -2793,21 +2791,21 @@ export class OpenBotToolRouter {
       const listed = yield* Effect.result(host.listSources());
       if (Result.isFailure(listed)) return captureFailure(listed.failure);
       const window = listed.success.windows.find(({ id }) => id === capture.windowId);
-      if (!window) return openBotToolFailure(sourceText("error.agent.screenCaptureWindowMissing"));
+      if (!window) return marionToolFailure(sourceText("error.agent.screenCaptureWindowMissing"));
       return sourceText("status.agent.screenCaptureWindow", { name: window.name });
     }
     const displays = yield* host.listDisplays();
     const display = capture.displayId
       ? displays.find(({ id }) => id === capture.displayId)
       : displays.find(({ primary }) => primary);
-    if (capture.displayId && !display) return openBotToolFailure(sourceText("error.agent.screenCaptureDisplayMissing"));
+    if (capture.displayId && !display) return marionToolFailure(sourceText("error.agent.screenCaptureDisplayMissing"));
     return display?.name
       ? sourceText("status.agent.screenCaptureDisplay", { name: display.name })
       : sourceText("status.agent.screenCaptureScreen");
   });
 
-  readonly #showCapture = Effect.fn("OpenBotToolRouter.showCapture")(function* (
-    this: OpenBotToolRouter,
+  readonly #showCapture = Effect.fn("MarionToolRouter.showCapture")(function* (
+    this: MarionToolRouter,
     agentId: string,
     threadId: string,
     params: DynamicToolCallParams,
@@ -2848,12 +2846,12 @@ export class OpenBotToolRouter {
     return result;
   }, Effect.uninterruptible);
 
-  readonly #createAgent = Effect.fn("OpenBotToolRouter.createAgent")(
+  readonly #createAgent = Effect.fn("MarionToolRouter.createAgent")(
     function* (
-      this: OpenBotToolRouter,
+      this: MarionToolRouter,
       params: DynamicToolCallParams,
       senderAgentId: string,
-    ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+    ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
       const args = createAgentToolSchema.parse(params.arguments, { reportInput: true });
       const hue = args.avatarHue ?? null;
       const caller = this.#requireAgent(senderAgentId);
@@ -2942,12 +2940,12 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 
-  readonly #updateProfile = Effect.fn("OpenBotToolRouter.updateProfile")(
+  readonly #updateProfile = Effect.fn("MarionToolRouter.updateProfile")(
     function* (
-      this: OpenBotToolRouter,
+      this: MarionToolRouter,
       params: DynamicToolCallParams,
       senderAgentId: string,
-    ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+    ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
       const args = updateProfileToolSchema.parse(params.arguments, { reportInput: true });
       const {
         agentId,
@@ -2992,7 +2990,7 @@ export class OpenBotToolRouter {
       if (!sender) throw new Error("The calling agent no longer exists.");
       const target = this.#requireAgent(agentId);
       if (widensAgentSettings(target, access, computerUse)) {
-        return openBotToolFailure(sourceText("error.agent.onlyUserWidensSettings"));
+        return marionToolFailure(sourceText("error.agent.onlyUserWidensSettings"));
       }
       const accountFor = (ownProvider: AgentProvider) =>
         providerAccountId !== undefined
@@ -3086,18 +3084,18 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 
-  readonly #react = Effect.fn("OpenBotToolRouter.react")(
+  readonly #react = Effect.fn("MarionToolRouter.react")(
     function* (
-      this: OpenBotToolRouter,
+      this: MarionToolRouter,
       params: DynamicToolCallParams,
       senderAgentId: string,
-    ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+    ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
       const args = params.arguments;
       if (!isRecord(args) || !isMessageReaction(args.emoji)) {
         throw new Error("emoji must be exactly one complete Unicode emoji.");
       }
       if (this.#conversation.isExecutionThread(this.#conversation.publicThreadId(senderAgentId, params.threadId)))
-        return openBotToolFailure(
+        return marionToolFailure(
           "Reactions show only in your own chat, not in this thread. Do not react here; answer in text if needed.",
         );
       const delivery = this.#mailbox
@@ -3111,18 +3109,18 @@ export class OpenBotToolRouter {
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.emitConversation(snapshot);
-      return openBotToolResult({ status: "reacted", messageId: delivery.delivery.id, emoji: args.emoji });
+      return marionToolResult({ status: "reacted", messageId: delivery.delivery.id, emoji: args.emoji });
     },
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
   );
 
-  readonly #pin = Effect.fn("OpenBotToolRouter.pin")(
+  readonly #pin = Effect.fn("MarionToolRouter.pin")(
     function* (
-      this: OpenBotToolRouter,
+      this: MarionToolRouter,
       params: DynamicToolCallParams,
       senderAgentId: string,
-    ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+    ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
       const args = isRecord(params.arguments) ? params.arguments : {};
       const quote = typeof args.quote === "string" ? args.quote.trim() : "";
       const pinned = args.pinned !== false;
@@ -3138,7 +3136,7 @@ export class OpenBotToolRouter {
           })?.id
         : turnMessages.at(-1);
       if (!target)
-        return openBotToolFailure(
+        return marionToolFailure(
           quote
             ? `No ${pinned ? "finished" : "pinned"} message of this chat contains that quote. Copy a short exact part of the message text and call this again.`
             : "This turn has no user message. Pass quote with a short exact part of the message to pin.",
@@ -3146,10 +3144,10 @@ export class OpenBotToolRouter {
       const result = yield* this.#messagePins
         .setByAgent({ agentId: senderAgentId, threadId, messageId: target, pinned })
         .pipe(toToolOperationFailed);
-      if (result.refused) return openBotToolFailure(PIN_REFUSALS[result.refused]);
+      if (result.refused) return marionToolFailure(PIN_REFUSALS[result.refused]);
       const taskId = this.#tasks.taskForThread(threadId);
       const pins = result.snapshot.pins.filter((pin) => pin.taskId === taskId);
-      return openBotToolResult({
+      return marionToolResult({
         status: pinned ? "pinned" : "unpinned",
         messageId: target,
         pinsInThisChat: pins.map((pin) => ({
@@ -3163,14 +3161,14 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 
-  readonly #sendMessage = Effect.fn("OpenBotToolRouter.sendMessage")(
+  readonly #sendMessage = Effect.fn("MarionToolRouter.sendMessage")(
     function* (
-      this: OpenBotToolRouter,
+      this: MarionToolRouter,
       params: DynamicToolCallParams,
       senderAgentId: string,
-    ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+    ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
       if (params.tool !== "send_message" || !isRecord(params.arguments)) {
-        throw new Error(`Unsupported OpenBot tool: ${params.tool}`);
+        throw new Error(`Unsupported Marion Agent tool: ${params.tool}`);
       }
       const recipientValues = params.arguments.recipientAgentIds;
       if (!Array.isArray(recipientValues) || !recipientValues.every((item) => isString(item))) {
@@ -3219,7 +3217,7 @@ export class OpenBotToolRouter {
         })),
       );
       const blocked = this.#messageLimits.check(senderAgentId, recipientValues, hop);
-      if (blocked) return openBotToolFailure(agentMessageBlockText(blocked, known));
+      if (blocked) return marionToolFailure(agentMessageBlockText(blocked, known));
       const messagingReturn = turnDeliveries
         .map(({ delivery }) => this.#mailbox.messagingOrigin(delivery.id))
         .find((origin) => origin !== null);
@@ -3241,7 +3239,7 @@ export class OpenBotToolRouter {
               delivery.expectsReply !== false,
           )
           .map(({ delivery }) => delivery.messageId);
-        return openBotToolFailure(
+        return marionToolFailure(
           [
             sourceText("error.backend.replyReferenceUnknown", { id: replyReference }),
             ...(requestIds.length > 0

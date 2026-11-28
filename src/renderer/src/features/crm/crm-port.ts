@@ -10,7 +10,7 @@ import type {
   CrmSettings,
   CrmSourceConnectInput,
   CrmSourceInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { appPort } from "../../app-port";
 
 export type CrmChangeCause = "change" | "resync";
@@ -31,7 +31,7 @@ export interface CrmHost {
 }
 
 export function desktopCrmHost(serverId: string): CrmHost {
-  const api = () => window.openbot.crm;
+  const api = () => window.marion.crm;
   return {
     overview: () => api().overview(serverId),
     customers: (after) => api().customers(after === undefined ? {} : { after }, serverId),
@@ -45,7 +45,7 @@ export function desktopCrmHost(serverId: string): CrmHost {
     setSettings: (input) => api().setSettings(input, serverId),
     openUrl: (url) => void appPort().openUrl(url),
     onChanged(listener) {
-      const events = window.openbot.agent.onScopedEvent((scoped) => {
+      const events = window.marion.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "crm-changed") listener("change");
       });
       return () => {

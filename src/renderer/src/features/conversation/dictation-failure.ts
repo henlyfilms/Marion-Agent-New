@@ -1,6 +1,6 @@
-import type { AppTextKey } from "@openbot/i18n";
-import { matchingSourceKeys } from "@openbot/i18n/source";
-import { normalizeMessage } from "@openbot/user-errors/reference";
+import type { AppTextKey } from "@marion/i18n";
+import { matchingSourceKeys } from "@marion/i18n/source";
+import { normalizeMessage } from "@marion/user-errors/reference";
 
 type DictationAction = "openMicrophoneSettings" | "downloadModel";
 

@@ -114,7 +114,7 @@ export const messages = defineMessages("settings", {
   "settings.externalLinks.description":
     "Links in chats and sign-in pages open here. With Marion Agent, only links in the chats of the main window open in Marion Agent. Other links open in the default browser.",
   "settings.externalLinks.defaultBrowser": "Default browser",
-  "settings.externalLinks.openbot": "Marion Agent",
+  "settings.externalLinks.marion": "Marion Agent",
   "settings.externalLinks.defaultBrowserNamed": "Default browser ({name})",
   "settings.externalLinks.otherApp": "Other app…",
   "settings.externalLinks.command": "Command…",
@@ -453,7 +453,7 @@ export const messages = defineMessages("settings", {
   "settings.profile.share.copied": "Image copied",
   "settings.profile.share.copyFailed": "Could not copy the image.",
   "settings.profile.share.createFailed": "Could not make the image.",
-  "settings.profile.share.fileName": "openbot-activity.png",
+  "settings.profile.share.fileName": "marion-activity.png",
   "settings.profile.share.caption": "My last six months with Marion Agent",
   "settings.profile.activity.title": "Activity on this computer",
   "settings.profile.activity.activeDays": {

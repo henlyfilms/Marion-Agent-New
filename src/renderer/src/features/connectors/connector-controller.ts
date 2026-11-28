@@ -1,7 +1,7 @@
-import type { AppTextKey } from "@openbot/i18n";
-import type { ConnectorDetail } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
-import type { ConnectorId } from "@openbot/ui/features/connectors/connectors";
-import { currentText } from "@openbot/ui/text";
+import type { AppTextKey } from "@marion/i18n";
+import type { ConnectorDetail } from "@marion/ui/features/connectors/ConnectorDetailPanel";
+import type { ConnectorId } from "@marion/ui/features/connectors/connectors";
+import { currentText } from "@marion/ui/text";
 import { createSignal, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 

@@ -2,17 +2,17 @@ import {
   attachmentReferenceIds,
   expandAttachmentReferences,
   serializeAttachmentReference,
-} from "@openbot/contracts/attachment-references";
-import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import { expandComposerMentions } from "@openbot/ui/features/conversation/ComposerEditor";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/attachment-references";
+import { expandChatTagReferences } from "@marion/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { AttachmentSummary } from "@marion/contracts/ipc";
+import { expandComposerMentions } from "@marion/ui/features/conversation/ComposerEditor";
+import { currentText } from "@marion/ui/text";
 import { Option, Schema } from "effect";
 import { writeClipboardText } from "../../clipboard";
 import { keptSpaces } from "../../selection-copy";
 
-const HTML_ATTRIBUTE = "data-openbot-composer-fragment";
+const HTML_ATTRIBUTE = "data-marion-composer-fragment";
 const decodeFragment = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
@@ -132,7 +132,7 @@ export async function copyMessageWithAttachments(
 export function readComposerCopy(clipboard: DataTransfer): PastedComposerCopy | null {
   const html = clipboard.getData("text/html");
   if (html.length > INPUT_LIMITS.messageText * 12) return null;
-  const encoded = /data-openbot-composer-fragment=["']([^"']+)["']/u.exec(html)?.[1];
+  const encoded = /data-marion-composer-fragment=["']([^"']+)["']/u.exec(html)?.[1];
   if (!encoded) return null;
   let raw: string;
   try {

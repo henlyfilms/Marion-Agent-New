@@ -1,4 +1,4 @@
-import type { ChannelIcon, ChannelMember } from "@openbot/contracts/ipc";
+import type { ChannelIcon, ChannelMember } from "@marion/contracts/ipc";
 import {
   AppWindow,
   ContextMenu,
@@ -10,7 +10,7 @@ import {
   Plus,
   Search,
   Settings,
-} from "@openbot/ui";
+} from "@marion/ui";
 import {
   createEffect,
   createMemo,

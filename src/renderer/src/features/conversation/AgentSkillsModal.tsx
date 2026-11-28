@@ -3,11 +3,11 @@ import {
   agentProviderDescriptor,
   isKnownAgentProvider,
   MANAGED_SKILL_FOLDERS,
-} from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { FilePreview, InstalledSkill, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
-import { assignedSkillCount, isFolderSkill, isSkillEnabled, userAssignedSkills } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/agent-providers";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { FilePreview, InstalledSkill, MarketplaceSkillDetail } from "@marion/contracts/ipc";
+import { assignedSkillCount, isFolderSkill, isSkillEnabled, userAssignedSkills } from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
 import {
   Button,
   ChevronRight,
@@ -21,11 +21,11 @@ import {
   Switch,
   Trash2,
   X,
-} from "@openbot/ui";
-import { createScrollFades } from "@openbot/ui/components/createScrollFades";
-import { SkillGlyph } from "@openbot/ui/features/conversation/SkillGlyph";
-import { SkillLibraryToolbar } from "@openbot/ui/features/conversation/SkillLibraryToolbar";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { createScrollFades } from "@marion/ui/components/createScrollFades";
+import { SkillGlyph } from "@marion/ui/features/conversation/SkillGlyph";
+import { SkillLibraryToolbar } from "@marion/ui/features/conversation/SkillLibraryToolbar";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { SkillPreview } from "../../components/SkillPreview";
 import { type AgentSkillCalls, agentSkillCalls, type SkillCatalogCalls, skillsPort } from "../../skills-port";
@@ -688,7 +688,7 @@ function SkillMoreMenu(props: {
 
 function hostSkillPaths(skill: InstalledSkill, provider: AgentProviderRef): string[] {
   if (isFolderSkill(skill)) return [`${skill.location}/SKILL.md`];
-  if (!isSkillEnabled(skill)) return [`.openbot/skills-disabled/${skill.slug}/SKILL.md`];
+  if (!isSkillEnabled(skill)) return [`.marion/skills-disabled/${skill.slug}/SKILL.md`];
   return installedSkillFolders(provider).map((folder) => `${folder}/${skill.slug}/SKILL.md`);
 }
 

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
 

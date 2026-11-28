@@ -1,12 +1,12 @@
-import type { ServerSummary, StorageDisk } from "@openbot/contracts/ipc";
-import type { SidebarStorageLevel } from "@openbot/ui/features/sidebar/SidebarStorageCard";
+import type { ServerSummary, StorageDisk } from "@marion/contracts/ipc";
+import type { SidebarStorageLevel } from "@marion/ui/features/sidebar/SidebarStorageCard";
 import { createMemo, createSignal, untrack } from "solid-js";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import { type SidebarCardsPort, sidebarPort } from "./sidebar-port";
 
 const GB = 1024 ** 3;
 
-const DISMISSED_KEY_PREFIX = "openbot:storage-card-dismissed:";
+const DISMISSED_KEY_PREFIX = "marion:storage-card-dismissed:";
 
 function storageLevel(disk: StorageDisk): SidebarStorageLevel | null {
   const { freeBytes, totalBytes } = disk;
@@ -31,7 +31,7 @@ function writeDismissed(serverId: string, dismissed: boolean): void {
   } catch {}
 }
 
-const UPGRADE_OFFERED_KEY_PREFIX = "openbot:server-upgrade-offered:";
+const UPGRADE_OFFERED_KEY_PREFIX = "marion:server-upgrade-offered:";
 
 function clearUpgradeOffered(serverId: string): void {
   try {

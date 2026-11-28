@@ -1,4 +1,4 @@
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
+import type { MarketplaceListingLink } from "@marion/contracts/marketplace-links";
 import { flush, onSettled } from "solid-js";
 import { appPort } from "./app-port";
 import { useSettings } from "./features/settings/settings-context";

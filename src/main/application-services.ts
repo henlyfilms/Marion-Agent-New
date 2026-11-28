@@ -3,9 +3,9 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
-import { leadingAddress } from "@openbot/contracts/chat-tag-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@marion/contracts/agent-providers";
+import { leadingAddress } from "@marion/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AgentStatus,
   AppVariant,
@@ -18,7 +18,7 @@ import type {
   VoiceModelStatus,
   VoiceServerSettings,
   VoiceStreamTranscript,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   agentBrowserProfile,
   agentMemoryEnabled,
@@ -37,11 +37,11 @@ import {
   latestTurnAnswer,
   MARION_LIFE_ENDPOINT,
   MARION_LIFE_MCP_SERVER_ID,
-} from "@openbot/contracts/ipc";
-import { isValidSemver } from "@openbot/contracts/release-version";
-import { localeDirection } from "@openbot/i18n";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isValidSemver } from "@marion/contracts/release-version";
+import { localeDirection } from "@marion/i18n";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactSecrets, toLogValue } from "@marion/logging";
 import { Effect, Fiber, Schema } from "effect";
 import {
   app,
@@ -78,8 +78,8 @@ import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-fo
 import { spawnDockerCli } from "../backend/linux-computer/docker-cli";
 import { makeDockerRuntime } from "../backend/linux-computer/docker-runtime";
 import { MailboxStore } from "../backend/mailbox-store";
+import { MarionDatabase } from "../backend/marion-database";
 import { McpOAuth } from "../backend/mcp-oauth-provider";
-import { OpenBotDatabase } from "../backend/openbot-database";
 import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
 import { perfTime } from "../backend/perf-probe-hooks";
@@ -358,7 +358,7 @@ import {
   type UpdateAdapter,
   UpdateService,
 } from "./update-service";
-import { listSiblingOpenBotInstances } from "./update-sibling-instances";
+import { listSiblingMarionInstances } from "./update-sibling-instances";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
 import { VideoReader } from "./video-reader";
@@ -392,58 +392,58 @@ import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflo
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 
-const logger = createOpenBotLogger("application-services");
-const SETUP_FILE = "openbot-setup-v2.json";
-const APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v3.json";
-const V2_APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v2.json";
-const ROUTINE_FEED_FILE = "openbot-routine-feed-v1.json";
-const LEGACY_APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v1.json";
-const LANGUAGE_PREFERENCE_FILE = "openbot-language-preference-v1.json";
-const LOGO_COLOR_PREFERENCE_FILE = "openbot-logo-color-preference-v1.json";
-export const APPEARANCE_PREFERENCE_FILE = "openbot-appearance-preference-v1.json";
-const INTERFACE_SIZE_PREFERENCE_FILE = "openbot-interface-size-preference-v1.json";
-const NOTIFICATION_PREFERENCE_FILE = "openbot-notification-preference-v1.json";
-const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "openbot-busy-message-mode-v1.json";
-const AGENT_DEFAULTS_PREFERENCE_FILE = "openbot-agent-defaults-v1.json";
+const logger = createMarionLogger("application-services");
+const SETUP_FILE = "marion-setup-v2.json";
+const APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v3.json";
+const V2_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v2.json";
+const ROUTINE_FEED_FILE = "marion-routine-feed-v1.json";
+const LEGACY_APPROVAL_AUTOMATION_FILE = "marion-approval-automation-v1.json";
+const LANGUAGE_PREFERENCE_FILE = "marion-language-preference-v1.json";
+const LOGO_COLOR_PREFERENCE_FILE = "marion-logo-color-preference-v1.json";
+export const APPEARANCE_PREFERENCE_FILE = "marion-appearance-preference-v1.json";
+const INTERFACE_SIZE_PREFERENCE_FILE = "marion-interface-size-preference-v1.json";
+const NOTIFICATION_PREFERENCE_FILE = "marion-notification-preference-v1.json";
+const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "marion-busy-message-mode-v1.json";
+const AGENT_DEFAULTS_PREFERENCE_FILE = "marion-agent-defaults-v1.json";
 const MODEL_DEFAULTS_PREFERENCE_FILE = "marion-model-defaults-v1.json";
 const UNIVERSAL_TEAM_PREFERENCE_FILE = "marion-universal-team-v1.json";
-const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
-const MEMORY_REVIEW_PREFERENCE_FILE = "openbot-memory-review-v1.json";
-const SKILL_LEARNING_PREFERENCE_FILE = "openbot-skill-learning-v1.json";
-const LEARNING_PREFERENCE_FILE = "openbot-learning-v1.json";
-const BROWSING_MEMORY_PREFERENCE_FILE = "openbot-browsing-memory-v1.json";
-const USER_BROWSING_FILE = "openbot-browsing-steps-v1.json";
-const AGENT_NOTIFICATION_LEVELS_FILE = "openbot-agent-notification-levels-v1.json";
-const SIDEBAR_PINS_FILE = "openbot-sidebar-pins-v1.json";
-const HOST_TURN_LIMITS_PREFERENCE_FILE = "openbot-host-turn-limits-v1.json";
-const SERVER_PERSONALITY_PREFERENCE_FILE = "openbot-server-personality-v1.json";
-const PROMPT_CACHE_TTL_PREFERENCE_FILE = "openbot-prompt-cache-ttl-v1.json";
-const CLAUDE_USER_SETUP_PREFERENCE_FILE = "openbot-claude-user-setup-v1.json";
-const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "openbot-cache-expiry-compaction-v1.json";
-const CRM_PREFERENCE_FILE = "openbot-crm-v1.json";
-const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "openbot-claude-compact-window-v1.json";
-const PROVIDER_ENVIRONMENT_PREFERENCE_FILE = "openbot-provider-environment-v1.json";
-const MODEL_VISIBILITY_PREFERENCE_FILE = "openbot-model-visibility-v1.json";
-const EXTERNAL_LINK_PREFERENCE_FILE = "openbot-external-link-preference-v1.json";
-const APP_BEHAVIOR_PREFERENCE_FILE = "openbot-app-behavior-preference-v1.json";
-const DYNAMIC_ISLAND_PREFERENCE_FILE = "openbot-dynamic-island-preference-v1.json";
-const REMOTE_CHAT_CONTENT_PREFERENCE_FILE = "openbot-remote-chat-content-v1.json";
-const BROWSER_STATE_FILE = "openbot-browser-state-v1.json";
-const SIDEBAR_LAYOUT_FILE = "openbot-sidebar-layout-v1.json";
-const CUSTOM_PROVIDERS_FILE = "openbot-custom-providers-v1.json";
-const PROVIDER_CREDENTIAL_FILE = "openbot-provider-credentials-v1.json";
-const OWNER_PROFILE_FILE = "openbot-owner-profile-v1.json";
-const MCP_OAUTH_FILE = "openbot-mcp-oauth-v1.json";
-const MCP_OAUTH_PROXY_FILE = "openbot-mcp-oauth-proxy-v1.json";
-const GITHUB_CONNECTOR_FILE = "openbot-github-connector-v1.json";
-const LINK_ACCOUNT_FILE = "openbot-link-account-v1.json";
-const ONEPASSWORD_CONNECTOR_FILE = "openbot-onepassword-connector-v1.json";
-const BITWARDEN_CONNECTOR_FILE = "openbot-bitwarden-connector-v1.json";
-const PROTONPASS_CONNECTOR_FILE = "openbot-protonpass-connector-v1.json";
-const VAULT_FILE = "openbot-vault-v1.json";
-const HERMES_IMPORT_LINKS_FILE = "openbot-hermes-imports-v1.json";
+const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "marion-agent-memory-limit-v1.json";
+const MEMORY_REVIEW_PREFERENCE_FILE = "marion-memory-review-v1.json";
+const SKILL_LEARNING_PREFERENCE_FILE = "marion-skill-learning-v1.json";
+const LEARNING_PREFERENCE_FILE = "marion-learning-v1.json";
+const BROWSING_MEMORY_PREFERENCE_FILE = "marion-browsing-memory-v1.json";
+const USER_BROWSING_FILE = "marion-browsing-steps-v1.json";
+const AGENT_NOTIFICATION_LEVELS_FILE = "marion-agent-notification-levels-v1.json";
+const SIDEBAR_PINS_FILE = "marion-sidebar-pins-v1.json";
+const HOST_TURN_LIMITS_PREFERENCE_FILE = "marion-host-turn-limits-v1.json";
+const SERVER_PERSONALITY_PREFERENCE_FILE = "marion-server-personality-v1.json";
+const PROMPT_CACHE_TTL_PREFERENCE_FILE = "marion-prompt-cache-ttl-v1.json";
+const CLAUDE_USER_SETUP_PREFERENCE_FILE = "marion-claude-user-setup-v1.json";
+const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "marion-cache-expiry-compaction-v1.json";
+const CRM_PREFERENCE_FILE = "marion-crm-v1.json";
+const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "marion-claude-compact-window-v1.json";
+const PROVIDER_ENVIRONMENT_PREFERENCE_FILE = "marion-provider-environment-v1.json";
+const MODEL_VISIBILITY_PREFERENCE_FILE = "marion-model-visibility-v1.json";
+const EXTERNAL_LINK_PREFERENCE_FILE = "marion-external-link-preference-v1.json";
+const APP_BEHAVIOR_PREFERENCE_FILE = "marion-app-behavior-preference-v1.json";
+const DYNAMIC_ISLAND_PREFERENCE_FILE = "marion-dynamic-island-preference-v1.json";
+const REMOTE_CHAT_CONTENT_PREFERENCE_FILE = "marion-remote-chat-content-v1.json";
+const BROWSER_STATE_FILE = "marion-browser-state-v1.json";
+const SIDEBAR_LAYOUT_FILE = "marion-sidebar-layout-v1.json";
+const CUSTOM_PROVIDERS_FILE = "marion-custom-providers-v1.json";
+const PROVIDER_CREDENTIAL_FILE = "marion-provider-credentials-v1.json";
+const OWNER_PROFILE_FILE = "marion-owner-profile-v1.json";
+const MCP_OAUTH_FILE = "marion-mcp-oauth-v1.json";
+const MCP_OAUTH_PROXY_FILE = "marion-mcp-oauth-proxy-v1.json";
+const GITHUB_CONNECTOR_FILE = "marion-github-connector-v1.json";
+const LINK_ACCOUNT_FILE = "marion-link-account-v1.json";
+const ONEPASSWORD_CONNECTOR_FILE = "marion-onepassword-connector-v1.json";
+const BITWARDEN_CONNECTOR_FILE = "marion-bitwarden-connector-v1.json";
+const PROTONPASS_CONNECTOR_FILE = "marion-protonpass-connector-v1.json";
+const VAULT_FILE = "marion-vault-v1.json";
+const HERMES_IMPORT_LINKS_FILE = "marion-hermes-imports-v1.json";
 
-const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
+const PACKAGED_BUNDLE_IDENTIFIER = "app.marion.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
@@ -674,7 +674,7 @@ export async function createApplicationServices({
   prepareForUpdateInstall,
   quitting,
 }: ApplicationServiceContext): Promise<ApplicationServices> {
-  performance.mark("openbot:services.start");
+  performance.mark("marion:services.start");
   teardown.push(
     TEARDOWN_ORDER.providerLog,
     "the provider log",
@@ -839,25 +839,25 @@ export async function createApplicationServices({
   const store = new AgentStore(
     app.getPath("userData"),
     homedir(),
-    new OpenBotDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
+    new MarionDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
     () => agentDefaults.get(),
   );
-  performance.mark("openbot:services.pre-store");
+  performance.mark("marion:services.pre-store");
   await runCauseEffect(store.initialize());
-  performance.mark("openbot:services.store");
+  performance.mark("marion:services.store");
   teardown.push(TEARDOWN_ORDER.database, "the database", () => store.database.close(), { afterAbandonedSteps: true });
   const skillCreator = new ManagedSkillService(
     app.isPackaged
-      ? join(process.resourcesPath, "managed-skills", "openbot-skill-creator", "SKILL.md")
-      : resolve(__dirname, "../../resources/managed-skills/openbot-skill-creator/SKILL.md"),
+      ? join(process.resourcesPath, "managed-skills", "marion-skill-creator", "SKILL.md")
+      : resolve(__dirname, "../../resources/managed-skills/marion-skill-creator/SKILL.md"),
     undefined,
     undefined,
     SKILL_CREATOR_SKILL_SLUG,
   );
   const dataSkill = new ManagedSkillService(
     app.isPackaged
-      ? join(process.resourcesPath, "managed-skills", "openbot-data", "SKILL.md")
-      : resolve(__dirname, "../../resources/managed-skills/openbot-data/SKILL.md"),
+      ? join(process.resourcesPath, "managed-skills", "marion-data", "SKILL.md")
+      : resolve(__dirname, "../../resources/managed-skills/marion-data/SKILL.md"),
     undefined,
     undefined,
     DATA_SKILL_SLUG,
@@ -871,7 +871,7 @@ export async function createApplicationServices({
       },
     ),
   );
-  performance.mark("openbot:services.skills");
+  performance.mark("marion:services.skills");
   const sidebarLayout = new SidebarLayoutStore(join(app.getPath("userData"), SIDEBAR_LAYOUT_FILE));
   await runCauseEffect(sidebarLayout.initialize());
   const libraryFolders = new LibraryFoldersStore(join(app.getPath("userData"), LIBRARY_FOLDERS_FILE));
@@ -950,7 +950,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));
-  performance.mark("openbot:services.browser");
+  performance.mark("marion:services.browser");
   const browserPictureInPicture = new BrowserPictureInPicture({
     mainWindow,
     browser,
@@ -1114,9 +1114,9 @@ export async function createApplicationServices({
     ),
     knownAgentIds: () => store.list().map((agent) => agent.id),
   });
-  const providerUse = new ProviderUseSettingsStore(join(app.getPath("userData"), "openbot-provider-use-v1.json"));
+  const providerUse = new ProviderUseSettingsStore(join(app.getPath("userData"), "marion-provider-use-v1.json"));
   const providerAccounts = new ProviderAccountStore(
-    join(app.getPath("userData"), "openbot-provider-accounts-v1.json"),
+    join(app.getPath("userData"), "marion-provider-accounts-v1.json"),
     join(app.getPath("userData"), "provider-accounts"),
   );
   await Promise.all([runCauseEffect(providerUse.load()), runCauseEffect(providerAccounts.load())]);
@@ -1180,7 +1180,7 @@ export async function createApplicationServices({
   const providerDetectionSettings = new ProviderDetectionSettingsStore(
     join(app.getPath("userData"), PROVIDER_DETECTION_SETTINGS_FILE),
   );
-  performance.mark("openbot:services.preferences");
+  performance.mark("marion:services.preferences");
   await runCauseEffect(providerDetectionSettings.load());
   const modelReleaseCatalog = new ModelReleaseCatalog();
   const providerDetection = await Effect.runPromise(
@@ -1198,10 +1198,12 @@ export async function createApplicationServices({
     join(app.getPath("userData"), PROVIDER_CREDENTIAL_FILE),
     secretCipher,
   );
-  performance.mark("openbot:services.provider-detection");
+  performance.mark("marion:services.provider-detection");
   const credentialLoadError = await Effect.runPromise(providerCredentials.load());
   if (credentialLoadError) {
-    logger.warn(`OpenBot could not read the provider key file (${credentialLoadError.name}). It was left unchanged.`);
+    logger.warn(
+      `Marion Agent could not read the provider key file (${credentialLoadError.name}). It was left unchanged.`,
+    );
   }
   const providerEnvironmentSetting = providerEnvironmentControl(providerEnvironment, providerCredentials, (provider) =>
     service.providerSpawnSettingsChanged(provider).pipe(
@@ -1217,7 +1219,7 @@ export async function createApplicationServices({
   const mcpOAuthStore = new McpOAuthStore(join(app.getPath("userData"), MCP_OAUTH_FILE), secretCipher);
   const mcpOAuthLoadError = await Effect.runPromise(mcpOAuthStore.load());
   if (mcpOAuthLoadError) {
-    logger.warn(`OpenBot could not read the MCP sign-in file (${mcpOAuthLoadError.name}). It was left unchanged.`);
+    logger.warn(`Marion Agent could not read the MCP sign-in file (${mcpOAuthLoadError.name}). It was left unchanged.`);
   }
   const mcpOAuthProxySettings = new McpOAuthProxySettingsFile(
     join(app.getPath("userData"), MCP_OAUTH_PROXY_FILE),
@@ -1226,15 +1228,15 @@ export async function createApplicationServices({
   const mcpOAuthProxyLoadError = await Effect.runPromise(mcpOAuthProxySettings.load());
   if (mcpOAuthProxyLoadError) {
     logger.warn(
-      `OpenBot could not read the MCP sign-in proxy file (${mcpOAuthProxyLoadError.name}). A new port is used.`,
+      `Marion Agent could not read the MCP sign-in proxy file (${mcpOAuthProxyLoadError.name}). A new port is used.`,
     );
   }
   let mcpOAuthAuthority: McpOAuth | null = null;
   const mcpOAuthDeepLink = () =>
-    (process.platform === "linux" || app.isPackaged) && app.isDefaultProtocolClient("openbot")
+    (process.platform === "linux" || app.isPackaged) && app.isDefaultProtocolClient("marion")
       ? MCP_OAUTH_REDIRECT_URL
       : undefined;
-  performance.mark("openbot:services.mcp-sign-in-file");
+  performance.mark("marion:services.mcp-sign-in-file");
   const mcpOAuthRedirect = await startMcpOAuthRedirectServer({
     language,
     preferredPort: MCP_OAUTH_REDIRECT_PORT,
@@ -1262,7 +1264,7 @@ export async function createApplicationServices({
     openExternal: openLink,
     redirectUrl: mcpOAuthRedirect?.redirectUrl ?? MCP_OAUTH_REDIRECT_URL,
     deepLinkRedirectUrl: mcpOAuthDeepLink,
-    logger: createOpenBotLogger("mcp-oauth"),
+    logger: createMarionLogger("mcp-oauth"),
   });
   mcpOAuthAuthority = mcpOAuth;
   teardown.push(TEARDOWN_ORDER.mcpOAuth, "MCP token refresh", () => Effect.runPromise(mcpOAuth.close()));
@@ -1322,7 +1324,7 @@ export async function createApplicationServices({
     openExternal: openLink,
   });
   await runCauseEffect(onePasswordConnector.load());
-  performance.mark("openbot:services.connectors");
+  performance.mark("marion:services.connectors");
   teardown.push(TEARDOWN_ORDER.onePasswordConnector, "the 1Password connection", () =>
     runCauseEffect(onePasswordConnector.dispose()),
   );
@@ -1378,7 +1380,7 @@ export async function createApplicationServices({
       architecture: process.arch,
       homeDirectory: homedir(),
       pathVariable: process.env.PATH ?? null,
-      overrides: [process.env.OPENBOT_CUA_DRIVER_PATH, process.env.CUA_DRIVER_PATH],
+      overrides: [process.env.MARION_CUA_DRIVER_PATH, process.env.CUA_DRIVER_PATH],
       ...(installDirectory === undefined ? {} : { installDirectory }),
       ...(localAppDataDirectory === undefined ? {} : { localAppDataDirectory }),
       applicationsDirectory: "/Applications",
@@ -1485,7 +1487,7 @@ export async function createApplicationServices({
   const processLauncher = process.platform === "win32" ? new ProcessLauncher() : null;
   if (processLauncher)
     teardown.push(TEARDOWN_ORDER.processLauncher, "the process launcher", () => processLauncher.dispose());
-  performance.mark("openbot:services.computer-use");
+  performance.mark("marion:services.computer-use");
   if (process.platform === "win32") await Effect.runPromise(sweepProviderTemp(providerTempDirectory));
   const agentApiKeys = new AgentApiKeys(join(app.getPath("userData"), "agent-api-keys"), vault.items);
   await Effect.runPromise(agentApiKeys.registerSaved());
@@ -1753,7 +1755,7 @@ export async function createApplicationServices({
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
     },
-    marionTools: { coder: coderRelay, cloud: cloudSessionHost(claudeCloudProcess) },
+    personalTools: { coder: coderRelay, cloud: cloudSessionHost(claudeCloudProcess) },
     linuxComputer: linuxComputers.toolsHost,
     mcpServerKeys: {
       authorization: (mcpServerId) => (mcpServerId === MARION_LIFE_MCP_SERVER_ID ? marionLifeKey.get() : null),
@@ -1762,7 +1764,7 @@ export async function createApplicationServices({
       { prefix: "", name: PASSWORD_MANAGER_BRANDS.onepassword, vault: onePasswordConnector },
       { prefix: "bitwarden:", name: PASSWORD_MANAGER_BRANDS.bitwarden, vault: bitwardenConnector },
       ...passwordManagers.routes(),
-      { prefix: "openbot:", name: "the OpenBot Vault", vault: vault.logins },
+      { prefix: "marion:", name: "the Marion Agent Vault", vault: vault.logins },
     ]),
     vaultItems: vault.items,
     linkWallet: linkAccount,
@@ -2120,9 +2122,9 @@ export async function createApplicationServices({
         adapters: [
           stripeSource({
             fetch: (input, init) => net.fetch(input.href, init),
-            ...(app.isPackaged || !process.env.OPENBOT_DEV_STRIPE_API_BASE
+            ...(app.isPackaged || !process.env.MARION_DEV_STRIPE_API_BASE
               ? {}
-              : { apiBase: process.env.OPENBOT_DEV_STRIPE_API_BASE }),
+              : { apiBase: process.env.MARION_DEV_STRIPE_API_BASE }),
           }),
         ],
       },
@@ -2144,7 +2146,7 @@ export async function createApplicationServices({
   });
   await Effect.runPromise(routineFeed.start());
   teardown.push(TEARDOWN_ORDER.routineFeed, "the routine feed", () => Effect.runPromise(routineFeed.stop()));
-  performance.mark("openbot:services.routines");
+  performance.mark("marion:services.routines");
   githubConnector.onAgentAccessChanged(() => {
     void runCauseEffect(service.notifyGitHubConnectorChanged()).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
@@ -2180,7 +2182,7 @@ export async function createApplicationServices({
   });
   if (!setupState.completed || service.enabledMcpServers().length > 0)
     Effect.runFork(providerRuntimes.ensureToolRuntimes());
-  performance.mark("openbot:services.messaging");
+  performance.mark("marion:services.messaging");
   await runCauseEffect(sidebarLayout.reconcileAgents(service.sidebarChatIds()));
   libraryFolders.onChanged(() => service.notifyLibraryFoldersChanged());
   workflowFolders.onChanged(() => service.notifyWorkflowFoldersChanged());
@@ -2262,7 +2264,7 @@ export async function createApplicationServices({
     agents: service,
     owner: () => ownerProfile.get(),
   });
-  performance.mark("openbot:services.team");
+  performance.mark("marion:services.team");
   const machineAlertStore = new MachineAlertPreferenceStore(
     join(app.getPath("userData"), MACHINE_ALERTS_PREFERENCE_FILE),
   );
@@ -2323,7 +2325,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
     await Effect.runPromise(eventsRuntime.stop());
   });
-  performance.mark("openbot:services.hosted");
+  performance.mark("marion:services.hosted");
   const agentAdminSettings = createAgentAdminSettings({ agents: service, approvalAutomation });
   const agentHostSettings = createAgentHostSettings({ agents: service, busyMessageMode, agentDefaults });
   const agentDefaultsSettings = createAgentDefaultsSettings({ agents: service, agentDefaults, busyMessageMode });
@@ -2625,7 +2627,7 @@ export async function createApplicationServices({
     remove: (mcpServerId) => mcpAccessStore.remove(mcpServerId),
   };
   const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
-  performance.mark("openbot:services.remote-desktop");
+  performance.mark("marion:services.remote-desktop");
   const trace = new TraceFile({ directory: join(app.getPath("userData"), "logs") });
   teardown.push(TEARDOWN_ORDER.trace, "the trace file", () => Effect.runPromise(trace.close()));
   const resourceMonitor = new ResourceMonitor({
@@ -2643,7 +2645,7 @@ export async function createApplicationServices({
   );
   service.on("event", (event) => resourceMonitor.observeAgentEvent(event));
   resourceMonitor.start(() => {});
-  performance.mark("openbot:services.plugin-catalog");
+  performance.mark("marion:services.plugin-catalog");
   criticalActionTargets = { agents: service, person };
   configureAttachmentProtocol({ mailbox, agents: service, attachmentPreviews });
   configureServerLogoProtocols({ teamStore });
@@ -2665,23 +2667,23 @@ export async function createApplicationServices({
   const voiceModelFetch = (input: string | URL | Request, init?: RequestInit) =>
     net.fetch(input instanceof URL ? input.href : input, init);
   const voice = new VoiceTranscriptionService({
-    resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
+    resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".marion-build/voice"),
     modelDirectories: {
       "parakeet-tdt-0.6b-v3": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", PARAKEET_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice/model"),
+        : resolve(".marion-build/voice/model"),
       "parakeet-unified-en-0.6b": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", PARAKEET_UNIFIED_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", PARAKEET_UNIFIED_MODEL_DIRECTORY),
+        : resolve(".marion-build/voice", PARAKEET_UNIFIED_MODEL_DIRECTORY),
       "bark-3.0-plus": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", BARK_PLUS_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", BARK_PLUS_MODEL_DIRECTORY),
+        : resolve(".marion-build/voice", BARK_PLUS_MODEL_DIRECTORY),
       "whisper-turbo": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", WHISPER_TURBO_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", WHISPER_TURBO_MODEL_DIRECTORY),
+        : resolve(".marion-build/voice", WHISPER_TURBO_MODEL_DIRECTORY),
       "cohere-transcribe-03-2026": app.isPackaged
         ? join(app.getPath("userData"), "runtimes", COHERE_TRANSCRIBE_MODEL_DIRECTORY)
-        : resolve(".openbot-build/voice", COHERE_TRANSCRIBE_MODEL_DIRECTORY),
+        : resolve(".marion-build/voice", COHERE_TRANSCRIBE_MODEL_DIRECTORY),
     },
     preferences: voicePreferences,
     apiKeys: { elevenlabs: voiceApiKeys, groq: groqVoiceKeys },
@@ -2708,10 +2710,10 @@ export async function createApplicationServices({
   });
   await runCauseEffect(xaiSpeechKeys.load());
   const speech = new VoiceSpeechService({
-    resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".openbot-build/voice"),
+    resourcesRoot: app.isPackaged ? join(process.resourcesPath, "voice") : resolve(".marion-build/voice"),
     modelDirectory: app.isPackaged
       ? join(app.getPath("userData"), "runtimes", SUPERTONIC_MODEL_DIRECTORY)
-      : resolve(".openbot-build/voice", SUPERTONIC_MODEL_DIRECTORY),
+      : resolve(".marion-build/voice", SUPERTONIC_MODEL_DIRECTORY),
     preferences: speechPreferences,
     spawnHost: spawnVoiceSpeechHost,
     apiKeys: { elevenlabs: voiceApiKeys, xai: xaiSpeechKeys },
@@ -2737,7 +2739,9 @@ export async function createApplicationServices({
     updateMetadataAvailable &&
     isValidSemver(currentVersion);
   if (app.isPackaged && updateMetadataAvailable && !isValidSemver(currentVersion)) {
-    logger.warn(`OpenBot updates are disabled because the application version is not valid SemVer: ${currentVersion}`);
+    logger.warn(
+      `Marion Agent updates are disabled because the application version is not valid SemVer: ${currentVersion}`,
+    );
   }
   let updateAdapter: UpdateAdapter = createDisabledUpdateAdapter();
   let updaterEnabled = updatesEnabled;
@@ -2761,7 +2765,7 @@ export async function createApplicationServices({
     ...(app.isPackaged
       ? {
           checkSiblingInstances: () =>
-            listSiblingOpenBotInstances({
+            listSiblingMarionInstances({
               executablePath: app.getPath("exe"),
               currentPid: process.pid,
               platform: process.platform,
@@ -2771,7 +2775,7 @@ export async function createApplicationServices({
                   if (siblings.length === 0) return;
                   const list = siblings.map(({ pid, uid }) => `pid ${pid} (uid ${uid})`).join(", ");
                   logger.warn(
-                    `OpenBot update install refused: other OpenBot processes run from this application: ${list}`,
+                    `Marion Agent update install refused: other Marion Agent processes run from this application: ${list}`,
                   );
                 }),
               ),
@@ -2868,9 +2872,9 @@ export async function createApplicationServices({
     log: (message) => logger.info(message),
   });
   teardown.push(TEARDOWN_ORDER.idleRestart, "the restart when idle", () => idleRestart.dispose());
-  performance.mark("openbot:services.updates");
+  performance.mark("marion:services.updates");
   await runCauseEffect(hostUpdateCoordinator.tick());
-  performance.mark("openbot:services.host-update");
+  performance.mark("marion:services.host-update");
   hostUpdateCoordinator.start();
   teardown.push(TEARDOWN_ORDER.hostUpdateCoordinator, "the host update coordinator", () =>
     Effect.runPromise(hostUpdateCoordinator.stop()),

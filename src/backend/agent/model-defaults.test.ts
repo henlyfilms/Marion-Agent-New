@@ -4,7 +4,7 @@ import {
   decodeModelDefaults,
   type ModelDefaults,
   resolveAgentRuntime,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 
 const ownedAgent = { provider: "claude", model: "claude-fable-5", reasoningEffort: "high" } as const;

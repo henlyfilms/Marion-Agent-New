@@ -1,5 +1,5 @@
-import { loopbackCallback } from "@openbot/contracts/ipc";
-import { registerSecretValue } from "@openbot/logging";
+import { loopbackCallback } from "@marion/contracts/ipc";
+import { registerSecretValue } from "@marion/logging";
 import { Duration, Effect } from "effect";
 
 const REPLAY_TIMEOUT = Duration.seconds(10);

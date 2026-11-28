@@ -1,13 +1,13 @@
-import type { BrowserDockIsland, LocalBrowserSecretResponse } from "@openbot/contracts/ipc";
-import { Button, LoaderCircle, MousePointer2, X } from "@openbot/ui";
-import { QuestionPromptBubble } from "@openbot/ui/components/QuestionPromptBubble";
-import type { ComposerAgent } from "@openbot/ui/data";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { BrowserSecretCard, type BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
-import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
-import { RichMessageText } from "@openbot/ui/features/conversation/RichMessageText";
-import type { SendShortcut } from "@openbot/ui/features/conversation/send-shortcut";
-import { useText } from "@openbot/ui/text";
+import type { BrowserDockIsland, LocalBrowserSecretResponse } from "@marion/contracts/ipc";
+import { Button, LoaderCircle, MousePointer2, X } from "@marion/ui";
+import { QuestionPromptBubble } from "@marion/ui/components/QuestionPromptBubble";
+import type { ComposerAgent } from "@marion/ui/data";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { BrowserSecretCard, type BrowserSecretVault } from "@marion/ui/features/conversation/BrowserSecretCard";
+import { ApprovalCard } from "@marion/ui/features/conversation/ConversationPrompts";
+import { RichMessageText } from "@marion/ui/features/conversation/RichMessageText";
+import type { SendShortcut } from "@marion/ui/features/conversation/send-shortcut";
+import { useText } from "@marion/ui/text";
 import { Match, Show, Switch } from "solid-js";
 
 export type BrowserIslandContent = BrowserDockIsland;

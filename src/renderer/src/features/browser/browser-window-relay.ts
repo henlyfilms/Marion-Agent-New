@@ -1,12 +1,12 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   BrowserTab,
   BrowserWindowAction,
   BrowserWindowModel,
   BrowserWindowTabDetails,
   ServerSummary,
-} from "@openbot/contracts/ipc";
-import type { BrowserHistoryEntry } from "@openbot/ui/features/browser/browser-suggestions";
+} from "@marion/contracts/ipc";
+import type { BrowserHistoryEntry } from "@marion/ui/features/browser/browser-suggestions";
 import { createEffect, onCleanup, snapshot } from "solid-js";
 import type { BrowserPort } from "./browser-port";
 import { browserSessionHistory, canReopenBrowserTab } from "./browser-tab-session";

@@ -1,4 +1,4 @@
-import { type McpServerConfig, mcpSignInEvent } from "@openbot/contracts/ipc";
+import { type McpServerConfig, mcpSignInEvent } from "@marion/contracts/ipc";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps } from "../conversation-types";

@@ -11,10 +11,10 @@ import {
   type McpServerConfig,
   marionLifeServerConfig,
   type SetMarionLifeOptionsInput,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Effect, Result, Schema } from "effect";
 import type { DeletingAgentSnapshot } from "../backend/agent-service";
 import { type MarionLifeClient, redactMarionLifeKey } from "./marion-life-client";
@@ -36,7 +36,7 @@ export const MARION_LIFE_KEY_FILE = "marion-life-key.json";
 const DRAIN_INTERVAL_MS = 60_000;
 const DELETION_DEDUP_MS = 10 * 60_000;
 
-const logger = createOpenBotLogger("marion-life");
+const logger = createMarionLogger("marion-life");
 
 export interface MarionLifeSettings {
   outboxEnabled: boolean;

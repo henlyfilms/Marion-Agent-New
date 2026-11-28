@@ -1,7 +1,7 @@
-import type { AgentDockEdge } from "@openbot/contracts/ipc";
-import { Button } from "@openbot/ui";
-import { agentDockBody } from "@openbot/ui/features/agent-dock/AgentDock";
-import { useText } from "@openbot/ui/text";
+import type { AgentDockEdge } from "@marion/contracts/ipc";
+import { Button } from "@marion/ui";
+import { agentDockBody } from "@marion/ui/features/agent-dock/AgentDock";
+import { useText } from "@marion/ui/text";
 import { createEffect, onSettled } from "solid-js";
 
 export const AGENT_DOCK_STRIP_WIDTH = 6;

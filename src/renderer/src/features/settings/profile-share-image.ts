@@ -1,14 +1,14 @@
-import type { OwnerProfile } from "@openbot/contracts/ipc";
+import type { OwnerProfile } from "@marion/contracts/ipc";
 import {
   heatLevel,
   heatmapMonths,
   heatmapWeeks,
   type ProfileDay,
   type ProfileStats,
-} from "@openbot/team-client/profile-stats";
-import { userInitials } from "@openbot/ui";
-import { usageCompact } from "@openbot/ui/features/usage/usage-format";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/team-client/profile-stats";
+import { userInitials } from "@marion/ui";
+import { usageCompact } from "@marion/ui/features/usage/usage-format";
+import { currentText } from "@marion/ui/text";
 import { drawLogo, ellipsize, FONT } from "../agent-templates/agent-template-card";
 
 const WIDTH = 1200;
@@ -62,14 +62,14 @@ function shareColors(): ShareColors {
     return value;
   };
   return {
-    surface: token("--openbot-paper"),
-    text: token("--openbot-paper-text"),
-    muted: token("--openbot-paper-text-muted"),
-    border: token("--openbot-paper-border"),
-    accent: token("--openbot-accent"),
-    accentSoft: token("--openbot-accent-soft"),
-    logo: token("--openbot-logo-production"),
-    logoEye: token("--openbot-logo-production-eye"),
+    surface: token("--marion-paper"),
+    text: token("--marion-paper-text"),
+    muted: token("--marion-paper-text-muted"),
+    border: token("--marion-paper-border"),
+    accent: token("--marion-accent"),
+    accentSoft: token("--marion-accent-soft"),
+    logo: token("--marion-logo-production"),
+    logoEye: token("--marion-logo-production-eye"),
   };
 }
 
@@ -105,7 +105,7 @@ async function drawHeader(
   const logoSize = 56;
   const textX = PAD + AVATAR + 24;
   const textWidth = WIDTH - PAD - logoSize - 24 - textX;
-  const name = account.name?.trim() || "OpenBot";
+  const name = account.name?.trim() || "Marion Agent";
   context.fillStyle = colors.text;
   context.font = `600 40px ${FONT}`;
   const nameLine = context.measureText(name).width > textWidth ? ellipsize(context, name, textWidth) : name;

@@ -1,4 +1,4 @@
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 
 export type ComposioCall = "read" | "write" | "unreadable";
 

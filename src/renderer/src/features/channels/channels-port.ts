@@ -1,5 +1,5 @@
-import type { AttachmentSummary, FilePreview, OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
+import type { AttachmentSummary, FilePreview, MarionDesktopApi } from "@marion/contracts/ipc";
+import type { AttachmentMediaSource } from "@marion/ui/features/conversation/AttachmentCards";
 import type { ChannelMemoriesApi } from "../conversation/memories-port";
 import type { EventRoutinesApi } from "../conversation/routine-webhooks-api";
 import type { ChannelRoutinesApi } from "../conversation/routines-port";
@@ -7,7 +7,7 @@ import type { ChannelFoldersApi } from "./channel-folders-port";
 
 export interface ChannelsPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     | "channelCommand"
     | "chooseAttachments"
     | "listChannels"
@@ -20,29 +20,29 @@ export interface ChannelsPort {
   > &
     ChannelMemoriesApi &
     ChannelRoutinesApi &
-    Partial<Pick<OpenBotDesktopApi["agent"], "discardDraftAttachment" | "downloadAttachments">> &
-    Partial<Pick<OpenBotDesktopApi["agent"], "deleteChannelMessage">> &
-    Partial<Pick<OpenBotDesktopApi["agent"], "setChannelImage">> &
-    Partial<ChannelFoldersApi & Pick<OpenBotDesktopApi["agent"], "chooseChannelFolder">> &
+    Partial<Pick<MarionDesktopApi["agent"], "discardDraftAttachment" | "downloadAttachments">> &
+    Partial<Pick<MarionDesktopApi["agent"], "deleteChannelMessage">> &
+    Partial<Pick<MarionDesktopApi["agent"], "setChannelImage">> &
+    Partial<ChannelFoldersApi & Pick<MarionDesktopApi["agent"], "chooseChannelFolder">> &
     Partial<
       Pick<
-        OpenBotDesktopApi["agent"],
+        MarionDesktopApi["agent"],
         "clearChannelContext" | "compactChannelContext" | "channelCompactAvailability" | "deleteChannelHistory"
       >
     >;
   eventRoutines?: EventRoutinesApi | undefined;
-  browser: Pick<OpenBotDesktopApi["browser"], "capturePreview">;
-  openUrl: OpenBotDesktopApi["openUrl"];
+  browser: Pick<MarionDesktopApi["browser"], "capturePreview">;
+  openUrl: MarionDesktopApi["openUrl"];
   fileActions: "native" | "browser";
   previewAttachment?: (attachment: AttachmentSummary) => Promise<FilePreview>;
   attachmentMedia?: AttachmentMediaSource;
   visualPage?: (attachment: AttachmentSummary) => Promise<string>;
   importAttachments?: (files: File[]) => Promise<AttachmentSummary[]>;
-  onAttachmentImport?: OpenBotDesktopApi["agent"]["onAttachmentImport"];
+  onAttachmentImport?: MarionDesktopApi["agent"]["onAttachmentImport"];
 }
 
 export function channelsPort(): ChannelsPort {
-  const api = window.openbot;
+  const api = window.marion;
   return {
     agent: api.agent,
     browser: api.browser,

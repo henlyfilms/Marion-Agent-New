@@ -1,43 +1,43 @@
 .feedback-offer {
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--marion-space-3);
   text-align: center;
 }
 
 .feedback-offer-emoji {
-  font-size: var(--openbot-text-display);
+  font-size: var(--marion-text-display);
   line-height: 1;
-  animation: feedback-offer-wiggle 900ms var(--openbot-ease-out) 200ms both;
+  animation: feedback-offer-wiggle 900ms var(--marion-ease-out) 200ms both;
 }
 
 .feedback-offer-headline {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-semibold);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-xl);
+  font-weight: var(--marion-weight-semibold);
 }
 
 .feedback-offer-quote {
   display: grid;
   width: 100%;
   box-sizing: border-box;
-  gap: var(--openbot-space-1);
+  gap: var(--marion-space-1);
   margin: 0;
-  border-inline-start: 3px solid var(--openbot-border);
-  color: var(--openbot-text-secondary);
-  padding-inline-start: var(--openbot-space-3);
+  border-inline-start: 3px solid var(--marion-border);
+  color: var(--marion-text-secondary);
+  padding-inline-start: var(--marion-space-3);
   text-align: start;
 }
 
 .feedback-offer-quote strong {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-medium);
   overflow-wrap: anywhere;
 }
 
 .feedback-offer-quote p {
   margin: 0;
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  font-size: var(--marion-text-lg);
+  line-height: var(--marion-leading-lg);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -46,7 +46,7 @@
   display: flex;
   width: 100%;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .feedback-offer-actions > :last-child {
@@ -54,22 +54,22 @@
 }
 
 .feedback-sent {
-  gap: var(--openbot-space-3);
+  gap: var(--marion-space-3);
 }
 
 .feedback-sent > * {
-  animation: feedback-sent-in 320ms var(--openbot-ease-out) 80ms both;
+  animation: feedback-sent-in 320ms var(--marion-ease-out) 80ms both;
 }
 
 .feedback-sent-badge {
-  animation: feedback-sent-pop 420ms var(--openbot-ease-out) 260ms both;
+  animation: feedback-sent-pop 420ms var(--marion-ease-out) 260ms both;
 }
 
 .feedback-sent-body {
   margin: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-lg);
+  line-height: var(--marion-leading-lg);
 }
 
 .feedback-sent-footer {
@@ -77,41 +77,41 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  border-top: 1px solid var(--openbot-border);
-  padding-top: var(--openbot-space-3);
+  gap: var(--marion-space-3);
+  border-top: 1px solid var(--marion-border);
+  padding-top: var(--marion-space-3);
 }
 
 .feedback-sent-actions {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
   margin-inline-start: auto;
 }
 
 .feedback-sent-actions > .feedback-sent-change {
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .feedback-sent-actions > .feedback-sent-change:hover {
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
 }
 
 .feedback-sent-note {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
 }
 
 .feedback-sent-panel {
   display: grid;
   min-width: 0;
-  gap: var(--openbot-space-2);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface-raised);
-  padding: var(--openbot-space-2);
+  gap: var(--marion-space-2);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-surface-raised);
+  padding: var(--marion-space-2);
 }
 
 .feedback-sent-panel > .feedback-sent-choice.ui-button {
@@ -121,66 +121,66 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   justify-content: start;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  gap: var(--marion-space-3);
+  padding: var(--marion-space-2) var(--marion-space-3);
   text-align: start;
   white-space: normal;
 }
 
 .feedback-sent-choice svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  color: var(--openbot-text-muted);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  color: var(--marion-text-muted);
 }
 
 .feedback-sent-choice-text {
   display: grid;
   min-width: 0;
-  gap: var(--openbot-space-1);
+  gap: var(--marion-space-1);
 }
 
 .feedback-sent-choice-title {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-lg);
+  font-weight: var(--marion-weight-medium);
 }
 
 .feedback-sent-choice-hint {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
-  line-height: var(--openbot-leading-lg);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-regular);
+  line-height: var(--marion-leading-lg);
 }
 
 .feedback-sent-confirm {
   display: grid;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-1);
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-1);
 }
 
 .feedback-sent-confirm p {
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-lg);
+  line-height: var(--marion-leading-lg);
 }
 
 .feedback-sent-confirm .feedback-sent-error {
-  color: var(--openbot-danger-text);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-danger-text);
+  font-size: var(--marion-text-sm);
 }
 
 .feedback-sent-confirm-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .feedback-sent-title {
   min-width: 0;
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

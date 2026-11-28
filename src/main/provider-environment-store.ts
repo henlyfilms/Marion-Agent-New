@@ -7,15 +7,15 @@ import {
   type ProviderEnvironmentProvider,
   type ProviderEnvironmentUpdate,
   providerEnvironmentProblem,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema, Semaphore } from "effect";
 import { PreferenceStore } from "./preference-file";
 import {
   CredentialFileTooLarge,
   type CredentialStoreFailure,
-  type OpenBotSecretName,
+  type MarionSecretName,
   type ProviderCredentialStore,
 } from "./provider-credential-store";
 
@@ -29,8 +29,8 @@ interface StoredEnvironment {
   providers: Partial<Record<ProviderEnvironmentProvider, StoredVariable[]>>;
 }
 
-function providerEnvironmentSecret(provider: ProviderEnvironmentProvider, name: string): OpenBotSecretName {
-  return `openbot:provider-env:${provider}:${name}`;
+function providerEnvironmentSecret(provider: ProviderEnvironmentProvider, name: string): MarionSecretName {
+  return `marion:provider-env:${provider}:${name}`;
 }
 
 function decodeVariable(value: unknown): StoredVariable | null {

@@ -4,8 +4,8 @@ import {
   type InstanceExportResult,
   parseApplyInstanceTransferInput,
   parseExportInstanceInput,
-} from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
 import { Effect } from "effect";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions, shell } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -33,7 +33,7 @@ export function instanceTransferIpcHandlers({
     const date = new Date().toISOString().slice(0, 10);
     const options: SaveDialogOptions = {
       title: translate("dialog.saveTransfer"),
-      defaultPath: join(app.getPath("downloads"), `openbot-transfer-${date}.zip`),
+      defaultPath: join(app.getPath("downloads"), `marion-transfer-${date}.zip`),
       filters,
       showsTagField: false,
     };

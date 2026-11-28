@@ -1,4 +1,4 @@
-import type { BrowserBounds, BrowserPictureInPictureEvent } from "@openbot/contracts/ipc";
+import type { BrowserBounds, BrowserPictureInPictureEvent } from "@marion/contracts/ipc";
 import { Effect, Schema } from "effect";
 import { BrowserWindow, screen, WebContentsView } from "electron";
 import type { BrowserHost } from "../backend/browser-host";
@@ -62,7 +62,7 @@ export class BrowserPictureInPicture {
       maximizable: false,
       skipTaskbar: true,
       backgroundColor: windowBackgroundColor(PICTURE_IN_PICTURE_DARK_BACKGROUND),
-      title: "OpenBot Browser",
+      title: "Marion Agent Browser",
       icon: this.#options.iconPath,
       webPreferences: {
         preload: this.#options.preloadPath,
@@ -132,13 +132,13 @@ export class BrowserPictureInPicture {
     const developmentUrl = this.#options.developmentUrl;
     const pageUrl = developmentUrl
       ? new URL("browser-pip.html", `${developmentUrl}/`)
-      : new URL("openbot-app://app/browser-pip.html");
+      : new URL("marion-app://app/browser-pip.html");
     yield* pipCall(() => window.loadURL(pageUrl.toString()));
     if (controlsView.webContents.isDestroyed()) return bounds;
     yield* pipCall(() =>
       developmentUrl
         ? controlsView.webContents.loadURL(new URL("browser-pip-controls.html", `${developmentUrl}/`).toString())
-        : controlsView.webContents.loadURL("openbot-app://app/browser-pip-controls.html"),
+        : controlsView.webContents.loadURL("marion-app://app/browser-pip-controls.html"),
     );
     if (!window.isDestroyed()) {
       this.#startHoverTracking(window, controlsView);

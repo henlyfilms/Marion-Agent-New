@@ -1,18 +1,18 @@
-import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AgentModelChoice,
   type AgentStatus,
   type ClientAgentModelOption,
   sameAgentModelChoice,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
-import type { AgentProfile } from "@openbot/ui/data";
+} from "@marion/contracts/ipc";
+import type { AgentProfile } from "@marion/ui/data";
 import {
   type BackupModelSource,
   rememberedBackupModels,
   type UsageLimitAskCardProps,
   usageLimitAskOptions,
-} from "@openbot/ui/features/conversation/BackupModels";
+} from "@marion/ui/features/conversation/BackupModels";
 import { type Accessor, createEffect } from "solid-js";
 import { useTurns } from "../../turns";
 import { useAgents } from "../agents/agents-context";

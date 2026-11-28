@@ -1,6 +1,6 @@
-import type { AddedAgent, AgentTemplateDetail, ServerSummary } from "@openbot/contracts/ipc";
-import { AgentTemplateInstallDialog } from "@openbot/ui/features/agents/AgentTemplateInstallDialog";
-import { useText } from "@openbot/ui/text";
+import type { AddedAgent, AgentTemplateDetail, ServerSummary } from "@marion/contracts/ipc";
+import { AgentTemplateInstallDialog } from "@marion/ui/features/agents/AgentTemplateInstallDialog";
+import { useText } from "@marion/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type AgentTemplateInstallCalls, agentTemplatesPort } from "./agent-templates-port";

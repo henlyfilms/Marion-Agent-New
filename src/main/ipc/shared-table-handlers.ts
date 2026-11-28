@@ -1,5 +1,5 @@
-import { isDeleteSharedTableInput } from "@openbot/contracts/ipc";
-import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
+import { isDeleteSharedTableInput } from "@marion/contracts/ipc";
+import { guardedDecoder } from "@marion/contracts/ipc-decoding";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { IpcGroupHandlers } from "./define-ipc-group";

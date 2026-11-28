@@ -1,4 +1,4 @@
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { MarionLifeCallFailed, type MarionLifeValue } from "./marion-life-client";

@@ -1,13 +1,13 @@
-import type { CrmApplyResult, CrmChange, CrmPaymentPageInput } from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
-import { type CrmLayout, defaultCrmLayout, readCrmLayout, SOURCE_KEY_PAGE } from "@openbot/ui/features/crm/crm-model";
-import type { CrmData, CrmDrawerData, CrmViewProps } from "@openbot/ui/features/crm/crm-state";
-import { useText } from "@openbot/ui/text";
+import type { CrmApplyResult, CrmChange, CrmPaymentPageInput } from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import { type CrmLayout, defaultCrmLayout, readCrmLayout, SOURCE_KEY_PAGE } from "@marion/ui/features/crm/crm-model";
+import type { CrmData, CrmDrawerData, CrmViewProps } from "@marion/ui/features/crm/crm-state";
+import { useText } from "@marion/ui/text";
 import { createSignal, createStore, onCleanup, reconcile } from "solid-js";
 import { applyCustomerEdit, type CrmCustomerEdit, customerEdit, rollBackCustomerEdit } from "./crm-optimistic";
 import type { CrmChangeCause, CrmHost } from "./crm-port";
 
-const LAYOUT_KEY = "openbot:crm-layout:";
+const LAYOUT_KEY = "marion:crm-layout:";
 const CHANGE_DELAY_MS = 200;
 
 function readLayout(serverId: string): CrmLayout {

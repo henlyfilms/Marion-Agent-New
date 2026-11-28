@@ -1,10 +1,10 @@
-import type { BitwardenHostConnectInput } from "@openbot/contracts/ipc";
+import type { BitwardenHostConnectInput } from "@marion/contracts/ipc";
 import {
   BITWARDEN_CONNECTOR_KEY_LIMIT,
   BITWARDEN_CONNECTOR_PASSWORD_LIMIT,
   BITWARDEN_CONNECTOR_URL_LIMIT,
-} from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
-import { registerSecretValue } from "@openbot/logging";
+} from "@marion/contracts/team-protocol/bitwarden-connector-v1";
+import { registerSecretValue } from "@marion/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { BitwardenConnectorService } from "../bitwarden-connector-service";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";

@@ -1,9 +1,6 @@
-import type { SaveWebhookRelayInput } from "@openbot/contracts/ipc";
-import { isString } from "@openbot/contracts/runtime-values";
-import {
-  WEBHOOK_RELAY_TOKEN_MAX_LENGTH,
-  WEBHOOK_RELAY_URL_MAX_LENGTH,
-} from "@openbot/contracts/webhook-relay-protocol";
+import type { SaveWebhookRelayInput } from "@marion/contracts/ipc";
+import { isString } from "@marion/contracts/runtime-values";
+import { WEBHOOK_RELAY_TOKEN_MAX_LENGTH, WEBHOOK_RELAY_URL_MAX_LENGTH } from "@marion/contracts/webhook-relay-protocol";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { WebhookRelaySettings } from "../webhook-relay-settings";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";

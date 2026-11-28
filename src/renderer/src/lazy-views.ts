@@ -13,7 +13,7 @@ export const LibraryPanel = lazy(() =>
 );
 export const CrmPage = lazy(() => import("./features/crm/CrmPage").then((module) => ({ default: module.CrmPage })));
 export const GlobalSearch = lazy(() =>
-  import("@openbot/ui/components/GlobalSearch").then((module) => ({ default: module.GlobalSearch })),
+  import("@marion/ui/components/GlobalSearch").then((module) => ({ default: module.GlobalSearch })),
 );
 export const FirstRunFlow = lazy(() =>
   import("./features/onboarding/FirstRunFlow").then((module) => ({ default: module.FirstRunFlow })),

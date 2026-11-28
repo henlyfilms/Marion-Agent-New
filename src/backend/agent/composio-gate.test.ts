@@ -69,7 +69,7 @@ describe("composioCall", () => {
 describe("Composio in the owner approval rules", () => {
   it("finds Composio by server name or tool name", () => {
     expect(isComposioTool("mcp__composio", "GMAIL_SEND_EMAIL")).toBe(true);
-    expect(isComposioTool("mcp__openbot_composio", "GMAIL_SEND_EMAIL")).toBe(true);
+    expect(isComposioTool("mcp__marion_composio", "GMAIL_SEND_EMAIL")).toBe(true);
     expect(isComposioTool(null, "COMPOSIO_SEARCH_TOOLS")).toBe(true);
     expect(isComposioTool("mcp__notion", "search")).toBe(false);
   });
@@ -80,21 +80,21 @@ describe("Composio in the owner approval rules", () => {
     expect(claudeToolOwnerApproval("mcp__composio__COMPOSIO_MULTI_EXECUTE_TOOL", { tools: "x" })).toBe("unreadable");
   });
 
-  it("asks the owner for a Composio write from Codex under the openbot_ server name", () => {
-    expect(requiresOwnerApproval("GMAIL_SEND_EMAIL", {}, {}, "openbot_composio")).toBe("connected-app");
-    expect(requiresOwnerApproval("GMAIL_FETCH_EMAILS", {}, {}, "openbot_composio")).toBeNull();
+  it("asks the owner for a Composio write from Codex under the marion_ server name", () => {
+    expect(requiresOwnerApproval("GMAIL_SEND_EMAIL", {}, {}, "marion_composio")).toBe("connected-app");
+    expect(requiresOwnerApproval("GMAIL_FETCH_EMAILS", {}, {}, "marion_composio")).toBeNull();
     expect(
       requiresOwnerApproval(
         "COMPOSIO_MULTI_EXECUTE_TOOL",
         { tools: [{ tool_slug: "SLACK_CHAT_POST_MESSAGE" }] },
         {},
-        "openbot_composio",
+        "marion_composio",
       ),
     ).toBe("connected-app");
   });
 
-  it("keeps the rules for OpenBot tools", () => {
-    expect(requiresOwnerApproval("delete_agent", {}, {}, "openbot")).toBe("deletion");
-    expect(requiresOwnerApproval("list_agents", {}, {}, "openbot")).toBeNull();
+  it("keeps the rules for Marion Agent tools", () => {
+    expect(requiresOwnerApproval("delete_agent", {}, {}, "marion")).toBe("deletion");
+    expect(requiresOwnerApproval("list_agents", {}, {}, "marion")).toBeNull();
   });
 });

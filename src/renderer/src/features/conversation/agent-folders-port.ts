@@ -1,25 +1,25 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import type { AgentFolderCalls } from "@openbot/ui/features/conversation/AgentFolders";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
+import type { AgentFolderCalls } from "@marion/ui/features/conversation/AgentFolders";
 import type {
   AgentInstructionsCalls,
   AgentInstructionsFileCalls,
-} from "@openbot/ui/features/conversation/AgentInstructionsView";
+} from "@marion/ui/features/conversation/AgentInstructionsView";
 
 export function agentFolderCalls(): AgentFolderCalls {
   return {
-    list: (agentId) => window.openbot.agent.listAgentFolders(agentId),
+    list: (agentId) => window.marion.agent.listAgentFolders(agentId),
     choose: (agentId, replace) =>
-      window.openbot.agent.chooseAgentFolder(replace === undefined ? { agentId } : { agentId, replace }),
-    add: (agentId, path) => window.openbot.agent.addAgentFolder({ agentId, path }),
-    remove: (agentId, path) => window.openbot.agent.removeAgentFolder({ agentId, path }),
-    drop: (agentId, folder) => window.openbot.agent.addDroppedAgentFolder(agentId, folder),
-    exclude: (agentId) => window.openbot.agent.chooseAgentExclusion(agentId),
-    addExclusion: (agentId, path) => window.openbot.agent.addAgentExclusion({ agentId, path }),
-    include: (agentId, path) => window.openbot.agent.removeAgentExclusion({ agentId, path }),
+      window.marion.agent.chooseAgentFolder(replace === undefined ? { agentId } : { agentId, replace }),
+    add: (agentId, path) => window.marion.agent.addAgentFolder({ agentId, path }),
+    remove: (agentId, path) => window.marion.agent.removeAgentFolder({ agentId, path }),
+    drop: (agentId, folder) => window.marion.agent.addDroppedAgentFolder(agentId, folder),
+    exclude: (agentId) => window.marion.agent.chooseAgentExclusion(agentId),
+    addExclusion: (agentId, path) => window.marion.agent.addAgentExclusion({ agentId, path }),
+    include: (agentId, path) => window.marion.agent.removeAgentExclusion({ agentId, path }),
   };
 }
 
-export type AgentInstructionsApi = Pick<OpenBotDesktopApi["agent"], "readAgentInstructions" | "saveAgentInstructions">;
+export type AgentInstructionsApi = Pick<MarionDesktopApi["agent"], "readAgentInstructions" | "saveAgentInstructions">;
 
 type InstructionsWatcher = Parameters<AgentInstructionsFileCalls["watch"]>[0];
 
@@ -39,7 +39,7 @@ export function agentInstructionsCalls(
   api?: AgentInstructionsApi,
 ): Omit<AgentInstructionsCalls, "openLink"> {
   const watchers = watchersOf(serverId ?? "");
-  const agent = () => api ?? window.openbot.agent;
+  const agent = () => api ?? window.marion.agent;
   return {
     read: (agentId) => agent().readAgentInstructions(agentId, serverId),
     save: async (agentId, text, expected) => {
@@ -51,6 +51,6 @@ export function agentInstructionsCalls(
       watchers.add(watcher);
       return () => watchers.delete(watcher);
     },
-    reveal: serverId === undefined ? (agentId) => window.openbot.agent.revealAgentInstructions(agentId) : undefined,
+    reveal: serverId === undefined ? (agentId) => window.marion.agent.revealAgentInstructions(agentId) : undefined,
   };
 }

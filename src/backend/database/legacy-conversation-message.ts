@@ -1,7 +1,7 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { ConversationMessage } from "@openbot/contracts/ipc";
-import { isConversationMessage, isConversationTurnTrace } from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { ConversationMessage } from "@marion/contracts/ipc";
+import { isConversationMessage, isConversationTurnTrace } from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 
 const LEGACY_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   botId: "agentId",

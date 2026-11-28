@@ -1,5 +1,5 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { type AgentSummary, isComposioUrl } from "@openbot/contracts/ipc";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import { type AgentSummary, isComposioUrl } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { DynamicToolCallParams } from "../protocol";
@@ -17,14 +17,14 @@ import {
   resolveCoderFolder,
 } from "./coder-relay-rules";
 import { approvalTextReason } from "./owner-approval-rules";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 
 const ASK_CODER_TOOL = "ask_coder";
 const START_CLOUD_SESSION_TOOL = "start_cloud_session";
 const REQUEST_APP_CONNECTION_TOOL = "request_app_connection";
 
-export const MARION_TOOLS: ReadonlySet<string> = new Set([
+export const PERSONAL_TOOLS: ReadonlySet<string> = new Set([
   ASK_CODER_TOOL,
   START_CLOUD_SESSION_TOOL,
   REQUEST_APP_CONNECTION_TOOL,
@@ -73,7 +73,7 @@ const requestAppConnectionToolSchema = z.strictObject({
     .describe("A Composio connect link (https, composio.dev) from a Composio tool, when you have one."),
 });
 
-export const MARION_TOOL_DEFINITIONS = [
+export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
@@ -135,12 +135,12 @@ export interface CloudSessionHost {
   }): Effect.Effect<{ url: string }, ToolOperationFailed>;
 }
 
-export interface MarionToolsHost {
+export interface PersonalToolsHost {
   coder: CoderHost;
   cloud: CloudSessionHost;
 }
 
-export interface MarionToolContext {
+export interface PersonalToolContext {
   agent: AgentSummary;
   grantedFolders: readonly string[];
   fullAccess: boolean;
@@ -165,21 +165,21 @@ function coderReportText(report: CoderRunReport): string {
   ].join("\n");
 }
 
-const handleAskCoder = Effect.fn("MarionTools.askCoder")(function* (
+const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   params: DynamicToolCallParams,
-  host: MarionToolsHost,
-  context: MarionToolContext,
+  host: PersonalToolsHost,
+  context: PersonalToolContext,
 ) {
   const parsed = askCoderToolSchema.safeParse(params.arguments ?? {});
-  if (!parsed.success) return openBotToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
+  if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
   const input = parsed.data;
   const decision = decideCoderRun(input, context.providerState(input.provider));
-  if (decision.kind === "refuse") return openBotToolFailure(decision.message);
+  if (decision.kind === "refuse") return marionToolFailure(decision.message);
   const resolved = resolveCoderFolder(input.folder, {
     workspace: context.agent.workspacePath,
     granted: context.grantedFolders,
   });
-  if ("error" in resolved) return openBotToolFailure(resolved.error);
+  if ("error" in resolved) return marionToolFailure(resolved.error);
   const { folder } = resolved;
   const alwaysAsk = approvalTextReason(input.prompt) !== null;
   const approvedFolders = new Set(host.coder.folderApproved(context.agent.id, folder) ? [folder] : []);
@@ -189,7 +189,7 @@ const handleAskCoder = Effect.fn("MarionTools.askCoder")(function* (
       `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`,
     );
     if (answer !== "accept")
-      return openBotToolFailure("The owner did not approve this coder run. Do not retry it in this turn.");
+      return marionToolFailure("The owner did not approve this coder run. Do not retry it in this turn.");
     if (!alwaysAsk) yield* host.coder.approveFolder(context.agent.id, folder);
   }
   const { label, sameFolder } = coderRunLabel(input.provider, folder, host.coder.running());
@@ -212,7 +212,7 @@ const handleAskCoder = Effect.fn("MarionTools.askCoder")(function* (
     eventType: "coder.started",
     detail: { runId: started.runId, provider: input.provider, folder },
   });
-  return openBotToolResult({
+  return marionToolResult({
     status: "started",
     runId: started.runId,
     label,
@@ -225,32 +225,32 @@ const handleAskCoder = Effect.fn("MarionTools.askCoder")(function* (
   });
 });
 
-const handleStartCloudSession = Effect.fn("MarionTools.startCloudSession")(function* (
+const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(function* (
   params: DynamicToolCallParams,
-  host: MarionToolsHost,
-  context: MarionToolContext,
+  host: PersonalToolsHost,
+  context: PersonalToolContext,
 ) {
   const parsed = startCloudSessionToolSchema.safeParse(params.arguments ?? {});
   if (!parsed.success)
-    return openBotToolFailure(`The start_cloud_session request is not valid: ${parsed.error.message}`);
+    return marionToolFailure(`The start_cloud_session request is not valid: ${parsed.error.message}`);
   const input = parsed.data;
   const claude = decideCoderRun({ provider: "claude" }, context.providerState("claude"));
-  if (claude.kind === "refuse") return openBotToolFailure(claude.message);
+  if (claude.kind === "refuse") return marionToolFailure(claude.message);
   const resolved = resolveCoderFolder(input.folder, {
     workspace: context.agent.workspacePath,
     granted: context.grantedFolders,
   });
-  if ("error" in resolved) return openBotToolFailure(resolved.error);
+  if ("error" in resolved) return marionToolFailure(resolved.error);
   const support = yield* host.cloud.supported();
   if (!support.supported)
-    return openBotToolFailure(
+    return marionToolFailure(
       `The Claude CLI on this Mac cannot start cloud sessions${support.reason ? `: ${support.reason}` : "."}`,
     );
   const answer = yield* context.approve(
     `Start a Claude cloud session${input.repo ? ` for ${input.repo}` : ""} from ${resolved.folder}: ${input.goal.slice(0, 400)}`,
   );
   if (answer !== "accept")
-    return openBotToolFailure("The owner did not approve the cloud session. Do not retry it in this turn.");
+    return marionToolFailure("The owner did not approve the cloud session. Do not retry it in this turn.");
   const launched = yield* host.cloud.launch({ folder: resolved.folder, goal: input.goal, repo: input.repo ?? null });
   context.postCard({
     itemType: "marion:cloud-session",
@@ -258,22 +258,22 @@ const handleStartCloudSession = Effect.fn("MarionTools.startCloudSession")(funct
     eventType: "cloud-session.started",
     detail: { url: launched.url, folder: resolved.folder },
   });
-  return openBotToolResult({
+  return marionToolResult({
     status: "started",
     url: launched.url,
     note: "The session runs on claude.ai. Give the owner the link in your answer.",
   });
 });
 
-function handleRequestAppConnection(params: DynamicToolCallParams, context: MarionToolContext): OpenBotToolResponse {
+function handleRequestAppConnection(params: DynamicToolCallParams, context: PersonalToolContext): MarionToolResponse {
   const parsed = requestAppConnectionToolSchema.safeParse(params.arguments ?? {});
   if (!parsed.success)
-    return openBotToolFailure(`The request_app_connection request is not valid: ${parsed.error.message}`);
+    return marionToolFailure(`The request_app_connection request is not valid: ${parsed.error.message}`);
   const input = parsed.data;
   if (input.connectUrl !== undefined && !isComposioUrl(input.connectUrl))
-    return openBotToolFailure("connectUrl must be an https link on composio.dev. Leave it out otherwise.");
+    return marionToolFailure("connectUrl must be an https link on composio.dev. Leave it out otherwise.");
   context.showSetting();
-  return openBotToolResult({
+  return marionToolResult({
     status: "shown",
     app: input.app,
     ...(input.connectUrl ? { connectUrl: input.connectUrl } : {}),
@@ -283,14 +283,14 @@ function handleRequestAppConnection(params: DynamicToolCallParams, context: Mari
   });
 }
 
-export const handleMarionTool = Effect.fn("MarionTools.handle")(
+export const handlePersonalTool = Effect.fn("PersonalTools.handle")(
   function* (
     params: DynamicToolCallParams,
-    host: MarionToolsHost | null,
-    context: MarionToolContext,
-  ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+    host: PersonalToolsHost | null,
+    context: PersonalToolContext,
+  ): Effect.fn.Return<MarionToolResponse, ToolOperationFailed> {
     if (params.tool === REQUEST_APP_CONNECTION_TOOL) return handleRequestAppConnection(params, context);
-    if (!host) return openBotToolFailure("This tool is not available on this computer.");
+    if (!host) return marionToolFailure("This tool is not available on this computer.");
     if (params.tool === ASK_CODER_TOOL) return yield* handleAskCoder(params, host, context);
     return yield* handleStartCloudSession(params, host, context);
   },

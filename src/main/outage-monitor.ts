@@ -1,5 +1,5 @@
-import type { ConnectivityNotice, FailureGroup } from "@openbot/contracts/ipc";
-import { type CauseCode, classifyFailure } from "@openbot/user-errors/failure-cause";
+import type { ConnectivityNotice, FailureGroup } from "@marion/contracts/ipc";
+import { type CauseCode, classifyFailure } from "@marion/user-errors/failure-cause";
 
 const NETWORK_CAUSES: ReadonlySet<CauseCode> = new Set(["network", "timeout"]);
 const PROVIDER_CAUSES: ReadonlySet<CauseCode> = new Set([

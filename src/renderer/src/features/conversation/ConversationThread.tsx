@@ -1,12 +1,12 @@
-import { canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { Input } from "@openbot/ui";
-import type { AgentMessage } from "@openbot/ui/data";
-import { ChatSearch } from "@openbot/ui/features/conversation/ChatSearch";
-import { contextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
-import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
-import type { AgentThreadBranchSource } from "@openbot/ui/features/conversation/threads/BranchDivider";
-import { useText } from "@openbot/ui/text";
+import { canPreviewAttachment, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { Input } from "@marion/ui";
+import type { AgentMessage } from "@marion/ui/data";
+import { ChatSearch } from "@marion/ui/features/conversation/ChatSearch";
+import { contextUsageView } from "@marion/ui/features/conversation/ContextUsage";
+import { AgentThreadView } from "@marion/ui/features/conversation/threads/AgentThreadView";
+import type { AgentThreadBranchSource } from "@marion/ui/features/conversation/threads/BranchDivider";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createProjection, createSignal, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
@@ -232,7 +232,7 @@ export function ConversationThread() {
       {(current) => (
         <>
           <Show when={current().threads.acceptsFiles}>
-            <Input ref={setPicker} type="file" multiple hidden tabindex={-1} data-openbot-attachment-picker="true" />
+            <Input ref={setPicker} type="file" multiple hidden tabindex={-1} data-marion-attachment-picker="true" />
           </Show>
           <Show when={threadSearchOpen()}>
             <ChatSearch

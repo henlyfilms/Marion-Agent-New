@@ -3,11 +3,11 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { WebhookRelayConnection, WebhookRelayStatus } from "@openbot/contracts/ipc";
+import type { WebhookRelayConnection, WebhookRelayStatus } from "@marion/contracts/ipc";
 import {
   WEBHOOK_DELIVERY_BODY_BYTES_LIMIT,
   type WebhookDeliveryStatus,
-} from "@openbot/contracts/webhook-relay-protocol";
+} from "@marion/contracts/webhook-relay-protocol";
 import { Effect } from "effect";
 import { type BunWebhookRelay, startBunWebhookRelay } from "../relay/src/bun-server";
 import type { RelayHostState } from "../relay/src/relay-core";
@@ -22,7 +22,7 @@ import {
 } from "../src/main/webhook-security";
 
 const repository = join(dirname(fileURLToPath(import.meta.url)), "..");
-const reportPath = join(repository, ".openbot-build", "webhook-relay-e2e.json");
+const reportPath = join(repository, ".marion-build", "webhook-relay-e2e.json");
 const WAIT_LIMIT_MS = 15_000;
 const TOKEN = randomBytes(32).toString("hex");
 const SECRET = `whsec_${randomBytes(32).toString("base64")}`;

@@ -11,18 +11,18 @@ import {
   workflowAssetClipMedia,
   workflowCatalogMediaModel,
   workflowCatalogSource,
-} from "@openbot/contracts/ipc";
-import { Spinner } from "@openbot/ui";
-import { providerAvailability, providerTurnedOff } from "@openbot/ui/components/provider-model-options";
-import { WorkflowCanvas } from "@openbot/ui/features/workflows/WorkflowCanvas";
-import type { WorkflowAgentProgress } from "@openbot/ui/features/workflows/workflow-board";
+} from "@marion/contracts/ipc";
+import { Spinner } from "@marion/ui";
+import { providerAvailability, providerTurnedOff } from "@marion/ui/components/provider-model-options";
+import { WorkflowCanvas } from "@marion/ui/features/workflows/WorkflowCanvas";
+import type { WorkflowAgentProgress } from "@marion/ui/features/workflows/workflow-board";
 import {
   WORKFLOW_FEATURES_V1,
   type WorkflowCatalogs,
   type WorkflowFeatures,
-} from "@openbot/ui/features/workflows/workflow-model";
-import type { WorkflowPresence } from "@openbot/ui/features/workflows/workflow-presence";
-import { currentText, useText } from "@openbot/ui/text";
+} from "@marion/ui/features/workflows/workflow-model";
+import type { WorkflowPresence } from "@marion/ui/features/workflows/workflow-presence";
+import { currentText, useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { mediaServiceAccountName, noteMediaStepEnded } from "./workflow-media-credits";
 import { createWorkflowsController, type WorkflowRequest } from "./workflows-controller";
@@ -50,7 +50,7 @@ export function WorkflowsCanvas(props: {
   );
   const [sunra, setSunra] = createSignal(false);
   const [higgsfield, setHiggsfield] = createSignal(false);
-  const [openbot, setOpenbot] = createSignal(false);
+  const [marion, setMarion] = createSignal(false);
   const [serviceAccounts, setServiceAccounts] = createSignal<readonly WorkflowMediaServiceAccount[] | null>(null);
   const [catalog, setCatalog] = createSignal<readonly WorkflowMediaCatalogModel[]>([]);
   const [providersRead, setProvidersRead] = createSignal(false);
@@ -66,7 +66,7 @@ export function WorkflowsCanvas(props: {
     void props.host.workflows
       .mediaCredits()
       .then((answer) => {
-        if (!disposed && sent === balanceRequest) setCreditBalance(answer.openbot?.available ?? null);
+        if (!disposed && sent === balanceRequest) setCreditBalance(answer.marion?.available ?? null);
       })
       .catch(() => undefined);
   };
@@ -78,10 +78,10 @@ export function WorkflowsCanvas(props: {
         if (disposed) return;
         setSunra(providers.sunra);
         setHiggsfield(providers.higgsfield);
-        setOpenbot(providers.openbot === true);
+        setMarion(providers.marion === true);
         setServiceAccounts(providers.accounts);
         setProvidersRead(true);
-        if (providers.openbot === true) readCreditBalance();
+        if (providers.marion === true) readCreditBalance();
       })
       .catch(() => undefined);
     void props.host.workflows
@@ -141,7 +141,7 @@ export function WorkflowsCanvas(props: {
       }
       if (!ended) return;
       noteMediaStepEnded();
-      if (openbot()) readCreditBalance();
+      if (marion()) readCreditBalance();
     },
   );
   window.addEventListener("focus", readMediaProviders);
@@ -168,7 +168,7 @@ export function WorkflowsCanvas(props: {
     get imageModels() {
       if (!props.host.mediaSupported()) return [];
       const fixed = WORKFLOW_MEDIA_MODELS.flatMap((model) => {
-        if (model.provider === "sunra" || model.provider === "higgsfield" || model.provider === "openbot") return [];
+        if (model.provider === "sunra" || model.provider === "higgsfield" || model.provider === "marion") return [];
         if (providerTurnedOff(props.status, model.provider)) return [];
         const status = providerAvailability(props.status, props.models, model.provider, currentText().t);
         if (status.state !== "available") return [];
@@ -194,9 +194,9 @@ export function WorkflowsCanvas(props: {
           ...(accounts ? { accounts } : {}),
         }));
       };
-      const credit = openbot()
+      const credit = marion()
         ? catalog()
-            .filter((entry) => entry.provider === "openbot")
+            .filter((entry) => entry.provider === "marion")
             .flatMap((entry) => workflowCatalogMediaModel(entry) ?? [])
         : [];
       return [...credit, ...fixed, ...service("sunra", sunra()), ...service("higgsfield", higgsfield())];
@@ -206,10 +206,10 @@ export function WorkflowsCanvas(props: {
     },
     get unavailableModels() {
       if (!props.host.mediaSupported()) return [];
-      const hidden = openbot()
+      const hidden = marion()
         ? []
         : catalog()
-            .filter((entry) => entry.provider === "openbot")
+            .filter((entry) => entry.provider === "marion")
             .map(({ id, name, kinds }) => ({ id, name, kinds }));
       return [...unavailable(), ...hidden];
     },
@@ -217,7 +217,7 @@ export function WorkflowsCanvas(props: {
       return props.host.mediaSupported() ? props.host.workflows.mediaPrice : undefined;
     },
     get creditBalance() {
-      return openbot() ? creditBalance() : null;
+      return marion() ? creditBalance() : null;
     },
     get mediaSize() {
       return props.host.mediaSizeSupported();

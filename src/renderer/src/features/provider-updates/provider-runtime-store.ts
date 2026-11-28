@@ -8,13 +8,13 @@ import {
   type ProviderRuntimeSnapshot,
   type ProviderRuntimeStatus,
   type ProviderRuntimesDesktopApi,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   type ProviderUpdate,
   providerUpdateAvailable,
   providerUpdatesToAnnounce,
-} from "@openbot/ui/features/provider-updates/provider-update";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/features/provider-updates/provider-update";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { FALLBACK_PROVIDER_RUNTIMES } from "../../app-defaults";
 import {
@@ -50,7 +50,7 @@ export function createProviderRuntimeStore(
   let announced: ProviderUpdate[] = [];
   let disposed = false;
   function providerUpdate(provider: AgentProviderId, snapshot = providerRuntimeSnapshot()): ProviderUpdate {
-    if (!isManagedRuntimeProvider(provider)) throw new Error("OpenBot does not manage this provider's CLI.");
+    if (!isManagedRuntimeProvider(provider)) throw new Error("Marion Agent does not manage this provider's CLI.");
     const runtime = snapshot.providers[provider];
     const systemVersion = owners.systemCliVersion?.(provider, runtime) ?? null;
     const availableVersion = runtime.availableVersion ?? null;

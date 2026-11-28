@@ -1,4 +1,4 @@
-import type { LinuxComputerLeftover, LinuxComputerOverview } from "@openbot/contracts/ipc";
+import type { LinuxComputerLeftover, LinuxComputerOverview } from "@marion/contracts/ipc";
 import {
   Alert,
   AlertContent,
@@ -14,7 +14,7 @@ import {
   ItemTitle,
   SettingsSection,
   TriangleAlert,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";

@@ -7,9 +7,9 @@ import {
   modelLabelOrId,
   providerDefaultEffort,
   resolveAgentRuntime,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import type { AgentRuntimeDefaultsView } from "@openbot/ui/features/conversation/AgentSettingsPanel";
+} from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
+import type { AgentRuntimeDefaultsView } from "@marion/ui/features/conversation/AgentSettingsPanel";
 import { createSignal, onSettled } from "solid-js";
 import { settingsPort } from "./settings-port";
 

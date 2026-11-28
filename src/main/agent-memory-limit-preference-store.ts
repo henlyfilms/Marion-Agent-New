@@ -1,9 +1,5 @@
-import {
-  type AgentMemoryLimitPreference,
-  DEFAULT_AGENT_MEMORY_LIMIT,
-  isAgentMemoryLimit,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type AgentMemoryLimitPreference, DEFAULT_AGENT_MEMORY_LIMIT, isAgentMemoryLimit } from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";

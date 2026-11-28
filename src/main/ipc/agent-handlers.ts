@@ -19,11 +19,11 @@ import {
   parseSetOwnServerNotificationLevelInput,
   parseSetSidebarPinsInput,
   withWorkspaceOnlyLimit,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { pendingPromptsWithinLimits } from "@openbot/contracts/team-protocol/pending-prompts-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { pendingPromptsWithinLimits } from "@marion/contracts/team-protocol/pending-prompts-v1";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { duplicateAgentIntoLayout } from "../../backend/agent/duplication-gate";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -88,7 +88,7 @@ import {
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
-const modelLogger = createOpenBotLogger("provider-models");
+const modelLogger = createMarionLogger("provider-models");
 
 function logRejectedModels<T>(models: T, source: "local" | "remote"): T {
   if (!Array.isArray(models)) return models;

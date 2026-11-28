@@ -1,5 +1,5 @@
-import type { MachineMetric } from "@openbot/contracts/ipc";
-import { Button, IconButton, RadialProgress, X } from "@openbot/ui";
+import type { MachineMetric } from "@marion/contracts/ipc";
+import { Button, IconButton, RadialProgress, X } from "@marion/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 

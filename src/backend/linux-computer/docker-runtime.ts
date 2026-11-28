@@ -1,5 +1,5 @@
-import type { DockerState, LinuxComputerState } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { DockerState, LinuxComputerState } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Semaphore } from "effect";
 import {
   backgroundJob,

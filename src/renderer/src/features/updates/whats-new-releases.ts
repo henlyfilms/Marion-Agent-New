@@ -1,5 +1,5 @@
-import type { TranslatedLocale } from "@openbot/i18n";
-import type { WhatsNewRelease } from "@openbot/ui/features/updates/whats-new";
+import type { TranslatedLocale } from "@marion/i18n";
+import type { WhatsNewRelease } from "@marion/ui/features/updates/whats-new";
 import { z } from "zod";
 import { releaseVersion } from "./whats-new-history";
 import notesUrl from "./whats-new-releases.json?url&no-inline";

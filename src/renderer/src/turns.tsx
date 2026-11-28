@@ -6,10 +6,10 @@ import type {
   AgentWaitsSnapshot,
   QueueSnapshot,
   RoutineFields,
-} from "@openbot/contracts/ipc";
-import type { AgentActiveQueues } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-import { approvalIsCut, withWholeApproval } from "@openbot/team-client/runtime-attention";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AgentActiveQueues } from "@marion/contracts/team-protocol/agent-active-queues-v1";
+import { approvalIsCut, withWholeApproval } from "@marion/team-client/runtime-attention";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { useAnsweredPrompts } from "./answered-prompts";
 import {

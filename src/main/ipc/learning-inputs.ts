@@ -5,8 +5,8 @@ import {
   type LearnFromChatInput,
   type LearningSettings,
   type UndoLearningInput,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { isObject, requireString } from "./validation";
 
 function onlyKeys(value: DynamicRecord, keys: readonly string[], message: string): void {

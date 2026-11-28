@@ -1,4 +1,4 @@
-import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   AVATAR_HUES,
   type AvatarHue,
@@ -19,13 +19,13 @@ import {
   type BrowserWindowModel,
   type BrowserWindowTabDetails,
   isAvatarColor,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 import {
   BROWSER_HTTP_SIGN_IN_PASSWORD_LIMIT,
   BROWSER_HTTP_SIGN_IN_USERNAME_LIMIT,
-} from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/team-protocol/browser-http-sign-in-v1";
+import { sourceText } from "@marion/i18n/source";
 import { isObject, requireString } from "./validation";
 
 export function parseBrowserOpen(value: unknown): BrowserOpenInput {

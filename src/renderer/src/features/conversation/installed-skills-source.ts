@@ -1,4 +1,4 @@
-import type { ServerSummary } from "@openbot/contracts/ipc";
+import type { ServerSummary } from "@marion/contracts/ipc";
 import type { AgentSkillsMode } from "./AgentSkillsModal";
 
 export function installedSkillsRequestKey(

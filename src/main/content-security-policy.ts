@@ -6,12 +6,12 @@ export function buildContentSecurityPolicy(packaged: boolean): string {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: openbot-attachment: openbot-remote-attachment: openbot-avatar: openbot-remote-avatar: openbot-server-logo: openbot-remote-server-logo: https:${developmentImageSources}`,
+    `img-src 'self' data: marion-attachment: marion-remote-attachment: marion-avatar: marion-remote-avatar: marion-server-logo: marion-remote-server-logo: https:${developmentImageSources}`,
     "font-src 'self' data:",
-    "media-src 'self' blob: openbot-attachment: openbot-remote-attachment:",
-    `connect-src 'self' openbot-attachment: openbot-remote-attachment: ws://127.0.0.1:*${developmentSources}`,
+    "media-src 'self' blob: marion-attachment: marion-remote-attachment:",
+    `connect-src 'self' marion-attachment: marion-remote-attachment: ws://127.0.0.1:*${developmentSources}`,
     "object-src 'none'",
-    "frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: http://127.0.0.1:* http://localhost:*",
+    "frame-src 'self' marion-attachment: marion-remote-attachment: marion-visual: marion-remote-visual: http://127.0.0.1:* http://localhost:*",
     "base-uri 'none'",
   ].join("; ");
 }

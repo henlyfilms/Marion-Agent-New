@@ -1,90 +1,90 @@
 .mcp-connect-card {
   display: flex;
   flex-direction: column;
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-grouped);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-grouped);
 }
 
 .mcp-connect-row {
   position: relative;
   margin: 0;
-  padding: var(--openbot-space-3);
+  padding: var(--marion-space-3);
 }
 
 .mcp-connect-row + .mcp-connect-row {
-  border-top: 1px solid var(--openbot-border-grouped);
+  border-top: 1px solid var(--marion-border-grouped);
 }
 
 .mcp-local-heading {
   margin: 0;
-  padding-inline-end: var(--openbot-space-6);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-semibold);
-  line-height: var(--openbot-leading-sm);
+  padding-inline-end: var(--marion-space-6);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-semibold);
+  line-height: var(--marion-leading-sm);
 }
 
 .mcp-local-steps {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
-  margin: var(--openbot-space-2) 0 0;
-  padding-inline-start: var(--openbot-space-4);
+  gap: var(--marion-space-2);
+  margin: var(--marion-space-2) 0 0;
+  padding-inline-start: var(--marion-space-4);
   list-style: decimal;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .mcp-local-steps > li::marker {
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .mcp-local-address {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--marion-space-3);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .mcp-local-address > code {
   overflow-wrap: anywhere;
-  color: var(--openbot-text-primary);
-  font-family: var(--openbot-font-mono);
+  color: var(--marion-text-primary);
+  font-family: var(--marion-font-mono);
 }
 
 .mcp-connect-docs {
   position: absolute;
-  top: var(--openbot-space-3);
-  inset-inline-end: var(--openbot-space-3);
-  gap: var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  top: var(--marion-space-3);
+  inset-inline-end: var(--marion-space-3);
+  gap: var(--marion-space-1-5);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .mcp-connect-docs > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .mcp-connect-privacy {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--marion-space-2);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .mcp-connect-privacy svg {
   flex: none;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  color: var(--marion-text-muted);
 }
 
 .mcp-sign-in-page-note {
@@ -94,8 +94,8 @@
 
 .mcp-sign-in-relay-open {
   display: flex;
-  gap: var(--openbot-space-2);
-  margin-top: var(--openbot-space-4);
+  gap: var(--marion-space-2);
+  margin-top: var(--marion-space-4);
 }
 
 .provider-code-login-body > .mcp-sign-in-relay-open > :first-child {
@@ -103,7 +103,7 @@
 }
 
 .mcp-sign-in-relay-form {
-  margin-top: var(--openbot-space-4);
+  margin-top: var(--marion-space-4);
 }
 
 :is(.integration-wizard-body, .provider-code-login-body) > :is(.mcp-sign-in-relay-open, .mcp-sign-in-relay-form) {
@@ -116,7 +116,7 @@
 
 .mcp-sign-in-relay-row {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .mcp-sign-in-relay-row > .ui-input {

@@ -12,7 +12,7 @@ import {
   type MarionImportCounts,
   type Routine,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { createAgentInstructionsFiles } from "../src/main/agent-instructions-files";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
@@ -28,7 +28,7 @@ import { UniversalTeamPreferenceStore } from "../src/main/universal-team-prefere
 
 const repository = join(dirname(fileURLToPath(import.meta.url)), "..");
 const fixture = join(repository, "src/main/marion-import/test-fixtures/synthetic-bots-export.md");
-const reportPath = join(repository, ".openbot-build", "marion-import-e2e.json");
+const reportPath = join(repository, ".marion-build", "marion-import-e2e.json");
 const root = await mkdtemp(join(tmpdir(), "marion-import-e2e-"));
 const run = Effect.runPromise;
 

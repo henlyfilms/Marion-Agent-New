@@ -1,4 +1,4 @@
-import { parseRegistryId, parseRegistryInstall, parseRegistryQuery } from "@openbot/contracts/ipc";
+import { parseRegistryId, parseRegistryInstall, parseRegistryQuery } from "@marion/contracts/ipc";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AcpRegistry } from "../acp-registry";
 import type { IpcGroupHandlers } from "./define-ipc-group";

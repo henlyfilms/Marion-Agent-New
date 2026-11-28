@@ -7,7 +7,7 @@ import {
   type UniversalMemory,
   type UniversalMemoryChange,
   type UniversalSkillsSnapshot,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   Alert,
   AlertContent,
@@ -28,7 +28,7 @@ import {
   Textarea,
   Trash2,
   TriangleAlert,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";

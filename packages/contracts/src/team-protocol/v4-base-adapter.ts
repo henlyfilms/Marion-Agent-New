@@ -78,7 +78,7 @@ export function decodeTeamProtocolV4BaseCurrentHttpResponse(
 }
 
 function isInstalledSkillsRoute(method: string, path: string): boolean {
-  return method === "GET" && /^\/v1\/agents\/[^/]+\/skills$/u.test(new URL(path, "http://openbot.invalid").pathname);
+  return method === "GET" && /^\/v1\/agents\/[^/]+\/skills$/u.test(new URL(path, "http://marion.invalid").pathname);
 }
 
 function toWireAgentKeysForRequestPath(path: string, value: TeamProtocolV4BaseJsonValue): TeamProtocolV4BaseJsonValue {

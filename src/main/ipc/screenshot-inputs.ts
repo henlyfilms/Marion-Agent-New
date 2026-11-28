@@ -1,5 +1,5 @@
-import { type AttachScreenshotInput, type ListRecentScreenshotsInput, SCREENSHOT_LIMITS } from "@openbot/contracts/ipc";
-import { isNumber } from "@openbot/contracts/runtime-values";
+import { type AttachScreenshotInput, type ListRecentScreenshotsInput, SCREENSHOT_LIMITS } from "@marion/contracts/ipc";
+import { isNumber } from "@marion/contracts/runtime-values";
 import { isObject, requireString } from "./validation";
 
 export function parseListRecentScreenshots(value: unknown): ListRecentScreenshotsInput {

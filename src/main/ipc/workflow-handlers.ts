@@ -5,8 +5,8 @@ import {
   parseWorkflowFolderAction,
   type WorkflowFileHostExport,
   type WorkflowFileSaveResult,
-} from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
 import { app, type BrowserWindow, dialog, type SaveDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { WorkflowsHandle } from "../../backend/workflows/workflows";

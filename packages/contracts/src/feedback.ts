@@ -1,6 +1,6 @@
 import type { ConversationMessage } from "./ipc-conversation-messages";
 
-const FEEDBACK_REPOSITORY = "nightly-labs/openbot";
+const FEEDBACK_REPOSITORY = "henlyfilms/Marion-Agent-New";
 
 type BugReportPlatform = "macOS" | "Windows" | "Linux" | "Web client";
 

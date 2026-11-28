@@ -32,7 +32,7 @@ renderer hides those controls from a member. The wire carries no absolute paths,
 download files travel only as category totals. A host without the capability reads as null, and the
 surface asks for an update; a change is refused before any request. The desktop Library page and
 the phone Library (the server drawer) read the same `host` scope. The file types, the type filter
-and the order of both are in `@openbot/team-client/stored-files`.
+and the order of both are in `@marion/team-client/stored-files`.
 
 The optional `storage-channel-v1` capability adds `POST /v1/storage/channel-files`
 (`team-protocol/storage-channel-v1.ts`), with `channelId` and an optional `force`. It answers the file
@@ -58,7 +58,7 @@ frozen `storage-disk-v1` reply cannot get a new field, so this is a new route. O
 measures it (`src/backend/user-files-bytes.ts`, `nice -n 19 du -s -x -c`), at most each 10 minutes,
 in the background after the first value. It is null on another host, and on a machine with Docker,
 because `du` cannot read the Docker folder. The clients count the plan storage that is left
-(`hostedPlanDisk` in `@openbot/contracts/hosted-servers`) from `userBytes`. When it is null or the
+(`hostedPlanDisk` in `@marion/contracts/hosted-servers`) from `userBytes`. When it is null or the
 host does not have the capability, they subtract `HOSTED_SERVER_BASE_IMAGE_GB` for the system, which
 is correct only for a boat sandbox. Every member can read it. The desktop, the web client and mobile
 prefer this route and use `storage-disk-v1` with an older host.
@@ -67,7 +67,7 @@ The optional `library-folders-v1` capability (`team-protocol/library-folders-v1.
 adds `POST /v1/library-folders` and `POST /v1/library-folders/actions` for the folders of the Library
 page. Each agent has folders for its files, five levels in all, and a file is in one folder of its
 agent or in none. The folders are a layout over the stored files: a change moves, copies and deletes
-no file. The host keeps them in `openbot-library-folders-v1.json` in its user data
+no file. The host keeps them in `marion-library-folders-v1.json` in its user data
 (`src/backend/library-folders-store.ts`), and `src/main/library-folders-service.ts` applies each change
 for the `storage:getLibraryFolders` and `storage:changeLibraryFolders` IPC of this computer and for the
 route, so a joined server uses the same rules. The service reads the agent of a file from the `host`
@@ -95,7 +95,7 @@ such as `docker run --cpus`), it is the cgroup's `usage_usec` against that limit
 is the limit; otherwise it is the use of all cores of the machine. The panel reads it each minute
 while it is open; the read routes are passive. `.../machine/alerts` and `.../alerts/update` read and
 set one level per metric (50–99%) and the owner or admin who gets the alert, in
-`openbot-machine-alerts-v1.json` (`src/main/machine-alerts.ts`). With no member set, or when that
+`marion-machine-alerts-v1.json` (`src/main/machine-alerts.ts`). With no member set, or when that
 member is no longer an admin, the owner gets it. The host checks the machine once a minute. A metric
 at or above its level alerts once, and again each day while it stays there; CPU must stay above for
 five readings. The alert ends when the use goes 5 points below the level. The host sends the
@@ -424,7 +424,7 @@ is format 3 when a step after the trigger reads one of these names in `{{name}}`
 step declares that name. A host of format 2 does not give these fields, so the editor offers them,
 and checks names against them, only when `hostFormat` is 3 or higher (`WorkflowAnswerScope`).
 
-An `openbot.workflow` file holds one workflow (`packages/contracts/src/ipc-workflow-file.ts`). It has
+An `marion.workflow` file holds one workflow (`packages/contracts/src/ipc-workflow-file.ts`). It has
 `format`, the file `version`, the `graphFormat` of the graph, the `minAppVersion` (the version of the
 app that wrote it), the title, the graph, `references`, `links` and `assets`. The id fields of the
 node registry (`workflowIdFields`) decide what changes. An agent or a channel id becomes a key such as
@@ -513,7 +513,7 @@ manages the agents of the workflow can pause or resume it. With the capability, 
 client strips `paused` from `create` when the host does not have the capability. The capability goes
 to protocol 10 peers. The state is in the `paused` column of `workflows` (migration 68).
 
-`workflows-portable-v1` exports a workflow as an `openbot.workflow` file
+`workflows-portable-v1` exports a workflow as an `marion.workflow` file
 (`packages/contracts/src/ipc-workflow-file.ts`). `POST /v1/workflows/export { workflowId }` answers
 `{ text, assets, problem }`. Only a member who manages the agents of the workflow can export it. The
 host writes the file with the names of its agents and channels, not their ids, and with each asset
@@ -561,11 +561,11 @@ The optional `workflow-folders-v1` capability (`team-protocol/workflow-folders-v
 adds `POST /v1/workflow-folders` and `POST /v1/workflow-folders/actions` for the folders of the
 Workflows page. The folders are one flat list for the server, and a workflow is in one folder or in
 none. The folders are a layout only: a change moves, copies and deletes no workflow. The host keeps
-them in `openbot-workflow-folders-v1.json` in its user data (`src/backend/workflow-folders-store.ts`,
+them in `marion-workflow-folders-v1.json` in its user data (`src/backend/workflow-folders-store.ts`,
 a versioned JSON file), and `src/main/workflow-folders-service.ts` applies each action (create,
 rename, delete, place) for the `workflows:folders` and `workflows:folder-action` IPC of this computer
 and for the route, so a joined server uses the same rules (`applyWorkflowFolderAction` in
-`@openbot/contracts/ipc-workflow-folders`). The placement shows only the workflows that the member
+`@marion/contracts/ipc-workflow-folders`). The placement shows only the workflows that the member
 can see, with the same filter as the workflow list. A member who may use workflows reads each empty
 folder and each folder with a workflow that the member can see; a folder with only hidden workflows
 does not show. Each member who may use workflows creates folders. To rename or delete a folder, to
@@ -635,7 +635,7 @@ resolution leave it out. The provider transcript of the tool call can keep it, a
 repeat it in a reply or a thought, which the conversation stores as any other message.
 
 The `ask_ui` tool gives agents only the `confirm` block, to approve an action or a draft; a question
-with options goes to `ask_user`. The contract and every client keep `choice` and `form`: OpenBot
+with options goes to `ask_user`. The contract and every client keep `choice` and `form`: Marion Agent
 builds forms itself, such as the API key and Vault cards, and older messages hold both.
 
 `agent-task-ui-blocks-v1` (`team-protocol/agent-task-ui-blocks-v1.ts`) adds the same `uiBlock`, with
@@ -1016,7 +1016,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-task-limit-v1` | Agent task limit: how many tasks run at the same time, 1 to 4, or the host default | `agentAdmin` |
 | `agent-new-chat-v1` | Whether the agent starts a new chat itself when its chat gets long. The read gives the agent's choice or the host default; a change saves the agent's choice. Protocol 9 only | `agentAdmin` |
 | `agent-plan-card-v1` | Whether the agent shows its plan before a long task; reads the value that applies on the host. Protocol 9 only | `agentAdmin` |
-| `agent-builtin-memory-v1` | Whether the agent uses OpenBot memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
+| `agent-builtin-memory-v1` | Whether the agent uses Marion Agent memory (`/v1/admin/agents/builtin-memory`, `/update`). When it is off, the agent gets no saved memories, its memory tools refuse, and the memory review saves no memories; saved memories stay. A user can then connect a memory app such as Mem0. Protocol 10 only | `agentAdmin` |
 | `agent-defaults-v1` | Server Settings › Agents of the host: the defaults of local scripts, the agent's own new chats and the plan card, the plan start time, the local script limit for each hour, the commit co-author line and "Steer agents while they work", and the own value of each visible agent. An update changes only the fields it sends; a choice sets `default`, `on` or `off` for a list of agents. Owners and admins only. Before it, these defaults were a local choice of the host. Protocol 9 only | `agentAdmin` |
 | `agent-fast-mode-v1` | Whether the agent asks for the fast service tier, and the host models that have one with the tier id (the released model list drops it). A member reads it with view access to the agent and changes it with manage access, as the model and effort. Protocol 9 only | `agentAdmin` |
 | `agent-speed-v1` | The speed of the agent: standard, fast or ultrafast. Its model list adds the Ultrafast tier ids and the Claude models, which `agent-fast-mode-v1` leaves out. A client that advertises it asks the user to confirm the price before it turns on a faster speed for a Claude agent. The access is that of `agent-fast-mode-v1`. A client uses it in place of `agent-fast-mode-v1` when the host has both. Protocol 9 only | `agentAdmin` |
@@ -1025,7 +1025,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-instructions-v1` | Read and save the instruction file at the root of an agent's workspace (`AGENTS.md`, or `CLAUDE.md` in an older workspace). A save sends the text that the edit started from; the host refuses it with 409 when the file changed. The workspace path does not cross the wire, and a client cannot show the file in its file manager. Protocol 9 only | `agentInstructions` |
 | `browser-profiles-v1` | Named browser profiles of the host: list, create, rename, recolor, clear, delete, and the profile of each agent. One route, `/v1/browser/tab-profiles`, also answers a member: the profile label of each tab that the member can see. Cookies and site data stay on the host. Advertised when the host has `browserProfiles` | `agentAdmin` |
 | `browser-proxies-v1` | Saved proxies of the host's named browser profiles: list, save, delete, and the proxy of each named profile (`/v1/admin/browser-proxies`, `/save`, `/delete`, `/v1/admin/browser-profiles/proxy`). The list also has the computers of members, and `/computer` adds the computer of the member who sends it; no member can add the computer of another. A password goes to the host only in a save request and never comes back. Advertised when the host has `browserProfiles` | `agentAdmin` |
-| `browser-egress-v1` | The data channel `openbot.browser-egress.v1`, which a desktop client opens only while its member shares the internet connection of that computer with the server. Only the host opens streams: each is one TCP connection of a browser profile with that member's computer as its proxy. The client connects only to a public internet address that it resolved itself, on any port. At most 256 streams, 256 KiB of credit for each stream. A lost egress channel never closes the connection. Advertised when the host has `browserProfiles` | the member's own computer |
+| `browser-egress-v1` | The data channel `marion.browser-egress.v1`, which a desktop client opens only while its member shares the internet connection of that computer with the server. Only the host opens streams: each is one TCP connection of a browser profile with that member's computer as its proxy. The client connects only to a public internet address that it resolved itself, on any port. At most 256 streams, 256 KiB of credit for each stream. A lost egress channel never closes the connection. Advertised when the host has `browserProfiles` | the member's own computer |
 | `browser-profiles-events-v1` | One event with no data, `browser-profiles-changed`, after each change of the named browser profiles or of an agent's profile. A client reads the `browser-profiles-v1` routes again. Advertised when the host has `browserProfiles` | `browserProfiles` |
 | `skills-admin-v1` | List, install, remove, enable skills by marketplace id | `agentAdmin` |
 | `shared-tables-v1` | List and delete shared tables | `sharedTables` |
@@ -1055,23 +1055,23 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `host-personality-v1` | Read (any member) and set (owner or admin) the response style of the agents | `hostAdmin` |
 | `host-key-rotation-v1` | Change the host's key. Owner only: an admin gets 403 | none: only the mobile app sends it |
 | `host-restart-v1` | Restart a self-hosted or hosted server now. Owner or admin. Only a host in server mode or a hosted server advertises it. Protocol 9 only | `hostAdmin` |
-| `owner-transfer-v1` | No routes. The host can take a new owner: the owner gives the server to another account through the account service, and the host applies the change. Only a host in server mode that OpenBot does not host advertises it | none: the client calls the account service |
+| `owner-transfer-v1` | No routes. The host can take a new owner: the owner gives the server to another account through the account service, and the host applies the change. Only a host in server mode that Marion Agent does not host advertises it | none: the client calls the account service |
 | `local-servers-v1` | List the servers that the desktop app runs on the host computer, create one, and delete one. Owner only: an admin gets 403. Only the desktop app's own server advertises it | none: only the mobile app sends it |
 | `agent-memory-limit-v1` | Read and set how many memories each agent keeps | `hostAdmin` |
 | `memory-review-v1` | Read and set how often the host's agents review their memories in the background, or Off | `hostAdmin` |
 | `browsing-memory-v1` | Read and set whether the host records what a person does in an agent's browser tab that they hold, for the memory review of that agent. Protocol 9 only | `hostAdmin` |
 | `browser-teach-v1` | Start and stop the recording of a task that a member shows in an agent's browser tab. The steps go only to the session that started it. Protocol 9 only | none: each member, for a tab they can see |
 | `skill-learning-v1` | Read and set whether the memory reviews of the host's agents save the skills they learn, ask first, or do not look for skills. Sends the skill name of a skill question in chat messages, and saves that skill on Save (any member with chat level). Protocol 9 only | `hostAdmin`, `agent.saveSkillSuggestion` |
-| `feedback-withdraw-v1` | Remove on a feedback thank-you card in an agent's own chat (the owner only, who approves each report). The host takes the report off GitHub with its own OpenBot account, which sent it, and changes the card for every member. Protocol 9 only | `agent.withdrawFeedback` |
+| `feedback-withdraw-v1` | Remove on a feedback thank-you card in an agent's own chat (the owner only, who approves each report). The host takes the report off GitHub with its own Marion Agent account, which sent it, and changes the card for every member. Protocol 9 only | `agent.withdrawFeedback` |
 | `agent-notification-levels-v1` | Read and set the member's own notification level of the server and of each agent | none: each member, own levels only |
 | `sidebar-pins-v1` | Read, replace and seed the member's own ordered list of pinned agents and channels | none: each member, own pins only |
 | `live-voice-v1` | Start and stop Codex live voice with an agent, with the host's Codex sign-in; the `live-voice` event goes to the member who started it. Protocol 9 only | none: each member who can chat with the agent |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |
-| `media-approval-credits-v1` | Read and set the OpenBot credits that one `generate_image` or `generate_video` call of the host's agents can spend before the user must approve it, and the default image and video model. Protocol 10 only | `hostAdmin` |
+| `media-approval-credits-v1` | Read and set the Marion Agent credits that one `generate_image` or `generate_video` call of the host's agents can spend before the user must approve it, and the default image and video model. Protocol 10 only | `hostAdmin` |
 | `media-approval-choice-v1` | Read the model offer of a pending media approval and allow it with another model, aspect, resolution, duration or sound. Protocol 10 only | `agent` |
-| `openbot-credits-events-v1` | The event `openbot-credits-changed`, with no data. The host sends it when a credits image or video job of an agent or a workflow ends, so the desktop and the web client read the Credits rail balance again. No route and no balance travel. Protocol 10 only | none: an event only |
+| `marion-credits-events-v1` | The event `marion-credits-changed`, with no data. The host sends it when a credits image or video job of an agent or a workflow ends, so the desktop and the web client read the Credits rail balance again. No route and no balance travel. Protocol 10 only | none: an event only |
 | `provider-environment-v1` | Read and set the environment variables that each process of the host's Claude, Codex and Gemini starts with. Protocol 9 only | `hostAdmin` |
 | `provider-account-models-v1` | Read the models that each account after the first of the host's providers serves and the provider's own sign-in does not, for the model picker of that account. Protocol 9 only | `hostAdmin` |
 | `model-visibility-v1` | Read every model of one provider of the host, and set which of them the model picker shows. Every member reads which models the picker folds under Older models or labels New. Protocol 9 only | `hostAdmin` |
@@ -1081,7 +1081,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-default-v1` | Read and set the provider that a new agent of the host starts on | none: only the mobile app sends it |
 | `agent-access-v1` | Read and set the roles that give members access to agents | `hostAdmin` |
 | `server-audit-v1` | Read the changes to the members, roles and agent access of the server. Protocol 9 only | `hostAdmin` |
-| `discord-access-v1` | Read and set which Discord roles can use OpenBot in a Discord server; list its roles | `messaging` |
+| `discord-access-v1` | Read and set which Discord roles can use Marion Agent in a Discord server; list its roles | `messaging` |
 | `events-v1` | Manage webhook routines, their secrets, and activity | `events` |
 | `routine-recovery-v1` | Read and set a routine's missed-run policy; read its runs with the missed occurrences | `events` |
 | `routine-results-v1` | List the messaging connections and their places; read and set where an agent routine sends its answers. Deliveries stay on the host | none: only the mobile app sends it |
@@ -1143,7 +1143,7 @@ defaults for a joined server; mobile shows it in Server settings > Agents.
 homes (`POST /v2/remote/hosts/:hostId/signal-homes`, machine token) and measures the latency of each
 one: one `GET /health/ready` to open the connection, then the median of three more. A home that does
 not answer in 3 seconds has no latency. The host uses a measurement again for 60 seconds, because any
-member can read the list. The choice is in `openbot-signal-home-v1.json` (`null` is
+member can read the list. The choice is in `marion-signal-home-v1.json` (`null` is
 automatic) and does not go with an instance transfer, because the latency belongs to the computer.
 Each host ticket that asks for a home sends it as `preferredSignalHome`. The account service gives
 the chosen home when it answers, and the automatic home when it fails or does not answer. A change
@@ -1158,7 +1158,7 @@ shows it for a joined server. Mobile shows a Signal server row in Server setting
 host lists two or more homes, with the colored latency of the home in use (green under 100 ms, yellow
 under 200 ms, red above or with no answer). Only an owner or an admin can open the list and choose. Safe mode reads the saved choice and sends it too.
 
-`host-timezone-v1` reads and sets the server timezone (`openbot-server-timezone-v1.json`; `null` is
+`host-timezone-v1` reads and sets the server timezone (`marion-server-timezone-v1.json`; `null` is
 automatic, the system zone of the host). When an agent creates a routine, the zone comes from the tool
 call first, then from the sender's last message in that turn, then from this setting. The sender's
 zone stays in memory only, so after a restart a queued message uses the server timezone. Agent import
@@ -1168,15 +1168,15 @@ because Chromium reads the zone of its pages only when a renderer starts: the ag
 agent processes and main use it after the next restart (#8935). "Automatic" still shows and uses the
 zone of the computer from before that change.
 
-`host-turn-limits-v1` reads and sets the turn limits of the host (`openbot-host-turn-limits-v1.json`).
+`host-turn-limits-v1` reads and sets the turn limits of the host (`marion-host-turn-limits-v1.json`).
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
 the memory of a server, no limit on a desktop computer. `automaticTurnLimit` gives that value. A chosen
 value can be above it; low memory still holds a new turn. `agentTaskLimit` is the task limit of an
 agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A save starts the turns that a
-higher limit lets start. `openbot status` shows the limit that runs.
+higher limit lets start. `marion status` shows the limit that runs.
 
 `host-personality-v1` reads and sets how the agents of a server talk while they work
-(`openbot-server-personality-v1.json`, Server settings → Personality). `natural`, the default, tells
+(`marion-server-personality-v1.json`, Server settings → Personality). `natural`, the default, tells
 the agents to send short updates between their steps, and the chat shows them as messages.
 `classic` keeps the earlier prompt, and the chat keeps those updates in the steps. Any member reads
 the style, so each client knows what to show; only an owner or admin changes it. A change unloads the
@@ -1185,22 +1185,22 @@ agents' threads, so the next turn uses the new prompt. A host without the capabi
 
 `host-restart-v1` lets an owner or admin restart a self-hosted server from Restart server in the
 server menu (desktop and web client) or in Server settings (mobile). Only a host in server mode
-(`OPENBOT_SERVER=1`) or a hosted server (`OPENBOT_HOSTED_SERVER=1`) advertises it, because only
-there does a service manager start the app again: systemd (`Restart=always` in `openbot.service`)
+(`MARION_SERVER=1`) or a hosted server (`MARION_HOSTED_SERVER=1`) advertises it, because only
+there does a service manager start the app again: systemd (`Restart=always` in `marion.service`)
 or the Docker restart policy. The host answers, then quits; it does not use `app.relaunch`, which
 would start the app outside `xvfb-run`. Running agent turns stop, as on any restart. A hosted server
 on boat still restarts through the account service, which can also wake a machine that does not
 answer. A hosted server on a Leaseweb machine (`restartAvailable: false` in the account host list)
 uses `host-restart-v1`, and a server on this computer uses `localServers`. A host that does not
-answer cannot get the request; then the owner runs `sudo openbot restart`, or asks support for a
+answer cannot get the request; then the owner runs `sudo marion restart`, or asks support for a
 hosted server.
 
-`owner-transfer-v1` lets the owner give the server to another OpenBot account from Server Settings ›
+`owner-transfer-v1` lets the owner give the server to another Marion Agent account from Server Settings ›
 Members (desktop, web client and mobile). The owner enters an email; the account service stores a
 request in `remote_owner_transfers`, sends an email and an `account-servers-changed` event to that
 account, and the new owner accepts or declines in the app while signed in with that email. The
 request expires after 7 days, and a new request replaces it. A server with a `hosted_servers` row
-(OpenBot hosts it) is refused with `owner_transfer_hosted`, when the request is made and when it is
+(Marion Agent hosts it) is refused with `owner_transfer_hosted`, when the request is made and when it is
 accepted. Accept changes, in one D1 batch, `remote_hosts.owner_user_id`, the owner membership (the
 earlier owner is removed), the member and site limits, the hosted sites and the Slack, Discord,
 Telegram and webhook routes of the server, and it raises the auth epoch. A server plan stays with
@@ -1210,7 +1210,7 @@ the change when its account registration gets `host_owner_mismatch` or when a re
 names another account. It then asks `POST /v2/remote/hosts/:hostId/owner-session` with its machine
 token for a session of the new owner, which revokes the session of the earlier owner on the host,
 rebinds the owner of its team file and signs in as the new owner. Only a host in server mode that
-OpenBot does not host does this, because a desktop app must keep the account of the person at the
+Marion Agent does not host does this, because a desktop app must keep the account of the person at the
 computer.
 Agents, chats, provider sign-ins, saved keys, Vault logins and browser sign-ins stay on the server.
 
@@ -1234,21 +1234,21 @@ place that sets the limit, for this computer (`hostAdmin.setAgentMemoryLimit`, l
 joined server. App Settings does not show it, so that one name does not have two values.
 
 `memory-review-v1` reads and sets how many completed turns of one conversation pass between two
-background memory reviews of the host's agents (`openbot-memory-review-v1.json`; 10, 20 or 40, default
+background memory reviews of the host's agents (`marion-memory-review-v1.json`; 10, 20 or 40, default
 20; `0` is Off). The snapshot gives the value and the values that the host permits; the host refuses
 other values. The agent service reads the value at each use, so a change applies from the next turn.
 Server settings → General → Agents → Memory review sets it for this computer
 (`hostAdmin.setMemoryReview`, local handler) and for a joined server.
 
 `skill-learning-v1` reads and sets what the background memory reviews of the host's agents do when a
-chat teaches an agent a skill (`openbot-skill-learning-v1.json`; `automatic`, the default, writes
+chat teaches an agent a skill (`marion-skill-learning-v1.json`; `automatic`, the default, writes
 and installs the skill for that agent; `ask` asks the user in the chat first; `off` does neither).
 The snapshot gives the mode and the modes that the host permits; the host refuses other values. A
 client shows an unknown mode from a later host as its raw value. The agent service reads the value
 at each review. Server settings → General → Agents → Skill learning sets it for this computer
 (`hostAdmin.setSkillLearning`, local handler) and for a joined server.
 
-`browsing-memory-v1` reads and sets "Learn from my browsing" (`openbot-browsing-memory-v1.json`,
+`browsing-memory-v1` reads and sets "Learn from my browsing" (`marion-browsing-memory-v1.json`,
 `{ enabled }`, off by default) at `POST /v1/admin/host/browsing-memory` and
 `POST /v1/admin/host/browsing-memory/update` (owner or admin). While it is on, the host records the
 pages and the controls that a person uses in an agent tab that they hold, and the next memory review
@@ -1275,7 +1275,7 @@ sends the user's yes. The desktop handler asks a joined host only when it advert
 `agent-notification-levels-v1` reads and sets the notification levels that the signed-in member chose
 on this server, for all of their devices: the level of the whole server (`server`, `null` until they
 choose one) and the level of each agent (`all`, `needs-me` or `nothing`; `null` removes it). The host
-keeps the levels in `openbot-agent-notification-levels-v1.json`, by member ID; the owner's levels have
+keeps the levels in `marion-agent-notification-levels-v1.json`, by member ID; the owner's levels have
 the key `owner`, so the desktop app of the host computer and the owner's phones read the same levels. A
 member reads and sets only their own levels, and the read leaves out the agents that the member cannot
 see. After each change, the host sends `agent-notification-levels-changed` with all of the member's
@@ -1284,7 +1284,7 @@ once on the desktop and the reverse. The owner's levels change in the host store
 the desktop app gets the same event from `RemoteServerManager`. Each client also reads the levels when
 a server connects; the desktop reads them for each notification too. The server level replaces the level that each device kept for the
 server before (the effective level is `server ?? the device level`); the agent level replaces the
-server level for that agent (`agentNotificationLevel` in `@openbot/team-client`), in both directions.
+server level for that agent (`agentNotificationLevel` in `@marion/team-client`), in both directions.
 A server set to Nothing, or muted on a device, stays quiet for all agents. A mute stays on each device.
 The shared switch of the agent (`notifications`) still turns notifications off for every member, because the released Team API carries it. Current clients do not show it in the agent settings any more: the matrix shows such an agent with a "Turn on" button, which sets the switch back on. The
 host applies the levels to phone notifications itself (`PushNotificationService`), so phones of every
@@ -1292,13 +1292,13 @@ version follow them. On the desktop, `RemoteServerManager` reports the effective
 `ServerSummary`, so the rail, the menus and the island follow it.
 
 Settings › Notifications is the one place that changes these levels: a matrix of the servers and their
-agents (`NotificationMatrix` in `@openbot/ui`, and its own screen on the phone). Server settings have no
+agents (`NotificationMatrix` in `@marion/ui`, and its own screen on the phone). Server settings have no
 notification section on any device; the server menu (desktop and web) and the agent settings show the
 current level and open the matrix. A joined server
 without the capability keeps the level of each device and shows "This computer only".
 
 `sidebar-pins-v1` keeps the agents and channels that the signed-in member pinned on this server, in
-their order, for all of their devices. The host keeps the lists in `openbot-sidebar-pins-v1.json` by
+their order, for all of their devices. The host keeps the lists in `marion-sidebar-pins-v1.json` by
 member ID (`SidebarPinStore`); the owner's list has the key `owner`, so the desktop app of the host
 computer and the owner's phones read the same list. `set` replaces the list; `seed` saves it only when
 the member has no list yet (`updatedAt` is `null`), so the first connect after the upgrade moves the
@@ -1313,7 +1313,7 @@ a pin (`phoneSidebarPins`). Workflow pins stay on each phone. A server without t
 pins of each device, as before.
 
 `prompt-cache-ttl-v1` reads and sets how long Claude keeps the prompt cache of the host's agents
-(`openbot-prompt-cache-ttl-v1.json`; `5m` or `1h`, default `5m`). With `1h` the host starts each
+(`marion-prompt-cache-ttl-v1.json`; `5m` or `1h`, default `5m`). With `1h` the host starts each
 Claude process with `ENABLE_PROMPT_CACHING_1H=1`. Claude Code reads this flag before its subscription
 rules, so subagents and a subscription that uses extra usage also get 1 hour. With `5m`, the default, it
 sets nothing, so Claude Code uses its own choice: 5 minutes with an API key, 1 hour for the main thread of a
@@ -1324,7 +1324,7 @@ The Cache section of the Claude page in Server settings → Providers sets it fo
 for a joined server.
 
 `claude-compact-window-v1` reads and sets the size at which Claude Code compacts the chats of the
-host's agents (`openbot-claude-compact-window-v1.json`; `tokens` is a whole number from 100,000 to
+host's agents (`marion-claude-compact-window-v1.json`; `tokens` is a whole number from 100,000 to
 1,000,000, or `null`, the default). With a size the host starts each Claude process with
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` set to it. Claude Code reads this variable before the
 `autoCompactWindow` of the Claude settings, and lowers it to the context window of a smaller model.
@@ -1335,8 +1335,8 @@ section of the Claude page in Server settings → Providers sets it for this com
 server, on the web client and in the mobile app.
 
 `media-approval-credits-v1` reads and sets the credit approval limit of the host's agents
-(`openbot-media-approval-credits-v1.json`; `credits` is a whole number from 0 to 100,000, default 50).
-When one `generate_image` or `generate_video` call of an agent costs more OpenBot credits than this
+(`marion-media-approval-credits-v1.json`; `credits` is a whole number from 0 to 100,000, default 50).
+When one `generate_image` or `generate_video` call of an agent costs more Marion Agent credits than this
 limit, the user must approve it. With 0 the user approves each paid call. A change applies
 to the next call. The same file keeps `imageModel` and `videoModel`: the model that a call uses when
 the agent names none (without them, `gpt-image-2.6` and `seedance-2.5`), `agents` and `askWhenBlocked` (both default true; a file without them reads as
@@ -1344,7 +1344,7 @@ true). When `agents` is false, or the balance is less than the price, the call h
 a credits hold card: the agent waits until the user buys credits, turns `agents` on, skips, or selects
 "Don't ask again". The card continues by itself when the balance becomes enough. All held calls of one
 turn share one card. When `askWhenBlocked` is false, or the member who started the turn muted the
-asks (`openbot-credit-asks-muted-v1.json`), the call does not hold and the agent says that it skipped
+asks (`marion-credit-asks-muted-v1.json`), the call does not hold and the agent says that it skipped
 the step. "Don't ask again" from an owner or an admin sets `askWhenBlocked` to false; the "Ask when
 credits are needed" switch in Server settings → Agents, on desktop, the web client and mobile, sets
 it again. From a member it mutes only that member. The button tooltip and the toast after the click
@@ -1375,7 +1375,7 @@ plain Allow card.
 
 `provider-environment-v1` reads and sets the variables of one provider of the host (see
 [Provider variables](providers.md#provider-variables)): names and plain values in
-`openbot-provider-environment-v1.json`, sensitive values in the encrypted provider key file. A read
+`marion-provider-environment-v1.json`, sensitive values in the encrypted provider key file. A read
 gives a sensitive variable with an empty value and `stored: true`. A change restarts the provider when
 its turns end, and an agent's own process before the agent's next turn. The Environment section of each
 provider page in Server settings → Providers sets them for this computer, for a joined server, on the
@@ -1383,7 +1383,7 @@ web client and in the mobile app. Instance transfer does not copy them: the sens
 encrypted for this computer.
 
 `model-visibility-v1` reads every model that one provider of the host lists, and sets which of them
-the model picker shows. The file `openbot-model-visibility-v1.json` keeps, for each provider, only the
+the model picker shows. The file `marion-model-visibility-v1.json` keeps, for each provider, only the
 models that an admin turned off (`hidden`); the picker leaves them out. Every other model shows, so a
 new release shows after an admin edits the list too. The default below puts a model in the main list
 or under Older models; an admin cannot move a model between them. `shown: null` on the update route
@@ -1423,7 +1423,7 @@ each provider page in Server settings → Providers sets the list for this compu
 server. A change sends a `status` event, so each client reads the model list again.
 
 `provider-default-v1` reads and sets the provider, and the model beside it, that a new agent of the
-host starts on when its creator chooses none. It is the setup choice of the host (`openbot-setup`
+host starts on when its creator chooses none. It is the setup choice of the host (`marion-setup`
 file, `preferredProvider` and `preferredModel`): a set writes the file and calls
 `AgentService.setPreferredProvider`, as the local Settings save does. A read gives the provider that
 `AgentService.preferredProvider` uses now, so a host before its setup choice reads `codex`. A
@@ -1447,7 +1447,7 @@ the host advertises the capability.
 `codex-api-key-v1` has no routes. It tells a client that the host logs Codex in with an OpenAI API
 key that the released `apiKeySet` route of `providers-v1`, `-v5` or `-v8` sends for `codex`, as
 `codex login --with-api-key` does on this computer. Codex keeps the key in its own login, not in the
-OpenBot key store. The released agent status does not carry the login type, so `apiKeyState` for
+Marion Agent key store. The released agent status does not carry the login type, so `apiKeyState` for
 `codex` answers from that login: `saved` while Codex runs on a key. `apiKeyClear` does not remove the
 login, as on this computer. OpenAI bills each request to the key. The ChatGPT sign-in and the sign-out
 replace the key.
@@ -1457,7 +1457,7 @@ only when the host advertises the capability.
 `host-update-v1` runs the same update as the host's own Settings. `src/main/requested-update.ts`
 keeps the schedule in memory: who asked, and whether the restart waits until
 `describeRestartReadiness` reports no running work or happens as soon as the update is ready. The
-host user can turn the routes off with "Allow updates from server members" (`openbot-update-preference-v1.json`,
+host user can turn the routes off with "Allow updates from server members" (`marion-update-preference-v1.json`,
 default on) and can cancel a restart that waits. The host still advertises the capability when the
 setting is off, so the client can show why. A Host Manager tenant refuses the routes. The client
 reads the status again every second while a check, a download or a restart runs. An admin can also

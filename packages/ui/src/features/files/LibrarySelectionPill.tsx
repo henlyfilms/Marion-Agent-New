@@ -1,7 +1,7 @@
-import { Button, Download, Trash2 } from "@openbot/ui";
-import { contentIn, MorphPill } from "@openbot/ui/morph-pill";
-import { useText } from "@openbot/ui/text";
-import { prefersReducedMotion } from "@openbot/ui/utils";
+import { Button, Download, Trash2 } from "@marion/ui";
+import { contentIn, MorphPill } from "@marion/ui/morph-pill";
+import { useText } from "@marion/ui/text";
+import { prefersReducedMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Match, Show, Switch } from "solid-js";
 

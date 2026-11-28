@@ -1,10 +1,10 @@
 .install-server-spin {
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
   animation: install-server-spin 1s linear infinite;
 }
 
 .install-server-warning {
-  color: var(--openbot-warning);
+  color: var(--marion-warning);
 }
 
 @keyframes install-server-spin {

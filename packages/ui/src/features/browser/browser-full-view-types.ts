@@ -1,11 +1,11 @@
-import type { BrowserControlSession, BrowserTab, BrowserTabAgent, BrowserTabLabel } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+import type { BrowserControlSession, BrowserTab, BrowserTabAgent, BrowserTabLabel } from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import type { BrowserPageMenu } from "./browser-page-cover";
 import type { BrowserHistoryEntry } from "./browser-suggestions";
 import type { BrowserShortcutPlatform } from "./browser-view-shortcuts";
 
-export type { BrowserTabLabel } from "@openbot/contracts/ipc";
+export type { BrowserTabLabel } from "@marion/contracts/ipc";
 
 export interface BrowserTeachBarProps {
   agentName: string;

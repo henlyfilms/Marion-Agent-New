@@ -1,18 +1,18 @@
-import type { ChannelSummary, HiddenAgent, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
-import { Button } from "@openbot/ui";
-import type { AvatarMood } from "@openbot/ui/bloub-avatar";
-import type { ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
-import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/SidebarChromeExtensionCard";
-import { SidebarMachineCard } from "@openbot/ui/features/sidebar/SidebarMachineCard";
-import { SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
-import { SidebarStorageCard } from "@openbot/ui/features/sidebar/SidebarStorageCard";
-import { normalizeSidebarPinnedItems, type SidebarPinnedItem } from "@openbot/ui/features/sidebar/sidebar-pins";
+import type { ChannelSummary, HiddenAgent, SidebarLayoutSnapshot } from "@marion/contracts/ipc";
+import { Button } from "@marion/ui";
+import type { AvatarMood } from "@marion/ui/bloub-avatar";
+import type { ThreadItem } from "@marion/ui/features/conversation/threads/thread-types";
+import { Sidebar } from "@marion/ui/features/sidebar/Sidebar";
+import { SidebarChromeExtensionCard } from "@marion/ui/features/sidebar/SidebarChromeExtensionCard";
+import { SidebarMachineCard } from "@marion/ui/features/sidebar/SidebarMachineCard";
+import { SidebarPromoDeck } from "@marion/ui/features/sidebar/SidebarPromoDeck";
+import { SidebarStorageCard } from "@marion/ui/features/sidebar/SidebarStorageCard";
+import { normalizeSidebarPinnedItems, type SidebarPinnedItem } from "@marion/ui/features/sidebar/sidebar-pins";
 import {
   SIDEBAR_HIDDEN_GROUP_OPEN_ID,
   type SidebarAgentState,
   type SidebarAgentThreads,
-} from "@openbot/ui/features/sidebar/sidebar-types";
+} from "@marion/ui/features/sidebar/sidebar-types";
 import { createSignal, For, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -382,7 +382,7 @@ export const StorageThisComputer: Story = {
     footer: (
       <SidebarStorageCard
         level="low"
-        serverName="OpenBot"
+        serverName="Marion Agent"
         freeBytes={5_100_000_000}
         totalBytes={245_000_000_000}
         thisComputer

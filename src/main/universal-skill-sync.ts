@@ -1,8 +1,8 @@
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result } from "effect";
 import type { SkillMarketplaceService } from "./skill-marketplace-service";
 
-const logger = createOpenBotLogger("universal-skill-sync");
+const logger = createMarionLogger("universal-skill-sync");
 
 const LOCAL_SKILL_PREFIX = "local-skill-";
 

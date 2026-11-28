@@ -1,5 +1,5 @@
 import { open } from "node:fs/promises";
-import { macHostAdminOperations, withHostSetupLock } from "./openbot-host-macos";
+import { macHostAdminOperations, withHostSetupLock } from "./marion-host-macos";
 import {
   collectHostStatus,
   formatHostStatus,
@@ -8,7 +8,7 @@ import {
   parseHostWatch,
   setupHost,
   verifyHost,
-} from "./openbot-host-service";
+} from "./marion-host-service";
 
 async function showStatus(operations: HostAdminOperations, json: boolean): Promise<void> {
   const report = await collectHostStatus(operations);
@@ -32,10 +32,10 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "--help" || command === "help") {
     process.stdout.write(
-      "Usage: sudo openbot-host setup [--dry-run] --create-user <name> | --tenant <name> ...\n" +
-        "       sudo openbot-host verify\n" +
-        "       sudo openbot-host status [--json]\n" +
-        "       sudo openbot-host watch [--interval <seconds>]\n",
+      "Usage: sudo marion-host setup [--dry-run] --create-user <name> | --tenant <name> ...\n" +
+        "       sudo marion-host verify\n" +
+        "       sudo marion-host status [--json]\n" +
+        "       sudo marion-host watch [--interval <seconds>]\n",
     );
     return;
   }

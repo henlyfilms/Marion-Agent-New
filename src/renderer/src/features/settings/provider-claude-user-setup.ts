@@ -1,9 +1,9 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import type { ProviderClaudeUserSetup } from "@openbot/ui/features/settings/ProviderSettingsPage";
-import { useText } from "@openbot/ui/text";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
+import type { ProviderClaudeUserSetup } from "@marion/ui/features/settings/ProviderSettingsPage";
+import { useText } from "@marion/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
-type HostClaudeUserSetupCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getClaudeUserSetup" | "setClaudeUserSetup">;
+type HostClaudeUserSetupCalls = Pick<MarionDesktopApi["hostAdmin"], "getClaudeUserSetup" | "setClaudeUserSetup">;
 
 export interface HostClaudeUserSetupOptions {
   calls?: HostClaudeUserSetupCalls;
@@ -19,7 +19,7 @@ export function createProviderClaudeUserSetup(
   status: () => unknown,
 ): () => ProviderClaudeUserSetup | undefined {
   const { t } = useText();
-  const calls = (): HostClaudeUserSetupCalls => source()?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostClaudeUserSetupCalls => source()?.calls ?? window.marion.hostAdmin;
   const setting = createHostSetting<boolean, boolean>({
     serverId: () => source()?.serverId,
     status,

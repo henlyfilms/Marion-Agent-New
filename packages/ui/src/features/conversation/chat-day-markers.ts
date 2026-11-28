@@ -1,5 +1,5 @@
-import type { AppFormat, AppTranslate } from "@openbot/i18n";
-import { currentText } from "@openbot/ui/text";
+import type { AppFormat, AppTranslate } from "@marion/i18n";
+import { currentText } from "@marion/ui/text";
 
 export interface DayMarkerOptions {
   now?: Date;

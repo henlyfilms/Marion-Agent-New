@@ -1256,7 +1256,7 @@ function projectV1RoutineSchedule(value: DynamicRecord): TeamProtocolV1JsonObjec
 }
 
 function teamProtocolV1HttpRoute(method: string, path: string): TeamProtocolV1HttpRoute | null {
-  const pathname = new URL(path, "http://openbot.invalid").pathname;
+  const pathname = new URL(path, "http://marion.invalid").pathname;
   const exact: Record<string, TeamProtocolV1HttpRoute> = {
     "GET /v1/compatibility": "GET compatibility",
     "GET /v1/identity": "GET identity",

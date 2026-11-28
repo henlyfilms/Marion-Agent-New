@@ -1,5 +1,5 @@
 {
-  "name": "@openbot/brand",
+  "name": "@marion/brand",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@norbert_bodziony/bloub": "catalog:",
-    "@openbot/contracts": "workspace:*"
+    "@marion/contracts": "workspace:*"
   },
   "peerDependencies": {
     "@solidjs/web": "catalog:",

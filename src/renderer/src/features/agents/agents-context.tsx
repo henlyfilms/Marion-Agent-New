@@ -8,10 +8,10 @@ import {
   type HiddenAgent,
   type ServerNotificationLevel,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
-import type { AgentProfile } from "@openbot/ui/data";
-import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
-import { createFirstAgentDraft, type FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
+} from "@marion/contracts/ipc";
+import type { AgentProfile } from "@marion/ui/data";
+import type { CreationPreference, DevelopmentCreation } from "@marion/ui/features/agents/agent-creation-model";
+import { createFirstAgentDraft, type FirstAgentDraft } from "@marion/ui/features/agents/FirstAgentSetup";
 import { createMemo, createSignal, untrack } from "solid-js";
 import { FALLBACK_STATUS } from "../../app-defaults";
 import { agentProfilesEqual, toAgentProfile } from "../../app-message-projection";

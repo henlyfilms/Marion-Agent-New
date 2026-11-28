@@ -1,5 +1,5 @@
-import { resolveCreationModel } from "@openbot/ui/features/agents/agent-creation-model";
-import { FIRST_AGENT_SUGGESTIONS, FirstAgentSetup } from "@openbot/ui/features/agents/FirstAgentSetup";
+import { resolveCreationModel } from "@marion/ui/features/agents/agent-creation-model";
+import { FIRST_AGENT_SUGGESTIONS, FirstAgentSetup } from "@marion/ui/features/agents/FirstAgentSetup";
 import { createEffect, createMemo } from "solid-js";
 import { useProviders } from "../../providers";
 import { useAuth } from "../account/account-context";

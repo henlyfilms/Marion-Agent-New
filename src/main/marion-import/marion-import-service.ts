@@ -9,8 +9,8 @@ import {
   type MarionImportNormalizationId,
   type MarionImportPreview,
   type MarionImportResult,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
 import { writeJsonFileAtomically } from "../../backend/atomic-json-file";
 import { type MarionBotsExport, MarionExportParseError, parseMarionBotsExport } from "./bots-export-parser";

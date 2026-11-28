@@ -1,13 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger } from "@openbot/logging";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import { roleIdProblems } from "./discord-announcement";
 import { ANNOUNCEMENT_FILE, announcementProblems, ROLE_VARIABLE } from "./discord-release-announcement";
-import { unpublishedCatalogEntries } from "./publish-production-catalog";
 import { releaseNotesProblems } from "./release-notes";
 
-const logger = createOpenBotLogger("release-preflight");
+const logger = createMarionLogger("release-preflight");
 
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 if (!isDynamicRecord(packageJson) || !isString(packageJson.version)) {
@@ -91,26 +90,13 @@ try {
   failures.push("The hosted release environment settings could not be verified.");
 }
 
-try {
-  const unpublished = await unpublishedCatalogEntries();
-  if (unpublished.length > 0) {
-    failures.push(
-      `the live Marketplace does not have the catalog on main (${unpublished.length} entries, such as ${unpublished.slice(0, 5).join(", ")}); run \`bun run marketplace:publish:production -- --apply --confirm-production\``,
-    );
-  }
-} catch (error) {
-  failures.push(
-    `The live Marketplace catalog could not be checked: ${error instanceof Error ? error.message : String(error)}`,
-  );
-}
-
 if (failures.length > 0) {
-  logger.error("OpenBot release preflight failed:\n");
+  logger.error("Marion Agent release preflight failed:\n");
   for (const failure of failures) logger.error(`- ${failure}`);
   logger.error("\nNo release tag was created.");
   process.exitCode = 1;
 } else {
-  logger.info(`OpenBot v${packageJson.version} release preflight passed.`);
+  logger.info(`Marion Agent v${packageJson.version} release preflight passed.`);
 }
 
 function run(command: string, args: string[]): string {

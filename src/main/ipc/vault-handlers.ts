@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
-import type { AppTranslate } from "@openbot/i18n";
-import { sourceText } from "@openbot/i18n/source";
+import type { AppTranslate } from "@marion/i18n";
+import { sourceText } from "@marion/i18n/source";
 import { type BrowserWindow, clipboard, dialog, type OpenDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { decodeVaultSaveInput, decodeVaultSecretRequest } from "../vault-inputs";

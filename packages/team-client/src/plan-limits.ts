@@ -5,7 +5,7 @@ import {
   accountUsageCoversModel,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   usageQuotaForModel,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 export type PlanLimitTone = "neutral" | "warning" | "critical";
 

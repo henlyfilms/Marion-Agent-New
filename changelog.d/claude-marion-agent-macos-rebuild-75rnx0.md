@@ -1,6 +1,8 @@
 ### Changed
 
 - The app is now Marion Agent, a personal app for one owner on macOS.
+- Internal names now say Marion: the `@marion/*` packages, the `marion` agent tools, the
+  `MARION_*` environment variables and the `marion.db` database file.
 - Settings > Models sets the default provider, and the default model and effort of Codex, Gemini
   and Claude. New agents follow these defaults at Medium effort; existing agents keep their own.
 - Claude Code runs in auto permission mode. When it cannot decide on a tool call, an approval card
@@ -108,4 +110,4 @@
 
 
 - Remote icons in the Marketplace (they now show a neutral icon), the X app, agent publishing, and
-  the last openbot.run links.
+  the last links to the upstream website.

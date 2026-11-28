@@ -1,4 +1,4 @@
-import type { ConnectivityNotice } from "@openbot/contracts/ipc";
+import type { ConnectivityNotice } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import { failureGroup, failureGroupOf, OutageMonitor } from "./outage-monitor";
 

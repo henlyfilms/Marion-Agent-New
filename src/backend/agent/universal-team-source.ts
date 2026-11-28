@@ -9,7 +9,7 @@ import {
   type UniversalSkillChange,
   type UniversalSkillsSnapshot,
   universalMemoriesForPrompt,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import type { Effect } from "effect";
 
 export interface UniversalMemoryActor {

@@ -88,7 +88,7 @@ export interface WorkflowMediaSize {
   height: number;
 }
 
-export type WorkflowMediaProvider = "codex" | "grok" | "sunra" | "higgsfield" | "openbot";
+export type WorkflowMediaProvider = "codex" | "grok" | "sunra" | "higgsfield" | "marion";
 
 export interface WorkflowMediaModel {
   id: string;
@@ -1132,7 +1132,7 @@ export interface WorkflowMediaProviders {
   sunra: boolean;
   higgsfield: boolean;
   accounts: readonly WorkflowMediaServiceAccount[] | null;
-  openbot?: boolean;
+  marion?: boolean;
 }
 
 export const WORKFLOW_MEDIA_SERVICE_ACCOUNT_MAX = 32;
@@ -1162,7 +1162,7 @@ export function isWorkflowMediaProviders(value: unknown): value is WorkflowMedia
     isBoolean(value.sunra) &&
     isBoolean(value.higgsfield) &&
     isNullableListOf(value.accounts, isWorkflowMediaServiceAccount) &&
-    (value.openbot === undefined || isBoolean(value.openbot))
+    (value.marion === undefined || isBoolean(value.marion))
   );
 }
 
@@ -1175,7 +1175,7 @@ export interface WorkflowMediaCredits {
   sunra: WorkflowMediaCreditBalance | null;
   higgsfield: WorkflowMediaCreditBalance | null;
   accounts: readonly WorkflowMediaAccountCredits[] | null;
-  openbot?: WorkflowMediaCreditBalance | null;
+  marion?: WorkflowMediaCreditBalance | null;
 }
 
 export interface WorkflowMediaAccountCredits extends WorkflowMediaServiceAccount {
@@ -1191,7 +1191,7 @@ function isWorkflowMediaCreditBalance(value: unknown): value is WorkflowMediaCre
   );
 }
 
-function isOpenBotCreditBalance(value: unknown): value is WorkflowMediaCreditBalance {
+function isMarionCreditBalance(value: unknown): value is WorkflowMediaCreditBalance {
   return (
     isDynamicRecord(value) && isCreditAmount(value.available) && (value.quota === null || isCreditAmount(value.quota))
   );
@@ -1203,7 +1203,7 @@ export function isWorkflowMediaCredits(value: unknown): value is WorkflowMediaCr
     (value.sunra === null || isWorkflowMediaCreditBalance(value.sunra)) &&
     (value.higgsfield === null || isWorkflowMediaCreditBalance(value.higgsfield)) &&
     isNullableListOf(value.accounts, isWorkflowMediaAccountCredits) &&
-    (value.openbot === undefined || value.openbot === null || isOpenBotCreditBalance(value.openbot))
+    (value.marion === undefined || value.marion === null || isMarionCreditBalance(value.marion))
   );
 }
 
@@ -1217,16 +1217,16 @@ function isWorkflowMediaAccountCredits(value: unknown): value is WorkflowMediaAc
 
 export type WorkflowCatalogProvider = "sunra" | "higgsfield";
 export const WORKFLOW_CATALOG_PROVIDERS: readonly WorkflowCatalogProvider[] = ["sunra", "higgsfield"];
-export type WorkflowCatalogSource = WorkflowCatalogProvider | "openbot";
-export const WORKFLOW_CATALOG_SOURCES: readonly WorkflowCatalogSource[] = [...WORKFLOW_CATALOG_PROVIDERS, "openbot"];
+export type WorkflowCatalogSource = WorkflowCatalogProvider | "marion";
+export const WORKFLOW_CATALOG_SOURCES: readonly WorkflowCatalogSource[] = [...WORKFLOW_CATALOG_PROVIDERS, "marion"];
 export const WORKFLOW_MEDIA_CATALOG_MAX = 1000;
-export const WORKFLOW_CREDIT_MODEL_PREFIX = "openbot-";
+export const WORKFLOW_CREDIT_MODEL_PREFIX = "marion-";
 
 export const workflowCatalogProvider = (id: string): WorkflowCatalogProvider | null =>
   id.startsWith("sunra-") ? "sunra" : id.startsWith("higgsfield-") ? "higgsfield" : null;
 
 export const workflowCatalogSource = (id: string): WorkflowCatalogSource | null =>
-  id.startsWith(WORKFLOW_CREDIT_MODEL_PREFIX) ? "openbot" : workflowCatalogProvider(id);
+  id.startsWith(WORKFLOW_CREDIT_MODEL_PREFIX) ? "marion" : workflowCatalogProvider(id);
 const WORKFLOW_MEDIA_NAME_MAX = 160;
 const WORKFLOW_MEDIA_MAKER_MAX = 120;
 const WORKFLOW_MEDIA_RESOLUTION_MAX = 16;
@@ -1339,7 +1339,7 @@ export function isWorkflowMediaCatalog(value: unknown): value is WorkflowMediaCa
 const WORKFLOW_CATALOG_SOURCE_NAMES: Readonly<Record<WorkflowCatalogSource, string>> = {
   sunra: "Sunra",
   higgsfield: "Higgsfield",
-  openbot: "OpenBot",
+  marion: "Marion Agent",
 };
 
 export function workflowCatalogMediaModel(entry: WorkflowMediaCatalogModel): WorkflowMediaModel | null {

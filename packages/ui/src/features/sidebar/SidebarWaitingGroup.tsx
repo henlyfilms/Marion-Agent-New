@@ -1,4 +1,4 @@
-import { Button, CheckCheck, ContextMenu, EyeOff, Sparkles } from "@openbot/ui";
+import { Button, CheckCheck, ContextMenu, EyeOff, Sparkles } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";

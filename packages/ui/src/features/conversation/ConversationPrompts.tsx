@@ -5,15 +5,15 @@ import type {
   BrowserTab,
   BrowserTakeoverRequest,
   LocalBrowserSecretResponse,
-} from "@openbot/contracts/ipc";
-import { browserPermissionSite } from "@openbot/contracts/team-protocol/browser-permissions-v1";
-import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/feedback-approval";
-import { approvalIsCut } from "@openbot/team-client/runtime-attention";
-import { Button, LogIn, Maximize2, Monitor, toast } from "@openbot/ui";
-import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
-import { BrowserSecretCard, type BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
-import { BrowserTakeoverPreview } from "@openbot/ui/features/conversation/BrowserTakeoverPreview";
-import { type TextValue, useText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { browserPermissionSite } from "@marion/contracts/team-protocol/browser-permissions-v1";
+import { type FeedbackApproval, feedbackApproval } from "@marion/team-client/feedback-approval";
+import { approvalIsCut } from "@marion/team-client/runtime-attention";
+import { Button, LogIn, Maximize2, Monitor, toast } from "@marion/ui";
+import { StandingApprovalConfirmation } from "@marion/ui/components/StandingApprovalConfirmation";
+import { BrowserSecretCard, type BrowserSecretVault } from "@marion/ui/features/conversation/BrowserSecretCard";
+import { BrowserTakeoverPreview } from "@marion/ui/features/conversation/BrowserTakeoverPreview";
+import { type TextValue, useText } from "@marion/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 

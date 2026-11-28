@@ -36,7 +36,7 @@ import {
   verifySharedAppParent,
   verifySignature,
 } from "./host-manager-macos";
-import { type HostAdminOperations, type HostTenant, validateHostNames } from "./openbot-host-service";
+import { type HostAdminOperations, type HostTenant, validateHostNames } from "./marion-host-service";
 
 const exec = promisify(execFile);
 const createdSchema = z
@@ -44,7 +44,7 @@ const createdSchema = z
     credentials: z.array(
       z.object({ username: z.string(), uid: z.number().int().min(501), password: z.string().min(32) }),
     ),
-    credentialFile: z.string().regex(/^\/private\/var\/root\/openbot-tenant-credentials-[A-Fa-f0-9-]+\.json$/),
+    credentialFile: z.string().regex(/^\/private\/var\/root\/marion-tenant-credentials-[A-Fa-f0-9-]+\.json$/),
   })
   .strict();
 
@@ -81,7 +81,7 @@ async function verifyInstallation(): Promise<void> {
     (await hostCommand("/usr/bin/plutil", ["-extract", "ProgramArguments.0", "raw", HOST_DAEMON_PLIST])) !==
       join(ROOT, "host-manager") ||
     (await hostCommand("/usr/bin/plutil", ["-extract", "ProgramArguments.0", "raw", HOST_AGENT_PLIST])) !==
-      join(ROOT, "openbot-relaunch.sh") ||
+      join(ROOT, "marion-relaunch.sh") ||
     (await hostCommand("/usr/bin/plutil", ["-extract", "LimitLoadToSessionType", "raw", HOST_AGENT_PLIST])) !== "Aqua"
   ) {
     throw new Error("Unexpected launchd definition.");
@@ -93,14 +93,15 @@ async function verifyApplication(): Promise<void> {
   const installed = await macHostOperations().installedVersion();
   const release = await runCauseEffect(readOwnedJson(join(ROOT, "host-release.json"), 0, hostReleaseSchema));
   if (isNewerRelease(release.version, installed))
-    throw new Error("Install the matching or a newer OpenBot application first.");
+    throw new Error("Install the matching or a newer Marion Agent application first.");
 }
 
 async function prepareApplication(): Promise<void> {
   await verifySharedAppParent();
   await verifyBundleTree(SHARED_APP, false);
   await verifySignature(SHARED_APP);
-  if (await macHostOperations().applicationInUse()) throw new Error("Quit all OpenBot sessions before initial setup.");
+  if (await macHostOperations().applicationInUse())
+    throw new Error("Quit all Marion Agent sessions before initial setup.");
   const admins = new Set<number>([0]);
   const checkOwner = async (path: string): Promise<void> => {
     const info = await lstat(path);
@@ -174,7 +175,7 @@ async function verifyIsolation(tenants: HostTenant[]): Promise<void> {
     for (const tenant of tenants) {
       const area = join(directory, String(tenant.uid));
       await mkdir(area, { mode: 0o700 });
-      await writeFile(join(area, "probe"), "OpenBot permission test\n", { flag: "wx", mode: 0o600 });
+      await writeFile(join(area, "probe"), "Marion Agent permission test\n", { flag: "wx", mode: 0o600 });
       await chown(join(area, "probe"), tenant.uid, 20);
       await chown(area, tenant.uid, 20);
     }
@@ -263,7 +264,7 @@ export function macHostAdminOperations(): HostAdminOperations {
           continue;
         } // Logged-out users load the global Aqua agent at next GUI login.
         try {
-          await hostCommand("/bin/launchctl", ["print", `gui/${tenant.uid}/app.openbot.desktop.relaunch`]);
+          await hostCommand("/bin/launchctl", ["print", `gui/${tenant.uid}/app.marion.desktop.relaunch`]);
         } catch {
           await hostCommand("/bin/launchctl", ["bootstrap", `gui/${tenant.uid}`, HOST_AGENT_PLIST]);
         }
@@ -318,7 +319,7 @@ export function macHostAdminOperations(): HostAdminOperations {
       await verifyNoWriteAcl(join(ROOT, "state.json"));
     },
     verifyDaemon: async () => {
-      const output = await hostCommand("/bin/launchctl", ["print", "system/app.openbot.host-manager"]);
+      const output = await hostCommand("/bin/launchctl", ["print", "system/app.marion.host-manager"]);
       if (!/^\s*state = running\s*$/m.test(output) || !/^\s*pid = \d+\s*$/m.test(output))
         throw new Error("Host daemon is not running.");
     },

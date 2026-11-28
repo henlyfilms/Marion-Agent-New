@@ -26,7 +26,7 @@ export type HostAdminDesktopApi = GroupApi<IpcEndpoints["hostAdmin"]>;
 
 export type StorageDesktopApi = GroupApi<IpcEndpoints["storage"]>;
 
-export interface OpenBotDesktopApi extends Omit<BridgedDesktopApi, "agent" | "browser"> {
+export interface MarionDesktopApi extends Omit<BridgedDesktopApi, "agent" | "browser"> {
   agent: AgentDesktopApi;
   browser: BrowserDesktopApi;
 }

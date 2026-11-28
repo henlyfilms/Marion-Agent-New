@@ -2,9 +2,9 @@ import {
   DISCONNECTED_GITHUB_CONNECTOR,
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
-} from "@openbot/contracts/ipc";
-import type { GitHubConnectorPanelProps } from "@openbot/ui/features/settings/GitHubConnectorPanel";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { GitHubConnectorPanelProps } from "@marion/ui/features/settings/GitHubConnectorPanel";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, onCleanup, onSettled } from "solid-js";
 import { type ConnectorController, createConnectorActions, NO_WATCH } from "./connector-controller";
 import { type GitHubConnectorPort, githubConnectorPort } from "./github-connector-port";

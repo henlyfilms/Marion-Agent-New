@@ -6,7 +6,7 @@ team. Agents run on Claude Code, Codex and Gemini, and every action that needs c
 in-app approval card.
 
 It is a personal app. It has no accounts, no billing, no telemetry, no mobile app and no joined
-servers. It is based on OpenBot 0.81.0 (see [License](#license)).
+servers.
 
 ## What it does
 
@@ -81,10 +81,10 @@ pages that agents open, MCP servers that the owner adds, and the update feed. Se
 
 ## License
 
-Marion Agent is a modified version of OpenBot.
+Based on OpenBot; see NOTICE.
 
 Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością.
 
 Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal, noncommercial use only.
 See [NOTICE](NOTICE) for attribution and third-party notices. Marion Agent is not affiliated with or
-endorsed by OpenBot, Synthetify Labs, OpenAI, Anthropic or Google.
+endorsed by Synthetify Labs, OpenAI, Anthropic or Google.

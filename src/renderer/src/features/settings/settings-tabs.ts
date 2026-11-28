@@ -1,5 +1,5 @@
-import type { AppInfo } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppInfo } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Bell,
   Brain,
@@ -18,8 +18,8 @@ import {
   Settings,
   Sparkles,
   UserRound,
-} from "@openbot/ui";
-import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/settings/keyboard-shortcuts";
+} from "@marion/ui";
+import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@marion/ui/features/settings/keyboard-shortcuts";
 
 export type SettingsTab =
   | "general"

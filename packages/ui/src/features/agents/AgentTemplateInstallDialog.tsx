@@ -1,5 +1,5 @@
-import type { AgentTemplateDetail } from "@openbot/contracts/ipc";
-import { Button, Dialog, Heading, IconButton, Text, toast, X } from "@openbot/ui";
+import type { AgentTemplateDetail } from "@marion/contracts/ipc";
+import { Button, Dialog, Heading, IconButton, Text, toast, X } from "@marion/ui";
 import { createSignal, Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "./AgentAvatar";

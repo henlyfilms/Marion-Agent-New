@@ -37,13 +37,13 @@
         "@electron/fuses": "1.8.0",
         "@fontsource-variable/inter": "catalog:",
         "@kobalte/core": "catalog:",
-        "@openbot/brand": "workspace:*",
-        "@openbot/contracts": "workspace:*",
-        "@openbot/i18n": "workspace:*",
-        "@openbot/logging": "workspace:*",
-        "@openbot/team-client": "workspace:*",
-        "@openbot/ui": "workspace:*",
-        "@openbot/user-errors": "workspace:*",
+        "@marion/brand": "workspace:*",
+        "@marion/contracts": "workspace:*",
+        "@marion/i18n": "workspace:*",
+        "@marion/logging": "workspace:*",
+        "@marion/team-client": "workspace:*",
+        "@marion/ui": "workspace:*",
+        "@marion/user-errors": "workspace:*",
         "@paper-design/shaders": "catalog:",
         "@solidjs/testing-library": "catalog:",
         "@solidjs/vite-plugin": "catalog:",
@@ -80,11 +80,11 @@
       },
     },
     "packages/brand": {
-      "name": "@openbot/brand",
+      "name": "@marion/brand",
       "version": "0.0.0",
       "dependencies": {
+        "@marion/contracts": "workspace:*",
         "@norbert_bodziony/bloub": "catalog:",
-        "@openbot/contracts": "workspace:*",
       },
       "devDependencies": {
         "typescript": "catalog:",
@@ -95,7 +95,7 @@
       },
     },
     "packages/contracts": {
-      "name": "@openbot/contracts",
+      "name": "@marion/contracts",
       "version": "0.0.0",
       "dependencies": {
         "emoji-regex": "10.6.0",
@@ -107,10 +107,10 @@
       },
     },
     "packages/i18n": {
-      "name": "@openbot/i18n",
+      "name": "@marion/i18n",
       "version": "0.0.0",
       "dependencies": {
-        "@openbot/contracts": "workspace:*",
+        "@marion/contracts": "workspace:*",
       },
       "devDependencies": {
         "@types/node": "catalog:",
@@ -118,7 +118,7 @@
       },
     },
     "packages/logging": {
-      "name": "@openbot/logging",
+      "name": "@marion/logging",
       "version": "0.0.0",
       "dependencies": {
         "ts-log": "3.0.3",
@@ -129,13 +129,13 @@
       },
     },
     "packages/team-client": {
-      "name": "@openbot/team-client",
+      "name": "@marion/team-client",
       "version": "0.0.0",
       "dependencies": {
+        "@marion/contracts": "workspace:*",
+        "@marion/i18n": "workspace:*",
+        "@marion/user-errors": "workspace:*",
         "@noble/hashes": "catalog:",
-        "@openbot/contracts": "workspace:*",
-        "@openbot/i18n": "workspace:*",
-        "@openbot/user-errors": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -143,16 +143,16 @@
       },
     },
     "packages/ui": {
-      "name": "@openbot/ui",
+      "name": "@marion/ui",
       "version": "0.0.0",
       "dependencies": {
         "@kobalte/core": "catalog:",
+        "@marion/brand": "workspace:*",
+        "@marion/contracts": "workspace:*",
+        "@marion/i18n": "workspace:*",
+        "@marion/team-client": "workspace:*",
+        "@marion/user-errors": "workspace:*",
         "@norbert_bodziony/bloub": "catalog:",
-        "@openbot/brand": "workspace:*",
-        "@openbot/contracts": "workspace:*",
-        "@openbot/i18n": "workspace:*",
-        "@openbot/team-client": "workspace:*",
-        "@openbot/user-errors": "workspace:*",
         "@speed-highlight/core": "catalog:",
         "@tanstack/virtual-core": "catalog:",
         "class-variance-authority": "catalog:",
@@ -171,12 +171,12 @@
       },
     },
     "packages/user-errors": {
-      "name": "@openbot/user-errors",
+      "name": "@marion/user-errors",
       "version": "0.0.0",
       "dependencies": {
-        "@openbot/contracts": "workspace:*",
-        "@openbot/i18n": "workspace:*",
-        "@openbot/logging": "workspace:*",
+        "@marion/contracts": "workspace:*",
+        "@marion/i18n": "workspace:*",
+        "@marion/logging": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -533,6 +533,20 @@
 
     "@malept/flatpak-bundler": ["@malept/flatpak-bundler@0.4.0", "", { "dependencies": { "debug": "^4.1.1", "fs-extra": "^9.0.0", "lodash": "^4.17.15", "tmp-promise": "^3.0.2" } }, "sha512-9QOtNffcOF/c1seMCDnjckb3R9WHcG34tky+FHpNKKCW0wc/scYLwMtO+ptyGUfMW0/b/n4qRiALlaFHc9Oj7Q=="],
 
+    "@marion/brand": ["@marion/brand@workspace:packages/brand"],
+
+    "@marion/contracts": ["@marion/contracts@workspace:packages/contracts"],
+
+    "@marion/i18n": ["@marion/i18n@workspace:packages/i18n"],
+
+    "@marion/logging": ["@marion/logging@workspace:packages/logging"],
+
+    "@marion/team-client": ["@marion/team-client@workspace:packages/team-client"],
+
+    "@marion/ui": ["@marion/ui@workspace:packages/ui"],
+
+    "@marion/user-errors": ["@marion/user-errors@workspace:packages/user-errors"],
+
     "@mermaid-js/parser": ["@mermaid-js/parser@2.0.1", "", { "dependencies": { "@chevrotain/types": "~13.2.0" } }, "sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA=="],
 
     "@modelcontextprotocol/client": ["@modelcontextprotocol/client@2.4.0", "", { "dependencies": { "@modelcontextprotocol/core": "2.4.0", "cross-spawn": "^7.0.5", "eventsource": "^3.0.2", "eventsource-parser": "^3.0.8", "jose": "^6.1.3", "pkce-challenge": "^5.0.0", "zod": "^4.2.0" } }, "sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww=="],
@@ -550,20 +564,6 @@
     "@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
 
     "@norbert_bodziony/bloub": ["@norbert_bodziony/bloub@0.7.0", "", { "peerDependencies": { "@solidjs/web": "^2.0.0-rc.0", "solid-js": "^2.0.0-rc.0" } }, "sha512-/41poHd8KMzclDDH2bUJi1XpwScZ2GoLxLR8XO7k9tAMjs+XLeR6VBWm95TncdDQqfYp83B6GVDc5r3bX9w80Q=="],
-
-    "@openbot/brand": ["@openbot/brand@workspace:packages/brand"],
-
-    "@openbot/contracts": ["@openbot/contracts@workspace:packages/contracts"],
-
-    "@openbot/i18n": ["@openbot/i18n@workspace:packages/i18n"],
-
-    "@openbot/logging": ["@openbot/logging@workspace:packages/logging"],
-
-    "@openbot/team-client": ["@openbot/team-client@workspace:packages/team-client"],
-
-    "@openbot/ui": ["@openbot/ui@workspace:packages/ui"],
-
-    "@openbot/user-errors": ["@openbot/user-errors@workspace:packages/user-errors"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 

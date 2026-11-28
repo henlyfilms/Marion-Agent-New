@@ -4,8 +4,8 @@ import {
   type MarionLifeOutboxStatus,
   type MarionLifeState,
   type MarionLifeTestResult,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const TEXT_LIMIT = 500;
 

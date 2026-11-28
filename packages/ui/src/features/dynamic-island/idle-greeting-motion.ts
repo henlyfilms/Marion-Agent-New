@@ -1,5 +1,5 @@
-import { springProgress } from "@openbot/ui/spring-motion";
-import { clamp } from "@openbot/ui/utils";
+import { springProgress } from "@marion/ui/spring-motion";
+import { clamp } from "@marion/ui/utils";
 
 export type IdleGreetingMotionName = "wave" | "smile" | "cheer" | "sparkles";
 

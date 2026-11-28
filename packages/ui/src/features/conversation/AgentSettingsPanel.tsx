@@ -1,11 +1,10 @@
-import type { ExpressionId } from "@norbert_bodziony/bloub";
 import {
   agentProviderDescriptor,
   agentProviderName,
   agentSteersTurns,
   foreignProvider,
-} from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+} from "@marion/contracts/agent-providers";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   AGENT_AVATAR_SHAPES,
   AGENT_AVATAR_STEM_PRESETS,
@@ -49,8 +48,8 @@ import {
   type UpdateAgentInput,
   widensAgentPermission,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   ArrowLeftRight,
   Bell,
@@ -76,8 +75,8 @@ import {
   SwitchField,
   Text,
   toast,
-} from "@openbot/ui";
-import { normalizeAvatarFile } from "@openbot/ui/avatar-image";
+} from "@marion/ui";
+import { normalizeAvatarFile } from "@marion/ui/avatar-image";
 import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
@@ -92,10 +91,10 @@ import {
   isAvatarColorChoice,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
-} from "@openbot/ui/bloub-avatar";
-import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
-import { findModelOption } from "@openbot/ui/components/provider-accounts";
-import { ResizableTextarea } from "@openbot/ui/components/ResizableTextarea";
+} from "@marion/ui/bloub-avatar";
+import { ProviderModelPicker } from "@marion/ui/components/ProviderModelPicker";
+import { findModelOption } from "@marion/ui/components/provider-accounts";
+import { ResizableTextarea } from "@marion/ui/components/ResizableTextarea";
 import {
   SettingsField,
   SettingsLinkGroup,
@@ -103,17 +102,18 @@ import {
   SettingsPanel,
   SettingsPanelContent,
   SettingsPanelHeader,
-} from "@openbot/ui/components/SettingsPanel";
-import type { AgentProfile } from "@openbot/ui/data";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import type { BerryAvatarAppearance } from "@openbot/ui/features/agents/BerryAvatar";
-import { InstructionsLimit, instructionsTooLong } from "@openbot/ui/features/agents/InstructionsLimit";
+} from "@marion/ui/components/SettingsPanel";
+import type { AgentProfile } from "@marion/ui/data";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import type { BerryAvatarAppearance } from "@marion/ui/features/agents/BerryAvatar";
+import { InstructionsLimit, instructionsTooLong } from "@marion/ui/features/agents/InstructionsLimit";
 import {
   type BrowserProfileChoice,
   BrowserProfileSelect,
   type BrowserProfileSelectProfile,
-} from "@openbot/ui/features/browser/BrowserProfileSelect";
-import { errorReference } from "@openbot/user-errors";
+} from "@marion/ui/features/browser/BrowserProfileSelect";
+import { errorReference } from "@marion/user-errors";
+import type { ExpressionId } from "@norbert_bodziony/bloub";
 import type { JSX } from "@solidjs/web";
 import {
   createEffect,

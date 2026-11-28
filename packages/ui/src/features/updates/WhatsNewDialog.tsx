@@ -1,6 +1,6 @@
-import { AppLogo } from "@openbot/brand";
-import type { AppTextKey } from "@openbot/i18n";
-import { Button, ChevronDown, Dialog, Heading, IconButton, Text, TriangleAlert, X } from "@openbot/ui";
+import { AppLogo } from "@marion/brand";
+import type { AppTextKey } from "@marion/i18n";
+import { Button, ChevronDown, Dialog, Heading, IconButton, Text, TriangleAlert, X } from "@marion/ui";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, onSettled, Show, Switch } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { useText } from "../../text";

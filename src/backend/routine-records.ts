@@ -1,10 +1,10 @@
-import type { RoutineRunFields } from "@openbot/contracts/ipc";
-import type { EventRoutineOwner, EventRoutineRun } from "@openbot/contracts/ipc-events";
-import { ROUTINE_RECOVERY_RUN_ERROR_LIMIT } from "@openbot/contracts/team-protocol/routine-recovery-v1";
+import type { RoutineRunFields } from "@marion/contracts/ipc";
+import type { EventRoutineOwner, EventRoutineRun } from "@marion/contracts/ipc-events";
+import { ROUTINE_RECOVERY_RUN_ERROR_LIMIT } from "@marion/contracts/team-protocol/routine-recovery-v1";
 import { Effect, Schema } from "effect";
 import type { RoutineScheduler } from "./agent/routine-scheduler";
 import type { ChannelRoutineScheduler } from "./channel-routine-scheduler";
-import type { OpenBotDatabase } from "./openbot-database";
+import type { MarionDatabase } from "./marion-database";
 import type {
   OwnedRoutineRecord,
   ReceivedWebhookEvent,
@@ -19,7 +19,7 @@ export class RoutineRecordFailed extends Schema.TaggedError<RoutineRecordFailed>
 }) {}
 
 export interface RoutineRecordsOptions {
-  database: OpenBotDatabase;
+  database: MarionDatabase;
   agentRoutines: RoutineScheduler;
   channelRoutines: ChannelRoutineScheduler;
   agentExists(agentId: string): boolean;

@@ -4,7 +4,7 @@ import type {
   VaultSecretRequest,
   VaultState,
   VaultTwoStepCodes,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 export interface VaultCalls {
   list(): Promise<VaultState>;
@@ -19,7 +19,7 @@ export interface VaultCalls {
 }
 
 export function desktopVaultCalls(): VaultCalls {
-  const vault = () => window.openbot.vault;
+  const vault = () => window.marion.vault;
   return {
     list: () => vault().list(),
     save: (input) => vault().save(input),

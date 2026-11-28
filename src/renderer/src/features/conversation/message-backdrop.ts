@@ -1,9 +1,9 @@
-import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
-import { chatVisualReply } from "@openbot/contracts/chat-visual";
-import type { AttachmentSummary } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import { customBackdropChoice, messageHtmlBackdropPage } from "@openbot/ui/features/conversation/chat-backdrop";
-import { useText } from "@openbot/ui/text";
+import { attachmentMimeTypeForName } from "@marion/contracts/attachment-files";
+import { chatVisualReply } from "@marion/contracts/chat-visual";
+import type { AttachmentSummary } from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
+import { customBackdropChoice, messageHtmlBackdropPage } from "@marion/ui/features/conversation/chat-backdrop";
+import { useText } from "@marion/ui/text";
 import { createEffect } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { showNewAgentBackdrop } from "../../agent-backdrops";

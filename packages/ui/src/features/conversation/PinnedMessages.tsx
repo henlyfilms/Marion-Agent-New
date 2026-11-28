@@ -1,7 +1,7 @@
-import { Button, buttonVariants, Pin, PinOff, Popover } from "@openbot/ui";
-import type { AgentProfile } from "@openbot/ui/data";
-import { ReplyQuote } from "@openbot/ui/features/conversation/ReplyQuote";
-import { useText } from "@openbot/ui/text";
+import { Button, buttonVariants, Pin, PinOff, Popover } from "@marion/ui";
+import type { AgentProfile } from "@marion/ui/data";
+import { ReplyQuote } from "@marion/ui/features/conversation/ReplyQuote";
+import { useText } from "@marion/ui/text";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 export interface PinnedMessageItem {

@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LOCAL_SERVER_ID, type OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import type { EventRoutineOwner, SaveEventRoutineInput } from "@openbot/contracts/ipc-events";
-import { createOpenBotLogger } from "@openbot/logging";
+import { LOCAL_SERVER_ID, type MarionDesktopApi } from "@marion/contracts/ipc";
+import type { EventRoutineOwner, SaveEventRoutineInput } from "@marion/contracts/ipc-events";
+import { createMarionLogger } from "@marion/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 declare global {
   interface Window {
-    openbot: OpenBotDesktopApi;
+    marion: MarionDesktopApi;
   }
 }
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/webhook-test-event-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/webhook-test-event-e2e");
 
 interface Check {
   name: string;
@@ -38,7 +38,7 @@ function worktreeInstance(service: DevInstanceRecord["service"]): DevInstanceRec
   return record;
 }
 
-const logger = createOpenBotLogger("webhook-test-event-e2e");
+const logger = createMarionLogger("webhook-test-event-e2e");
 const checks: Check[] = [];
 const check = (name: string, passed: boolean, detail: unknown = null) => checks.push({ name, passed, detail });
 
@@ -46,7 +46,7 @@ function refusal(page: Page, id: string, owner: EventRoutineOwner, serverId: str
   return page.evaluate(
     async ([routineId, routineOwner, server]) => {
       try {
-        await window.openbot.events.sendTestEvent({ id: routineId, owner: routineOwner }, server);
+        await window.marion.events.sendTestEvent({ id: routineId, owner: routineOwner }, server);
         return null;
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
@@ -57,7 +57,7 @@ function refusal(page: Page, id: string, owner: EventRoutineOwner, serverId: str
 }
 
 async function runChecks(page: Page, serverId: string, label: string): Promise<void> {
-  const agents = await page.evaluate((id) => window.openbot.agent.listAgents(id), serverId);
+  const agents = await page.evaluate((id) => window.marion.agent.listAgents(id), serverId);
   const agent = agents[0];
   assert.ok(agent, `The ${label} host has no agent. Add one on the host first.`);
   const owner = { kind: "agent", id: agent.id } as const;
@@ -71,11 +71,11 @@ async function runChecks(page: Page, serverId: string, label: string): Promise<v
   } satisfies SaveEventRoutineInput;
   const created: string[] = [];
   const save = (input: SaveEventRoutineInput) =>
-    page.evaluate(async ([value, id]) => window.openbot.events.saveRoutine(value, id), [input, serverId] as const);
+    page.evaluate(async ([value, id]) => window.marion.events.saveRoutine(value, id), [input, serverId] as const);
   const send = (id: string) =>
     page.evaluate(
       async ([routineId, routineOwner, server]) =>
-        window.openbot.events.sendTestEvent({ id: routineId, owner: routineOwner }, server),
+        window.marion.events.sendTestEvent({ id: routineId, owner: routineOwner }, server),
       [id, owner, serverId] as const,
     );
   try {
@@ -103,10 +103,10 @@ async function runChecks(page: Page, serverId: string, label: string): Promise<v
 
     const activity = await page.evaluate(
       ([routineId, routineOwner, server]) =>
-        window.openbot.events.listActivity({ owner: routineOwner, routineId }, server),
+        window.marion.events.listActivity({ owner: routineOwner, routineId }, server),
       [saved.routine.id, owner, serverId] as const,
     );
-    const tests = activity.filter((receipt) => receipt.deliveryId.startsWith("openbot-test-"));
+    const tests = activity.filter((receipt) => receipt.deliveryId.startsWith("marion-test-"));
     check(
       `${label}: the activity has both test receipts`,
       tests.length === 2 &&
@@ -124,7 +124,7 @@ async function runChecks(page: Page, serverId: string, label: string): Promise<v
       await page
         .evaluate(
           ([routineId, routineOwner, server]) =>
-            window.openbot.events.deleteRoutine({ id: routineId, owner: routineOwner }, server),
+            window.marion.events.deleteRoutine({ id: routineId, owner: routineOwner }, server),
           [id, owner, serverId] as const,
         )
         .catch((error: unknown) => logger.error("Could not delete an E2E routine.", { error }));

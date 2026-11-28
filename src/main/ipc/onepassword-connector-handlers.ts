@@ -1,6 +1,6 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { OnePasswordConnectInput, OnePasswordHostConnectInput } from "@openbot/contracts/ipc";
-import { registerSecretValue } from "@openbot/logging";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { OnePasswordConnectInput, OnePasswordHostConnectInput } from "@marion/contracts/ipc";
+import { registerSecretValue } from "@marion/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { OnePasswordConnectorService } from "../onepassword-connector-service";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";

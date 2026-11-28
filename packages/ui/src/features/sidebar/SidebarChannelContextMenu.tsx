@@ -1,5 +1,5 @@
-import type { ChannelSummary } from "@openbot/contracts/ipc";
-import { ContextMenu, Hash, Pin, PinOff, RotateCcw } from "@openbot/ui";
+import type { ChannelSummary } from "@marion/contracts/ipc";
+import { ContextMenu, Hash, Pin, PinOff, RotateCcw } from "@marion/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { DeleteIcon, EditIcon } from "./SidebarIcons";

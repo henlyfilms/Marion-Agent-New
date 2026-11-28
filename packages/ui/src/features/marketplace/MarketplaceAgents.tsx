@@ -1,7 +1,7 @@
-import { type MarketplaceAgentSummary, SKILL_CATEGORIES, type SkillCategory } from "@openbot/contracts/ipc";
-import { Badge, Button, Heading, Plus, Text } from "@openbot/ui";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { useText } from "@openbot/ui/text";
+import { type MarketplaceAgentSummary, SKILL_CATEGORIES, type SkillCategory } from "@marion/contracts/ipc";
+import { Badge, Button, Heading, Plus, Text } from "@marion/ui";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createStore, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import { Done, ListingPanel, MissingNotice } from "./MarketplaceParts";

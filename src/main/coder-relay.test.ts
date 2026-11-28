@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CoderRunReport, CoderRunStart } from "../backend/agent/marion-tools";
+import type { CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
 import {
   claudeCloudProcess,
   cloudSessionHost,

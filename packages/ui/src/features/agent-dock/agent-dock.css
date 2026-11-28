@@ -1,10 +1,10 @@
 .agent-dock {
-  --agent-dock-fill: var(--window-solid-frame, var(--openbot-bg-frame));
+  --agent-dock-fill: var(--window-solid-frame, var(--marion-bg-frame));
   --agent-avatar-outline: var(--agent-dock-fill);
   --agent-row-avatar-size: 40px;
 
   position: fixed;
-  z-index: var(--openbot-layer-dropdown);
+  z-index: var(--marion-layer-dropdown);
   top: 50%;
   right: 0;
   transform: translateY(-50%);
@@ -40,8 +40,8 @@
   stroke: var(--agent-dock-fill);
   stroke-linecap: round;
   transition:
-    stroke-width var(--openbot-duration-normal) var(--openbot-ease-out),
-    translate var(--openbot-duration-normal) var(--openbot-ease-out);
+    stroke-width var(--marion-duration-normal) var(--marion-ease-out),
+    translate var(--marion-duration-normal) var(--marion-ease-out);
 }
 
 .agent-dock-handle:has(.agent-dock-handle-hit:hover) .agent-dock-handle-arc {
@@ -55,7 +55,7 @@
 }
 
 .agent-dock-handle-hit {
-  stroke: var(--openbot-transparent);
+  stroke: var(--marion-transparent);
   stroke-linecap: round;
   pointer-events: stroke;
   cursor: grab;
@@ -83,7 +83,7 @@
   top: 0;
   left: 0;
   overflow: visible;
-  background: var(--openbot-transparent);
+  background: var(--marion-transparent);
   fill: var(--agent-dock-fill);
 }
 
@@ -106,7 +106,7 @@
   left: 40px;
   width: 44px;
   height: 44px;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
   transform: scale(0);
 }
 
@@ -149,15 +149,15 @@
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-seat-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
+    var(--marion-text-primary) var(--agent-dock-seat-fade-top),
+    var(--marion-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
     transparent
   );
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-seat-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
+    var(--marion-text-primary) var(--agent-dock-seat-fade-top),
+    var(--marion-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
     transparent
   );
 }
@@ -177,14 +177,14 @@
   height: 44px;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
   padding: 0;
-  background: var(--openbot-transparent);
-  color: var(--openbot-text-muted);
+  background: var(--marion-transparent);
+  color: var(--marion-text-muted);
   cursor: pointer;
   transition:
-    color var(--openbot-duration-normal) var(--openbot-ease-out),
-    transform var(--openbot-duration-normal) var(--openbot-ease-out);
+    color var(--marion-duration-normal) var(--marion-ease-out),
+    transform var(--marion-duration-normal) var(--marion-ease-out);
 }
 
 .agent-dock-seat-button * {
@@ -192,7 +192,7 @@
 }
 
 .agent-dock-seat-button:hover {
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
   transform: scale(1.06);
 }
 
@@ -201,7 +201,7 @@
 }
 
 .agent-dock-seat-button:focus-visible {
-  outline: 1px solid var(--openbot-border-focus);
+  outline: 1px solid var(--marion-border-focus);
   outline-offset: 2px;
 }
 
@@ -219,14 +219,14 @@
   left: 10px;
   width: 24px;
   height: 2px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-dim);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-text-dim);
   content: "";
   pointer-events: none;
 }
 
 .agent-dock-seat[data-dragging] .agent-dock-seat-button {
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
   cursor: grabbing;
   transform: scale(1.12);
 }
@@ -243,8 +243,8 @@
 }
 
 .agent-dock-add svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
 }
 
 .agent-dock-add-menu.ui-action-menu {
@@ -285,11 +285,11 @@
   height: 1px;
   margin: var(--ui-menu-padding) calc(var(--ui-menu-padding) * -1);
   border: 0;
-  background: var(--openbot-border);
+  background: var(--marion-border);
 }
 
 .agent-dock-add-search {
-  margin: calc(var(--ui-menu-padding) * -1) calc(var(--ui-menu-padding) * -1) var(--openbot-space-1);
+  margin: calc(var(--ui-menu-padding) * -1) calc(var(--ui-menu-padding) * -1) var(--marion-space-1);
 }
 
 .agent-dock-add-search .agent-dock-add-search-input {
@@ -320,7 +320,7 @@
 .agent-dock-panel {
   position: absolute;
   top: 0;
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
   opacity: 0;
   transform-origin: 100% 50%;
 }
@@ -333,7 +333,7 @@
   display: flex;
   height: 100%;
   flex-direction: column;
-  animation: agent-dock-swap var(--openbot-duration-island-content) var(--openbot-ease-out);
+  animation: agent-dock-swap var(--marion-duration-island-content) var(--marion-ease-out);
 }
 
 @keyframes agent-dock-swap {
@@ -347,8 +347,8 @@
 .agent-dock-chat-header {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-3) var(--openbot-space-3) var(--openbot-space-2) var(--openbot-space-4);
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-3) var(--marion-space-3) var(--marion-space-2) var(--marion-space-4);
 }
 
 .agent-dock-chat-avatar.agent-avatar {
@@ -373,21 +373,21 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  line-height: var(--openbot-leading-sm);
+  line-height: var(--marion-leading-sm);
 }
 
 .agent-dock-chat-title strong {
   overflow: hidden;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .agent-dock-chat-title span {
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -398,21 +398,21 @@
   align-self: flex-start;
   justify-content: flex-start;
   height: auto;
-  gap: var(--openbot-space-1);
-  margin-block: calc(var(--openbot-space-0-5) * -1);
-  margin-inline-start: calc(var(--openbot-space-1-5) * -1);
-  padding: var(--openbot-space-0-5) var(--openbot-space-1-5);
+  gap: var(--marion-space-1);
+  margin-block: calc(var(--marion-space-0-5) * -1);
+  margin-inline-start: calc(var(--marion-space-1-5) * -1);
+  padding: var(--marion-space-0-5) var(--marion-space-1-5);
   border-width: 0;
-  border-radius: var(--openbot-radius-sm);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
-  line-height: var(--openbot-leading-sm);
+  border-radius: var(--marion-radius-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-regular);
+  line-height: var(--marion-leading-sm);
 }
 
 .agent-dock-thread-switcher > svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--marion-icon-xs);
+  height: var(--marion-icon-xs);
 }
 
 .agent-dock-thread-switcher-label {
@@ -428,21 +428,21 @@
   height: 30px;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
   padding: 0;
-  background: var(--openbot-transparent);
-  color: var(--openbot-text-muted);
+  background: var(--marion-transparent);
+  color: var(--marion-text-muted);
   cursor: pointer;
 }
 
 .agent-dock-icon:hover {
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
+  background: var(--marion-bg-surface);
+  color: var(--marion-text-primary);
 }
 
 .agent-dock-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
 }
 
 .agent-dock-log {
@@ -457,7 +457,7 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: var(--openbot-space-2) var(--openbot-space-4) var(--openbot-space-3);
+  padding: var(--marion-space-2) var(--marion-space-4) var(--marion-space-3);
   scrollbar-width: none;
   --agent-dock-fade-top: 0px;
   --agent-dock-fade-bottom: 0px;
@@ -471,7 +471,7 @@
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .agent-dock-scroll-thumb {
@@ -479,11 +479,11 @@
   top: 0;
   right: 3px;
   width: 3px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-muted);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-text-muted);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-overlay) var(--openbot-ease-out);
+  transition: opacity var(--marion-duration-overlay) var(--marion-ease-out);
 }
 
 .agent-dock-scroll-thumb[data-scrollable][data-shown] {
@@ -494,15 +494,15 @@
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
+    var(--marion-text-primary) var(--agent-dock-fade-top),
+    var(--marion-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
     transparent
   );
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
+    var(--marion-text-primary) var(--agent-dock-fade-top),
+    var(--marion-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
     transparent
   );
 }
@@ -517,15 +517,15 @@
 
 .agent-dock-empty {
   margin: auto 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-md);
   text-align: center;
 }
 
 .agent-dock-bubble {
   max-width: 85%;
   flex: none;
-  font-size: var(--openbot-text-md);
+  font-size: var(--marion-text-md);
   overflow-wrap: anywhere;
 }
 
@@ -534,7 +534,7 @@
 }
 
 .agent-dock-bubble[data-error] {
-  color: var(--openbot-danger-text);
+  color: var(--marion-danger-text);
 }
 
 .agent-dock-card {
@@ -564,7 +564,7 @@
 }
 
 .agent-dock-card .question-prompt-footer {
-  padding-inline: var(--openbot-space-2);
+  padding-inline: var(--marion-space-2);
 }
 
 .agent-dock-card .ui-block-header > .ui-block-icon {
@@ -609,26 +609,26 @@
   width: auto;
   flex: none;
   aspect-ratio: auto;
-  border-inline-start: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-surface-raised);
+  border-inline-start: 1px solid var(--marion-border);
+  background: var(--marion-bg-surface-raised);
 }
 
 .agent-dock-card .browser-takeover-preview-open.ui-button:hover {
-  background: var(--openbot-hover);
+  background: var(--marion-hover);
 }
 
 .agent-dock-card .browser-takeover-preview-open-label {
   border-radius: 0;
   background: none;
-  padding: 0 var(--openbot-space-3);
+  padding: 0 var(--marion-space-3);
   opacity: 1;
 }
 
 .agent-dock-author {
   display: block;
-  margin-block-end: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  margin-block-end: var(--marion-space-1);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   font-weight: 500;
 }
 
@@ -640,7 +640,7 @@
 .agent-dock-visual {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .agent-dock-visual > .agent-dock-text {
@@ -652,12 +652,12 @@
 
 .agent-dock-markdown {
   min-width: 0;
-  font-size: var(--openbot-text-md);
+  font-size: var(--marion-text-md);
 }
 
 .agent-dock-typing {
   display: flex;
-  padding-block: var(--openbot-space-1);
+  padding-block: var(--marion-space-1);
 }
 
 .agent-dock-typing-dots {
@@ -669,9 +669,9 @@
 .agent-dock-typing-dots i {
   width: 6px;
   height: 6px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-muted);
-  animation: agent-dock-dot 1s var(--openbot-ease-in-out) infinite;
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-text-muted);
+  animation: agent-dock-dot 1s var(--marion-ease-in-out) infinite;
 }
 
 .agent-dock-typing-dots i:nth-child(2) {
@@ -701,24 +701,24 @@
 .agent-dock-wait {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin: 0 var(--openbot-space-3);
-  border-radius: var(--openbot-radius-lg);
-  padding: var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-3);
-  background: var(--openbot-bg-surface);
-  font-size: var(--openbot-text-sm);
+  gap: var(--marion-space-2);
+  margin: 0 var(--marion-space-3);
+  border-radius: var(--marion-radius-lg);
+  padding: var(--marion-space-2) var(--marion-space-2) var(--marion-space-2) var(--marion-space-3);
+  background: var(--marion-bg-surface);
+  font-size: var(--marion-text-sm);
 }
 
 .agent-dock-wait-icon {
   display: grid;
   flex: none;
   place-items: center;
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .agent-dock-wait-icon svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
 }
 
 .agent-dock-wait-title {
@@ -727,9 +727,9 @@
 }
 
 .agent-dock-error {
-  margin: var(--openbot-space-2) var(--openbot-space-4) 0;
-  color: var(--openbot-danger-text);
-  font-size: var(--openbot-text-sm);
+  margin: var(--marion-space-2) var(--marion-space-4) 0;
+  color: var(--marion-danger-text);
+  font-size: var(--marion-text-sm);
 }
 
 .agent-dock-composer-wrap.composer-wrap {
@@ -739,12 +739,12 @@
 }
 
 .agent-dock-composer-wrap .mention-picker {
-  --mention-picker-side-inset: calc(var(--openbot-space-3) + 12px);
+  --mention-picker-side-inset: calc(var(--marion-space-3) + 12px);
 }
 
 .agent-dock-composer.composer[data-compact] {
   grid-template-columns: minmax(0, 1fr) auto;
-  margin: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-3);
+  margin: var(--marion-space-2) var(--marion-space-3) var(--marion-space-3);
 }
 
 .agent-dock-composer.composer[data-compact] > .composer-input-label {
@@ -771,8 +771,8 @@
   width: max-content;
   animation: agent-dock-shelf-drip 560ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   transition:
-    opacity var(--openbot-duration-normal) ease-out,
-    translate var(--openbot-duration-normal) ease-out;
+    opacity var(--marion-duration-normal) ease-out,
+    translate var(--marion-duration-normal) ease-out;
 }
 
 .agent-dock-shelf-item[data-leaving] {
@@ -791,17 +791,17 @@
 .agent-dock-shelf :is(.agent-dock-result, .agent-dock-shelf-more) {
   gap: 0;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--marion-radius-pill);
   background: var(--agent-dock-fill);
   font: inherit;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
 }
 
 .agent-dock-shelf :is(.agent-dock-result, .agent-dock-shelf-more):focus-visible {
-  outline: 1px solid var(--openbot-border-focus);
+  outline: 1px solid var(--marion-border-focus);
   outline-offset: 2px;
   box-shadow: none;
 }
@@ -814,9 +814,9 @@
   display: flex;
   align-items: center;
   height: 40px;
-  padding: 0 var(--openbot-space-4) 0 var(--openbot-space-1);
-  color: var(--openbot-text-primary);
-  transition: translate var(--openbot-duration-normal) cubic-bezier(0.34, 1.56, 0.64, 1);
+  padding: 0 var(--marion-space-4) 0 var(--marion-space-1);
+  color: var(--marion-text-primary);
+  transition: translate var(--marion-duration-normal) cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .agent-dock-result:hover {
@@ -833,29 +833,29 @@
 
 .agent-dock-result > svg {
   flex: none;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  margin-left: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  margin-left: var(--marion-space-2);
+  color: var(--marion-text-secondary);
 }
 
 .agent-dock-result-label {
   max-width: 240px;
   overflow: hidden;
-  margin-left: var(--openbot-space-2);
-  font-weight: var(--openbot-weight-medium);
+  margin-left: var(--marion-space-2);
+  font-weight: var(--marion-weight-medium);
   text-overflow: ellipsis;
 }
 
 .agent-dock-shelf-more {
   height: 28px;
-  padding: 0 var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
+  padding: 0 var(--marion-space-3);
+  color: var(--marion-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .agent-dock-shelf-more:hover {
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
 }
 
 .agent-dock[data-side="left"] .agent-dock-seat,

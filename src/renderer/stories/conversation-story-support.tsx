@@ -1,6 +1,6 @@
-import { serializeAttachmentReference } from "@openbot/contracts/attachment-references";
-import type { AvatarImageInput, UpdateAgentInput } from "@openbot/contracts/ipc";
-import type { AgentMessage as RendererAgentMessage } from "@openbot/ui/data";
+import { serializeAttachmentReference } from "@marion/contracts/attachment-references";
+import type { AvatarImageInput, UpdateAgentInput } from "@marion/contracts/ipc";
+import type { AgentMessage as RendererAgentMessage } from "@marion/ui/data";
 import { onCleanup, type ParentProps } from "solid-js";
 import { fn } from "storybook/test";
 import { AuthProvider } from "../src/features/account/account-context";
@@ -22,7 +22,7 @@ import {
   STORY_PRESENCE,
   STORY_SERVERS,
 } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 
 export const CONVERSATION_STORY_ATTACHMENT = requireFixture(STORY_ATTACHMENTS[0], "Story attachment");
 
@@ -128,13 +128,13 @@ export const CONVERSATION_STORY_ARGS: Parameters<typeof Conversation>[0] = {
 };
 
 export function StoryConversation(props: Partial<Parameters<typeof ConversationView>[0]>) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot();
+  const previousApi = window.marion;
+  const mock = createMockMarion();
   const controller = createConversationController({ onTypingChange: CONVERSATION_STORY_ARGS.onTypingChange });
-  window.openbot = mock.api;
+  window.marion = mock.api;
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.marion = previousApi;
   });
   return (
     <div class="conversation-story-frame">

@@ -1,6 +1,6 @@
-import type { ServerConnectionState, ServerSummary } from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import { ServerPlushLogo } from "@openbot/ui";
+import type { ServerConnectionState, ServerSummary } from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
+import { ServerPlushLogo } from "@marion/ui";
 import { createEffect, createSignal, Show } from "solid-js";
 
 const SERVER_STATE_LABELS = {

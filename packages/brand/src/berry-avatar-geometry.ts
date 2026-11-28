@@ -1,4 +1,4 @@
-import type { AgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
+import type { AgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
 
 export interface BerryShapeGeometry {
   d: string;

@@ -15,11 +15,11 @@ import type {
   RoutineSchedule,
   SidebarLayoutSnapshot,
   UpdateStatus,
-} from "@openbot/contracts/ipc";
-import { SIDEBAR_UNASSIGNED_SECTION_ID } from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
+import { SIDEBAR_UNASSIGNED_SECTION_ID } from "@marion/contracts/ipc";
 import { STORY_AGENT_STATUS } from "./fixtures";
 import type { MockChannelSeed } from "./mock-channels";
-import type { MockOpenBotOptions } from "./mock-openbot";
+import type { MockMarionOptions } from "./mock-marion";
 
 const LANDING_PREVIEW_EMAIL = "norbertbodziony@gmail.com";
 const MINUTE_MS = 60_000;
@@ -113,7 +113,7 @@ function landingAgents(at: (minutesAgo: number) => string): ClientAgentSummary[]
     ...fields,
     notifications: true,
     threadId: `thread-${fields.id}`,
-    workspacePath: `/mock/OpenBot/Agents/${fields.id}`,
+    workspacePath: `/mock/Marion/Agents/${fields.id}`,
     updatedAt: at(minutesAgo),
     avatarSeed: fields.id,
     avatarHue: hue,
@@ -303,7 +303,7 @@ function landingUpdateStatus(at: (minutesAgo: number) => string): UpdateStatus {
   };
 }
 
-type LandingRoutines = Required<Pick<MockOpenBotOptions, "routines" | "routineRuns">>;
+type LandingRoutines = Required<Pick<MockMarionOptions, "routines" | "routineRuns">>;
 
 function landingRoutines(at: (minutesAgo: number) => string, timezone: string): LandingRoutines {
   const createdAt = at(14 * 24 * 60);
@@ -474,7 +474,7 @@ function landingConversationReads(
   );
 }
 
-export function createLandingPreviewOptions(now: Date): MockOpenBotOptions {
+export function createLandingPreviewOptions(now: Date): MockMarionOptions {
   const nowMs = now.getTime();
   const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * MINUTE_MS).toISOString();
   const agents = landingAgents(at);

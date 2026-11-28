@@ -1,4 +1,4 @@
-import type { AgentModelOption } from "@openbot/contracts/ipc";
+import type { AgentModelOption } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import { decodeAgent, decodeAgentStatusFromMain, decodeQuitShortcutHint } from "./agent-decoding";
 

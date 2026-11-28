@@ -1,6 +1,6 @@
-import { type AgentProviderId, agentProviderName } from "@openbot/contracts/agent-providers";
-import type { AppFormat } from "@openbot/i18n";
-import { Button, ErrorReference, Info, TriangleAlert } from "@openbot/ui";
+import { type AgentProviderId, agentProviderName } from "@marion/contracts/agent-providers";
+import type { AppFormat } from "@marion/i18n";
+import { Button, ErrorReference, Info, TriangleAlert } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import { createCodeSignInFallback } from "../../components/createCodeSignInFallback";

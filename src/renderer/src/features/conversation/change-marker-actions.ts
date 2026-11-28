@@ -1,4 +1,4 @@
-import type { ChangeMarkerActions } from "@openbot/ui/features/conversation/ChatActionMarker";
+import type { ChangeMarkerActions } from "@marion/ui/features/conversation/ChatActionMarker";
 import { createMemo } from "solid-js";
 import { agentInstructionsCalls } from "./agent-folders-port";
 import type { ConversationProps } from "./conversation-types";

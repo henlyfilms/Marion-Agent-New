@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { MARION_IMPORT_NORMALIZATIONS, type MarionImportNormalizationId } from "@openbot/contracts/ipc";
+import { MARION_IMPORT_NORMALIZATIONS, type MarionImportNormalizationId } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import { parseMarionBotsExport } from "./bots-export-parser";
 import {

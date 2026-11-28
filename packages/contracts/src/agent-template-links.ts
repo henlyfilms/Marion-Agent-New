@@ -1,5 +1,5 @@
-export const OPENBOT_AGENT_TEMPLATE_HOST = "agents";
-const OPENBOT_AGENT_TEMPLATE_PATH_PREFIX = "/agents/";
+export const MARION_AGENT_TEMPLATE_HOST = "agents";
+const MARION_AGENT_TEMPLATE_PATH_PREFIX = "/agents/";
 
 const AGENT_TEMPLATE_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/u;
 
@@ -28,7 +28,7 @@ export function agentTemplateShareOrigin(apiOrigin: string): string {
 export function createAgentTemplateShareUrl(id: string, origin: string): string {
   assertAgentTemplateId(id);
   if (!isAgentTemplateShareOrigin(origin)) throw new Error("The agent link origin is invalid.");
-  return `${origin}${OPENBOT_AGENT_TEMPLATE_PATH_PREFIX}${id}`;
+  return `${origin}${MARION_AGENT_TEMPLATE_PATH_PREFIX}${id}`;
 }
 
 function assertAgentTemplateId(id: string): void {

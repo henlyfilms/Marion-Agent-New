@@ -1,5 +1,5 @@
-import { LINUX_COMPUTER_KEYS_LIMIT, LINUX_COMPUTER_SHARE_TARGET } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import { LINUX_COMPUTER_KEYS_LIMIT, LINUX_COMPUTER_SHARE_TARGET } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
@@ -11,7 +11,7 @@ import {
 import { type ComputerFailed, ComputerRuntime, type ComputerRuntimeShape } from "../linux-computer/computer-runtime";
 import type { DynamicToolCallParams, DynamicToolResult } from "../protocol";
 import type { ToolApprovalDecision } from "./attention-registry";
-import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
+import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 
 const LINUX_COMPUTER_TOOL_NAMES = {
@@ -128,7 +128,7 @@ export const LINUX_COMPUTER_TOOL_DEFINITIONS = [
   {
     name: LINUX_COMPUTER_TOOL_NAMES.openBrowser,
     description:
-      "Open an http or https address in Chromium on your Linux computer. Your browser profile on that computer stays between uses. This is not the openbot_browser. Returns a screenshot.",
+      "Open an http or https address in Chromium on your Linux computer. Your browser profile on that computer stays between uses. This is not the marion_browser. Returns a screenshot.",
     shape: openBrowserSchema.shape,
   },
   {
@@ -161,8 +161,8 @@ function screenshotResult(caption: string, jpeg: Uint8Array, width: number, heig
   };
 }
 
-function invalid(tool: string, error: z.ZodError): OpenBotToolResponse {
-  return openBotToolFailure(
+function invalid(tool: string, error: z.ZodError): MarionToolResponse {
+  return marionToolFailure(
     `The ${tool} request is not valid: ${error.issues.map((issue) => issue.message).join("; ")}`,
   );
 }
@@ -247,7 +247,7 @@ const runTool = (params: DynamicToolCallParams, context: LinuxComputerToolContex
           const answer = yield* context.approve(
             sourceText("status.computerUse.linuxShellApproval", { command: context.redact(command.slice(0, 400)) }),
           );
-          if (answer !== "accept") return openBotToolFailure(sourceText("error.computerUse.linuxShellDeclined"));
+          if (answer !== "accept") return marionToolFailure(sourceText("error.computerUse.linuxShellDeclined"));
         }
         const result = yield* runtime.shell(agentId, {
           command,
@@ -255,7 +255,7 @@ const runTool = (params: DynamicToolCallParams, context: LinuxComputerToolContex
           background: parsed.data.background === true,
         });
         if (result.kind === "background")
-          return openBotToolResult({
+          return marionToolResult({
             background: true,
             job: result.job,
             pid: result.pid,
@@ -263,7 +263,7 @@ const runTool = (params: DynamicToolCallParams, context: LinuxComputerToolContex
             exit_file: result.exitFile,
             note: `Runs in the background on your Linux computer. Read it with: tail -n 50 ${result.log}. The exit code is in ${result.exitFile} when it ends.`,
           });
-        return openBotToolResult({
+        return marionToolResult({
           exit_code: result.exitCode,
           ...(result.timedOut ? { timed_out: true } : {}),
           output: context.redact(result.output),
@@ -278,13 +278,13 @@ export const handleLinuxComputerTool = Effect.fn("LinuxComputerTools.handle")(
     host: LinuxComputerToolsHost | null,
     context: LinuxComputerToolContext,
   ): Effect.fn.Return<DynamicToolResult, ToolOperationFailed> {
-    if (!host) return openBotToolFailure(sourceText("error.computerUse.linuxUnavailable"));
-    if (!host.enabled(context.agentId)) return openBotToolFailure(sourceText("error.computerUse.linuxOff"));
+    if (!host) return marionToolFailure(sourceText("error.computerUse.linuxUnavailable"));
+    if (!host.enabled(context.agentId)) return marionToolFailure(sourceText("error.computerUse.linuxOff"));
     host.begin(context.agentId);
     const result = yield* runTool(params, context).pipe(
       Effect.provideService(ComputerRuntime, host.runtime),
       Effect.catchTag("ComputerFailed", (failure) =>
-        Effect.succeed(openBotToolFailure(context.redact(failure.message))),
+        Effect.succeed(marionToolFailure(context.redact(failure.message))),
       ),
       Effect.ensuring(Effect.sync(() => host.end(context.agentId))),
     );

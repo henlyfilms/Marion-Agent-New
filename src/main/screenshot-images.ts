@@ -1,4 +1,4 @@
-import { SCREENSHOT_THUMBNAIL_PREFIXES } from "@openbot/contracts/ipc";
+import { SCREENSHOT_THUMBNAIL_PREFIXES } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { nativeImage } from "electron";
 import type { ScreenshotFile } from "./screenshot-source";

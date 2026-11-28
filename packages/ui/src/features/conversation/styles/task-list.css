@@ -1,6 +1,6 @@
 .task-list {
-  --task-list-glyph: var(--openbot-icon-sm);
-  --task-list-ease: var(--openbot-ease-out);
+  --task-list-glyph: var(--marion-icon-sm);
+  --task-list-ease: var(--marion-ease-out);
   --task-list-open: 320ms;
   --task-list-close: 200ms;
   --task-list-close-ease: cubic-bezier(0.32, 0.08, 0.24, 1);
@@ -9,10 +9,10 @@
 
   box-sizing: border-box;
   width: min(100%, 448px);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-primary);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-card);
+  background: var(--marion-bg-canvas);
+  color: var(--marion-text-primary);
 }
 
 .task-list .task-list-header {
@@ -22,18 +22,18 @@
   height: auto;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-card);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
-  padding: var(--openbot-space-3);
+  gap: var(--marion-space-3);
+  border-radius: var(--marion-radius-card);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-regular);
+  padding: var(--marion-space-3);
   text-align: start;
 }
 
 .task-list .task-list-header:focus-visible {
   outline: 0;
-  box-shadow: 0 0 0 1px var(--openbot-text-muted);
+  box-shadow: 0 0 0 1px var(--marion-text-muted);
 }
 
 .task-list-summary-glyph {
@@ -53,21 +53,21 @@
 }
 
 .task-list-donut-track {
-  stroke: var(--openbot-border-strong);
+  stroke: var(--marion-border-strong);
 }
 
 .task-list-donut-value {
-  stroke: var(--openbot-text-primary);
+  stroke: var(--marion-text-primary);
   stroke-linecap: round;
-  transition: stroke-dashoffset var(--openbot-duration-slow) var(--task-list-ease);
+  transition: stroke-dashoffset var(--marion-duration-slow) var(--task-list-ease);
 }
 
 .task-list-title {
   display: grid;
   min-width: 0;
   flex: 1;
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  font-size: var(--marion-text-md);
+  line-height: var(--marion-leading-md);
 }
 
 .task-list-title-layer {
@@ -83,11 +83,11 @@
 }
 
 .task-list-title-name {
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--marion-weight-semibold);
 }
 
 .task-list-title-task {
-  font-weight: var(--openbot-weight-regular);
+  font-weight: var(--marion-weight-regular);
 }
 
 .task-list-title[data-showing="task"] .task-list-title-name,
@@ -97,11 +97,11 @@
 }
 
 .task-list-title[data-showing="task"] .task-list-title-name {
-  transform: translateY(calc(-1 * var(--openbot-space-1)));
+  transform: translateY(calc(-1 * var(--marion-space-1)));
 }
 
 .task-list-title[data-showing="title"] .task-list-title-task {
-  transform: translateY(var(--openbot-space-1));
+  transform: translateY(var(--marion-space-1));
 }
 
 .task-list-title-task-text {
@@ -109,19 +109,19 @@
 }
 
 .task-list-count {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-md);
   font-variant-numeric: tabular-nums;
-  line-height: var(--openbot-leading-md);
+  line-height: var(--marion-leading-md);
 }
 
 .task-list-chevron {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
   transform: rotate(-90deg);
-  transition: transform var(--openbot-duration-normal) var(--task-list-ease);
+  transition: transform var(--marion-duration-normal) var(--task-list-ease);
 }
 
 :dir(rtl) .task-list-chevron {
@@ -148,13 +148,13 @@
   overflow: hidden;
   min-height: 0;
   margin: 0;
-  padding: 0 var(--openbot-space-3);
+  padding: 0 var(--marion-space-3);
   list-style: none;
   transition: padding var(--task-list-close) var(--task-list-close-ease);
 }
 
 .task-list[data-open] .task-list-items {
-  padding-bottom: var(--openbot-space-3);
+  padding-bottom: var(--marion-space-3);
   transition: padding var(--task-list-open) var(--task-list-ease);
 }
 
@@ -162,11 +162,11 @@
   display: flex;
   min-width: 0;
   align-items: flex-start;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-0-5) 0;
+  gap: var(--marion-space-3);
+  padding: var(--marion-space-0-5) 0;
   filter: blur(var(--task-list-blur));
   opacity: 0;
-  transform: translateY(calc(-1 * var(--openbot-space-1))) scale(0.98);
+  transform: translateY(calc(-1 * var(--marion-space-1))) scale(0.98);
   transform-origin: left top;
   transition:
     opacity var(--task-list-close) var(--task-list-close-ease),
@@ -192,7 +192,7 @@
 .task-list-item-mark {
   display: inline-flex;
   width: var(--task-list-glyph);
-  height: var(--openbot-leading-md);
+  height: var(--marion-leading-md);
   flex: 0 0 auto;
   align-items: center;
 }
@@ -201,18 +201,18 @@
   position: relative;
   min-width: 0;
   flex: 1;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
-  transition: color var(--openbot-duration-normal) var(--task-list-ease);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  line-height: var(--marion-leading-md);
+  transition: color var(--marion-duration-normal) var(--task-list-ease);
 }
 
 .task-list-item[data-state="pending"] .task-list-item-label {
-  color: var(--openbot-text-muted);
+  color: var(--marion-text-muted);
 }
 
 .task-list-item[data-state="done"] .task-list-item-label {
-  color: var(--openbot-text-dim);
+  color: var(--marion-text-dim);
 }
 
 .task-list-item-text {
@@ -229,7 +229,7 @@
   content: "";
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform var(--openbot-duration-slow) var(--task-list-ease);
+  transition: transform var(--marion-duration-slow) var(--task-list-ease);
 }
 
 :dir(rtl) .task-list-item-text::after {
@@ -243,7 +243,7 @@
 .task-list-item[data-state="active"] .task-list-item-text,
 .task-list-title[data-showing="task"] .task-list-title-task-text {
   display: inline-block;
-  color: var(--openbot-text-primary);
+  color: var(--marion-text-primary);
   animation: task-list-pulse 1.6s ease-in-out infinite;
   animation-play-state: var(--task-list-play-state, running);
 }
@@ -260,22 +260,22 @@
 }
 
 .task-list-item-progress {
-  --digit-dur: var(--openbot-duration-overlay);
-  --digit-distance: var(--openbot-space-1);
-  --digit-blur: var(--openbot-space-0-5);
+  --digit-dur: var(--marion-duration-overlay);
+  --digit-distance: var(--marion-space-1);
+  --digit-blur: var(--marion-space-0-5);
   --digit-stagger: 40ms;
 
   display: inline-flex;
   min-width: 4ch;
   flex: 0 0 auto;
   justify-content: flex-end;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-bg-control);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   font-variant-numeric: tabular-nums;
-  line-height: var(--openbot-leading-md);
-  padding: 0 var(--openbot-space-1-5);
+  line-height: var(--marion-leading-md);
+  padding: 0 var(--marion-space-1-5);
 }
 
 .task-list-mark {
@@ -287,42 +287,42 @@
 .task-list-mark circle,
 .task-list-mark path {
   transition:
-    opacity var(--openbot-duration-normal) var(--task-list-ease),
-    transform var(--openbot-duration-normal) var(--task-list-ease),
-    stroke-dashoffset var(--openbot-duration-slow) var(--task-list-ease);
+    opacity var(--marion-duration-normal) var(--task-list-ease),
+    transform var(--marion-duration-normal) var(--task-list-ease),
+    stroke-dashoffset var(--marion-duration-slow) var(--task-list-ease);
   transform-box: fill-box;
   transform-origin: center;
 }
 
 .task-list-mark-pending {
   opacity: 0;
-  stroke: var(--openbot-text-dim);
+  stroke: var(--marion-text-dim);
   stroke-dasharray: 1.2 2;
   stroke-width: 1.5;
 }
 
 .task-list-mark-track {
   opacity: 0;
-  stroke: var(--openbot-border-strong);
+  stroke: var(--marion-border-strong);
   stroke-width: 1.5;
 }
 
 .task-list-mark-arc {
   opacity: 0;
-  stroke: var(--openbot-text-primary);
+  stroke: var(--marion-text-primary);
   stroke-dasharray: 12 100;
   stroke-linecap: round;
   stroke-width: 1.5;
 }
 
 .task-list-mark-fill {
-  fill: var(--openbot-text-dim);
+  fill: var(--marion-text-dim);
   opacity: 0;
   transform: scale(0.4);
 }
 
 .task-list-mark-check {
-  stroke: var(--openbot-bg-canvas);
+  stroke: var(--marion-bg-canvas);
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   stroke-linecap: round;
@@ -331,7 +331,7 @@
 }
 
 .task-list-mark-cross {
-  stroke: var(--openbot-bg-canvas);
+  stroke: var(--marion-bg-canvas);
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   stroke-linecap: round;
@@ -357,13 +357,13 @@
 }
 
 .task-list-mark[data-state="failed"] .task-list-mark-fill {
-  fill: var(--openbot-danger);
+  fill: var(--marion-danger);
 }
 
 .task-list-mark[data-state="done"] .task-list-mark-check,
 .task-list-mark[data-state="failed"] .task-list-mark-cross {
   stroke-dashoffset: 0;
-  transition-delay: var(--openbot-duration-fast);
+  transition-delay: var(--marion-duration-fast);
 }
 
 @keyframes task-list-turn {
@@ -376,7 +376,7 @@
   from {
     filter: blur(var(--task-list-blur));
     opacity: 0;
-    transform: translateY(var(--openbot-space-1));
+    transform: translateY(var(--marion-space-1));
   }
 }
 

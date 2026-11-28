@@ -7,8 +7,8 @@ import {
   type LinuxComputerLeftover,
   type LinuxComputerOverview,
   type LinuxComputerSettings,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const TEXT_LIMIT = 600;
 const ID_LIMIT = 120;

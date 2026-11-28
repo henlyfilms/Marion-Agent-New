@@ -11,16 +11,16 @@ import type {
   LearningRevision,
   LearningSettings,
   UndoLearningInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   LEARNING_HISTORY_LIMIT,
   LEARNING_LIST_LIMIT,
   LEARNING_REFUSALS,
   learningAgentScope,
   learningScopeAgentId,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import {
   confidenceFor,
@@ -43,7 +43,7 @@ import {
 } from "./learning-rules";
 import type { LearningStore, StoredProposal, StoredRevision } from "./learning-store";
 
-const logger = createOpenBotLogger("learning");
+const logger = createMarionLogger("learning");
 
 export class LearningApplyFailed extends Schema.TaggedError<LearningApplyFailed>()("LearningApplyFailed", {
   reason: Schema.Literals(LEARNING_REFUSALS),

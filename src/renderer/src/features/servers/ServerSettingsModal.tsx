@@ -1,5 +1,5 @@
-import type { AvatarImageInput, ServerAppearance, ServerSummary } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import type { AvatarImageInput, ServerAppearance, ServerSummary } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertActions,
@@ -27,16 +27,16 @@ import {
   Store,
   Tabs,
   Text,
-} from "@openbot/ui";
-import type { ProviderSettingsDetail } from "@openbot/ui/features/settings/ProviderSettingsPage";
+} from "@marion/ui";
+import type { ProviderSettingsDetail } from "@marion/ui/features/settings/ProviderSettingsPage";
 import {
   SaveBarDock,
   type SettingsCrumb,
   SettingsDialogShell,
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
-} from "@openbot/ui/features/settings/SettingsDialogShell";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/settings/SettingsDialogShell";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type ServerBrowserProfilesOptions, ServerBrowserProfilesPanel } from "../browser/ServerBrowserProfilesPanel";

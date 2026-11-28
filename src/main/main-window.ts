@@ -8,10 +8,10 @@ import {
   type MacPermissionId,
   type OwnerProfile,
   type QuitGuard,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate, LayoutDirection } from "@openbot/i18n";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate, LayoutDirection } from "@marion/i18n";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import {
   app,
@@ -63,7 +63,7 @@ import { followAppearance, followWindowGlass, glassWindowOptions, windowBackgrou
 import { followWindowButtonSide, WINDOW_BUTTON_INSET } from "./window-buttons";
 
 const MAIN_WINDOW_DARK_BACKGROUND = "#0b0d0e";
-const logger = createOpenBotLogger("main-window");
+const logger = createMarionLogger("main-window");
 
 const FIRST_LOAD_ATTEMPTS = 3;
 const SANDBOXED_RENDERER_BLOCKED_EXIT_CODE = -2147483645;
@@ -312,7 +312,7 @@ export function createMainWindowController({
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
 
     window.once("ready-to-show", () => {
-      performance.mark("openbot:window-ready");
+      performance.mark("marion:window-ready");
       if (!windowsKeptHidden) {
         if (backgroundWindows) window.showInactive();
         else window.show();
@@ -837,7 +837,7 @@ export function createComputerUsePermissionHelpWindow(
 }
 
 function appRendererUrl(developmentUrl: string | undefined): URL {
-  return developmentUrl ? new URL(developmentUrl) : new URL("openbot-app://app/index.html");
+  return developmentUrl ? new URL(developmentUrl) : new URL("marion-app://app/index.html");
 }
 
 function chatWindowKey(target: ChatWindowTarget): string {
@@ -889,7 +889,7 @@ function replacementLoad(contents: WebContents, replaced: Error): Promise<void> 
 }
 
 function helperRendererUrl(developmentUrl: string | undefined): URL {
-  return developmentUrl ? new URL("helper.html", `${developmentUrl}/`) : new URL("openbot-app://app/helper.html");
+  return developmentUrl ? new URL("helper.html", `${developmentUrl}/`) : new URL("marion-app://app/helper.html");
 }
 
 export function loadComputerUsePermissionHelpRenderer(

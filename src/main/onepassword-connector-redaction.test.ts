@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { redactText } from "@openbot/logging";
+import { redactText } from "@marion/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BrowserDiagnostics } from "../backend/browser-diagnostics";
@@ -20,7 +20,7 @@ const cipher = {
 const websites = [{ url: ORIGIN, autofillBehavior: "AnywhereOnWebsite" }];
 
 const client: OnePasswordClient = {
-  vaults: { list: async () => [{ id: "vault-1", title: "OpenBot" }] },
+  vaults: { list: async () => [{ id: "vault-1", title: "Marion Agent" }] },
   items: {
     list: async () => [{ id: "login-1", title: "Example", category: "Login", websites }],
     get: async () => ({
@@ -36,7 +36,7 @@ const client: OnePasswordClient = {
 let directory: string;
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "openbot-onepassword-redaction-"));
+  directory = await mkdtemp(join(tmpdir(), "marion-onepassword-redaction-"));
 });
 
 afterEach(async () => {

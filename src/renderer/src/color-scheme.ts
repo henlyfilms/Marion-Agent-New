@@ -1,12 +1,12 @@
-import { type AppAppearance, appearanceColorScheme } from "@openbot/contracts/app-appearance";
+import { type AppAppearance, appearanceColorScheme } from "@marion/contracts/app-appearance";
 
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 
 function applyAppearance(appearance: Exclude<AppAppearance, "system">): void {
   const root = document.documentElement;
-  root.dataset.openbotColorScheme = appearanceColorScheme(appearance);
-  if (appearance === "soft") root.dataset.openbotTone = "soft";
-  else delete root.dataset.openbotTone;
+  root.dataset.marionColorScheme = appearanceColorScheme(appearance);
+  if (appearance === "soft") root.dataset.marionTone = "soft";
+  else delete root.dataset.marionTone;
 }
 
 export function syncColorScheme(choice: () => AppAppearance) {
@@ -21,8 +21,8 @@ export function syncColorScheme(choice: () => AppAppearance) {
     refresh,
     stop() {
       query.removeEventListener("change", refresh);
-      delete document.documentElement.dataset.openbotColorScheme;
-      delete document.documentElement.dataset.openbotTone;
+      delete document.documentElement.dataset.marionColorScheme;
+      delete document.documentElement.dataset.marionTone;
     },
   };
 }

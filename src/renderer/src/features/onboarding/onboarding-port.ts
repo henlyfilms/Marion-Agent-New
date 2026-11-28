@@ -1,11 +1,11 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface OnboardingPort {
-  getSetupState: OpenBotDesktopApi["getSetupState"];
-  saveSetup: OpenBotDesktopApi["saveSetup"];
-  openUrl: OpenBotDesktopApi["openUrl"];
+  getSetupState: MarionDesktopApi["getSetupState"];
+  saveSetup: MarionDesktopApi["saveSetup"];
+  openUrl: MarionDesktopApi["openUrl"];
 }
 
 export function onboardingPort(): OnboardingPort {
-  return window.openbot;
+  return window.marion;
 }

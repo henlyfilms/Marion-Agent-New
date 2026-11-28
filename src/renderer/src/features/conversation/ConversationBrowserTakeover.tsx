@@ -1,5 +1,5 @@
-import { BrowserTakeoverCard } from "@openbot/ui/features/conversation/ConversationPrompts";
-import { useText } from "@openbot/ui/text";
+import { BrowserTakeoverCard } from "@marion/ui/features/conversation/ConversationPrompts";
+import { useText } from "@marion/ui/text";
 import { Loading, Show } from "solid-js";
 import { usePlatform } from "../../platform";
 import { browserSecretVault } from "./browser-secret-vault";

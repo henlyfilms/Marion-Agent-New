@@ -1,10 +1,10 @@
-import type { ClaudeCompactWindowSetting, OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import type { ProviderClaudeCompactWindow } from "@openbot/ui/features/settings/ProviderSettingsPage";
-import { useText } from "@openbot/ui/text";
+import type { ClaudeCompactWindowSetting, MarionDesktopApi } from "@marion/contracts/ipc";
+import type { ProviderClaudeCompactWindow } from "@marion/ui/features/settings/ProviderSettingsPage";
+import { useText } from "@marion/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
 type HostClaudeCompactWindowCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
+  MarionDesktopApi["hostAdmin"],
   "getClaudeCompactWindow" | "setClaudeCompactWindow"
 >;
 
@@ -21,7 +21,7 @@ export function createProviderClaudeCompactWindow(
   status: () => unknown,
 ): () => ProviderClaudeCompactWindow | undefined {
   const { t } = useText();
-  const calls = (): HostClaudeCompactWindowCalls => source()?.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostClaudeCompactWindowCalls => source()?.calls ?? window.marion.hostAdmin;
   const setting = createHostSetting<ClaudeCompactWindowSetting, number | null>({
     serverId: () => source()?.serverId,
     status,

@@ -1,7 +1,7 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentAccessLevels,
-  type OpenBotDesktopApi,
+  type MarionDesktopApi,
   type StorageUsage,
   type StoredFileRow,
   WORKFLOW_ASSET_TYPES,
@@ -11,13 +11,13 @@ import {
   type WorkflowFoldersSnapshot,
   workflowAssetClipMedia,
   workflowAssetType,
-} from "@openbot/contracts/ipc";
-import type { WorkflowSpotEvent, WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
-import type { WorkflowChannel, WorkflowPlace } from "@openbot/ui/features/workflows/workflow-model";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { WorkflowSpotEvent, WorkflowSpotInput } from "@marion/contracts/team-protocol/workflow-presence-v1";
+import type { WorkflowChannel, WorkflowPlace } from "@marion/ui/features/workflows/workflow-model";
+import { currentText } from "@marion/ui/text";
 import { type GitHubConnectorPort, githubConnectorPort } from "../connectors/github-connector-port";
 
-type WorkflowsApi = OpenBotDesktopApi["workflows"];
+type WorkflowsApi = MarionDesktopApi["workflows"];
 type NoInputMethod = "list" | "githubCatalog" | "mediaProviders" | "mediaCredits" | "mediaCatalog" | "folders";
 type BoundWorkflowsApi = {
   [Name in Exclude<keyof WorkflowsApi, NoInputMethod>]: (
@@ -96,25 +96,25 @@ export function keptPicture(fileId: string, file: File, mimeType: string, previe
 }
 
 export function desktopMediaCredits(serverId: string) {
-  return window.openbot.workflows.mediaCredits(serverId);
+  return window.marion.workflows.mediaCredits(serverId);
 }
 
 export function desktopWorkflowList(serverId: string) {
-  return window.openbot.workflows.list(serverId);
+  return window.marion.workflows.list(serverId);
 }
 
 export function onDesktopWorkflowsChanged(
   changed: (serverId: string, workflowId: string, agentId: string | undefined) => void,
 ): () => void {
-  return window.openbot.agent.onScopedEvent((scoped) => {
+  return window.marion.agent.onScopedEvent((scoped) => {
     if (scoped.event.type === "workflows-changed")
       changed(scoped.serverId, scoped.event.workflowId, scoped.event.agentId);
   });
 }
 
 export function desktopWorkflowHost(serverId: string): WorkflowHost {
-  const api = () => window.openbot.workflows;
-  const mediaUrl = (attachmentId: string) => `openbot-attachment://file/${encodeURIComponent(attachmentId)}`;
+  const api = () => window.marion.workflows;
+  const mediaUrl = (attachmentId: string) => `marion-attachment://file/${encodeURIComponent(attachmentId)}`;
   const mediaPreviewUrl = (attachmentId: string) => `${mediaUrl(attachmentId)}?preview=1`;
   return {
     workflows: {
@@ -152,7 +152,7 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
       folderAction: (action) => api().folderAction(action, serverId),
     },
     onChanged(changed) {
-      const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
+      const unsubscribe = window.marion.agent.onScopedEvent((scoped) => {
         if (scoped.serverId !== serverId) return;
         if (scoped.event.type === "workflows-changed") changed(scoped.event.workflowId, scoped.event.agentId);
         else if (scoped.event.type === "agent-access-changed") changed(null);
@@ -165,7 +165,7 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
     folders: () => api().folders(serverId),
     folderAction: (action) => api().folderAction(action, serverId),
     onFoldersChanged: (changed) =>
-      window.openbot.agent.onScopedEvent((scoped) => {
+      window.marion.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "workflow-folders-changed") changed();
       }),
     presenceSupported: () => false,
@@ -175,30 +175,29 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
       return [];
     },
     async channels() {
-      const channels = await window.openbot.agent.listChannels(serverId);
+      const channels = await window.marion.agent.listChannels(serverId);
       return channels.filter((channel) => !channel.archived).map((channel) => ({ id: channel.id, name: channel.name }));
     },
     async agentLevels() {
       return null;
     },
     async pictures() {
-      return libraryPictures(await window.openbot.storage.getUsage({ scope: "host" }, serverId), true);
+      return libraryPictures(await window.marion.storage.getUsage({ scope: "host" }, serverId), true);
     },
     async uploadPicture(file) {
       const mimeType = checkPicture(file, ATTACHMENT_LIMITS.fileBytes, true);
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const [draft] = await window.openbot.agent.importAttachmentData([{ name: file.name, mimeType, bytes }], serverId);
+      const [draft] = await window.marion.agent.importAttachmentData([{ name: file.name, mimeType, bytes }], serverId);
       if (!draft) throw new Error(currentText().t("error.workflow.pictureMissing"));
       const fileId = await api()
         .keepPicture(draft.id, serverId)
         .catch(async (error: unknown) => {
-          await window.openbot.agent.discardDraftAttachment(draft.id, serverId).catch(() => undefined);
+          await window.marion.agent.discardDraftAttachment(draft.id, serverId).catch(() => undefined);
           throw error;
         });
       return keptPicture(fileId, file, mimeType, mediaUrl(fileId));
     },
-    downloadMedia: (attachmentId) =>
-      window.openbot.agent.openAttachment({ attachmentId, action: "download" }, serverId),
+    downloadMedia: (attachmentId) => window.marion.agent.openAttachment({ attachmentId, action: "download" }, serverId),
     githubSupported: () => true,
     mediaSupported: () => true,
     clipsSupported: () => true,
@@ -217,6 +216,6 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
     },
     hostName: () => undefined,
     remote: () => false,
-    openUrl: (url) => window.openbot.openUrl(url),
+    openUrl: (url) => window.marion.openUrl(url),
   };
 }

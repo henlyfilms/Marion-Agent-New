@@ -1,5 +1,5 @@
-import { Button, Plus } from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+import { Button, Plus } from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createSignal, onSettled, Show } from "solid-js";
 import { ThreadMenu } from "./ThreadMenu";
 import { ThreadTabs } from "./ThreadTabs";

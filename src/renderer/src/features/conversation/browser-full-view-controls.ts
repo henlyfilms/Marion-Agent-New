@@ -1,5 +1,5 @@
-import type { BrowserTab, ServerSummary } from "@openbot/contracts/ipc";
-import { BROWSER_NEW_TAB_URL } from "@openbot/ui/features/browser/browser-suggestions";
+import type { BrowserTab, ServerSummary } from "@marion/contracts/ipc";
+import { BROWSER_NEW_TAB_URL } from "@marion/ui/features/browser/browser-suggestions";
 import { createEffect, createMemo, untrack } from "solid-js";
 import { desktopBrowserProfileCalls } from "../browser/browser-profiles-port";
 import {

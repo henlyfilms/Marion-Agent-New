@@ -8,11 +8,11 @@ import {
   type WorkflowRunDetail,
   type WorkflowStep,
   type WorkflowVersion,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { EMPTY_GITHUB_HISTORY, type WorkflowGitHubCanvas } from "@openbot/ui/features/workflows/workflow-github";
-import type { WorkflowCatalogs, WorkflowImageModel } from "@openbot/ui/features/workflows/workflow-model";
-import type { WorkflowRunView } from "@openbot/ui/features/workflows/workflow-run-view";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { EMPTY_GITHUB_HISTORY, type WorkflowGitHubCanvas } from "@marion/ui/features/workflows/workflow-github";
+import type { WorkflowCatalogs, WorkflowImageModel } from "@marion/ui/features/workflows/workflow-model";
+import type { WorkflowRunView } from "@marion/ui/features/workflows/workflow-run-view";
 import { FILES_ROWS } from "./files-fixtures";
 import { STORY_AGENT_STATUS, STORY_AGENTS, STORY_MODELS, STORY_TEAM_MEMBERS } from "./fixtures";
 
@@ -166,7 +166,7 @@ export const STORY_SEED = {
   title: "Competitor watch",
 };
 
-export const storyWebhook = (id: string) => `https://hooks.openbot.run/wf/${id}`;
+export const storyWebhook = (id: string) => `https://hooks.example.com/wf/${id}`;
 
 interface StoryVersion {
   version: WorkflowVersion;
@@ -556,7 +556,7 @@ export const higgsfieldVideo = (): StoryWorkflow => ({
   },
 });
 
-const TRIAGE_REPOSITORY = "openbot-preview/app";
+const TRIAGE_REPOSITORY = "marion-preview/app";
 
 const GITHUB_TRIAGE: WorkflowGraph = {
   nodes: [
@@ -692,14 +692,14 @@ export const STORY_GITHUB: WorkflowGitHubCanvas = {
     connected: true,
     repositories: [
       { fullName: TRIAGE_REPOSITORY, private: false, canWrite: true, events: true },
-      { fullName: "openbot-preview/docs", private: true, canWrite: false, events: true },
+      { fullName: "marion-preview/docs", private: true, canWrite: false, events: true },
       {
-        fullName: "openbot-preview/desktop-release-pipeline-and-installers",
+        fullName: "marion-preview/desktop-release-pipeline-and-installers",
         private: true,
         canWrite: true,
         events: true,
       },
-      { fullName: "openbot-preview-labs/team-api-gateway", private: true, canWrite: true, events: false },
+      { fullName: "marion-preview-labs/team-api-gateway", private: true, canWrite: true, events: false },
     ],
   }),
   history: () => EMPTY_GITHUB_HISTORY,

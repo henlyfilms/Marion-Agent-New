@@ -7,7 +7,7 @@ import {
   LOCAL_OWNER_ID,
   type OwnerProfile,
   withReadCredits,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { createSignal, createStore, flush, onSettled } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { accountPort } from "./account-port";

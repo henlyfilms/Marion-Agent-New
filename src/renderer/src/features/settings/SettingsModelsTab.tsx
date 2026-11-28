@@ -7,7 +7,7 @@ import {
   type ModelDefaults,
   type ModelDefaultsChange,
   modelLabelOrId,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   Alert,
   AlertContent,
@@ -27,7 +27,7 @@ import {
   SettingsSection,
   SwitchField,
   TriangleAlert,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { EFFORT_LABEL } from "./model-defaults-view";
