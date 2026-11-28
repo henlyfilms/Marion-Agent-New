@@ -49,11 +49,13 @@ import {
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
 import { guardConsoleOutput } from "./console-output";
-import { type DeepLink, findDeepLink, parseDeepLink } from "./deep-link-router";
+import { APP_URL_SCHEME, type DeepLink, findDeepLink, parseDeepLink } from "./deep-link-router";
 import { requestNotificationPermission, showRetainedNotification } from "./desktop-notifications";
 import {
+  APP_DISPLAY_NAME,
   developmentUserDataName,
   developmentWorktreeColor,
+  PACKAGED_USER_DATA_NAME,
   readDevelopmentInstanceId,
   readDevelopmentProfile,
   readDevelopmentRemoteDebuggingPort,
@@ -267,11 +269,13 @@ if (commandLineUserDataDirectory) {
       ),
     ),
   );
+} else {
+  app.setPath("userData", join(app.getPath("appData"), PACKAGED_USER_DATA_NAME));
 }
-app.setName("OpenBot");
+app.setName(APP_DISPLAY_NAME);
 const systemTimezone = localTimezone;
 app.enableSandbox();
-const WINDOWS_APP_USER_MODEL_ID = app.isPackaged ? "app.openbot.desktop" : "app.openbot.desktop.dev";
+const WINDOWS_APP_USER_MODEL_ID = app.isPackaged ? "app.marion.agent.next" : "app.marion.agent.next.dev";
 if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 if (
   app.isPackaged &&
@@ -420,10 +424,8 @@ let systemSessionEnding = false;
 let systemSessionEndFlushStarted = false;
 let relaunchRequested = false;
 let quitStarted = false;
-type RendererDeepLink = Exclude<
-  DeepLink,
-  { kind: "mcp-auth" | "slack-workspace" | "discord-guild" | "near-signature" }
->;
+
+type RendererDeepLink = Exclude<DeepLink, { kind: "mcp-auth" }>;
 
 let pendingDeepLink: RendererDeepLink | null = takeRendererDeepLink(findDeepLink(process.argv));
 let deepLinkReceiverReady = false;
@@ -952,7 +954,9 @@ function requestDesktopNotificationPermission(
       preference,
       showWelcome: () => {
         if (!Notification.isSupported()) return;
-        showRetainedNotification(new Notification({ title: "OpenBot", body: translate("notification.welcome") }));
+        showRetainedNotification(
+          new Notification({ title: APP_DISPLAY_NAME, body: translate("notification.welcome") }),
+        );
       },
     }),
   );
@@ -1022,8 +1026,8 @@ async function presentApplication(): Promise<void> {
     process.platform === "linux" ||
     ((process.platform === "darwin" || process.platform === "win32") && app.isPackaged)
   ) {
-    if (!app.setAsDefaultProtocolClient("openbot")) {
-      logger.warn("Unable to register the openbot:// scheme. Invitation links will not open OpenBot.");
+    if (!app.setAsDefaultProtocolClient(APP_URL_SCHEME)) {
+      logger.warn(`Unable to register the ${APP_URL_SCHEME}:// scheme. MCP sign-in links will not open Marion Agent.`);
     }
   }
 }

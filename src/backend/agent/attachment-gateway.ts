@@ -327,9 +327,13 @@ export class AttachmentGateway {
       ),
     );
     const normalized = value.replaceAll("\\", "/");
-    const sharedReference = ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) =>
-      normalized.startsWith(prefix),
-    );
+    const sharedReference = [
+      "~/Marion/Shared/",
+      "Marion/Shared/",
+      "~/OpenBot/Shared/",
+      "OpenBot/Shared/",
+      "Shared/",
+    ].some((prefix) => normalized.startsWith(prefix));
     const candidates = isAbsolute(value)
       ? [value, rebaseLegacyWorkspacePath(agent.workspacePath, agent.id, value)].filter((path) => path !== null)
       : sharedReference

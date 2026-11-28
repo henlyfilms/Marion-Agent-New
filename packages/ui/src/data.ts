@@ -1,3 +1,4 @@
+import type { AgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
 import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent-providers";
 import type {
   AgentAccess,
@@ -267,6 +268,9 @@ export interface AgentProfile {
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
   chatColor?: AvatarColor | undefined;
+  avatarShape?: AgentAvatarShape | undefined;
+  avatarGlow?: boolean | undefined;
+  avatarStemColor?: AvatarColor | undefined;
   avatarUrl: string | null;
   marketplaceSource?: NonNullable<ClientAgentSummary["marketplaceSource"]>;
   updatedAt?: string | null;
@@ -276,7 +280,18 @@ export interface AgentProfile {
 
 export type ComposerAgent = Pick<
   AgentProfile,
-  "id" | "name" | "title" | "description" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "chatColor"
+  | "id"
+  | "name"
+  | "title"
+  | "description"
+  | "avatarSeed"
+  | "avatarHue"
+  | "avatarColor"
+  | "avatarUrl"
+  | "chatColor"
+  | "avatarShape"
+  | "avatarGlow"
+  | "avatarStemColor"
 >;
 
 export type ComposerSkill = Pick<

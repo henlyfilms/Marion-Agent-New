@@ -16,7 +16,7 @@ export function devRuntimeDirectory(
     const localAppData = environment.LOCALAPPDATA?.trim() || win32.join(homeDirectory, "AppData", "Local");
     return win32.join(localAppData, "OpenBot", "openbot-dev-instances");
   }
-  if (platform === "darwin") return posix.join(homeDirectory, "Library", "Caches", "OpenBot", "dev");
+  if (platform === "darwin") return posix.join(homeDirectory, "Library", "Caches", "Marion Agent", "dev");
   const runtimeDirectory = environment.XDG_RUNTIME_DIR?.trim();
   if (runtimeDirectory && posix.isAbsolute(runtimeDirectory)) return posix.join(runtimeDirectory, "openbot-dev");
   return posix.join(homeDirectory, ".cache", "openbot", "dev");

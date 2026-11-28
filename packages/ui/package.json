@@ -435,6 +435,8 @@
     "./features/agents/agent-template.css": "./src/features/agents/agent-template.css",
     "./features/agents/first-agent-setup.css": "./src/features/agents/first-agent-setup.css",
     "./features/agents/avatar-editor.css": "./src/features/agents/avatar-editor.css",
+    "./features/agents/berry-avatar.css": "./src/features/agents/berry-avatar.css",
+    "./features/agents/BerryAvatar": "./src/features/agents/BerryAvatar.tsx",
     "./styles/settings-panel.css": "./src/styles/settings-panel.css",
     "./styles/provider-code-login.css": "./src/styles/provider-code-login.css",
     "./features/custom-providers/custom-providers.css": "./src/features/custom-providers/custom-providers.css",

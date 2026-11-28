@@ -33,7 +33,7 @@ function withoutSlashBeforeDrive(path: string): string {
 export function sharedPathFromInput(sharedRoot: string, written: string): string {
   const inputPath = withoutSlashBeforeDrive(written);
   const normalized = inputPath.replaceAll("\\", "/");
-  for (const prefix of ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"]) {
+  for (const prefix of ["~/Marion/Shared/", "Marion/Shared/", "~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"]) {
     if (normalized.startsWith(prefix)) return join(sharedRoot, normalized.slice(prefix.length));
   }
   return isAbsolute(inputPath) ? inputPath : join(sharedRoot, normalized);
@@ -44,6 +44,8 @@ export function workspacePathFromInput(workspaceRoot: string, agentId: string, i
   const normalized = decoded.replaceAll("\\", "/");
   const legacyId = legacyAgentId(agentId);
   for (const prefix of [
+    `~/Marion/Agents/${agentId}/`,
+    `Marion/Agents/${agentId}/`,
     `~/OpenBot/Agents/${agentId}/`,
     `OpenBot/Agents/${agentId}/`,
     `~/OpenBot/Bots/${legacyId}/`,

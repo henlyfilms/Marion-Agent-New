@@ -35,7 +35,7 @@
   stroke: var(--app-logo-eye);
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 9.5px;
+  stroke-width: 22px;
   pointer-events: none;
   transform-box: view-box;
 }
@@ -48,11 +48,11 @@
 }
 
 .app-logo-eye-left {
-  transform-origin: 28.7% 48.7%;
+  transform-origin: 40% 51%;
 }
 
 .app-logo-eye-right {
-  transform-origin: 71.2% 48.8%;
+  transform-origin: 60% 51%;
 }
 
 .app-logo[data-animation="blink"]:where([data-blink]) .app-logo-eye {

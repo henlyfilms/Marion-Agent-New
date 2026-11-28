@@ -8,6 +8,7 @@
     "./live-activity-relay": "./src/live-activity-relay.ts",
     "./notification-relay": "./src/notification-relay.ts",
     "./agent-mention-rank": "./src/agent-mention-rank.ts",
+    "./agent-berry-avatar": "./src/agent-berry-avatar.ts",
     "./agent-providers": "./src/agent-providers.ts",
     "./feedback": "./src/feedback.ts",
     "./agent-welcome": "./src/agent-welcome.ts",

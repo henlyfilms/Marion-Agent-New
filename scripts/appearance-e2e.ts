@@ -21,6 +21,7 @@ const CANVAS = { dark: "#1a1a1a", light: "#f5f5f6" } as const;
 const LABEL = {
   system: en["settings.appearance.theme.system"],
   light: en["settings.appearance.theme.light"],
+  soft: en["settings.appearance.theme.soft"],
   dark: en["settings.appearance.theme.dark"],
 } as const satisfies Record<AppAppearance, string>;
 

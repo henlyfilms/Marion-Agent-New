@@ -1,7 +1,7 @@
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import { isDynamicRecord } from "./runtime-values";
 
-export const APP_APPEARANCES = ["system", "light", "dark"] as const;
+export const APP_APPEARANCES = ["system", "light", "soft", "dark"] as const;
 
 export type AppAppearance = (typeof APP_APPEARANCES)[number];
 
@@ -72,6 +72,12 @@ export type SetAppAppearancePreferenceInput = Partial<
     | "codeFont"
   >
 >;
+
+export type AppColorScheme = "light" | "dark";
+
+export function appearanceColorScheme(appearance: Exclude<AppAppearance, "system">): AppColorScheme {
+  return appearance === "dark" ? "dark" : "light";
+}
 
 export function isAppAppearance(value: unknown): value is AppAppearance {
   return APP_APPEARANCES.some((appearance) => appearance === value);

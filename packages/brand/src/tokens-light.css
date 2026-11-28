@@ -49,10 +49,14 @@
   --openbot-text-dim-on-light: rgba(255, 255, 255, 0.4);
   --openbot-border-on-light: rgba(255, 255, 255, 0.16);
 
-  --openbot-accent-hover: #006ad4;
-  --openbot-accent-text: #0064c8;
-  --openbot-accent-soft: rgba(0, 124, 247, 0.12);
-  --openbot-accent-strong: rgba(0, 124, 247, 0.26);
+  --openbot-accent: #2f6fed;
+  --openbot-accent-hover: #245fd6;
+  --openbot-accent-text: #2458c8;
+  --openbot-accent-soft: rgba(47, 111, 237, 0.12);
+  --openbot-accent-strong: rgba(47, 111, 237, 0.26);
+  --openbot-text-on-accent: #ffffff;
+  --openbot-agent-message: #0f9488;
+  --openbot-agent-message-soft: rgba(20, 184, 166, 0.12);
 
   --openbot-chart-series-codex: #8e4fc0;
   --openbot-chart-series-grok: #16849b;
@@ -88,8 +92,8 @@
   --openbot-question-option-pressed: rgba(22, 132, 155, 0.24);
   --openbot-question-badge-text: #0f6a7d;
   --openbot-question-badge-soft: rgba(22, 132, 155, 0.14);
-  --openbot-message-badge-text: #0a5fb8;
-  --openbot-message-badge-soft: rgba(0, 124, 247, 0.12);
+  --openbot-message-badge-text: var(--openbot-agent-message);
+  --openbot-message-badge-soft: var(--openbot-agent-message-soft);
   --openbot-badge-new: #e0004a;
   --openbot-badge-new-soft: rgba(224, 0, 74, 0.12);
 
@@ -122,4 +126,51 @@
   --openbot-shadow-ring: rgba(20, 20, 20, 0.04);
   --openbot-shadow-overlay: 0 0 0 transparent;
   --openbot-credit-star-fill: #9a6ad6;
+}
+
+:root[data-openbot-color-scheme="light"][data-openbot-tone="soft"] {
+  --openbot-bg-canvas: #efede9;
+  --openbot-bg-canvas-clear: rgba(239, 237, 233, 0);
+  --openbot-bg-frame: #e4e1dc;
+  --openbot-bg-sidebar: #efede9;
+  --openbot-bg-native-sidebar: #efede9;
+  --openbot-bg-sheet: #f7f6f3;
+  --openbot-bg-sheet-inset: #ebe8e3;
+  --openbot-bg-grouped: #f7f6f3;
+  --openbot-text-grouped-secondary: #77716a;
+  --openbot-border-grouped: #e0dcd5;
+  --openbot-marketplace-detail-bg: #e9e6e1;
+  --openbot-bg-surface: #f7f6f3;
+  --openbot-bg-surface-raised: #f9f8f5;
+  --openbot-bg-control: #f7f6f3;
+  --openbot-bg-control-hover: #ebe8e3;
+  --openbot-bg-control-active: #e4e1dc;
+  --openbot-tabs-bar-bg: #e7e4df;
+  --openbot-tabs-pill-bg: #f7f6f3;
+  --openbot-bg-overlay: rgba(239, 237, 233, 0.92);
+  --openbot-dialog-overlay: rgba(46, 43, 39, 0.1);
+  --openbot-dialog-ring: rgba(46, 43, 39, 0.1);
+  --openbot-bg-glass: rgba(247, 246, 243, 0.78);
+  --openbot-glass-surface: rgba(46, 43, 39, 0.04);
+  --openbot-glass-surface-hover: rgba(46, 43, 39, 0.07);
+  --openbot-glass-border: rgba(46, 43, 39, 0.1);
+  --openbot-scroll-edge-overlay: rgba(239, 237, 233, 0.72);
+
+  --openbot-border: rgba(60, 50, 40, 0.08);
+  --openbot-border-strong: rgba(60, 50, 40, 0.12);
+  --openbot-image-outline: rgba(60, 50, 40, 0.1);
+  --openbot-hover: rgba(60, 50, 40, 0.05);
+
+  --openbot-text-primary: #2e2b27;
+  --openbot-text-secondary: #4a4640;
+  --openbot-text-muted: #6f6a63;
+  --openbot-text-dim: #948e86;
+  --openbot-text-placeholder: #6f6a63;
+  --openbot-text-readable: rgba(46, 43, 39, 0.62);
+  --openbot-settings-text-muted: rgba(46, 43, 39, 0.62);
+
+  --openbot-data-table-border: #e0dcd5;
+  --openbot-data-table-header-text: #77716a;
+  --openbot-data-table-text: #2e2b27;
+  --openbot-shadow-ring: rgba(46, 43, 39, 0.04);
 }

@@ -1,3 +1,4 @@
+import { normalizeAgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
 import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -872,6 +873,22 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.chatColor !== undefined) {
     if (value.chatColor !== null && !isAvatarColor(value.chatColor)) throw new Error("Invalid chat color.");
     result.chatColor = value.chatColor;
+  }
+  if (value.avatarShape !== undefined) {
+    if (value.avatarShape === null) result.avatarShape = null;
+    else {
+      const shape = normalizeAgentAvatarShape(value.avatarShape);
+      if (shape === null) throw new Error("Invalid avatar shape.");
+      result.avatarShape = shape;
+    }
+  }
+  if (value.avatarGlow !== undefined) {
+    if (!isBoolean(value.avatarGlow)) throw new Error("Invalid avatar glow.");
+    result.avatarGlow = value.avatarGlow;
+  }
+  if (value.avatarStemColor !== undefined) {
+    if (value.avatarStemColor !== null && !isAvatarColor(value.avatarStemColor)) throw new Error("Invalid stem color.");
+    result.avatarStemColor = value.avatarStemColor;
   }
   return result;
 }

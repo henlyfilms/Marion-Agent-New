@@ -22,8 +22,7 @@ import { listSiblingOpenBotInstances } from "./update-sibling-instances";
 
 const logger = createOpenBotLogger("update");
 const STALLED_INSTALL_DIALOG_MS = 10 * 60_000;
-const GUIDE_URL =
-  "https://github.com/nightly-labs/openbot/blob/main/docs/TROUBLESHOOTING.md#openbot-says-a-newer-version-saved-your-data";
+const GUIDE_URL = "https://github.com/henlyfilms/Marion-Agent-New/blob/main/docs/TROUBLESHOOTING.md";
 
 interface NewerDatabaseRecoveryOptions {
   window: BrowserWindow | null;

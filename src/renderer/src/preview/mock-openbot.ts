@@ -2568,6 +2568,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           allowNewChat,
           quickAcknowledgement,
           chatColor,
+          avatarShape,
+          avatarStemColor,
           ...updates
         } = input;
         const updated: ClientAgentSummary = { ...current, ...updates };
@@ -2587,6 +2589,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         else if (taskLimit) updated.taskLimit = taskLimit;
         if (chatColor === null) delete updated.chatColor;
         else if (chatColor) updated.chatColor = chatColor;
+        if (avatarShape === null) delete updated.avatarShape;
+        else if (avatarShape) updated.avatarShape = avatarShape;
+        if (avatarStemColor === null) delete updated.avatarStemColor;
+        else if (avatarStemColor) updated.avatarStemColor = avatarStemColor;
         if (updates.fastMode !== undefined && !(updates.fastMode && updates.ultrafast)) delete updated.ultrafast;
         if (!updated.fastMode) delete updated.ultrafast;
         agents = agents.map((agent) => (agent.id === updated.id ? updated : agent));

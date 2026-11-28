@@ -9,9 +9,7 @@ import {
   customAgentIdOfModel,
 } from "@openbot/contracts/agent-providers";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
-import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
-import type { FeedbackFacts } from "@openbot/contracts/feedback";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentAccessLevel,
@@ -164,7 +162,6 @@ import {
   isContextResetMarker,
   isCustomProviderHarness,
   type MacPermissionId,
-  type MediaApprovalCreditsSetting,
   type MediaApprovalOffer,
   MODEL_SWITCH_ITEM_TYPES,
   type ModelSwitchReason,
@@ -227,12 +224,6 @@ import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { ContextCompaction, compactsOnRequest } from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
 import { ConversationRuntime } from "./agent/conversation-runtime";
-import {
-  type CreditAsksPerson,
-  type CreditMediaReport,
-  CreditMediaTools,
-  DEFAULT_MEDIA_APPROVAL_CREDITS,
-} from "./agent/credit-media-tools";
 import { CustomEndpoints, toEndpointChangeFailed } from "./agent/custom-endpoints";
 import { agentNamesById, displayMessageReferences, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
@@ -242,7 +233,6 @@ import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-g
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
 import { type FinishCheckInput, FinishCheckResult, finishCheckPrompt } from "./agent/finish-check";
-import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
   decodeGeneratedImage,
@@ -280,7 +270,6 @@ import {
 import {
   type AgentFeedback,
   type AgentMessageSteer,
-  type AgentServerClaims,
   type McpServerOwnerHooks,
   OpenBotToolRouter,
 } from "./agent/openbot-tool-router";
@@ -395,7 +384,6 @@ import { shortenDiagnostic } from "./stderr-diagnostics";
 import { extractJsonObject } from "./structured-output";
 import type { UserBrowsingLog } from "./user-browsing-log";
 import type { VaultItems } from "./vault-items";
-import { type CreditMediaGateway, CreditMediaWorkflows } from "./workflows/credit-media";
 import { generateHiggsfieldMedia, HIGGSFIELD_MCP_HOST, readHiggsfieldCredits } from "./workflows/higgsfield-media";
 import { WorkflowMediaCatalogCache } from "./workflows/media-catalog";
 import { generateSunraMedia, readSunraCredits, SUNRA_MCP_HOST } from "./workflows/sunra-media";
@@ -434,7 +422,6 @@ interface AgentServiceEvents {
   event: [event: AgentEvent, memberId?: string];
   toolUsage: [usage: ToolUsageSignal];
   workflowRun: [end: WorkflowRunEnd];
-  creditMedia: [report: CreditMediaReport];
   liveVoice: [event: VoiceLiveEvent, memberId: string | null];
 }
 
@@ -446,12 +433,6 @@ export interface AgentServiceOptions {
   contextCompactionTimeoutMs?: number;
   cacheExpiryCompactionDelayMs?: number;
   cacheExpiryCompaction?: () => boolean;
-  mediaApprovalCredits?: () => MediaApprovalCreditsSetting;
-  creditAsks?: {
-    muted: (personIds: readonly string[]) => boolean;
-    enableAgents: () => Effect.Effect<void, unknown>;
-    mute: (person: CreditAsksPerson | null) => Effect.Effect<void, unknown>;
-  };
   memoryReviewIdleMs?: number;
   finishCheck?: boolean;
   preferredProvider?: AgentProvider;
@@ -459,7 +440,6 @@ export interface AgentServiceOptions {
   clientFactory?: AgentClientFactory | null;
   bundledExecutables?: BundledProviderExecutables;
   prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
-  hostedSites?: AgentHostedSites | null;
   visualPreview?: ChatVisualPreviewHost | null;
   setCommitCoAuthor?: SetCommitCoAuthor | undefined;
   clearPictureBackground?: ((bytes: Uint8Array) => Uint8Array | null) | undefined;
@@ -473,9 +453,7 @@ export interface AgentServiceOptions {
   hiddenModels?: (provider: AgentProvider) => ReadonlySet<string> | undefined;
   marketplaceAppServer?: (appId: string) => MarketplaceAppServer | null;
   passwordManagerConnected?: (manager: PasswordManagerId) => boolean;
-  feedbackFacts?: FeedbackFacts | null;
   feedback?: AgentFeedback | null;
-  serverClaims?: AgentServerClaims | null;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   clientBrowser?: ClientBrowser | null;
   crm?: (() => CrmHandle | null) | undefined;
@@ -530,7 +508,6 @@ export interface AgentServiceOptions {
   computerUseForegroundInput?: boolean;
   computerUseMissingPermissions?: () => readonly MacPermissionId[];
   codexIdleSessions?: { releaseAfterMs: number; idleLimit: number };
-  creditMedia?: CreditMediaGateway | null;
 }
 
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -601,7 +578,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly routineRecords: RoutineRecords;
   readonly #mcp: McpGateway;
   readonly #mediaCatalog: WorkflowMediaCatalogCache;
-  readonly #creditMedia: CreditMediaWorkflows | null;
   readonly #mcpAgentAccess: AgentServiceOptions["mcpAgentAccess"];
   readonly #usageReportWorkerPath: string | null;
   readonly #hiddenModels: AgentServiceOptions["hiddenModels"];
@@ -610,7 +586,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
   readonly #endpoints: CustomEndpoints;
   readonly #prepareAgentWorkspace: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
-  readonly #hostedSites: HostedSiteCoordinator;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
   readonly #images: ImageGenRuntime;
@@ -672,7 +647,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       clientFactory = null,
       bundledExecutables = DEFAULT_BUNDLED_EXECUTABLES,
       prepareAgentWorkspace = () => Effect.void,
-      hostedSites = null,
       sidebarLayout = null,
       libraryFolders = null,
       credentials = NO_PROVIDER_CREDENTIALS,
@@ -710,13 +684,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       signIn: (provider) => this.#mediaSignIn(provider),
       warn: (message, details) => logger.warn(message, details),
     });
-    this.#creditMedia = options.creditMedia
-      ? new CreditMediaWorkflows({
-          gateway: options.creditMedia,
-          warn: (message, details) => logger.warn(message, details),
-          creditsChanged: () => this.#emit({ type: "openbot-credits-changed" }),
-        })
-      : null;
     this.#sidebarLayout = sidebarLayout;
     this.#libraryFolders = libraryFolders;
     this.#profileSave = new ProfileSave(store, {
@@ -930,17 +897,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           );
         },
       },
-    });
-    this.#hostedSites = new HostedSiteCoordinator({
-      store,
-      conversation: this.#conversation,
-      hostedSites,
-      emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
-      reportFailure: (code, error, agentId) => {
-        this.#reportFailure(code, error, agentId);
-      },
-      isStopping: () => this.#stopping,
-      redact: (text) => this.#mcp.redact(text),
     });
     this.#providers = new ProviderRuntime({
       offProviders: options.offProviders ?? [],
@@ -1256,7 +1212,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#attention = new AttentionRegistry({
       conversation: this.#conversation,
       browser: this.#browser,
-      hostedSites: this.#hostedSites,
       routines: this.#routines,
       ...(approvalAutomation === undefined ? {} : { approvalAutomation }),
       workspaceSandboxed: (agentId) => {
@@ -2058,7 +2013,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       drain: this.#drain,
       threads: this.#threads,
       turn: this.#turn,
-      hostedSites: this.#hostedSites,
       compaction: this.#compaction,
       apiKeys: options.agentApiKeys ?? null,
       deleteWithRevokedApproval: options.deleteWithRevokedApproval ?? ((_agentId, remove) => remove()),
@@ -2127,7 +2081,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       browserUploads: this.#browserUploads,
       attachments: this.#attachments,
       channels: this.channels,
-      hostedSites: this.#hostedSites,
       routines: this.#routines,
       memories: this.#memories,
       waits: this.#waits,
@@ -2148,23 +2101,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.videoReader === undefined ? {} : { videoReader: options.videoReader }),
       ...(options.avatarDecoder === undefined ? {} : { avatarDecoder: options.avatarDecoder }),
       ...(options.fitImage === undefined ? {} : { fitImage: options.fitImage }),
-      creditMediaTools: new CreditMediaTools({
-        media: () => this.#creditMedia,
-        approvalCredits: () => options.mediaApprovalCredits?.().credits ?? DEFAULT_MEDIA_APPROVAL_CREDITS,
-        agentsAllowed: () => options.mediaApprovalCredits?.().agents ?? true,
-        askWhenBlocked: () => options.mediaApprovalCredits?.().askWhenBlocked ?? true,
-        asksMuted: (personIds) => options.creditAsks?.muted(personIds) ?? false,
-        enableAgents: () => options.creditAsks?.enableAgents() ?? Effect.void,
-        muteAsks: (person) => options.creditAsks?.mute(person) ?? Effect.void,
-        defaultModels: (kind) => {
-          const setting = options.mediaApprovalCredits?.();
-          const chosen = kind === "image" ? setting?.imageModel : setting?.videoModel;
-          return chosen ? [chosen] : CREDIT_MEDIA_PREFERRED_MODELS[kind];
-        },
-        fitImage: options.fitImage ?? null,
-        scope: () => this.#scope,
-        report: (report) => this.emit("creditMedia", report),
-      }),
       mcpServers: mcpServersFromGateway(
         this.#mcp,
         options.prepareMcpTest,
@@ -2180,10 +2116,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.passwordManagerConnected === undefined
         ? {}
         : { passwordManagerConnected: options.passwordManagerConnected }),
-      feedbackFacts: options.feedbackFacts ?? null,
-      feedback: options.feedback ?? null,
-      feedbackWithdrawal: this.#feedbackWithdrawal,
-      serverClaims: options.serverClaims ?? null,
       ...(options.browserProfiles === undefined ? {} : { browserProfiles: options.browserProfiles }),
       ...(options.clientBrowser === undefined ? {} : { clientBrowser: options.clientBrowser }),
       fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
@@ -3201,21 +3133,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     only?: WorkflowCatalogSource,
   ) {
     if (this.#stopping) return { models: [] } satisfies WorkflowMediaCatalog;
-    const credit =
-      this.#creditMedia && (only === undefined || only === "openbot")
-        ? this.#creditMedia.catalog()
-        : Effect.succeed({ models: [], unavailable: [] } satisfies WorkflowMediaCatalog);
-    const services =
-      only === "openbot"
-        ? Effect.succeed({ models: [] } satisfies WorkflowMediaCatalog)
-        : this.#mediaCatalog.catalog(only);
-    const [listed, credits] = yield* Effect.all([services, credit], { concurrency: "unbounded" });
-    return {
-      models: [...credits.models, ...listed.models].slice(0, WORKFLOW_MEDIA_CATALOG_MAX),
-      ...(credits.unavailable.length > 0
-        ? { unavailable: credits.unavailable.slice(0, WORKFLOW_MEDIA_CATALOG_MAX) }
-        : {}),
-    } satisfies WorkflowMediaCatalog;
+    if (only === "openbot") return { models: [] } satisfies WorkflowMediaCatalog;
+    const listed = yield* this.#mediaCatalog.catalog(only);
+    return { models: listed.models.slice(0, WORKFLOW_MEDIA_CATALOG_MAX) } satisfies WorkflowMediaCatalog;
   }).bind(this);
 
   readonly workflowMediaPrice = Effect.fn("AgentService.workflowMediaPrice")(function* (
@@ -3223,17 +3143,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     request: WorkflowMediaPriceRequest,
   ) {
     if (this.#stopping) return { credits: null } satisfies WorkflowMediaPrice;
-    if (workflowCatalogSource(request.model) === "openbot")
-      return {
-        credits: this.#creditMedia ? yield* this.#creditMedia.price(request) : null,
-      } satisfies WorkflowMediaPrice;
+    if (workflowCatalogSource(request.model) === "openbot") return { credits: null } satisfies WorkflowMediaPrice;
     return yield* this.#mediaCatalog.price(request);
   }).bind(this);
 
   workflowMediaProviders(): WorkflowMediaProviders {
     return {
       ...workflowMediaProvidersOf(this.#mediaServiceAccounts().map(({ account }) => account)),
-      openbot: this.#creditMedia?.available() === true,
+      openbot: false,
     };
   }
 
@@ -3242,8 +3159,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     only?: WorkflowCatalogSource,
   ) {
     if (this.#stopping) return { sunra: null, higgsfield: null, accounts: null } satisfies WorkflowMediaCredits;
-    const openbot =
-      this.#creditMedia && (only === undefined || only === "openbot") ? yield* this.#creditMedia.credits() : null;
+    const openbot = null;
     if (only === "openbot")
       return { sunra: null, higgsfield: null, accounts: null, openbot } satisfies WorkflowMediaCredits;
     const all = this.#mediaServiceAccounts();
@@ -3294,29 +3210,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
       if (input.provider === "openbot") {
         if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-        if (!this.#creditMedia) return yield* failed(sourceText("error.billing.mediaSignInRequired"));
-        return yield* this.#creditMedia
-          .generate(
-            {
-              resolveAttachment: (attachmentId) => this.#mailbox.resolveAttachment(attachmentId),
-              store: (file) => this.#mailbox.storeGeneratedAttachment(file),
-            },
-            {
-              jobId: input.jobId,
-              earlierJobIds: input.earlierJobIds,
-              kind: input.kind,
-              model: input.catalogId,
-              prompt: input.prompt,
-              specs: input.specs,
-              images: pictures,
-            },
-          )
-          .pipe(
-            Effect.tapError((failure) =>
-              Effect.sync(() => logger.warn("Could not make workflow media with credits.", { error: failure.message })),
-            ),
-            Effect.mapError((failure) => failed(failure.message)),
-          );
+        return yield* failed(sourceText("error.billing.mediaSignInRequired"));
       }
       if (input.provider === "sunra") {
         if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
@@ -5445,7 +5339,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     yield* lifecycleStep("recover agent state", () => {
       this.#boot.recoverPersistedTurns();
-      this.#hostedSites.restore();
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
       if (paused > 0)
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
@@ -6200,7 +6093,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#liveVoice.dispose();
     this.#routineTimer.dispose();
     yield* this.#memoryHold.dispose();
-    this.#hostedSites.dispose();
     this.#compaction.dispose();
     this.#deltas.dispose();
     this.#conversation.dispose();

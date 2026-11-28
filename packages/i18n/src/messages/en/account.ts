@@ -1,7 +1,7 @@
 import { defineMessages } from "../../message";
 
 export const messages = defineMessages("account", {
-  "account.menu.updateFailed": "Could not update OpenBot.",
+  "account.menu.updateFailed": "Could not update Marion Agent.",
   "account.usage.title": "Usage",
   "account.usage.refresh": "Refresh",
   "account.usage.refreshing": "Refreshing",
@@ -55,7 +55,7 @@ export const messages = defineMessages("account", {
   "account.update.progress": "Update download progress",
   "account.login.email": "Email",
   "account.login.sendCode": "Send sign-in code",
-  "account.login.verified": "Verified. Opening OpenBot…",
+  "account.login.verified": "Verified. Opening Marion Agent…",
   "account.login.developmentCode": "Development code: {code}",
   "account.otp.incorrect": "That code is incorrect. Try again.",
   "account.otp.verifying": "Verifying…",

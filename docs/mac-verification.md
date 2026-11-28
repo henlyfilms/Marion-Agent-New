@@ -12,6 +12,47 @@ its items here. Tick an item only after you saw the result in the installed app.
       data folders (`Marion Agent Next` and `Marion Agent`) and do not change each other's files.
 - [ ] The first launch makes a fresh profile, asks for no sign-in, and shows no OpenBot name or logo.
 - [ ] The app name in the menu bar, the Dock, the About panel and notifications is Marion Agent.
+- [ ] `~/Library/Application Support/Marion Agent Next` holds the data, and new agent workspaces are
+      in `~/Marion/Agents`.
+- [ ] The `marion-agent://` scheme is registered (`open 'marion-agent://mcp-auth?state=x&code=y'`
+      brings the app to the front), and an MCP server sign-in that needs the scheme completes.
+
+## Icons (Phase 3)
+
+The icons come from `build/icon.svg`. A Linux session made the PNG files, the `.icns` file (Pillow)
+and `build/macos/icon-production.iconset`. These checks need a Mac:
+
+- [ ] Rebuild the `.icns` with Apple's tool and compare:
+      `iconutil -c icns build/macos/icon-production.iconset -o /tmp/marion.icns`. If it differs from
+      `build/icon-production.icns` in Finder Get Info, copy it over and commit it.
+- [ ] The Dock, Finder, Launchpad, the About panel and Cmd+Tab show the blue rounded square with a
+      white M. Nothing shows the old OpenBot logo.
+- [ ] The menu bar (tray) icon shows the M and follows the light and dark menu bar.
+- [ ] Settings > Logo color changes the Dock icon in a release build (Cobalt is the default).
+- [ ] The DMG window shows the app icon and the Applications link.
+
+## Themes (Phase 3)
+
+- [ ] Settings > Appearance offers System, Light, Soft and Dark. System follows the macOS setting.
+- [ ] Soft shows warm-gray low-contrast colors. With Transparent window on, Soft uses the light
+      vibrancy material, and the window background has no dark flash at launch.
+- [ ] The accent (buttons, focus rings, text selection) is cobalt: `#2f6fed` in Light and Soft,
+      `#6ea1ff` in Dark.
+- [ ] Messages from another agent show the teal marker color.
+
+## Agent avatars (Phase 3)
+
+- [ ] Agent settings > avatar > Marion berry shows 24 shapes. Picking one shows the berry in the
+      sidebar, the chat header and the agent dock.
+- [ ] Glow is on for a new agent and can be turned off. Stem can be turned on, with 7 colors.
+- [ ] "Use plush" returns to the plush avatar. A restart keeps each choice.
+
+## Updates (Phase 3)
+
+- [ ] Settings > Updates checks `github.com/henlyfilms/Marion-Agent-New` releases. With no release,
+      it shows no error loop.
+- [ ] A found update downloads only when automatic download is on, and installs only after you
+      confirm (no automatic install on quit).
 
 ## Providers
 

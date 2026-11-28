@@ -1225,7 +1225,7 @@ button.chat-action-target:active,
 }
 
 .chat-action-marker-agent-message .chat-action-target {
-  --chat-action-agent-color: var(--openbot-accent);
+  --chat-action-agent-color: var(--openbot-agent-message);
 }
 
 .chat-action-marker-agent-message button.chat-action-target:hover,

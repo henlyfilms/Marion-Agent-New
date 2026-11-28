@@ -190,7 +190,6 @@ import {
   ExternalLinkOpener,
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
-import { feedbackFacts } from "./feedback";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
 import { GitHubConnectorStore } from "./github-connector-store";
@@ -1188,7 +1187,7 @@ export async function createApplicationServices({
     },
   }).catch((error: unknown) => {
     logger.warn(
-      "OpenBot could not listen for MCP sign-ins on this machine, so the openbot:// link is used instead. Servers that refuse it cannot be signed in to:",
+      "Marion Agent could not listen for MCP sign-ins on this machine, so the marion-agent:// link is used instead. Servers that refuse it cannot be signed in to:",
       toLogValue(error),
     );
     return null;
@@ -1532,7 +1531,6 @@ export async function createApplicationServices({
         );
       },
     }),
-    feedbackFacts: feedbackFacts("Desktop app"),
     marketplaceAppServer: (appId) => {
       const listed = pluginCatalog.servers().filter((server) => server.slug === appId);
       const [server] = listed;

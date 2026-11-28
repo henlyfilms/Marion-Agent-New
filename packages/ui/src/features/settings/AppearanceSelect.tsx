@@ -31,6 +31,7 @@ export function appearanceChangeOfSelectValue(
 const APPEARANCE_KEYS = {
   system: "settings.appearance.theme.system",
   light: "settings.appearance.theme.light",
+  soft: "settings.appearance.theme.soft",
   dark: "settings.appearance.theme.dark",
 } as const satisfies Record<AppAppearance, AppTextKey>;
 

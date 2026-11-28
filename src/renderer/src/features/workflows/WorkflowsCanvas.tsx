@@ -292,19 +292,11 @@ export function WorkflowsCanvas(props: {
   });
   const features = createMemo<WorkflowFeatures>(() => {
     const github = props.admin && props.host.githubSupported();
-    const discord = props.admin && workflows.discord().length > 0;
-    const telegram = props.admin && workflows.telegram().length > 0;
-    const slack = props.admin && workflows.slack().length > 0;
     const outputs = [
       ...WORKFLOW_FEATURES_V1.outputs.filter((output) => output !== "channel" || workflows.places().length > 0),
       ...(props.admin && workflows.channels().length > 0 ? (["chat-channel"] as const) : []),
     ];
-    const added = [
-      ...(github ? (["github"] as const) : []),
-      ...(discord ? (["discord"] as const) : []),
-      ...(telegram ? (["telegram"] as const) : []),
-      ...(slack ? (["slack"] as const) : []),
-    ];
+    const added = [...(github ? (["github"] as const) : [])];
     const media = props.host.mediaSupported();
     return {
       ...WORKFLOW_FEATURES_V1,

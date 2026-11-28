@@ -1,3 +1,4 @@
+import { type AgentAvatarShape, isAgentAvatarShape } from "./agent-berry-avatar";
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
 import { isAgentAdditionalFolders } from "./ipc-agent-folders";
@@ -253,6 +254,9 @@ export interface AgentSummary {
   avatarSeed: string;
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
+  avatarShape?: AgentAvatarShape;
+  avatarGlow?: boolean;
+  avatarStemColor?: AvatarColor;
   chatColor?: AvatarColor;
   avatarUrl: string | null;
   marketplaceSource?: {
@@ -312,6 +316,9 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     isAvatarSeed(value.avatarSeed) &&
     (value.avatarHue === null || isAvatarHue(value.avatarHue)) &&
     (value.avatarColor === undefined || value.avatarColor === null || isAvatarColor(value.avatarColor)) &&
+    (value.avatarShape === undefined || isAgentAvatarShape(value.avatarShape)) &&
+    (value.avatarGlow === undefined || isBoolean(value.avatarGlow)) &&
+    (value.avatarStemColor === undefined || isAvatarColor(value.avatarStemColor)) &&
     (value.chatColor === undefined || isAvatarColor(value.chatColor)) &&
     (value.avatarUrl === null || isBoundedString(value.avatarUrl, INPUT_LIMITS.avatarUrl)) &&
     (value.marketplaceSource === undefined || isAgentMarketplaceSource(value.marketplaceSource))
@@ -357,6 +364,9 @@ export interface UpdateAgentInput {
   avatarSeed?: string;
   avatarHue?: AvatarHue | null;
   avatarColor?: AvatarColor | null;
+  avatarShape?: AgentAvatarShape | null;
+  avatarGlow?: boolean;
+  avatarStemColor?: AvatarColor | null;
   chatColor?: AvatarColor | null;
 }
 

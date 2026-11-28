@@ -7,7 +7,7 @@
   --openbot-bg-grouped: #212121;
   --openbot-text-grouped-secondary: #96969b;
   --openbot-border-grouped: #333335;
-  --openbot-radius-grouped: 16px;
+  --openbot-radius-grouped: 10px;
   --openbot-bg-chrome-glass: rgba(38, 38, 40, 0.96);
   --openbot-border-chrome-glass: rgba(255, 255, 255, 0.08);
 
@@ -33,33 +33,9 @@
   --openbot-glass-surface-hover: rgba(255, 255, 255, 0.11);
   --openbot-glass-border: rgba(255, 255, 255, 0.18);
   --openbot-glass-highlight: rgba(255, 255, 255, 0.12);
-  --openbot-glass-shadow: rgba(0, 0, 0, 0.28);
-  --openbot-hero-grid-line: rgba(214, 173, 242, 0.09);
+  --openbot-glass-shadow: transparent;
 
-  --openbot-price-metal-high: #4c4c4c;
-  --openbot-price-metal-core: #1f1f1f;
-  --openbot-price-metal-low: #343434;
-  --openbot-price-sheen-cool: rgba(150, 196, 255, 0.92);
-  --openbot-price-sheen-light: rgba(240, 244, 250, 0.98);
-  --openbot-price-sheen-warm: rgba(255, 184, 132, 0.94);
-
-  --openbot-price-sheen-cool-soft: rgba(150, 196, 255, 0.26);
-  --openbot-price-sheen-warm-soft: rgba(255, 184, 132, 0.28);
-  --openbot-price-sheen-cool-clear: rgba(150, 196, 255, 0);
-  --openbot-price-sheen-warm-clear: rgba(255, 184, 132, 0);
-  --openbot-price-rim: rgba(255, 255, 255, 0.28);
-  --openbot-price-rim-under: rgba(255, 255, 255, 0.1);
-
-  --openbot-price-accent: #ec4899;
-  --openbot-credit-basic: #38a8ff;
-  --openbot-credit-plus: #a46cf5;
-  --openbot-credit-max: #ec4899;
-  --openbot-credit-star: #d0afed;
   --openbot-credit-star-fill: #d0afed;
-  --openbot-credit-tile-ink: #1c1524;
-  --openbot-credit-card-light: #ffffff;
-  --openbot-credit-card-ink: #0a0a0a;
-  --openbot-price-glow: rgba(180, 200, 255, 0.22);
   --openbot-bg-host-inset: #101216;
   --openbot-bg-notch: #000000;
   --openbot-mask-solid: #000000;
@@ -94,10 +70,10 @@
   --openbot-queue-border: var(--openbot-border-strong);
   --openbot-queue-text: var(--openbot-text-primary);
   --openbot-queue-action: var(--openbot-text-muted);
-  --openbot-border: rgba(255, 255, 255, 0.035);
-  --openbot-border-strong: rgba(255, 255, 255, 0.045);
+  --openbot-border: rgba(255, 255, 255, 0.06);
+  --openbot-border-strong: rgba(255, 255, 255, 0.09);
   --openbot-image-outline: rgba(255, 255, 255, 0.1);
-  --openbot-border-focus: var(--openbot-text-muted);
+  --openbot-border-focus: var(--openbot-accent);
   --openbot-text-primary: #ffffff;
   --openbot-text-on-light: #141414;
   --openbot-surface-light: #f0f0f0;
@@ -121,19 +97,17 @@
   --openbot-text-readable: rgba(255, 255, 255, 0.52);
   --openbot-text-muted-on-light: rgba(20, 20, 20, 0.52);
   --openbot-text-dim-on-light: rgba(20, 20, 20, 0.36);
-  --openbot-download-card-muted: rgba(20, 20, 20, 0.68);
-  --openbot-download-card-chip: rgba(20, 20, 20, 0.1);
-  --openbot-download-card-border: rgba(20, 20, 20, 0.16);
-  --openbot-download-card-focus: rgba(242, 242, 242, 0.86);
   --openbot-text-placeholder: #bfbfbf;
-  --openbot-text-on-accent: #ffffff;
+  --openbot-text-on-accent: #0b1730;
   --openbot-text-on-status: #07130c;
 
-  --openbot-accent: #007cf7;
-  --openbot-accent-hover: #1f8fff;
-  --openbot-accent-text: #42a0ff;
-  --openbot-accent-soft: rgba(0, 124, 247, 0.16);
-  --openbot-accent-strong: rgba(0, 124, 247, 0.34);
+  --openbot-accent: #6ea1ff;
+  --openbot-accent-hover: #8bb4ff;
+  --openbot-accent-text: #8bb4ff;
+  --openbot-accent-soft: rgba(110, 161, 255, 0.16);
+  --openbot-accent-strong: rgba(110, 161, 255, 0.34);
+  --openbot-agent-message: #2dd4bf;
+  --openbot-agent-message-soft: rgba(45, 212, 191, 0.16);
   --openbot-settings-text-muted: rgba(255, 255, 255, 0.59);
   --openbot-provider-codex: var(--openbot-text-primary);
   --openbot-provider-claude: #d97757;
@@ -164,13 +138,14 @@
   --openbot-felt-amber-bottom: rgb(203 104 12);
   --openbot-felt-cream: #f6efe2;
   --openbot-felt-cream-stroke: #efe4d2;
-  --openbot-logo-production: #d6adf2;
+  --openbot-logo-production: #2f6fed;
   --openbot-logo-eye: #040007;
 
-  --openbot-logo-production-eye: var(--openbot-logo-eye);
+  --openbot-logo-production-eye: #ffffff;
 
-  --openbot-logo-dev: #e3b866;
-  --openbot-logo-preview: #61c985;
+  --openbot-logo-dev: #5eead4;
+  --openbot-berry-eye: #fff9fc;
+  --openbot-logo-preview: #fbbf24;
   --openbot-unread-surface: #74b9ff;
   --openbot-unread-text: #07131f;
 
@@ -190,8 +165,8 @@
   --openbot-island-identity-name: var(--openbot-text-primary);
   --openbot-question-badge-text: #8bdee8;
   --openbot-question-badge-soft: rgba(107, 199, 217, 0.16);
-  --openbot-message-badge-text: #91c8ff;
-  --openbot-message-badge-soft: rgba(116, 185, 255, 0.16);
+  --openbot-message-badge-text: var(--openbot-agent-message);
+  --openbot-message-badge-soft: var(--openbot-agent-message-soft);
 
   --openbot-badge-new: #ff1e5e;
   --openbot-badge-new-soft: rgba(255, 30, 94, 0.16);
@@ -294,7 +269,7 @@
   --openbot-radius-sm: 6px;
   --openbot-radius-md: 8px;
   --openbot-radius-lg: 12px;
-  --openbot-radius-card: 14px;
+  --openbot-radius-card: 10px;
   --openbot-radius-xl: 20px;
   --openbot-radius-bubble: 22px;
   --openbot-radius-bubble-inset: calc(var(--openbot-radius-bubble) - var(--openbot-space-3) - 1px);

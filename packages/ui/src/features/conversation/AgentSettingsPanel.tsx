@@ -7,6 +7,9 @@ import {
 } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  AGENT_AVATAR_SHAPES,
+  AGENT_AVATAR_STEM_PRESETS,
+  type AgentAvatarShape,
   type AgentBackupModels,
   type AgentBrowserProfile,
   type AgentDefaults,
@@ -34,6 +37,7 @@ import {
   type CustomAgentSummary,
   type CustomProviderSummary,
   DEFAULT_AGENT_ACCESS,
+  DEFAULT_AGENT_AVATAR_STEM_COLOR,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_BUSY_MESSAGE_MODE,
   type ProviderRuntimeStatus,
@@ -66,6 +70,7 @@ import {
   SlidersHorizontal,
   SlidingTabs,
   Switch,
+  SwitchField,
   Text,
   toast,
 } from "@openbot/ui";
@@ -98,6 +103,7 @@ import {
 } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
+import type { BerryAvatarAppearance } from "@openbot/ui/features/agents/BerryAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@openbot/ui/features/agents/InstructionsLimit";
 import {
   type BrowserProfileChoice,
@@ -232,9 +238,39 @@ interface AgentTextFields {
   title: string;
 }
 
+const BERRY_SHAPE_LABEL_KEYS = {
+  marionberry: "agentSettings.avatar.berryShape.marionberry",
+  blueberry: "agentSettings.avatar.berryShape.blueberry",
+  funkyberry: "agentSettings.avatar.berryShape.funkyberry",
+  star: "agentSettings.avatar.berryShape.star",
+  heart: "agentSettings.avatar.berryShape.heart",
+  cloud: "agentSettings.avatar.berryShape.cloud",
+  ghost: "agentSettings.avatar.berryShape.ghost",
+  rocket: "agentSettings.avatar.berryShape.rocket",
+  cat: "agentSettings.avatar.berryShape.cat",
+  bunny: "agentSettings.avatar.berryShape.bunny",
+  mushroom: "agentSettings.avatar.berryShape.mushroom",
+  cactus: "agentSettings.avatar.berryShape.cactus",
+  robot: "agentSettings.avatar.berryShape.robot",
+  chip: "agentSettings.avatar.berryShape.chip",
+  gear: "agentSettings.avatar.berryShape.gear",
+  sun: "agentSettings.avatar.berryShape.sun",
+  flower: "agentSettings.avatar.berryShape.flower",
+  gem: "agentSettings.avatar.berryShape.gem",
+  pyramid: "agentSettings.avatar.berryShape.pyramid",
+  drop: "agentSettings.avatar.berryShape.drop",
+  bubble: "agentSettings.avatar.berryShape.bubble",
+  capsule: "agentSettings.avatar.berryShape.capsule",
+  ufo: "agentSettings.avatar.berryShape.ufo",
+  plus: "agentSettings.avatar.berryShape.plus",
+} as const satisfies Record<AgentAvatarShape, AppTextKey>;
+
 interface AvatarEditor {
   hue: AvatarHue | null;
   color: AvatarColor | null;
+  berryShape: AgentAvatarShape | null;
+  berryGlow: boolean;
+  berryStem: AvatarColor | null;
   pickerOpen: boolean;
   seed: string;
   uploadBusy: boolean;
@@ -277,6 +313,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     avatar: {
       hue: null,
       color: null,
+      berryShape: null,
+      berryGlow: true,
+      berryStem: null,
       pickerOpen: false,
       seed: "agent",
       uploadBusy: false,
@@ -456,6 +495,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           agent.avatarSeed,
           String(agent.avatarHue),
           agent.avatarColor ?? "",
+          agent.avatarShape ?? "",
+          String(agent.avatarGlow !== false),
+          agent.avatarStemColor ?? "",
         ].join("\u0000"),
       };
     },
@@ -501,6 +543,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.avatar.seed = agent.avatarSeed;
           state.avatar.hue = agent.avatarHue;
           state.avatar.color = agent.avatarColor ?? null;
+          state.avatar.berryShape = agent.avatarShape ?? null;
+          state.avatar.berryGlow = agent.avatarGlow !== false;
+          state.avatar.berryStem = agent.avatarStemColor ?? null;
           if (agentChanged) state.avatar.pickerOpen = false;
         });
       }),
@@ -730,6 +775,33 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       if (hue !== undefined) state.avatar.hue = hue;
     });
     await saveAgentPatch(hue === undefined ? { avatarSeed: seed } : { avatarSeed: seed, avatarHue: hue });
+  }
+
+  const draftBerry = (): BerryAvatarAppearance | null =>
+    draft.avatar.berryShape === null
+      ? null
+      : { shape: draft.avatar.berryShape, glow: draft.avatar.berryGlow, stemColor: draft.avatar.berryStem };
+
+  async function selectBerryShape(shape: AgentAvatarShape | null): Promise<void> {
+    if (shape !== null && avatarUrl() && !(await setCustomAvatar(null))) return;
+    setDraft((state) => {
+      state.avatar.berryShape = shape;
+    });
+    await saveAgentPatch({ avatarShape: shape });
+  }
+
+  async function selectBerryGlow(glow: boolean): Promise<void> {
+    setDraft((state) => {
+      state.avatar.berryGlow = glow;
+    });
+    await saveAgentPatch({ avatarGlow: glow });
+  }
+
+  async function selectBerryStem(stem: AvatarColor | null): Promise<void> {
+    setDraft((state) => {
+      state.avatar.berryStem = stem;
+    });
+    await saveAgentPatch({ avatarStemColor: stem });
   }
 
   async function selectAvatarFace(change: {
@@ -1038,6 +1110,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       hue={draft.avatar.hue}
                       color={draft.avatar.color}
                       url={avatarUrl()}
+                      berry={draftBerry()}
                       motion="always"
                     />
                     <span class="agent-settings-avatar-badge" aria-hidden="true">
@@ -1100,6 +1173,74 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         <small>{t("agentSettings.avatar.imageHint")}</small>
                       </span>
                     </Button>
+                    <div class="avatar-editor-divider" />
+                    <div class="avatar-editor-heading">
+                      <span>{t("agentSettings.avatar.berry")}</span>
+                      <div class="avatar-editor-actions">
+                        <Show when={draft.avatar.berryShape !== null}>
+                          <Button variant="outline" type="button" onClick={() => void selectBerryShape(null)}>
+                            {t("agentSettings.avatar.berryNone")}
+                          </Button>
+                        </Show>
+                      </div>
+                    </div>
+                    <fieldset class="avatar-berry-grid" aria-label={t("agentSettings.avatar.berryShapes")}>
+                      <For each={AGENT_AVATAR_SHAPES}>
+                        {(shape) => (
+                          <Button
+                            variant="ghost"
+                            type="button"
+                            class={[
+                              "avatar-face-choice avatar-berry-choice",
+                              { "avatar-choice-selected": !avatarUrl() && draft.avatar.berryShape === shape },
+                            ]}
+                            aria-label={t(BERRY_SHAPE_LABEL_KEYS[shape])}
+                            aria-pressed={!avatarUrl() && draft.avatar.berryShape === shape ? "true" : "false"}
+                            onClick={() => void selectBerryShape(shape)}
+                          >
+                            <AgentAvatar
+                              seed={draft.avatar.seed}
+                              hue={draft.avatar.hue}
+                              color={draft.avatar.color}
+                              berry={{ shape, glow: false, stemColor: draft.avatar.berryStem }}
+                            />
+                          </Button>
+                        )}
+                      </For>
+                    </fieldset>
+                    <Show when={draft.avatar.berryShape !== null}>
+                      <div class="avatar-berry-options">
+                        <SwitchField
+                          checked={draft.avatar.berryGlow}
+                          onChange={(checked) => void selectBerryGlow(checked)}
+                          label={t("agentSettings.avatar.berryGlow")}
+                        />
+                        <SwitchField
+                          checked={draft.avatar.berryStem !== null}
+                          onChange={(checked) => void selectBerryStem(checked ? DEFAULT_AGENT_AVATAR_STEM_COLOR : null)}
+                          label={t("agentSettings.avatar.berryStem")}
+                        />
+                        <Show when={draft.avatar.berryStem !== null}>
+                          <For each={AGENT_AVATAR_STEM_PRESETS}>
+                            {(stem) => (
+                              <Button
+                                variant="ghost"
+                                type="button"
+                                class={[
+                                  "avatar-stem-choice",
+                                  { "avatar-choice-selected": draft.avatar.berryStem === stem },
+                                ]}
+                                aria-label={t("agentSettings.avatar.berryStemColor", { color: stem })}
+                                aria-pressed={draft.avatar.berryStem === stem ? "true" : "false"}
+                                onClick={() => void selectBerryStem(stem)}
+                              >
+                                <span class="avatar-stem-swatch" style={{ background: stem }} />
+                              </Button>
+                            )}
+                          </For>
+                        </Show>
+                      </div>
+                    </Show>
                     <div class="avatar-editor-divider" />
                     <div class="avatar-editor-heading">
                       <span>{t("agentSettings.avatar.shape")}</span>

@@ -21,6 +21,7 @@
 @import "./features/onboarding/onboarding.css";
 @import "@openbot/ui/features/agents/first-agent-setup.css";
 @import "@openbot/ui/features/agents/avatar-editor.css";
+@import "@openbot/ui/features/agents/berry-avatar.css";
 @import "./styles/app-shell.css";
 @import "@openbot/ui/features/sidebar/sidebar-working-badge.css";
 @import "@openbot/ui/features/sidebar/sidebar-felt-badges.css";

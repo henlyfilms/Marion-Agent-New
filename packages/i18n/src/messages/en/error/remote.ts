@@ -3,14 +3,14 @@ import { defineMessages } from "../../../message";
 export const messages = defineMessages("error.remote", {
   "error.remote.requestFailedStatus": "Remote server request failed ({status}).",
   "error.remote.hostKeyMissing":
-    "OpenBot cannot verify this server because its security key is missing or changed. Ask the server owner to check the server.",
+    "Marion Agent cannot verify this server because its security key is missing or changed. Ask the server owner to check the server.",
   "error.remote.connectionNotStarted":
-    "OpenBot could not start the connection to this server. If this continues, quit OpenBot and open it again.",
+    "Marion Agent could not start the connection to this server. If this continues, quit Marion Agent and open it again.",
   "error.remote.connectionServiceUnreachable":
-    "This computer cannot reach the OpenBot connection service. Check its internet connection. OpenBot connects again automatically.",
+    "This computer cannot reach the Marion Agent connection service. Check its internet connection. Marion Agent connects again automatically.",
   "error.remote.deviceConnectionServiceUnreachable":
-    "This device cannot reach the OpenBot connection service. Check its internet connection and VPN. OpenBot connects again automatically.",
-  "error.remote.serverAnswerTimeout": "The server did not answer in time. OpenBot connects again automatically.",
+    "This device cannot reach the Marion Agent connection service. Check its internet connection and VPN. Marion Agent connects again automatically.",
+  "error.remote.serverAnswerTimeout": "The server did not answer in time. Marion Agent connects again automatically.",
   "error.remote.signInConnectionClosed":
     "The connection to the server closed during sign-in. If this continues, make sure that the date and time are correct on the server and on this device.",
   "error.remote.selectedServerOffline": "The selected server is offline.",
@@ -41,29 +41,29 @@ export const messages = defineMessages("error.remote", {
   "error.remote.signalInvalidMessage": "Signal returned an invalid message.",
   "error.remote.sessionInvalid": "The remote session is invalid.",
   "error.remote.ticketInvalid": "The connection ticket is invalid.",
-  "error.remote.mobileUpdateRequired": "Update OpenBot Mobile or the desktop app before connecting.",
+  "error.remote.mobileUpdateRequired": "Update Marion Agent Mobile or the desktop app before connecting.",
   "error.remote.connectionStepFailed": "Could not complete this connection step.",
   "error.remote.hostBusy": "The host is busy with another connection. Try again in a moment.",
   "error.remote.signalPermissionDenied": "Your account does not have access to this host. Ask the owner for access.",
-  "error.remote.signalRateLimited": "Too many connection attempts. OpenBot tries again in {seconds} seconds.",
+  "error.remote.signalRateLimited": "Too many connection attempts. Marion Agent tries again in {seconds} seconds.",
   "error.remote.signalProtocolError":
-    "Signal and this app do not agree on the connection protocol. Update OpenBot, then try again.",
+    "Signal and this app do not agree on the connection protocol. Update Marion Agent, then try again.",
   "error.remote.signalRefused": "Signal refused the connection.",
   "error.remote.signalClosed": "The connection to Signal closed before the host answered.",
   "error.remote.relayUnavailable": "Signal sent no relay servers for this connection. Try again later.",
   "error.remote.iceFailed": "A direct connection to the host could not be made. A firewall, VPN or proxy can block it.",
   "error.remote.iceDisconnected": "The direct connection to the host was lost.",
-  "error.remote.directoryUnreachable": "OpenBot could not reach the OpenBot service. Check your connection.",
-  "error.remote.directoryTimeout": "The OpenBot service did not answer in time. Try again.",
+  "error.remote.directoryUnreachable": "Marion Agent could not reach the Marion Agent service. Check your connection.",
+  "error.remote.directoryTimeout": "The Marion Agent service did not answer in time. Try again.",
   "error.remote.inviteAlreadyUsed": "This invitation was already used. Ask for a new invitation.",
   "error.remote.inviteNotFound": "This invitation does not exist or has expired. Ask for a new invitation.",
   "error.remote.licenseUsersFull":
     "The server owner's license has no free user. Ask the owner to add a user to the license.",
   "error.remote.memberLimitReached": "This host has reached its member limit. Ask the owner to make space.",
-  "error.remote.hostNotRegistered": "This host is no longer registered with the OpenBot service.",
+  "error.remote.hostNotRegistered": "This host is no longer registered with the Marion Agent service.",
   "error.remote.membershipEnded": "You are no longer a member of this host. Ask the owner for a new invitation.",
   "error.remote.accountSessionInactive": "Your sign-in is no longer active. Sign in again.",
   "error.remote.hostOtherAccount": "This host belongs to another account.",
-  "error.remote.remoteNotConfigured": "Remote connections are not set up on this OpenBot service.",
+  "error.remote.remoteNotConfigured": "Remote connections are not set up on this Marion Agent service.",
   "error.remote.hostRefused": "The host refused the request ({status}).",
 });

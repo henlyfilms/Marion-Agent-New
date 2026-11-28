@@ -108,7 +108,9 @@ function isSharedFilePath(value: string): boolean {
   const normalized = value.replaceAll("\\", "/");
   const segments = normalized.split("/").filter(Boolean);
   if (segments[0] === "Shared" && segments.length > 1) return true;
-  return segments.some((segment, index) => segment === "OpenBot" && segments[index + 1] === "Shared");
+  return segments.some(
+    (segment, index) => (segment === "Marion" || segment === "OpenBot") && segments[index + 1] === "Shared",
+  );
 }
 
 function sharedPathCandidates(body: string): TextRange[] {

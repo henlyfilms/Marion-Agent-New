@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { normalizeAgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
 import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProfileDraft } from "@openbot/contracts/ipc";
@@ -216,7 +217,7 @@ export class AgentStore {
     homePath: string,
     database: OpenBotDatabase,
     agentDefaults: () => AgentDefaults = () => DEFAULT_AGENT_DEFAULTS,
-    openbotRoot = join(homePath, "OpenBot"),
+    openbotRoot = join(homePath, "Marion"),
   ) {
     this.#statePath = join(userDataPath, LEGACY_AGENTS_STATE_FILE);
     this.#agentsRoot = join(openbotRoot, "Agents");
@@ -431,6 +432,9 @@ export class AgentStore {
       record.avatarHue = source.avatarHue;
       if (source.avatarColor) record.avatarColor = source.avatarColor;
       if (source.chatColor) record.chatColor = source.chatColor;
+      if (source.avatarShape) record.avatarShape = source.avatarShape;
+      if (source.avatarGlow !== undefined) record.avatarGlow = source.avatarGlow;
+      if (source.avatarStemColor) record.avatarStemColor = source.avatarStemColor;
 
       const stagedWorkspace = `${record.workspacePath}.openbot-stage`;
       const avatarDirectory = join(this.#avatarsRoot, record.id);
@@ -827,6 +831,21 @@ export class AgentStore {
         if (!isAvatarColor(input.chatColor)) throw new Error("Invalid chat color.");
         next.chatColor = input.chatColor;
       }
+      if (input.avatarShape === null) delete next.avatarShape;
+      else if (input.avatarShape !== undefined) {
+        const shape = normalizeAgentAvatarShape(input.avatarShape);
+        if (shape === null) throw new Error("Invalid avatar shape.");
+        next.avatarShape = shape;
+      }
+      if (input.avatarGlow !== undefined) {
+        if (!isBoolean(input.avatarGlow)) throw new Error("Invalid avatar glow.");
+        next.avatarGlow = input.avatarGlow;
+      }
+      if (input.avatarStemColor === null) delete next.avatarStemColor;
+      else if (input.avatarStemColor !== undefined) {
+        if (!isAvatarColor(input.avatarStemColor)) throw new Error("Invalid stem color.");
+        next.avatarStemColor = input.avatarStemColor;
+      }
       if (
         input.usageLimitReturn === null ||
         (input.usageLimitReturn === undefined &&
@@ -889,6 +908,8 @@ export class AgentStore {
       if (next.ultrafast === undefined) delete agent.ultrafast;
       if (next.avatarColor === undefined) delete agent.avatarColor;
       if (next.chatColor === undefined) delete agent.chatColor;
+      if (next.avatarShape === undefined) delete agent.avatarShape;
+      if (next.avatarStemColor === undefined) delete agent.avatarStemColor;
       try {
         this.#persist(modelChange ? "agent.model-changed" : "agent.updated", modelChange);
       } catch (error) {
@@ -910,6 +931,9 @@ export class AgentStore {
         if (previous.ultrafast === undefined) delete agent.ultrafast;
         if (previous.avatarColor === undefined) delete agent.avatarColor;
         if (previous.chatColor === undefined) delete agent.chatColor;
+        if (previous.avatarShape === undefined) delete agent.avatarShape;
+        if (previous.avatarGlow === undefined) delete agent.avatarGlow;
+        if (previous.avatarStemColor === undefined) delete agent.avatarStemColor;
         throw error;
       }
       return { ...agent };
@@ -1617,6 +1641,7 @@ export class AgentStore {
       updatedAt: null,
       avatarSeed: id,
       avatarHue: null,
+      avatarGlow: true,
       avatarUrl: null,
     };
   }
@@ -1926,6 +1951,9 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.avatarHue === null || isAvatarHue(record.avatarHue)) &&
     (record.avatarColor === undefined || isAvatarColor(record.avatarColor)) &&
     (record.chatColor === undefined || isAvatarColor(record.chatColor)) &&
+    (record.avatarShape === undefined || normalizeAgentAvatarShape(record.avatarShape) === record.avatarShape) &&
+    (record.avatarGlow === undefined || isBoolean(record.avatarGlow)) &&
+    (record.avatarStemColor === undefined || isAvatarColor(record.avatarStemColor)) &&
     isMarketplaceSource(record.marketplaceSource)
   );
 }
@@ -2036,6 +2064,16 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       : reset("avatarColor", undefined);
   const chatColor =
     value.chatColor === undefined || isAvatarColor(value.chatColor) ? value.chatColor : reset("chatColor", undefined);
+  const avatarShape =
+    value.avatarShape === undefined
+      ? undefined
+      : (normalizeAgentAvatarShape(value.avatarShape) ?? reset("avatarShape", undefined));
+  const avatarGlow =
+    value.avatarGlow === undefined || isBoolean(value.avatarGlow) ? value.avatarGlow : reset("avatarGlow", undefined);
+  const avatarStemColor =
+    value.avatarStemColor === undefined || isAvatarColor(value.avatarStemColor)
+      ? value.avatarStemColor
+      : reset("avatarStemColor", undefined);
   let marketplaceSource: StoredAgent["marketplaceSource"];
   if (value.marketplaceSource !== undefined) {
     if (isMarketplaceSource(value.marketplaceSource)) {
@@ -2070,6 +2108,9 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     avatarHue,
     ...(avatarColor === undefined ? {} : { avatarColor }),
     ...(chatColor === undefined ? {} : { chatColor }),
+    ...(avatarShape === undefined ? {} : { avatarShape }),
+    ...(avatarGlow === undefined ? {} : { avatarGlow }),
+    ...(avatarStemColor === undefined ? {} : { avatarStemColor }),
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
     ...(provider === undefined ? {} : { provider }),
     ...(access === undefined ? {} : { access }),

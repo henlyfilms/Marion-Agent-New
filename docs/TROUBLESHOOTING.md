@@ -259,7 +259,7 @@ update fails, install the latest version from [openbot.run/download](https://ope
 When the latest version is the one that did not open several times in a row, OpenBot does not install
 it again. It says that the latest OpenBot did not open, and it keeps your data as it is. Install a
 version newer than the one it names when one is available on the
-[releases page](https://github.com/nightly-labs/openbot/releases), and report the problem with the
+[releases page](https://github.com/henlyfilms/Marion-Agent-New/releases), and report the problem with the
 details below.
 
 Then remove the older copy. On Windows, look for a second OpenBot in Settings → Apps, and pin the
@@ -369,34 +369,8 @@ are independent and are not removed with OpenBot.
 
 ## Report a problem
 
-Use the [bug report form](https://github.com/nightly-labs/openbot/issues/new?template=bug_report.yml)
-for reproducible bugs. It asks for the platform, the OpenBot version (Settings → Updates on the
-desktop), the operating system and hardware, the provider and its CLI version, the steps, and the
-expected and actual results. When a provider row shows an error, select **Copy diagnostics** in its
-menu and paste the result into the form.
-
-For a problem in the iPhone or Android app, use the
-[mobile app bug report form](https://github.com/nightly-labs/openbot/issues/new?template=mobile_bug_report.yml).
-It asks for the full app version line from Settings → About. Settings → Support → **Save log file**
-makes a log that you can attach. Attach it for a connection or network problem: we will most
-probably close such a report without it.
-
-Never publish tokens, `~/.codex`,
-`~/.claude`, conversations, private files, Electron user data, or full unreviewed diagnostics.
-
-When the desktop app closes by itself, look in the `logs` folder of its user data
-(`%APPDATA%\OpenBot\logs` on Windows, `~/Library/Application Support/OpenBot/logs` on macOS,
-`~/.config/OpenBot/logs` on Linux):
-
-- `main/main.log` has a `Quitting: <reason>.` line when OpenBot quit by itself or was closed.
-- `trace.ndjson` has an `exit` line with the same reason, and a `crash` line for each renderer or
-  helper process that stopped.
-
-When OpenBot or a server freezes again and again, `stall-profiles.ndjson` in the same folder has a line
-for a minute in which the main process stopped for 2 seconds or more, twice in a row. The line names
-the OpenBot functions that used the time (`top`) and their callers (`stack`). It holds no paths and
-none of your data, so you can attach it to a report.
-
-A dump in the `Crashpad` folder next to `logs` means a process crashed. Tell us that a dump exists,
-but do not attach it publicly: it can hold secrets. When neither file has a reason and there is no
-dump, something outside OpenBot stopped it.
+Marion Agent is a personal build. Write the problem as an issue in
+[henlyfilms/Marion-Agent-New](https://github.com/henlyfilms/Marion-Agent-New/issues). Give the
+Marion Agent version (Settings → Updates), the macOS version, the provider and its CLI version, the
+steps, and the expected and actual results. When a provider row shows an error, select **Copy
+diagnostics** in its menu and paste the result into the issue.

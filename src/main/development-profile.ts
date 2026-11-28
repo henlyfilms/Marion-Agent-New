@@ -47,6 +47,9 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
 }
 
 export function developmentUserDataName(profile: DevelopmentProfile, instanceId: string | null = null): string {
-  const base = profile === "test-client" ? "OpenBot Dev Test Client" : "OpenBot Dev";
+  const base = profile === "test-client" ? "Marion Agent Dev Test Client" : "Marion Agent Dev";
   return instanceId ? `${base} ${instanceId}` : base;
 }
+
+export const APP_DISPLAY_NAME = "Marion Agent";
+export const PACKAGED_USER_DATA_NAME = "Marion Agent Next";

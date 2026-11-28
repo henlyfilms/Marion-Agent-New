@@ -1,22 +1,12 @@
 {
-  "name": "openbot",
-  "productName": "OpenBot",
-  "desktopName": "openbot.desktop",
+  "name": "marion-agent",
+  "productName": "Marion Agent",
   "version": "0.81.0",
-  "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
+  "description": "Marion Agent: a personal, local-first multi-agent workspace for macOS.",
   "author": {
-    "name": "Norbert Bodziony",
-    "url": "https://x.com/norbertbodziony"
+    "name": "Henly Bui"
   },
   "license": "PolyForm-Noncommercial-1.0.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/nightly-labs/openbot.git"
-  },
-  "bugs": {
-    "url": "https://github.com/nightly-labs/openbot/issues"
-  },
-  "homepage": "https://github.com/nightly-labs/openbot#readme",
   "keywords": [
     "ai-agents",
     "bun",
@@ -223,7 +213,6 @@
     "test:antigravity-session-files": "bun scripts/antigravity-session-files-e2e.ts",
     "test:acp-sign-in-errors": "bun scripts/acp-sign-in-errors-e2e.ts",
     "test:workflow-model-steps": "bun scripts/workflow-model-steps-e2e.ts",
-    "test:workflow-paid-media": "bun scripts/workflow-paid-media-e2e.ts",
     "test:workflow-channel-output": "bun scripts/workflow-channel-output-e2e.ts",
     "test:workflow-agent-tools": "bun scripts/workflow-agent-tools-e2e.ts",
     "test:workflow-join": "bun scripts/workflow-join-e2e.ts",
@@ -386,9 +375,6 @@
     "verify:update-artifacts": "bun scripts/verify-update-artifacts.ts",
     "package:win:verify": "bun run package:win && bun run verify:package:win",
     "dist:mac": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run build && electron-builder --mac --config.mac.identity=null --config.mac.notarize=false",
-    "dist:win": "bun run voice:prepare-runtime && bun scripts/install-cua-driver.ts win32 x64 && bun run build && electron-builder --win nsis --x64 --publish never",
-    "dist:linux": "bun run voice:prepare-runtime && bun scripts/install-cua-driver.ts linux x64 && bun run build && electron-builder --linux AppImage --x64 --publish never",
-    "dist:linux:arm64": "bun run voice:prepare-runtime && bun scripts/install-cua-driver.ts linux arm64 && bun run build && electron-builder --linux AppImage --arm64 --publish never",
     "dist:release": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run build && electron-builder --mac --publish never",
     "dev": "bun scripts/dev-services.ts app",
     "dev:bench": "tsx scripts/dev-automation/bench.ts",

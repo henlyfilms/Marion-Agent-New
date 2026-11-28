@@ -18,6 +18,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+::selection {
+  background: var(--openbot-accent-strong);
+}
+
 button,
 input,
 textarea {

@@ -35,9 +35,9 @@ export const messages = defineMessages("error.crm", {
   "error.crm.sourcePermission":
     "This key cannot read customers, invoices, subscriptions, events and products. Give it read access to them.",
   "error.crm.sourceRateLimited": "Stripe got too many requests. Try again in a minute.",
-  "error.crm.sourceNetwork": "OpenBot cannot connect to Stripe. Check the internet connection.",
-  "error.crm.sourceFailed": "Stripe sent an answer that OpenBot cannot read. Try again later.",
-  "error.crm.sourceKeySaveFailed": "OpenBot cannot save the Stripe key on this computer.",
+  "error.crm.sourceNetwork": "Marion Agent cannot connect to Stripe. Check the internet connection.",
+  "error.crm.sourceFailed": "Stripe sent an answer that Marion Agent cannot read. Try again later.",
+  "error.crm.sourceKeySaveFailed": "Marion Agent cannot save the Stripe key on this computer.",
   "error.crm.off": "The CRM is off. An owner or admin can turn it on in Server Settings > Experimental.",
-  "error.crm.settingsSaveFailed": "OpenBot cannot save the CRM setting on this server.",
+  "error.crm.settingsSaveFailed": "Marion Agent cannot save the CRM setting on this server.",
 });
