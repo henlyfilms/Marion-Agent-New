@@ -217,6 +217,17 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 
 ## Data
 
-- [ ] Import the bot export: the counts match the export, and a second import changes nothing.
+- [ ] Settings > Import > Choose file: the file dialog shows only `.md` files. Choose the bots
+      export. The preview shows the agent, memory, skill and routine counts of the export header,
+      the archived count, and the proposed changes, all on. A dry-run report is in
+      `~/Library/Application Support/Marion Agent/import-reports/`.
+- [ ] Select Import. Each agent of the export shows in the sidebar with its label, avatar, model,
+      instructions (AGENTS.md), memories, skills and routines. The primary agent is the executive.
+      One-time routines that already ran are off. The universal memory is locked. Settings > Models
+      keeps `claude-opus-5-5` for Claude when the export has no Claude default.
+- [ ] Import the same file again: the preview shows 0 to add and 0 to update, and nothing changes.
+- [ ] Turn off one change (for example the short names) and import again: only those agents update,
+      and no agent is duplicated. `marion-import-ledger-v1.json` is in the same folder.
+- [ ] An agent with an integration in the export shows a note; nothing is connected.
 - [ ] Marion Life sync works with the key in the Keychain.
 - [ ] The Composio sign-in flow connects an app.

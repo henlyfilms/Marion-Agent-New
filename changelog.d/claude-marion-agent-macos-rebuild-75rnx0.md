@@ -58,6 +58,12 @@
   owner can take control. Settings > Linux computers shows the Docker status, builds the image and
   deletes the disks of deleted agents after a confirmation.
 - Settings: the Models, Team and Connections tabs open again when you click them.
+- Settings > Import imports a Marion Agent bots export (.md): agents with their instructions,
+  avatars, labels and models, memories, skills, routines, the universal memory and skills, and the
+  model defaults. It shows a preview and writes a dry-run report first, and it proposes changes that
+  you can turn off: Medium effort, short names, a label from the name, and old routines off. A
+  ledger keeps the source ids, so a second import of the same file changes nothing. The import
+  works only on this Mac: it reads a file that you choose here.
 
 ### Removed
 

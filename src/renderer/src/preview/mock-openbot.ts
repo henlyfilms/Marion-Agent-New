@@ -1524,6 +1524,61 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         onChanged: () => () => undefined,
       };
     })(),
+    marionImport: {
+      choose: async () => ({
+        token: "preview-marion-import",
+        fileName: "sample-bots-export.md",
+        exportedAt: "2030-01-02T03:04:05Z",
+        agents: [
+          {
+            sourceId: "bot_sample_1",
+            name: "Pip Sparrow (Test Lab)",
+            action: "create",
+            memories: 3,
+            skills: 2,
+            routines: 2,
+            duplicates: 2,
+          },
+          {
+            sourceId: "bot_sample_2",
+            name: "Quokka",
+            action: "create",
+            memories: 2,
+            skills: 1,
+            routines: 1,
+            duplicates: 0,
+          },
+        ],
+        universalMemories: 1,
+        universalSkills: 1,
+        archivedAgents: 1,
+        counts: { create: 16, update: 0, skip: 0 },
+        normalizations: [
+          { id: "medium-effort", changes: [{ subject: "Pip Sparrow (Test Lab)", from: "high", to: "medium" }] },
+          {
+            id: "short-names",
+            changes: [{ subject: "Pip Sparrow (Test Lab)", from: "Pip Sparrow (Test Lab)", to: "Pip" }],
+          },
+          { id: "label-from-name", changes: [{ subject: "Pip Sparrow (Test Lab)", from: "", to: "Test Lab" }] },
+          {
+            id: "disable-past-one-time-routines",
+            changes: [{ subject: "Pip Sparrow (Test Lab)", from: "One-time sample wake-up", to: "off" }],
+          },
+        ],
+        warnings: [
+          "Quokka: the old app connected gmail. Nothing is connected. Connect it again in Settings if you need it.",
+        ],
+        reportFile: "marion-dry-run-preview.json",
+      }),
+      apply: async () => ({
+        status: "done",
+        counts: { create: 16, update: 0, skip: 0 },
+        warnings: [],
+        failure: null,
+        reportFile: "marion-apply-preview.json",
+      }),
+      discard: async () => undefined,
+    },
     marionLife: (() => {
       let state: MarionLifeState = {
         hasKey: false,

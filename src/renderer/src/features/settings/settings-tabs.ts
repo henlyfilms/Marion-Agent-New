@@ -5,6 +5,7 @@ import {
   Brain,
   CircleArrowDown,
   Cpu,
+  FileInput,
   Keyboard,
   Mic,
   Monitor,
@@ -33,6 +34,7 @@ export type SettingsTab =
   | "agent-dock"
   | "computer-use"
   | "linux-computer"
+  | "import"
   | "profile"
   | "updates";
 
@@ -115,6 +117,13 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       },
       { titleKey: "settings.connections.composio.title", descriptionKey: "settings.connections.composio.description" },
     ],
+  },
+  {
+    value: "import",
+    titleKey: "settings.tab.import.title",
+    descriptionKey: "settings.tab.import.description",
+    icon: FileInput,
+    rows: [{ titleKey: "settings.import.marion.title", descriptionKey: "settings.import.marion.description" }],
   },
   {
     value: "appearance",

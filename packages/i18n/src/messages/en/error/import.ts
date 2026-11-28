@@ -136,4 +136,36 @@ export const messages = defineMessages("error.import", {
   "error.import.transferPartInvalid": "Part of the transfer file did not arrive correctly. Try again.",
   "error.import.transferStepFailed": "This server did not save it.",
   "error.import.transferNoSpace": "There is not enough free disk space on the server for this transfer file.",
+  "error.import.marionNotMarkdown": "Choose the Markdown (.md) file of the export.",
+  "error.import.marionReadFailed": "Marion Agent could not read the export file.",
+  "error.import.marionTooLarge": "The export file is larger than {limit} MB.",
+  "error.import.marionInvalid": "The file is not a Marion Agent bots export (line {line}: {reason})",
+  "error.import.marionClosed": "The import preview closed. Choose the export file again.",
+  "error.import.marionProviderUnknown":
+    "{name}: the provider {provider} is not known. The agent uses the default model.",
+  "error.import.marionModelMissing":
+    "{name}: the export has a provider but no model. The agent uses the default model.",
+  "error.import.marionColorUnknown": "{name}: the color {color} is not known. The agent gets no color.",
+  "error.import.marionShapeUnknown": "{name}: the shape {shape} is not known. The agent gets the default berry.",
+  "error.import.marionDescriptionLong": "{name}: the description is longer than {limit} characters and is cut.",
+  "error.import.marionIntegration":
+    "{name}: the old app connected {integration}. Nothing is connected. Connect it again in Settings if you need it.",
+  "error.import.marionHidden": "{name}: the agent was hidden in the old app. It is visible here.",
+  "error.import.marionRoutineOldPaths":
+    "{name}: the routine {routine} reads files of the old app. Change its prompt before you turn it on.",
+  "error.import.marionRoutineTrigger":
+    "{name}: the routine {routine} had an event trigger. Only its schedule is imported.",
+  "error.import.marionMemorySplit":
+    "{name}: the memory {id} is longer than {limit} characters, so Marion Agent imports it as {count} memories.",
+  "error.import.marionMemoryEmpty": "{name}: Marion Agent skips the memory {id} because it is empty.",
+  "error.import.marionSkillRenamed": "{name}: more agents have the skill {skill}, so it is imported as {to}.",
+  "error.import.marionSkillInvalid":
+    "{name}: Marion Agent skips the skill {skill} because its name or description is not valid.",
+  "error.import.marionUniversalSkillInvalid":
+    "Marion Agent skips the universal skill {skill} because its name or description is not valid.",
+  "error.import.marionUniversalMemoryLong":
+    "Marion Agent skips the universal memory {id} because it is empty or too long.",
+  "error.import.marionManyExecutives": "The export has {count} executive agents. Only {name} is the executive.",
+  "error.import.marionAgentRemoved": "{name}: you removed this agent after the last import. It is not imported again.",
+  "error.import.marionArchived": "The export has {count} archived agents without contents. They are not imported.",
 });

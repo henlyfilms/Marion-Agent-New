@@ -94,6 +94,7 @@ import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
 import { linkAccountIpcHandlers } from "./ipc/link-account-handlers";
 import { linuxComputerIpcHandlers } from "./ipc/linux-computer-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
+import { marionImportIpcHandlers } from "./ipc/marion-import-handlers";
 import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
 import { marketplaceAgentIpcHandlers } from "./ipc/marketplace-agent-handlers";
 import { marketplaceLinkIpcHandlers } from "./ipc/marketplace-link-handlers";
@@ -706,6 +707,7 @@ function registerIpcHandlers({
   agentTemplates,
   agentImport,
   hermesImport,
+  marionImport,
   instanceTransfer,
   voice,
   speech,
@@ -926,6 +928,7 @@ function registerIpcHandlers({
     }),
     ...marionLifeIpcHandlers(marionLife),
     ...linuxComputerIpcHandlers(linuxComputers),
+    ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
     ...screenshotIpcHandlers({
       source: screenshotSourceFor(process.platform),
       images: electronScreenshotImages,

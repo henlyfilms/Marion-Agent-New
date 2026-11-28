@@ -252,6 +252,13 @@ import {
   showMainWindow,
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
+import { MARION_IMPORT_REPORT_DIRECTORY, MarionImportService } from "./marion-import/marion-import-service";
+import {
+  createMarionImportTargets,
+  type MarionImportTargetDependencies,
+  marionImportLocalIds,
+} from "./marion-import/marion-import-targets";
 import { marionLifeClient } from "./marion-life-client";
 import { MARION_LIFE_OUTBOX_FILE, MarionLifeOutboxStore } from "./marion-life-outbox";
 import { NO_HEARTBEAT_RECEIVER } from "./marion-life-records";
@@ -611,6 +618,7 @@ export interface ApplicationServices {
   agentTemplates: AgentTemplateService;
   agentImport: AgentImportService;
   hermesImport: HermesImportService;
+  marionImport: MarionImportService;
   instanceTransfer: InstanceTransferService;
   voice: VoiceTranscriptionService;
   speech: VoiceSpeechService;
@@ -2322,6 +2330,39 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HERMES_IMPORT_LINKS_FILE),
     () => serverTimezone.effective(),
   );
+  const marionImportLedger = new MarionImportLedger(join(app.getPath("userData"), MARION_IMPORT_LEDGER_FILE));
+  await runCauseEffect(marionImportLedger.load());
+  const marionImportDependencies: MarionImportTargetDependencies = {
+    agents: {
+      listAgents: () => service.listAgents(),
+      listMemories: (agentId) => service.listMemories(agentId),
+      listRoutines: (agentId) => service.listRoutines(agentId),
+      createAgentProfile: (input) => service.createAgentProfile(input),
+      updateAgent: (input) => service.updateAgent(input),
+      createMemory: (input) => service.createMemory(input),
+      updateMemory: (input) => service.updateMemory(input),
+      createRoutine: (input, options) => service.createRoutine(input, options),
+      updateRoutine: (input, options) => service.updateRoutine(input, options),
+      setModelDefaults: (change) => service.setModelDefaults(change),
+    },
+    instructions: agentInstructions,
+    skills: { library: () => skills.requireLocalLibrary(), installLocal: skills.installLocal.bind(skills) },
+    universal: universalTeam,
+    pinAgent: (agentId) =>
+      sidebarPins.snapshot(OWNER_PIN_KEY).items.some((pin) => pin.kind === "agent" && pin.id === agentId)
+        ? Effect.void
+        : sidebarPins.set(OWNER_PIN_KEY, [
+            ...sidebarPins.snapshot(OWNER_PIN_KEY).items,
+            { kind: "agent", id: agentId },
+          ]),
+  };
+  const marionImport = new MarionImportService({
+    targets: createMarionImportTargets(marionImportDependencies),
+    ledger: marionImportLedger,
+    localIds: () => marionImportLocalIds(marionImportDependencies),
+    timezone: () => serverTimezone.effective(),
+    reportDirectory: join(app.getPath("userData"), MARION_IMPORT_REPORT_DIRECTORY),
+  });
   const instanceTransfer = new InstanceTransferService({
     agents: service,
     skills: { library: () => skills.requireLocalLibrary(), installLocal: (input) => skills.installLocal(input) },
@@ -2845,6 +2886,7 @@ export async function createApplicationServices({
     agentTemplates,
     agentImport,
     hermesImport,
+    marionImport,
     instanceTransfer,
     voice,
     speech,

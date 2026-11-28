@@ -286,6 +286,7 @@ import {
   decodeLinuxComputerOverview,
 } from "./linux-computer-decoding";
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
+import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
 import {
   decodePasswordManagerChange,
@@ -794,6 +795,11 @@ const openbotApi: OpenBotDesktopApi = {
     frame: decodeLinuxComputerFrame,
     control: decodeVoid,
     changed: decodeLinuxComputerOverview,
+  }),
+  marionImport: bridgeGroup(IPC_ENDPOINTS.marionImport, {
+    choose: decodeMarionImportPreview,
+    apply: decodeMarionImportResult,
+    discard: decodeVoid,
   }),
   screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {
     listRecent: decodeRecentScreenshotList,

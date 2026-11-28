@@ -376,6 +376,7 @@ import type {
   SetLinuxComputerSettingsInput,
 } from "./ipc-linux-computer";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
+import type { ApplyMarionImportInput, MarionImportPreview, MarionImportResult } from "./ipc-marion-import";
 import type {
   AddComposioServerInput,
   ConnectivityNotice,
@@ -857,6 +858,11 @@ export const IPC_ENDPOINTS = {
     frame: request<LinuxComputerAgentInput, LinuxComputerFrame | null>()("linux-computer:frame"),
     control: request<LinuxComputerControlInput, void>()("linux-computer:control"),
     changed: event<LinuxComputerOverview>()("linux-computer:changed"),
+  },
+  marionImport: {
+    choose: request<undefined, MarionImportPreview | null>()("marion-import:choose"),
+    apply: request<ApplyMarionImportInput, MarionImportResult>()("marion-import:apply"),
+    discard: request<string, void>()("marion-import:discard"),
   },
   screenshots: {
     listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),
@@ -1629,6 +1635,7 @@ export const IPC_GROUP_PATHS = {
   screenshots: "screenshots",
   marionLife: "marionLife",
   linuxComputer: "linuxComputer",
+  marionImport: "marionImport",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",
   customProviders: "customProviders",

@@ -40,6 +40,7 @@ import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAge
 import { SettingsConnectionsTab } from "./SettingsConnectionsTab";
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
+import { SettingsImportTab } from "./SettingsImportTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsLinuxComputerTab } from "./SettingsLinuxComputerTab";
 import { SettingsModelsTab } from "./SettingsModelsTab";
@@ -133,6 +134,7 @@ export function SettingsModal(props: SettingsModalProps) {
         value === "team" ||
         value === "connections" ||
         value === "linux-computer" ||
+        value === "import" ||
         value === "appearance" ||
         value === "app-behavior" ||
         value === "notifications" ||
@@ -339,6 +341,10 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Tabs.Content value="linux-computer" class="settings-modal-tab-panel" data-tab="linux-computer">
           <SettingsLinuxComputerTab />
+        </Tabs.Content>
+
+        <Tabs.Content value="import" class="settings-modal-tab-panel" data-tab="import">
+          <SettingsImportTab />
         </Tabs.Content>
 
         <Tabs.Content value="profile" class="settings-modal-tab-panel profile-panel" data-tab="profile">
