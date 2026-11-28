@@ -59,13 +59,6 @@ program. Install the `fuse3` package (`sudo pacman -S fuse3` on Arch Linux and O
 `sudo apt install fuse3` on Ubuntu and Debian), then start the AppImage again. With no FUSE, such
 as in a container, start it with `--appimage-extract-and-run`.
 
-## Remote desktop is missing on Linux
-
-Remote desktop on Linux needs the x64 AppImage and an X11 session. Sunshine captures the X11 screen
-and sends mouse and keyboard input through the XTest extension. Under Wayland, or with no `DISPLAY`,
-remote desktop reports that it needs an X11 session. Log in with an Xorg session, or start OpenBot
-under `xvfb-run` on a server. The arm64 AppImage does not include the runtime.
-
 ## Voice prompts fail on an older Linux
 
 The voice runtime of the x64 AppImage needs glibc 2.32 or later, such as Ubuntu 22.04 or Debian 12.

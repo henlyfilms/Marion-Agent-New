@@ -19,7 +19,7 @@ export interface DevStackPort {
   port: number;
 }
 
-export interface DevStackProcess {
+interface DevStackProcess {
   name: DevStackService;
   pid: number;
   startedAt: number;
@@ -83,7 +83,7 @@ function parseEach<T>(raw: unknown, parseOne: (value: unknown) => T | null): T[]
   return parsed;
 }
 
-export function parseDevStackRecord(raw: unknown): DevStackRecord | null {
+function parseDevStackRecord(raw: unknown): DevStackRecord | null {
   if (!isDynamicRecord(raw)) return null;
   const { services, projectRoot, supervisorPid, startedAt, ports, processes } = raw;
   const parsedServices = parseEach(services, (value) => (isOneOf(DEV_STACK_SERVICES, value) ? value : null));
@@ -119,7 +119,7 @@ export function removeDevStackRecord(
 
 export type RecordedProcessLiveness = (entry: { pid: number; startedAt: number }) => boolean;
 
-export function holdsDevStackResources(entry: { pid: number; startedAt: number }): boolean {
+function holdsDevStackResources(entry: { pid: number; startedAt: number }): boolean {
   return isLiveRecordedProcess(entry) || isProcessGroupAlive(entry.pid);
 }
 
@@ -127,10 +127,7 @@ function supervisor(record: DevStackRecord): { pid: number; startedAt: number } 
   return { pid: record.supervisorPid, startedAt: record.startedAt };
 }
 
-export function isDevStackLive(
-  record: DevStackRecord,
-  isLive: RecordedProcessLiveness = holdsDevStackResources,
-): boolean {
+function isDevStackLive(record: DevStackRecord, isLive: RecordedProcessLiveness = holdsDevStackResources): boolean {
   return isLive(supervisor(record)) || record.processes.some((entry) => isLive(entry));
 }
 

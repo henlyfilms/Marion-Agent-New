@@ -4,9 +4,9 @@ import { extname, resolve } from "node:path";
 import { supportedBunVersion } from "./prepare-dev-environment";
 import { readScriptArguments } from "./script-arguments";
 
-export type VerificationSurface = "desktop" | "renderer" | "mobile" | "api" | "remote" | "contracts" | "docs";
+type VerificationSurface = "desktop" | "renderer" | "mobile" | "api" | "remote" | "contracts" | "docs";
 
-export interface DevVerificationReport {
+interface DevVerificationReport {
   ready: boolean;
   reasons: string[];
   setup: {
@@ -40,7 +40,7 @@ const rendererQaLoop = [
   "bun run dev:automation screenshot --wait-for=<role>,<name>",
 ];
 
-export function surfacesForFiles(files: string[]): VerificationSurface[] {
+function surfacesForFiles(files: string[]): VerificationSurface[] {
   const surfaces = new Set<VerificationSurface>();
   for (const file of files) {
     if (file.startsWith("src/renderer/")) surfaces.add("renderer");
@@ -81,7 +81,7 @@ function isSupportedTest(file: string): boolean {
   return isDesktopTest(file) || isDelegatedTest(file);
 }
 
-export function suggestedTestsForFiles(files: string[], projectRoot = process.cwd()): string[] {
+function suggestedTestsForFiles(files: string[], projectRoot = process.cwd()): string[] {
   const tests = new Set(files.filter((file) => isSupportedTest(file) && existsSync(resolve(projectRoot, file))));
   for (const file of files) {
     if (isTestFile(file)) continue;
@@ -135,22 +135,6 @@ function workspaceTestCommandArgs(files: string[], suggestedTests: string[]): st
     commands.push(["run", "test:api"]);
   }
   return commands;
-}
-
-export function verificationCommands(
-  files: string[],
-  surfaces: VerificationSurface[],
-  setupReady: boolean,
-  isolatedApp: boolean,
-  projectRoot = process.cwd(),
-): Omit<VerificationCommandPlan, "runnableCommandArgs"> {
-  const plan = createVerificationCommandPlan(files, surfaces, setupReady, isolatedApp, projectRoot);
-  return {
-    commands: plan.commands,
-    runnableCommands: plan.runnableCommands,
-    qaCommands: plan.qaCommands,
-    suggestedTests: plan.suggestedTests,
-  };
 }
 
 function createVerificationCommandPlan(
@@ -221,7 +205,7 @@ function readinessReasons(setup: DevVerificationReport["setup"], runtime: DevVer
   return reasons;
 }
 
-export function qaReadinessReasons(
+function qaReadinessReasons(
   surfaces: VerificationSurface[],
   setupReady: boolean,
   runtime: DevVerificationReport["runtime"],
@@ -302,10 +286,6 @@ async function createDevVerificationState(
     qaCommands: plan.qaCommands,
   };
   return { report, runnableCommandArgs: plan.runnableCommandArgs, setupReady };
-}
-
-export async function createDevVerificationReport(projectRoot = process.cwd()): Promise<DevVerificationReport> {
-  return (await createDevVerificationState(projectRoot)).report;
 }
 
 function runBun(projectRoot: string, args: string[]): void {

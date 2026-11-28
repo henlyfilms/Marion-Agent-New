@@ -15,8 +15,6 @@ import {
   relayableSignInLink,
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
-import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
-import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { dialogShown, toast } from "@openbot/ui";
 import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@openbot/ui/data";
@@ -44,8 +42,6 @@ import { actionToast } from "../../action-toast";
 import { matchesShortcut, shortcutLabel } from "../../keyboard-shortcut-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
-import { serverSupportsCapability } from "../servers/server-capabilities";
-import { codexLiveAccess } from "../speech/codex-live-access";
 import { followDictatedChannelReply } from "../speech/speech-replies";
 import { insideOverlay } from "../window/workspace-shortcuts";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
@@ -394,10 +390,9 @@ export function createConversationViewScope(props: ConversationProps) {
     const agentId = props.agent?.id;
     if (agentId) {
       const input = { agentId, messageId };
-      const save = props.runtime
-        ? props.runtime.saveSkillSuggestion?.(input)
-        : conversationPort().agent.saveSkillSuggestion(input, props.server?.id);
-      const result = await save?.catch(() => null);
+      const result = await conversationPort()
+        .agent.saveSkillSuggestion(input, props.server?.id)
+        .catch(() => null);
       if (result?.saved === true) return "saved";
     }
     return sendCardReplyNow(reply, target) ? "sent" : null;
@@ -473,9 +468,9 @@ export function createConversationViewScope(props: ConversationProps) {
     attachmentUploads.remove(requestId);
     resources.importTargetAgents.delete(requestId);
     syncAttachmentImports();
-    conversationRuntime(props).agent.discardAttachmentImport?.(requestId);
+    conversationRuntime().agent.discardAttachmentImport?.(requestId);
   };
-  const retryUpload = (requestId: string) => conversationRuntime(props).agent.retryAttachmentImport?.(requestId);
+  const retryUpload = (requestId: string) => conversationRuntime().agent.retryAttachmentImport?.(requestId);
   const currentPendingSends = createMemo(() => pendingSends.list(currentTarget()));
   const startingDeliveryIds = createMemo(() => {
     const ids = new Set<string>();
@@ -1101,7 +1096,7 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const [screenshotPicker, setScreenshotPicker] = createSignal<ConversationTarget | null>(null);
   const screenshotsAvailable = () =>
-    !props.runtime && props.platform === "darwin" && !props.workspaceCovered && currentTarget() !== undefined;
+    props.platform === "darwin" && !props.workspaceCovered && currentTarget() !== undefined;
   const openScreenshotPicker = (): boolean => {
     const target = currentTarget();
     if (!screenshotsAvailable() || !target) return false;
@@ -1175,7 +1170,6 @@ export function createConversationViewScope(props: ConversationProps) {
     return live && key !== undefined && live.threadKey === key ? live.text : "";
   };
   const threadVoice = (key: string | undefined): AgentThreadVoice | undefined => {
-    if (props.runtime) return undefined;
     const owned = threadVoiceOwned(key);
     return {
       phase: owned ? voicePhase() : "idle",
@@ -1210,7 +1204,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const target = voiceLanguageChoice();
     setVoiceLanguageChoice(null);
     if (!target) return;
-    const voice = conversationRuntime(props).voice;
+    const voice = conversationRuntime().voice;
     const { t, errorMessage } = currentText();
     try {
       await voice.setSettings({ modelId: "whisper-turbo", language: AUTOMATIC_VOICE_LANGUAGE });
@@ -1631,12 +1625,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const draft = fastModeDraft();
     return draft && draft.agentId === props.agent?.id ? draft.ultrafast : props.agent?.ultrafast === true;
   };
-  const fastModeChange = () =>
-    props.server?.kind === "local" ||
-    serverSupportsCapability(props.server, AGENT_SPEED_CAPABILITY) ||
-    serverSupportsCapability(props.server, AGENT_FAST_MODE_CAPABILITY)
-      ? (next: boolean, nextUltrafast: boolean) => requestFastMode(next, nextUltrafast)
-      : undefined;
+  const fastModeChange = () => (next: boolean, nextUltrafast: boolean) => requestFastMode(next, nextUltrafast);
   const [fastModeConfirmation, setFastModeConfirmation] = createSignal<string>();
   function requestFastMode(next: boolean, nextUltrafast: boolean): void {
     const agentId = props.agent?.id;
@@ -1685,7 +1674,7 @@ export function createConversationViewScope(props: ConversationProps) {
 
   onSettled(() => {
     const importSounds = createAttachmentImportSounds();
-    const unsubscribeImport = conversationRuntime(props).agent.onAttachmentImport((event) => {
+    const unsubscribeImport = conversationRuntime().agent.onAttachmentImport((event) => {
       if (event.type === "progress") {
         attachmentUploads.progress(event.requestId, event.sent);
         return;
@@ -1709,7 +1698,7 @@ export function createConversationViewScope(props: ConversationProps) {
       } else if (threadKey !== undefined) {
         if (event.type === "error") {
           importSounds.cancel(event.requestId);
-          conversationRuntime(props).agent.discardAttachmentImport?.(event.requestId);
+          conversationRuntime().agent.discardAttachmentImport?.(event.requestId);
           const { t, errorMessage } = currentText();
           actionToast.error(errorMessage(event.message, t("composer.upload.failed")));
         } else {
@@ -1733,7 +1722,7 @@ export function createConversationViewScope(props: ConversationProps) {
             }));
         } else importSounds.cancel(event.requestId);
         if (!attachmentUploads.get(event.requestId))
-          conversationRuntime(props).agent.discardAttachmentImport?.(event.requestId);
+          conversationRuntime().agent.discardAttachmentImport?.(event.requestId);
       } else {
         const target = resources.importTargetAgents.get(event.requestId);
         if (target) {
@@ -1748,7 +1737,7 @@ export function createConversationViewScope(props: ConversationProps) {
           importSounds.cancel(event.requestId);
           syncAttachmentImports();
           for (const attachment of event.attachments) {
-            void conversationRuntime(props).agent.discardDraftAttachment(attachment.id, event.serverId);
+            void conversationRuntime().agent.discardDraftAttachment(attachment.id, event.serverId);
           }
         }
       }
@@ -1783,24 +1772,6 @@ export function createConversationViewScope(props: ConversationProps) {
       setExpandedEmojiMessageId(null);
       hideBrowserPanel();
     };
-    const closeActiveRemoteBrowserTab = (event: KeyboardEvent) => {
-      if (
-        props.server?.kind !== "remote" ||
-        !screenOpen() ||
-        props.browserVisibilitySuspended ||
-        event.key.toLowerCase() !== "w" ||
-        (!event.ctrlKey && !event.metaKey) ||
-        event.altKey ||
-        event.shiftKey
-      ) {
-        return;
-      }
-      const tab = activeBrowserTab();
-      if (!tab) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      void closeBrowserTab(tab.id);
-    };
     const closeMessageMenus = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".message-actions, .reaction-picker")) return;
       setOpenReactionMessageId(null);
@@ -1817,7 +1788,6 @@ export function createConversationViewScope(props: ConversationProps) {
     const threadListener = whenVisible(handleThreadShortcut);
     keyboardTarget.addEventListener("keydown", threadListener);
     keyboardTarget.addEventListener("keydown", escapeListener);
-    keyboardWindow.addEventListener("keydown", closeActiveRemoteBrowserTab);
     keyboardTarget.addEventListener("keydown", chatSearchListener);
     window.addEventListener("pointerdown", closeMessageMenus);
     const readerInput = scrollElement;
@@ -1871,7 +1841,6 @@ export function createConversationViewScope(props: ConversationProps) {
       unsubscribeImport();
       importSounds.dispose();
       keyboardTarget.removeEventListener("keydown", escapeListener);
-      keyboardWindow.removeEventListener("keydown", closeActiveRemoteBrowserTab);
       keyboardTarget.removeEventListener("keydown", chatSearchListener);
       keyboardTarget.removeEventListener("keydown", threadListener);
       window.removeEventListener("pointerdown", closeMessageMenus);
@@ -2335,8 +2304,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
 
-  const browserCanDetach = () =>
-    !props.runtime && (props.server?.kind !== "remote" || serverSupportsCapability(props.server, "browser-view"));
+  const browserCanDetach = () => true;
   createEffect(
     () => ({
       agentId: props.agent?.id,
@@ -2359,12 +2327,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const browserPageVisible = () =>
     Boolean(shownBrowserSurface()) && !props.browserVisibilitySuspended && !props.globalOverlayOpen && !dialogShown();
   createEffect(
-    () =>
-      props.browserEnabled !== false &&
-      browserExpandedOpen() &&
-      browserPageVisible() &&
-      !props.runtime &&
-      props.server?.kind === "local",
+    () => props.browserEnabled !== false && browserExpandedOpen() && browserPageVisible() && props.server !== undefined,
     (shown) => (shown ? holdNativeBrowserPage() : undefined),
   );
   createEffect(
@@ -2373,7 +2336,7 @@ export function createConversationViewScope(props: ConversationProps) {
       browserEnabled: props.browserEnabled !== false,
       surface: shownBrowserSurface(),
       visible: browserPageVisible(),
-      sidePanelPage: !browserExpandedOpen() && !props.runtime && props.server?.kind === "local",
+      sidePanelPage: !browserExpandedOpen() && props.server !== undefined,
     }),
     ({ agentId, browserEnabled, visible, surface, sidePanelPage }) => {
       const generation = ++browserVisibilityGeneration;
@@ -2386,7 +2349,7 @@ export function createConversationViewScope(props: ConversationProps) {
       browserBoundsFrame = undefined;
       if (!browserEnabled) return;
       if (!visible) {
-        void conversationRuntime(props).browser.setVisible({ visible: false, target: "main" });
+        void conversationRuntime().browser.setVisible({ visible: false, target: "main" });
         return;
       }
       const pageInset = sidePanelPage ? reserveNativeBrowserPageInset() : undefined;
@@ -2411,7 +2374,7 @@ export function createConversationViewScope(props: ConversationProps) {
           }
           const bounds = surface.getBoundingClientRect();
           pageInset?.update(Math.max(0, window.innerWidth - bounds.x));
-          void conversationRuntime(props).browser.setVisible({
+          void conversationRuntime().browser.setVisible({
             visible: true,
             target: "main",
             bounds: {
@@ -2453,16 +2416,16 @@ export function createConversationViewScope(props: ConversationProps) {
     ({ open, browserEnabled }) => {
       if (!browserEnabled) return;
       if (!open) {
-        void conversationRuntime(props).browser.closePictureInPicture();
+        void conversationRuntime().browser.closePictureInPicture();
         return;
       }
-      void conversationRuntime(props)
+      void conversationRuntime()
         .browser.openPictureInPicture(untrack(browserPipBounds) ?? undefined)
         .then(saveBrowserPipBounds);
     },
   );
 
-  const removeBrowserPictureInPictureListener = conversationRuntime(props).browser.onPictureInPictureEvent((event) => {
+  const removeBrowserPictureInPictureListener = conversationRuntime().browser.onPictureInPictureEvent((event) => {
     if (event.type === "bounds-changed") {
       saveBrowserPipBounds(event.bounds);
       return;
@@ -2471,16 +2434,9 @@ export function createConversationViewScope(props: ConversationProps) {
   });
 
   let browserWindowRequested = false;
-  const browserWindowState = (): "closed" | "open" | "unavailable" => {
-    if (!browserWindowShown()) return "closed";
-    return browserCanDetach() ? "open" : "unavailable";
-  };
+  const browserWindowState = (): "closed" | "open" => (browserWindowShown() ? "open" : "closed");
   createEffect(browserWindowState, (state) => {
-    const runtime = conversationRuntime(props);
-    if (state === "unavailable") {
-      setBrowserWindowOpen(false);
-      return;
-    }
+    const runtime = conversationRuntime();
     if (state === "closed") {
       if (!browserWindowRequested) return;
       browserWindowRequested = false;
@@ -2498,7 +2454,7 @@ export function createConversationViewScope(props: ConversationProps) {
       });
   });
 
-  const removeBrowserWindowListener = conversationRuntime(props).browser.onWindowEvent((event) => {
+  const removeBrowserWindowListener = conversationRuntime().browser.onWindowEvent((event) => {
     if (event.type === "dock") reattachBrowserWindow();
   });
 
@@ -2511,19 +2467,18 @@ export function createConversationViewScope(props: ConversationProps) {
     removeBrowserPictureInPictureListener();
     removeBrowserWindowListener();
     if (props.browserEnabled !== false) {
-      void conversationRuntime(props).browser.setVisible({ visible: false, target: "main" });
-      void conversationRuntime(props).browser.closePictureInPicture();
+      void conversationRuntime().browser.setVisible({ visible: false, target: "main" });
+      void conversationRuntime().browser.closePictureInPicture();
     }
   });
 
   async function openExternalMessageUrl(url: string, options: { ownBrowser?: boolean } = {}) {
     const target = currentTarget();
-    const runtime = conversationRuntime(props);
+    const runtime = conversationRuntime();
     try {
       if (
         !options.ownBrowser &&
         props.openLinksInBrowser &&
-        props.server?.kind !== "remote" &&
         props.browserEnabled !== false &&
         builtInBrowserPage(url) &&
         (await openBrowserAddress(url, true))
@@ -2543,12 +2498,12 @@ export function createConversationViewScope(props: ConversationProps) {
   async function openMessageLinkRelay(): Promise<void> {
     const relay = messageLinkRelay();
     if (!relay) throw new Error(currentText().t("error.mcp.relayEnded"));
-    await conversationRuntime(props).openUrl(relay.url);
+    await conversationRuntime().openUrl(relay.url);
   }
 
   async function pasteMessageLinkRelay(address: string): Promise<void> {
     const relay = messageLinkRelay();
-    const paste = conversationRuntime(props).agent.pasteMessageLink;
+    const paste = conversationRuntime().agent.pasteMessageLink;
     if (!relay || !paste) throw new Error(currentText().t("error.mcp.relayEnded"));
     await paste({ url: relay.url, address }, relay.target.serverId);
     if (messageLinkRelay() === relay) setMessageLinkRelay(null);
@@ -2557,7 +2512,7 @@ export function createConversationViewScope(props: ConversationProps) {
   function cancelMessageLinkRelay(): void {
     const relay = messageLinkRelay();
     setMessageLinkRelay(null);
-    const cancel = conversationRuntime(props).agent.cancelMessageLink;
+    const cancel = conversationRuntime().agent.cancelMessageLink;
     if (relay && cancel) void cancel({ url: relay.url }, relay.target.serverId).catch(() => undefined);
   }
 
@@ -2712,11 +2667,7 @@ export function createConversationViewScope(props: ConversationProps) {
       () => ({ view: channel.replyView(), serverId: props.server?.id ?? "local" }),
       ({ view, serverId }) => followDictatedChannelReply({ serverId, agentId: channel.id }, view),
     );
-  const voiceConversationAvailable = () =>
-    channel
-      ? !props.runtime
-      : !props.runtime ||
-        (props.runtime.liveVoice !== undefined && codexLiveAccess(props.agentStatus.providers) !== "signIn");
+  const voiceConversationAvailable = () => true;
   const voiceConversationOpen = () => {
     const ownerId = conversationOwnerId(props);
     return Boolean(ownerId && controller.voiceSessions.active(ownerId));
@@ -2736,10 +2687,10 @@ export function createConversationViewScope(props: ConversationProps) {
     createVoiceConversation({
       agentId,
       serverId: props.server?.id ?? "local",
-      voice: conversationRuntime(props).voice,
+      voice: conversationRuntime().voice,
       submit: (draft, target, submittedSnapshot, voice) =>
         actions.submitMessage(draft, target, submittedSnapshot, voice),
-      serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
+      serverOnline: () => true,
       progressUpdate: (message) => !channel && isNarrationItemId(message.id, props.agent?.provider),
       keepsRecording: !channel,
       inChannel: Boolean(channel),

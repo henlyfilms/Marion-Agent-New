@@ -6,14 +6,7 @@ import { STORY_SERVERS } from "../src/preview/fixtures";
 import { createMockOpenBot } from "./mock-openbot";
 import { SettingsPageStory } from "./settings-page-story";
 
-function storyServer(kind: (typeof STORY_SERVERS)[number]["kind"]) {
-  const server = STORY_SERVERS.find((item) => item.kind === kind);
-  if (!server) throw new Error(`Story server fixtures need a ${kind} server.`);
-  return server;
-}
-
-export const STORY_LOCAL_SERVER = storyServer("local");
-export const STORY_REMOTE_SERVER = storyServer("remote");
+const STORY_LOCAL_SERVER = STORY_SERVERS[0];
 
 export const serverSettingsArgs = () =>
   ({

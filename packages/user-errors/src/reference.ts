@@ -3,7 +3,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 export const NETWORK_MESSAGE =
   /^(?:TypeError: )?(?:Failed to fetch|fetch failed|Network request failed|Load failed|NetworkError when attempting to fetch resource\.)$/iu;
 
-export const MESSAGE_PREFIX =
+const MESSAGE_PREFIX =
   /^(?:(?:Error invoking remote method '[^']+':|(?!(?:Type|Syntax|Reference|Range)Error:)(?:[A-Z]\w*)?Error(?:\[ref:[^\]\s]*\])?:)\s*)+/u;
 
 export function normalizeMessage(error: unknown): string {
@@ -20,11 +20,11 @@ const REFERENCE_PART = /^[A-Za-z0-9_.-]{1,40}$/u;
 
 const REFERENCE_CARRIER = /(?:^|\s)(?:[A-Z]\w*)?Error\[ref:([^\]\s]{1,64})\]:/u;
 
-export function safeReference(value: unknown): string | null {
+function safeReference(value: unknown): string | null {
   return typeof value === "string" && REFERENCE.test(value) ? value : null;
 }
 
-export function referenceFrom(...parts: readonly (string | number | null | undefined)[]): string | null {
+function referenceFrom(...parts: readonly (string | number | null | undefined)[]): string | null {
   const safe = parts
     .map((part) => (typeof part === "number" ? String(part) : part))
     .filter((part): part is string => typeof part === "string" && REFERENCE_PART.test(part));

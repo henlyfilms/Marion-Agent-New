@@ -1,7 +1,5 @@
 import type { AddedAgent, McpSignInState, ServerSummary } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
-import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
-import type { MarketplaceAppsBlock } from "@openbot/ui/features/marketplace/marketplace-model";
 import type { ComponentProps } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Loading, omit, Show } from "solid-js";
 import type { AgentTemplateInstallCalls } from "./features/agent-templates/agent-templates-port";
@@ -10,15 +8,9 @@ import { useChannels } from "./features/channels/channels-context";
 import type { ConnectorRegistry } from "./features/connectors/connector-registry";
 import { useConversationController } from "./features/conversation/conversation-controller-context";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
-import { canManageStorage, serverHasBackgroundProcesses, serverHasStorage } from "./features/files/storage-usage";
+import { serverHasStorage } from "./features/files/storage-usage";
 import type { ServerSettingsModalProps } from "./features/servers/ServerSettingsModal";
-import {
-  remoteAdminServer,
-  serverCanAdminister,
-  serverCanManageMcp,
-  serverRoleCanAdminister,
-  serverSupportsCapability,
-} from "./features/servers/server-capabilities";
+import { serverCanAdminister } from "./features/servers/server-capabilities";
 import type { MarketplaceCalls } from "./features/settings/marketplace-calls";
 import { desktopMarketplaceCalls } from "./features/settings/marketplace-calls";
 import type { MarketplaceAgentRow } from "./features/settings/marketplace-controller";
@@ -52,16 +44,8 @@ export function MarketplaceOverlay(props: {
   onMcpSignIns?: ((serverId: string, states: Readonly<Record<string, McpSignInState>>) => void) | undefined;
 }) {
   const controller = useConversationController();
-  const manage = createMemo(() => serverCanAdminister(props.server, "skills-admin-v1"));
-  const pluginServerId = createMemo(() => (serverCanManageMcp(props.server) ? props.server.id : undefined));
-  const pluginsBlocked = createMemo((): MarketplaceAppsBlock | undefined => {
-    const server = props.server;
-    if (server?.kind !== "remote" || pluginServerId()) return undefined;
-    if (!server.compatibility?.capabilities.length)
-      return server.state === "connecting" || server.state === "online" ? { reason: "checking" } : undefined;
-    const member = serverSupportsCapability(server, "mcp-servers-v1") && !serverRoleCanAdminister(server);
-    return { reason: member ? "member" : "update", host: server.name };
-  });
+  const manage = createMemo(() => serverCanAdminister(props.server));
+  const pluginServerId = createMemo(() => (serverCanAdminister(props.server) ? props.server.id : undefined));
   const composerFree = createMemo(
     () =>
       manage() &&
@@ -81,7 +65,7 @@ export function MarketplaceOverlay(props: {
       );
     },
   );
-  const plugins = createMemo(() => marketplacePluginsForServer(props.server));
+  const plugins = createMemo(() => marketplacePluginsForServer());
   const initialPluginSlug = createMemo(() => {
     const slug = props.pluginSlug ?? undefined;
     if (!slug || pluginCatalogSettled()) return slug;
@@ -89,7 +73,7 @@ export function MarketplaceOverlay(props: {
   });
   const appendExample = (agentId: string, append: (target: { serverId: string; agentId: string }) => void) => {
     const server = props.server;
-    if (!serverCanAdminister(server, "skills-admin-v1") || !props.agents.some((agent) => agent.id === agentId)) return;
+    if (!serverCanAdminister(server) || !props.agents.some((agent) => agent.id === agentId)) return;
     props.onOpenAgent(agentId);
     append({ serverId: server.id, agentId });
     props.onOpenChange(false);
@@ -102,18 +86,11 @@ export function MarketplaceOverlay(props: {
           open={true}
           calls={props.calls}
           macOS={props.macOS}
-          macAppsUnavailable={
-            props.server?.kind === "remote"
-              ? serverSupportsCapability(props.server, MAC_APPS_LIMIT_CAPABILITY)
-              : props.macOS === false
-          }
+          macAppsUnavailable={props.macOS === false}
           connectors={props.connectors}
           agents={manage() ? props.agents : []}
           activeAgentId={manage() ? props.activeAgentId : ""}
-          hostServerId={remoteAdminServer(props.server, "skills-admin-v1")?.id}
-          agentServerId={remoteAdminServer(props.server, "agent-install-v1")?.id}
-          agentUpdateServerId={remoteAdminServer(props.server, "agent-update-v1")?.id}
-          githubSkills={manage() && serverCanAdminister(props.server, "github-skills-v1")}
+          githubSkills={manage() && serverCanAdminister(props.server)}
           onOpenChange={(open) => {
             if (!open) {
               props.onPluginSlugConsumed();
@@ -139,14 +116,13 @@ export function MarketplaceOverlay(props: {
           initialListing={props.marketplaceListing ?? undefined}
           onInitialListingConsumed={props.onMarketplaceListingConsumed}
           pluginServerId={pluginServerId()}
-          pluginsBlocked={pluginsBlocked()}
-          pluginSignInApp={serverSupportsCapability(props.server, "mcp-sign-in-app-v1")}
+          pluginSignInApp={true}
           mcpToolRuntimeNote={props.mcpToolRuntimeNote}
           mcpSignInRequest={props.mcpSignInRequest}
           onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
           onMcpSignIns={props.onMcpSignIns}
-          pluginAccounts={serverSupportsCapability(props.server, "mcp-accounts-v1")}
-          pluginAccess={serverCanAdminister(props.server, "mcp-access-v1")}
+          pluginAccounts={true}
+          pluginAccess={serverCanAdminister(props.server)}
           onRunPluginPrompt={
             composerFree()
               ? (agentId, prompt) =>
@@ -173,7 +149,7 @@ export function SharedAgentInstallOverlay(props: {
         <Loading>
           <AgentTemplateInstall
             templateId={templateId()}
-            server={remoteAdminServer(props.server, "agent-install-v1")}
+            server={undefined}
             calls={props.calls}
             onOpenLink={props.onOpenLink}
             onClose={props.onClose}
@@ -199,8 +175,8 @@ export function ServerSettingsOverlay(
           serverHasStorage(props.server)
             ? {
                 ...props.storage,
-                canManage: canManageStorage(props.server),
-                backgroundProcesses: serverHasBackgroundProcesses(props.server),
+                canManage: true,
+                backgroundProcesses: true,
               }
             : undefined
         }

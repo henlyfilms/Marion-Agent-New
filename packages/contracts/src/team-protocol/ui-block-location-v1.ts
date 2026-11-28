@@ -11,7 +11,7 @@ export type SharedLocation = {
   capturedAt: string;
 };
 
-export const SHARED_LOCATION_ACCURACY_LIMIT = 100_000;
+const SHARED_LOCATION_ACCURACY_LIMIT = 100_000;
 
 const MAXIMUM_DEPTH = 12;
 const CAPTURED_AT_LIMIT = 64;

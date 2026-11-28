@@ -7,8 +7,6 @@ import {
   type BrowserBounds,
   type BrowserControlSession,
   type BrowserHttpSignInInput,
-  type BrowserLocalSignInFinish,
-  type BrowserLocalSignInInput,
   type BrowserNavigateInput,
   type BrowserOpenInput,
   type BrowserTab,
@@ -105,19 +103,6 @@ function finiteBound(value: unknown, field: string): number {
     throw new Error(`Invalid browser bound: ${field}.`);
   }
   return value;
-}
-
-export function parseLocalSignIn(value: unknown): BrowserLocalSignInInput {
-  if (!isObject(value)) throw new Error("Invalid browser sign-in request.");
-  const url = requireString(value.url, "url", INPUT_LIMITS.browserUrl);
-  if (!/^https?:\/\//i.test(url)) throw new Error(sourceText("error.backend.browserUrlProtocol"));
-  return { tabId: requireString(value.tabId, "tabId"), url };
-}
-
-export function parseLocalSignInFinish(value: unknown): BrowserLocalSignInFinish {
-  if (!isObject(value) || !isBoolean(value.send)) throw new Error("Invalid browser sign-in request.");
-  if (value.check !== undefined && !isBoolean(value.check)) throw new Error("Invalid browser sign-in request.");
-  return { send: value.send, check: value.check === true };
 }
 
 export function parseHttpSignInAnswer(value: unknown): BrowserHttpSignInInput {

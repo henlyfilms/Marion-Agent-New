@@ -178,13 +178,13 @@ that the user deletes it in Server settings > Vault.
 `password-vault-router.ts` joins metadata from every manager and prefixes Bitwarden ids with
 `bitwarden:` and Proton Pass ids with `proton:`. Existing 1Password ids stay unchanged. The
 router reads 1Password and Bitwarden from their services, and one source for each driver of the
-password-manager engine (see [integrations](integrations.md#password-managers-on-a-joined-server)). A failed list stops automatic account selection
+password-manager engine. A failed list stops automatic account selection
 rather than hiding a source and selecting a different account. Main returns only connection state
 through the local Bitwarden IPC group. The shared panel is used in desktop Marketplace and server
 settings.
 
 A session key from one computer cannot open the vault of another, so a joined server signs in with
-its own CLI (`bitwarden-connector-v1`, see [integrations](integrations.md#bitwarden-on-a-joined-server)).
+its own CLI (`bitwarden-connector-v1`, see integrations).
 An owner or admin enters the server address (Bitwarden or a self-hosted Vaultwarden, `https:` only),
 the personal API key (`client_id`, `client_secret`) and the master password in the desktop or browser
 client. The host keeps them in `openbot-bitwarden-connector-v1.json`, encrypted with `safeStorage`,

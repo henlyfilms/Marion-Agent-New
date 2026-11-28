@@ -1,43 +1,9 @@
 import { isDynamicRecord, isString } from "../runtime-values";
-import { isBrowserDisplayRoute } from "./browser-navigation-v1";
-import { isBrowserViewSessionRoute } from "./browser-view-v1";
-import {
-  decodeTeamProtocolV8CurrentHttpRequest,
-  decodeTeamProtocolV8CurrentHttpResponse,
-  encodeTeamProtocolV8CurrentHttpRequest,
-  encodeTeamProtocolV8CurrentHttpResponse,
-} from "./v8-adapter";
+import { decodeTeamProtocolV8CurrentHttpResponse, encodeTeamProtocolV8CurrentHttpResponse } from "./v8-adapter";
 import { decodeTeamProtocolV8BaseCurrentEvent, encodeTeamProtocolV8BaseCurrentEvent } from "./v8-base-adapter";
-import {
-  isTeamWebRtcBodylessRoute,
-  isTeamWebRtcRemoteViewerRoute,
-  teamWebRtcBodylessRequest,
-  teamWebRtcRemoteViewerResponse,
-} from "./webrtc-bodyless-requests";
+import { isTeamWebRtcRemoteViewerRoute, teamWebRtcRemoteViewerResponse } from "./webrtc-bodyless-requests";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2EventFrame } from "./webrtc-framing";
 
-export function encodeTeamProtocolV8WebRtcHttpRequest(
-  method: string,
-  path: string,
-  value: unknown,
-  options: { preserveSemanticTags?: boolean; agentCreateModel?: boolean } = {},
-) {
-  if (isBrowserDisplayRoute(method, path) || isBrowserViewSessionRoute(method, path)) return {};
-  if (isTeamWebRtcBodylessRoute(method, path)) return teamWebRtcBodylessRequest(method, path, value);
-  return decodeTeamProtocolV2Json(
-    JSON.parse(encodeTeamProtocolV8CurrentHttpRequest(method, path, value ?? {}, options)),
-  );
-}
-export function decodeTeamProtocolV8WebRtcHttpRequest(
-  method: string,
-  path: string,
-  value: unknown,
-  options: { preserveSemanticTags?: boolean; agentCreateModel?: boolean } = {},
-) {
-  if (isBrowserDisplayRoute(method, path) || isBrowserViewSessionRoute(method, path)) return {};
-  if (isTeamWebRtcBodylessRoute(method, path)) return teamWebRtcBodylessRequest(method, path, value);
-  return decodeTeamProtocolV2Json(decodeTeamProtocolV8CurrentHttpRequest(method, path, value ?? {}, options));
-}
 export function encodeTeamProtocolV8WebRtcHttpResponse(
   method: string,
   path: string,

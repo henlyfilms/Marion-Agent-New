@@ -4,7 +4,7 @@ import { createDigitRoll } from "../../digit-roll";
 import { DigitRuns } from "../../digit-runs";
 import { useText } from "../../text";
 
-export type TaskListItemState = "pending" | "active" | "done";
+type TaskListItemState = "pending" | "active" | "done";
 export type TaskMarkState = TaskListItemState | "failed";
 
 export interface TaskListItem {

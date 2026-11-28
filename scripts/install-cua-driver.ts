@@ -19,7 +19,7 @@ import { download, isCurrentInstallation } from "./runtime-install";
 
 const logger = createOpenBotLogger("install-cua-driver");
 
-export async function installCuaDriver(
+async function installCuaDriver(
   input: { sourceRoot?: string; outputRoot?: string; target?: CuaDriverTarget; fetchImpl?: typeof fetch } = {},
 ): Promise<"installed" | "current"> {
   const sourceRoot = input.sourceRoot ?? process.cwd();
@@ -69,7 +69,7 @@ export async function installCuaDriver(
   return "installed";
 }
 
-export async function verifyCuaDriverTree(root: string, target: CuaDriverTarget, lock: CuaDriverLock): Promise<void> {
+async function verifyCuaDriverTree(root: string, target: CuaDriverTarget, lock: CuaDriverLock): Promise<void> {
   const artifact = lock.artifacts[target];
   for (const file of CUA_DRIVER_TARGETS[target].files) {
     const path = join(root, ...file.path.split("/"));

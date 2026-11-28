@@ -1,7 +1,4 @@
 import { type AgentProviderId, agentProviderDescriptor } from "./agent-providers";
-import { INPUT_LIMITS } from "./input-limits";
-import { isAgentModel } from "./ipc-agent-identity";
-import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentAccess,
@@ -16,7 +13,7 @@ import {
   isAutomationRunsPerHour,
   isPlanStartAfterMs,
 } from "./ipc-agents";
-import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { isIdentifier } from "./ipc-bounded-values";
 import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
 import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
 import { AGENT_DEFAULTS_MAX_AGENTS } from "./team-protocol/agent-defaults-v1";
@@ -61,7 +58,7 @@ export function widensAgentPermission(from: AgentPermissionLevel, to: AgentPermi
   return AGENT_PERMISSION_LEVELS.indexOf(to) > AGENT_PERMISSION_LEVELS.indexOf(from);
 }
 
-export function isAgentAdminSettings(value: unknown): value is AgentAdminSettings {
+function isAgentAdminSettings(value: unknown): value is AgentAdminSettings {
   return (
     isDynamicRecord(value) &&
     isAgentAccess(value.access) &&
@@ -113,11 +110,6 @@ export function isAgentHostSettings(value: unknown): value is AgentHostSettings 
     (value.busyMessageMode === null || isBusyMessageMode(value.busyMessageMode)) &&
     isBusyMessageMode(value.defaultBusyMessageMode)
   );
-}
-
-export function decodeAgentHostSettings(value: unknown): AgentHostSettings {
-  if (!isAgentHostSettings(value)) throw new Error("Invalid agent settings response.");
-  return value;
 }
 
 export function parseUpdateAgentHostSettingsInput(value: unknown): UpdateAgentHostSettingsInput {
@@ -182,21 +174,6 @@ export interface AgentTaskLimitSettings {
 export interface UpdateAgentTaskLimitInput {
   agentId: string;
   taskLimit: number | null;
-}
-
-function decodeTaskLimit(value: unknown): number | null {
-  if (value !== null && !isAgentTaskLimit(value)) throw new Error("Invalid task limit.");
-  return value;
-}
-
-export function decodeAgentTaskLimitSettings(value: unknown): AgentTaskLimitSettings {
-  if (!isDynamicRecord(value)) throw new Error("Invalid task limit.");
-  return { taskLimit: decodeTaskLimit(value.taskLimit) };
-}
-
-export function parseUpdateAgentTaskLimitInput(value: unknown): UpdateAgentTaskLimitInput {
-  if (!isDynamicRecord(value) || !isIdentifier(value.agentId)) throw new Error("Invalid task limit.");
-  return { agentId: value.agentId, taskLimit: decodeTaskLimit(value.taskLimit) };
 }
 
 export interface AgentNewChatSettings {
@@ -309,22 +286,6 @@ export interface UpdateAgentSpeedInput {
   speed: AgentSpeed;
 }
 
-function isAgentSpeed(value: unknown): value is AgentSpeed {
-  return value === "standard" || value === "fast" || value === "ultrafast";
-}
-
-export function decodeAgentSpeedSettings(value: unknown): AgentSpeedSettings {
-  if (!isDynamicRecord(value) || (value.speed !== null && !isAgentSpeed(value.speed)))
-    throw new Error("Invalid speed setting.");
-  return { speed: value.speed };
-}
-
-export function parseUpdateAgentSpeedInput(value: unknown): UpdateAgentSpeedInput {
-  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isAgentSpeed(value.speed))
-    throw new Error("Invalid speed setting.");
-  return { agentId: value.agentId, speed: value.speed };
-}
-
 export function agentSpeed(settings: AgentFastModeSettings): AgentSpeed | null {
   if (settings.fastMode === null) return null;
   if (!settings.fastMode) return "standard";
@@ -343,52 +304,9 @@ export interface AgentFastModel {
   ultrafastServiceTier?: string;
 }
 
-export function decodeAgentFastModels(value: unknown): AgentFastModel[] {
-  if (!isDynamicRecord(value) || !Array.isArray(value.models)) throw new Error("Invalid fast models.");
-  return value.models.flatMap((model: unknown) =>
-    isDynamicRecord(model) &&
-    isIdentifier(model.provider) &&
-    isAgentModel(model.id) &&
-    isBoundedString(model.fastServiceTier, INPUT_LIMITS.serviceTier) &&
-    model.fastServiceTier
-      ? [
-          {
-            provider: model.provider,
-            id: model.id,
-            fastServiceTier: model.fastServiceTier,
-            ...(isBoundedString(model.ultrafastServiceTier, INPUT_LIMITS.serviceTier) && model.ultrafastServiceTier
-              ? { ultrafastServiceTier: model.ultrafastServiceTier }
-              : {}),
-          },
-        ]
-      : [],
-  );
-}
-
-export function withFastServiceTiers<
-  Model extends { provider: string; id: string; fastServiceTier?: string; ultrafastServiceTier?: string },
->(models: Model[], fast: AgentFastModel[]): Model[] {
-  const tiers = new Map(fast.map((model) => [`${model.provider}\u0000${model.id}`, model]));
-  return models.map((model) => {
-    const tier = tiers.get(`${model.provider}\u0000${model.id}`);
-    if (!tier) return model;
-    return {
-      ...model,
-      fastServiceTier: tier.fastServiceTier,
-      ...(tier.ultrafastServiceTier ? { ultrafastServiceTier: tier.ultrafastServiceTier } : {}),
-    };
-  });
-}
-
 export interface AddedAgent {
   id: string;
   name: string;
-}
-
-export function decodeHostAddedAgent(value: unknown): AddedAgent {
-  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || typeof value.name !== "string")
-    throw new Error("Invalid added agent.");
-  return { id: value.agentId, name: value.name };
 }
 
 export function decodeAddedAgent(value: unknown): AddedAgent {
@@ -397,7 +315,7 @@ export function decodeAddedAgent(value: unknown): AddedAgent {
   return { id: value.id, name: value.name };
 }
 
-export const AGENT_DEFAULT_SETTING_KEYS = [
+const AGENT_DEFAULT_SETTING_KEYS = [
   "allowAutomation",
   "allowNewChat",
   "quickAcknowledgement",
@@ -405,7 +323,7 @@ export const AGENT_DEFAULT_SETTING_KEYS = [
 ] as const;
 export type AgentDefaultSetting = (typeof AGENT_DEFAULT_SETTING_KEYS)[number];
 
-export const AGENT_DEFAULT_CHOICES = ["default", "on", "off"] as const;
+const AGENT_DEFAULT_CHOICES = ["default", "on", "off"] as const;
 export type AgentDefaultChoice = (typeof AGENT_DEFAULT_CHOICES)[number];
 
 export interface AgentDefaultsAgentValues {

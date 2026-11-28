@@ -45,7 +45,7 @@ export type AgentDefaultsAgent = Pick<
   "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl" | AgentDefaultKey | "busyMessageMode"
 >;
 
-export const AGENT_DEFAULT_SETTINGS = [
+const AGENT_DEFAULT_SETTINGS = [
   {
     key: "allowAutomation",
     title: "agentSettings.automation.title",
@@ -68,7 +68,7 @@ export function agentDefaultSettingTitle(setting: AgentDefaultSetting): AppTextK
   return AGENT_DEFAULT_SETTINGS.find((item) => item.key === setting)?.title ?? "settings.tab.agents.title";
 }
 
-export function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefaultSetting): AgentDefaultChoice {
+function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefaultSetting): AgentDefaultChoice {
   if (setting === "busyMessageMode") {
     if (agent.busyMessageMode === undefined) return "default";
     return agent.busyMessageMode === "steer" ? "on" : "off";

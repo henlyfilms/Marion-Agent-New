@@ -38,7 +38,7 @@ import { currentText, useText } from "../../text";
 import { formatUsageReset } from "./ComposerNotice";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
-export type BackupModelState = "ready" | "limit" | "unavailable";
+type BackupModelState = "ready" | "limit" | "unavailable";
 
 export interface BackupModelOption {
   key: string;
@@ -55,7 +55,7 @@ export interface BackupModelSource {
   failed?: ((choice: AgentModelChoice) => boolean) | undefined;
 }
 
-export function backupModelOption(choice: AgentModelChoice, source: BackupModelSource): BackupModelOption {
+function backupModelOption(choice: AgentModelChoice, source: BackupModelSource): BackupModelOption {
   const accountId = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const provider = source.providers?.find((status) => status.id === choice.provider);
   const accounts = provider?.accounts;
@@ -78,10 +78,7 @@ export function backupModelOption(choice: AgentModelChoice, source: BackupModelS
   };
 }
 
-export function backupModelOptions(
-  source: BackupModelSource,
-  exclude: readonly AgentModelChoice[],
-): BackupModelOption[] {
+function backupModelOptions(source: BackupModelSource, exclude: readonly AgentModelChoice[]): BackupModelOption[] {
   const option = (choice: AgentModelChoice) =>
     exclude.some((other) => sameAgentModelChoice(other, choice)) ? [] : [backupModelOption(choice, source)];
   const shared = source.modelOptions.flatMap((model) => {

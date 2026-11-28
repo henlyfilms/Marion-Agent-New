@@ -14,7 +14,7 @@ import {
 
 type Option = ChatBackdropChoice | "none";
 
-export interface ChatBackdropSelectCustom {
+interface ChatBackdropSelectCustom {
   id: string;
   name: string;
 }

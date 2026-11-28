@@ -10,7 +10,7 @@ export function BubbleGroup(props: BubbleGroupProps): JSX.Element {
   return <div data-slot="bubble-group" class={cx("ui-bubble-group", props.class)} {...others} />;
 }
 
-export const bubbleVariants = cva("ui-bubble", {
+const bubbleVariants = cva("ui-bubble", {
   variants: {
     variant: {
       default: "ui-bubble-variant-default",

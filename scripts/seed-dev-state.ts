@@ -44,7 +44,7 @@ import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { readScriptArguments } from "./script-arguments";
 import { NO_SCALE, parseSeedScale, type SeedScale, seedScale } from "./seed-dev-scale";
 
-export const DEVELOPMENT_SEED_MANIFEST_FILE = "openbot-dev-seed-v1.json";
+const DEVELOPMENT_SEED_MANIFEST_FILE = "openbot-dev-seed-v1.json";
 
 const logger = createOpenBotLogger("seed-dev-state");
 
@@ -58,7 +58,7 @@ const DAY = 24 * HOUR;
 const CHANNEL_LAUNCH_ROOM = "channel-launch-room";
 const CHANNEL_BETA_FEEDBACK = "channel-beta-feedback";
 const LOCAL_MEMBER_ID = "local";
-export interface SeededAgentModel {
+interface SeededAgentModel {
   provider: AgentProviderId;
   model: AgentModelId;
   reasoningEffort: AgentReasoningEffort;

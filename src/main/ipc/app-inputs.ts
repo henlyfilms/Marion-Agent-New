@@ -18,13 +18,11 @@ import type {
   BusyMessageModePreference,
   ChatBackgroundColor,
   ChatWindowTarget,
-  DeleteHostedSiteInput,
   DynamicIslandAction,
   DynamicIslandPreference,
   DynamicIslandPresentation,
   ExternalDestination,
   ExternalLinkPreference,
-  HostUpdateSettingsChange,
   IdleRestartTarget,
   InstallMarketplaceAgentInput,
   InstallSkillInput,
@@ -36,9 +34,7 @@ import type {
   MemoryReviewPreference,
   ModelDefaultsChange,
   NotificationPreference,
-  PublishHostedSiteInput,
   RendererTimingReport,
-  ReplaceHostedSiteInput,
   SaveSetupInput,
   SetAgentDockInteractiveInput,
   SetAgentDockXWaylandInput,
@@ -299,10 +295,6 @@ export function parseUpdatePreference(input: unknown): UpdatePreferenceChange {
   return parseSwitches(input, ["autoDownload", "allowRemoteUpdates", "autoInstall"], "Update preference is required.");
 }
 
-export function parseHostUpdateSettings(input: unknown): HostUpdateSettingsChange {
-  return parseSwitches(input, ["autoDownload", "autoInstall"], "Update settings are required.");
-}
-
 function parseSwitches<Key extends string>(
   input: unknown,
   keys: readonly Key[],
@@ -550,34 +542,6 @@ export function parseSetEnabledSkill(input: unknown): SetEnabledSkillInput {
     skillId: requireSkillId(input.skillId),
     enabled,
   };
-}
-
-export function parsePublishHostedSite(input: unknown): PublishHostedSiteInput {
-  if (!isObject(input)) throw new Error("Invalid site publication.");
-  const spaFallback = optionalBoolean(input.spaFallback, "spaFallback");
-  return {
-    sourcePath: requireString(input.sourcePath, "sourcePath", INPUT_LIMITS.path),
-    title: requireString(input.title, "title", 120),
-    description: requireString(input.description, "description", 500),
-    ...(spaFallback !== undefined ? { spaFallback } : {}),
-  };
-}
-
-export function parseReplaceHostedSite(input: unknown): ReplaceHostedSiteInput {
-  if (!isObject(input)) throw new Error("Invalid site replacement.");
-  const spaFallback = optionalBoolean(input.spaFallback, "spaFallback");
-  return {
-    siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier),
-    sourcePath: requireString(input.sourcePath, "sourcePath", INPUT_LIMITS.path),
-    title: requireString(input.title, "title", 120),
-    description: requireString(input.description, "description", 500),
-    ...(spaFallback !== undefined ? { spaFallback } : {}),
-  };
-}
-
-export function parseDeleteHostedSite(input: unknown): DeleteHostedSiteInput {
-  if (!isObject(input)) throw new Error("Invalid site deletion.");
-  return { siteId: requireString(input.siteId, "siteId", INPUT_LIMITS.identifier) };
 }
 
 export function parseSubmitMarketplaceAgent(input: unknown): SubmitMarketplaceAgentInput {

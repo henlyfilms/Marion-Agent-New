@@ -302,7 +302,7 @@ const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-pinnable-chat": "This chat keeps no pins. Pins are only in your own chat and its side threads.",
 };
 
-export type FeedbackSendResult =
+type FeedbackSendResult =
   | {
       readonly status: "sent";
       readonly url: string;

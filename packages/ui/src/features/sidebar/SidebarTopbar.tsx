@@ -1,7 +1,6 @@
 import { ArrowLeft, ArrowRight, Button, CircleFadingArrowUp, IconButton, PanelLeft, Puzzle } from "@openbot/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
-import { ServerMenu } from "../servers/ServerMenu";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarTopbar() {
@@ -34,30 +33,23 @@ export function SidebarTopbar() {
   );
   return (
     <div class="window-drag sidebar-topbar">
-      <Show
-        when={props.serverMenu}
-        fallback={
-          <Show when={props.onOpenServerSettings}>
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              class="sidebar-server-name no-drag"
-              aria-label={t("sidebar.topbar.openSettings", { name: props.serverName })}
-              aria-hidden={props.compact ? "true" : undefined}
-              tabindex={props.compact ? -1 : 0}
-              disabled={!props.onOpenServerSettings}
-              title={props.serverName}
-              onClick={(event) => props.onOpenServerSettings?.(event.currentTarget)}
-            >
-              <span class="sidebar-server-name-label" dir="auto">
-                {props.serverName}
-              </span>
-            </Button>
-          </Show>
-        }
-      >
-        {(serverMenu) => <ServerMenu {...serverMenu()} serverName={props.serverName} compact={props.compact} />}
+      <Show when={props.onOpenServerSettings}>
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          class="sidebar-server-name no-drag"
+          aria-label={t("sidebar.topbar.openSettings", { name: props.serverName })}
+          aria-hidden={props.compact ? "true" : undefined}
+          tabindex={props.compact ? -1 : 0}
+          disabled={!props.onOpenServerSettings}
+          title={props.serverName}
+          onClick={(event) => props.onOpenServerSettings?.(event.currentTarget)}
+        >
+          <span class="sidebar-server-name-label" dir="auto">
+            {props.serverName}
+          </span>
+        </Button>
       </Show>
       <div class="sidebar-topbar-actions">
         <Show when={props.chatHistory}>
@@ -117,7 +109,7 @@ export function SidebarTopbar() {
           </Button>
         </Show>
         <Show when={props.compact}>{updateButton()}</Show>
-        <Show when={!props.compact && props.marketplaceSupported !== false && props.serverMenu?.view !== "menu"}>
+        <Show when={!props.compact && props.marketplaceSupported !== false}>
           <Button
             variant="ghost"
             type="button"

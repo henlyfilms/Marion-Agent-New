@@ -1,33 +1,6 @@
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "./capability-limits";
 
-export const TEAM_PROTOCOL_V1 = 1;
-export const TEAM_PROTOCOL_VERSION_HEADER = "OpenBot-Protocol-Version";
-export const TEAM_APP_VERSION_HEADER = "OpenBot-App-Version";
-export const TEAM_CAPABILITIES_HEADER = "OpenBot-Capabilities";
-export const TEAM_PROTOCOL_V1_WEBSOCKET = "openbot-team-v1";
-
-export const TEAM_PROTOCOL_V1_CAPABILITIES = [
-  "agent-runtime-snapshots",
-  "browser-control",
-  "conversation-pagination",
-  "direct-messages",
-  "hosted-site-event-markers",
-  "remote-desktop",
-  "routine-event-markers",
-  "routine-run-event-markers",
-  "sidebar-layout",
-] as const;
-
-export type TeamProtocolV1Capability = (typeof TEAM_PROTOCOL_V1_CAPABILITIES)[number];
-
-const TEAM_PROTOCOL_V1_CAPABILITY_SET = new Set<string>(TEAM_PROTOCOL_V1_CAPABILITIES);
-
-export type TeamProtocolV1EventDecodeResult =
-  | { kind: "known"; event: TeamProtocolV1Event }
-  | { kind: "unknown"; type: string }
-  | { kind: "invalid"; type: string | null };
-
 export type TeamProtocolV1JsonValue =
   | null
   | boolean
@@ -67,316 +40,6 @@ interface TeamProtocolV1DirectMessage {
   text: string;
   createdAt: string;
   sequence: number;
-}
-
-export type TeamProtocolV1Event =
-  | { type: "status"; status: TeamProtocolV1JsonObject }
-  | { type: "usage-changed"; usage: TeamProtocolV1JsonObject }
-  | { type: "bots-changed"; bots: TeamProtocolV1JsonObject[] }
-  | { type: "memories-changed"; botId: string }
-  | { type: "routines-changed"; botId: string }
-  | { type: "sidebar-layout-changed"; layout: TeamProtocolV1JsonObject }
-  | { type: "conversation"; snapshot: TeamProtocolV1JsonObject }
-  | { type: "conversation-invalidated"; botId: string; revision: number }
-  | { type: "conversation-page"; page: TeamProtocolV1JsonObject }
-  | {
-      type: "conversation-delta";
-      botId: string;
-      threadId: string;
-      turnId: string;
-      messageId: string;
-      delta: string;
-      createdAt: string;
-      revision: number;
-    }
-  | { type: "queue-invalidated"; botId: string }
-  | { type: "queue-changed"; snapshot: TeamProtocolV1JsonObject }
-  | { type: "turn-started"; botId: string; threadId: string; turnId: string; origin?: string }
-  | { type: "turn-completed"; botId: string; threadId: string; turnId: string; status: string; origin?: string }
-  | {
-      type: "prompt";
-      requestId: string | number;
-      botId: string;
-      threadId: string;
-      turnId: string;
-      questions: TeamProtocolV1JsonObject[];
-    }
-  | { type: "agent-input-resolved"; kind: "prompt" | "approval"; requestId: string | number; botId: string }
-  | { type: "browser-takeover-requested"; request: TeamProtocolV1JsonObject }
-  | { type: "browser-takeover-resolved"; requestId: string | number; botId: string }
-  | { type: "approval"; approval: TeamProtocolV1JsonObject }
-  | { type: "runtime-snapshot"; snapshot: TeamProtocolV1JsonObject }
-  | { type: "browser-changed"; tabs: TeamProtocolV1JsonObject[]; activeTabId: string | null }
-  | { type: "browser-control-changed"; state: TeamProtocolV1JsonObject }
-  | { type: "error"; botId?: string; code: string; message: string }
-  | { type: "team-identity"; serverId: string; serverName: string; logoVersion: string | null }
-  | { type: "team-presence"; snapshot: TeamProtocolV1PresenceSnapshot }
-  | { type: "team-direct-message"; message: TeamProtocolV1DirectMessage; memberIds: [string, string] }
-  | { type: "team-direct-typing"; senderMemberId: string; recipientMemberId: string; typing: boolean };
-
-export type TeamProtocolV1ClientEvent =
-  | { type: "runtime-snapshot-request" }
-  | { type: "agent-event-scope"; includeConversations: boolean; capabilities?: readonly string[] }
-  | { type: "team-typing"; botId: string | null; typing: boolean }
-  | { type: "team-direct-typing"; recipientMemberId: string; typing: boolean };
-
-const AGENT_EVENT_TYPES = [
-  "status",
-  "usage-changed",
-  "bots-changed",
-  "memories-changed",
-  "routines-changed",
-  "sidebar-layout-changed",
-  "conversation",
-  "conversation-invalidated",
-  "conversation-page",
-  "conversation-delta",
-  "queue-invalidated",
-  "queue-changed",
-  "turn-started",
-  "turn-completed",
-  "prompt",
-  "agent-input-resolved",
-  "browser-takeover-requested",
-  "browser-takeover-resolved",
-  "approval",
-  "runtime-snapshot",
-  "browser-changed",
-  "browser-control-changed",
-  "error",
-] as const;
-
-const TEAM_EVENT_TYPES = ["team-identity", "team-presence", "team-direct-message", "team-direct-typing"] as const;
-const TEAM_PROTOCOL_V1_EVENT_TYPES = [...AGENT_EVENT_TYPES, ...TEAM_EVENT_TYPES] as const;
-const TEAM_PROTOCOL_V1_EVENT_TYPE_SET = new Set<string>(TEAM_PROTOCOL_V1_EVENT_TYPES);
-
-export function decodeTeamProtocolV1Event(value: unknown): TeamProtocolV1EventDecodeResult {
-  if (!isDynamicRecord(value) || !isString(value.type)) return { kind: "invalid", type: null };
-  if (!TEAM_PROTOCOL_V1_EVENT_TYPE_SET.has(value.type)) {
-    return { kind: "unknown", type: value.type };
-  }
-  const projected = projectTeamProtocolV1Event(value);
-  if (isTeamProtocolV1KnownEvent(projected)) return { kind: "known", event: projected };
-  return { kind: "invalid", type: value.type };
-}
-
-export function encodeTeamProtocolV1Event(event: TeamProtocolV1Event): string | null {
-  const decoded = decodeTeamProtocolV1Event(event);
-  return decoded.kind === "known" ? JSON.stringify(decoded.event) : null;
-}
-
-const TEAM_PROTOCOL_V1_EVENT_KEYS = {
-  status: ["type", "status"],
-  "usage-changed": ["type", "usage"],
-  "bots-changed": ["type", "bots"],
-  "memories-changed": ["type", "botId"],
-  "routines-changed": ["type", "botId"],
-  "sidebar-layout-changed": ["type", "layout"],
-  conversation: ["type", "snapshot"],
-  "conversation-invalidated": ["type", "botId", "revision"],
-  "conversation-page": ["type", "page"],
-  "conversation-delta": ["type", "botId", "threadId", "turnId", "messageId", "delta", "createdAt", "revision"],
-  "queue-invalidated": ["type", "botId"],
-  "queue-changed": ["type", "snapshot"],
-  "turn-started": ["type", "botId", "threadId", "turnId", "origin"],
-  "turn-completed": ["type", "botId", "threadId", "turnId", "status", "origin"],
-  prompt: ["type", "requestId", "botId", "threadId", "turnId", "questions"],
-  "agent-input-resolved": ["type", "kind", "requestId", "botId"],
-  "browser-takeover-requested": ["type", "request"],
-  "browser-takeover-resolved": ["type", "requestId", "botId"],
-  approval: ["type", "approval"],
-  "runtime-snapshot": ["type", "snapshot"],
-  "browser-changed": ["type", "tabs", "activeTabId"],
-  "browser-control-changed": ["type", "state"],
-  error: ["type", "botId", "code", "message"],
-  "team-identity": ["type", "serverId", "serverName", "logoVersion"],
-  "team-presence": ["type", "snapshot"],
-  "team-direct-message": ["type", "message", "memberIds"],
-  "team-direct-typing": ["type", "senderMemberId", "recipientMemberId", "typing"],
-} as const satisfies Record<(typeof TEAM_PROTOCOL_V1_EVENT_TYPES)[number], readonly string[]>;
-
-function projectTeamProtocolV1Event(value: DynamicRecord): DynamicRecord {
-  if (!isString(value.type) || !isTeamProtocolV1EventType(value.type)) return value;
-  const eventType = value.type;
-  const projected = projectV1Object(value, TEAM_PROTOCOL_V1_EVENT_KEYS[eventType]);
-  switch (eventType) {
-    case "status":
-      if (isDynamicRecord(projected.status)) {
-        projected.status = projectTeamProtocolV1HttpResponse("GET agent-status", projected.status);
-      }
-      break;
-    case "usage-changed":
-      if (isDynamicRecord(projected.usage)) {
-        projected.usage = projectTeamProtocolV1HttpResponse("GET agent-usage", projected.usage);
-      }
-      break;
-    case "bots-changed":
-      if (Array.isArray(projected.bots)) projected.bots = projected.bots.map(projectV1Bot);
-      break;
-    case "sidebar-layout-changed":
-      if (isDynamicRecord(projected.layout)) {
-        projected.layout = projectV1SidebarLayout(projected.layout);
-      }
-      break;
-    case "conversation":
-      if (isDynamicRecord(projected.snapshot)) {
-        projected.snapshot = projectV1Conversation(projected.snapshot, false, false);
-      }
-      break;
-    case "conversation-page":
-      if (isDynamicRecord(projected.page)) {
-        projected.page = projectTeamProtocolV1HttpResponse("GET conversation-page", projected.page);
-      }
-      break;
-    case "queue-changed":
-      if (isDynamicRecord(projected.snapshot)) {
-        projected.snapshot = projectV1QueueSnapshot(projected.snapshot);
-      }
-      break;
-    case "prompt":
-      if (Array.isArray(projected.questions)) projected.questions = projected.questions.map(projectV1PromptQuestion);
-      break;
-    case "browser-takeover-requested":
-      if (isDynamicRecord(projected.request)) projected.request = projectV1BrowserTakeover(projected.request);
-      break;
-    case "approval":
-      if (isDynamicRecord(projected.approval)) projected.approval = projectV1Approval(projected.approval, false);
-      break;
-    case "runtime-snapshot":
-      if (isDynamicRecord(projected.snapshot)) {
-        projected.snapshot = projectV1RuntimeSnapshot(projected.snapshot);
-      }
-      break;
-    case "browser-changed":
-      if (Array.isArray(projected.tabs)) {
-        projected.tabs = projected.tabs.map((tab) => projectV1Object(tab, V1_BROWSER_TAB_KEYS));
-      }
-      break;
-    case "browser-control-changed":
-      if (isDynamicRecord(projected.state)) {
-        projected.state = projectV1BrowserControl(projected.state);
-      }
-      break;
-    case "team-presence":
-      if (isDynamicRecord(projected.snapshot)) {
-        projected.snapshot = projectTeamProtocolV1HttpResponse("GET team-presence", projected.snapshot);
-      }
-      break;
-    case "team-direct-message":
-      if (isDynamicRecord(projected.message)) {
-        projected.message = projectV1Object(projected.message, V1_DIRECT_MESSAGE_KEYS);
-      }
-      break;
-  }
-  return projected;
-}
-
-function isTeamProtocolV1EventType(value: string): value is keyof typeof TEAM_PROTOCOL_V1_EVENT_KEYS {
-  return TEAM_PROTOCOL_V1_EVENT_TYPE_SET.has(value);
-}
-
-function isTeamProtocolV1KnownEvent(value: DynamicRecord): value is TeamProtocolV1Event {
-  switch (value.type) {
-    case "status":
-      return isV1AgentStatus(value.status);
-    case "usage-changed":
-      return isV1AccountUsage(value.usage);
-    case "bots-changed":
-      return Array.isArray(value.bots) && value.bots.length <= 100 && value.bots.every(isV1BotSummary);
-    case "memories-changed":
-    case "routines-changed":
-    case "queue-invalidated":
-      return isString(value.botId);
-    case "sidebar-layout-changed":
-      return isV1SidebarLayout(value.layout);
-    case "conversation":
-      return isV1ConversationSnapshot(value.snapshot);
-    case "queue-changed":
-      return isV1QueueSnapshot(value.snapshot);
-    case "conversation-invalidated":
-      return isString(value.botId) && isNumber(value.revision);
-    case "conversation-page":
-      return isV1ConversationPage(value.page);
-    case "conversation-delta":
-      return (
-        isString(value.botId) &&
-        isString(value.threadId) &&
-        isString(value.turnId) &&
-        isString(value.messageId) &&
-        isString(value.delta) &&
-        isString(value.createdAt) &&
-        isNumber(value.revision)
-      );
-    case "turn-started":
-      return (
-        isString(value.botId) &&
-        isString(value.threadId) &&
-        isString(value.turnId) &&
-        (value.origin === undefined || isV1OneOf(["user", "routine", "bot", "unknown"], value.origin))
-      );
-    case "turn-completed":
-      return (
-        isString(value.botId) &&
-        isString(value.threadId) &&
-        isString(value.turnId) &&
-        isString(value.status) &&
-        (value.origin === undefined || isV1OneOf(["user", "routine", "bot", "unknown"], value.origin))
-      );
-    case "prompt":
-      return (
-        (isString(value.requestId) || isNumber(value.requestId)) &&
-        isString(value.botId) &&
-        isString(value.threadId) &&
-        isString(value.turnId) &&
-        Array.isArray(value.questions) &&
-        value.questions.length <= 32 &&
-        value.questions.every(isV1PromptQuestion)
-      );
-    case "agent-input-resolved":
-      return (
-        (value.kind === "prompt" || value.kind === "approval") &&
-        (isString(value.requestId) || isNumber(value.requestId)) &&
-        isString(value.botId)
-      );
-    case "browser-takeover-requested":
-      return isV1BrowserTakeover(value.request);
-    case "browser-takeover-resolved":
-      return (isString(value.requestId) || isNumber(value.requestId)) && isString(value.botId);
-    case "approval":
-      return isV1Approval(value.approval, false);
-    case "runtime-snapshot":
-      return isV1RuntimeSnapshot(value.snapshot);
-    case "browser-changed":
-      return (
-        Array.isArray(value.tabs) &&
-        value.tabs.every(isV1BrowserTab) &&
-        (value.activeTabId === null || isString(value.activeTabId))
-      );
-    case "browser-control-changed":
-      return isV1BrowserControl(value.state);
-    case "error":
-      return isString(value.code) && isString(value.message);
-    case "team-identity":
-      return (
-        isString(value.serverId) &&
-        isString(value.serverName) &&
-        (value.logoVersion === null || isString(value.logoVersion))
-      );
-    case "team-presence":
-      return isTeamProtocolV1PresenceSnapshot(value.snapshot);
-    case "team-direct-message":
-      return (
-        isTeamProtocolV1DirectMessage(value.message) &&
-        Array.isArray(value.memberIds) &&
-        value.memberIds.length === 2 &&
-        value.memberIds[0] === value.message.senderMemberId &&
-        value.memberIds[1] === value.message.recipientMemberId
-      );
-    case "team-direct-typing":
-      return isString(value.senderMemberId) && isString(value.recipientMemberId) && isBoolean(value.typing);
-    default:
-      return false;
-  }
 }
 
 function isTeamProtocolV1JsonValue(value: unknown): value is TeamProtocolV1JsonValue {
@@ -685,160 +348,6 @@ function isV1PromptQuestion(value: unknown): value is TeamProtocolV1JsonObject {
   );
 }
 
-function isV1BrowserTakeover(value: unknown): value is TeamProtocolV1JsonObject {
-  return (
-    isTeamProtocolV1JsonObject(value) &&
-    isV1RequestId(value.requestId) &&
-    isV1Identifier(value.botId) &&
-    isV1Identifier(value.threadId) &&
-    isV1Identifier(value.turnId) &&
-    isV1Identifier(value.tabId)
-  );
-}
-
-function isV1Approval(value: unknown, runtime: boolean): value is TeamProtocolV1JsonObject {
-  return (
-    isTeamProtocolV1JsonObject(value) &&
-    isV1RequestId(value.requestId) &&
-    isV1Identifier(value.botId) &&
-    isV1Identifier(value.threadId) &&
-    isV1Identifier(value.turnId) &&
-    isV1OneOf(["command", "file-change", "permissions"], value.kind) &&
-    isV1NullableString(value.command, runtime ? 240 : 100_000) &&
-    isV1NullableString(value.cwd, runtime ? 240 : 4_096) &&
-    isV1NullableString(value.reason, runtime ? 240 : 100_000) &&
-    isV1NullableString(value.grantRoot, runtime ? 240 : 4_096) &&
-    (!runtime || isBoolean(value.truncated)) &&
-    (value.permissions === null || isV1ApprovalPermissions(value.permissions, runtime))
-  );
-}
-
-function isV1ApprovalPermissions(value: unknown, runtime: boolean): boolean {
-  const maximumItems = runtime ? 3 : 100;
-  const maximumPath = runtime ? 240 : 4_096;
-  return (
-    isDynamicRecord(value) &&
-    isDynamicRecord(value.fileSystem) &&
-    isV1StringList(value.fileSystem.read, maximumItems, maximumPath) &&
-    isV1StringList(value.fileSystem.write, maximumItems, maximumPath) &&
-    isBoolean(value.network)
-  );
-}
-
-function isV1RuntimeSnapshot(value: unknown): value is TeamProtocolV1JsonObject {
-  return (
-    isTeamProtocolV1JsonObject(value) &&
-    Array.isArray(value.bots) &&
-    value.bots.length <= 100 &&
-    value.bots.every(isV1RuntimeBot) &&
-    Array.isArray(value.activeTurns) &&
-    value.activeTurns.length <= 100 &&
-    value.activeTurns.every(isV1RuntimeTurn) &&
-    Array.isArray(value.work) &&
-    value.work.length <= 7 &&
-    value.work.every(isV1RuntimeWork) &&
-    Array.isArray(value.latestMessages) &&
-    value.latestMessages.length <= 100 &&
-    value.latestMessages.every(isV1RuntimeMessage) &&
-    isBoolean(value.attentionComplete) &&
-    Array.isArray(value.pendingPrompts) &&
-    value.pendingPrompts.length <= 4 &&
-    value.pendingPrompts.every(isV1RuntimePrompt) &&
-    Array.isArray(value.pendingApprovals) &&
-    value.pendingApprovals.length <= 4 &&
-    value.pendingApprovals.every((approval) => isV1Approval(approval, true)) &&
-    Array.isArray(value.pendingBrowserTakeovers) &&
-    value.pendingBrowserTakeovers.length <= 4 &&
-    value.pendingBrowserTakeovers.every(isV1BrowserTakeover) &&
-    value.pendingPrompts.length + value.pendingApprovals.length + value.pendingBrowserTakeovers.length <= 4 &&
-    Array.isArray(value.failedTurns) &&
-    value.failedTurns.length <= 100 &&
-    value.failedTurns.every(isV1FailedTurn)
-  );
-}
-
-function isV1RuntimeBot(value: unknown): boolean {
-  return (
-    isDynamicRecord(value) &&
-    isV1Identifier(value.id) &&
-    isV1BoundedString(value.name, 80) &&
-    isBoolean(value.notifications) &&
-    isV1BoundedString(value.preview, 240) &&
-    (value.updatedAt === null || isV1BoundedString(value.updatedAt, 160)) &&
-    isString(value.avatarSeed) &&
-    /^[a-z0-9:-]{1,128}$/u.test(value.avatarSeed) &&
-    (value.avatarHue === null || isV1OneOf([0, 30, 55, 100, 150, 185, 215, 245, 280, 320], value.avatarHue)) &&
-    (value.avatarUrl === null || isV1BoundedString(value.avatarUrl, 2_048))
-  );
-}
-
-function isV1RuntimeTurn(value: unknown): boolean {
-  return (
-    isDynamicRecord(value) &&
-    isV1Identifier(value.botId) &&
-    isV1Identifier(value.threadId) &&
-    isV1Identifier(value.turnId)
-  );
-}
-
-function isV1FailedTurn(value: unknown): boolean {
-  return isDynamicRecord(value) && isV1Identifier(value.botId) && isV1Identifier(value.turnId);
-}
-
-function isV1RuntimeWork(value: unknown): boolean {
-  return (
-    isDynamicRecord(value) &&
-    isV1Identifier(value.id) &&
-    isV1Identifier(value.botId) &&
-    (value.turnId === null || isV1Identifier(value.turnId)) &&
-    isV1OneOf(["starting", "running", "failed"], value.status) &&
-    isV1BoundedString(value.text, 240) &&
-    isV1NullableString(value.error, 240)
-  );
-}
-
-function isV1RuntimeMessage(value: unknown): boolean {
-  return (
-    isDynamicRecord(value) &&
-    isV1Identifier(value.botId) &&
-    isV1Identifier(value.id) &&
-    isV1BoundedString(value.text, 240) &&
-    isV1BoundedString(value.createdAt, 160)
-  );
-}
-
-function isV1RuntimePrompt(value: unknown): boolean {
-  return (
-    isDynamicRecord(value) &&
-    isV1RequestId(value.requestId) &&
-    isV1Identifier(value.botId) &&
-    isV1Identifier(value.threadId) &&
-    isV1Identifier(value.turnId) &&
-    Array.isArray(value.questions) &&
-    value.questions.length <= 32 &&
-    value.questions.every(isV1RuntimePromptQuestion)
-  );
-}
-
-function isV1RuntimePromptQuestion(value: unknown): boolean {
-  return (
-    isDynamicRecord(value) &&
-    isV1Identifier(value.id) &&
-    isV1BoundedString(value.header, 80) &&
-    isV1BoundedString(value.question, 240) &&
-    isBoolean(value.isSecret) &&
-    (value.options === null ||
-      (Array.isArray(value.options) &&
-        value.options.length <= 5 &&
-        value.options.every(
-          (option) =>
-            isDynamicRecord(option) &&
-            isV1BoundedString(option.label, 120) &&
-            isV1BoundedString(option.description, 120),
-        )))
-  );
-}
-
 function isV1QueueStatus(value: unknown): boolean {
   return isV1OneOf(["queued", "starting", "running", "completed", "failed", "interrupted", "cancelled"], value);
 }
@@ -857,14 +366,6 @@ function isV1RequestId(value: unknown): value is string | number {
 
 function isV1IdentifierList(value: unknown, limit: number): boolean {
   return Array.isArray(value) && value.length <= limit && value.every(isV1Identifier);
-}
-
-function isV1StringList(value: unknown, count: number, length: number): boolean {
-  return Array.isArray(value) && value.length <= count && value.every((item) => isV1BoundedString(item, length));
-}
-
-function isV1NullableString(value: unknown, limit: number): boolean {
-  return value === null || isV1BoundedString(value, limit);
 }
 
 function isV1BoundedString(value: unknown, limit: number): value is string {
@@ -940,45 +441,7 @@ function isV1LimitedString(value: unknown, limit: number): value is string {
   return isString(value) && value.length > 0 && value.length <= limit;
 }
 
-export function encodeTeamProtocolV1ClientEvent(event: TeamProtocolV1ClientEvent): string {
-  return JSON.stringify(event);
-}
-
-export function decodeTeamProtocolV1ClientEvent(value: unknown): TeamProtocolV1ClientEvent {
-  if (!isDynamicRecord(value) || !isString(value.type)) throw new Error("Invalid Team protocol v1 client event.");
-  if (value.type === "runtime-snapshot-request") return { type: value.type };
-  if (value.type === "agent-event-scope") {
-    if (!isBoolean(value.includeConversations)) throw new Error("Invalid Team protocol v1 client event.");
-    if (
-      value.capabilities !== undefined &&
-      (!Array.isArray(value.capabilities) || !value.capabilities.every(isCapability))
-    ) {
-      throw new Error("Invalid Team protocol v1 client event.");
-    }
-    const event: Extract<TeamProtocolV1ClientEvent, { type: "agent-event-scope" }> = {
-      type: value.type,
-      includeConversations: value.includeConversations,
-    };
-    if (value.capabilities) event.capabilities = [...value.capabilities];
-    return event;
-  }
-  if (value.type === "team-typing") {
-    if (!isBoolean(value.typing) || (value.botId !== null && !isString(value.botId))) {
-      throw new Error("Invalid Team protocol v1 client event.");
-    }
-    return { type: value.type, botId: value.botId, typing: value.typing };
-  }
-  if (value.type === "team-direct-typing" && isString(value.recipientMemberId) && isBoolean(value.typing)) {
-    return { type: value.type, recipientMemberId: value.recipientMemberId, typing: value.typing };
-  }
-  throw new Error("Invalid Team protocol v1 client event.");
-}
-
-export function isTeamProtocolV1Capability(value: string): value is TeamProtocolV1Capability {
-  return TEAM_PROTOCOL_V1_CAPABILITY_SET.has(value);
-}
-
-export interface TeamProtocolSupportV1 {
+interface TeamProtocolSupportV1 {
   appVersion: string;
   protocol: {
     minimum: number;
@@ -987,7 +450,7 @@ export interface TeamProtocolSupportV1 {
   capabilities: string[];
 }
 
-export function decodeTeamProtocolSupportV1(value: unknown): TeamProtocolSupportV1 {
+function decodeTeamProtocolSupportV1(value: unknown): TeamProtocolSupportV1 {
   if (!isDynamicRecord(value) || !isString(value.appVersion) || value.appVersion.length > 64) {
     throw new Error("Invalid Team API compatibility response.");
   }
@@ -1010,23 +473,6 @@ export function decodeTeamProtocolSupportV1(value: unknown): TeamProtocolSupport
   };
 }
 
-export function highestCommonTeamProtocol(
-  local: TeamProtocolSupportV1["protocol"],
-  remote: TeamProtocolSupportV1["protocol"],
-): number | null {
-  const minimum = Math.max(local.minimum, remote.minimum);
-  const maximum = Math.min(local.maximum, remote.maximum);
-  return minimum <= maximum ? maximum : null;
-}
-
-export function teamProtocolUpdateDirection(
-  local: TeamProtocolSupportV1["protocol"],
-  remote: TeamProtocolSupportV1["protocol"],
-): "client_update_required" | "host_update_required" | null {
-  if (highestCommonTeamProtocol(local, remote) !== null) return null;
-  return local.maximum < remote.minimum ? "client_update_required" : "host_update_required";
-}
-
 function isProtocolVersion(value: unknown): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 1 && value <= 65_535;
 }
@@ -1034,8 +480,6 @@ function isProtocolVersion(value: unknown): value is number {
 function isCapability(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= 64 && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(value);
 }
-
-export type TeamProtocolV1HttpMethod = "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
 
 type TeamProtocolV1HttpPayloadKind = "array" | "nullable-object" | "object";
 
@@ -1708,92 +1152,6 @@ function projectV1Attachment(value: unknown): TeamProtocolV1JsonObject {
   return projectV1Object(value, ["id", "name", "size", "kind", "mimeType", "previewKind", "previewUrl"]);
 }
 
-function projectV1BrowserTakeover(value: unknown): TeamProtocolV1JsonObject {
-  return projectV1Object(value, ["requestId", "botId", "threadId", "turnId", "tabId"]);
-}
-
-function projectV1Approval(value: unknown, runtime: boolean): TeamProtocolV1JsonObject {
-  const keys = [
-    "requestId",
-    "botId",
-    "threadId",
-    "turnId",
-    "kind",
-    "command",
-    "cwd",
-    "reason",
-    "grantRoot",
-    "permissions",
-  ];
-  const projected = projectV1Object(value, runtime ? [...keys, "truncated"] : keys);
-  if (isDynamicRecord(projected.permissions)) {
-    const permissions = projectV1Object(projected.permissions, ["fileSystem", "network"]);
-    if (isDynamicRecord(permissions.fileSystem)) {
-      permissions.fileSystem = projectV1Object(permissions.fileSystem, ["read", "write"]);
-    }
-    projected.permissions = permissions;
-  }
-  return projected;
-}
-
-function projectV1RuntimeSnapshot(value: unknown): TeamProtocolV1JsonObject {
-  const projected = projectV1Object(value, [
-    "bots",
-    "activeTurns",
-    "work",
-    "latestMessages",
-    "attentionComplete",
-    "pendingPrompts",
-    "pendingApprovals",
-    "pendingBrowserTakeovers",
-    "failedTurns",
-  ]);
-  if (Array.isArray(projected.bots)) {
-    projected.bots = projected.bots.map((bot) =>
-      projectV1Object(bot, [
-        "id",
-        "name",
-        "notifications",
-        "preview",
-        "updatedAt",
-        "avatarSeed",
-        "avatarHue",
-        "avatarUrl",
-      ]),
-    );
-  }
-  if (Array.isArray(projected.activeTurns)) {
-    projected.activeTurns = projected.activeTurns.map((turn) => projectV1Object(turn, ["botId", "threadId", "turnId"]));
-  }
-  if (Array.isArray(projected.work)) {
-    projected.work = projected.work.map((work) =>
-      projectV1Object(work, ["id", "botId", "turnId", "status", "text", "error"]),
-    );
-  }
-  if (Array.isArray(projected.latestMessages)) {
-    projected.latestMessages = projected.latestMessages.map((message) =>
-      projectV1Object(message, ["botId", "id", "text", "createdAt"]),
-    );
-  }
-  if (Array.isArray(projected.pendingPrompts)) {
-    projected.pendingPrompts = projected.pendingPrompts.map((prompt) => {
-      const item = projectV1Object(prompt, ["requestId", "botId", "threadId", "turnId", "questions"]);
-      if (Array.isArray(item.questions)) item.questions = item.questions.map(projectV1PromptQuestion);
-      return item;
-    });
-  }
-  if (Array.isArray(projected.pendingApprovals)) {
-    projected.pendingApprovals = projected.pendingApprovals.map((approval) => projectV1Approval(approval, true));
-  }
-  if (Array.isArray(projected.pendingBrowserTakeovers)) {
-    projected.pendingBrowserTakeovers = projected.pendingBrowserTakeovers.map(projectV1BrowserTakeover);
-  }
-  if (Array.isArray(projected.failedTurns)) {
-    projected.failedTurns = projected.failedTurns.map((turn) => projectV1Object(turn, ["botId", "turnId"]));
-  }
-  return projected;
-}
-
 function projectV1BrowserControl(value: unknown): TeamProtocolV1JsonObject {
   const projected = projectV1Object(value, TEAM_PROTOCOL_V1_HTTP_RESPONSE_KEYS["GET browser-control"]);
   if (Array.isArray(projected.sessions)) {
@@ -1897,7 +1255,7 @@ function projectV1RoutineSchedule(value: DynamicRecord): TeamProtocolV1JsonObjec
   }
 }
 
-export function teamProtocolV1HttpRoute(method: string, path: string): TeamProtocolV1HttpRoute | null {
+function teamProtocolV1HttpRoute(method: string, path: string): TeamProtocolV1HttpRoute | null {
   const pathname = new URL(path, "http://openbot.invalid").pathname;
   const exact: Record<string, TeamProtocolV1HttpRoute> = {
     "GET /v1/compatibility": "GET compatibility",

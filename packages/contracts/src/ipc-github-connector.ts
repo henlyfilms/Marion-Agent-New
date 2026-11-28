@@ -79,37 +79,3 @@ export function parseGitHubConnectorRepositories(value: unknown): GitHubConnecto
   }
   return { repositories, total: value.total };
 }
-
-export interface HostGitHubConnectorStatus extends GitHubConnectorStatus {
-  installUrl: string | null;
-  revokeUrl: string | null;
-}
-
-export function parseHostGitHubConnectorStatus(value: unknown): HostGitHubConnectorStatus | null {
-  const status = parseGitHubConnectorStatus(value);
-  if (!status || !isDynamicRecord(value) || !isNullableString(value.installUrl) || !isNullableString(value.revokeUrl))
-    return null;
-  return { ...status, installUrl: value.installUrl, revokeUrl: value.revokeUrl };
-}
-
-export function decodeHostGitHubConnectorStatus(value: unknown): HostGitHubConnectorStatus {
-  const status = parseHostGitHubConnectorStatus(value);
-  if (!status) throw new Error("Invalid GitHub connector response.");
-  return status;
-}
-
-export function decodeHostGitHubConnectorRepositories(value: unknown): GitHubConnectorRepositories {
-  const repositories = parseGitHubConnectorRepositories(value);
-  if (!repositories) throw new Error("Invalid GitHub connector response.");
-  return repositories;
-}
-
-export function withoutGitHubPages(status: HostGitHubConnectorStatus): GitHubConnectorStatus {
-  const { available, state, login, avatarUrl, userCode, verificationUri, error } = status;
-  return { available, state, login, avatarUrl, userCode, verificationUri, error };
-}
-
-export function githubPage(address: string | null): string | null {
-  const url = address === null ? null : URL.parse(address);
-  return url?.protocol === "https:" && url.hostname === "github.com" && url.port === "" ? url.toString() : null;
-}

@@ -62,11 +62,11 @@ export interface AgentDockAgent {
   chatColor?: AvatarColor;
 }
 
-export const AGENT_DOCK_MOODS = ["idle", "working", "waiting", "failed", "responded", "connecting", "asleep"] as const;
-export type AgentDockMood = (typeof AGENT_DOCK_MOODS)[number];
+const AGENT_DOCK_MOODS = ["idle", "working", "waiting", "failed", "responded", "connecting", "asleep"] as const;
+type AgentDockMood = (typeof AGENT_DOCK_MOODS)[number];
 
-export const AGENT_DOCK_WAIT_REASONS = ["question", "approval", "takeover"] as const;
-export type AgentDockWaitReason = (typeof AGENT_DOCK_WAIT_REASONS)[number];
+const AGENT_DOCK_WAIT_REASONS = ["question", "approval", "takeover"] as const;
+type AgentDockWaitReason = (typeof AGENT_DOCK_WAIT_REASONS)[number];
 
 export interface AgentDockChannel {
   id: string;
@@ -115,7 +115,7 @@ export interface AgentDockPrompt {
   attempt: number;
 }
 
-export interface AgentDockSecretVault {
+interface AgentDockSecretVault {
   server: string | null;
   blocked?: "role" | "version" | undefined;
 }
@@ -152,14 +152,14 @@ export interface AgentDockUsageLimit {
   attempt: number;
 }
 
-export interface AgentDockThread {
+interface AgentDockThread {
   taskId: string;
   title: string;
 }
 
-export const AGENT_DOCK_THREAD_STATES = ["idle", "working", "queued", "awaiting", "failed"] as const;
+const AGENT_DOCK_THREAD_STATES = ["idle", "working", "queued", "awaiting", "failed"] as const;
 
-export type AgentDockThreadStatus =
+type AgentDockThreadStatus =
   | { kind: (typeof AGENT_DOCK_THREAD_STATES)[number] }
   | { kind: "waiting"; reason: AgentDockWaitReason };
 
@@ -487,7 +487,7 @@ function isDisplayId(value: unknown): value is number {
   return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
 }
 
-export function isAgentDockDisplay(value: unknown): value is AgentDockDisplay {
+function isAgentDockDisplay(value: unknown): value is AgentDockDisplay {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "window" || value.kind === "primary" || value.kind === "all") return true;
   return value.kind === "display" && isDisplayId(value.id);

@@ -63,7 +63,7 @@ function detail(text: string): string {
   return trimmed.length > DETAIL_LIMIT ? `${trimmed.slice(0, DETAIL_LIMIT)}…` : trimmed;
 }
 
-export function computerFailure(code: ComputerFailureCode, text = ""): ComputerFailed {
+function computerFailure(code: ComputerFailureCode, text = ""): ComputerFailed {
   switch (code) {
     case "docker-missing":
       return new ComputerFailed({ code, message: sourceText("error.computerUse.linuxDockerMissing") });
@@ -96,7 +96,7 @@ function computerStatus(state: LinuxComputerState, error: string | null = null):
   return { state, error };
 }
 
-export function parseGeometry(value: string): { width: number; height: number } | null {
+function parseGeometry(value: string): { width: number; height: number } | null {
   const match = /^(\d{2,5}) (\d{2,5})$/mu.exec(value);
   if (!match) return null;
   return { width: Number(match[1]), height: Number(match[2]) };

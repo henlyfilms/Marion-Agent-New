@@ -27,9 +27,7 @@ const DynamicIsland = createSimpleContext({
     function serverOrder(): string[] {
       const activeId = activeServerId();
       const current = servers();
-      const ids = current
-        .filter((server) => connectedServers.has(server.id) && (server.kind === "local" || server.state === "online"))
-        .map((server) => server.id);
+      const ids = current.filter((server) => connectedServers.has(server.id)).map((server) => server.id);
       ids.sort((left, right) => Number(right === activeId) - Number(left === activeId));
       const ordered = ids.length > 0 ? ids : ["local"];
       const muted = new Set(current.filter((server) => server.notificationsMuted).map((server) => server.id));
@@ -79,10 +77,7 @@ const DynamicIsland = createSimpleContext({
         const currentServers = untrack(servers);
         const configuredServerIds = new Set(currentServers.map((server) => server.id));
         for (const serverId of connectedServers) {
-          const server = currentServers.find((candidate) => candidate.id === serverId);
-          if (!configuredServerIds.has(serverId) || (server?.kind === "remote" && server.state !== "online")) {
-            connectedServers.delete(serverId);
-          }
+          if (!configuredServerIds.has(serverId)) connectedServers.delete(serverId);
         }
         connectedServers.add("local");
         coordinator.retainServers([...configuredServerIds]);
@@ -102,8 +97,6 @@ const DynamicIsland = createSimpleContext({
     onSettled(() =>
       dynamicIslandPort().agent.onScopedEvent((event) => {
         flush(() => {
-          const server = servers().find((candidate) => candidate.id === event.serverId);
-          if (server?.kind === "remote" && server.state !== "online") return;
           connectedServers.add(event.serverId);
           coordinator.applyEvent(event, activeServerId());
           publishPresentation();

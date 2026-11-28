@@ -5,7 +5,7 @@ import { useText } from "./text";
 
 export type { TooltipContentProps } from "solid-recharts";
 
-export { Area, AreaChart, Bar, BarChart, BarStack, CartesianGrid, XAxis, YAxis } from "solid-recharts";
+export { Bar, BarChart, BarStack, CartesianGrid, XAxis, YAxis } from "solid-recharts";
 
 export function ChartContainer(props: {
   children: ComponentProps<typeof ResponsiveContainer>["children"];

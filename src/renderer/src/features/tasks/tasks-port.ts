@@ -13,7 +13,7 @@ export type TaskEvent = Extract<
   { type: "agent-tasks-changed" | "agent-task-conversation" | "agent-task-conversation-delta" }
 >;
 
-export function isTaskEvent(event: { type: string }): event is TaskEvent {
+function isTaskEvent(event: { type: string }): event is TaskEvent {
   return (
     event.type === "agent-tasks-changed" ||
     event.type === "agent-task-conversation" ||

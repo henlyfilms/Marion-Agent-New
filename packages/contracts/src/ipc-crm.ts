@@ -90,7 +90,7 @@ export const CRM_TEXT_FIELDS = [
 ] as const;
 export type CrmTextField = (typeof CRM_TEXT_FIELDS)[number];
 
-export const CRM_PRIVATE_PARTS = ["amounts", "dates", "status", "tags", "plans", "method", "owner"] as const;
+const CRM_PRIVATE_PARTS = ["amounts", "dates", "status", "tags", "plans", "method", "owner"] as const;
 export const CRM_PRIVATE_FIELDS = [...CRM_TEXT_FIELDS, ...CRM_PRIVATE_PARTS] as const;
 export type CrmPrivateField = (typeof CRM_PRIVATE_FIELDS)[number];
 
@@ -153,7 +153,7 @@ export interface CrmPayment {
 }
 
 export const CRM_ACTOR_KINDS = ["person", "agent", "source"] as const;
-export type CrmActorKind = (typeof CRM_ACTOR_KINDS)[number];
+type CrmActorKind = (typeof CRM_ACTOR_KINDS)[number];
 
 export interface CrmActor {
   kind: CrmActorKind;
@@ -199,8 +199,8 @@ export interface CrmCustomerPage {
   next: number | null;
 }
 
-export const CRM_PAYMENT_STATES = ["open", "paid"] as const;
-export type CrmPaymentState = (typeof CRM_PAYMENT_STATES)[number];
+const CRM_PAYMENT_STATES = ["open", "paid"] as const;
+type CrmPaymentState = (typeof CRM_PAYMENT_STATES)[number];
 
 export interface CrmPaymentPageInput {
   state: CrmPaymentState;
@@ -253,7 +253,7 @@ export interface CrmPlanPatch {
   every?: CrmEvery;
 }
 
-export interface CrmPaymentInput {
+interface CrmPaymentInput {
   customerId: string;
   label: string;
   amountMinor: number;
@@ -269,7 +269,7 @@ export interface CrmPaymentPatch {
   method?: CrmMethod | null;
 }
 
-export interface CrmSplitPart {
+interface CrmSplitPart {
   amountMinor: number;
   dueOn: string;
 }
@@ -286,7 +286,7 @@ export type CrmProposedChange =
   | { kind: "payment-paid"; paymentIds: string[]; paidAt: string | null }
   | { kind: "payment-split"; paymentId: string; parts: CrmSplitPart[] };
 
-export const CRM_PROPOSED_KINDS = [
+const CRM_PROPOSED_KINDS = [
   "customer-create",
   "customer-update",
   "customer-tags",
@@ -314,42 +314,27 @@ export type CrmChange =
   | { kind: "agent-access"; agentIds: string[] }
   | { kind: "proposal-decide"; proposalId: string; approve: boolean };
 
-export const CRM_CHANGE_KINDS = [
-  ...CRM_PROPOSED_KINDS,
-  "customer-delete",
-  "tag-create",
-  "tag-delete",
-  "status-create",
-  "status-rename",
-  "status-delete",
-  "plan-delete",
-  "payment-delete",
-  "private-fields",
-  "agent-access",
-  "proposal-decide",
-] as const satisfies readonly CrmChange["kind"][];
-
 export type CrmApplyResult =
   | { ok: true /** The id of a new customer, tag, status, plan or payment. */; id: string | null }
   | { ok: false; conflict: "revision" };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
-export function isCrmDate(value: unknown): value is string {
+function isCrmDate(value: unknown): value is string {
   if (!isString(value) || !DATE.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-export function isCrmTimestamp(value: unknown): value is string {
+function isCrmTimestamp(value: unknown): value is string {
   return isString(value) && value.length <= 64 && !Number.isNaN(Date.parse(value));
 }
 
-export function isCrmCurrency(value: unknown): value is string {
+function isCrmCurrency(value: unknown): value is string {
   return isString(value) && /^[A-Z]{3}$/u.test(value);
 }
 
-export function isCrmAmount(value: unknown): value is number {
+function isCrmAmount(value: unknown): value is number {
   return integerInRange(value, 0, CRM_LIMITS.amountMinor);
 }
 
@@ -615,7 +600,7 @@ function isMoney(value: unknown): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
 }
 
-export function isCrmCustomer(value: unknown): value is CrmCustomer {
+function isCrmCustomer(value: unknown): value is CrmCustomer {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -641,7 +626,7 @@ export function isCrmCustomer(value: unknown): value is CrmCustomer {
   );
 }
 
-export function isCrmPayment(value: unknown): value is CrmPayment {
+function isCrmPayment(value: unknown): value is CrmPayment {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -662,7 +647,7 @@ function isDetailValue(value: unknown): value is string | number | null {
   return value === null || isBoundedString(value, CRM_LIMITS.notes) || (isNumber(value) && Number.isFinite(value));
 }
 
-export function isCrmActivity(value: unknown): value is CrmActivity {
+function isCrmActivity(value: unknown): value is CrmActivity {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -681,7 +666,7 @@ export function isCrmActivity(value: unknown): value is CrmActivity {
   );
 }
 
-export function isCrmProposal(value: unknown): value is CrmProposal {
+function isCrmProposal(value: unknown): value is CrmProposal {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -698,7 +683,7 @@ function isSkipCount(value: unknown): boolean {
   return integerInRange(value, 0, Number.MAX_SAFE_INTEGER);
 }
 
-export function isCrmSource(value: unknown): value is CrmSource {
+function isCrmSource(value: unknown): value is CrmSource {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&

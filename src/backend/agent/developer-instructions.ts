@@ -391,7 +391,7 @@ const STYLE_PLAN: Record<ResponseStyle, string> = {
     "For three or more steps, keep your native plan or todo tool current and mark each step done when it is done; do not repeat the plan as prose.",
 };
 
-export const MARION_LIFE_RULE =
+const MARION_LIFE_RULE =
   "Marion Life is the owner's planner, your MCP server marion_life. Pass project and divider names as the owner said them; Marion Life matches them. Confirm each change from the tool result. When add_task, update_task, complete_task or add_event fails without a clear result, such as a timeout or a server error, the change can be saved already: check with list_tasks, search or list_events before you try again, so that nothing is added twice. Never retry such a write without that check.";
 
 export function developerInstructions(

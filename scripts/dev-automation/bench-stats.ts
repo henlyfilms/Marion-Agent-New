@@ -181,10 +181,6 @@ export function summarizeRuns(runs: readonly RunResult[]): Record<string, Metric
   return metrics;
 }
 
-export function kilobytesToMegabytes(kilobytes: number): number {
-  return round(kilobytes / KB_PER_MB);
-}
-
 const HEADLINE_METRICS: readonly string[] = [
   "mem.total",
   "mem.main",
@@ -234,7 +230,7 @@ function formatSpread(value: Spread | null): string {
   return `${value.median} (${value.min}–${value.max})`;
 }
 
-export function renderScenarioTable(scenario: ScenarioReport): string {
+function renderScenarioTable(scenario: ScenarioReport): string {
   const lines = [
     `### ${scenario.scenario}: ${scenario.description}`,
     "",
@@ -263,7 +259,7 @@ export function renderReport(report: BenchReport): string {
   ].join("\n");
 }
 
-export interface MetricDelta {
+interface MetricDelta {
   scenario: string;
   metric: string;
   stat: "peak" | "mean" | "settled";
@@ -273,7 +269,7 @@ export interface MetricDelta {
   percent: number | null;
 }
 
-export function compareReports(before: BenchReport, after: BenchReport): MetricDelta[] {
+function compareReports(before: BenchReport, after: BenchReport): MetricDelta[] {
   const deltas: MetricDelta[] = [];
   for (const scenario of after.scenarios) {
     const baseline = before.scenarios.find((candidate) => candidate.scenario === scenario.scenario);

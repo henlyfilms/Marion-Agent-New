@@ -83,7 +83,7 @@ export const LEGACY_TEAM_STORE_FILE = "openbot-team-server-v1.json";
 const INVITE_TTL_MS = 24 * 60 * 60 * 1_000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 
-export class TeamStoreError extends Schema.TaggedError<TeamStoreError>()("TeamStoreError", { message: Schema.String }) {
+class TeamStoreError extends Schema.TaggedError<TeamStoreError>()("TeamStoreError", { message: Schema.String }) {
   constructor(message = "") {
     super({ message });
   }
@@ -1562,7 +1562,7 @@ export class TeamStore {
   });
 }
 
-export function fingerprint(publicKey: string): string {
+function fingerprint(publicKey: string): string {
   return createHash("sha256").update(publicKey).digest("base64url");
 }
 
@@ -1641,7 +1641,7 @@ function normalizeAvatarUrl(value: string | null): string | null {
   return url.toString();
 }
 
-export function validateServerName(value: string): void {
+function validateServerName(value: string): void {
   const normalized = value.trim();
   if (normalized.length < INPUT_LIMITS.serverNameMin || normalized.length > INPUT_LIMITS.serverName) {
     throw new TeamStoreError(

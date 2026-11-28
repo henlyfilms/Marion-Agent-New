@@ -1,11 +1,7 @@
 import type { AgentProviderId } from "./agent-providers";
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-export const PROVIDER_ENVIRONMENT_PROVIDERS = [
-  "claude",
-  "codex",
-  "antigravity",
-] as const satisfies readonly AgentProviderId[];
+const PROVIDER_ENVIRONMENT_PROVIDERS = ["claude", "codex", "antigravity"] as const satisfies readonly AgentProviderId[];
 export type ProviderEnvironmentProvider = (typeof PROVIDER_ENVIRONMENT_PROVIDERS)[number];
 
 export function isProviderEnvironmentProvider(value: unknown): value is ProviderEnvironmentProvider {
@@ -17,13 +13,13 @@ export const PROVIDER_ENVIRONMENT_LIMITS = { variables: 32, name: 128, value: 8_
 export const PROVIDER_ENVIRONMENT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const COMMON_RESERVED = ["PATH", "HOME", "NODE_OPTIONS", "OPENBOT_AGENT_PROCESS"] as const;
-export const PROVIDER_ENVIRONMENT_RESERVED_NAMES: Readonly<Record<ProviderEnvironmentProvider, readonly string[]>> = {
+const PROVIDER_ENVIRONMENT_RESERVED_NAMES: Readonly<Record<ProviderEnvironmentProvider, readonly string[]>> = {
   claude: [...COMMON_RESERVED, "CLAUDE_CONFIG_DIR"],
   codex: [...COMMON_RESERVED, "CODEX_HOME"],
   antigravity: [...COMMON_RESERVED, "GEMINI_HOME", "WSL_DISTRO_NAME"],
 };
 
-export interface ProviderEnvironmentVariable {
+interface ProviderEnvironmentVariable {
   name: string;
   value: string;
   sensitive: boolean;

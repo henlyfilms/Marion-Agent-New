@@ -1,42 +1,19 @@
-import {
-  type ClearableStorageCategory,
-  type GetStorageUsageInput,
-  type ServerSummary,
-  STORAGE_CAPABILITY,
-  type StorageUsage,
+import type {
+  ClearableStorageCategory,
+  GetStorageUsageInput,
+  ServerSummary,
+  StorageUsage,
 } from "@openbot/contracts/ipc";
-import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
-import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
 import { currentText } from "@openbot/ui/text";
 import { type Accessor, createEffect, createSignal, createStore, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { toAgentProfile } from "../../app-message-projection";
-import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { type FilesPort, filesPort } from "./files-port";
 
 export function serverHasStorage(server: ServerSummary | undefined): server is ServerSummary {
-  return Boolean(server && (server.kind === "local" || serverSupportsCapability(server, STORAGE_CAPABILITY)));
-}
-
-export function serverHasBackgroundProcesses(server: ServerSummary | undefined): server is ServerSummary {
-  return (
-    serverHasStorage(server) &&
-    (server.kind === "local" || serverSupportsCapability(server, BACKGROUND_PROCESSES_CAPABILITY))
-  );
-}
-
-export function serverHasChannelStorage(server: ServerSummary | undefined): server is ServerSummary {
-  return Boolean(server && (server.kind === "local" || serverSupportsCapability(server, STORAGE_CHANNEL_CAPABILITY)));
-}
-
-export function hostedPlanStorageGb(server: ServerSummary | undefined): number | null {
-  return server?.hosted === true && server.storageGb !== undefined ? server.storageGb : null;
-}
-
-export function canManageStorage(server: ServerSummary): boolean {
-  return serverRoleCanAdminister(server);
+  return server !== undefined;
 }
 
 export function createServerAgents(
@@ -74,10 +51,6 @@ interface StorageUsageState {
 
 const USAGE_CACHE_LIMIT = 16;
 const usageCache = new Map<string, StorageUsage>();
-
-export function clearStorageUsageCache(): void {
-  usageCache.clear();
-}
 
 export interface StorageFileHandlers {
   onShowInChat: (file: StoredFileRow) => void;

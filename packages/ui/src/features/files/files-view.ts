@@ -7,8 +7,6 @@ export type {
   ConversationStorageRow,
   StorageBreakdown,
   StorageCategory,
-  StorageUsage,
-  StoredFileConversation,
   StoredFileRow,
   StoredFileSource,
   StoredFileStatus,
@@ -29,9 +27,9 @@ export const STORAGE_CATEGORY_LABELS = {
 
 export type StorageGroup = "workspaces" | "files" | "chats" | "downloads" | "runtimes" | "app";
 
-export const STORAGE_GROUPS: readonly StorageGroup[] = ["workspaces", "files", "chats", "downloads", "runtimes", "app"];
+const STORAGE_GROUPS: readonly StorageGroup[] = ["workspaces", "files", "chats", "downloads", "runtimes", "app"];
 
-export const STORAGE_GROUP_LABELS = {
+const STORAGE_GROUP_LABELS = {
   workspaces: "files.group.workspaces",
   files: "files.group.files",
   chats: "files.group.chats",
@@ -85,7 +83,6 @@ export function sharePercent(bytes: number, total: number): number {
 export {
   type FileQuery,
   type FileSort,
-  type FileType,
   type FileTypeFilter,
   fileTypeCounts,
   fileTypeOf,

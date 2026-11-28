@@ -305,7 +305,7 @@ export function decodeTeamProtocolV6CurrentHttpResponse(
 }
 
 const V6_AGENT_PROVIDERS = ["codex", "claude", "grok", "opencode", "antigravity", "acp", "cursor", "cline"] as const;
-export const V6_AGENT_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\],=-]{0,159}$/u;
+const V6_AGENT_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\],=-]{0,159}$/u;
 const V6_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 function decodeAgentCreateModel(value: unknown): TeamProtocolV6BaseJsonObject {

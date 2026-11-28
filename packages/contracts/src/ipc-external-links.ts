@@ -1,6 +1,6 @@
 import { isDynamicRecord } from "./runtime-values";
 
-export const EXTERNAL_LINK_APP_PATH_LIMIT = 1024;
+const EXTERNAL_LINK_APP_PATH_LIMIT = 1024;
 
 export type ExternalLinkTarget = { kind: "default" } | { kind: "openbot" } | { kind: "app"; path: string };
 

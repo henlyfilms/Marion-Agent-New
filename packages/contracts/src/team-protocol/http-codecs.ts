@@ -52,7 +52,7 @@ import {
 import { decodeTeamProtocolSupportV9, TEAM_PROTOCOL_V9 } from "./v9";
 import { decodeTeamProtocolSupportV10, TEAM_PROTOCOL_V10 } from "./v10";
 
-export interface TeamHttpCodecOptions {
+interface TeamHttpCodecOptions {
   preserveSemanticTags?: boolean;
   agentCreateModel?: boolean;
   historyExtent?: boolean;

@@ -20,7 +20,7 @@ function reportDate(date: string): number {
   return Date.parse(`${date}T00:00:00Z`);
 }
 
-export function useProfileDates() {
+function useProfileDates() {
   const { t, format } = useText();
   const long = (date: string) =>
     format.date(reportDate(date), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -40,7 +40,7 @@ export function useProfileDates() {
   };
 }
 
-export function ProfileHeatmap(props: { days: ProfileDay[]; label: string }) {
+function ProfileHeatmap(props: { days: ProfileDay[]; label: string }) {
   const { t } = useText();
   const dates = useProfileDates();
   const model = createMemo(() => {

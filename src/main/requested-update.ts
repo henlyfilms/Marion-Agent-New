@@ -18,9 +18,9 @@ import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { blockersAfterMaximumWait, type RestartReadiness } from "./update-readiness";
 import type { UpdateOperationFailure } from "./update-service";
 
-export type RequestedUpdateRefusalReason = "disabled" | "managed" | "unsupported" | "restarting";
+type RequestedUpdateRefusalReason = "disabled" | "managed" | "unsupported" | "restarting";
 
-export class RequestedUpdateRefusal extends Schema.TaggedError<RequestedUpdateRefusal>()("RequestedUpdateRefusal", {
+class RequestedUpdateRefusal extends Schema.TaggedError<RequestedUpdateRefusal>()("RequestedUpdateRefusal", {
   reason: Schema.Literals(["disabled", "managed", "unsupported", "restarting"]),
   message: Schema.String,
 }) {
@@ -65,8 +65,6 @@ export interface RequestedUpdateMaximumIdleWait {
   afterMs: number;
   providerOperationPending: () => boolean;
 }
-
-export const HOSTED_UPDATE_MAXIMUM_IDLE_WAIT_MS = 24 * 60 * 60 * 1000;
 
 interface Schedule {
   memberId: string | null;

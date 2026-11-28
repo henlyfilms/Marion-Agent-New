@@ -4,15 +4,8 @@ import { Effect, Schema } from "effect";
 const REQUEST_TIMEOUT_MS = 20_000;
 const ERROR_TEXT_LIMIT = 200;
 
-export const MARION_LIFE_FAILURES = [
-  "missing-tool",
-  "uncertain",
-  "refused",
-  "rate-limited",
-  "too-large",
-  "failed",
-] as const;
-export type MarionLifeFailureKind = (typeof MARION_LIFE_FAILURES)[number];
+const MARION_LIFE_FAILURES = ["missing-tool", "uncertain", "refused", "rate-limited", "too-large", "failed"] as const;
+type MarionLifeFailureKind = (typeof MARION_LIFE_FAILURES)[number];
 
 export class MarionLifeCallFailed extends Schema.TaggedError<MarionLifeCallFailed>()("MarionLifeCallFailed", {
   kind: Schema.Literals(MARION_LIFE_FAILURES),

@@ -51,7 +51,7 @@ import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-or
 import { sidebarChannelWaits, sidebarUnreadBadge } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
 import { toAgentMessages } from "../../app-message-projection";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
@@ -79,7 +79,6 @@ import { useConversationController } from "../conversation/conversation-controll
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { narrationRows, placeTurnRowsByTime } from "../conversation/narration-rows";
 import { usageLimitAskFrom } from "../conversation/usage-limit-ask";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
@@ -174,8 +173,7 @@ export function AgentDockHost() {
 }
 
 function createServerDock(serverId: string, options: { readWhenHidden: boolean }) {
-  const { activeAgentId, agentList, userHiddenAgentIds, agentStatus, modelOptions, updateAgent, appendUiError } =
-    useAgents();
+  const { agentList, userHiddenAgentIds, agentStatus, modelOptions, updateAgent, appendUiError } = useAgents();
   const {
     conversations,
     markAgentMessagesRead,
@@ -328,7 +326,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
       accountUserId: auth.owner()?.id ?? null,
-      onOwnComputer: activeServer()?.kind === "local",
+      onOwnComputer: activeServer() !== undefined,
     });
   };
 
@@ -483,11 +481,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   };
 
   const deletesAnyAgentMessage = (_agentId: string | undefined) => true;
-  const remote = () => activeServer()?.kind === "remote";
+  const remote = () => false;
   const usageLimitAskFor = usageLimitAskFrom({
-    available: (agentId) =>
-      serverSupportsCapability(activeServer(), "agent-usage-limit-v1") &&
-      (!remote() || deletesAnyAgentMessage(agentId)),
+    available: (agentId) => !remote() || deletesAnyAgentMessage(agentId),
     rememberable: () => !remote(),
     usageLimits,
     waited: waitedUsageLimits,
@@ -623,27 +619,6 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   createEffect(unloadedThread, (unloaded) => {
     if (unloaded) agentTasks.openTask(unloaded.agentId, unloaded.taskId);
   });
-  let connectedSequence: number | undefined;
-  createEffect(
-    () => {
-      const server = activeServer();
-      return server?.state === "online" ? server.connectionSequence : undefined;
-    },
-    (sequence) => {
-      if (sequence === undefined || sequence === connectedSequence) return;
-      const reconnected = connectedSequence !== undefined;
-      connectedSequence = sequence;
-      if (!reconnected) return;
-      const loaded = untrack(() =>
-        seats().flatMap((seat) =>
-          seat.kind === "agent" && seat.agent.id !== activeAgentId() && conversations[seat.agent.id]?.messages?.length
-            ? [seat.agent.id]
-            : [],
-        ),
-      );
-      for (const agentId of loaded) void loadLatestAgentMessages(agentId).catch(() => undefined);
-    },
-  );
   const channelReadThrough = new Map<string, number>();
   createEffect(
     () => {

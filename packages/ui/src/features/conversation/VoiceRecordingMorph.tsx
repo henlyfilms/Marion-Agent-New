@@ -8,7 +8,7 @@ import { prefersReducedMotion } from "../../utils";
 
 export type VoicePhase = "idle" | "preparing" | "requesting" | "recording" | "transcribing";
 
-export const VOICE_LIMIT_COUNTDOWN_SECONDS = 15;
+const VOICE_LIMIT_COUNTDOWN_SECONDS = 15;
 export const VOICE_LIMIT_WARNING_SECONDS = 10;
 
 export function voiceButtonLabel(phase: VoicePhase, modelProgress: number | null): AppTextKey {

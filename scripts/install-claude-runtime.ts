@@ -16,7 +16,7 @@ import {
 
 const logger = createOpenBotLogger("install-claude-runtime");
 
-export type ClaudeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+type ClaudeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const packageManifestSchema = z.object({
   name: z.string(),
@@ -31,7 +31,7 @@ const installedManifestSchema = z.object({
   executable: z.string(),
 });
 
-export async function installClaudeRuntime(
+async function installClaudeRuntime(
   input: {
     sourceRoot?: string;
     outputRoot?: string;
@@ -83,7 +83,7 @@ export async function installClaudeRuntime(
   return "installed";
 }
 
-export function claudeRuntimeTarget(
+function claudeRuntimeTarget(
   platform: string = process.platform,
   architecture: string = process.arch,
 ): ClaudeRuntimeTarget {
@@ -99,7 +99,7 @@ export function claudeRuntimeTarget(
   throw new Error(`Unsupported bundled Claude target: ${target}`);
 }
 
-export function claudeRuntimePath(root: string, target: ClaudeRuntimeTarget): string {
+function claudeRuntimePath(root: string, target: ClaudeRuntimeTarget): string {
   if (target === "darwin-arm64") return join(root, "mac", "arm64");
   if (target === "darwin-x64") return join(root, "mac", "x64");
   if (target === "linux-x64") return join(root, "linux", "x64");
@@ -107,11 +107,7 @@ export function claudeRuntimePath(root: string, target: ClaudeRuntimeTarget): st
   return join(root, "win", "x64");
 }
 
-export async function verifyClaudeRuntime(
-  root: string,
-  target: ClaudeRuntimeTarget,
-  lock: AgentRuntimeLock,
-): Promise<void> {
+async function verifyClaudeRuntime(root: string, target: ClaudeRuntimeTarget, lock: AgentRuntimeLock): Promise<void> {
   const artifact = lock.claude.artifacts[target];
   const manifest = installedManifestSchema.parse(JSON.parse(await readFile(join(root, "claude-package.json"), "utf8")));
   if (
@@ -138,7 +134,7 @@ export async function verifyClaudeRuntime(
   }
 }
 
-export function validateClaudeArchive(archive: string, executable: string): string[] {
+function validateClaudeArchive(archive: string, executable: string): string[] {
   const names = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   const details = execFileSync("tar", ["-tvzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   if (details.some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {

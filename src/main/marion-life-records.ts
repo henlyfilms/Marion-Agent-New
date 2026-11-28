@@ -8,8 +8,8 @@ const REQUEST_LIMIT = 1500;
 const TITLE_LIMIT = 90;
 const ERROR_LIMIT = 300;
 
-export type SessionRecordKind = "ask_subscription" | "subscription_bot" | "orchestration" | "team";
-export type SessionRecordStatus = "completed" | "failed" | "stopped";
+type SessionRecordKind = "ask_subscription" | "subscription_bot" | "orchestration" | "team";
+type SessionRecordStatus = "completed" | "failed" | "stopped";
 
 export interface SessionRecordInput {
   id: string;
@@ -68,7 +68,7 @@ function oneLine(text: string, limit: number): string {
   return flat.length > limit ? `${flat.slice(0, limit - 1).trimEnd()}…` : flat;
 }
 
-export function summarizeReply(reply: string, limit = SUMMARY_LIMIT): string {
+function summarizeReply(reply: string, limit = SUMMARY_LIMIT): string {
   const text = reply
     .replace(/```[\s\S]*?```/gu, " [code] ")
     .replace(/[#*_`>]+/gu, " ")
@@ -81,7 +81,7 @@ export function summarizeReply(reply: string, limit = SUMMARY_LIMIT): string {
   return `${head.slice(0, headEnd)} … ${tail.slice(tail.indexOf(" ") + 1)}`;
 }
 
-export function sessionTitle(request: string, given?: string): string {
+function sessionTitle(request: string, given?: string): string {
   const line = given?.trim() || request.split("\n").find((part) => part.trim()) || "Claude session";
   return oneLine(line, TITLE_LIMIT);
 }

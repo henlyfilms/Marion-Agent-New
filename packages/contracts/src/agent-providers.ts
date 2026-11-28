@@ -519,7 +519,7 @@ export function agentProviderDescriptor(provider: AgentProviderId): AgentProvide
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider];
 }
 
-export function providerSteersTurns(provider: AgentProviderRef): boolean {
+function providerSteersTurns(provider: AgentProviderRef): boolean {
   return !isKnownAgentProvider(provider) || agentProviderDescriptor(provider).steer === "native";
 }
 
@@ -575,7 +575,7 @@ export function isManagedRuntimeProvider(provider: AgentProviderId): provider is
   return isOneOf(MANAGED_RUNTIME_PROVIDERS, provider);
 }
 
-export const LOCAL_ONLY_PROVIDERS = [
+const LOCAL_ONLY_PROVIDERS = [
   "antigravity",
   "cursor",
   "cline",
@@ -687,7 +687,7 @@ export function usageQuotaForModel(
     : limit;
 }
 
-export function usageGroupForModel<Group extends { models: readonly string[] }>(
+function usageGroupForModel<Group extends { models: readonly string[] }>(
   groups: readonly Group[],
   model: string,
 ): Group | undefined {

@@ -1,17 +1,11 @@
 import { LOCAL_SERVER_ID, type OwnerProfile, type ServerSummary } from "@openbot/contracts/ipc";
-import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
-import { PROVIDER_DETECTION_CAPABILITY } from "@openbot/contracts/team-protocol/provider-detection-v1";
-import { VAULT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-import-v1";
-import { VAULT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v1";
-import { VAULT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v2";
-import { VAULT_V3_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v3";
 import { isAgentAccount } from "@openbot/ui/components/provider-accounts";
 import type { AcpRegistrySettingsApi } from "@openbot/ui/features/custom-providers/AcpRegistrySettings";
 import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-providers/CustomAgentSettings";
 import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnostics/provider-diagnostics";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, Loading, Show, untrack } from "solid-js";
+import { createEffect, createMemo, Loading, Show } from "solid-js";
 import { actionToast } from "./action-toast";
 import { appPort } from "./app-port";
 import { useAuth } from "./features/account/account-context";
@@ -22,13 +16,11 @@ import { useConnectors } from "./features/connectors/connectors-context";
 import { desktopCrmHost } from "./features/crm/crm-port";
 import { useCustomAgents } from "./features/custom-agents/custom-agents-context";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
-import { desktopProviderDetectionCalls } from "./features/custom-providers/custom-providers-port";
 import { useProviderDetection } from "./features/custom-providers/provider-detection-context";
-import { createProviderDetectionStore } from "./features/custom-providers/stores/provider-detection-store";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { mcpToolRuntimeNote } from "./features/servers/mcp-servers";
-import { serverCanAdminister, serverSupportsCapability } from "./features/servers/server-capabilities";
+import { serverCanAdminister } from "./features/servers/server-capabilities";
 import { useServerSelection } from "./features/servers/server-selection";
 import { useServerSettings } from "./features/servers/server-settings";
 import { useServerSwitch } from "./features/servers/server-switch";
@@ -42,7 +34,7 @@ import { useWhatsNew } from "./features/updates/whats-new-context";
 import { usePlanLimitRows } from "./features/usage/plan-limit-rows";
 import { createLinkAccountStore } from "./features/vault/stores/link-account-store";
 import { createVaultStore } from "./features/vault/stores/vault-store";
-import { desktopVaultCalls, hostVaultCalls } from "./features/vault/vault-port";
+import { desktopVaultCalls } from "./features/vault/vault-port";
 import { useWindowPage } from "./features/window/window-page-context";
 import { useGlobalSearchSources } from "./global-search-sources";
 import { SettingsModal } from "./lazy-views";
@@ -94,19 +86,13 @@ export function SkillsMarketplace() {
     setMcpSignIns,
   } = useSettings();
   const { agentList, activeAgent, agentStatus, agentSetupOpen, creatingAgent } = useAgents();
-  const { toolRuntimeStatuses, providerAdminServerId } = useProviders();
+  const { toolRuntimeStatuses } = useProviders();
   const { selectAgent } = useNavigation();
   const { activeServer } = useServers();
   const { openInstalledMarketplaceAgent } = useServerSelection();
   const connectors = useConnectors();
   const platform = usePlatform();
-  const mcpRuntimeNote = () => {
-    const server = activeServer();
-    if (!server) return null;
-    const held =
-      server.kind === "local" ? providerAdminServerId() === undefined : server.id === providerAdminServerId();
-    return held ? mcpToolRuntimeNote(toolRuntimeStatuses().bun) : null;
-  };
+  const mcpRuntimeNote = () => (activeServer() ? mcpToolRuntimeNote(toolRuntimeStatuses().bun) : null);
   createEffect(skillsMarketplaceOpen, (open) => {
     if (!open) setPendingMcpSignIn(null);
   });
@@ -167,7 +153,6 @@ function ServerSettings() {
   const { setupState, saveSetup } = useSetup();
   const { setSkillsMarketplaceOpen, setPendingPluginSlug, setPendingPluginConnect } = useSettings();
   const {
-    providerAdminServerId,
     providerRuntimeStatuses,
     providerAvailableVersions,
     providerRuntimeDownloadsAvailable,
@@ -185,32 +170,10 @@ function ServerSettings() {
     chooseInstalledCli,
     connection,
     providerKeys,
-    hostCustomProviders,
-    customAgentsServerId,
-    hostCustomAgents,
   } = useProviders();
   const localEndpoints = useCustomProviders();
   const localAgents = useCustomAgents();
   const detection = useProviderDetection();
-  const hostDetectionServerId = createMemo(() => {
-    const serverId = customAgentsServerId();
-    const server = activeServer();
-    return serverId !== undefined &&
-      serverId === providerAdminServerId() &&
-      server?.id === serverId &&
-      serverCanAdminister(server, PROVIDER_DETECTION_CAPABILITY)
-      ? serverId
-      : undefined;
-  });
-  const hostDetection = createMemo(() => {
-    const serverId = hostDetectionServerId();
-    if (serverId === undefined) return undefined;
-    return createProviderDetectionStore({
-      api: () => desktopProviderDetectionCalls(serverId),
-      endpoints: hostCustomProviders,
-      agents: { customAgents: hostCustomAgents.customAgents, saveCustomAgent: hostCustomAgents.saveCustomAgent },
-    });
-  });
   const customAgents: CustomAgentSettingsApi = {
     get agents() {
       return localAgents.customAgents();
@@ -231,23 +194,6 @@ function ServerSettings() {
     restart: () => restartProvider("acp"),
     cancelRestart: () => cancelProviderRestart("acp"),
   };
-  const hostAgentSettings: CustomAgentSettingsApi = {
-    host: true,
-    get agents() {
-      return hostCustomAgents.customAgents();
-    },
-    save: hostCustomAgents.saveCustomAgent,
-    remove: hostCustomAgents.deleteCustomAgent,
-    get restartPending() {
-      return customAgents.restartPending;
-    },
-    get lastError() {
-      return customAgents.lastError;
-    },
-    get diagnostics() {
-      return customAgents.diagnostics;
-    },
-  };
   const {
     openServerSettings,
     serverSettingsTarget,
@@ -263,24 +209,15 @@ function ServerSettings() {
     const calls = desktopBrowserProfileCalls(browserProfileServerId());
     return createBrowserProfilesStore(() => calls);
   });
-  const vaultServerId = createMemo(() => {
-    const target = serverSettingsTarget();
-    return serverCanAdminister(target, VAULT_CAPABILITY) ? target.id : undefined;
-  });
-  const vaultApiKeys = createMemo(() => serverCanAdminister(serverSettingsTarget(), VAULT_V2_CAPABILITY));
-  const vaultTwoStep = createMemo(() => serverCanAdminister(serverSettingsTarget(), VAULT_V3_CAPABILITY));
-  const nearAgents = () => (activeServer()?.kind === "local" ? agentList() : undefined);
-  const vaultImport = createMemo(() => serverCanAdminister(serverSettingsTarget(), VAULT_IMPORT_CAPABILITY));
   const vault = createMemo(() => {
-    const serverId = vaultServerId();
+    const serverId = serverSettingsTarget()?.id;
     if (serverId === undefined) return undefined;
-    const local = untrack(serverSettingsTarget)?.kind === "local";
     return {
-      store: createVaultStore(local ? desktopVaultCalls() : hostVaultCalls(serverId, vaultImport())),
-      apiKeys: vaultApiKeys(),
-      twoStep: vaultTwoStep(),
-      link: local ? createLinkAccountStore() : undefined,
-      nearAgents,
+      store: createVaultStore(desktopVaultCalls()),
+      apiKeys: true,
+      twoStep: true,
+      link: createLinkAccountStore(),
+      nearAgents: agentList,
       listAgents: () => appPort().agent.listAgents(serverId),
     };
   });
@@ -301,8 +238,7 @@ function ServerSettings() {
       status: () => appPort().acpRegistry.status(server.id),
       install: async (input) => {
         const result = await appPort().acpRegistry.install(input, server.id);
-        if (server.kind === "local") await localAgents.refreshCustomAgents();
-        else if (server.id === customAgentsServerId()) await hostCustomAgents.refreshCustomAgents();
+        await localAgents.refreshCustomAgents();
         return result;
       },
       cancel: (id) => appPort().acpRegistry.cancel(id, server.id),
@@ -312,14 +248,13 @@ function ServerSettings() {
     return api;
   }
   const providerSettings = (server: ServerSummary): HostProviderSettings | undefined => {
-    const local = server.kind === "local";
-    if (!server.active || (!local && server.id !== providerAdminServerId())) return undefined;
-    const endpoints = local ? localEndpoints : hostCustomProviders;
-    const detectionOf = () => (local ? detection : hostDetection());
+    if (!server.active) return undefined;
+    const endpoints = localEndpoints;
+    const detectionOf = () => detection;
     return {
       get defaultProvider() {
         const state = setupState();
-        return local && state ? { ...state, save: saveSetup } : undefined;
+        return state ? { ...state, save: saveSetup } : undefined;
       },
       get agentStatus() {
         return agentStatus();
@@ -344,16 +279,8 @@ function ServerSettings() {
       },
       onAddCustomProvider: endpoints.saveCustomProvider,
       onDeleteCustomProvider: endpoints.deleteCustomProvider,
-      get onUpdateCustomProvider() {
-        if (local) return endpoints.updateCustomProvider;
-        const editable =
-          serverSupportsCapability(server, "custom-provider-edit-v1") &&
-          endpoints.customProviders().every((provider) => provider.headerNames !== undefined);
-        return editable ? endpoints.updateCustomProvider : undefined;
-      },
-      get customProviderHarnessChoice() {
-        return !local && serverSupportsCapability(server, "custom-provider-harness-choice-v1");
-      },
+      onUpdateCustomProvider: endpoints.updateCustomProvider,
+      customProviderHarnessChoice: false,
       get providerKeys() {
         return providerRuntimeDownloadsAvailable() ? providerKeys() : undefined;
       },
@@ -361,16 +288,14 @@ function ServerSettings() {
         return providerRuntimeDownloadsAvailable() ? connection : undefined;
       },
       get onCancelProviderSignIn() {
-        return local && providerRuntimeDownloadsAvailable() ? cancelProviderSignIn : undefined;
+        return providerRuntimeDownloadsAvailable() ? cancelProviderSignIn : undefined;
       },
       get onInstallProvider() {
-        return local && providerRuntimeDownloadsAvailable() ? openProviderInstallGuide : undefined;
+        return providerRuntimeDownloadsAvailable() ? openProviderInstallGuide : undefined;
       },
-      get onSetProviderOn() {
-        return local ? setProviderOn : undefined;
-      },
-      onMeasureProviderDownload: local ? measureProviderDownload : undefined,
-      onRemoveProviderDownload: local ? removeProviderDownload : undefined,
+      onSetProviderOn: setProviderOn,
+      onMeasureProviderDownload: measureProviderDownload,
+      onRemoveProviderDownload: removeProviderDownload,
       get providerUsers() {
         return Object.fromEntries(
           (agentStatus().providers ?? []).map((provider) => [
@@ -404,9 +329,9 @@ function ServerSettings() {
       get usage() {
         return usageRows();
       },
-      onRestartProvider: local ? restartProvider : undefined,
-      onCancelProviderRestart: local ? cancelProviderRestart : undefined,
-      onChooseInstalledCli: local ? chooseInstalledCli : undefined,
+      onRestartProvider: restartProvider,
+      onCancelProviderRestart: cancelProviderRestart,
+      onChooseInstalledCli: chooseInstalledCli,
       get providerDetection() {
         return detectionOf()?.detection();
       },
@@ -414,13 +339,10 @@ function ServerSettings() {
         return detectionOf()?.api;
       },
       get takenAgentIds() {
-        return detectionOf()?.takenAgentIds() ?? hostCustomAgents.customAgents().map((agent) => agent.id);
+        return detectionOf().takenAgentIds();
       },
-      get customAgents() {
-        if (local) return customAgents;
-        return server.id === customAgentsServerId() ? hostAgentSettings : undefined;
-      },
-      acpRegistry: serverCanAdminister(server, "acp-registry-v1") ? registryFor(server) : undefined,
+      customAgents,
+      acpRegistry: serverCanAdminister(server) ? registryFor(server) : undefined,
       get detectionSettings() {
         return detectionOf()?.settingsValue() ?? undefined;
       },
@@ -458,11 +380,9 @@ function ServerSettings() {
 
   const storageOptions = (server: ServerSummary): Omit<ServerStorageOptions, "canManage"> => ({
     hostName:
-      server.kind === "local"
-        ? platform.appInfo()?.platform === "darwin"
-          ? currentText().t("app.host.thisMac")
-          : currentText().t("app.host.thisComputer")
-        : server.name,
+      platform.appInfo()?.platform === "darwin"
+        ? currentText().t("app.host.thisMac")
+        : currentText().t("app.host.thisComputer"),
     onOpenAgent: (agentId) => openOnServer(server, agentId, () => selectAgent(agentId)),
     onShowMessage: (agentId, messageId) =>
       openOnServer(server, agentId, () => selectGlobalSearchMessage(agentId, messageId)),
@@ -493,9 +413,7 @@ function ServerSettings() {
           storage={storageOptions(server())}
           providers={providerSettings(server())}
           onSwitchToManageProviders={
-            !server().active && serverCanAdminister(server(), "providers-v1")
-              ? () => switchToManageProviders(server())
-              : undefined
+            !server().active && serverCanAdminister(server()) ? () => switchToManageProviders(server()) : undefined
           }
           hostTimezone={{}}
           hostTurnLimits={{}}
@@ -513,26 +431,18 @@ function ServerSettings() {
           initialSection={serverSettingsSection()}
           initialSectionRequest={serverSettingsOpenRequest()}
           onSectionChange={setServerSettingsShownSection}
-          agentImport={
-            serverSupportsCapability(server(), "agent-import-v1")
-              ? {
-                  onOpenAgent: (agentId) => openOnServer(server(), agentId, () => selectAgent(agentId)),
-                  onClose: () => setServerSettingsOpen(false),
-                }
-              : undefined
-          }
+          agentImport={{
+            onOpenAgent: (agentId) => openOnServer(server(), agentId, () => selectAgent(agentId)),
+            onClose: () => setServerSettingsOpen(false),
+          }}
           instanceTransfer={{
             onSignIn: (provider) => void connection.connect(provider),
             history: true,
             fullCopy: true,
           }}
-          routineFeed={
-            server().kind === "local"
-              ? { api: appPort().routineFeed, listAgents: () => appPort().agent.listAgents(server().id) }
-              : undefined
-          }
+          routineFeed={{ api: appPort().routineFeed, listAgents: () => appPort().agent.listAgents(server().id) }}
           browserProfiles={
-            serverCanAdminister(server(), BROWSER_PROFILES_CAPABILITY)
+            serverCanAdminister(server())
               ? { store: browserProfiles(), listAgents: () => appPort().agent.listAgents(server().id) }
               : undefined
           }
@@ -566,8 +476,7 @@ function AppSettings(props: AccountProps) {
       hiddenAgentIds: userHiddenAgentIds(),
     };
   });
-  const codexLiveAccess = () =>
-    activeServer()?.kind === "local" ? codexLiveAccessOf(agentStatus().providers) : undefined;
+  const codexLiveAccess = () => (activeServer() !== undefined ? codexLiveAccessOf(agentStatus().providers) : undefined);
   const { providerAccounts } = useProviders();
   const liveVoiceAccount = () => {
     const choose = providerAccounts()?.setLiveVoiceAccount;

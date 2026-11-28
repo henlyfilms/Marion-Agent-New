@@ -140,7 +140,7 @@ const SENSITIVE_CONTROL_NAME = /one[\s-]?time|passcode|password|\botp\b|secret|t
 
 const NAMED_NODE = /^(\s*)- ([a-z]+) "((?:[^"\\]|\\.)*)"((?: \[[^\]]*\])*)(?::(.*))?$/u;
 
-export function redactSensitiveSnapshotValues(yaml: string): string {
+function redactSensitiveSnapshotValues(yaml: string): string {
   const lines: string[] = [];
   const sensitiveIndents: number[] = [];
   let replaced = false;

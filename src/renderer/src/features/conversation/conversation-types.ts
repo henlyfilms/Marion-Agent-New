@@ -48,7 +48,6 @@ import type { JSX } from "@solidjs/web";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
-import type { ConversationRuntime } from "./conversation-runtime";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface AgentSettingsRequest {
@@ -105,7 +104,6 @@ export interface ConversationChannelSettingsPaneProps {
 export interface ConversationProps {
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;
-  runtime?: ConversationRuntime | undefined;
   notice?: JSX.Element | undefined;
   onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
   onOpenMarketplace?: (() => void) | undefined;
@@ -218,12 +216,6 @@ export interface ConversationProps {
   onRespondToApproval: (decision: "accept" | "decline") => Promise<boolean>;
   onAlwaysAllowApproval?: (() => Promise<boolean>) | undefined;
   agentAutoApproves?: boolean | undefined;
-  remoteBackupModelsLoaded?: boolean | undefined;
-  remotePlanCardLoaded?: boolean | undefined;
-  remoteBuiltinMemoryLoaded?: boolean | undefined;
-  remoteComputerUseLoaded?: boolean | undefined;
-  remoteNewChatLoaded?: boolean | undefined;
-  remoteBusyMessageModeLoaded?: boolean | undefined;
   defaultBusyMessageMode?: BusyMessageMode | undefined;
   agentDefaults?: AgentDefaults | undefined;
   agentMemoryLimit?: number | undefined;

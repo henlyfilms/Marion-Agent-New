@@ -45,7 +45,7 @@ export interface SelectionActionsPosition {
   placement: "top" | "bottom";
 }
 
-export function messageTextSelection(selection: Selection | null): MessageTextSelection | null {
+function messageTextSelection(selection: Selection | null): MessageTextSelection | null {
   if (selection?.rangeCount !== 1 || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
   if (range.collapsed) return null;

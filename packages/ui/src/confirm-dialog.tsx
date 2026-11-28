@@ -6,7 +6,7 @@ import { AlertDialog } from "./complex";
 import { ShieldCheck, Trash2, TriangleAlert } from "./icons";
 import { useText } from "./text";
 
-export type ConfirmDialogTone = "destructive" | "default";
+type ConfirmDialogTone = "destructive" | "default";
 
 export interface ConfirmDialogProps {
   open: boolean;

@@ -80,17 +80,6 @@ function editSource(delivery: QueueDelivery, edit: QueueEdit, direction: QueueEd
   return sameQueueState(delivery, after) ? before : null;
 }
 
-export function patchQueueDeliveries(
-  deliveries: QueueDelivery[],
-  edit: QueueEdit,
-  direction: QueueEditDirection,
-): void {
-  for (const delivery of deliveries) {
-    const source = editSource(delivery, edit, direction);
-    if (source !== null) writeQueueState(delivery, source);
-  }
-}
-
 export function queueWithEdit(snapshot: QueueSnapshot, edit: QueueEdit, direction: QueueEditDirection): QueueSnapshot {
   let changed = false;
   const deliveries = snapshot.deliveries.map((delivery) => {

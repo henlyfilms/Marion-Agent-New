@@ -1,10 +1,8 @@
 import type { ServerSummary } from "@openbot/contracts/ipc";
 import { CONNECTOR_IDS, type ConnectorId } from "@openbot/ui/features/connectors/connectors";
 import { createEffect, createMemo, untrack } from "solid-js";
-import { serverRoleCanAdminister } from "../servers/server-capabilities";
 import { createBitwardenConnector } from "./bitwarden-connector";
 import { type BitwardenConnectorPort, bitwardenConnectorPort } from "./bitwarden-connector-port";
-import { connectorAccess } from "./connector-access";
 import type { ConnectorController } from "./connector-controller";
 import { createGitHubConnector } from "./github-connector";
 import type { GitHubConnectorPort } from "./github-connector-port";
@@ -45,7 +43,7 @@ export function createConnectorSet(transports: ConnectorTransports, options: Con
 
 type ConnectorEntry =
   | { id: ConnectorId; access: "available"; controller: ConnectorController }
-  | { id: ConnectorId; access: "local-only" | "hidden" | "unsupported" | "loading" };
+  | { id: ConnectorId; access: "hidden" | "unsupported" | "loading" };
 
 export interface ConnectorRegistry {
   entries: () => readonly ConnectorEntry[];
@@ -55,27 +53,22 @@ export interface ConnectorRegistry {
   canManage: () => boolean;
 }
 
-export function createConnectorRegistry(
-  server: () => ServerSummary | undefined,
-  sets: { computer: ConnectorSet; server: ConnectorSet },
-): ConnectorRegistry {
+export function createConnectorRegistry(server: () => ServerSummary | undefined, set: ConnectorSet): ConnectorRegistry {
   const entries = createMemo((): readonly ConnectorEntry[] => {
     const current = server();
-    const set = current?.kind === "local" ? sets.computer : sets.server;
     return CONNECTOR_IDS.map((id): ConnectorEntry => {
-      const access = connectorAccess(id, current);
-      if (access !== "available") return { id, access };
+      if (!current) return { id, access: "hidden" };
+      const access = "available";
       const controller = set[id];
       if (controller?.available()) return { id, access, controller };
       return { id, access: controller && !controller.ready() ? "loading" : "unsupported" };
     });
   });
   const reachable = () => {
-    const current = server();
-    const set = current?.kind === "local" ? sets.computer : sets.server;
+    if (!server()) return [];
     return CONNECTOR_IDS.flatMap((id) => {
       const controller = set[id];
-      return controller && connectorAccess(id, current) === "available" ? [controller] : [];
+      return controller ? [controller] : [];
     });
   };
   const reload = () =>
@@ -102,9 +95,6 @@ export function createConnectorRegistry(
     get: (id) => entries().find((entry) => entry.id === id) ?? { id, access: "hidden" },
     available,
     reload,
-    canManage: () => {
-      const current = server();
-      return current?.kind !== "remote" || serverRoleCanAdminister(current);
-    },
+    canManage: () => server() !== undefined,
   };
 }

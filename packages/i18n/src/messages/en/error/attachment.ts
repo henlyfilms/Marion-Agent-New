@@ -11,7 +11,6 @@ export const messages = defineMessages("error.attachment", {
   "error.attachment.noApp":
     "No app on this computer opened this file. Download it, then open it from your file manager.",
   "error.attachment.tooMany": "Choose at most {limit} files.",
-  "error.attachment.previewTooLarge": "The file exceeds the 100 MB limit.",
   "error.attachment.screenshotUnavailable":
     "This screenshot is no longer in the screenshot folder, or it is larger than 40 MB. Choose another one.",
 });

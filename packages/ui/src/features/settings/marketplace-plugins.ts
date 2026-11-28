@@ -70,14 +70,14 @@ export interface MarketplacePluginApp {
   macAutomation?: readonly MacAutomationTarget[];
 }
 
-export interface MarketplacePluginSkill {
+interface MarketplacePluginSkill {
   id: string;
   versionId: string;
   slug: string;
   description: string;
 }
 
-export interface MarketplacePluginSummary {
+interface MarketplacePluginSummary {
   id: string;
   slug: string;
   name: string;

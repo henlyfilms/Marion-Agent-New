@@ -35,7 +35,7 @@ import {
 } from "./files-view";
 import { StorageUsageBar } from "./StorageUsageBar";
 
-export type StorageScanState = "scanning" | "ready" | "error";
+type StorageScanState = "scanning" | "ready" | "error";
 
 export interface StorageOverviewProps {
   hostName: string;

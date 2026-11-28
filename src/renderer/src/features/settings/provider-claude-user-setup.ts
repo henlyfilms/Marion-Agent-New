@@ -3,10 +3,7 @@ import type { ProviderClaudeUserSetup } from "@openbot/ui/features/settings/Prov
 import { useText } from "@openbot/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
-export type HostClaudeUserSetupCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
-  "getClaudeUserSetup" | "setClaudeUserSetup"
->;
+type HostClaudeUserSetupCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getClaudeUserSetup" | "setClaudeUserSetup">;
 
 export interface HostClaudeUserSetupOptions {
   calls?: HostClaudeUserSetupCalls;

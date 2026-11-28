@@ -129,7 +129,7 @@ export function appSetup(app: MarketplaceApp): AppSetup {
   }
 }
 
-export interface MarketplaceConnector {
+interface MarketplaceConnector {
   readonly detail: ConnectorDetail;
   ready: () => boolean;
   readonly connect?: (() => void) | undefined;

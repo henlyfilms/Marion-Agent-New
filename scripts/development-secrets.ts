@@ -30,12 +30,12 @@ export interface DevelopmentState {
 
 const REQUIRED_DEFAULT_NAMES = ["REMOTE_TICKET_PRIVATE_JWK", "REMOTE_TICKET_PUBLIC_JWKS"] as const;
 
-export interface DevelopmentTicketKeyPair {
+interface DevelopmentTicketKeyPair {
   privateJwk: string;
   publicJwks: string;
 }
 
-export function createDevelopmentTicketKeyPair(keyId: string = TICKET_KEY_ID): DevelopmentTicketKeyPair {
+function createDevelopmentTicketKeyPair(keyId: string = TICKET_KEY_ID): DevelopmentTicketKeyPair {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const privateJwk = { ...privateKey.export({ format: "jwk" }), kid: keyId, alg: "ES256", use: "sig" };
   const publicJwk = { ...publicKey.export({ format: "jwk" }), kid: keyId, alg: "ES256", use: "sig" };
@@ -49,7 +49,7 @@ function developmentSecret(): string {
   return randomBytes(32).toString("hex");
 }
 
-export function createDevelopmentDefaults(): Record<string, string> {
+function createDevelopmentDefaults(): Record<string, string> {
   const tickets = createDevelopmentTicketKeyPair();
   return {
     AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
@@ -94,30 +94,6 @@ export function readDevelopmentState(projectRoot: string): DevelopmentState {
     const state = createInitialState();
     publishInitialState(paths.state, state);
     return readStateIfPresent(paths.state) ?? state;
-  } finally {
-    releaseStateLock(paths.lock, lock);
-  }
-}
-
-export function setDevelopmentOverrides(
-  projectRoot: string,
-  updates: Record<string, string | null | undefined>,
-): DevelopmentState {
-  const paths = developmentStatePaths(projectRoot);
-  ensurePrivateDirectory(paths.directory);
-  readDevelopmentState(projectRoot);
-  const lock = acquireStateLock(paths.lock);
-  try {
-    const current = readStateIfPresent(paths.state);
-    if (!current) throw new Error("The development state disappeared during update. Retry the operation.");
-    const overrides = { ...current.overrides };
-    for (const [name, value] of Object.entries(updates)) {
-      if (value === undefined || value === null) delete overrides[name];
-      else overrides[name] = value;
-    }
-    const next: DevelopmentState = { ...current, overrides };
-    publishState(paths.state, next);
-    return next;
   } finally {
     releaseStateLock(paths.lock, lock);
   }

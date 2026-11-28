@@ -10,7 +10,7 @@ import { download, escapeRegExp, installValidatedTree, isCurrentInstallation } f
 
 const logger = createOpenBotLogger("install-grok-runtime");
 
-export type GrokRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+type GrokRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const installedManifestSchema = z.object({
   layoutVersion: z.literal(1),
@@ -19,7 +19,7 @@ const installedManifestSchema = z.object({
   executable: z.string(),
 });
 
-export async function installGrokRuntime(
+async function installGrokRuntime(
   input: {
     sourceRoot?: string;
     outputRoot?: string;
@@ -88,7 +88,7 @@ export async function installGrokRuntime(
   return "installed";
 }
 
-export function grokRuntimeTarget(
+function grokRuntimeTarget(
   platform: string = process.platform,
   architecture: string = process.arch,
 ): GrokRuntimeTarget {
@@ -104,7 +104,7 @@ export function grokRuntimeTarget(
   throw new Error(`Unsupported bundled Grok target: ${target}`);
 }
 
-export function grokRuntimePath(root: string, target: GrokRuntimeTarget): string {
+function grokRuntimePath(root: string, target: GrokRuntimeTarget): string {
   if (target === "darwin-arm64") return join(root, "mac", "arm64");
   if (target === "darwin-x64") return join(root, "mac", "x64");
   if (target === "linux-x64") return join(root, "linux", "x64");
@@ -112,11 +112,7 @@ export function grokRuntimePath(root: string, target: GrokRuntimeTarget): string
   return join(root, "win", "x64");
 }
 
-export async function verifyGrokRuntime(
-  root: string,
-  target: GrokRuntimeTarget,
-  lock: AgentRuntimeLock,
-): Promise<void> {
+async function verifyGrokRuntime(root: string, target: GrokRuntimeTarget, lock: AgentRuntimeLock): Promise<void> {
   const artifact = lock.grok.artifacts[target];
   const manifest = installedManifestSchema.parse(JSON.parse(await readFile(join(root, "grok-package.json"), "utf8")));
   if (

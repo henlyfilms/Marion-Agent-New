@@ -1,31 +1,12 @@
 import type { McpServerConfig } from "./ipc-mcp-servers";
 
 export const MARION_LIFE_MCP_SERVER_ID = "marion-life";
-export const MARION_LIFE_MCP_SERVER_NAME = "marion_life";
+const MARION_LIFE_MCP_SERVER_NAME = "marion_life";
 export const MARION_LIFE_ENDPOINT = "https://marionberry.app/api/mcp";
 export const MARION_LIFE_KEY_LIMIT = 512;
 
-export const MARION_LIFE_PLANNER_TOOLS = [
-  "get_today",
-  "list_tasks",
-  "list_projects",
-  "list_events",
-  "search",
-  "add_task",
-  "update_task",
-  "complete_task",
-  "add_event",
-] as const;
-
-export const MARION_LIFE_WRITE_TOOLS: ReadonlySet<string> = new Set([
-  "add_task",
-  "update_task",
-  "complete_task",
-  "add_event",
-]);
-
 export const COMPOSIO_MCP_SERVER_NAME = "composio";
-export const COMPOSIO_API_KEY_HEADER = "x-api-key";
+const COMPOSIO_API_KEY_HEADER = "x-api-key";
 export const COMPOSIO_KEY_LIMIT = 512;
 
 export interface MarionLifeOutboxStatus {
@@ -69,9 +50,9 @@ export interface AddComposioServerInput {
 }
 
 export const CONNECTIVITY_NOTICE_KINDS = ["offline", "woke", "recovered"] as const;
-export type ConnectivityNoticeKind = (typeof CONNECTIVITY_NOTICE_KINDS)[number];
+type ConnectivityNoticeKind = (typeof CONNECTIVITY_NOTICE_KINDS)[number];
 
-export const FAILURE_GROUPS = ["runner", "network", "provider"] as const;
+const FAILURE_GROUPS = ["runner", "network", "provider"] as const;
 export type FailureGroup = (typeof FAILURE_GROUPS)[number];
 
 export interface ConnectivityNotice {
@@ -97,7 +78,7 @@ export function composioServerConfig(input: AddComposioServerInput, id = ""): Mc
   };
 }
 
-export const MARION_LIFE_KEY_VERSION_HEADER = "X-Marion-Agent-Key-Version";
+const MARION_LIFE_KEY_VERSION_HEADER = "X-Marion-Agent-Key-Version";
 
 export function marionLifeServerConfig(enabled: boolean, keyVersion: string): McpServerConfig {
   return {

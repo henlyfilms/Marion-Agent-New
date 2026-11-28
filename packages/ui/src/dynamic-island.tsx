@@ -6,26 +6,26 @@ import { useText } from "./text";
 import { cx, mix, prefersReducedMotion } from "./utils";
 
 export type DynamicIslandViewState = "compact" | "expanded";
-export type DynamicIslandHoverBehavior = "none" | "grow" | "expand";
-export type DynamicIslandDisplayMode = "notch" | "island";
+type DynamicIslandHoverBehavior = "none" | "grow" | "expand";
+type DynamicIslandDisplayMode = "notch" | "island";
 export type DynamicIslandStateChangeReason = "pointer" | "keyboard" | "hover" | "hover-exit" | "escape";
 
 export type { DynamicIslandNotchSize } from "@openbot/contracts/ipc";
 
-export interface DynamicIslandHoverContentMotion {
+interface DynamicIslandHoverContentMotion {
   leadingScale: number;
   trailingScale: number;
   outwardTranslateX: number;
   translateY: number;
 }
 
-export interface DynamicIslandSharedElementMotion {
+interface DynamicIslandSharedElementMotion {
   x: number;
   y: number;
   scale: number;
 }
 
-export interface DynamicIslandSharedMotion {
+interface DynamicIslandSharedMotion {
   leading?: DynamicIslandSharedElementMotion | undefined;
   trailing?: DynamicIslandSharedElementMotion | undefined;
 }

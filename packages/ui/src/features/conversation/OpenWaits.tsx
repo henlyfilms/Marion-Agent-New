@@ -3,7 +3,7 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { createTaskListPlayState, TaskListHeader, TaskMark, type TaskMarkState } from "./TaskList";
 
-export type OpenWaitState = "waiting" | "resuming" | "woken";
+type OpenWaitState = "waiting" | "resuming" | "woken";
 
 export interface OpenWaitItem {
   id: string;

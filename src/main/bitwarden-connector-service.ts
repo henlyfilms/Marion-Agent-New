@@ -94,7 +94,7 @@ function cliMissing(): PasswordVaultError {
   return new PasswordVaultError({ cause: new Error(sourceText("error.connector.bitwardenCliMissing")) });
 }
 
-export class BitwardenKeyIdBackfillError extends Error {}
+class BitwardenKeyIdBackfillError extends Error {}
 
 const CLI_TIMEOUT_MS = 30_000;
 

@@ -18,19 +18,12 @@ export {
   avatarHueSwatch,
   avatarSeedForFace,
   avatarStyleForSeed,
-  type BloubAvatarProfile,
   bloubAvatarProfile,
   isAvatarColorChoice,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
 } from "@openbot/brand/bloub-avatar";
-export {
-  type AvatarMood,
-  avatarMoodIsBusy,
-  avatarMoodPresentation,
-  SHAPE_SAFE_STATES,
-  type ShapeSafeStateId,
-} from "@openbot/brand/bloub-avatar-motion";
+export type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 
 export function createStaticAvatarSvg(
   seed: string,

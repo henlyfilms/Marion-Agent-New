@@ -14,7 +14,7 @@ import { sha256 } from "./runtime-file-checks";
 
 const REPOSITORY = "https://github.com/trycua/cua";
 
-export async function pinCuaDriver(
+async function pinCuaDriver(
   input: { version: string; fetchImpl?: typeof fetch } = { version: "" },
 ): Promise<CuaDriverLock> {
   const fetchImpl = input.fetchImpl ?? fetch;

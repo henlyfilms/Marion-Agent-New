@@ -6,7 +6,7 @@ import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
 import { sha256, sha256File } from "./runtime-file-checks";
 
-export type OpencodeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+type OpencodeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const TARGETS = {
   "darwin-arm64": { package: "@opencode/cli-darwin-arm64", executable: "opencode", platformDirectory: "mac" },
@@ -45,7 +45,7 @@ const platformSchema = z.object({
 });
 const packageManifestSchema = z.object({ name: z.string(), version: z.string() });
 
-export interface OpencodeRuntimePin {
+interface OpencodeRuntimePin {
   registry: string;
   repository: string;
   version: string;
@@ -66,7 +66,7 @@ interface OpencodeArtifactPin {
   platformDirectory: string;
 }
 
-export async function pinOpencodeRuntime(
+async function pinOpencodeRuntime(
   input: {
     version?: string | undefined;
     licenseVersion?: string | undefined;
@@ -188,7 +188,7 @@ async function packageLicense(fetchImpl: typeof fetch, version: string): Promise
   }
 }
 
-export function validateOpencodeArchive(archive: string, executable: string): string[] {
+function validateOpencodeArchive(archive: string, executable: string): string[] {
   const names = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   const details = execFileSync("tar", ["-tvzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   if (details.some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {
@@ -224,7 +224,7 @@ async function fetchBytes(fetchImpl: typeof fetch, url: string): Promise<Buffer>
   return Buffer.from(await response.arrayBuffer());
 }
 
-export function isPinnedAlready(pin: OpencodeRuntimePin, lock: AgentRuntimeLock): boolean {
+function isPinnedAlready(pin: OpencodeRuntimePin, lock: AgentRuntimeLock): boolean {
   return JSON.stringify(pin) === JSON.stringify(lock.opencode);
 }
 

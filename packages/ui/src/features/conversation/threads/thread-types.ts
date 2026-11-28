@@ -53,7 +53,7 @@ export interface ThreadHeaderProps {
   tabIcon?: (() => JSX.Element) | undefined;
 }
 
-export interface ThreadTabText {
+interface ThreadTabText {
   list: string;
   actions: string;
   name: string;

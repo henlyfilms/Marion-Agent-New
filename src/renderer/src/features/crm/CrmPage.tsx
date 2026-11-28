@@ -1,4 +1,3 @@
-import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { Show } from "solid-js";
 import { useAgents } from "../agents/agents-context";
 import { serverCanAdminister } from "../servers/server-capabilities";
@@ -12,11 +11,7 @@ export function CrmPage(props: { serverId: string }) {
   const { agentList } = useAgents();
   const usage = useUsage();
   const allowed = () =>
-    usage.crmEnabled() === true &&
-    serverCanAdminister(
-      servers().find((server) => server.id === props.serverId),
-      CRM_CAPABILITY,
-    );
+    usage.crmEnabled() === true && serverCanAdminister(servers().find((server) => server.id === props.serverId));
   return (
     <Show when={allowed() ? props.serverId : null} keyed>
       {(serverId) => (

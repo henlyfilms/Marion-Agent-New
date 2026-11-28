@@ -36,7 +36,7 @@ export interface CoderProviderState {
   resetsAt: number | null;
 }
 
-export type CoderRefusal = "off" | "not-installed" | "signed-out" | "unavailable" | "limited";
+type CoderRefusal = "off" | "not-installed" | "signed-out" | "unavailable" | "limited";
 
 export type CoderDecision =
   | { kind: "run"; provider: CoderProvider; model: string; effort: CoderEffort }
@@ -86,7 +86,7 @@ function expandHome(path: string): string {
 
 export type RealPath = (path: string) => string | null;
 
-export function existingRealPath(path: string): string | null {
+function existingRealPath(path: string): string | null {
   try {
     return realpathSync.native(path);
   } catch {

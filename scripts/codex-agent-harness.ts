@@ -23,7 +23,7 @@ import {
   isRecord,
 } from "../src/backend/protocol";
 
-export const DEVELOPER_INSTRUCTIONS = "You are Ada, a careful assistant in an end-to-end benchmark.";
+const DEVELOPER_INSTRUCTIONS = "You are Ada, a careful assistant in an end-to-end benchmark.";
 
 export interface RequestUsage {
   input: number;

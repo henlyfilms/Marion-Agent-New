@@ -3,7 +3,7 @@ import { ArrowUp, Button, Dialog, Folder, HardDrive, IconButton, Input, X } from
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 
-export type HostFolderPickMode = "add" | "exclude" | "locate";
+type HostFolderPickMode = "add" | "exclude" | "locate";
 
 export interface HostFolderPick {
   mode: HostFolderPickMode;

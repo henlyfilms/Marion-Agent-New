@@ -172,7 +172,7 @@ export interface BrowserRecordingArtifact {
 
 export type BrowserJsonValue = string | number | boolean | null | BrowserJsonValue[] | BrowserJsonObject;
 
-export interface BrowserJsonObject {
+interface BrowserJsonObject {
   [key: string]: BrowserJsonValue;
 }
 
@@ -182,7 +182,7 @@ export interface BrowserPreview {
   height: number;
 }
 
-export type BrowserControlPhase = "acting" | "waiting";
+type BrowserControlPhase = "acting" | "waiting";
 
 export const BROWSER_CONTROL_ACTIONS = [
   "open",
@@ -314,25 +314,6 @@ export interface BrowserOpenInput {
   focus?: boolean;
 }
 
-export interface BrowserLocalSignInInput {
-  tabId: string;
-  url: string;
-}
-
-export interface BrowserLocalSignInEnd {
-  signedIn: boolean;
-}
-
-export interface BrowserLocalSignInFinish {
-  send: boolean;
-  check?: boolean | undefined;
-}
-
-export interface BrowserLocalSignInResult {
-  cookies: number;
-  signedIn: boolean;
-}
-
 export type BrowserNavigationDirection = "back" | "forward";
 
 export type BrowserNavigateInput =
@@ -345,28 +326,6 @@ export interface BrowserVisibilityInput {
   target?: BrowserViewTarget;
 }
 
-export type BrowserLiveViewInput =
-  | {
-      type: "pointer";
-      action: "move" | "down" | "up" | "wheel";
-      x: number;
-      y: number;
-      sequence?: number;
-      button: "left" | "middle" | "right";
-      clickCount?: number;
-      deltaX?: number;
-      deltaY?: number;
-      modifiers?: number;
-    }
-  | { type: "key"; action: "down" | "up" | "char"; key: string; code: string; text?: string; modifiers?: number }
-  | { type: "ack"; sequence: number }
-  | { type: "paste"; text: string }
-  | { type: "copy" }
-  | { type: "cut"; text: string }
-  | { type: "dialog"; id: string; accept: boolean };
-
-export const BROWSER_LIVE_VIEW_MAX_PASTE_TEXT = 100_000;
-
 export type BrowserLiveViewEvent =
   | { type: "frame"; tabId: string; sequence: number; width: number; height: number; image: Uint8Array }
   | { type: "stopped"; tabId: string; reason: string }
@@ -374,7 +333,7 @@ export type BrowserLiveViewEvent =
   | { type: "copyTooLarge"; tabId: string }
   | { type: "dialog"; tabId: string; dialog: BrowserLiveViewDialog | null };
 
-export interface BrowserLiveViewDialog {
+interface BrowserLiveViewDialog {
   id: string;
   type: "alert" | "confirm";
   message: string;

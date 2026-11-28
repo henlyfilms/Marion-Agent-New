@@ -8,7 +8,7 @@ export interface SectionDuplicateDeps {
   mutateLayout: (action: SidebarLayoutAction) => Promise<SidebarLayoutSnapshot | null>;
 }
 
-export function duplicateSectionName(sourceName: string, existingNames: Iterable<string>): string {
+function duplicateSectionName(sourceName: string, existingNames: Iterable<string>): string {
   const taken = new Set([...existingNames].map((name) => name.toLocaleLowerCase()));
   const sourceBase = /^(.*?)(?: copy(?: \d+)?)$/iu.exec(sourceName)?.[1]?.trim() || sourceName.trim();
   for (let index = 1; ; index += 1) {
@@ -19,11 +19,7 @@ export function duplicateSectionName(sourceName: string, existingNames: Iterable
   }
 }
 
-export function sectionAgentIds(
-  layout: SidebarLayoutSnapshot,
-  sectionId: string,
-  agentIds: readonly string[],
-): string[] {
+function sectionAgentIds(layout: SidebarLayoutSnapshot, sectionId: string, agentIds: readonly string[]): string[] {
   const position = (agentId: string) => {
     const index = layout.agentOrder.indexOf(agentId);
     return index < 0 ? Number.MAX_SAFE_INTEGER : index;

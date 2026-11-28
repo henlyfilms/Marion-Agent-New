@@ -3,16 +3,6 @@ import type { AttachmentSummary, StoredFileRow } from "@openbot/contracts/ipc";
 export type FileType = "images" | "documents" | "code" | "spreadsheets" | "media" | "other";
 export type FileTypeFilter = "all" | FileType;
 
-export const FILE_TYPE_FILTER_VALUES: readonly FileTypeFilter[] = [
-  "all",
-  "images",
-  "documents",
-  "code",
-  "spreadsheets",
-  "media",
-  "other",
-];
-
 const DOCUMENT_EXTENSIONS = new Set(["doc", "docx", "md", "odt", "pdf", "ppt", "pptx", "rtf", "txt"]);
 const CODE_EXTENSIONS = new Set([
   "c",

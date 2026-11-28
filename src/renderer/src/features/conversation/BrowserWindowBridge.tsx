@@ -25,7 +25,7 @@ export default function BrowserWindowBridge() {
     return () => setChatBrowserWindowBridges((count) => count - 1);
   });
 
-  relayBrowserWindow(conversationRuntime(props).browser, {
+  relayBrowserWindow(conversationRuntime().browser, {
     serverId: controls.serverId,
     server: () => props.server,
     macShortcuts: () => props.platform === "darwin",

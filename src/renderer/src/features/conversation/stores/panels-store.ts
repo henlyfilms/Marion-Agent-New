@@ -7,7 +7,6 @@ import {
   type FilePreview,
   type WorkspaceDirectory,
 } from "@openbot/contracts/ipc";
-import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { matchingSourceKeys } from "@openbot/i18n";
 import type { AgentSettingLinkId, AgentSettingReveal } from "@openbot/ui/features/conversation/agent-setting-links";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
@@ -17,9 +16,8 @@ import { currentText } from "@openbot/ui/text";
 import { normalizeMessage } from "@openbot/user-errors/reference";
 import { createEffect, createMemo, createSignal, onCleanup, type Store, type StoreSetter, untrack } from "solid-js";
 import { createScopeGuard } from "../../../scope-lifetime";
-import { serverSupportsCapability } from "../../servers/server-capabilities";
 import { createAttachmentDownloads } from "../attachment-downloads";
-import { attachmentFilePreview, localAttachmentCopyUrl, remoteAttachmentUrlWith } from "../attachment-preview";
+import { attachmentFilePreview, localAttachmentCopyUrl } from "../attachment-preview";
 import { BROWSER_PIP_STORAGE_KEY, BROWSER_WINDOW_STORAGE_KEY, storeBounds } from "../browser-bounds-storage";
 import { releaseFilePreviewPage } from "../conversation-port";
 import { conversationRuntime } from "../conversation-runtime";
@@ -30,7 +28,6 @@ import type {
   SidebarFilePreview,
   SidePanelPane,
 } from "../conversation-types";
-import { agentSkillsMode } from "../installed-skills-source";
 import { decodedPath, SHARED_FOLDER_PATH } from "../message-image-files";
 import { filePreviewQuoteId } from "../quoted-text";
 import { conversationOwnerId } from "./composer-store";
@@ -126,7 +123,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   );
   function openSkillSettings(skill: { skillId: string }): void {
     const agentId = deps.props.agent?.id;
-    if (!agentId || agentSkillsMode(deps.props.server, deps.props.runtime) === "hidden") return;
+    if (!agentId) return;
     setSkillSettingsRequest({ agentId, skillId: skill.skillId });
     setActiveRightPanel("settings", agentId);
   }
@@ -324,7 +321,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
 
   function setActiveRightPanel(mode: RightPanelMode, agentId = conversationOwnerId(deps.props)) {
     if (mode === "browser-expanded" && deps.browserWindowOpen()) {
-      void conversationRuntime(deps.props).browser.focusWindow();
+      void conversationRuntime().browser.focusWindow();
       return;
     }
     showRightPanel(mode, agentId);
@@ -444,7 +441,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   function hideBrowserPanel() {
     setActiveRightPanel("none");
     if (deps.props.browserEnabled !== false)
-      void conversationRuntime(deps.props).browser.setVisible({ visible: false, target: "main" });
+      void conversationRuntime().browser.setVisible({ visible: false, target: "main" });
   }
 
   let openingThreadId: string | undefined;
@@ -466,7 +463,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const generation = deps.nextFilePreviewGeneration();
     deps.setComposerError(null, target);
     try {
-      const preview = await (deps.props.runtime?.previewAttachment?.(attachment) ?? attachmentFilePreview(attachment));
+      const preview = await attachmentFilePreview(attachment);
       if (generation !== deps.currentFilePreviewGeneration() || conversationOwnerId(deps.props) !== ownerAgentId)
         return;
       showSidebarFile({ ownerAgentId, threadId, source: { kind: "attachment", attachment }, preview }, place);
@@ -480,7 +477,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   const attachmentFiles = createAttachmentDownloads({
     serverId: () => deps.props.server?.id ?? "local",
     calls: () => {
-      const agent = conversationRuntime(deps.props).agent;
+      const agent = conversationRuntime().agent;
       return { open: (input) => agent.openAttachment(input) };
     },
     target: () => {
@@ -492,19 +489,12 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   const attachmentDownloads = attachmentFiles.downloads;
   const remoteImageCopies: ImageCopies = {
     copyUrl: (image) => {
-      const server = deps.props.server;
       const url = image.previewUrl;
-      if (!url) return undefined;
-      const local = localAttachmentCopyUrl(url);
-      if (local) return local;
-      if (server?.kind !== "remote" || !serverSupportsCapability(server, ATTACHMENT_PREVIEW_CAPABILITY))
-        return undefined;
-      const copy = remoteAttachmentUrlWith(url, "preview");
-      return copy === url ? undefined : copy;
+      return url ? localAttachmentCopyUrl(url) : undefined;
     },
     fullUrl: (image) => image.previewUrl,
   };
-  const imageCopies = () => (deps.props.runtime ? deps.props.runtime.imageCopies : remoteImageCopies);
+  const imageCopies = () => remoteImageCopies;
 
   function attachmentAction(attachment: AttachmentSummary, action: FileAction) {
     if (action === "open" && previewsInsteadOfReveal(attachment)) {
@@ -519,10 +509,6 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   }
 
   function attachmentFileAction(attachment: AttachmentSummary, action: FileAction) {
-    if (action === "open" && deps.props.runtime && canPreviewAttachment(attachment)) {
-      void previewAttachment(attachment);
-      return;
-    }
     attachmentFiles.open(attachment, action);
   }
 
@@ -534,7 +520,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const target = { agentId: ownerAgentId, serverId };
     const generation = deps.nextFilePreviewGeneration();
     deps.setComposerError(null, target);
-    void conversationRuntime(deps.props)
+    void conversationRuntime()
       .agent.previewSharedFile({ path })
       .then(
         (preview) => {
@@ -559,11 +545,11 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
               fileTabReadFailed(place);
             }
           };
-          if (serverId !== "local" || deps.props.runtime) {
+          if (serverId !== "local") {
             showError();
             return;
           }
-          void conversationRuntime(deps.props).agent.openSharedFile({ path, action: "reveal" }).catch(showError);
+          void conversationRuntime().agent.openSharedFile({ path, action: "reveal" }).catch(showError);
         },
       );
   }
@@ -587,7 +573,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
       scopeActive() &&
       generation === deps.currentFilePreviewGeneration() &&
       conversationOwnerId(deps.props) === ownerAgentId;
-    const agent = conversationRuntime(deps.props).agent;
+    const agent = conversationRuntime().agent;
     deps.setComposerError(null, target);
     void agent.previewWorkspaceFile({ agentId, path }).then(
       (preview) => {
@@ -640,7 +626,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const target = { agentId: ownerAgentId, serverId: deps.props.server?.id ?? "local" };
     const generation = deps.nextFilePreviewGeneration();
     deps.setComposerError(null, target);
-    void conversationRuntime(deps.props)
+    void conversationRuntime()
       .agent.listWorkspaceDirectory({ agentId, path })
       .then(
         (directory) => {
@@ -772,7 +758,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
       request === refreshRequest &&
       generation === deps.currentFilePreviewGeneration() &&
       deps.sidebarFilePreview()?.source === source;
-    const agent = conversationRuntime(deps.props).agent;
+    const agent = conversationRuntime().agent;
     if (source.kind === "workspace-folder") {
       void agent.listWorkspaceDirectory({ agentId: source.agentId, path: source.path }).then(
         (directory) => {
@@ -852,7 +838,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     }
     if (source.kind === "workspace-folder") return;
     const target = { agentId: file.ownerAgentId, serverId: deps.props.server?.id ?? "local" };
-    const agent = conversationRuntime(deps.props).agent;
+    const agent = conversationRuntime().agent;
     const request =
       source.kind === "shared"
         ? agent.openSharedFile({ path: source.path, action })
@@ -865,7 +851,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const ownerAgentId = conversationOwnerId(deps.props);
     if (!ownerAgentId) return;
     const target = { agentId: ownerAgentId, serverId: deps.props.server?.id ?? "local" };
-    const agent = conversationRuntime(deps.props).agent;
+    const agent = conversationRuntime().agent;
     let request: Promise<void>;
     if (file.kind === "shared") request = agent.openSharedFile({ path: file.path, action: "download" });
     else if (agentId) request = agent.openWorkspaceFile({ agentId, path: file.path, action: "download" });

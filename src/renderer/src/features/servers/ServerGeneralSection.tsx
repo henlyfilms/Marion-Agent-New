@@ -1,6 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AvatarImageInput, ServerAppearance } from "@openbot/contracts/ipc";
-import { REMOTE_CHAT_CONTENT_CAPABILITY } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import {
   Button,
   buttonVariants,
@@ -19,7 +18,6 @@ import {
   Text,
 } from "@openbot/ui";
 import { avatarImageDataUrl, normalizeAvatarFile } from "@openbot/ui/avatar-image";
-import { LeaveServerDialog } from "@openbot/ui/features/servers/LeaveServerDialog";
 import { ServerAppearancePicker } from "@openbot/ui/features/servers/ServerAppearancePicker";
 import { ServerLogo } from "@openbot/ui/features/servers/ServerLogo";
 import { ServerPlushLogo } from "@openbot/ui/server-plush-logo";
@@ -44,7 +42,6 @@ interface ServerIdentityDraft {
 }
 
 interface GeneralPanels {
-  confirmLeave: boolean;
   confirmRotateKey: boolean;
   identity: ServerIdentityDraft;
   appearance: ServerAppearance | null | undefined;
@@ -53,7 +50,6 @@ interface GeneralPanels {
 
 interface ServerGeneralSection {
   Panel: () => JSX.Element;
-  LeaveDialog: () => JSX.Element;
   RotateKeyDialog: () => JSX.Element;
   editing: Accessor<boolean>;
   identityDirty: Accessor<boolean>;
@@ -65,10 +61,9 @@ interface ServerGeneralSection {
 }
 
 export function createServerGeneralSection(host: ServerSettingsSectionHost): ServerGeneralSection {
-  const { t, errorMessage, format } = useText();
+  const { t, errorMessage } = useText();
   const { props, local, configured, published, actionsAvailable, busy, run } = host;
   const [panels, setPanels] = createStore<GeneralPanels>({
-    confirmLeave: false,
     confirmRotateKey: false,
     identity: {
       editing: false,
@@ -88,10 +83,10 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   let nameInput: HTMLInputElement | undefined;
 
   const canEditIdentity = () =>
-    Boolean(props.onSaveIdentity) && serverCanAdminister(props.server, "host-admin-v1") && actionsAvailable();
+    Boolean(props.onSaveIdentity) && serverCanAdminister(props.server) && actionsAvailable();
   const canEditAppearance = () =>
     Boolean(props.onSaveAppearance) &&
-    serverCanAdminister(props.server, "host-appearance-v1") &&
+    serverCanAdminister(props.server) &&
     actionsAvailable() &&
     (!local() || configured());
   const appearance = (): ServerAppearance | null =>
@@ -108,12 +103,8 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     return null;
   };
   const visibleNameError = () => (panels.identity.nameTouched ? nameError() : null);
-  const canLeave = () => Boolean(props.onLeaveServer) && !local() && props.server.role !== "owner";
-  const canRemove = () => Boolean(props.onRemoveServer) && !local() && props.server.role === "owner";
   const canRotateKey = () => Boolean(props.onRotateHostKey) && (local() ? published() : actionsAvailable());
-  const keyChangedAt = () => props.server.keyChangedAt;
-  const canSetRemoteChatContent = () =>
-    serverCanAdminister(props.server, REMOTE_CHAT_CONTENT_CAPABILITY) && (local() || actionsAvailable());
+  const canSetRemoteChatContent = () => serverCanAdminister(props.server) && (local() || actionsAvailable());
   const identityDirty = () =>
     canEditIdentity() &&
     (trimmedName() !== panels.identity.savedName ||
@@ -257,7 +248,6 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
 
   function resetForServer(): void {
     setPanels((state) => {
-      state.confirmLeave = false;
       state.confirmRotateKey = false;
       state.appearance = undefined;
       state.appearancePickerOpen = false;
@@ -447,95 +437,27 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
         <Show when={canSetRemoteChatContent()}>
           <ServerRemoteChatContentSetting serverId={props.server.id} disabled={Boolean(busy())} run={run} />
         </Show>
-        <Show when={canRotateKey() || keyChangedAt() !== undefined}>
+        <Show when={canRotateKey()}>
           <SettingsSection title={t("server.settings.hostKeyTitle")}>
             <ItemGroup class="settings-modal-card">
-              <Show when={keyChangedAt() !== undefined}>
-                <Item>
-                  <ItemContent>
-                    <ItemTitle>{t("server.settings.hostKeyChanged")}</ItemTitle>
-                    <ItemDescription>
-                      {t("server.settings.hostKeyChangedDescription", {
-                        date: format.date(new Date(keyChangedAt() ?? 0), { dateStyle: "medium", timeStyle: "short" }),
-                      })}
-                    </ItemDescription>
-                  </ItemContent>
-                </Item>
-              </Show>
-              <Show when={canRotateKey()}>
-                <Item>
-                  <ItemContent>
-                    <ItemTitle>{t("server.settings.hostKeyRotate")}</ItemTitle>
-                    <ItemDescription>{t("server.settings.hostKeyDescription")}</ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={Boolean(busy())}
-                      onClick={() =>
-                        setPanels((state) => {
-                          state.confirmRotateKey = true;
-                        })
-                      }
-                    >
-                      {t("server.settings.hostKeyRotateAction")}
-                    </Button>
-                  </ItemActions>
-                </Item>
-              </Show>
-            </ItemGroup>
-          </SettingsSection>
-        </Show>
-        <Show when={canLeave()}>
-          <SettingsSection title={t("server.settings.leaveTitle")}>
-            <ItemGroup class="settings-modal-card">
               <Item>
                 <ItemContent>
-                  <ItemTitle>{t("server.settings.leaveTitle")}</ItemTitle>
-                  <ItemDescription>{t("server.settings.leaveDescription")}</ItemDescription>
+                  <ItemTitle>{t("server.settings.hostKeyRotate")}</ItemTitle>
+                  <ItemDescription>{t("server.settings.hostKeyDescription")}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Button
                     type="button"
                     size="sm"
-                    variant="destructive"
+                    variant="outline"
                     disabled={Boolean(busy())}
                     onClick={() =>
                       setPanels((state) => {
-                        state.confirmLeave = true;
+                        state.confirmRotateKey = true;
                       })
                     }
                   >
-                    {t("server.settings.leaveTitle")}
-                  </Button>
-                </ItemActions>
-              </Item>
-            </ItemGroup>
-          </SettingsSection>
-        </Show>
-        <Show when={canRemove()}>
-          <SettingsSection title={t("server.settings.removeTitle")}>
-            <ItemGroup class="settings-modal-card">
-              <Item>
-                <ItemContent>
-                  <ItemTitle>{t("server.settings.removeTitle")}</ItemTitle>
-                  <ItemDescription>{t("server.settings.removeDescription")}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={Boolean(busy())}
-                    onClick={() =>
-                      setPanels((state) => {
-                        state.confirmLeave = true;
-                      })
-                    }
-                  >
-                    {t("server.settings.removeTitle")}
+                    {t("server.settings.hostKeyRotateAction")}
                   </Button>
                 </ItemActions>
               </Item>
@@ -543,25 +465,6 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
           </SettingsSection>
         </Show>
       </>
-    );
-  }
-
-  function LeaveDialog() {
-    return (
-      <Show when={panels.confirmLeave && (canLeave() || canRemove())}>
-        <LeaveServerDialog
-          server={props.server}
-          removeOwned={canRemove()}
-          onClose={() =>
-            setPanels((state) => {
-              state.confirmLeave = false;
-            })
-          }
-          onLeave={async () => {
-            await (canRemove() ? props.onRemoveServer?.() : props.onLeaveServer?.());
-          }}
-        />
-      </Show>
     );
   }
 
@@ -595,7 +498,6 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
 
   return {
     Panel,
-    LeaveDialog,
     RotateKeyDialog,
     editing: () => panels.identity.editing,
     identityDirty,

@@ -258,7 +258,7 @@ function decodeRow(value: unknown): OutboxRow | null {
   };
 }
 
-export function decodeOutboxState(parsed: unknown): OutboxState | null {
+function decodeOutboxState(parsed: unknown): OutboxState | null {
   if (!isDynamicRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.rows)) return null;
   return {
     rows: parsed.rows.flatMap((row) => decodeRow(row) ?? []),

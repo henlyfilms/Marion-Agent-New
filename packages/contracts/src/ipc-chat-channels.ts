@@ -6,7 +6,6 @@ import { type ConversationMessage, isConversationMessage } from "./ipc-conversat
 import { optionalHistoryExtent } from "./ipc-decoding";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-export const CHANNEL_CHATS_CAPABILITY = "channel-chats-v1";
 export const CHANNEL_DELETE_CAPABILITY = "channel-delete-v1";
 export const CHANNEL_TASK_CANCEL_CAPABILITY = "channel-task-cancel-v1";
 export const SIGNED_OUT_CHANNEL_MEMBER_ID = "local";
@@ -62,7 +61,7 @@ export interface ChannelDraft {
 
 export type ChannelBrowser = { kind: "members" } | { kind: "none" } | { kind: "member"; agentId: string };
 
-export const CHANNEL_BROWSER_MEMBERS: ChannelBrowser = { kind: "members" };
+const CHANNEL_BROWSER_MEMBERS: ChannelBrowser = { kind: "members" };
 
 export function isChannelBrowser(value: unknown): value is ChannelBrowser {
   if (!isDynamicRecord(value)) return false;
@@ -219,7 +218,7 @@ export interface ChannelReadInput {
   beforeSequence?: number | undefined;
 }
 
-export function normalizeChannelDraft(value: unknown): DynamicRecord | undefined {
+function normalizeChannelDraft(value: unknown): DynamicRecord | undefined {
   if (!isDynamicRecord(value)) return undefined;
   if (!("purpose" in value)) return value;
   const { purpose, ...rest } = value;
@@ -323,7 +322,7 @@ function sequence(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-export function isChannel(value: unknown): value is Channel {
+function isChannel(value: unknown): value is Channel {
   return (
     isDynamicRecord(value) &&
     isChannelDraft(value, INPUT_LIMITS.storedChannelInstructions) &&
@@ -369,12 +368,6 @@ function linksMessages(messages: readonly ChannelMessage[]): (task: ChannelTask)
   const taskIds = new Set(messages.map((item) => item.taskId));
   const messageIds = new Set(messages.map((item) => item.id));
   return (task) => taskIds.has(task.id) || messageIds.has(task.requestMessageId);
-}
-
-export function channelPageTasks(tasks: readonly ChannelTask[], messages: readonly ChannelMessage[]): ChannelTask[] {
-  const openRuns = new Set(tasks.flatMap((task) => (finishedChannelTask(task) ? [] : [task.rootTaskId])));
-  const linked = linksMessages(messages);
-  return tasks.filter((task) => openRuns.has(task.rootTaskId) || linked(task));
 }
 
 export function mergeChannelTasks(

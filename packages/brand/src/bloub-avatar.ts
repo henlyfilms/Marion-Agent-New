@@ -106,7 +106,7 @@ export const AVATAR_HUE_CHOICES: ReadonlyArray<{ hue: AvatarHue; label: string }
   { hue: 320, label: "Magenta" },
 ];
 
-export const AVATAR_COLOR_PRESETS = {
+const AVATAR_COLOR_PRESETS = {
   pink: "#f27ba5",
   sky: "#38bdf8",
   navy: "#34479c",
@@ -193,37 +193,6 @@ export function serverPlushHex(serverId: string, color: string | null | undefine
 
 function automaticColor(seed: string): ServerPlushColor {
   return requiredItem(AUTOMATIC_COLORS, stableIndex(`${seed}:color`, AUTOMATIC_COLORS.length));
-}
-
-export function avatarCandidateSeeds(agentId: string, currentSeed: string, batch: number): string[] {
-  const candidates = [currentSeed];
-  const firstProfile = bloubAvatarProfile(currentSeed, null);
-  const unseenSilhouetteIds = new Set<SupportedAvatarSilhouetteId>(SEEDED_SUPPORTED_SILHOUETTES);
-  const usedExpressions = new Set<ExpressionId>([firstProfile.expression]);
-  unseenSilhouetteIds.delete(firstProfile.shape);
-  let index = 1;
-
-  while (unseenSilhouetteIds.size > 0) {
-    const candidate = `${agentId}:avatar:${batch}:${index}`;
-    index += 1;
-    if (candidates.includes(candidate)) continue;
-    const profile = bloubAvatarProfile(candidate, null);
-    if (!unseenSilhouetteIds.delete(profile.shape)) continue;
-    candidates.push(candidate);
-    usedExpressions.add(profile.expression);
-  }
-
-  while (candidates.length < 12) {
-    const candidate = `${agentId}:avatar:${batch}:${index}`;
-    index += 1;
-    if (candidates.includes(candidate)) continue;
-    const profile = bloubAvatarProfile(candidate, null);
-    if (usedExpressions.has(profile.expression)) continue;
-    candidates.push(candidate);
-    usedExpressions.add(profile.expression);
-  }
-
-  return candidates;
 }
 
 const FACE_SEED_TRIES = 10_000;

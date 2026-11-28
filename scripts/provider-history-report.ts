@@ -85,7 +85,7 @@ interface Options {
   outputPath: string;
 }
 
-export async function runProviderHistoryReport(options: Options): Promise<Report> {
+async function runProviderHistoryReport(options: Options): Promise<Report> {
   const databaseRoot = await mkdtemp(join(tmpdir(), "openbot-provider-history-report-"));
   const homeRoot = await mkdtemp(join(tmpdir(), "openbot-provider-history-report-home-"));
   const database = new OpenBotDatabase(databaseRoot);

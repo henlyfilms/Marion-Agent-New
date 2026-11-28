@@ -3,9 +3,9 @@ import { IMAGE_SIZE_HEADER_BYTES, type ImageSize, imageSizeFromBytes } from "@op
 import { Effect } from "effect";
 
 const SIZE_MEMORY_LIMIT = 4_096;
-export const IMAGE_HEADER_READ_CONCURRENCY = 4;
+const IMAGE_HEADER_READ_CONCURRENCY = 4;
 
-export const readImageHeaderSize = (path: string) =>
+const readImageHeaderSize = (path: string) =>
   Effect.tryPromise(async () => {
     const file = await open(path, "r");
     try {

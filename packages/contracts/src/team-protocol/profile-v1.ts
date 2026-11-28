@@ -9,7 +9,7 @@ function identifier(value: unknown): value is string {
   return bounded(value, 128) && value.length > 0;
 }
 
-export function decodeProfileV1Draft(value: unknown, complete: boolean): TeamProtocolV1JsonObject {
+function decodeProfileV1Draft(value: unknown, complete: boolean): TeamProtocolV1JsonObject {
   if (
     !isDynamicRecord(value) ||
     !bounded(value.name, 80) ||

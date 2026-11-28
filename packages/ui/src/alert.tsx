@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 import { cx } from "./utils";
 
-export type AlertTone = "neutral" | "success" | "warning" | "danger";
+type AlertTone = "neutral" | "success" | "warning" | "danger";
 
 export interface AlertProps extends JSX.HTMLAttributes<HTMLDivElement> {
   tone?: AlertTone;

@@ -1,7 +1,4 @@
 import type { ChatWindowTarget } from "@openbot/contracts/ipc";
-import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
-import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
-import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
@@ -23,8 +20,6 @@ import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
-import { serverRoleCanAdminister } from "../servers/server-capabilities";
-import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -41,8 +36,7 @@ export function WorkspaceSidebar() {
   const platform = usePlatform();
   const channels = useChannels();
   const windowPage = useWindowPage();
-  const serverScope = useServerScope();
-  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const { activeServer, activeServerId } = useServers();
   const [chatWindows, setChatWindows] = createSignal<ChatWindowTarget[]>([]);
   onSettled(() => {
     const unsubscribe = appPort().onChatWindows(setChatWindows);
@@ -88,9 +82,8 @@ export function WorkspaceSidebar() {
     setAgentHiddenByUser,
     setAgentMuted,
   } = useAgentActions();
-  const muteSupported = () => activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
-  const hideAllowed = () =>
-    activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
+  const muteSupported = () => true;
+  const hideAllowed = () => activeServer() !== undefined;
   const { pendingPrompts, approvals } = useTurns();
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
   const { teamPresence } = usePresence();
@@ -137,14 +130,7 @@ export function WorkspaceSidebar() {
     if (!open && wasOpen) alertCards.refresh();
   });
 
-  const channelsListed = () => channels.supported();
-  const sidebarChannels = () =>
-    !channels.state.listed && (!serverScope.loaded() || channels.supported()) && serverScope.frameChannels().length > 0
-      ? serverScope.frameChannels()
-      : channelsListed()
-        ? channels.state.channels
-        : [];
-  const visibleChannels = createMemo(() => sidebarChannels().filter((channel) => !channel.archived));
+  const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
 
   const { agentStates: sidebarAgentStates, agentMoods } = createAgentActivity();
 
@@ -175,24 +161,20 @@ export function WorkspaceSidebar() {
   return (
     <Sidebar
       channels={visibleChannels()}
-      deletedChannels={sidebarChannels().filter((channel) => channel.archived)}
+      deletedChannels={channels.state.channels.filter((channel) => channel.archived)}
       activeChannelId={channels.state.selectedId}
       onSelectChannel={(id) => void channels.open(id)}
       onEditChannel={(id) => void channels.editChannel(id)}
       onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
       onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}
-      showingArchivedChannels={channelsListed() && channels.state.archived}
-      onToggleArchivedChannels={channelsListed() ? channels.toggleArchived : undefined}
-      onCreateChannel={channelsListed() ? channels.create : undefined}
+      showingArchivedChannels={channels.state.archived}
+      onToggleArchivedChannels={channels.toggleArchived}
+      onCreateChannel={channels.create}
       onMarkAllRead={() => {
         void markAllAgentMessagesRead();
         void channels.markAllRead();
       }}
-      learning={
-        activeServer()?.kind === "remote"
-          ? undefined
-          : { count: learningCount(), onOpen: () => openAppSettings(null, "learning") }
-      }
+      learning={{ count: learningCount(), onOpen: () => openAppSettings(null, "learning") }}
       hasUnread={
         agentList().some((agent) => !userPausedAgentIds().has(agent.id) && (agentUnreadReplies()[agent.id] ?? 0) > 0) ||
         channels.hasUnread()
@@ -217,17 +199,15 @@ export function WorkspaceSidebar() {
       channelPreviewsPending={!channels.state.listed}
       agentMoods={agentMoods()}
       layout={sidebarLayout()}
-      layoutMutable={activeServerSupportsCapability("sidebar-layout")}
+      layoutMutable={true}
       chatOrder={layout.sidebarChatOrder()}
       onChatOrderChange={layout.setSidebarChatOrder}
       tabIds={sidebarTabIds()}
       onTabIdsChange={setSidebarTabIds}
-      foldersSupported={activeServerSupportsCapability("sidebar-folders-v1")}
+      foldersSupported={true}
       collapsedSectionIds={collapsedSidebarSectionIds()}
       onMutateLayout={mutateSidebarLayout}
-      sectionDuplicateSupported={
-        activeServerSupportsCapability("agent-duplication") && activeServerSupportsCapability("sidebar-layout")
-      }
+      sectionDuplicateSupported={true}
       duplicatingSectionIds={duplicatingSectionIds()}
       onDuplicateSection={duplicateSection}
       onToggleSection={toggleSidebarSection}
@@ -246,7 +226,7 @@ export function WorkspaceSidebar() {
         openAgentSetup();
       }}
       onEditAgent={editAgent}
-      duplicateSupported={activeServerSupportsCapability("agent-duplication")}
+      duplicateSupported={true}
       duplicatingAgentIds={duplicatingAgentIds()}
       onDuplicateAgent={duplicateAgent}
       onDeleteAgent={deleteAgent}
@@ -254,11 +234,7 @@ export function WorkspaceSidebar() {
       userHiddenAgentsWork={userHiddenAgentsWork()}
       unreadAgentIds={unreadAgentIds()}
       onMarkAgentRead={(agentId) => void markAgentChatRead(agentId)}
-      onMarkAgentUnread={
-        activeServerSupportsCapability(CONVERSATION_UNREAD_FROM_CAPABILITY)
-          ? (agentId) => void markAgentChatUnread(agentId)
-          : undefined
-      }
+      onMarkAgentUnread={(agentId) => void markAgentChatUnread(agentId)}
       mutedAgentIds={muteSupported() ? mutedAgentIds() : undefined}
       onSetAgentMuted={muteSupported() ? (agentId, muted) => void setAgentMuted(agentId, muted) : undefined}
       onHideAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, true) : undefined}

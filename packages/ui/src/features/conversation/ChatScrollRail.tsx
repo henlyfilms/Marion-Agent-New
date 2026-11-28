@@ -15,7 +15,7 @@ const MIN_SECTIONS = 2;
 
 const LABEL_LENGTH = 160;
 
-export interface ChatScrollSection {
+interface ChatScrollSection {
   key: string;
   label: string;
   reply?: string;
@@ -27,7 +27,7 @@ export interface ChatScrollRow {
   id: string;
 }
 
-export interface ChatScrollQuestion {
+interface ChatScrollQuestion {
   index: number;
   key: string;
   label: string;
@@ -45,7 +45,7 @@ export function unloadedHistory(
   return page?.olderCount ? { count: page.olderCount, oldestAt: page.oldestAt } : undefined;
 }
 
-export function chatScrollQuestions<Row extends ChatScrollRow>(
+function chatScrollQuestions<Row extends ChatScrollRow>(
   rows: readonly Row[],
   question: (row: Row) => string | undefined,
   labels: Map<string, string> = new Map(),
@@ -76,7 +76,7 @@ export function chatScrollQuestions<Row extends ChatScrollRow>(
   return { questions, labels: next };
 }
 
-export function chatScrollSections(input: {
+function chatScrollSections(input: {
   questions: readonly ChatScrollQuestion[];
   rowCount: number;
   storedCount: number;

@@ -53,7 +53,7 @@ export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Recor
 
 export type SidebarAgentWait = Extract<SidebarAgentState, { kind: "waiting" | "limited" }>;
 
-export function sidebarAgentWait(
+function sidebarAgentWait(
   agentId: string,
   input: Pick<SidebarAgentStatesInput, "pendingPrompts" | "pendingApprovals" | "usageLimits">,
 ): SidebarAgentWait | undefined {

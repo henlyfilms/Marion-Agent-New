@@ -1,5 +1,4 @@
 import type { MarketplaceSkillDetail } from "./ipc-skills";
-import { isDynamicRecord, isString } from "./runtime-values";
 
 export interface GithubSkill {
   id: string;
@@ -20,7 +19,7 @@ export interface GithubSkillSource {
   skills: GithubSkill[];
 }
 
-export const GITHUB_SKILL_ID_PREFIX = "github:";
+const GITHUB_SKILL_ID_PREFIX = "github:";
 export const GITHUB_SKILL_ID_MAX_LENGTH = 256;
 export const GITHUB_SKILLS_PER_LINK = 100;
 export const GITHUB_SKILL_INSTRUCTIONS_MAX_LENGTH = 128 * 1024;
@@ -107,54 +106,5 @@ export function githubSkillDetail(source: GithubSkillSource, skill: GithubSkill)
     bundleSha256: "",
     files: skill.files,
     instructions: skill.instructions,
-  };
-}
-
-export function decodeGithubSkillSource(value: unknown): GithubSkillSource {
-  if (
-    !isDynamicRecord(value) ||
-    !isString(value.owner) ||
-    !isString(value.repo) ||
-    !isString(value.commit) ||
-    !COMMIT.test(value.commit) ||
-    !isString(value.committedAt) ||
-    !isString(value.path) ||
-    !Array.isArray(value.skills) ||
-    value.skills.length > GITHUB_SKILLS_PER_LINK
-  )
-    throw new Error("Invalid GitHub skills response.");
-  return {
-    owner: value.owner,
-    repo: value.repo,
-    commit: value.commit,
-    committedAt: value.committedAt,
-    path: value.path,
-    skills: value.skills.map(decodeGithubSkill),
-  };
-}
-
-function decodeGithubSkill(value: unknown): GithubSkill {
-  if (
-    !isDynamicRecord(value) ||
-    !isString(value.id) ||
-    !parseGithubSkillId(value.id) ||
-    !isString(value.path) ||
-    !isString(value.slug) ||
-    !isString(value.name) ||
-    !isString(value.description) ||
-    !isString(value.instructions) ||
-    value.instructions.length > GITHUB_SKILL_INSTRUCTIONS_MAX_LENGTH ||
-    !Array.isArray(value.files) ||
-    !value.files.every(isString)
-  )
-    throw new Error("Invalid GitHub skills response.");
-  return {
-    id: value.id,
-    path: value.path,
-    slug: value.slug,
-    name: value.name,
-    description: value.description,
-    instructions: value.instructions,
-    files: value.files,
   };
 }

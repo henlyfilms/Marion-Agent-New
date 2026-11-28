@@ -7,20 +7,20 @@ import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "./runtime-values"
 
 export const CHAT_VISUAL_MIN_HEIGHT = 80;
 export const CHAT_VISUAL_MAX_HEIGHT = 2000;
-export const CHAT_VISUAL_DEFAULT_HEIGHT = 240;
+const CHAT_VISUAL_DEFAULT_HEIGHT = 240;
 
-export const CHAT_VISUAL_THEME_FRAGMENT = "openbot-theme=";
+const CHAT_VISUAL_THEME_FRAGMENT = "openbot-theme=";
 
-export const CHAT_VISUAL_SIZE_CHANGED = "ui/notifications/size-changed";
-export const CHAT_VISUAL_HOST_CONTEXT_CHANGED = "ui/notifications/host-context-changed";
-export const CHAT_VISUAL_OPEN_LINK = "ui/open-link";
-export const CHAT_VISUAL_REQUEST_DISPLAY_MODE = "ui/request-display-mode";
-export const CHAT_VISUAL_MESSAGE = "ui/message";
-export const CHAT_VISUAL_UPDATE_MODEL_CONTEXT = "ui/update-model-context";
-export const CHAT_VISUAL_OPEN_IMAGE = "openbot/notifications/open-image";
-export const CHAT_VISUAL_KEY_DOWN = "openbot/notifications/keydown";
-export const CHAT_VISUAL_SELECTION_CHANGED = "openbot/notifications/selection-changed";
-export const CHAT_VISUAL_FOCUSED = "openbot/notifications/focused";
+const CHAT_VISUAL_SIZE_CHANGED = "ui/notifications/size-changed";
+const CHAT_VISUAL_HOST_CONTEXT_CHANGED = "ui/notifications/host-context-changed";
+const CHAT_VISUAL_OPEN_LINK = "ui/open-link";
+const CHAT_VISUAL_REQUEST_DISPLAY_MODE = "ui/request-display-mode";
+const CHAT_VISUAL_MESSAGE = "ui/message";
+const CHAT_VISUAL_UPDATE_MODEL_CONTEXT = "ui/update-model-context";
+const CHAT_VISUAL_OPEN_IMAGE = "openbot/notifications/open-image";
+const CHAT_VISUAL_KEY_DOWN = "openbot/notifications/keydown";
+const CHAT_VISUAL_SELECTION_CHANGED = "openbot/notifications/selection-changed";
+const CHAT_VISUAL_FOCUSED = "openbot/notifications/focused";
 
 export type ChatVisualDisplayMode = "inline" | "fullscreen";
 const DISPLAY_MODES: readonly ChatVisualDisplayMode[] = ["inline", "fullscreen"];

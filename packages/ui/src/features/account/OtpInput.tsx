@@ -4,9 +4,9 @@ import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 
-export type OtpInputStatus = "idle" | "verifying" | "error" | "success";
+type OtpInputStatus = "idle" | "verifying" | "error" | "success";
 
-export type OtpInputSize = "default" | "compact";
+type OtpInputSize = "default" | "compact";
 
 interface OtpInputProps {
   value: string;

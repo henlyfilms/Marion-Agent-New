@@ -9,7 +9,7 @@ The mobile workflows are separate from the desktop tag release described below.
 OpenBot updates are published through GitHub Releases and installed with `electron-updater`.
 macOS requires every auto-updatable build to be signed with a Developer ID Application certificate.
 The release workflow also notarizes and staples the macOS application before publishing it. A Windows
-x64 tag release is signed with Azure Artifact Signing (see [Windows signing](#windows-signing)). Linux
+x64 tag release is signed with Azure Artifact Signing. Linux
 releases are unsigned, and the Linux AppImage carries no signature.
 All three platforms must pass before one release is published. A release also requires the pinned
 Sunshine and Moonlight Web runtime artifacts. GitHub Actions downloads those artifacts, checks SHA-256, and
@@ -45,222 +45,6 @@ Create the `release` environment in `nightly-labs/openbot`, then add these envir
 
 Do not use an Apple Development certificate. Direct distribution and native macOS updates require a
 Developer ID Application certificate. Never commit signing credentials to the repository.
-
-### Docker package access
-
-The Docker image needs no secret: the `docker-publish` job pushes with `GITHUB_TOKEN`.
-[GHCR makes new packages private](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry),
-even when the source repository is public. A successful push does not confirm public access.
-
-After the first push, a package administrator must open the
-[OpenBot package](https://github.com/orgs/nightly-labs/packages/container/package/openbot):
-
-1. Open **Package settings** and set **Change visibility** to **Public**.
-2. Check that the package is linked to `nightly-labs/openbot`. The Dockerfile sets the
-   `org.opencontainers.image.source` label for this link.
-3. Under **Manage Actions access**, check that `nightly-labs/openbot` has write access.
-
-If **Public** is disabled by organization administrators, an organization owner must enable
-**Public** under **Package creation** in the
-[organization package settings](https://github.com/organizations/nightly-labs/settings/packages).
-Make OpenBot public, then restore the previous organization policy. Existing public packages stay
-public when this creation permission is disabled again.
-
-If a release pushed its image but users cannot pull it, check these settings first. Changing
-visibility makes the existing tags public; no rebuild is needed. Tags `0.30.0` and `0.31.0` have
-no `v` prefix. Later releases also publish `v<version>` as an alias.
-
-Check access with an empty Docker configuration, so a saved login cannot hide the fault:
-
-```sh
-anonymous_config=$(mktemp -d)
-docker --config "$anonymous_config" manifest inspect ghcr.io/nightly-labs/openbot:latest
-docker --config "$anonymous_config" manifest inspect ghcr.io/nightly-labs/openbot:0.30.0
-rm -rf "$anonymous_config"
-```
-
-The release workflow checks anonymous access to the version, `v<version>` and `latest` tags,
-including both Linux architectures. A failure leaves the GitHub Release and pushed images in
-place. Correct the package settings, then run the failed job again.
-
-## Hosted-server snapshots
-
-After GitHub publication, `Publish boat server snapshot` builds the Linux x64 release into a boat
-named snapshot (`openbot-server-production-<version>` with dots replaced by hyphens), then selects
-it for new production servers. It uses the tagged hosting scripts,
-the published `SHA256SUMS-linux.txt`, and `https://api.openbot.run`. The builder checks the AppImage
-checksum and installed version and requires an empty host profile before saving the snapshot.
-Existing servers and the test Worker do not change.
-
-Before the first release with this job, configure the `cloudflare-production` GitHub Environment:
-
-- Add `BOAT_TEMPLATE_API_KEY`, a separate boat key with sandbox, file, command and named snapshot
-  access. Keep the limited `BOAT_API_KEY` on the Worker.
-- Keep `CLOUDFLARE_PRODUCTION_DEPLOY_TOKEN` and the `CLOUDFLARE_ACCOUNT_ID` variable used by deployment.
-- Permit the tag pattern `v*.*.*` in addition to the `main` branch. The release job runs on a tag.
-
-`release:preflight` checks these settings. The hosted job and production Worker deployment share
-one concurrency group. The job checks GitHub's latest stable release before building and again
-before selection. It writes only the Worker's `HOSTED_SERVER_TEMPLATE` secret. Normal CI and local
-production deployments preserve it; the old GitHub variable is ignored. `hosting:setup` now sets
-up billing and webhooks only and no longer accepts `--template`.
-
-A failed hosted job leaves the GitHub Release published and the previous template selected.
-Run the failed job again after correcting the cause. A ready snapshot is reused; a save in progress
-is polled; a failed snapshot requires operator inspection. The builder never replaces an existing
-snapshot. It stops at 10 snapshots even if boat permits paid storage above that count.
-
-Before the build, the job removes production snapshots of older releases. It keeps the 2 newest
-ready ones, so 3 releases remain with the new one; the newest of them stays selected until the new
-release replaces it. A failed snapshot of an older release is removed too. It keeps a snapshot that
-is saving or has an unknown status, any snapshot newer than the release, and each
-`provider_template` of a production server that is not deleted and has no sandbox yet, because a
-create retry sends its first request again. The job reads these from the production D1
-database and stops if it cannot. Servers already made from a removed snapshot keep running. Names
-without the `openbot-server-production-` prefix are never removed; confirm that neither Worker nor
-any pending create needs one before removing it by hand.
-
-A successful job reports the selected version in its Actions summary. Verify the first rollout by
-creating a temporary production server and checking its initial installed version. Record the
-result under `.openbot-build/`; remove only that temporary server after the check. This remote check
-is separate from local checks and requires production access.
-
-## Windows signing
-
-A tag build signs the Windows release with Azure Artifact Signing. It needs no secret:
-
-- The Artifact Signing account `synthetifyartifactsign` (East US, `https://eus.codesigning.azure.net/`)
-  holds the Public Trust certificate profile `SYNTHETIFY`, issued to
-  `SYNTHETIFY LABS SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ`. Microsoft issues a new short-lived
-  certificate each day with the same subject.
-- The Entra app registration `openbot-release-signing` has the **Artifact Signing Certificate Profile
-  Signer** role on that profile only. Its federated credential trusts the subject
-  `repo:nightly-labs@100160810/openbot@1332461149:environment:release`, because this repository uses
-  GitHub's immutable OIDC subject format. A dry run has no environment, so it cannot sign.
-- The `windows` job logs in with `azure/login`, caches a token for the signing service, and runs
-  `bun run dist:win --config electron-builder.windows-signing.yml`, then runs `az account clear`, so
-  the steps after the build have no Azure session. That overlay adds
-  `win.azureSignOptions` and `forceCodeSigning`. electron-builder signs `OpenBot.exe`, every `.exe` from
-  `extraResources` (the remote desktop runtime and the Computer Use driver), the NSIS
-  installer, and its uninstaller. It does not sign the `.node` and `.dll` files of the voice runtime,
-  because the overlay sets no `win.signExts`. The provider CLIs are not packaged on Windows, so their
-  vendor signatures do not change.
-- `verify:package:win --require-signature` requires a valid signature with the `app-update.yml`
-  publisher on each of those executables, and the next step requires the same signer on the
-  installer. A dry run requires `NotSigned` instead.
-- `-f mode=windows-signing` checks the login and the signing service without a release (see
-  [Publish a version](#publish-a-version) for the command).
-
-electron-builder writes `publisherName` to `app-update.yml`. An installed signed build accepts an
-update only when its installer certificate has that CN. A change of the legal name or of the identity
-validation therefore stops auto-updates for every signed install: ship a release that lists both names
-in `publisherName` before the certificate changes. An unsigned install has no `publisherName` and
-accepts the first signed update.
-
-The signature removes the Unknown publisher warning. SmartScreen can still warn until the new
-certificate builds download reputation.
-
-## Build the remote desktop runtime
-
-`native-runtime.lock.json` pins the upstream source for Sunshine `v2026.516.143833` and Moonlight Web
-`v2.10.0` by full commit and source archive SHA-256. Each entry also records the reviewable OpenBot
-patch applied to that source. Build on the target platform:
-
-```bash
-bun run build:remote-desktop-runtime
-bun run verify:remote-desktop-runtime
-```
-
-The command writes binaries, the static Moonlight viewer, GPL-3.0 licenses, corresponding-source
-metadata, and SHA-256 checksums under `build/remote-desktop-runtime/<platform>/<arch>`. Publish the
-exact corresponding source for both GPL components with every binary release. A release must stop if
-a binary, license, source manifest, checksum, platform signature, or notarization result is missing.
-
-Use this source build only to make or reproduce a runtime version. The
-`.github/workflows/remote-desktop-runtime.yml` workflow builds macOS ARM64, macOS x64, Windows x64 and Linux x64
-when the recipe or a pinned input changes. It publishes an immutable GitHub prerelease named
-`remote-desktop-runtime-<input-digest>`. The prerelease contains the four deterministic archives, SPDX
-SBOMs, build provenance, and `remote-desktop-runtime-manifest.json`. It is not an OpenBot application
-update and it must never contain `latest.yml`.
-
-PR pushes do not cancel an active runtime build. The next run reuses a successful native build
-from the same PR and platform when its native inputs and build tools are unchanged. It still runs
-verification and the macOS or Linux smoke test against the current checkout. A cache miss rebuilds the
-runtime. Pushes to `main` and manual dispatches do not use the PR build cache.
-
-After publication, the workflow opens a draft PR that adds the release tag and SHA-256 values to
-`native-runtime.lock.json`. That job runs only from `main`, because it pins against the lock it checks
-out: the input digest is derived from the recipe on disk, and a manifest built from a different recipe
-is refused.
-
-So a branch that changes the recipe pins by hand, and must, or merging it leaves `main` with an
-unpinned lock -- which is not a degraded state but a broken one, because
-`prepare-remote-desktop-runtime.ts` throws and takes every `package`, `dist:mac`, `dist:win` and `dist:linux` run
-with it. From the branch:
-
-```bash
-gh workflow run remote-desktop-runtime.yml --ref <branch>
-# once Publish and Verify published are green:
-gh release download remote-desktop-runtime-<input-digest> --pattern remote-desktop-runtime-manifest.json
-bun scripts/pin-remote-desktop-runtime.ts remote-desktop-runtime-manifest.json
-```
-
-To repeat verification after a download or CI setup failure, without replacing the published
-artifacts, run `gh workflow run remote-desktop-runtime.yml --ref <branch> -f verify_only=true`.
-This mode requires an existing release for the current input digest and runs installation, runtime
-verification, the macOS and Linux smoke tests, and application packaging. It does not build or publish.
-
-Commit the rewritten `native-runtime.lock.json` to the branch and merge it with the recipe, so `main`
-never sees the two apart. The pin does not change the input digest -- it covers `recipeVersion`, both
-source entries and `targets`, not the artifacts -- so it cannot invalidate the release it just pinned.
-
-Normal CI and application release jobs then use:
-
-```bash
-bun run install:remote-desktop-runtime
-bun run verify:remote-desktop-runtime
-```
-
-The installer accepts only the exact prerelease and assets in the lock file. It rejects a changed
-manifest, a changed archive, an unsafe archive path, and a mismatched source manifest. Do not replace
-assets in an existing runtime prerelease. Increase `recipeVersion` when the build process changes.
-
-### Sunshine security backports (runtime recipe 12)
-
-The Sunshine upstream base remains `v2026.516.143833` to keep the tested macOS input backend.
-The OpenBot patch includes these upstream security changes and regression tests:
-
-- `1583e7c4a7e99538c7700315a1d2a2101c6d2812`: validate input packets before queueing and
-  dispatch (GHSA-26q2-58j6-qmvv and GHSA-6w33-pjh7-p77c).
-- `82bccdf69894ee03ac422cc787f1ac9654da359d`: reject short ENet control packets
-  (GHSA-c428-87f8-rrv5).
-- `ccf97e38796be6cfcbff0ef248a684d39e181eba`: bind pairing approval to an explicit,
-  expiring request ID (GHSA-36ff-frg7-492f).
-- `4d768847fcd88cc94ac745c4611715c67d7d67e1`: require the exact enabled client
-  certificate and canonicalize stored certificate identities (GHSA-6jvv-jqr7-m6m3).
-
-Backport adaptations retain the older platform APIs and test fixtures. Native CI builds and runs
-only the relevant packet, pairing, REST authorization, and certificate regression tests. The local
-Moonlight client uses a random pairing name and approves only its matching loopback request ID.
-Moonlight now builds from the same upstream commit with the existing OpenBot patch and a fix
-that sends the configured pairing name instead of the upstream hard-coded name.
-The published runtime uses a new recipe/input digest; no existing release assets are replaced.
-The Linux GUI capability advisory GHSA-fp6g-27w5-489j does not apply: the Linux runtime is built
-with the tray off, and OpenBot gives Sunshine no file capabilities.
-
-### Linux runtime (recipe 16)
-
-The `linux-x64` target builds on Ubuntu 24.04 with GCC 14, X11 capture and software encoding only
-(CUDA, DRM, KWin, VAAPI, Vulkan, Wayland, portal and tray are off). The OpenBot patch adds an XTest
-input backend, because Xvfb does not read uinput devices. It also links libcap when DRM is off and
-adds a `vaMapBuffer2` shim, because the prebuilt FFmpeg needs libva 2.21 and Ubuntu 24.04 has 2.20.
-The runtime uses the system libraries of Ubuntu 24.04 that Ubuntu 26.04 also has; the hosted server
-template installs them (the remote desktop part of `scripts/hosting/packages.txt`). Since recipe 16,
-Boost.Locale has no ICU backend, and the runtime carries `lib/libminiupnpc.so.17` with its Debian
-licence, because Ubuntu 26.04 has only `libminiupnpc21`. Sunshine finds it through its RUNPATH
-`$ORIGIN/lib`. The build job checks with `ldd` that each executable finds all its libraries on
-Ubuntu 26.04.
-Linux arm64 builds only for local development and has no release artifact.
 
 ## Pin the Gemini CLI
 
@@ -524,45 +308,6 @@ its own local marker when post-update notes are added there. Desktop notes must 
 version or the version of a connected server. This desktop feature does not change mobile,
 public web, Signal, database schemas, or Team API contracts.
 
-### Discord announcement
-
-Each desktop release posts a message in the OpenBot Discord. Before publishing a desktop release,
-select the 3 to 5 changes in its `CHANGELOG.md` section that have the largest effect on users, and
-write them with the version in `.github/release-announcement.json`:
-
-```json
-{ "version": "x.y.z", "highlights": ["...", "...", "..."] }
-```
-
-Write each highlight as one short, plain sentence that tells the user what they can do now. Put a
-required upgrade step first. Use the rules of the post-update notes: do not copy commit messages,
-developer setup, internal paths, credentials, or unpublished plans. Replace the highlights of the
-previous release; the file holds only one version.
-
-`scripts/discord-release-announcement.ts` builds the message: a mention of the `Release Pings`
-role, the title `OpenBot vx.y.z is out`, the highlights, and a link to the version on `/changelog`.
-It notifies only that role, not `@everyone` or `@here`. Run
-`bun scripts/discord-release-announcement.ts check x.y.z` to see it. The tag workflow and
-`bun run release:preflight` stop when the file is not for the release version, has fewer than 3 or
-more than 5 highlights, has a highlight that is empty or has a placeholder, a line break or a
-mention, or makes a message longer than 2000 characters. They also stop when the
-`DISCORD_RELEASE_ROLE_ID` repository variable is not set or is not a Discord role ID. After the GitHub Release, the Docker image and the
-boat snapshot are published, the `discord-announce` job posts the message as OpenBot through the
-channel webhook in the `DISCORD_RELEASE_WEBHOOK_URL` secret of the `release` environment. The job
-fails, and posts nothing, when `DISCORD_RELEASE_ROLE_ID` is not set. A failed post does not undo the
-release: re-run the job. A re-run after a successful post posts the message again.
-
-One-time setup:
-
-1. In Discord, open the settings of the announcement channel, then Integrations > Webhooks. Make a
-   webhook named `OpenBot` with the OpenBot icon. Add its URL as the secret
-   `DISCORD_RELEASE_WEBHOOK_URL` of the `release` environment.
-2. In Discord, turn on Developer Mode, open Server Settings > Roles, right-click `Release Pings` and
-   select Copy Role ID. Add the ID as the repository variable `DISCORD_RELEASE_ROLE_ID`.
-
-The mobile app has its own post, file, webhook and workflow. It waits until both stores have the
-version. See the mobile Discord announcement.
-
 ## Publish a version
 
 Start from a clean, up-to-date `main` branch. For the first release, `package.json` and
@@ -793,7 +538,7 @@ asks for the check. A pause does not stop these:
   next restart: by the user, by an idle restart that the user asked for, or by an update that the
   admin of a joined server asked for.
 - New downloads from the website, Nix, the Docker image, and hosted and self-installed servers.
-  These do not read `stagingPercentage` (see [Servers and Docker](#servers-and-docker)).
+  These do not read `stagingPercentage`.
 - The Discord announcement. It says that the release is out when the release is published.
 
 ### Ship a patch over a paused release
@@ -815,20 +560,6 @@ electron-updater then sees an older version and offers no update. The update scr
 self-installed servers removes a staged copy of the bad release at its next check, but a server that
 boots before that check installs it. The Docker `latest` tag and the template of new hosted servers
 do not change back.
-
-### Servers and Docker
-
-Servers do not use the stage. Hosted and self-installed Linux servers update with
-`scripts/hosting/openbot-hosted-update` and `HostedUpdateAdapter`. They read `latest-linux.yml` or
-`latest-linux-arm64.yml`, check for an update 5 minutes after start and then every 6 hours, and
-install a downloaded release at the next boot or when an owner, an admin or a permitted member installs
-it in Server Settings > Updates. A hosted server also installs it when it is idle and no client uses
-it, because its automatic update switch is always on. A self-installed server or a container
-installs it when idle only when an owner turns on the switch (it is off by default). The version check is
-`isNewerRelease` in `packages/contracts/src/release-version.ts`, and the `newer()` of the update
-script gives the same result for each X.Y.Z release (`scripts/release-version-comparator-e2e.ts`). The `docker-publish` job moves the Docker `latest` tag when the
-release is published, and the `hosted-release` job selects the release for new hosted servers. So
-all servers get a new release in about 6 hours, and a pause does not stop them.
 
 ### Notes
 
@@ -869,42 +600,6 @@ How the apps use it:
 - A failed check never blocks. A failed request (offline, timeout, error status) keeps the last
   confirmed state. An answer with no readable minimum removes the block.
 - An install that cannot update itself (a Linux package, Nix) shows only the download page.
-
-## Browser extension
-
-Each release tag also releases the Chrome extension. `.github/workflows/release-extension.yml` runs
-on the tag push, builds the zip from the tag, and `scripts/chrome-web-store-release.ts` uploads it to
-the Chrome Web Store and submits it with automatic publish. The store reviews the version, then
-publishes it to all users. Chrome updates each install within a few hours. The extension version is
-the release version.
-
-The workflow does not upload, and the job summary says why, when:
-
-- the package asks for a permission, a host or a match pattern that the public version does not
-  have. Chrome can disable the extension for each user until the user accepts the new warning.
-  Confirm the change, then run the workflow by hand on the tag with `publish` and
-  `allow_new_permissions`;
-- an earlier version is still in review. The next release uploads after the review. To replace the
-  version in review, run the workflow by hand on the tag with `publish` and `replace_pending`;
-- the store already has this version or a newer one, for example after a patch of an older release.
-
-It also stops on a development build, a source map, or a manifest version that is not the tag. A run
-by hand on a branch only builds and checks the zip. The `release-extension-safely` skill audits a
-range for the hazards that the script cannot see: stored state, host capability gates and account
-service routes. Use it on a pull request that changes the extension.
-
-### One-time Chrome Web Store setup
-
-1. In Google Cloud, enable the **Chrome Web Store API** in a project, create a service account with
-   no roles, and create a JSON key for it.
-2. In the Chrome Web Store Developer Dashboard of the "Nightly" publisher, add the service account
-   email in **Account**. A publisher has one service account. Copy the publisher ID from
-   **Publisher > Settings**.
-3. In `nightly-labs/openbot`, create the `chrome-web-store` environment. Limit its deployments to
-   `v*.*.*` tags. Add the secret `CHROME_WEB_STORE_SERVICE_ACCOUNT_KEY` (the JSON key) and the
-   variable `CHROME_WEB_STORE_PUBLISHER_ID`.
-4. In the dashboard, set the distribution and the rollout percentage. The API publishes with the
-   saved settings. After a change of visibility in the dashboard, publish once by hand.
 
 ## Release health after publishing
 
@@ -1028,68 +723,3 @@ After publishing `v0.1.0`, keep one installed copy and use the first signed patc
 end-to-end updater acceptance test: check, download, restart, and confirm the version changed without
 losing local agents or queues. This cannot be proven with an unsigned development build because macOS
 updaters require both versions to share a valid Developer ID signature.
-
-## Managed-host release package
-
-The normal DMG remains the desktop application. The optional Host PKG installs managed-host
-infrastructure only. Both use the validated `v<VERSION>` tag and the exact same source commit.
-The macOS job fails if Host compilation, signing, payload verification, notarization, stapling,
-or checksum generation fails; it never publishes a release with the Host package silently omitted.
-
-Expected macOS assets:
-
-```text
-OpenBot-<VERSION>-arm64.dmg
-OpenBot-<VERSION>-arm64.zip
-OpenBot-Host-<VERSION>-arm64.pkg
-latest-mac.yml
-SHA256SUMS-macos.txt
-OpenBot-<VERSION>-macos.spdx.json
-OpenBot-Host-<VERSION>-macos.spdx.json
-OpenBot-<VERSION>-macos.sigstore.json
-OpenBot-<VERSION>-x64.dmg
-OpenBot-<VERSION>-x64.zip
-SHA256SUMS-macos-x64.txt
-OpenBot-<VERSION>-macos-x64.spdx.json
-OpenBot-<VERSION>-macos-x64.sigstore.json
-```
-
-The macOS checksum file covers the DMG, ZIP, and Host PKG. The existing provenance step consumes
-that file, so all three artifacts are attested against the same tag, commit, and release run.
-The publish job downloads `release-macos` and `release-macos-x64` and publishes the PKG with the
-other assets. `SHA256SUMS-macos-x64.txt` covers the x64 DMG and ZIP.
-`latest-mac.yml` still describes only Electron application updates; a `.pkg` reference is rejected.
-
-After verifying OpenBot.app, the macOS job:
-
-1. runs native account tests without creating users;
-2. imports the application and installer certificates into a temporary, isolated keychain;
-3. compiles standalone ARM64 `host-manager` and `openbot-host` executables with Bun, and the native
-   account helper with Swift; no target-machine runtime or compiler is required;
-4. signs all executables with **Developer ID Application**, hardened runtime and timestamp, and
-   checks their fixed identifiers and team `ZTRDTUL87R`;
-5. creates the fixed root:wheel package payload and signs the PKG with **Developer ID Installer**;
-6. expands it and rejects extra files, symlinks, unsafe modes/owners, version mismatches, changed
-   installer scripts, unexpected destinations, or non-system dynamic runtime dependencies;
-7. submits the PKG through `notarytool`, waits for `Accepted`, staples it, then requires successful
-   `pkgutil --check-signature`, `spctl --assess --type install`, and `stapler validate`;
-8. generates checksums and the Host payload SBOM, attests provenance, and uploads the PKG.
-
-The Bun executables need only `com.apple.security.cs.allow-jit` for JavaScriptCore's ARM64 JIT.
-The native account helper has no special entitlements. Library validation, executable-page
-protection, and the hardened runtime remain enabled. CI launches the signed standalone binaries
-with a system-only PATH and exercises a hot JavaScript loop before publication. Do not copy broad
-example Bun entitlements that disable these protections. If the pinned Bun version cannot pass
-these checks, stop the release and investigate; do not weaken the flags to obtain a signature.
-
-The release keychain and imported `.p12` files are deleted at step exit. The installer identity is
-mandatory and distinct from the application identity; add both new secrets before tagging. Never
-publish an unsigned Host package. The test fixture package is temporary, unsigned, never installed,
-and never uploaded as a release asset.
-
-CI does not install the root daemon or create tenant accounts on the runner. Package expansion,
-BOM ownership/mode verification, plist/signature checks, standalone smoke checks, and mocked CLI
-checks run there. Actual signed PKG installation/upgrade, new-account login, private-home isolation,
-and two-user Aqua relaunch remain the target-host acceptance gate.
-No tenant-data backup is made. Infrastructure updates require administrator installation of a
-newer signed Host PKG; the daemon never replaces itself.

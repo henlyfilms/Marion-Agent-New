@@ -5,7 +5,7 @@ import { ScrollEdges } from "../../components/ScrollEdges";
 import { firstTextDirection } from "../../content-direction";
 import { useText } from "../../text";
 
-export type DataTableAlignment = "left" | "center" | "right";
+type DataTableAlignment = "left" | "center" | "right";
 
 export interface DataTableBlock {
   type: "table";
@@ -20,7 +20,7 @@ export interface ComparisonTableBlock {
   rows: string[][];
 }
 
-export interface MessageTextBlock {
+interface MessageTextBlock {
   type: "text";
   text: string;
 }
@@ -127,7 +127,7 @@ export function DataTable(props: {
   );
 }
 
-export function dataTableMarkdown(table: Pick<DataTableBlock, "headers" | "alignments" | "rows">): string {
+function dataTableMarkdown(table: Pick<DataTableBlock, "headers" | "alignments" | "rows">): string {
   const row = (cells: readonly string[]) =>
     `| ${cells.map((cell) => cell.replace(/\\(?=[\\|]|$)/gu, "\\\\").replace(/\|/gu, "\\|")).join(" | ")} |`;
   const separator = table.headers.map((_, index) => {
@@ -137,7 +137,7 @@ export function dataTableMarkdown(table: Pick<DataTableBlock, "headers" | "align
   return [row(table.headers), `| ${separator.join(" | ")} |`, ...table.rows.map(row)].join("\n");
 }
 
-export function dataTableCsv(rows: readonly (readonly string[])[]): string {
+function dataTableCsv(rows: readonly (readonly string[])[]): string {
   return rows
     .map((cells) => cells.map((cell) => (/[",\r\n]/u.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell)).join(","))
     .join("\n");

@@ -35,13 +35,7 @@ import {
 } from "@openbot/ui/features/workflows/workflow-github";
 import { stableJson } from "@openbot/ui/features/workflows/workflow-history";
 import { mergeWorkflowGraphs } from "@openbot/ui/features/workflows/workflow-merge";
-import type {
-  WorkflowChannel,
-  WorkflowDiscordServer,
-  WorkflowPlace,
-  WorkflowSlackWorkspace,
-  WorkflowTelegramChat,
-} from "@openbot/ui/features/workflows/workflow-model";
+import type { WorkflowChannel, WorkflowPlace } from "@openbot/ui/features/workflows/workflow-model";
 import type { WorkflowOwnSpot } from "@openbot/ui/features/workflows/workflow-presence";
 import { EMPTY_WORKFLOW_RUN_VIEW, sameWorkflowStep } from "@openbot/ui/features/workflows/workflow-run-view";
 import { useText } from "@openbot/ui/text";
@@ -174,9 +168,6 @@ export function createWorkflowsController(host: WorkflowHost, requested?: Workfl
   const [summaries, setSummaries] = createSignal<readonly WorkflowSummary[]>(hostCache?.library ?? []);
   const [places, setPlaces] = createSignal<readonly WorkflowPlace[]>([]);
   const [channels, setChannels] = createSignal<readonly WorkflowChannel[]>([]);
-  const [discord, setDiscord] = createSignal<readonly WorkflowDiscordServer[]>([]);
-  const [telegram, setTelegram] = createSignal<readonly WorkflowTelegramChat[]>([]);
-  const [slack, setSlack] = createSignal<readonly WorkflowSlackWorkspace[]>([]);
   const [libraryPictures, setPictures] = createSignal<readonly StoredFileRow[]>([]);
   let picturesWanted = false;
   const [levels, setLevels] = createSignal<AgentAccessLevels | null>(hostCache?.levels ?? null);
@@ -635,15 +626,6 @@ export function createWorkflowsController(host: WorkflowHost, requested?: Workfl
     host.channels().then((next) => {
       if (!disposed) setChannels(next);
     }, report);
-    host.discordServers().then((next) => {
-      if (!disposed) setDiscord(next);
-    }, report);
-    host.telegramChats().then((next) => {
-      if (!disposed) setTelegram(next);
-    }, report);
-    host.slackWorkspaces().then((next) => {
-      if (!disposed) setSlack(next);
-    }, report);
     if (picturesWanted) readPictures();
   };
   const readPictures = () => {
@@ -1092,9 +1074,6 @@ export function createWorkflowsController(host: WorkflowHost, requested?: Workfl
     failed,
     places,
     channels,
-    discord,
-    telegram,
-    slack,
     pictures,
     uploadPicture,
     downloadMedia,

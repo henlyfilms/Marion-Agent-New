@@ -1,5 +1,4 @@
 import type { AppInfo } from "@openbot/contracts/ipc";
-import type { ServerView } from "@openbot/ui/features/servers/ServerMenu";
 import { SIDEBAR_CHAT_ORDERS, type SidebarChatOrder } from "@openbot/ui/features/sidebar/sidebar-types";
 import {
   PAGE_RAIL_HIDEABLE_ITEMS,
@@ -28,6 +27,8 @@ import {
 } from "./layout-constants";
 import { usePlatform } from "./platform";
 import { createSimpleContext } from "./simple-context";
+
+type ServerView = "rail" | "menu";
 
 function shouldAutoCompactSidebar(
   platform: AppInfo["platform"] | undefined,

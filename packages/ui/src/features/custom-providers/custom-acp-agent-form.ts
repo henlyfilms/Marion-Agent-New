@@ -13,7 +13,7 @@ import {
 import type { AppTranslate } from "@openbot/i18n";
 import { currentText } from "../../text";
 
-export interface CustomAcpEnvDraft {
+interface CustomAcpEnvDraft {
   name: string;
   value: string;
   savedName?: string;

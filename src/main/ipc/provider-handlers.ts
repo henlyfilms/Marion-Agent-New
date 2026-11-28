@@ -224,7 +224,7 @@ function parseRefreshProvidersInput(value: unknown): { automatic: boolean } {
   return { automatic: value.automatic };
 }
 
-export function parseProviderUseInput(value: unknown): { provider: AgentProviderId; on: boolean } {
+function parseProviderUseInput(value: unknown): { provider: AgentProviderId; on: boolean } {
   if (!isDynamicRecord(value) || typeof value.on !== "boolean") throw new Error("Invalid provider switch.");
   const provider = parseProviderId(value.provider);
   if (provider === "acp") throw new Error("Custom agents do not have a built-in provider switch.");
@@ -244,7 +244,7 @@ export function parseConnectProviderAccountInput(value: unknown): ConnectProvide
   };
 }
 
-export function parseConnectProviderAccountKeyInput(value: unknown): ConnectProviderAccountKeyInput {
+function parseConnectProviderAccountKeyInput(value: unknown): ConnectProviderAccountKeyInput {
   return { ...parseConnectProviderAccountInput(value), key: parseProviderApiKeyInput(value).key };
 }
 
@@ -253,7 +253,7 @@ export function parseRemoveProviderAccountInput(value: unknown): RemoveProviderA
   return { provider: parseProviderId(value.provider), accountId: requireString(value.accountId, "accountId") };
 }
 
-export function parseSetProviderAccountPoolInput(value: unknown): SetProviderAccountPoolInput {
+function parseSetProviderAccountPoolInput(value: unknown): SetProviderAccountPoolInput {
   if (
     !isDynamicRecord(value) ||
     typeof value.enabled !== "boolean" ||
@@ -271,16 +271,16 @@ export function parseSetProviderAccountPoolInput(value: unknown): SetProviderAcc
   };
 }
 
-export function parseSetLiveVoiceAccountInput(value: unknown): SetLiveVoiceAccountInput {
+function parseSetLiveVoiceAccountInput(value: unknown): SetLiveVoiceAccountInput {
   return { accountId: decodeLiveVoiceAccount(value) };
 }
 
-export function parseResetProviderUsageInput(value: unknown): ResetProviderUsageInput {
+function parseResetProviderUsageInput(value: unknown): ResetProviderUsageInput {
   if (!isDynamicRecord(value) || !isProviderAccountId(value.accountId)) throw new Error("Invalid provider account.");
   return { provider: parseProviderId(value.provider), accountId: value.accountId };
 }
 
-export function parseRenameProviderAccountInput(value: unknown): RenameProviderAccountInput {
+function parseRenameProviderAccountInput(value: unknown): RenameProviderAccountInput {
   if (!isDynamicRecord(value) || (value.label !== null && !isString(value.label)))
     throw new Error("Invalid provider account.");
   const label = value.label?.trim() || null;

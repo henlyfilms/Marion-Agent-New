@@ -21,7 +21,7 @@ import { currentText, type TextValue } from "../../text";
 
 type UsageText = Pick<TextValue, "t" | "format">;
 
-export type AccountUsageTone = PlanLimitTone;
+type AccountUsageTone = PlanLimitTone;
 
 export interface AccountUsageWindowRow {
   label: string;

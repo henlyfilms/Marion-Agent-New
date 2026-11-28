@@ -394,7 +394,7 @@ export function steerNoteFor(provider: AgentProvider, sender: QueueDelivery["sen
   return sender.kind === "agent" ? steerNote("teammate") : null;
 }
 
-export class SteerUnsupportedError extends Error {
+class SteerUnsupportedError extends Error {
   constructor(message = sourceText("error.backend.steerUnsupported")) {
     super(message);
   }

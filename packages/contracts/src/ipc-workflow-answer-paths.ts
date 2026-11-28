@@ -1,6 +1,6 @@
 import { type WorkflowEdge, type WorkflowGraph, type WorkflowNode, workflowLoopEdges } from "./ipc-workflows";
 
-export const WORKFLOW_PATH_WALK_LIMIT = 256;
+const WORKFLOW_PATH_WALK_LIMIT = 256;
 
 export interface WorkflowPathSource {
   node: WorkflowNode;

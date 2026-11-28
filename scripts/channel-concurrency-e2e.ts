@@ -4,7 +4,6 @@ import type { AgentTask, ChannelPage, ChannelTask } from "@openbot/contracts/ipc
 import {
   ChannelClient,
   connectChannelE2e,
-  hostCapabilities,
   LONG_PROMPT,
   queueBusy,
   SHORT_PROMPT,
@@ -13,7 +12,6 @@ import {
 } from "./channel-e2e-support";
 
 interface Report {
-  capabilities?: string[];
   archivedAtStart?: string[];
   restore?: { archived: boolean; restored: boolean };
   parallel?: { first: { owner: string | null; state: string }; second: { owner: string | null; state: string } };
@@ -34,12 +32,6 @@ const runningTask = (channel: ChannelPage, ownerAgentId: string): ChannelTask | 
   channel.tasks.find((task) => task.ownerAgentId === ownerAgentId && task.state === "running");
 
 try {
-  report.capabilities = (await hostCapabilities(session.instance)).filter((capability) =>
-    capability.startsWith("channel-"),
-  );
-  for (const capability of ["channel-chats-v1", "channel-delete-v1", "channel-attention-v1"])
-    assert.ok(report.capabilities.includes(capability), `The host does not advertise ${capability}.`);
-
   report.archivedAtStart = (await client.list()).filter((channel) => channel.archived).map((channel) => channel.name);
   const agents = (await client.agents()).filter((agent) => agentProviderDescriptor(agent.provider).concurrentTurns);
   assert.ok(agents.length >= 4, "This check needs four visible agents whose provider runs turns at the same time.");

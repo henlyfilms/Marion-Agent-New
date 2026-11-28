@@ -20,16 +20,11 @@ export interface ChatColors {
   members: MemberChatColorEntry[];
 }
 
-export interface SetAgentChatColorInput {
-  agentId: string;
-  color: AvatarColor | null;
-}
-
 function hasOnlyKeys(value: DynamicRecord, keys: readonly string[]): boolean {
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
-export function isAgentChatColorEntry(value: unknown): value is AgentChatColorEntry {
+function isAgentChatColorEntry(value: unknown): value is AgentChatColorEntry {
   return (
     isDynamicRecord(value) &&
     hasOnlyKeys(value, ["agentId", "color"]) &&
@@ -38,7 +33,7 @@ export function isAgentChatColorEntry(value: unknown): value is AgentChatColorEn
   );
 }
 
-export function isMemberChatColorEntry(value: unknown): value is MemberChatColorEntry {
+function isMemberChatColorEntry(value: unknown): value is MemberChatColorEntry {
   return (
     isDynamicRecord(value) &&
     hasOnlyKeys(value, ["memberId", "color"]) &&
@@ -59,15 +54,4 @@ export function isChatColors(value: unknown): value is ChatColors {
     value.members.every(isMemberChatColorEntry) &&
     new Set(value.members.map((member) => member.memberId)).size === value.members.length
   );
-}
-
-export function parseSetAgentChatColorInput(value: unknown): SetAgentChatColorInput {
-  if (
-    !isDynamicRecord(value) ||
-    !hasOnlyKeys(value, ["agentId", "color"]) ||
-    !isIdentifier(value.agentId) ||
-    (value.color !== null && !isAvatarColor(value.color))
-  )
-    throw new Error("Invalid chat color request.");
-  return { agentId: value.agentId, color: value.color };
 }

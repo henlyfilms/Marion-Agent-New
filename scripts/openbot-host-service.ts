@@ -5,7 +5,7 @@ export interface HostTenant {
   name: string;
   uid: number;
 }
-export interface HostCredential extends HostTenant {
+interface HostCredential extends HostTenant {
   password: string;
 }
 export interface HostSetupRequest {
@@ -124,7 +124,7 @@ export async function verifyHost(ops: HostAdminOperations): Promise<HostVerifica
   return results;
 }
 
-export interface HostTenantReport {
+interface HostTenantReport {
   uid: number;
   name: string | null;
   reporting: boolean;
@@ -155,7 +155,7 @@ export interface HostStatusReport {
   tenants: HostTenantReport[];
 }
 
-export interface HostStatusInput {
+interface HostStatusInput {
   config: HostManagerConfig | null;
   state: HostUpdateState | null;
   daemonRunning: boolean;
@@ -164,7 +164,7 @@ export interface HostStatusInput {
   now: number;
 }
 
-export function formatDuration(ms: number): string {
+function formatDuration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
@@ -292,7 +292,7 @@ function summarize(report: Omit<HostStatusReport, "summary">): string {
   }
 }
 
-export function describeHostStatus(input: HostStatusInput): HostStatusReport {
+function describeHostStatus(input: HostStatusInput): HostStatusReport {
   const { config, state, now } = input;
   const registered = config?.tenants ?? [];
   const stateAgeMs = state ? now - state.updatedAt : null;

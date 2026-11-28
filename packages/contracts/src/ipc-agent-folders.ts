@@ -4,7 +4,7 @@ import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf } from "./runti
 
 export const AGENT_FOLDER_LIMIT = 32;
 
-export const AGENT_FOLDER_COVERAGE_REASONS = ["already-added", "in-workspace", "in-shared", "in-folder"] as const;
+const AGENT_FOLDER_COVERAGE_REASONS = ["already-added", "in-workspace", "in-shared", "in-folder"] as const;
 export type AgentFolderCoverageReason = (typeof AGENT_FOLDER_COVERAGE_REASONS)[number];
 
 export interface AgentFolderCoverage {
@@ -12,8 +12,8 @@ export interface AgentFolderCoverage {
   folder: string;
 }
 
-export const AGENT_FOLDER_REFUSALS = ["protected", "missing", "limit"] as const;
-export type AgentFolderRefusal = (typeof AGENT_FOLDER_REFUSALS)[number];
+const AGENT_FOLDER_REFUSALS = ["protected", "missing", "limit"] as const;
+type AgentFolderRefusal = (typeof AGENT_FOLDER_REFUSALS)[number];
 
 export interface AgentFolder {
   path: string;
@@ -34,8 +34,8 @@ export type AgentFolderChange =
   | { outcome: "covered"; path: string; coverage: AgentFolderCoverage; list: AgentFolderList }
   | { outcome: "refused"; path: string; refusal: AgentFolderRefusal; list: AgentFolderList };
 
-export const AGENT_EXCLUSION_REFUSALS = ["outside", "root", "missing", "limit"] as const;
-export type AgentExclusionRefusal = (typeof AGENT_EXCLUSION_REFUSALS)[number];
+const AGENT_EXCLUSION_REFUSALS = ["outside", "root", "missing", "limit"] as const;
+type AgentExclusionRefusal = (typeof AGENT_EXCLUSION_REFUSALS)[number];
 
 export type AgentExclusionChange =
   | { outcome: "cancelled"; list: AgentFolderList }
@@ -142,7 +142,7 @@ function isAgentFolder(value: unknown): value is AgentFolder {
   return isDynamicRecord(value) && isBoundedString(value.path, INPUT_LIMITS.path) && isBoolean(value.found);
 }
 
-export function isAgentFolderList(value: unknown): value is AgentFolderList {
+function isAgentFolderList(value: unknown): value is AgentFolderList {
   return (
     isDynamicRecord(value) &&
     isBoundedString(value.workspace, INPUT_LIMITS.path) &&
@@ -162,7 +162,7 @@ function isCoverage(value: unknown): value is AgentFolderCoverage {
   );
 }
 
-export function isAgentFolderChange(value: DynamicRecord): value is AgentFolderChange & DynamicRecord {
+function isAgentFolderChange(value: DynamicRecord): value is AgentFolderChange & DynamicRecord {
   if (!isAgentFolderList(value.list)) return false;
   if (value.outcome === "cancelled") return true;
   if (!isBoundedString(value.path, INPUT_LIMITS.path)) return false;
@@ -172,7 +172,7 @@ export function isAgentFolderChange(value: DynamicRecord): value is AgentFolderC
   return value.outcome === "refused" && isOneOf(AGENT_FOLDER_REFUSALS, value.refusal);
 }
 
-export function isAgentExclusionChange(value: DynamicRecord): value is AgentExclusionChange & DynamicRecord {
+function isAgentExclusionChange(value: DynamicRecord): value is AgentExclusionChange & DynamicRecord {
   if (!isAgentFolderList(value.list)) return false;
   if (value.outcome === "cancelled") return true;
   if (!isBoundedString(value.path, INPUT_LIMITS.path)) return false;
@@ -246,7 +246,7 @@ function isAgentFolderBrowseEntry(value: unknown): value is AgentFolderBrowseEnt
   );
 }
 
-export function isAgentFolderBrowse(value: unknown): value is AgentFolderBrowse {
+function isAgentFolderBrowse(value: unknown): value is AgentFolderBrowse {
   return (
     isDynamicRecord(value) &&
     isBoundedString(value.path, INPUT_LIMITS.path) &&

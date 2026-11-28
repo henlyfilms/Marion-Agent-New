@@ -4,7 +4,7 @@ import { MessageDeleteRefused } from "../backend/message-delete";
 
 type MessageDeleteRefusal = MessageDeleteRefused["reason"];
 
-export class MessageDeleteRefusedError extends Error {
+class MessageDeleteRefusedError extends Error {
   readonly reason: MessageDeleteRefusal;
 
   constructor(reason: MessageDeleteRefusal) {

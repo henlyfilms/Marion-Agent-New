@@ -1,10 +1,5 @@
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
-import type {
-  ConversationMessageAuthor,
-  ConversationReadState,
-  DirectConversationSnapshot,
-  DirectMessage,
-} from "@openbot/contracts/ipc";
+import type { ConversationMessageAuthor, ConversationReadState } from "@openbot/contracts/ipc";
 import {
   CONTEXT_RESET_ITEM_TYPE,
   HOSTED_SITE_EVENT_ITEM_TYPE_PREFIX,
@@ -38,7 +33,7 @@ function isIncoming(message: { itemType?: string | undefined }, fromUser: boolea
   return !fromUser && itemTypeCountsAsUnread(message.itemType);
 }
 
-export function isIncomingConversationMessage(message: {
+function isIncomingConversationMessage(message: {
   author: ConversationMessageAuthor;
   itemType?: string | undefined;
 }): boolean {
@@ -96,24 +91,6 @@ export function preserveKnownAgentUnread(
   const throughIndex = throughMessageId ? messages.findIndex((message) => message.id === throughMessageId) : -1;
   if (throughMessageId && throughIndex < 0) return state;
   const unread = messages.slice(throughIndex + 1).filter(isIncomingAgentMessage);
-  if (unread.length <= state.unreadCount) return state;
-  return {
-    ...state,
-    unreadCount: unread.length,
-    firstUnreadMessageId: unread[0]?.id ?? null,
-  };
-}
-
-export function preserveKnownDirectUnread(
-  state: NonNullable<DirectConversationSnapshot["readState"]>,
-  boundary: number,
-  messages: DirectMessage[],
-  currentMemberId: string | undefined,
-): NonNullable<DirectConversationSnapshot["readState"]> {
-  const throughSequence = Math.max(state.throughSequence, boundary);
-  const unread = messages.filter(
-    (message) => message.senderMemberId !== currentMemberId && message.sequence > throughSequence,
-  );
   if (unread.length <= state.unreadCount) return state;
   return {
     ...state,

@@ -15,7 +15,6 @@
     "./agent-notifications": "./src/agent-notifications.ts",
     "./channel-notifications": "./src/channel-notifications.ts",
     "./agent-message-text": "./src/agent-message-text.ts",
-    "./base64": "./src/base64.ts",
     "./instance-transfer-copy": "./src/instance-transfer-copy.ts",
     "./dynamic-island-coordinator": "./src/dynamic-island-coordinator.ts",
     "./dynamic-island-presentation": "./src/dynamic-island-presentation.ts",

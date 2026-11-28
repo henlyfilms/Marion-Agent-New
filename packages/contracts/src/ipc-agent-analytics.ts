@@ -146,14 +146,6 @@ export function parseAgentAnalyticsInput(value: unknown): AgentAnalyticsInput {
   return { ...parseAnalyticsRange(value), agentId: value.agentId };
 }
 
-export function analyticsQuery(input: Omit<AgentAnalyticsInput, "agentId">): string {
-  return new URLSearchParams({
-    startDate: input.startDate,
-    endDate: input.endDate,
-    timeZone: input.timeZone,
-  }).toString();
-}
-
 function number(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Error("Invalid analytics number.");
   return value;
@@ -270,15 +262,4 @@ export function decodeAgentAnalytics(value: unknown): AgentAnalytics {
 
 export function decodeOptionalAgentAnalytics(value: unknown): AgentAnalytics | null {
   return value === null ? null : decodeAgentAnalytics(value);
-}
-
-export function assertAnalyticsScope(result: AgentAnalytics, input: AgentAnalyticsInput): AgentAnalytics {
-  if (
-    result.agentId !== input.agentId ||
-    result.startDate !== input.startDate ||
-    result.endDate !== input.endDate ||
-    result.timeZone !== input.timeZone
-  )
-    throw new Error("Analytics response does not match the request.");
-  return result;
 }

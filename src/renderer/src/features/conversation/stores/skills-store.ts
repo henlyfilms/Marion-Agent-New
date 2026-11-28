@@ -1,5 +1,5 @@
 import type { InstalledSkill } from "@openbot/contracts/ipc";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps } from "../conversation-types";
 import { installedSkillsRequestKey } from "../installed-skills-source";
@@ -31,10 +31,8 @@ function mergedSkills(lists: readonly InstalledSkill[][]): InstalledSkill[] {
 export function createSkillsStore(deps: SkillsStoreDeps) {
   const [installedSkills, setInstalledSkills] = createSignal<InstalledSkill[]>([]);
   const [installedSkillsLoadFailed, setInstalledSkillsLoadFailed] = createSignal(false);
-  const [installedSkillsRetry, setInstalledSkillsRetry] = createSignal(0);
   let installedSkillsRequest = 0;
   let installedSkillsSourceId: string | undefined;
-  let failedInstalledSkillsAttempt: { serverId: string; sourceId: string; connectionSequence: number } | undefined;
   let skillsByAgent = new Map<string, InstalledSkill[]>();
   let skillsServerId: string | undefined;
   const showLoadedSkills = (agentIds: readonly string[]) =>
@@ -43,30 +41,14 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
   const installedSkillsSource = createMemo(() =>
     installedSkillsRequestKey(agentIdsKey(), deps.props.server, deps.props.skillsMarketplaceOpen === true),
   );
-  createEffect(
-    () => `${deps.props.server?.id ?? "local"}\0${deps.props.server?.connectionSequence ?? 0}`,
-    (source) => {
-      const [serverId = "", connectionSequenceText] = source.split("\0");
-      const failedAttempt = failedInstalledSkillsAttempt;
-      if (
-        failedAttempt?.serverId === serverId &&
-        failedAttempt.sourceId === `${serverId}\0${untrack(agentIdsKey)}` &&
-        failedAttempt.connectionSequence !== Number(connectionSequenceText)
-      ) {
-        setInstalledSkillsRetry((retry) => retry + 1);
-      }
-    },
-  );
   const refreshKey = createMemo(
-    () =>
-      `${installedSkillsSource()}\0${installedSkillsRetry()}\0${deps.props.activeTurnId ?? ""}\0${deps.settingsOpen()}`,
+    () => `${installedSkillsSource()}\0${deps.props.activeTurnId ?? ""}\0${deps.settingsOpen()}`,
   );
   createEffect(refreshKey, (source) => {
     const request = ++installedSkillsRequest;
-    const [serverId = "", agentIdsText = "", support, visibility] = source.split("\0");
+    const [serverId = "", agentIdsText = "", , visibility] = source.split("\0");
     if (!agentIdsText) {
       installedSkillsSourceId = undefined;
-      failedInstalledSkillsAttempt = undefined;
       skillsByAgent = new Map();
       setInstalledSkills([]);
       setInstalledSkillsLoadFailed(false);
@@ -88,25 +70,14 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
       showLoadedSkills(agentIds);
       setInstalledSkillsLoadFailed(false);
     }
-    if (support === "unsupported") {
-      failedInstalledSkillsAttempt = undefined;
-      skillsByAgent = new Map();
-      setInstalledSkills([]);
-      setInstalledSkillsLoadFailed(false);
-      return;
-    }
-    const connectionSequence = untrack(() => deps.props.server?.connectionSequence) ?? 0;
-    failedInstalledSkillsAttempt = undefined;
-    const runtime = conversationRuntime(deps.props);
+    const runtime = conversationRuntime();
     void Promise.allSettled(agentIds.map((agentId) => runtime.agent.listInstalledSkills(agentId))).then((results) => {
       if (request !== installedSkillsRequest) return;
       results.forEach((result, index) => {
         if (result.status === "fulfilled") skillsByAgent.set(agentIds[index] ?? "", result.value);
       });
       showLoadedSkills(agentIds);
-      const failed = results.some((result) => result.status === "rejected");
-      failedInstalledSkillsAttempt = failed ? { serverId, sourceId, connectionSequence } : undefined;
-      setInstalledSkillsLoadFailed(failed);
+      setInstalledSkillsLoadFailed(results.some((result) => result.status === "rejected"));
     });
   });
 

@@ -1,6 +1,4 @@
 import type { OwnerProfile } from "@openbot/contracts/ipc";
-import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
-import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import {
   ConversationLoadNotice,
   ServerConnectionNotice,
@@ -19,11 +17,8 @@ import { ConnectorsProvider } from "./features/connectors/connectors-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { WorkspaceConversation } from "./features/conversation/WorkspaceConversation";
 import { useCustomAgentUsagePolling } from "./features/custom-agents/custom-agent-usage-polling";
-import { serverHasStorage } from "./features/files/storage-usage";
-import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServerOnboarding";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
-import { serverCanAdminister } from "./features/servers/server-capabilities";
 import { useServerScope } from "./features/servers/server-scope";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
@@ -59,12 +54,11 @@ export function WorkspaceShell(props: {
   useAccountUsagePolling();
   useCustomAgentUsagePolling();
   const layout = useLayout();
-  const { activeServer, activeServerSupportsCapability, servers, serversLoaded } = useServers();
+  const { activeServer, servers, serversLoaded } = useServers();
   const remoteChatContent = useRemoteChatContent();
   const agentDockPlacement = useAgentDockPlacement();
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
-  const { agentSetupOpen, serverOnboardingOpen, activeAgent, agentList, agentListSettled, openAgentSetup } =
-    useAgents();
+  const { agentSetupOpen, activeAgent, agentList, agentListSettled, openAgentSetup } = useAgents();
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
   const middlePane = createMemo(() => {
@@ -89,33 +83,8 @@ export function WorkspaceShell(props: {
       },
     );
   }
-  const tasksSupported = () => activeServerSupportsCapability(AGENT_TASKS_CAPABILITY);
   createEffect(
-    () => {
-      const server = activeServer();
-      return middlePane() === "tasks" && !tasksSupported() && !!server?.compatibility?.hostAppVersion;
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "library") return false;
-      return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
-    },
-    (unsupported) => {
-      if (unsupported) usage.closeUsage();
-    },
-  );
-  createEffect(
-    () => {
-      const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "crm") return false;
-      if (usage.crmEnabled() === false) return true;
-      return !!server?.compatibility?.hostAppVersion && !serverCanAdminister(server, CRM_CAPABILITY);
-    },
+    () => usage.state.serverId !== null && usage.state.view === "crm" && usage.crmEnabled() === false,
     (unsupported) => {
       if (unsupported) usage.closeUsage();
     },
@@ -130,7 +99,6 @@ export function WorkspaceShell(props: {
   const connectionShown = () => !scope.connection.synced;
   const connectionPhase = () =>
     serverWorkspacePhase({
-      hostedSleep: activeServer()?.hostedSleep,
       updating: activeServer()?.hostRestart?.state === "restarting",
       blocked: false,
       waiting: scope.connection.failed,
@@ -144,7 +112,7 @@ export function WorkspaceShell(props: {
     (!serversLoaded() ||
       activeServer()?.state === "online" ||
       activeServer()?.state === "connecting" ||
-      (activeServer()?.state === "offline" && !activeServer()?.issue));
+      activeServer()?.state === "offline");
   const [loadingCover, setLoadingCover] = createSignal(false);
   const [coverOpen, setCoverOpen] = createSignal(false);
   const chatHeld = () => !!props.behindSplash?.() || (loadingCover() && !coverOpen());
@@ -179,8 +147,6 @@ export function WorkspaceShell(props: {
       ready={cover ? !fullWindowLoading() : undefined}
       onExited={cover ? () => setLoadingCover(false) : undefined}
       onMountViews={cover ? () => setCoverOpen(true) : undefined}
-      issue={activeServer()?.hostedIssue ?? null}
-      start={activeServer()?.hostedStart ?? null}
       detail={connectionFailure()?.message ?? null}
       reference={connectionFailure()?.reference ?? null}
       updateVersion={activeServer()?.hostRestart?.version ?? null}
@@ -232,7 +198,7 @@ export function WorkspaceShell(props: {
           connection={
             <>
               <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
-              <Show when={scope.loaded() && agentChatOpen() && !serverOnboardingOpen()}>
+              <Show when={scope.loaded() && agentChatOpen()}>
                 <ConversationLoadNotice
                   name={activeAgent()?.name ?? ""}
                   loading={!activeConversation()?.loaded && activeConversation()?.loading === true}
@@ -266,7 +232,7 @@ export function WorkspaceShell(props: {
             </>
           }
         >
-          <Show when={middlePane() === "tasks" && tasksSupported() ? usage.state.serverId : null}>
+          <Show when={middlePane() === "tasks" ? usage.state.serverId : null}>
             {(serverId) => (
               <TasksPanel
                 serverId={serverId()}
@@ -275,10 +241,7 @@ export function WorkspaceShell(props: {
               />
             )}
           </Show>
-          <Show when={serverOnboardingOpen() && middlePane() !== "tasks"}>
-            <WorkspaceServerOnboarding />
-          </Show>
-          <Show when={middlePane() === "agent-setup" && !serverOnboardingOpen()}>
+          <Show when={middlePane() === "agent-setup"}>
             <WorkspaceAgentSetup />
           </Show>
           <Show when={agentChatOpen() && !chatHeld()}>

@@ -8,7 +8,7 @@ export interface WorkflowBuild {
   before: WorkflowGraph | null;
 }
 
-export interface WorkflowBuildStep {
+interface WorkflowBuildStep {
   node: string;
   added: boolean;
   edges: string[];

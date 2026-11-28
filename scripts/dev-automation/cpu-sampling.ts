@@ -13,7 +13,7 @@ export interface CpuSample {
   processes: ProcessSnapshot[];
 }
 
-export interface ProcessTypeUsage {
+interface ProcessTypeUsage {
   type: ChromiumProcessType;
   cpuPercent: number;
   processes: number;
@@ -41,7 +41,7 @@ const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3_600;
 const SECONDS_PER_DAY = 86_400;
 
-export function parseProcessTime(raw: string): number | null {
+function parseProcessTime(raw: string): number | null {
   const match = PROCESS_TIME_PATTERN.exec(raw.trim());
   if (!match) return null;
   const [, days, first, second, third, fraction] = match;
@@ -59,7 +59,7 @@ const CHROMIUM_TYPE_SWITCH = /--type=(\S+)/;
 const UTILITY_SUB_TYPE_SWITCH = /--utility-sub-type=(\S+)/;
 const BUNDLE_EXECUTABLE = /\.app\/contents\/macos\//;
 
-export function classifyChromiumProcess(command: string): ChromiumProcessType {
+function classifyChromiumProcess(command: string): ChromiumProcessType {
   const type = CHROMIUM_TYPE_SWITCH.exec(command)?.[1];
   if (type === undefined) return isElectronExecutable(command) ? "main" : "other";
   if (type === "renderer") return "renderer";
@@ -220,7 +220,7 @@ function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1).toLowerCase();
 }
 
-export function classifyMemoryProcess(command: string): MemoryProcessKind {
+function classifyMemoryProcess(command: string): MemoryProcessKind {
   const [executable = "", script = ""] = command.trim().split(/\s+/);
   const name = baseName(executable);
   if (PROVIDER_EXECUTABLES.has(name)) return "provider";
@@ -230,14 +230,14 @@ export function classifyMemoryProcess(command: string): MemoryProcessKind {
   return DEV_TOOLING.test(command) ? "dev-tooling" : "other";
 }
 
-export interface MemoryProcess {
+interface MemoryProcess {
   pid: number;
   kind: MemoryProcessKind;
   rssMb: number;
   name: string;
 }
 
-export interface MemoryBucket {
+interface MemoryBucket {
   kind: MemoryProcessKind;
   rssMb: number;
   processes: number;

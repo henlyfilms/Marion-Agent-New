@@ -14,7 +14,7 @@ export interface DynamicIslandPreference {
   newServersVisible: boolean;
 }
 
-export const DYNAMIC_ISLAND_SERVER_CHOICES_LIMIT = 256;
+const DYNAMIC_ISLAND_SERVER_CHOICES_LIMIT = 256;
 
 export const DYNAMIC_ISLAND_SIZE_LIMITS = {
   widthPercent: { min: 20, max: 130, step: 5 },
@@ -61,13 +61,13 @@ export interface DynamicIslandAgentIdentity {
   avatarUrl: string | null;
 }
 
-export interface DynamicIslandWorkingItem {
+interface DynamicIslandWorkingItem {
   agent: DynamicIslandAgentIdentity;
   task: string;
   turnId: string | null;
 }
 
-export interface DynamicIslandMessageItem {
+interface DynamicIslandMessageItem {
   agent: DynamicIslandAgentIdentity;
   messageId: string;
   text: string;

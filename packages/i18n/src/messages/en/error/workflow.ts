@@ -10,8 +10,6 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.branch": "Only a condition can have yes and no connections.",
   "error.workflow.conditionBranch": "Each connection from a condition must be yes or no.",
   "error.workflow.duplicateEdge": "These two steps already have this connection.",
-  "error.workflow.serverTooOld":
-    "This server does not support workflows. Update Marion Agent on the computer that runs it.",
   "error.workflow.newerSteps": "This workflow has steps from a newer Marion Agent. Update Marion Agent to change it.",
   "error.workflow.nodeUnsupported": "This version of Marion Agent cannot run image, file and message steps yet.",
   "error.workflow.interrupted": "Marion Agent stopped while this step ran. Run it again.",

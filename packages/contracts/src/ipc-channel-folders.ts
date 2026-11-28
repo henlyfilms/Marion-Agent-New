@@ -5,8 +5,8 @@ import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf } from "./runti
 
 export const CHANNEL_FOLDER_LIMIT = 8;
 
-export const CHANNEL_FOLDER_REFUSALS = ["protected", "missing", "limit"] as const;
-export type ChannelFolderRefusal = (typeof CHANNEL_FOLDER_REFUSALS)[number];
+const CHANNEL_FOLDER_REFUSALS = ["protected", "missing", "limit"] as const;
+type ChannelFolderRefusal = (typeof CHANNEL_FOLDER_REFUSALS)[number];
 
 export interface ChannelFolderList {
   folders: AgentFolder[];
@@ -45,7 +45,7 @@ function isFolder(value: unknown): value is AgentFolder {
   return isDynamicRecord(value) && isBoundedString(value.path, INPUT_LIMITS.path) && isBoolean(value.found);
 }
 
-export function isChannelFolderList(value: unknown): value is ChannelFolderList {
+function isChannelFolderList(value: unknown): value is ChannelFolderList {
   return (
     isDynamicRecord(value) &&
     Array.isArray(value.folders) &&
@@ -54,7 +54,7 @@ export function isChannelFolderList(value: unknown): value is ChannelFolderList 
   );
 }
 
-export function isChannelFolderChange(value: DynamicRecord): value is ChannelFolderChange & DynamicRecord {
+function isChannelFolderChange(value: DynamicRecord): value is ChannelFolderChange & DynamicRecord {
   if (!isChannelFolderList(value.list)) return false;
   if (value.outcome === "cancelled") return true;
   if (!isBoundedString(value.path, INPUT_LIMITS.path)) return false;

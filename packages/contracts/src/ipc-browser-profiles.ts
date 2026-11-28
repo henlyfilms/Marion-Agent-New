@@ -7,7 +7,7 @@ export const BROWSER_PROFILE_LIMIT = 100;
 
 const BROWSER_PROFILE_ID = /^[0-9a-f]{32}$/u;
 
-export const BROWSER_PROFILE_HUES = [215, 30, 150, 320, 55, 185, 245, 0] as const satisfies readonly AvatarHue[];
+const BROWSER_PROFILE_HUES = [215, 30, 150, 320, 55, 185, 245, 0] as const satisfies readonly AvatarHue[];
 
 export function nextBrowserProfileHue(used: readonly AvatarHue[]): AvatarHue {
   const count = (hue: AvatarHue) => used.filter((candidate) => candidate === hue).length;
@@ -21,7 +21,7 @@ export function isBrowserProfileId(value: unknown): value is string {
   return isString(value) && BROWSER_PROFILE_ID.test(value);
 }
 
-export function browserProfileName(value: unknown): string | null {
+function browserProfileName(value: unknown): string | null {
   if (!isString(value)) return null;
   const name = value.trim();
   return name.length > 0 && name.length <= BROWSER_PROFILE_NAME_MAX ? name : null;
@@ -44,7 +44,7 @@ export function sameAgentBrowserProfile(left: AgentBrowserProfile, right: AgentB
   );
 }
 
-export function isAgentBrowserProfile(value: unknown): value is AgentBrowserProfile {
+function isAgentBrowserProfile(value: unknown): value is AgentBrowserProfile {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "shared" || value.kind === "agent") return Object.keys(value).length === 1;
   return value.kind === "profile" && isBrowserProfileId(value.profileId) && Object.keys(value).length === 2;
@@ -121,11 +121,6 @@ export function decodeBrowserTabProfiles(value: unknown): BrowserTabProfile[] {
     if (name === null || !isAvatarHue(entry.hue)) throw new Error("Invalid browser tab profile.");
     return { tabId: entry.tabId, name, hue: entry.hue };
   });
-}
-
-export function decodeHostBrowserTabProfiles(value: unknown): BrowserTabProfile[] {
-  if (!isDynamicRecord(value)) throw new Error("Invalid browser tab profiles.");
-  return decodeBrowserTabProfiles(value.tabs);
 }
 
 function requireName(value: DynamicRecord, key: string): string {

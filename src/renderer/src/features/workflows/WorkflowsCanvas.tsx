@@ -162,15 +162,6 @@ export function WorkflowsCanvas(props: {
     get places() {
       return workflows.places();
     },
-    get discord() {
-      return workflows.discord();
-    },
-    get telegram() {
-      return workflows.telegram();
-    },
-    get slack() {
-      return workflows.slack();
-    },
     get channels() {
       return workflows.channels();
     },

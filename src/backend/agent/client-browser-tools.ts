@@ -14,12 +14,12 @@ import { type DynamicToolResult, isRecord } from "../protocol";
 
 const TAB_PREFIX = "chrome:";
 
-export class ClientBrowserFailed extends Schema.TaggedError<ClientBrowserFailed>()("ClientBrowserFailed", {
+class ClientBrowserFailed extends Schema.TaggedError<ClientBrowserFailed>()("ClientBrowserFailed", {
   code: Schema.Literals(CLIENT_BROWSER_FAILURE_CODES),
   message: Schema.String,
 }) {}
 
-export interface SharedChrome {
+interface SharedChrome {
   chrome: string;
   tabs: ClientTab[];
 }

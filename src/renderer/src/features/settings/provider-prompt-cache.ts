@@ -6,7 +6,7 @@ import type {
 import { useText } from "@openbot/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
-export type HostPromptCacheTtlCalls = Pick<
+type HostPromptCacheTtlCalls = Pick<
   OpenBotDesktopApi["hostAdmin"],
   "getPromptCacheTtl" | "setPromptCacheTtl" | "getCacheExpiryCompaction" | "setCacheExpiryCompaction"
 >;

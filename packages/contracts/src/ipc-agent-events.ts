@@ -33,9 +33,9 @@ import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 import { isWorkflowSpotEvent, type WorkflowSpotEvent } from "./team-protocol/workflow-presence-v1";
 
-export type AgentTurnOrigin = "user" | "routine" | "agent" | "unknown";
+type AgentTurnOrigin = "user" | "routine" | "agent" | "unknown";
 
-export const AGENT_STEP_ACTIVITIES = [
+const AGENT_STEP_ACTIVITIES = [
   "searching",
   "browsing",
   "reading",
@@ -436,11 +436,6 @@ export interface ScopedAgentEvent {
   serverId: string;
   event: AgentEvent;
   bufferedLive?: boolean;
-}
-
-export interface AgentSyncChangedEvent {
-  serverId: string;
-  name: string;
 }
 
 export interface AgentIpcRequest<T = unknown> {

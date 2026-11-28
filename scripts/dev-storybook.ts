@@ -21,14 +21,14 @@ const logger = createOpenBotLogger("dev-storybook");
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));
 const projectRoot = dirname(scriptsRoot);
 
-export const DEFAULT_STORYBOOK_PORT = 6_006;
+const DEFAULT_STORYBOOK_PORT = 6_006;
 
-export interface StorybookInvocation {
+interface StorybookInvocation {
   force: boolean;
   passthrough: string[];
 }
 
-export function parseStorybookInvocation(args: string[]): StorybookInvocation {
+function parseStorybookInvocation(args: string[]): StorybookInvocation {
   const conflicting = args.find(
     (argument) => argument === "-p" || argument === "--port" || argument.startsWith("--port="),
   );
@@ -44,11 +44,11 @@ export function parseStorybookInvocation(args: string[]): StorybookInvocation {
   };
 }
 
-export function storybookExecutable(root = projectRoot): string {
+function storybookExecutable(root = projectRoot): string {
   return resolvePackageBin(root, "storybook");
 }
 
-export function createStorybookStackRecord(port: number, supervisorPid: number, startedAt: number): DevStackRecord {
+function createStorybookStackRecord(port: number, supervisorPid: number, startedAt: number): DevStackRecord {
   return {
     services: ["storybook"],
     projectRoot,

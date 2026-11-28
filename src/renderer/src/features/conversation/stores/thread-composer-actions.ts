@@ -85,7 +85,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   function discard(attachments: readonly DraftAttachment[], serverId: string): void {
     for (const attachment of attachments)
       if (!deps.keepsAttachment?.(attachment.id))
-        void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, serverId);
+        void conversationRuntime().agent.discardDraftAttachment(attachment.id, serverId);
   }
 
   let refusedInTask = false;
@@ -209,7 +209,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       const imported = await importPastedFiles(
         files,
         () => draft(key).attachments.length,
-        (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
+        (data) => conversationRuntime().agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
       );
       return addFiles(key, target.serverId, imported, { before, selection }) ?? fallback(before);

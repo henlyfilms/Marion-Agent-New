@@ -22,7 +22,7 @@ export type EventJsonValue =
   | EventJsonValue[]
   | { readonly [key: string]: EventJsonValue };
 
-export const EVENT_DELIVERY_ID_MAX_LENGTH = 512;
+const EVENT_DELIVERY_ID_MAX_LENGTH = 512;
 
 export type EventScalar = string | number | boolean | null;
 
@@ -36,7 +36,7 @@ export interface EventFilter {
   value: EventScalar;
 }
 
-export interface RoutineScheduleTrigger {
+interface RoutineScheduleTrigger {
   kind: "schedule";
   schedule: RoutineSchedule;
 }
@@ -50,7 +50,7 @@ export interface RoutineWebhookTrigger {
 
 export type RoutineWebhookTriggerInput = Omit<RoutineWebhookTrigger, "url">;
 
-export type EventRoutineTrigger = RoutineScheduleTrigger | RoutineWebhookTrigger;
+type EventRoutineTrigger = RoutineScheduleTrigger | RoutineWebhookTrigger;
 export type EventRoutineTriggerInput = RoutineScheduleTrigger | RoutineWebhookTriggerInput;
 
 export type EventRoutineOwner = { kind: "agent"; id: string } | { kind: "channel"; id: string };
@@ -229,7 +229,7 @@ export function isEventRoutineTriggerInput(value: unknown): value is EventRoutin
   return isRoutineWebhookTriggerInput(value) || isRoutineScheduleTrigger(value);
 }
 
-export function isEventRoutineTrigger(value: unknown): value is EventRoutineTrigger {
+function isEventRoutineTrigger(value: unknown): value is EventRoutineTrigger {
   return (
     isRoutineScheduleTrigger(value) ||
     (isDynamicRecord(value) && isNullableString(value.url) && isRoutineWebhookTriggerInput(value))

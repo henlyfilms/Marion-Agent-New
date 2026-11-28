@@ -20,14 +20,6 @@ export type AgentTaskEvent = Extract<
   { type: "agent-tasks-changed" | "agent-task-conversation" | "agent-task-conversation-delta" }
 >;
 
-export function isAgentTaskEvent(event: { type: string }): event is AgentTaskEvent {
-  return (
-    event.type === "agent-tasks-changed" ||
-    event.type === "agent-task-conversation" ||
-    event.type === "agent-task-conversation-delta"
-  );
-}
-
 interface AgentTasksState {
   snapshots: Record<string, AgentTasksSnapshot>;
   conversations: Record<string, ConversationSnapshot>;

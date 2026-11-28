@@ -1,6 +1,4 @@
 import type { BrowserTab, ServerSummary } from "@openbot/contracts/ipc";
-import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
-import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
 import { BROWSER_NEW_TAB_URL } from "@openbot/ui/features/browser/browser-suggestions";
 import { createEffect, createMemo, untrack } from "solid-js";
 import { desktopBrowserProfileCalls } from "../browser/browser-profiles-port";
@@ -14,15 +12,11 @@ import {
   takeClosedBrowserTab,
 } from "../browser/browser-tab-session";
 import { browserTabProfilesSource, createBrowserTabProfiles } from "../browser/stores/browser-tab-profiles";
-import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { useConversationViewScope } from "./conversation-scope";
 
 export function desktopTabProfilesReader(server: ServerSummary | undefined) {
-  if (!server || !serverSupportsCapability(server, BROWSER_PROFILES_CAPABILITY)) return undefined;
-  return browserTabProfilesSource(
-    desktopBrowserProfileCalls(server.id),
-    serverRoleCanAdminister(server) && serverSupportsCapability(server, BROWSER_PROXIES_CAPABILITY),
-  );
+  if (!server) return undefined;
+  return browserTabProfilesSource(desktopBrowserProfileCalls(server.id), server !== undefined);
 }
 
 export function followBrowserTabSession(serverId: () => string, allBrowserTabs: () => readonly BrowserTab[]) {
@@ -53,11 +47,7 @@ export function createBrowserFullViewControls() {
   } = useConversationViewScope();
   const serverId = () => props.server?.id ?? "";
   const tabs = createMemo(() => orderedBrowserTabs(serverId(), allBrowserTabs()));
-  const readTabProfiles = createMemo(() => {
-    if (!props.runtime) return desktopTabProfilesReader(props.server);
-    const calls = props.runtime.browserProfiles;
-    return calls && browserTabProfilesSource(calls, true);
-  });
+  const readTabProfiles = createMemo(() => desktopTabProfilesReader(props.server));
   const profileForTab = createBrowserTabProfiles(readTabProfiles, allBrowserTabs);
   followBrowserTabSession(serverId, allBrowserTabs);
 

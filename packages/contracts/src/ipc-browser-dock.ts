@@ -61,7 +61,7 @@ export type BrowserDockIsland =
   | { kind: "approval"; approval: AgentApproval; attempt: number }
   | { kind: "reply"; id: string; body: string; question?: boolean; answerInChat?: boolean };
 
-export type BrowserDockSendShortcut = "enter" | "meta-enter" | "ctrl-enter";
+type BrowserDockSendShortcut = "enter" | "meta-enter" | "ctrl-enter";
 
 export interface BrowserDockPresentation {
   agent: BrowserDockAgent;

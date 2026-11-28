@@ -38,7 +38,7 @@ export const MARKETPLACE_TAB_LABEL = {
   skills: "marketplace.tab.skills",
 } as const satisfies Record<MarketplaceTab, string>;
 
-export interface MarketplaceNavigationState {
+interface MarketplaceNavigationState {
   stack: MarketplaceView[];
   tab: MarketplaceTab;
   query: string;
@@ -115,10 +115,6 @@ export function createMarketplaceNavigation(): MarketplaceNavigation {
       }),
     reset: () => set((draft) => Object.assign(draft, initialState())),
   };
-}
-
-export function isMarketplaceTab(value: string): value is MarketplaceTab {
-  return value === "apps" || value === "agents" || value === "skills";
 }
 
 export function serverAddress(server: McpServerConfig): string {

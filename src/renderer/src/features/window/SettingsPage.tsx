@@ -8,14 +8,8 @@ import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
 import { useConnectors } from "../connectors/connectors-context";
-import { canManageStorage, serverHasBackgroundProcesses } from "../files/storage-usage";
 import type { ServerSettingsSection } from "../servers/ServerSettingsModal";
-import {
-  activeServerHasProviderSettings,
-  PROVIDER_SEARCH_NAMES,
-  serverHasAgentDefaults,
-  serverSupportsCapability,
-} from "../servers/server-capabilities";
+import { PROVIDER_SEARCH_NAMES } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -133,14 +127,10 @@ export function SettingsPage(props: { kind: SettingsKind }) {
     if (!server) return personal;
     return [
       ...personal,
-      ...(activeServerHasProviderSettings(server) ? [PROVIDERS_ROW] : []),
-      ...(serverSupportsCapability(server, "agent-import-v1") ? [IMPORT_ROW] : []),
-      ...(serverHasAgentDefaults(server) ? AGENTS_ROWS : []),
-      ...(serverHasBackgroundProcesses(server) &&
-      canManageStorage(server) &&
-      (server.kind === "local" || server.state === "online")
-        ? [BACKGROUND_PROCESSES_ROW]
-        : []),
+      PROVIDERS_ROW,
+      IMPORT_ROW,
+      ...AGENTS_ROWS,
+      BACKGROUND_PROCESSES_ROW,
       MARKETPLACE_APPS_ROW,
       ...connectors.active.available().map(
         ({ id }): MarketplaceRow => ({

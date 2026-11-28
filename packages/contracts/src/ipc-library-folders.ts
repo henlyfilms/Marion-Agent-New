@@ -22,7 +22,7 @@ export interface LibraryFoldersSnapshot {
   placement: Record<string, string>;
 }
 
-export interface RemovedLibraryFolder {
+interface RemovedLibraryFolder {
   index: number;
   folder: LibraryFolder;
 }
@@ -124,17 +124,7 @@ export function libraryFolderHeight(
   return height;
 }
 
-export function libraryFolderOfFile(
-  snapshot: Pick<LibraryFoldersSnapshot, "folders" | "placement">,
-  file: { id: string; agentId: string | null },
-): LibraryFolder | undefined {
-  const folderId = snapshot.placement[file.id];
-  if (folderId === undefined || file.agentId === null) return undefined;
-  const folder = snapshot.folders.find((candidate) => candidate.id === folderId);
-  return folder?.agentId === file.agentId ? folder : undefined;
-}
-
-export function normalizeLibraryFolders(snapshot: LibraryFoldersSnapshot): LibraryFoldersSnapshot {
+function normalizeLibraryFolders(snapshot: LibraryFoldersSnapshot): LibraryFoldersSnapshot {
   const byId = new Map<string, LibraryFolder>();
   for (const folder of snapshot.folders) if (!byId.has(folder.id)) byId.set(folder.id, folder);
   const children = new Map<string, LibraryFolder[]>();

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isAgentProvider } from "@openbot/contracts/agent-providers";
@@ -15,10 +14,8 @@ import type {
   QueueSnapshot,
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
-import { TEAM_PROTOCOL_V8, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { Page } from "playwright-core";
-import { decodeTeamProtocolSupportV8Base } from "../packages/contracts/src/team-protocol/v8-base";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation/instance-registry";
 
@@ -197,31 +194,4 @@ export class ChannelClient {
 
 export function queueBusy(snapshot: QueueSnapshot): boolean {
   return snapshot.deliveries.some((delivery) => delivery.status === "starting" || delivery.status === "running");
-}
-
-export async function hostCapabilities(instance: DevInstanceRecord): Promise<string[]> {
-  const children = execFileSync("pgrep", ["-P", String(instance.pid)], { encoding: "utf8" })
-    .split("\n")
-    .filter(Boolean);
-  const ports = new Set<number>();
-  for (const pid of [String(instance.pid), ...children]) {
-    let listing = "";
-    try {
-      listing = execFileSync("lsof", ["-nP", "-a", "-p", pid, "-iTCP", "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" });
-    } catch {
-      continue;
-    }
-    for (const line of listing.split("\n")) {
-      const match = /^n127\.0\.0\.1:(\d+)$/.exec(line);
-      if (match?.[1] && Number(match[1]) !== instance.remoteDebuggingPort) ports.add(Number(match[1]));
-    }
-  }
-  for (const port of ports) {
-    const response = await fetch(`http://127.0.0.1:${port}/v1/compatibility`, {
-      headers: { [TEAM_PROTOCOL_VERSION_HEADER]: String(TEAM_PROTOCOL_V8) },
-    }).catch(() => null);
-    if (!response?.ok) continue;
-    return decodeTeamProtocolSupportV8Base(await response.json()).capabilities;
-  }
-  throw new Error(`No Team API host answered on the ports of the dev app: ${[...ports].join(", ")}.`);
 }

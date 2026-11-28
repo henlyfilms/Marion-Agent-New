@@ -170,7 +170,7 @@ export interface AgentDockVoice {
   onSend: () => void;
 }
 
-export type AgentDockDragPhase = "start" | "move" | "end";
+type AgentDockDragPhase = "start" | "move" | "end";
 
 export interface AgentDockShapeRect {
   x: number;

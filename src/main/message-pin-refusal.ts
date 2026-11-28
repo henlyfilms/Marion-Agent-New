@@ -5,7 +5,7 @@ import { MessagePinRefused } from "../backend/message-pins";
 
 type MessagePinRefusal = MessagePinRefused["reason"];
 
-export class MessagePinRefusedError extends Error {
+class MessagePinRefusedError extends Error {
   readonly reason: MessagePinRefusal;
 
   constructor(reason: MessagePinRefusal) {

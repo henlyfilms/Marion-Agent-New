@@ -1,5 +1,3 @@
-import { TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
-import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { resolveCreationModel } from "@openbot/ui/features/agents/agent-creation-model";
 import { FIRST_AGENT_SUGGESTIONS, FirstAgentSetup } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { createEffect, createMemo } from "solid-js";
@@ -31,30 +29,23 @@ export function WorkspaceAgentSetup() {
   const { createAgent } = useAgentActions();
   const { setupState } = useSetup();
   const { customAgents } = useCustomAgents();
-  const { activeServer, activeServerSupportsCapability } = useServers();
+  const { activeServer } = useServers();
   const {
     providerRuntimeStatuses,
     providerRuntimeDownloadsAvailable,
     downloadProviderRuntime,
     cancelProviderRuntimeDownload,
     connectProvider,
-    providerAdminServerId,
     activeCustomProviders,
   } = useProviders();
   const { openServerSettings } = useServerSettings();
   const auth = useAuth();
-  const accountChoice = createMemo(() => serverCanAdminister(activeServer(), PROVIDER_ACCOUNTS_CAPABILITY));
-  const localProviderDownloads = createMemo(
-    () => activeServer()?.kind === "local" && providerRuntimeDownloadsAvailable(),
-  );
-  const manageProviders = createMemo(() => activeServer()?.kind === "local" || providerAdminServerId() !== undefined);
+  const accountChoice = createMemo(() => serverCanAdminister(activeServer()));
+  const localProviderDownloads = providerRuntimeDownloadsAvailable;
   const openProviderSettings = (trigger: HTMLElement) => {
     const server = activeServer();
     if (server) openServerSettings(server.id, trigger, "providers");
   };
-  const createModelSupported = createMemo(
-    () => activeServer()?.kind !== "remote" || activeServerSupportsCapability(TEAM_AGENT_CREATE_MODEL_CAPABILITY),
-  );
   createEffect(
     () => ({
       touched: agentSetupModelTouched(),
@@ -90,18 +81,18 @@ export function WorkspaceAgentSetup() {
       mode={agentList().length === 0 ? "first" : "additional"}
       submitting={creatingAgent()}
       error={agentSetupError()}
-      modelOptions={createModelSupported() ? modelOptions() : undefined}
+      modelOptions={modelOptions()}
       agentStatus={agentStatus()}
       accountChoice={accountChoice()}
       accountUsage={accountChoice() ? auth.accountUsage() : undefined}
       runtimeStatuses={localProviderDownloads() ? providerRuntimeStatuses() : undefined}
       customProviders={activeCustomProviders()}
-      customAgents={activeServer()?.kind === "local" ? customAgents() : undefined}
+      customAgents={activeServer() !== undefined ? customAgents() : undefined}
       onDownloadProvider={localProviderDownloads() ? downloadProviderRuntime : undefined}
       onCancelProviderDownload={localProviderDownloads() ? cancelProviderRuntimeDownload : undefined}
       onConnectProvider={localProviderDownloads() ? connectProvider : undefined}
-      onAddCustomProvider={manageProviders() ? openProviderSettings : undefined}
-      onManageProviders={manageProviders() ? openProviderSettings : undefined}
+      onAddCustomProvider={openProviderSettings}
+      onManageProviders={openProviderSettings}
       onChange={(next) => {
         const current = agentSetupDraft();
         if (

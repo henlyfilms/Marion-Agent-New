@@ -5,7 +5,7 @@ import {
 } from "@openbot/contracts/attachment-references";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AttachmentSummary, FilePreview } from "@openbot/contracts/ipc";
+import type { AttachmentSummary } from "@openbot/contracts/ipc";
 import { expandComposerMentions } from "@openbot/ui/features/conversation/ComposerEditor";
 import { currentText } from "@openbot/ui/text";
 import { Option, Schema } from "effect";
@@ -21,7 +21,6 @@ const decodeFragment = Schema.decodeUnknownOption(
     }),
   ),
 );
-type PreviewAttachment = (attachment: AttachmentSummary) => Promise<FilePreview>;
 interface CopiedAttachment {
   attachment: AttachmentSummary;
   file: () => Promise<File>;
@@ -44,25 +43,21 @@ export function rememberComposerFile(attachment: AttachmentSummary, file: File):
   attachmentFiles.set(attachment, Promise.resolve(file));
 }
 
-function attachmentFile(attachment: AttachmentSummary, preview?: PreviewAttachment): Promise<File> {
+function attachmentFile(attachment: AttachmentSummary): Promise<File> {
   const cached = attachmentFiles.get(attachment);
   if (cached) return cached;
   const file = (async () => {
-    if (attachment.previewUrl) {
-      const response = await fetch(attachment.previewUrl);
-      if (!response.ok) throw new Error(currentText().t("attachment.previewUnavailable"));
-      return new File([await response.blob()], attachment.name, { type: attachment.mimeType });
-    }
-    const result = await preview?.(attachment);
-    if (!result?.bytes) throw new Error(currentText().t("attachment.previewUnavailable"));
-    return new File([new Uint8Array(result.bytes)], attachment.name, { type: attachment.mimeType });
+    if (!attachment.previewUrl) throw new Error(currentText().t("attachment.previewUnavailable"));
+    const response = await fetch(attachment.previewUrl);
+    if (!response.ok) throw new Error(currentText().t("attachment.previewUnavailable"));
+    return new File([await response.blob()], attachment.name, { type: attachment.mimeType });
   })();
   attachmentFiles.set(attachment, file);
   void file.catch(() => attachmentFiles.delete(attachment));
   return file;
 }
 
-function createCopy(text: string, attachments: AttachmentSummary[], preview?: PreviewAttachment): ComposerCopy {
+function createCopy(text: string, attachments: AttachmentSummary[]): ComposerCopy {
   const referenced = attachmentReferenceIds(text);
   const extra = attachments
     .filter((attachment) => !referenced.has(attachment.id))
@@ -72,7 +67,7 @@ function createCopy(text: string, attachments: AttachmentSummary[], preview?: Pr
     text: [text, ...extra].filter(Boolean).join(" "),
     files: attachments.map((attachment) => {
       let file: Promise<File> | undefined;
-      return { attachment, file: () => (file ??= attachmentFile(attachment, preview)) };
+      return { attachment, file: () => (file ??= attachmentFile(attachment)) };
     }),
   };
   latestCopy = copy;
@@ -103,9 +98,8 @@ export function copyComposerSelection(
   clipboard: DataTransfer,
   text: string,
   attachments: AttachmentSummary[],
-  preview?: PreviewAttachment,
 ): Promise<ReadonlySet<string>> {
-  const copy = createCopy(text, attachments, preview);
+  const copy = createCopy(text, attachments);
   const plainText = expandAttachmentReferences(expandChatTagReferences(expandComposerMentions(text)));
   clipboard.setData("text/plain", plainText);
   clipboard.setData("text/html", fragmentHtml(copy, plainText));
@@ -121,9 +115,8 @@ export async function copyMessageWithAttachments(
   body: string,
   plainText: string,
   attachments: AttachmentSummary[],
-  preview?: PreviewAttachment,
 ): Promise<void> {
-  const copy = createCopy(body, attachments, preview);
+  const copy = createCopy(body, attachments);
   try {
     await navigator.clipboard.write([
       new ClipboardItem({

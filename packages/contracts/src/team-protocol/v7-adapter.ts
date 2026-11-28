@@ -341,7 +341,7 @@ const V7_AGENT_PROVIDERS = [
   "pi",
   "muse",
 ] as const;
-export const V7_AGENT_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\],=-]{0,159}$/u;
+const V7_AGENT_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\],=-]{0,159}$/u;
 const V7_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 function decodeAgentCreateModel(value: unknown): TeamProtocolV7BaseJsonObject {

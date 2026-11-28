@@ -5,7 +5,7 @@ export interface ScheduleSource {
   onStale(serverId: string, stale: () => void): () => void;
 }
 
-export function changesSchedule(event: AgentEvent | TeamRealtimeEvent): boolean {
+function changesSchedule(event: AgentEvent | TeamRealtimeEvent): boolean {
   return (
     event.type === "routines-changed" ||
     event.type === "channel-routines-changed" ||

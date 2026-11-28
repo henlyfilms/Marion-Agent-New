@@ -25,12 +25,12 @@ export interface ConversationHeaderProps {
   titleSelected?: boolean | undefined;
 }
 
-export interface ConversationHeaderPendingModel {
+interface ConversationHeaderPendingModel {
   running: string;
   next: string;
 }
 
-export interface ConversationHeaderRemoteControl {
+interface ConversationHeaderRemoteControl {
   enabled: boolean;
   active: boolean;
   visible: boolean;

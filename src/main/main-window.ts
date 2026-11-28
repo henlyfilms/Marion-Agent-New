@@ -956,10 +956,6 @@ export function windowsOpenInBackground(): boolean {
   return backgroundWindows;
 }
 
-export function keepWindowsHidden(): void {
-  windowsKeptHidden = true;
-}
-
 export function hideWindowsForQuit(): void {
   windowsKeptHidden = true;
   for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.hide();

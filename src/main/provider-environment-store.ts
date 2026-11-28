@@ -29,7 +29,7 @@ interface StoredEnvironment {
   providers: Partial<Record<ProviderEnvironmentProvider, StoredVariable[]>>;
 }
 
-export function providerEnvironmentSecret(provider: ProviderEnvironmentProvider, name: string): OpenBotSecretName {
+function providerEnvironmentSecret(provider: ProviderEnvironmentProvider, name: string): OpenBotSecretName {
   return `openbot:provider-env:${provider}:${name}`;
 }
 
@@ -61,7 +61,7 @@ export function createProviderEnvironmentPreferenceStore(path: string): Provider
   });
 }
 
-export class ProviderEnvironmentRefused extends Error {
+class ProviderEnvironmentRefused extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ProviderEnvironmentRefused";

@@ -45,12 +45,12 @@ interface PluginCatalogSpec {
   featured: string[];
 }
 
-export interface PluginPrompt {
+interface PluginPrompt {
   id: string;
   text: string;
 }
 
-export interface PluginAuthField {
+interface PluginAuthField {
   id: string;
   label: string;
   url?: boolean;
@@ -62,13 +62,13 @@ export interface PluginAuthField {
   optional?: boolean;
 }
 
-export interface PluginLinkFlow {
+interface PluginLinkFlow {
   id: string;
   kind: "link";
   label: string;
 }
 
-export interface PluginKeyFlow {
+interface PluginKeyFlow {
   id: string;
   kind: "key";
   label: string;
@@ -77,7 +77,7 @@ export interface PluginKeyFlow {
   docsLabel?: string;
 }
 
-export interface PluginLocalFlow {
+interface PluginLocalFlow {
   id: string;
   kind: "local";
   label: string;
@@ -87,9 +87,9 @@ export interface PluginLocalFlow {
   docsLabel?: string;
 }
 
-export type PluginAuthFlow = PluginLinkFlow | PluginKeyFlow | PluginLocalFlow;
+type PluginAuthFlow = PluginLinkFlow | PluginKeyFlow | PluginLocalFlow;
 
-export interface PluginHttpServer {
+interface PluginHttpServer {
   name: string;
   transport: "http";
   url: string;
@@ -97,7 +97,7 @@ export interface PluginHttpServer {
   auth?: PluginAuthFlow[];
 }
 
-export interface PluginStdioServer {
+interface PluginStdioServer {
   name: string;
   transport: "stdio";
   command: string;
@@ -106,7 +106,7 @@ export interface PluginStdioServer {
   auth?: PluginAuthFlow[];
 }
 
-export type PluginServer = PluginHttpServer | PluginStdioServer;
+type PluginServer = PluginHttpServer | PluginStdioServer;
 
 export interface PluginApp {
   id: string;
@@ -135,7 +135,7 @@ export interface PluginDetail {
   updatedAt: string;
 }
 
-export async function buildPluginCatalog(options?: {
+async function buildPluginCatalog(options?: {
   check?: boolean;
   paths?: PluginCatalogPaths;
 }): Promise<{ plugins: number; catalogVersion: string }> {
@@ -204,7 +204,7 @@ function parseCatalogSpec(value: unknown): PluginCatalogSpec {
   };
 }
 
-export function validatePlugin(slug: string, value: unknown, featured: boolean, updatedAt: string): PluginDetail {
+function validatePlugin(slug: string, value: unknown, featured: boolean, updatedAt: string): PluginDetail {
   if (!isDynamicRecord(value)) throw new Error(`Plugin ${slug} is invalid.`);
   if (value.slug !== slug) throw new Error(`Plugin ${slug} names itself ${String(value.slug)}.`);
   const text = (field: string): string => {

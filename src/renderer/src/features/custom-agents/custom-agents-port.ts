@@ -36,12 +36,3 @@ export function localCustomAgentsApi(): CustomAgentsEndpointApi {
     usage: () => api().usage(),
   };
 }
-
-export function hostCustomAgentsApi(serverId: string): CustomAgentsEndpointApi {
-  const api = () => customAgentsPort().customAgents;
-  return {
-    list: () => api().list(serverId),
-    save: (input) => api().save(input, serverId),
-    delete: (input) => api().delete(input, serverId),
-  };
-}

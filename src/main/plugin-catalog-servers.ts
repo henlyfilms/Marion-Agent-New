@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isReservedMcpServerName, type McpServerConfig } from "@openbot/contracts/ipc";
-import type { CatalogPlugin } from "@openbot/contracts/plugin-catalog";
+import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { diagnosticsIO, diagnosticsSync } from "./diagnostics-effects";
@@ -42,10 +41,6 @@ export const loadCatalogPluginServers = Effect.fn("PluginCatalog.loadServers")(
   Effect.catch(() => Effect.succeed([])),
 );
 
-export function catalogPluginServersOf(plugins: readonly CatalogPlugin[]): CatalogPluginServer[] {
-  return plugins.flatMap((plugin) => plugin.apps.flatMap((app) => catalogServer(plugin.slug, app)));
-}
-
 function catalogServer(slug: string, app: unknown): CatalogPluginServer[] {
   if (!isDynamicRecord(app) || !isDynamicRecord(app.server)) return [];
   const { name, transport, url, command, args, auth } = app.server;
@@ -66,15 +61,6 @@ function catalogServer(slug: string, app: unknown): CatalogPluginServer[] {
 function localSetupSteps(flow: unknown): string[] {
   if (!isDynamicRecord(flow) || flow.kind !== "local" || !Array.isArray(flow.steps)) return [];
   return flow.steps.filter(isString);
-}
-
-export function isReportedMcpServerName(configured: string, reported: string): boolean {
-  const form = (name: string) => name.replace(/[^A-Za-z0-9_-]/gu, "_").toLowerCase();
-  return (
-    configured === reported ||
-    form(configured) === form(reported) ||
-    (!isReservedMcpServerName(reported) && `openbot_${form(configured)}` === form(reported))
-  );
 }
 
 export function catalogPluginSlug(

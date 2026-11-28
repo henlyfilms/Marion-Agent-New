@@ -1,5 +1,4 @@
 import type { AvatarImageInput, ServerAppearance, ServerSummary } from "@openbot/contracts/ipc";
-import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Alert,
@@ -43,7 +42,6 @@ import { actionToast } from "../../action-toast";
 import { type ServerBrowserProfilesOptions, ServerBrowserProfilesPanel } from "../browser/ServerBrowserProfilesPanel";
 import type { CrmHost } from "../crm/crm-port";
 import { type ServerStorageOptions, ServerStoragePanel } from "../files/ServerStoragePanel";
-import { hostedPlanStorageGb } from "../files/storage-usage";
 import { type HostProviderSettings, HostProviderSettingsPanel } from "../settings/ProviderSettingsSection";
 import type {
   HostClaudeCompactWindowOptions,
@@ -87,8 +85,6 @@ export interface ServerSettingsModalProps {
   onSaveIdentity?: ((input: { serverName: string; logo?: AvatarImageInput | null }) => Promise<void>) | undefined;
   onSaveAppearance?: ((appearance: ServerAppearance | null) => Promise<void>) | undefined;
   onRotateHostKey?: (() => Promise<void>) | undefined;
-  onLeaveServer?: () => Promise<void>;
-  onRemoveServer?: (() => Promise<void>) | undefined;
   storage?: ServerStorageOptions | undefined;
   providers?: HostProviderSettings | undefined;
   onSwitchToManageProviders?: (() => void) | undefined;
@@ -200,13 +196,11 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
 ];
 
-function defaultSectionFor(server: ServerSummary): Section {
-  return server.kind === "local" ? "providers" : "general";
-}
+const DEFAULT_SECTION: Section = "providers";
 
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
-  const [section, setSection] = createSignal<Section>(untrack(() => defaultSectionFor(props.server)));
+  const [section, setSection] = createSignal<Section>(DEFAULT_SECTION);
   createEffect(
     () => ({ shown: section(), notify: props.onSectionChange }),
     ({ shown, notify }) => {
@@ -227,53 +221,51 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const [toastHeight, setToastHeight] = createSignal(0);
   let syncedServerId = "";
 
-  const local = () => props.server.kind === "local";
+  const local = () => true;
   const hostName = () => (local() ? undefined : props.server.name);
   const configured = () => true;
   const actionsAvailable = () => local() || props.server.state === "online";
   const hermesFolderPlace = (): HermesFolderPlace | undefined => {
     if (local()) return "computer";
-    return serverCanAdminister(props.server, "hermes-import-v1") ? "server" : undefined;
+    return serverCanAdminister(props.server) ? "server" : undefined;
   };
   function promptCacheSource(): ProviderPromptCacheSource | undefined {
     const options = props.hostPromptCacheTtl;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "prompt-cache-ttl-v1")) return undefined;
+    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
     return {
       ...options,
       serverId: props.server.id,
-      appliesToPi: local() || serverCanAdminister(props.server, "prompt-cache-ttl-pi-v1"),
-      compaction: local() || serverCanAdminister(props.server, "cache-expiry-compaction-v1"),
+      appliesToPi: local() || serverCanAdminister(props.server),
+      compaction: local() || serverCanAdminister(props.server),
     };
   }
   function claudeUserSetupSource(): ProviderClaudeUserSetupSource | undefined {
     const options = props.claudeUserSetup;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "claude-user-setup-v1")) return undefined;
+    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
     return { ...options, serverId: props.server.id, remote: !local() };
   }
   function claudeCompactWindowSource(): ProviderClaudeCompactWindowSource | undefined {
     const options = props.claudeCompactWindow;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "claude-compact-window-v1"))
-      return undefined;
+    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function providerEnvironmentSource(): ProviderEnvironmentSource | undefined {
     const options = props.providerEnvironment;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "provider-environment-v1"))
-      return undefined;
+    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function modelVisibilitySource(): ProviderModelVisibilitySource | undefined {
     const options = props.hostModelVisibility;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "model-visibility-v1")) return undefined;
+    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function personalityOptions(): ServerPersonalityOptions | undefined {
     const options = props.hostPersonality;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "host-personality-v1")) return undefined;
+    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
     return options;
   }
   function crmHost(): CrmHost | undefined {
-    if (!props.crm || !actionsAvailable() || !serverCanAdminister(props.server, CRM_CAPABILITY)) return undefined;
+    if (!props.crm || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
     return props.crm;
   }
   const availableInitialSection = (): Section | null => props.initialSection ?? null;
@@ -413,7 +405,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       if (!open) return;
       if (syncedServerId !== id) {
         syncedServerId = id;
-        setSection(untrack(availableInitialSection) ?? defaultSectionFor(props.server));
+        setSection(untrack(availableInitialSection) ?? DEFAULT_SECTION);
         general.resetForServer();
         agents.resetForServer();
       }
@@ -424,21 +416,21 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   createEffect(
     () => section() === "agents" && !agents.available(),
     (gone) => {
-      if (gone) setSection(defaultSectionFor(props.server));
+      if (gone) setSection(DEFAULT_SECTION);
     },
   );
 
   createEffect(
     () => section() === "memory" && !memory.available(),
     (gone) => {
-      if (gone) setSection(defaultSectionFor(props.server));
+      if (gone) setSection(DEFAULT_SECTION);
     },
   );
 
   createEffect(
     () => section() === "vault" && !props.vault,
     (gone) => {
-      if (gone) setSection(defaultSectionFor(props.server));
+      if (gone) setSection(DEFAULT_SECTION);
     },
   );
 
@@ -495,7 +487,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         restoreFocusTarget={props.restoreFocusTarget}
         onContentElement={(element) => setModalElement(element)}
         floatingContent={
-          <Show when={props.loadError && section() === defaultSectionFor(props.server)}>
+          <Show when={props.loadError && section() === DEFAULT_SECTION}>
             <Alert
               ref={measureToast}
               class="server-settings-error-toast"
@@ -649,11 +641,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         <Show when={props.storage}>
           {(storage) => (
             <Tabs.Content value="storage" class="settings-modal-tab-panel server-settings-panel" data-tab="storage">
-              <ServerStoragePanel
-                serverId={props.server.id}
-                storageGb={hostedPlanStorageGb(props.server)}
-                {...storage()}
-              />
+              <ServerStoragePanel serverId={props.server.id} {...storage()} />
             </Tabs.Content>
           )}
         </Show>
@@ -763,7 +751,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         </Show>
       </SettingsDialogShell>
 
-      <general.LeaveDialog />
       <general.RotateKeyDialog />
     </Tabs.Root>
   );

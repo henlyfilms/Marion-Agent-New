@@ -11,10 +11,10 @@ export interface TasksSection {
   count: number;
 }
 
-export const isAgentTaskOpen = (task: AgentTask): boolean => task.state !== "closed";
+const isAgentTaskOpen = (task: AgentTask): boolean => task.state !== "closed";
 export const isAgentTaskActive = (task: AgentTask): boolean => task.state === "running" || task.state === "queued";
 
-export const taskNeedsYou = (task: AgentTask) => task.state === "idle" && task.outcome !== null;
+const taskNeedsYou = (task: AgentTask) => task.state === "idle" && task.outcome !== null;
 
 const taskWaits = (task: AgentTask) => task.state === "queued" || (task.state === "idle" && task.outcome === null);
 

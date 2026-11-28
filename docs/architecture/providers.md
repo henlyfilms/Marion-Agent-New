@@ -1725,7 +1725,7 @@ that it had before the move.
 Two holds move an agent:
 
 - A plan usage limit holds the queue of every agent on that provider account and model until the
-  reset. A usage reset that the user starts also ends it (see [Usage reset credits](#usage-reset-credits)).
+  reset. A usage reset that the user starts also ends it.
 - A provider error holds nothing. `TurnLifecycle` checks the turn's error with `classifyFailure`.
   The causes are `billing`, `provider_unavailable`, `rate_limit`, `authentication`, `network` and
   `timeout`. When the turn did no work yet (`!acted`) and the agent has a ready backup, the turn's
@@ -1767,48 +1767,6 @@ The values follow t3code (one refresh in five minutes for each host, one at a ti
 minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-After`; the Claude Agent
 SDK and the Codex app-server do not give OpenBot that header, so the gate uses only the doubling.
 `scripts/usage-read-pacing-e2e.ts` checks the gate with a fake Codex.
-
-### Usage reset credits
-
-Codex can give an account usage reset credits: one restores the spent usage limits of the account at
-once (issue #2859). `account/rateLimits/read` counts them in `rateLimitResetCredits.availableCount`,
-and `account/rateLimitResetCredit/consume` spends one; both are stable Codex app-server methods since
-0.156.0. `ProviderRuntime.#refreshUsage` keeps the count of each client with its usage reading.
-`usageResets` reads the provider's own sign-in again while its process runs, and keeps the last count
-while it is released; an account after the first uses the reading that the dock keeps (see
-[Usage read pacing](#usage-read-pacing)). An account whose reading has no count is left out. `resetUsage` sends the consume with a new
-`idempotencyKey` for each reset the user asks for, through the running client, an agent's process or a
-short one in the account's folder. Then it reads the account's usage again and sends `usage-changed`.
-After the answer `reset`, or `nothingToReset` (no limit of the account is spent), `AgentService` calls
-`UsageLimitGate.accountReset`, which ends each limit of that account, so its held agents start again. Other providers have no credits: `resetUsage` refuses them.
-
-Settings > Providers shows **Reset usage** in the ⋯ menu of a connected account that has a credit.
-The confirmation names the credits left, and the answer shows under the accounts. A joined server
-uses the optional `provider-usage-reset-v1` routes (see [Admin capabilities](servers.md#admin-capabilities)).
-
-### Work on credits
-
-A ChatGPT plan can have credits: when a plan window is spent, Codex keeps taking turns and spends
-them (issues #4013 and #6046). The `rateLimits` snapshot of `account/rateLimits/read` holds
-`credits: { hasCredits, unlimited, balance }` for the `codex` bucket; a model's own bucket has `null`.
-`decodeRateLimitCredits` (`src/backend/protocol.ts`) keeps only whether credits remain
-(`hasCredits || unlimited`), and `normalizeAccountUsage` puts it in `AccountUsageLimit.creditsAvailable`.
-A full reading with `null` sets `false`. An `account/rateLimits/updated` push with `null` keeps the
-last value, as Codex's own view does. OpenBot does not show the balance, and it does not read
-`ordinaryUsageAllowed`: a turn still goes to Codex, and Codex decides if it uses credits.
-
-`spentUsageWindow` (`packages/team-client/src/plan-limits.ts`) gives `onCredits` for such an account.
-Then the composer shows **Using credits** in place of **Usage limit reached**, with the plan reset
-time, and the model picker and the iPhone agent screen do not mark the model as stopped. A notice
-closed while on credits shows again when the credits run out.
-
-The released usage routes and the `usage-changed` event of the Team API send only `id`, `primary` and
-`secondary`. A joined server reads the flag with the optional `usage-credits-v1` route (see
-[Admin capabilities](servers.md#admin-capabilities)) each time it reads usage, and `withUsageCredits`
-adds it. A limit from an event has no flag, so `keepUsageCredits` keeps the last one. When the flag of
-a client's own quota changes, `ProviderRuntime.#noteCredits` sends `usage-credits-changed`, an event
-with no data that only `usage-credits-v1` peers get, and the client reads the usage again. A host
-without the capability gives no flag, and the client shows **Usage limit reached** as before.
 
 ### How many accounts a provider keeps
 

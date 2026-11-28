@@ -59,7 +59,7 @@ function endProcessGroup(child: ChildProcess): void {
   });
 }
 
-export function launchCloudSession(
+function launchCloudSession(
   program: string,
   args: readonly string[],
   folder: string,

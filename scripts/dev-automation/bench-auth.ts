@@ -9,7 +9,7 @@ import { isSameWorktree, readDevStackRecords } from "./stack-registry";
 
 const API_READY_TIMEOUT_MS = 180_000;
 const API_STOP_TIMEOUT_MS = 20_000;
-export const BENCH_ACCOUNT_EMAIL = "openbot-bench@example.com";
+const BENCH_ACCOUNT_EMAIL = "openbot-bench@example.com";
 
 export interface BenchAuthApi {
   url: string;

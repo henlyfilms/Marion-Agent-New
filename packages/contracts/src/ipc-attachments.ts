@@ -152,7 +152,7 @@ function isWorkspaceDirectoryEntry(value: unknown): value is WorkspaceDirectoryE
   );
 }
 
-export function isWorkspaceDirectory(value: unknown): value is WorkspaceDirectory {
+function isWorkspaceDirectory(value: unknown): value is WorkspaceDirectory {
   return (
     isDynamicRecord(value) &&
     isBoundedString(value.name, 1_024) &&
@@ -168,7 +168,7 @@ export function isWorkspaceDirectory(value: unknown): value is WorkspaceDirector
 
 export const decodeWorkspaceDirectory = guardedDecoder(isWorkspaceDirectory, "workspace directory");
 
-export const FILE_PREVIEW_KINDS = [
+const FILE_PREVIEW_KINDS = [
   "markdown",
   "text",
   "image",

@@ -8,7 +8,6 @@ import {
   type ProviderRuntimeSnapshot,
   type ProviderRuntimeStatus,
   type ProviderRuntimesDesktopApi,
-  type ServerSummary,
 } from "@openbot/contracts/ipc";
 import {
   type ProviderUpdate,
@@ -35,15 +34,8 @@ function downloadRuns(status: ProviderRuntimeStatus | undefined): boolean {
 
 export type ProviderRuntimeSource = Omit<ProviderRuntimesDesktopApi, "measureDownload" | "removeDownload">;
 
-export function hostConnection(server: ServerSummary | undefined): number | undefined {
-  return server?.kind === "remote" && server.state === "online" ? (server.connectionSequence ?? 0) : undefined;
-}
-
 export interface ProviderCliOwners {
   systemCliVersion?: (provider: AgentProviderId, runtime: ProviderRuntimeStatus) => string | null;
-  isLocalServer?: () => boolean;
-  managesRuntimes?: () => boolean;
-  hostConnection?: () => number | undefined;
 }
 
 export function createProviderRuntimeStore(
@@ -57,9 +49,6 @@ export function createProviderRuntimeStore(
   const installing = new Set<AgentProviderId>();
   let announced: ProviderUpdate[] = [];
   let disposed = false;
-  let hostReconnected = false;
-  const isLocalServer = owners.isLocalServer ?? (() => true);
-  const managesRuntimes = owners.managesRuntimes ?? isLocalServer;
   function providerUpdate(provider: AgentProviderId, snapshot = providerRuntimeSnapshot()): ProviderUpdate {
     if (!isManagedRuntimeProvider(provider)) throw new Error("OpenBot does not manage this provider's CLI.");
     const runtime = snapshot.providers[provider];
@@ -100,7 +89,6 @@ export function createProviderRuntimeStore(
   }
 
   function runProviderUpdate(provider: AgentProviderId): Promise<void> {
-    if (!managesRuntimes()) return Promise.reject(new Error(currentText().t("update.provider.remoteHost")));
     const update = providerUpdate(provider);
     const installed =
       update.runtime.phase === "ready" ||
@@ -146,8 +134,7 @@ export function createProviderRuntimeStore(
   function applyProviderRuntimeSnapshot(snapshot: ProviderRuntimeSnapshot): void {
     if (disposed) return;
     const current = providerRuntimeSnapshot();
-    if (snapshot.revision < current.revision && !hostReconnected) return;
-    hostReconnected = false;
+    if (snapshot.revision < current.revision) return;
     for (const provider of MANAGED_RUNTIME_PROVIDERS) {
       const previousPhase = current.providers[provider].phase;
       const nextPhase = snapshot.providers[provider].phase;
@@ -165,7 +152,7 @@ export function createProviderRuntimeStore(
     }
     setProviderRuntimeSnapshot(snapshot);
     for (const provider of MANAGED_RUNTIME_PROVIDERS) {
-      if (updating.has(provider) || !isLocalServer()) continue;
+      if (updating.has(provider)) continue;
       const next = snapshot.providers[provider];
       if (next.phase !== "download-error" || next.version === null) continue;
       if (current.providers[provider].phase === "download-error") continue;
@@ -288,7 +275,7 @@ export function createProviderRuntimeStore(
   }
 
   createEffect(
-    () => (isLocalServer() ? PROVIDERS.map((provider) => providerUpdate(provider)) : null),
+    () => PROVIDERS.map((provider) => providerUpdate(provider)),
     (next) => {
       if (!next) return;
       for (const update of next) {
@@ -322,18 +309,6 @@ export function createProviderRuntimeStore(
       .catch(() => undefined);
     return unsubscribe;
   });
-
-  let firstConnection = true;
-  createEffect(
-    () => owners.hostConnection?.(),
-    (connection) => {
-      const first = firstConnection;
-      firstConnection = false;
-      if (first || connection === undefined) return;
-      hostReconnected = true;
-      refreshProviderRuntimes();
-    },
-  );
 
   onSettled(() => {
     return () => {

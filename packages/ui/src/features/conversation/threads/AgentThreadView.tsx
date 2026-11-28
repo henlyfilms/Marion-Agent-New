@@ -141,7 +141,7 @@ function shownInThread(message: AgentMessage): boolean {
   );
 }
 
-export function agentThreadHoldText(task: AgentTask, limit: number, t: TextValue["t"]): string | null {
+function agentThreadHoldText(task: AgentTask, limit: number, t: TextValue["t"]): string | null {
   if (task.state !== "queued" || task.hold === null) return null;
   if (task.hold === "task-limit") return t("conversation.threads.hold.threadLimit", { count: limit });
   return t(HOLD_TEXT[task.hold]);
@@ -267,12 +267,12 @@ export interface AgentThreadViewProps {
   subagents?: AgentThreadSubagents | undefined;
 }
 
-export interface AgentThreadSubagents {
+interface AgentThreadSubagents {
   selectedId: string | null;
   onOpen: (subagentId: string) => void;
 }
 
-export interface AgentThreadSelectionActions {
+interface AgentThreadSelectionActions {
   onSend: (messageId: string, body: string) => Promise<boolean>;
   quoteShortcut: QuoteShortcutModifier;
 }

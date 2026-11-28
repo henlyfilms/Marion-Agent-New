@@ -11,12 +11,10 @@ import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
 import {
-  remoteMcpSignIn,
   remoteRoutineRecovery,
   serverCanAdminister,
   serverSendsWebhookTests,
   serverSetsWebhookSenderSecret,
-  serverSupportsCapability,
 } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
@@ -48,7 +46,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { activeServer, activeServerSupportsCapability } = useServers();
+  const { activeServer } = useServers();
   const { serverSettingsOpen } = useServerSettings();
   const {
     appSettingsOpen,
@@ -75,7 +73,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
       accountUserId: auth.owner()?.id ?? null,
-      onOwnComputer: activeServer()?.kind === "local",
+      onOwnComputer: activeServer() !== undefined,
     });
   };
   const takeovers = createMemo(() => {
@@ -92,9 +90,9 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
     isOwnSender,
     connectionReady: () => scope.loaded(),
     routines: {
-      localHost: () => activeServer()?.kind === "local",
-      onceSchedule: () => serverSupportsCapability(activeServer(), "routines-once-v1"),
-      eventsServerId: () => (serverCanAdminister(activeServer(), "events-v1") ? activeServer()?.id : undefined),
+      localHost: () => activeServer() !== undefined,
+      onceSchedule: () => true,
+      eventsServerId: () => (serverCanAdminister(activeServer()) ? activeServer()?.id : undefined),
       routineRecovery: () => remoteRoutineRecovery(activeServer()),
       webhookTests: () => serverSendsWebhookTests(activeServer()),
       webhookSenderSecret: () => serverSetsWebhookSenderSecret(activeServer()),
@@ -156,7 +154,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
       presence={teamPresence()}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={isOwnSender}
-      browserEnabled={!platform.landingPreview && activeServerSupportsCapability("browser-control")}
+      browserEnabled={!platform.landingPreview}
       openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
       prompt={view.prompt()}
       promptUiBlock={view.promptUiBlock()}
@@ -196,7 +194,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
       canDeleteMessage={view.canDeleteMessage}
       onOpenMcpSignIn={(() => {
         const server = activeServer();
-        if (!server || (server.kind === "remote" && !remoteMcpSignIn(server))) return undefined;
+        if (!server) return undefined;
         return (mcpServerId: string) => {
           setPendingMcpSignIn(mcpServerId);
           setSkillsMarketplaceOpen(true);

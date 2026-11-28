@@ -130,7 +130,7 @@ const FRAME_END = `\n${EXTERNAL_EVENT_END}`;
 const EMPTY_INPUT_NAME = /(?<=^|\n)Input \d+:\s*(?=Input \d+:\n|$)/gu;
 const INPUT_NAME = /(?<=^|\n)Input \d+:\n\n/gu;
 
-export function withoutEvents(input: string): string {
+function withoutEvents(input: string): string {
   let text = input;
   for (let start = text.indexOf(EXTERNAL_EVENT_START); start >= 0; start = text.indexOf(EXTERNAL_EVENT_START)) {
     const end = text.indexOf(FRAME_END, start);

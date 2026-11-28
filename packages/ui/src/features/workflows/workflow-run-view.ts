@@ -8,9 +8,9 @@ export interface WorkflowRunView {
 
 export const EMPTY_WORKFLOW_RUN_VIEW: WorkflowRunView = { runs: [], soloSteps: [], nextBefore: null };
 
-export type WorkflowNodeRunStatus = "waiting" | "running" | "done" | "failed" | "approval";
+type WorkflowNodeRunStatus = "waiting" | "running" | "done" | "failed" | "approval";
 
-export interface WorkflowNodeResult {
+interface WorkflowNodeResult {
   id: string;
   run?: number;
   at: string;
@@ -19,7 +19,7 @@ export interface WorkflowNodeResult {
   branch?: string;
 }
 
-export interface WorkflowNodePending {
+interface WorkflowNodePending {
   id: string;
   at: string;
 }

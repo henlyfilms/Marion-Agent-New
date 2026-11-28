@@ -249,7 +249,7 @@ type DuplicatingAgents = Pick<
 >;
 type DuplicateSidebar = Pick<SidebarLayoutStore, "placeDuplicateAfter" | "removeAgent">;
 
-export class AgentDuplicationFailed extends Schema.TaggedError<AgentDuplicationFailed>()("AgentDuplicationFailed", {
+class AgentDuplicationFailed extends Schema.TaggedError<AgentDuplicationFailed>()("AgentDuplicationFailed", {
   cause: Schema.Defect(),
 }) {}
 

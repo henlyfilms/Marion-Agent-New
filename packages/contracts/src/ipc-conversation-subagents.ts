@@ -3,10 +3,10 @@ import { isDynamicRecord, isOneOf } from "./runtime-values";
 
 export const CONVERSATION_SUBAGENTS_ITEM_TYPE = "subagents";
 
-export const CONVERSATION_SUBAGENT_STATUSES = ["running", "completed", "failed", "stopped"] as const;
+const CONVERSATION_SUBAGENT_STATUSES = ["running", "completed", "failed", "stopped"] as const;
 export type ConversationSubagentStatus = (typeof CONVERSATION_SUBAGENT_STATUSES)[number];
 
-export const CONVERSATION_SUBAGENT_STEP_KINDS = [
+const CONVERSATION_SUBAGENT_STEP_KINDS = [
   "thinking",
   "text",
   "search",
@@ -37,7 +37,7 @@ export interface ConversationSubagent {
   background?: true;
 }
 
-export const CONVERSATION_SUBAGENT_LIMIT = 24;
+const CONVERSATION_SUBAGENT_LIMIT = 24;
 export const CONVERSATION_SUBAGENT_STEP_LIMIT = 40;
 export const CONVERSATION_SUBAGENT_TITLE_LIMIT = 300;
 const AGENT_TYPE_LIMIT = 80;

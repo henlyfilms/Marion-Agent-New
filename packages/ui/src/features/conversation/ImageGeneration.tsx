@@ -22,7 +22,7 @@ import { createSteadyImageUrl } from "./steady-image-url";
 
 const TILE_WIDTH = 420;
 
-export type ImageGenerationStatus = MediaGenerationStatus;
+type ImageGenerationStatus = MediaGenerationStatus;
 export interface ImageGenerationProps {
   status: ImageGenerationStatus;
   presentation?: "generated" | "attachment";

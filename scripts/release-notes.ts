@@ -7,106 +7,10 @@ const PLACEHOLDER = /\b(TODO|TBD|FIXME|XXX)\b/;
 
 export const UNRELEASED = "Unreleased";
 
-export const IN_REVIEW = "In review";
-
-export const MOBILE_STORES = ["ios", "android"] as const;
-export type MobileStore = (typeof MOBILE_STORES)[number];
-export const MOBILE_STORE_NAMES: Record<MobileStore, string> = { ios: "iOS", android: "Android" };
-
-export const SKIPPED = "Skipped";
-
-export type StoreState = string;
-
-export type StoreDates = Partial<Record<MobileStore, StoreState>>;
-
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const STORE_STATE = /^(\d{4}-\d{2}-\d{2}|Skipped) \(([^)]+)\)$/;
 const isDay = (text: string) => DAY.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`));
-const storeNamed = (name: string) => MOBILE_STORES.find((store) => MOBILE_STORE_NAMES[store] === name);
 
-export function storeDay(dates: StoreDates, store: MobileStore): string | undefined {
-  const state = dates[store];
-  return state === undefined || state === SKIPPED ? undefined : state;
-}
-
-export function parseStoreDates(text: string): StoreDates | undefined {
-  if (text === IN_REVIEW) return {};
-  if (isDay(text)) return { ios: text, android: text };
-  const dates: StoreDates = {};
-  const parts = text.split(", ");
-  for (const part of parts) {
-    const [, state = "", name = ""] = STORE_STATE.exec(part) ?? [];
-    const store = storeNamed(name);
-    if ((state !== SKIPPED && !isDay(state)) || store === undefined || dates[store] !== undefined) return undefined;
-    dates[store] = state;
-  }
-  return parts.length <= 2 && formatStoreDates(dates) === text ? dates : undefined;
-}
-
-export function formatStoreDates(dates: StoreDates): string {
-  const days = MOBILE_STORES.flatMap((store) => {
-    const day = storeDay(dates, store);
-    return day === undefined ? [] : [{ store, day }];
-  }).sort((a, b) => a.day.localeCompare(b.day));
-  const skipped = MOBILE_STORES.filter((store) => dates[store] === SKIPPED);
-  const [first, second] = days;
-  if (first === undefined && skipped.length === 0) return IN_REVIEW;
-  if (first !== undefined && second !== undefined && second.day === first.day) return first.day;
-  return [
-    ...days.map(({ store, day }) => `${day} (${MOBILE_STORE_NAMES[store]})`),
-    ...skipped.map((store) => `${SKIPPED} (${MOBILE_STORE_NAMES[store]})`),
-  ].join(", ");
-}
-
-export function otaVersion(version: string): { store: string; number: number } | undefined {
-  const [, store = "", number = ""] = /^(\d+\.\d+\.\d+)\.(\d+)$/.exec(version) ?? [];
-  return store === "" ? undefined : { store, number: Number(number) };
-}
-
-export function otaSectionProblems(changelog: string): string[] {
-  const headings = changelog.split(/\r?\n/).flatMap((line) => {
-    const [, version = ""] = /^## \[([^\]]+)\]/.exec(line) ?? [];
-    return version === "" ? [] : [{ version, line }];
-  });
-  const datesOf = (version: string) => {
-    const prefix = `## [${version}] - `;
-    const line = headings.find((heading) => heading.line.startsWith(prefix))?.line;
-    return line === undefined ? undefined : parseStoreDates(line.slice(prefix.length));
-  };
-  return headings.flatMap(({ version, line }, index) => {
-    const ota = otaVersion(version);
-    if (ota === undefined) return [];
-    const problems = releaseNotesProblems(changelog, version, { storeReview: true });
-    const dates = datesOf(version) ?? {};
-    const stores = MOBILE_STORES.filter((store) => dates[store] !== undefined);
-    if (stores.length === 0 || stores.some((store) => dates[store] === SKIPPED)) {
-      problems.push(
-        `"${line}" is an OTA update, so it must have a date for each platform that gets it, and no "${IN_REVIEW}" or "${SKIPPED}".`,
-      );
-    }
-    const below = ota.number > 1 ? `${ota.store}.${ota.number - 1}` : ota.store;
-    if (ota.number < 1 || headings[index + 1]?.version !== below) {
-      problems.push(`"${line}" must be directly above the "## [${below}]" section.`);
-    }
-    const storeDates = datesOf(ota.store) ?? {};
-    for (const store of stores.filter((candidate) => storeDay(storeDates, candidate) === undefined)) {
-      problems.push(
-        `${version} names ${MOBILE_STORE_NAMES[store]}, but ${ota.store} is not available on ${MOBILE_STORE_NAMES[store]}.`,
-      );
-    }
-    return problems;
-  });
-}
-
-interface ReleaseNotesOptions {
-  storeReview?: boolean;
-}
-
-export function releaseNotesProblems(
-  changelog: string,
-  version: string,
-  { storeReview = false }: ReleaseNotesOptions = {},
-): string[] {
+export function releaseNotesProblems(changelog: string, version: string): string[] {
   const lines = changelog.split(/\r?\n/);
   const start = lines.findIndex((line) => line.startsWith(`## [${version}]`));
   if (start === -1) return [`CHANGELOG.md has no "## [${version}]" section.`];
@@ -117,19 +21,7 @@ export function releaseNotesProblems(
   }
   const heading = lines[start] ?? "";
   const date = /^## \[[^\]]+\] - (\d{4}-\d{2}-\d{2})$/.exec(heading)?.[1];
-  const prefix = `## [${version}] - `;
-  if (storeReview) {
-    if (
-      version !== UNRELEASED &&
-      (!heading.startsWith(prefix) || parseStoreDates(heading.slice(prefix.length)) === undefined)
-    ) {
-      problems.push(
-        `"${heading}" must be "${prefix}" and then "${IN_REVIEW}", a real YYYY-MM-DD date for both stores, ` +
-          `"YYYY-MM-DD (Android)" or "YYYY-MM-DD (iOS)" for one store, or "YYYY-MM-DD (Android), YYYY-MM-DD (iOS)" ` +
-          `with the earlier date first. A store that skipped the version is "${SKIPPED} (iOS)" or "${SKIPPED} (Android)", after the dates.`,
-      );
-    }
-  } else if (version !== UNRELEASED && (date === undefined || !isDay(date))) {
+  if (version !== UNRELEASED && (date === undefined || !isDay(date))) {
     problems.push(`"${heading}" must be "## [${version}] - YYYY-MM-DD" with a real date.`);
   }
 
@@ -170,10 +62,6 @@ export function releaseNotesProblems(
 }
 
 export const FRAGMENT_DIR = "changelog.d";
-
-export const MOBILE_CHANGELOG = "apps/mobile/CHANGELOG.md";
-export const MOBILE_FRAGMENT_DIR = "apps/mobile/changelog.d";
-export const MOBILE_VERSION_FILES = ["apps/mobile/app.json", "apps/mobile/package.json"] as const;
 
 export function unreleasedItems(changelog: string): string[] {
   const lines = changelog.split(/\r?\n/);

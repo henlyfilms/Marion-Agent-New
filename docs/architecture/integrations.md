@@ -5,13 +5,9 @@ computer of its user, and how to add a provider, an application or a connector. 
 working example with real file paths.
 
 - [How a sign-in reaches OpenBot](#how-a-sign-in-reaches-openbot)
-- [Remote sign-in: the callback relay](#remote-sign-in-the-callback-relay)
 - [Add a provider](#add-a-provider)
 - [Add an application](#add-an-application)
 - [Add a connector](#add-a-connector)
-- [Add a Team API capability](#add-a-team-api-capability)
-- [Test a sign-in through a joined server](#test-a-sign-in-through-a-joined-server)
-- [What cannot be relayed](#what-cannot-be-relayed)
 
 ## How a sign-in reaches OpenBot
 
@@ -20,7 +16,7 @@ computer of the user who signs in. A sign-in uses one of these kinds:
 
 | Kind | Example | On this computer | On a joined server |
 | --- | --- | --- | --- |
-| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
+| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. A server that refuses one path at registration gets the other. | The callback relay (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
 | Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to OpenBot. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
 | Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into OpenBot. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
 | CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. | The relay (`provider/start`): the host captures the page, and the client sends the callback query to the CLI's listener on the host. Grok, Cursor and Cline: a code kind. Mistral: the host takes the page from Vibe (`acp-delegated`) and the client shows it as a link (`providers-v8` with `mistral-code-sign-in-v1`). |
@@ -82,23 +78,6 @@ message tags the account with `@<row name>`.
 
 Run `bun scripts/mcp-oauth-store-e2e.ts` to check that two accounts keep separate sign-ins, and
 `bun run test:mcp-own-sign-in` to check that a new row on a used address gets its own account.
-
-### Members and the MCP servers of a joined server
-
-A host with `mcp-member-access-v1` lets a member, not only an owner or admin, use the routes of
-`mcp-servers-v1`, `mcp-sign-in-v1`, `mcp-sign-in-app-v1` and the MCP start of `sign-in-relay-v1`.
-The host checks each request in [`mcp-member-access.ts`](../../src/main/team-api/mcp-member-access.ts).
-
-| Part | Rule |
-| --- | --- |
-| Client | The host lets a member in only when the client also sends the capability. A released client stays admin-only. `serverCanManageMcp` decides what the desktop and web clients offer, and `canManageMcpServers` what the phone offers. |
-| Read and add | A member reads the whole list, with its `env` and header values, tests a server, and adds a server, a stdio command too. |
-| Change | A member changes, turns on or off, or removes only a server that the member added. Any other row gets 403 `error.team.mcpServerNotYours`. Owners and admins change every row. |
-| Owners | `McpServerOwnersStore` keeps the member ID of each row that a joined server added, in `openbot-mcp-server-owners-v1.json`. A row with no entry, such as one added on the host, counts as an admin's. A damaged file reads as empty. |
-| Sign-in | A sign-in belongs to an address with its account fragment (`mcpOAuthAccountKey`), not to a row. A member starts, cancels or signs out a sign-in, or changes a sign-in app, only when each row with that sign-in is the member's. A new member row on the address of another person gets its own account, so the member signs it in. Each server keeps one sign-in, which every agent of the host uses. |
-| Providers | Provider sign-ins, account starts and agent links on the relay stay with owners and admins. |
-
-Run `bun run test:mcp-member-access` to check these rules on a real host.
 
 ### Who gets each MCP server
 
@@ -165,137 +144,6 @@ session at its next turn. A computer with no proxied row keeps its manifest.
 
 Run `bun run test:mcp-oauth` to check these paths against a local authorization server and a local
 MCP server.
-
-## Remote sign-in: the callback relay
-
-The user is connected to a joined server, for example a cloud server. The host starts the sign-in,
-but the sign-in page opens in the browser of the user's own computer. The user's browser keeps their
-passwords, passkeys and sessions. After the user signs in, the page sends the browser back to a
-loopback address. The user's OpenBot takes that callback and sends it to the host. The host finishes
-the sign-in and keeps the grant.
-
-The optional Team API capability `sign-in-relay-v1` carries the relay. The frozen contract is
-[`sign-in-relay-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-v1.ts). It has
-three start routes, and `provider-account-relay-v1` and `-v2` add one more each. They share `status`, `complete` and `cancel`:
-
-| Start route | What it signs in | How the host delivers the callback |
-| --- | --- | --- |
-| `mcp/start` | A URL MCP server, from the Marketplace | It gives the code to `McpOAuth` (owned flow). |
-| `provider/start` | The CLI of a provider in `SIGN_IN_RELAY_PROVIDERS`: Codex, Claude, Gemini (`antigravity`) and Muse | It replays the query to the CLI's own loopback listener on the host. A Muse device page has no callback: the client only opens it. |
-| `provider/v2/start` | The CLI of a provider in `PROVIDER_SIGN_IN_RELAY_V2_PROVIDERS`: Devin. The separate capability `provider-sign-in-relay-v2` adds this route ([`provider-sign-in-relay-v2.ts`](../../packages/contracts/src/team-protocol/provider-sign-in-relay-v2.ts)). Only a Linux host advertises it, with v1: on macOS the CLI runs `/usr/bin/open` by its absolute path, and on Windows OpenBot has no `open` command that the CLI uses, so OpenBot cannot take the page there. `provider-sign-in-relays.ts` gives a client the route that takes a provider | As for `provider/start`. |
-| `link/start` | A sign-in page that an agent of the host printed in its conversation | It replays the query to the loopback address of that page. |
-| `provider-account/start` | An account after the first of Codex or Claude (`PROVIDER_ACCOUNT_RELAY_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v1` adds this route ([`provider-account-relay-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v1.ts)) | It replays the query to the loopback listener of the account's CLI on the host, as for `provider/start`. |
-| `provider-account/v2/start` | An account after the first of Codex, Claude or Gemini (`PROVIDER_ACCOUNT_RELAY_V2_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v2` adds this route ([`provider-account-relay-v2.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v2.ts)). A host advertises it with v1, and a client uses the newest one that the host advertises | As for `provider-account/start`. |
-| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`: TradingView's firewall blocks a page that returns to a loopback name (#9209) | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
-
-### Sequence
-
-```text
-User's computer (client)                        Host (joined server)
-------------------------                        --------------------
-POST mcp/start {config}  ---------------------> McpHostSignIns.startRelay: start the sign-in,
-                                                open no tab, keep the page address
-                         <--------------------- {flowId, expiresAt}
-POST status {flowId}     ---------------------> SignInRelayHost.status
-                         <--------------------- {authorizeUrl, callback {port, path, state}, result}
-Read port, path and state from authorizeUrl
-(refuse a page with no state)
-Listen on that port (or use the own
-MCP listener on 28417 /mcp-auth, by state)
-Show the page's host name; the user clicks
-"Open sign-in page" (https only)
-        ... the user signs in ...
-Browser -> http://127.0.0.1:<port><path>?code&state
-POST complete {flowId, query} ----------------> check state, give code to McpOAuth
-                         <--------------------- {result: null} -> read status until result
-```
-
-### Parts
-
-| Part | File |
-| --- | --- |
-| Frozen wire contract | [`packages/contracts/src/team-protocol/sign-in-relay-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-v1.ts) |
-| Host flows (single use, expiry, member, state) | [`src/main/sign-in-relay-host.ts`](../../src/main/sign-in-relay-host.ts) |
-| Host route (`requireAdmin` on every route) | [`src/main/team-api/route-sign-in-relay.ts`](../../src/main/team-api/route-sign-in-relay.ts) |
-| Host sign-in with no tab (`"relay"` mode) | [`src/main/host-sign-in-pages.ts`](../../src/main/host-sign-in-pages.ts), [`src/main/mcp-host-sign-ins.ts`](../../src/main/mcp-host-sign-ins.ts) |
-| Client flow (listen, open, complete, paste) | [`src/main/sign-in-relay-client.ts`](../../src/main/sign-in-relay-client.ts) |
-| Loopback listener checks (Host, method, path) | [`src/main/loopback-callback-server.ts`](../../src/main/loopback-callback-server.ts) |
-| Desktop IPC (`servers:mcp:sign-in-relay`, `servers:mcp:open-sign-in-relay`, `servers:mcp:complete-sign-in-relay`) | [`src/main/ipc/mcp-server-handlers.ts`](../../src/main/ipc/mcp-server-handlers.ts) |
-| Paste dialog | `McpSignInRelayDialog` in [`packages/ui/src/features/settings/McpSignInPage.tsx`](../../packages/ui/src/features/settings/McpSignInPage.tsx) |
-| Browser client (paste only) | [`src/renderer/src/features/web-client/web-server-settings.ts`](../../src/renderer/src/features/web-client/web-server-settings.ts) |
-| Marketplace | [`src/renderer/src/features/settings/marketplace-controller.ts`](../../src/renderer/src/features/settings/marketplace-controller.ts), [`web-marketplace.ts`](../../src/renderer/src/features/web-client/web-marketplace.ts) |
-| Provider page capture on the host (`BROWSER` command, ACP link) | [`src/backend/agent/browser-capture.ts`](../../src/backend/agent/browser-capture.ts), [`src/main/provider-host-sign-ins.ts`](../../src/main/provider-host-sign-ins.ts) |
-| Provider Connect on a joined server | [`src/main/ipc/provider-admin-handlers.ts`](../../src/main/ipc/provider-admin-handlers.ts), [`web-provider-relay.ts`](../../src/renderer/src/features/web-client/web-provider-relay.ts) |
-| Agent links (`agent:open-message-link`, `agent:paste-message-link`, `agent:cancel-message-link`) | [`src/main/message-link-relay.ts`](../../src/main/message-link-relay.ts), [`web-message-link-relay.ts`](../../src/renderer/src/features/web-client/web-message-link-relay.ts) |
-
-### How the client takes the callback
-
-The client tries these, in this order:
-
-1. **Its own MCP listener.** The callback names port 28417 and path `/mcp-auth`, and the client's
-   own MCP grant listener has that port. The listener gives a `state` that no local sign-in started
-   to `SignInRelayClient.deliver`. The `openbot://mcp-auth` link does the same.
-2. **The exact port.** The client binds `127.0.0.1:<port>` for the time of the sign-in with
-   `listenLoopbackExact`. It never takes another port, because the page sends the browser to the
-   host's port.
-3. **A pasted address.** The port is busy, the callback is not a loopback address, or the client is
-   the browser client. The dialog asks the user to paste the address that the browser shows at the
-   end. The client takes only the query and sends it with `complete`.
-
-A page with no callback, such as the Muse device page, has nothing to take. The client opens it and
-reads `status` until the CLI on the host ends the sign-in.
-
-A host without `sign-in-relay-v1` falls back to the live view of `mcp-sign-in-v1`: the host opens
-the page in its own private tab, and the user signs in through the live view. A host with neither
-capability answers that the sign-in must be done on the host.
-
-### Rules
-
-- Only an owner or admin can use a relay route. `requireAdmin` runs on every route. With
-  `mcp-member-access-v1`, a member also uses `mcp/start`, `status`, `complete` and `cancel`, under
-  the rules of [Members and the MCP servers of a joined server](#members-and-the-mcp-servers-of-a-joined-server).
-- `flowId` is 128 random bits. A flow completes once, only for the member who started it, and
-  ends after `SIGN_IN_RELAY_TTL_MS` (10 minutes). An unknown flow, an expired flow and the flow of
-  another member get the same `404`.
-- The client sends only the query of the callback. The host checks `state` against the page address
-  that its own sign-in made. A client can never choose a host port, host name or path.
-- The host names a callback only for `http:` on `127.0.0.1`, `localhost` or `[::1]`, with a port.
-- The host chooses the page. The client therefore:
-  - opens only an `https:` page. The desktop app opens it as soon as the sign-in waits, and the
-    dialog shows the page's host name, with "Open sign-in page" to open it again. The browser client
-    opens it only on that click, because a browser blocks a page that no click opened;
-  - reads the callback port and path from the page's `redirect_uri`, not from the host's `callback`;
-  - refuses a page with no `state`, so its listener hands on only the callback of this sign-in.
-- The client listener refuses a request whose `Host` header is not a loopback name, a method that
-  is not GET or HEAD, and any other path. Its page is a fixed catalog message.
-- The code is a secret. The host calls `registerSecretValue` on it before delivery. No log line,
-  analytics event or diagnostic export contains the code, the `state` or the query.
-- The code travels only on the encrypted Team channel. The account Worker never sees it.
-- Replay delivery sends one GET to the loopback address of the host's own page. It follows no
-  redirect, keeps only the status code and drops the body.
-- `link/start` accepts only an https page with a `state` and a loopback `redirect_uri`
-  (`relayableSignInLink`), and only when an agent message of `agentId` from the last hour holds that
-  exact address as a whole link (`agentPrintedLink`). Any other link gets `404`, so a client cannot
-  make the host send a query to a port of its choice. The replay sends only what a click on that
-  link on the host would send.
-- An agent link opens at once, because the user clicked it. The desktop app opens it only when the
-  page that the host names is the link that the user clicked; any other page ends the sign-in
-  unopened. The browser client opens the link on the click, as before, because a browser blocks a
-  page that no click opened; it accepts a pasted address only when the host names that same page.
-- When the desktop app cannot bind the port, and always in the browser client, `openMessageLink`
-  returns the page, and the conversation shows `McpSignInRelayDialog` with the paste field.
-  `pasteMessageLink` ends when the sign-in ends; `cancelMessageLink` cancels it on the host.
-
-### Security checklist for a new relay kind
-
-- [ ] The host builds the full callback address from its own record. The client sends only a query.
-- [ ] The host checks `state` before it delivers. The client refuses a page with no `state`.
-- [ ] The client opens only an `https:` page, and the dialog shows its host name.
-- [ ] One flow completes once, for one member, before its deadline.
-- [ ] The code is registered with `registerSecretValue` and never logged.
-- [ ] The route uses `requireAdmin`, and its codec is in an optional capability (not in bootstrap).
-- [ ] Single use, the other member, expiry and a state mismatch are checked. See
-      [Test a sign-in through a joined server](#test-a-sign-in-through-a-joined-server).
 
 ## Add a provider
 
@@ -440,7 +288,7 @@ loopback too. Its client is the OpenBot Meta app 1479376854168579, with no secre
 ([`mcp-callback.ts`](../../apps/auth-api/src/routes/oauth/mcp-callback.ts)), which answers 302 to
 `http://127.0.0.1:28417/mcp-auth` with the query unchanged. So the grant still arrives at the MCP
 listener of the computer where the browser runs, and a joined server uses the
-[callback relay](#remote-sign-in-the-callback-relay) as before. The relay always names port 28417:
+callback relay as before. The relay always names port 28417:
 when another program holds that port, the sign-in cannot finish. A sign-in app that the admin saves
 replaces the built-in client, but it keeps the built-in client's redirect: Meta refuses the loopback
 address for every app (#13663). The "Sign-in app" section shows that redirect as its callback URL.
@@ -625,156 +473,6 @@ carries 1Password. A server often has no screen for the 1Password app, so an own
 service account token in Marketplace › Apps › 1Password. The token goes to the host once, in `connect`. The
 host checks it with 1Password and keeps it in its own encrypted store. No answer carries it. Status
 and disconnect act on that host only. A host older than this capability hides 1Password.
-
-### Bitwarden on a joined server
-
-The optional capability `bitwarden-connector-v1`
-([`bitwarden-connector-v1.ts`](../../packages/contracts/src/team-protocol/bitwarden-connector-v1.ts),
-host route [`route-bitwarden-connector.ts`](../../src/main/team-api/route-bitwarden-connector.ts))
-carries Bitwarden and self-hosted Vaultwarden. A session key unlocks only the CLI data of the
-computer that made it, so the host signs in with its own `bw`. An owner or admin enters the server
-address, the personal API key and the master password in Marketplace › Apps › Bitwarden. They go to the host
-once, in `connect`; no answer carries them. `connect` answers `connecting` at once, because the
-first sign-in can download `bw` and sync the vault for longer than the 15-second request limit. The
-client reads `status` every 2 seconds until the state changes. The host stores the record only after
-it unlocks the vault and finds the folder `Shared with OpenBot`, and unlocks again from it after a
-restart. The host must reach the server address over HTTPS; the instance firewall of
-several instances on one host blocks private
-addresses. A host older than this capability hides Bitwarden.
-
-The phone uses the same routes in Marketplace › Apps › Bitwarden
-(`apps/mobile/src/features/servers/components/bitwarden-connector-page.tsx`). It reads `status`
-every 3 seconds while the page shows, as for the other connectors, and keeps no copy of the API key
-or the master password. For a host older than this capability, the phone shows Bitwarden as
-"Desktop app only", with no action.
-
-### Password managers on a joined server
-
-The password-manager engine
-([`password-managers-service.ts`](../../src/main/password-managers/password-managers-service.ts))
-keeps one driver for each manager
-([`driver.ts`](../../src/main/password-managers/driver.ts)). A driver owns the sign-in, the stored
-access, the CLI and the logins of its manager. The engine owns the list, the checks that every
-manager shares, and the login sources of `password-vault-router.ts`. Proton Pass is its only
-driver: 1Password and Bitwarden keep their own services, panels and capabilities, and the router
-reads their logins directly. A new manager needs a driver, an id in `PASSWORD_MANAGER_IDS` and a
-Marketplace descriptor; no new IPC group or route.
-
-The optional capability `password-managers-v1`
-([`password-managers-v1.ts`](../../packages/contracts/src/team-protocol/password-managers-v1.ts),
-host route [`route-password-managers.ts`](../../src/main/team-api/route-password-managers.ts),
-protocol 9) carries `list`, `connect`, `cancel` and `disconnect` for every manager of the host. All
-routes are for an owner or admin. An access key or an extra password goes to the host once, in
-`connect`; no answer carries it. The host refuses a manager that it does not know and a method that
-the manager's status does not list.
-
-Proton Pass has two methods. With `browser`, the host runs `pass-cli login` in a temporary session
-and reports Proton's sign-in page in `signInUrl`. The client opens that page on its own computer
-only when it is an `https:` page on `account.proton.me`
-([`password-managers-handlers.ts`](../../src/main/ipc/password-managers-handlers.ts)); the renderer
-never names a URL. When the account has an extra password, the status step is `extra-password`, and
-the client sends it with `connect`. The CLI reads it from a FIFO (a named pipe on Windows), never
-from an argument or a file on disk. The host then finds or makes the vault `Shared with OpenBot`,
-makes an agent access key that reads only that vault and ends after one year, and signs the
-temporary session out. With `key`, the user pastes an agent access key that they made. The host
-keeps only the access key, in `openbot-protonpass-connector-v1.json`, and the CLI session in
-`<userData>/provider-state/protonpass-host`. It installs the `pass-cli` release that
-[`proton-pass-cli-installer.ts`](../../src/main/password-managers/proton-pass-cli-installer.ts)
-pins, with a SHA-256 per target, into `<userData>/provider-state/protonpass-cli`. Disconnect removes
-the record and the session; the agent access key stays on the Proton account until it ends or the
-user removes it there.
-
-## NEAR Intents wallet
-
-The Crypto tab of the Vault connects one NEAR Intents agent account (Agent API, SDK
-`@near-intents-agent-api/sdk`) for agent payments. Main owns it:
-[`near-wallet-service.ts`](../../src/main/near-wallet-service.ts) and
-[`near-wallet-store.ts`](../../src/main/near-wallet-store.ts). The renderer, the backend and the
-agent processes never get the partner key, the grant token or a signature.
-
-- **Owner.** A passkey. OpenBot does not support an EVM wallet owner. Each owner action (register, create, grant, budget, freeze,
-  unfreeze, auto-pay, a vote on a payment) opens `/near/sign` of the account service in the system
-  browser ([`near-wallet-signing.ts`](../../src/main/near-wallet-signing.ts)). The request is in the
-  URL fragment, which no server gets. The page returns the signature with
-  `openbot://near-signature?nonce=…&data=…`; a development build uses a loopback listener. Main takes
-  only the result of the one waiting nonce (32 random bytes, used once) and checks its shape and the
-  passkey key type.
-- **Grant.** OpenBot holds an agent grant for 30 days. Payments use it; Renew signs a new one.
-- **Payments.** An agent calls `request_near_payment`
-  ([`attention-registry.ts`](../../src/backend/agent/attention-registry.ts)). All agents can ask, also
-  agents made later, until the owner chooses a list on the wallet page; a wallet stored with a list
-  keeps it. A new wallet's daily budget is $25. A request from a Slack, Discord or Telegram chat is
-  refused. A payment that no rule allows waits for the owner on the chat card. A rule of "Pay without asking" allows a
-  recipient for a domain up to a daily USD limit; the first rule turns off `owner_approval` with one
-  signature. The Agent API keeps the daily budget of all payments.
-- **No double payment.** A payment is stored with its idempotency key before it is sent. A lost
-  answer is `uncertain`: OpenBot sends it again with the same key, also after a restart, for one hour.
-- **Test.** `bun run test:near-wallet-e2e` runs the service against a fake Agent API on 127.0.0.1
-  with a real P-256 passkey owner key. The real Agent API has no test network; do not run payments
-  against it without the owner's consent.
-
-## Add a Team API capability
-
-A new remote feature is a new optional capability. Do not change a shipped capability: released
-Team API adapters stay while a release in the support window speaks them (see Team API compatibility). Worked example:
-`sign-in-relay-v1`, which follows `mcp-sign-in-app-v1`.
-
-1. **Frozen codec.** Add `packages/contracts/src/team-protocol/<name>-v1.ts`. Build each route with
-   the helpers of [`admin-wire.ts`](../../packages/contracts/src/team-protocol/admin-wire.ts)
-   (`adminRoute`, `fields`, `string(max)`, `nullable`). Export the capability name, the routes and
-   the codec map. Write the contract in the PR: what each route does and who can use it.
-2. **Package export.** Add `"./team-protocol/<name>-v1"` to
-   [`packages/contracts/package.json`](../../packages/contracts/package.json).
-3. **Codecs.** Spread the codec map into `CODECS` in
-   [`optional-routes.ts`](../../packages/contracts/src/team-protocol/optional-routes.ts).
-4. **Capability list.** Add the capability at the end of `TEAM_CAPABILITY_REGISTRY` in
-   [`current.ts`](../../packages/contracts/src/team-protocol/current.ts), with the `V10` placement.
-   Every capability list comes from this table. Protocols 7 to 9 read a limited number of
-   capabilities and their lists are full, so only a protocol 10 peer sends or gets a new capability.
-5. **Host route.** Add `src/main/team-api/route-<name>.ts`. Return `"unmatched"` for other paths,
-   refuse with `400` when the capability is off, and call `requireAdmin` for admin routes. Register
-   it in `TeamApiServer.#handle` in [`team-api-server.ts`](../../src/main/team-api-server.ts), and
-   advertise the capability in `#protocolSupport` only when its dependency is present. Add the
-   dependency type to [`team-api/dependencies.ts`](../../src/main/team-api/dependencies.ts), and
-   create it in [`application-services.ts`](../../src/main/application-services.ts), which passes it
-   through [`host-service.ts`](../../src/main/host-service.ts).
-6. **Client gate.** Add the capability to the explicit list in `serverSupportsCapability`
-   ([`server-capabilities.ts`](../../src/renderer/src/features/servers/server-capabilities.ts)), so
-   an older host that never sent it is not given the benefit of the doubt. In main, gate with
-   `remoteServers.supportsCapability(serverId, CAPABILITY)`.
-7. **Browser client.** Add the requests to
-   [`team-admin-requests.ts`](../../packages/team-client/src/team-admin-requests.ts), and gate them
-   on the host's capabilities in the web client.
-8. **Bootstrap.** Make sure that the capability is not in bootstrap.
-9. **Text.** Error messages use `sourceText(key)` with keys in all languages of `@openbot/i18n`.
-
-## Test a sign-in through a joined server
-
-1. Two clients: `bun run dev:test-client` starts the services, the app and a second client with its
-   own profile (see README.md: Commands). Join the app from the second
-   client as an admin. Add a URL MCP server with OAuth on the host, and press Sign in on the client.
-   The page must open in the client's browser, and the host must show the server as signed in.
-2. Paste fallback: hold port 28417 on the client with another program, and sign in again. The dialog
-   asks for the address. Paste the address from the browser. The host must sign in.
-3. Browser client: open `/app` and sign in to the same server. The dialog shows "Open sign-in page"
-   and the paste field.
-4. Check the logs of both computers. They must not contain `code=`, the code or the `state`.
-
-Use `bun run dev:automation` for snapshots and screenshots. Do not drive another worktree's app.
-
-## What cannot be relayed
-
-| Flow | Why |
-| --- | --- |
-| A sign-in that returns to a public `https:` address of the provider | The provider finishes it by itself. The host only waits. Nothing comes back to a loopback port. |
-| A sign-in that opens an app on the host, such as Pi, which opens Terminal | The step happens on the host's screen. There is no page address to open somewhere else. |
-| The owner signature of the NEAR Intents wallet | The passkey belongs to the `api.openbot.run` page on the host's browser, and the Agent API checks its origin. The wallet is on this computer only; a joined server has no Crypto tab. |
-| A vault that approves in its desktop app, such as 1Password or Bitwarden | The approval is in the vault app on the host. A relay cannot approve for it. 1Password on a joined server uses a service account token (`onepassword-connector-v1`); Bitwarden uses an API key and the master password (`bitwarden-connector-v1`). Proton Pass signs in on the host and the client opens Proton's page (`password-managers-v1`). |
-| The Slack development return address (`returnUrl`) | Development builds only. It returns to `http://127.0.0.1:<port>/...` on the host, and the relay does not carry it. Use the hosted install. |
-| An agent link for a member who is not an admin | The relay routes are admin only. The link opens as it is, and its callback cannot reach the host. |
-| An agent link in a command, tool output or commentary | The host relays only a link that the text of an agent message holds. |
-| A CLI that opens its own browser and honors no `BROWSER` | The host never gets the page address. Grok, Cursor and Cline use a code kind. |
-| The iPhone app | It does not take relayed sign-ins. It keeps its current behavior. |
 
 ## The browser extension on X
 

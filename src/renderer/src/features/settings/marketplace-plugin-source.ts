@@ -1,4 +1,3 @@
-import type { ServerSummary } from "@openbot/contracts/ipc";
 import {
   type CatalogPlugin,
   type PluginCatalog,
@@ -7,7 +6,6 @@ import {
 } from "@openbot/contracts/plugin-catalog";
 import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
 import { createSignal } from "solid-js";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { MARKETPLACE_PLUGINS } from "./marketplace-plugin-catalog";
 
 const CATALOG_LIFETIME_MS = 30 * 60 * 1000;
@@ -22,9 +20,8 @@ export function marketplacePlugins(): readonly MarketplacePluginDetail[] {
   return loadedPlugins() ?? MARKETPLACE_PLUGINS;
 }
 
-export function marketplacePluginsForServer(server: ServerSummary | undefined): MarketplacePluginDetail[] {
-  const hostLoadsCatalog = server?.kind !== "remote" || serverSupportsCapability(server, "plugin-catalog-v1");
-  return pluginsForHost(marketplacePlugins(), BUNDLED_SLUGS, hostLoadsCatalog);
+export function marketplacePluginsForServer(): MarketplacePluginDetail[] {
+  return pluginsForHost(marketplacePlugins(), BUNDLED_SLUGS, true);
 }
 
 export function loadMarketplacePlugins(read: () => Promise<PluginCatalog | null>): Promise<void> {

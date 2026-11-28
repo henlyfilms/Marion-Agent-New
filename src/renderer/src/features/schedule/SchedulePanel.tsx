@@ -70,12 +70,7 @@ export function SchedulePanel(props: SchedulePanelProps) {
   const channels = useChannels();
   const windowPage = useWindowPage();
   const { servers } = useServers();
-  const routinePorts = createMemo(() =>
-    scheduleRoutinePorts(
-      servers().find((server) => server.id === props.serverId),
-      undefined,
-    ),
-  );
+  const routinePorts = createMemo(() => scheduleRoutinePorts(servers().find((server) => server.id === props.serverId)));
 
   function openRoutine(routine: ScheduleRoutine): void {
     if (routine.owner.kind === "channel") {
@@ -110,7 +105,7 @@ export function SchedulePanel(props: SchedulePanelProps) {
   );
 }
 
-export function ScheduleView(props: ScheduleViewProps) {
+function ScheduleView(props: ScheduleViewProps) {
   const { t } = useText();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [now, setNow] = createSignal(new Date());

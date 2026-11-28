@@ -12,12 +12,7 @@ import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { globalSearchChannels } from "./features/channels/global-search-channels";
-import {
-  activeServerHasProviderSettings,
-  serverCanAdminister,
-  serverHasAgentDefaults,
-  serverSupportsCapability,
-} from "./features/servers/server-capabilities";
+import { serverCanAdminister } from "./features/servers/server-capabilities";
 import { useServerSettings } from "./features/servers/server-settings";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
@@ -41,11 +36,6 @@ export function useGlobalSearchSources(open: () => boolean) {
   const [routines, setRoutines] = createSignal<GlobalSearchRoutine[]>([]);
   const [routinesLoading, setRoutinesLoading] = createSignal(false);
   let routineRequest = 0;
-
-  const filesSearchable = () => {
-    const server = activeServer();
-    return server?.kind === "local" || serverSupportsCapability(server, "conversation-file-search-v1");
-  };
 
   const searchChannels = createMemo(
     () => (channels.supported() ? globalSearchChannels(channels.state.channels, sourceText) : undefined),
@@ -169,10 +159,7 @@ export function useGlobalSearchSources(open: () => boolean) {
           icon: Server,
           run: () => openServerSettings(server.id, globalSearchOpener(), "general"),
         });
-        if (
-          serverCanAdminister(server, "agent-memory-limit-v1") &&
-          (server.kind === "local" || server.state === "online")
-        ) {
+        if (serverCanAdminister(server)) {
           list.push({
             id: "server:memory-limit",
             label: t("server.settings.memoryLimit"),
@@ -182,7 +169,7 @@ export function useGlobalSearchSources(open: () => boolean) {
             run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
           });
         }
-        if (serverCanAdminister(server, "memory-review-v1") && (server.kind === "local" || server.state === "online")) {
+        if (serverCanAdminister(server)) {
           list.push({
             id: "server:memory-review",
             label: t("server.settings.memoryReview"),
@@ -192,10 +179,7 @@ export function useGlobalSearchSources(open: () => boolean) {
             run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
           });
         }
-        if (
-          serverCanAdminister(server, "skill-learning-v1") &&
-          (server.kind === "local" || server.state === "online")
-        ) {
+        if (serverCanAdminister(server)) {
           list.push({
             id: "server:skill-learning",
             label: t("server.settings.skillLearning"),
@@ -205,26 +189,22 @@ export function useGlobalSearchSources(open: () => boolean) {
             run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
           });
         }
-        if (serverHasAgentDefaults(server)) {
-          list.push({
-            id: "server:agents",
-            label: t("server.settings.agentDefaultsTitle"),
-            detail: server.name,
-            group: "settings",
-            icon: Bot,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "agents"),
-          });
-        }
-        if (activeServerHasProviderSettings(server)) {
-          list.push({
-            id: "server:providers",
-            label: t("server.settings.providersTitle"),
-            detail: server.name,
-            group: "settings",
-            icon: Sparkles,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "providers"),
-          });
-        }
+        list.push({
+          id: "server:agents",
+          label: t("server.settings.agentDefaultsTitle"),
+          detail: server.name,
+          group: "settings",
+          icon: Bot,
+          run: () => openServerSettings(server.id, globalSearchOpener(), "agents"),
+        });
+        list.push({
+          id: "server:providers",
+          label: t("server.settings.providersTitle"),
+          detail: server.name,
+          group: "settings",
+          icon: Sparkles,
+          run: () => openServerSettings(server.id, globalSearchOpener(), "providers"),
+        });
       }
       return list;
     },
@@ -236,7 +216,7 @@ export function useGlobalSearchSources(open: () => boolean) {
     routines,
     routinesLoading,
     actions,
-    searchFiles: () => (filesSearchable() ? searchFiles : undefined),
+    searchFiles: () => searchFiles,
     openChannel: (channelId: string) => void channels.open(channelId),
     selectRoutine,
   };

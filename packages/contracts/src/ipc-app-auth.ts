@@ -34,11 +34,11 @@ export const UPDATE_PHASES = [
 
 export type UpdatePhase = (typeof UPDATE_PHASES)[number];
 
-export const UPDATE_BUSY_PHASES = ["checking", "downloading", "installing"] as const satisfies readonly UpdatePhase[];
+const UPDATE_BUSY_PHASES = ["checking", "downloading", "installing"] as const satisfies readonly UpdatePhase[];
 
 export type UpdateBusyPhase = (typeof UPDATE_BUSY_PHASES)[number];
 
-export const UPDATE_ACTIVE_PHASES = [
+const UPDATE_ACTIVE_PHASES = [
   "available",
   "downloading",
   "ready",
@@ -80,7 +80,7 @@ export interface IdleRestart {
   error?: string;
 }
 
-export const UPDATE_FAILURE_CODES = ["check_failed", "download_failed", "install_failed"] as const;
+const UPDATE_FAILURE_CODES = ["check_failed", "download_failed", "install_failed"] as const;
 export type UpdateFailureCode = (typeof UPDATE_FAILURE_CODES)[number];
 
 export interface UpdatePreference {
@@ -100,8 +100,8 @@ export interface ScheduledUpdateRestart {
   waitingFor: string[];
 }
 
-export const REMOTE_UPDATES_STATES = ["allowed", "disabled", "managed"] as const;
-export type RemoteUpdatesState = (typeof REMOTE_UPDATES_STATES)[number];
+const REMOTE_UPDATES_STATES = ["allowed", "disabled", "managed"] as const;
+type RemoteUpdatesState = (typeof REMOTE_UPDATES_STATES)[number];
 
 export interface HostUpdateStatus {
   phase: UpdatePhase;
@@ -133,7 +133,7 @@ export interface ProviderRuntimeSnapshot {
   toolRuntimes: Record<ManagedToolRuntimeId, ProviderRuntimeStatus>;
 }
 
-export type InstallerRuntimeStatuses = { [Provider in InstallerProviderId]?: ProviderRuntimeStatus };
+type InstallerRuntimeStatuses = { [Provider in InstallerProviderId]?: ProviderRuntimeStatus };
 
 export interface ExportResult {
   saved: boolean;
@@ -149,8 +149,6 @@ export interface SaveSetupInput {
   preferredProvider: AgentProviderId;
   preferredModel: AgentModelId | null;
 }
-
-export type HostDefaultProvider = Pick<AppSetupState, "preferredProvider" | "preferredModel">;
 
 export const RENDERER_TIMING_LIMITS = {
   longTasks: 10_000,
@@ -227,7 +225,7 @@ export const COMPUTER_USE_STATUSES = [
   "error",
 ] as const;
 
-export type ComputerUseStatus = (typeof COMPUTER_USE_STATUSES)[number];
+type ComputerUseStatus = (typeof COMPUTER_USE_STATUSES)[number];
 
 export interface ComputerUsePermission {
   id: MacPermissionId;

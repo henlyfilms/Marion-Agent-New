@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
 import type { HostTimezoneSettings } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Semaphore } from "effect";
-import { localTimezone } from "../backend/agent/routine-tools";
 import { isMissingFileError } from "../backend/file-errors";
 import { validTimezone } from "./agent-marketplace-service";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
@@ -61,28 +59,8 @@ export function parseServerTimezone(value: unknown): string | null {
   return value;
 }
 
-const SYSTEM_TZ = "OPENBOT_SYSTEM_TZ";
-
 function decodeServerTimezone(parsed: unknown): string | null {
   return isDynamicRecord(parsed) && parsed.version === 1 && isString(parsed.timezone) && validTimezone(parsed.timezone)
     ? parsed.timezone
     : null;
-}
-
-export function applyServerTimezone(path: string, environment: NodeJS.ProcessEnv): () => string {
-  const before = environment[SYSTEM_TZ];
-  if (before !== undefined) {
-    if (before.startsWith("=")) environment.TZ = before.slice(1);
-    else delete environment.TZ;
-    delete environment[SYSTEM_TZ];
-  }
-  const systemTimezone = localTimezone();
-  let chosen: string | null = null;
-  try {
-    chosen = decodeServerTimezone(JSON.parse(readFileSync(path, "utf8")));
-  } catch {}
-  if (chosen === null || chosen === systemTimezone) return localTimezone;
-  environment[SYSTEM_TZ] = environment.TZ === undefined ? "unset" : `=${environment.TZ}`;
-  environment.TZ = chosen;
-  return () => systemTimezone;
 }

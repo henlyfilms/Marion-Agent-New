@@ -13,7 +13,7 @@ const RENDERER_API = "window.__openbotPerfProbes";
 const RENDERER_READY_MS = 15_000;
 const PER_THOUSAND = 1_000;
 
-export interface ProbeReport {
+interface ProbeReport {
   main: unknown;
   explain: unknown;
   renderers: { url: string; report: unknown }[];

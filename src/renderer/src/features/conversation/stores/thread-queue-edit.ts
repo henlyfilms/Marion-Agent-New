@@ -35,7 +35,7 @@ export interface ThreadQueueDeps {
 
 export function createThreadQueue(deps: ThreadQueueDeps) {
   const [busy, setBusy] = createSignal(false);
-  const runtime = () => conversationRuntime(deps.props).agent;
+  const runtime = () => conversationRuntime().agent;
 
   function draft(key: string): ComposerDraft {
     return deps.threadDrafts()[key] ?? EMPTY_DRAFT;

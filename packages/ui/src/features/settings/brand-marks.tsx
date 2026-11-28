@@ -53,33 +53,12 @@ export function WhatsAppMark(props: { class?: string | undefined }) {
 const X_MARK_PATH =
   "m21.62 21.5-7.47-10.9 6.97-8.1H18.7l-5.62 6.54L8.6 2.5H2.48L9.68 13l-7.3 8.5H4.8l5.96-6.93 4.76 6.93zM7.8 4.03l10.93 15.94H16.3L5.38 4.03z";
 
-export function XMark(props: { class?: string | undefined }) {
-  return (
-    <svg class={props.class} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d={X_MARK_PATH} />
-    </svg>
-  );
-}
-
 function BrandTile(props: { background: string; children: JSX.Element }) {
   return (
     <svg class="connector-brand-tile" viewBox="-6 -6 36 36" aria-hidden="true">
       <rect x="-6" y="-6" width="36" height="36" fill={props.background} />
       {props.children}
     </svg>
-  );
-}
-
-const SLACK_ARM_COLORS = ["#E01E5A", "#36C5F0", "#2EB67D", "#ECB22E"] as const;
-
-export function SlackTile() {
-  const parts = SLACK_MARK_PATH.split(/(?=M)/);
-  return (
-    <BrandTile background="#FFFFFF">
-      {parts.map((d, index) => (
-        <path d={d} fill={SLACK_ARM_COLORS[Math.floor(index / 2)]} />
-      ))}
-    </BrandTile>
   );
 }
 
@@ -91,34 +70,10 @@ export function XTile() {
   );
 }
 
-export function DiscordTile() {
-  return (
-    <BrandTile background="#5865F2">
-      <path d={DISCORD_MARK_PATH} fill="#FFFFFF" />
-    </BrandTile>
-  );
-}
-
 export function StripeTile() {
   return (
     <BrandTile background="#635BFF">
       <path d={STRIPE_MARK_PATH} fill="#FFFFFF" />
-    </BrandTile>
-  );
-}
-
-export function TelegramTile() {
-  return (
-    <BrandTile background="#26A5E4">
-      <path d={TELEGRAM_MARK_PATH} fill="#FFFFFF" />
-    </BrandTile>
-  );
-}
-
-export function WhatsAppTile() {
-  return (
-    <BrandTile background="#25D366">
-      <path d={WHATSAPP_MARK_PATH} fill="#FFFFFF" />
     </BrandTile>
   );
 }

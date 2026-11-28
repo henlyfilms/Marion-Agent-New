@@ -113,7 +113,7 @@ export default function BrowserPreviewSidebar(props: BrowserPreviewSidebarProps)
   );
 }
 
-export function BrowserPreviewCard(props: {
+function BrowserPreviewCard(props: {
   capturePreview?: ((tabId: string) => Promise<BrowserPreview>) | undefined;
   tab: BrowserTab;
   busy?: boolean | undefined;

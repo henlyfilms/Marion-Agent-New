@@ -184,7 +184,7 @@ export interface MessageCitation {
   host?: string;
 }
 
-export interface MessageReactionSummary {
+interface MessageReactionSummary {
   emojis: MessageReaction[];
   overflowCount?: number;
 }

@@ -11,8 +11,6 @@ import {
 } from "@openbot/contracts/ipc";
 import type { SendShortcutMode } from "../conversation/send-shortcut";
 
-export type { SendShortcutMode };
-
 export const SOUND_THEMES = ["default", "mech", "bubble", "press"] as const;
 export type SoundTheme = (typeof SOUND_THEMES)[number];
 export type SoundChoice = "off" | SoundTheme;

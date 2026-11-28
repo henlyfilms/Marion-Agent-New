@@ -33,7 +33,7 @@ export function mcpAgentsOnlyAdded(before: McpServerAccess["agents"], after: Mcp
   return before?.every((agentId) => after.includes(agentId)) === true;
 }
 
-export function mcpAccessLevel(
+function mcpAccessLevel(
   access: McpServerAccess,
   member: Pick<TeamMemberSummary, "id" | "role">,
   roles: readonly AgentAccessRole[],

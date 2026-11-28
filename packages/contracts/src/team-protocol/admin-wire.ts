@@ -19,14 +19,6 @@ export const identifier: AdminDecoder = (value) => {
   if (!isString(value) || !value.length || value.length > 128) throw new Error("Invalid admin identifier.");
   return value;
 };
-export const boolean: AdminDecoder = (value) => {
-  if (typeof value !== "boolean") throw new Error("Invalid admin flag.");
-  return value;
-};
-export const count: AdminDecoder = (value) => {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid admin count.");
-  return value;
-};
 export const oneOf =
   (...choices: string[]): AdminDecoder =>
   (value) => {

@@ -42,7 +42,6 @@ export const messages = defineMessages("error.team", {
   "error.team.passwordLength": "Password must contain 12 to 256 characters.",
   "error.team.agentNotFound": "Agent not found.",
   "error.team.requestFailed": "Request failed.",
-  "error.team.hostUpdateRequired": "Update Marion Agent on the host before connecting.",
   "error.team.messageDeleteUnsupported": "Deleting messages is not supported by this connection.",
   "error.team.folderUnavailable": "This folder is not available on the host computer.",
   "error.team.machineAlertMemberInvalid": "Only an owner or admin of this server can get machine alerts.",

@@ -1,5 +1,5 @@
 import { isBoundedString } from "./ipc-bounded-values";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
 
 export const VOICE_AUDIO_LIMITS = {
   sampleRate: 16_000,
@@ -29,7 +29,7 @@ export type LocalVoiceModelId = (typeof LOCAL_VOICE_MODEL_IDS)[number];
 
 export const ELEVENLABS_VOICE_MODEL_ID = "elevenlabs-scribe-v2-realtime";
 
-export const GROQ_VOICE_MODEL_IDS = ["groq-whisper-large-v3-turbo", "groq-whisper-large-v3"] as const;
+const GROQ_VOICE_MODEL_IDS = ["groq-whisper-large-v3-turbo", "groq-whisper-large-v3"] as const;
 export type GroqVoiceModelId = (typeof GROQ_VOICE_MODEL_IDS)[number];
 
 export type CloudVoiceModelId = typeof ELEVENLABS_VOICE_MODEL_ID | GroqVoiceModelId;
@@ -45,7 +45,7 @@ interface VoiceModelCapabilities {
   livePreview: boolean;
 }
 
-export interface LocalVoiceModelInfo extends VoiceModelCapabilities {
+interface LocalVoiceModelInfo extends VoiceModelCapabilities {
   kind: "local";
   id: LocalVoiceModelId;
   bytes: number;
@@ -278,7 +278,7 @@ export function defaultVoiceSettings(locale: string): VoiceSettings {
   return { modelId: "whisper-turbo", language: AUTOMATIC_VOICE_LANGUAGE };
 }
 
-export type VoiceModelPhase = "missing" | "downloading" | "ready" | "error";
+type VoiceModelPhase = "missing" | "downloading" | "ready" | "error";
 
 export interface VoiceModelStatus {
   modelId: VoiceModelId;
@@ -326,51 +326,6 @@ export function isGroqVoiceModelId(value: unknown): value is GroqVoiceModelId {
   return isOneOf(GROQ_VOICE_MODEL_IDS, value);
 }
 
-export const HOST_VOICE_MODEL_ACTIONS = ["select", "download", "cancel", "remove"] as const;
-export type HostVoiceModelAction = (typeof HOST_VOICE_MODEL_ACTIONS)[number];
-
-export interface HostVoiceModelChange {
-  action: HostVoiceModelAction;
-  modelId: LocalVoiceModelId;
-}
-
-export interface HostVoiceModel {
-  modelId: VoiceModelId | null;
-  models: VoiceModelStatus[];
-}
-
-const VOICE_MODEL_PHASES = ["missing", "downloading", "ready", "error"] as const;
-
-export function parseHostVoiceModelChange(value: unknown): HostVoiceModelChange {
-  if (
-    !isDynamicRecord(value) ||
-    !isOneOf(HOST_VOICE_MODEL_ACTIONS, value.action) ||
-    !isLocalVoiceModelId(value.modelId)
-  )
-    throw new Error("Invalid server voice model change.");
-  return { action: value.action, modelId: value.modelId };
-}
-
-function hostVoiceModelStatus(value: unknown): VoiceModelStatus | null {
-  if (!isDynamicRecord(value)) throw new Error("Invalid server voice model.");
-  const { modelId, phase, progress, message } = value;
-  if (
-    !isOneOf(VOICE_MODEL_PHASES, phase) ||
-    (progress !== null && !isNumber(progress)) ||
-    (message !== null && !isString(message))
-  )
-    throw new Error("Invalid server voice model.");
-  return isVoiceModelId(modelId) ? { modelId, phase, progress, message } : null;
-}
-
-export function decodeHostVoiceModel(value: unknown): HostVoiceModel {
-  if (!isDynamicRecord(value) || !Array.isArray(value.models)) throw new Error("Invalid server voice model.");
-  return {
-    modelId: isVoiceModelId(value.modelId) ? value.modelId : null,
-    models: value.models.map(hostVoiceModelStatus).filter((status) => status !== null),
-  };
-}
-
 export function isDictationKeyProvider(value: unknown): value is DictationKeyProvider {
   return isOneOf(DICTATION_KEY_PROVIDERS, value);
 }
@@ -388,10 +343,10 @@ export function modelLanguage(model: VoiceModelInfo, language: VoiceLanguage): V
 export const SPEECH_MODEL_ID = "supertonic-3";
 export type LocalSpeechModelId = typeof SPEECH_MODEL_ID;
 
-export const SPEECH_KEY_PROVIDERS = ["elevenlabs", "xai"] as const;
+const SPEECH_KEY_PROVIDERS = ["elevenlabs", "xai"] as const;
 export type SpeechKeyProvider = (typeof SPEECH_KEY_PROVIDERS)[number];
 
-export const DICTATION_KEY_PROVIDERS = ["elevenlabs", "groq"] as const;
+const DICTATION_KEY_PROVIDERS = ["elevenlabs", "groq"] as const;
 export type DictationKeyProvider = (typeof DICTATION_KEY_PROVIDERS)[number];
 
 export type VoiceKeyProvider = SpeechKeyProvider | DictationKeyProvider;
@@ -402,7 +357,7 @@ export const VOICE_KEY_PROVIDER_NAMES: Record<VoiceKeyProvider, string> = {
   groq: "Groq",
 };
 
-export const CLOUD_SPEECH_MODEL_IDS = [
+const CLOUD_SPEECH_MODEL_IDS = [
   "elevenlabs-flash-v2.5",
   "elevenlabs-multilingual-v2",
   "elevenlabs-v4-turbo",
@@ -412,7 +367,7 @@ export const CLOUD_SPEECH_MODEL_IDS = [
 ] as const;
 export type CloudSpeechModelId = (typeof CLOUD_SPEECH_MODEL_IDS)[number];
 
-export const SPEECH_MODEL_IDS = [SPEECH_MODEL_ID, ...CLOUD_SPEECH_MODEL_IDS] as const;
+const SPEECH_MODEL_IDS = [SPEECH_MODEL_ID, ...CLOUD_SPEECH_MODEL_IDS] as const;
 export type SpeechModelId = (typeof SPEECH_MODEL_IDS)[number];
 
 export interface CloudSpeechModelInfo {
@@ -449,7 +404,7 @@ export const SPEECH_MODEL = {
 export const SPEECH_VOICES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"] as const;
 export type SpeechVoice = (typeof SPEECH_VOICES)[number];
 
-export const SPEECH_LANGUAGES = [
+const SPEECH_LANGUAGES = [
   "ar",
   "bg",
   "cs",

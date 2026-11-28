@@ -17,7 +17,7 @@ export function watchAgentWorkflows(host: AgentWorkflowToastHost): void {
   const seeding = new Map<string, Set<string>>();
 
   const seed = (server: ServerSummary | undefined) => {
-    if (!server || server.kind === "remote" || known.has(server.id) || seeding.has(server.id)) return;
+    if (!server || known.has(server.id) || seeding.has(server.id)) return;
     const serverId = server.id;
     const seenWhileSeeding = new Set<string>();
     seeding.set(serverId, seenWhileSeeding);

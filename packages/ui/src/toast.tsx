@@ -91,5 +91,3 @@ export function Toaster(props: ToasterProps): JSX.Element {
     </div>
   );
 }
-
-export type { ToastT } from "solid-sonner";

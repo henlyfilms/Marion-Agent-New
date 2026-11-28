@@ -1230,7 +1230,7 @@ function NotificationContent(props: {
   );
 }
 
-export function ApprovalContent(props: {
+function ApprovalContent(props: {
   item: DynamicIslandApprovalItem;
   serverId: string;
   remainingCount: number;

@@ -67,7 +67,7 @@ const isNullableCount = (value: unknown): value is number | null => value === nu
 const isLevel = (value: unknown): value is number =>
   isCount(value) && value >= MACHINE_ALERT_LEVEL_MIN && value <= MACHINE_ALERT_LEVEL_MAX;
 
-export function decodeMachineMetrics(value: unknown): MachineMetrics {
+function decodeMachineMetrics(value: unknown): MachineMetrics {
   if (
     !isDynamicRecord(value) ||
     !isNullableCount(value.diskUsedBytes) ||

@@ -37,7 +37,7 @@ export const buttonVariants = cva("ui-button", {
   },
 });
 
-export type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
+type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
 
 const OTHER_CUE_MARKERS = [
   "data-cuelume-select",
@@ -132,7 +132,7 @@ export function Button<T extends ValidComponent = "button">(props: ButtonProps<T
   );
 }
 
-export type IconButtonSize = Extract<ButtonSize, "icon" | "icon-xs" | "icon-sm" | "icon-lg">;
+type IconButtonSize = Extract<ButtonSize, "icon" | "icon-xs" | "icon-sm" | "icon-lg">;
 
 interface TooltipTriggerHandlers {
   onPointerEnter?: JSX.EventHandlerUnion<HTMLButtonElement, PointerEvent>;
@@ -259,7 +259,7 @@ export function CopyButton(props: CopyButtonProps): JSX.Element {
   );
 }
 
-export function StableLabel(props: { labels: readonly string[]; active: number; live?: boolean }): JSX.Element {
+function StableLabel(props: { labels: readonly string[]; active: number; live?: boolean }): JSX.Element {
   return (
     <span class="ui-stable-label">
       <span class="ui-stable-label-text" aria-live={props.live ? "polite" : undefined}>

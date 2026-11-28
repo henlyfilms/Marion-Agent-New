@@ -14,7 +14,7 @@ import type { ToolApprovalDecision } from "./attention-registry";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 
-export const LINUX_COMPUTER_TOOL_NAMES = {
+const LINUX_COMPUTER_TOOL_NAMES = {
   screenshot: "computer_screenshot",
   click: "computer_click",
   type: "computer_type",
@@ -32,16 +32,16 @@ const TYPE_TEXT_LIMIT = 20_000;
 const COMMAND_LIMIT = 20_000;
 const URL_LIMIT = 2048;
 
-export const computerClickSchema = z.strictObject({
+const computerClickSchema = z.strictObject({
   x: COORDINATE,
   y: COORDINATE,
   button: z.enum(["left", "right", "middle"]).optional(),
   double: z.boolean().optional(),
 });
 
-export const computerTypeSchema = z.strictObject({ text: z.string().min(1).max(TYPE_TEXT_LIMIT) });
+const computerTypeSchema = z.strictObject({ text: z.string().min(1).max(TYPE_TEXT_LIMIT) });
 
-export const computerKeySchema = z.strictObject({
+const computerKeySchema = z.strictObject({
   keys: z
     .string()
     .trim()
@@ -50,21 +50,21 @@ export const computerKeySchema = z.strictObject({
     .describe('X11 key names joined by "+", such as Return, ctrl+l, ctrl+shift+t, BackSpace, Escape, Page_Down.'),
 });
 
-export const computerScrollSchema = z.strictObject({
+const computerScrollSchema = z.strictObject({
   x: COORDINATE,
   y: COORDINATE,
   direction: z.enum(["up", "down"]),
   amount: z.number().int().min(1).max(25).optional(),
 });
 
-export const computerDragSchema = z.strictObject({
+const computerDragSchema = z.strictObject({
   start_x: COORDINATE,
   start_y: COORDINATE,
   end_x: COORDINATE,
   end_y: COORDINATE,
 });
 
-export const openBrowserSchema = z.strictObject({
+const openBrowserSchema = z.strictObject({
   url: z
     .string()
     .trim()
@@ -73,7 +73,7 @@ export const openBrowserSchema = z.strictObject({
     .refine((value) => browserUrl(value) !== null, "Use an http or https address."),
 });
 
-export const computerShellSchema = z.strictObject({
+const computerShellSchema = z.strictObject({
   command: z.string().min(1).max(COMMAND_LIMIT),
   timeout_seconds: z
     .number()

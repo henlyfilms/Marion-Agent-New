@@ -69,11 +69,6 @@ export interface ApplyInstanceTransferInput {
   includeServerPreferences?: boolean;
 }
 
-export interface CopyInstanceAgentsInput {
-  fromServerId: string;
-  agentIds: string[];
-}
-
 export interface InstanceTransferUploadProgress {
   serverId: string;
   sent: number;
@@ -153,14 +148,6 @@ export function parseApplyInstanceTransferInput(value: unknown): ApplyInstanceTr
   };
 }
 
-export function parseCopyInstanceAgentsInput(value: unknown): CopyInstanceAgentsInput {
-  const input = record(value, "copy request");
-  if (!isIdentifier(input.fromServerId)) invalid("source server");
-  if (!isUniqueList(input.agentIds, INPUT_LIMITS.agents, isIdentifier) || input.agentIds.length === 0)
-    invalid("agent selection");
-  return { fromServerId: input.fromServerId, agentIds: input.agentIds };
-}
-
 function decodeTransferAgent(value: unknown): InstanceTransferAgent {
   const agent = record(value, "transfer agent");
   if (
@@ -234,34 +221,6 @@ export function decodeInstanceTransferResult(value: unknown): InstanceTransferRe
   };
 }
 
-export function decodeInstanceTransferUploadProgress(value: unknown): InstanceTransferUploadProgress {
-  const progress = record(value, "transfer upload progress");
-  if (!isIdentifier(progress.serverId)) invalid("transfer upload progress");
-  const sent = count(progress.sent, "transfer upload progress");
-  const total = count(progress.total, "transfer upload progress");
-  if (sent > total) invalid("transfer upload progress");
-  return { serverId: progress.serverId, sent, total };
-}
-
-export function decodeRemoteInstanceTransferSummary(value: unknown): InstanceTransferSummary {
-  const summary = record(value, "transfer summary");
-  if (!Array.isArray(summary.agents)) invalid("transfer summary");
-  return decodeInstanceTransferSummary({
-    agents: summary.agents.map((agent) => ({ ...record(agent, "transfer agent"), avatarUrl: null })),
-  });
-}
-
-export function decodeRemoteInstanceTransferPreview(value: unknown): InstanceTransferPreview {
-  const preview = record(value, "transfer preview");
-  if (!Array.isArray(preview.agents)) invalid("transfer preview");
-  const decoded = decodeInstanceTransferPreview({
-    ...preview,
-    agents: preview.agents.map((agent) => ({ ...record(agent, "transfer agent"), avatarUrl: null })),
-  });
-  if (!decoded) invalid("transfer preview");
-  return decoded;
-}
-
 export interface RemoteInstanceTransferResult extends Omit<InstanceTransferResult, "agents"> {
   agents: { agentId: string; name: string }[];
 }
@@ -278,12 +237,4 @@ export function decodeRemoteInstanceTransferResult(value: unknown): RemoteInstan
   if (!isUniqueList(result.signIn, 32, isAgentProviderRef)) invalid("transfer result");
   const signIn = result.signIn.filter(isAgentProvider);
   return { ...decodeInstanceTransferResult({ ...result, agents: [], signIn }), agents };
-}
-
-export function resolveRemoteInstanceTransferResult(
-  result: RemoteInstanceTransferResult,
-  agents: readonly ClientAgentSummary[],
-): InstanceTransferResult {
-  const ids = new Set(result.agents.map((agent) => agent.agentId));
-  return { ...result, agents: agents.filter((agent) => ids.has(agent.id)) };
 }

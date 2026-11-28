@@ -15,11 +15,11 @@ const LOCAL_IDENTITY_KEYS = [
 
 const MANUAL_TEST_KEYS = new Set(["INCEPTION_API_KEY", "DEV_TEST_GMAIL_ADDRESS", "DEV_TEST_GMAIL_PASSWORD"]);
 
-export function withoutDecryptionKeys(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function withoutDecryptionKeys(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(environment).filter(([key]) => !key.startsWith("DOTENV_")));
 }
 
-export async function loadSharedDevelopmentEnvironment(
+async function loadSharedDevelopmentEnvironment(
   projectRoot: string,
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<Record<string, string>> {
@@ -75,11 +75,6 @@ export async function loadDevelopmentEnvironment(
 
 function definedEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(environment).filter(([, value]) => value !== undefined));
-}
-
-export function requireDevelopmentValues(environment: NodeJS.ProcessEnv, names: string[]): void {
-  const missing = names.filter((name) => !environment[name]?.trim() || environment[name]?.startsWith("encrypted:"));
-  if (missing.length) throw new Error(`Missing development settings: ${missing.join(", ")}.`);
 }
 
 const ACCOUNT_SETTINGS =

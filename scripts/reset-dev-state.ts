@@ -9,8 +9,6 @@ import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { readScriptArguments } from "./script-arguments";
 import { cleanupSeedOwnedTransfers, isDevelopmentProfileActive } from "./seed-dev-state";
 
-export { resolveDevelopmentAppDataRoot } from "./development-state-paths";
-
 const logger = createOpenBotLogger("reset-dev-state");
 
 const developmentProfiles = ["app", "test-client"] as const satisfies readonly DevelopmentProfile[];
@@ -23,7 +21,7 @@ const USAGE = [
   "dev app has one of them open. It takes no options.",
 ].join("\n");
 
-export function developmentStatePaths(appDataRoot: string): string[] {
+function developmentStatePaths(appDataRoot: string): string[] {
   const safeRoot = resolve(appDataRoot);
   if (safeRoot === parse(safeRoot).root) {
     throw new Error("The application data root cannot be a filesystem root.");
@@ -41,7 +39,7 @@ export function developmentStatePaths(appDataRoot: string): string[] {
   });
 }
 
-export async function resetDevelopmentState(
+async function resetDevelopmentState(
   appDataRoot: string,
   homeDirectory = homedir(),
   beforeDelete: (statePath: string) => void = () => {},

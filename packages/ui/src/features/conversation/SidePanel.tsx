@@ -215,14 +215,14 @@ export interface SidePanelHeaderProps {
   onCloseGroup?: (() => void) | undefined;
 }
 
-export interface SidePanelFileTab {
+interface SidePanelFileTab {
   key: string;
   name: string;
   folder: boolean;
   unavailable?: boolean | undefined;
 }
 
-export interface SidePanelFiles {
+interface SidePanelFiles {
   items: readonly SidePanelFileTab[];
   selectedKey: string | null;
   onSelect: (key: string) => void;
@@ -230,7 +230,7 @@ export interface SidePanelFiles {
   onMove: (key: string, index: number) => void;
 }
 
-export interface SidePanelBrowserTab {
+interface SidePanelBrowserTab {
   id: string;
   title: string;
   loading: boolean;
@@ -244,7 +244,7 @@ export interface SidePanelBrowsers {
   onMove: (id: string, index: number) => void;
 }
 
-export interface SidePanelPageTabs {
+interface SidePanelPageTabs {
   shown: boolean;
   onChange: (shown: boolean) => void;
 }
@@ -261,7 +261,7 @@ function PageTabsIcon(props: { shown: boolean }) {
   );
 }
 
-export interface SidePanelThreads {
+interface SidePanelThreads {
   items: readonly ThreadItem[];
   selectedId: string | null;
   onSelect: (id: string) => void;

@@ -112,7 +112,7 @@ export async function verifySignature(app: string): Promise<void> {
   await command("/usr/sbin/spctl", ["--assess", "--type", "execute", app]);
 }
 
-export async function bundleVersion(app = SHARED_APP): Promise<string> {
+async function bundleVersion(app = SHARED_APP): Promise<string> {
   return command("/usr/libexec/PlistBuddy", [
     "-c",
     "Print CFBundleShortVersionString",
@@ -137,7 +137,7 @@ export async function bundleProcesses(): Promise<Array<{ uid: number; pid: numbe
   return processes;
 }
 
-export async function runningOpenBotProcesses(): Promise<Array<{ uid: number; pid: number }>> {
+async function runningOpenBotProcesses(): Promise<Array<{ uid: number; pid: number }>> {
   return (await bundleProcesses()).filter((process) => process.main).map(({ uid, pid }) => ({ uid, pid }));
 }
 

@@ -411,7 +411,7 @@ export function createBrowserProfileService({
   };
 }
 
-export class BrowserProfileRejectedError extends Error {}
+class BrowserProfileRejectedError extends Error {}
 
 class BrowserProfileFailure extends Schema.TaggedError<BrowserProfileFailure>()("BrowserProfileFailure", {
   cause: Schema.Defect(),

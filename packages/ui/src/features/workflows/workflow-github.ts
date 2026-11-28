@@ -8,7 +8,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { GitHubConnection } from "../settings/GitHubConnectorPanel";
 
-export interface WorkflowGitHubRun {
+interface WorkflowGitHubRun {
   number: number;
   status: WorkflowRunStatus;
 }

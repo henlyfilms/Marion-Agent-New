@@ -8,7 +8,7 @@ import {
   type UpdateAgentDefaultsInput,
 } from "@openbot/contracts/ipc";
 import { Alert, AlertContent, AlertDescription, ItemGroup, SettingsSection } from "@openbot/ui";
-import type { RoleAgent } from "@openbot/ui/features/servers/ServerRoles";
+import type { AgentProfile } from "@openbot/ui/data";
 import {
   type AgentDefaultsAgent,
   agentDefaultSettingTitle,
@@ -20,10 +20,12 @@ import { createEffect, createStore, onSettled, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { ServerTimezoneSetting } from "./ServerTimezoneSetting";
 import { ServerTurnLimitsSetting } from "./ServerTurnLimitsSetting";
-import { serverCanAdminister, serverHasAgentDefaults } from "./server-capabilities";
+import { serverCanAdminister } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
-export type HostAgentDefaultsCalls = Pick<
+type RoleAgent = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
+
+type HostAgentDefaultsCalls = Pick<
   OpenBotDesktopApi["agent"],
   "getAgentDefaultsOverview" | "updateAgentDefaultsOverview" | "setAgentDefaultChoice"
 >;
@@ -82,11 +84,9 @@ export function createServerAgentsSection(
   let writes = 0;
   let reloadAfterWrites = false;
 
-  const defaultsAvailable = () => Boolean(props.agentDefaults) && serverHasAgentDefaults(props.server);
-  const timezone = () =>
-    serverCanAdminister(props.server, "host-timezone-v1") && actionsAvailable() ? props.hostTimezone : undefined;
-  const turnLimits = () =>
-    serverCanAdminister(props.server, "host-turn-limits-v1") && actionsAvailable() ? props.hostTurnLimits : undefined;
+  const defaultsAvailable = () => Boolean(props.agentDefaults);
+  const timezone = () => (serverCanAdminister(props.server) && actionsAvailable() ? props.hostTimezone : undefined);
+  const turnLimits = () => (serverCanAdminister(props.server) && actionsAvailable() ? props.hostTurnLimits : undefined);
   const available = () => defaultsAvailable() || Boolean(timezone() || turnLimits());
 
   function load(serverId: string): void {

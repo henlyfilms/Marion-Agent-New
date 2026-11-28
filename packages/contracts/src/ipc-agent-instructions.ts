@@ -19,7 +19,7 @@ export interface SaveAgentInstructionsInput {
 
 export const AGENT_INSTRUCTIONS_READ_LIMIT = INPUT_LIMITS.agentInstructionsFile * 8;
 
-export function isAgentInstructionsFile(value: unknown): value is AgentInstructionsFile {
+function isAgentInstructionsFile(value: unknown): value is AgentInstructionsFile {
   return (
     isDynamicRecord(value) &&
     isOneOf(AGENT_INSTRUCTION_FILE_NAMES, value.fileName) &&

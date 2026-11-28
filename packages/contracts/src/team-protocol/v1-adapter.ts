@@ -1,6 +1,4 @@
 import { expandChatTagReferences } from "../chat-tag-references";
-import { type AgentEvent, isAgentEvent } from "../ipc-agent-events";
-import type { TeamRealtimeEvent } from "../ipc-team-host";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 import {
   toCurrentAgentKeys,
@@ -9,47 +7,11 @@ import {
   toWireAgentKeysObjectForPath,
 } from "./current-agent-keys";
 import {
-  decodeTeamProtocolV1ClientEvent,
-  decodeTeamProtocolV1Event,
   decodeTeamProtocolV1HttpRequest,
   decodeTeamProtocolV1HttpResponse,
-  encodeTeamProtocolV1ClientEvent,
-  encodeTeamProtocolV1Event,
-  type TeamProtocolV1ClientEvent,
-  type TeamProtocolV1EventDecodeResult,
   type TeamProtocolV1JsonObject,
   type TeamProtocolV1JsonValue,
 } from "./v1";
-
-export type TeamProtocolV1CurrentEventDecodeResult =
-  | { kind: "known"; event: AgentEvent | TeamRealtimeEvent }
-  | Exclude<TeamProtocolV1EventDecodeResult, { kind: "known" }>;
-
-export function decodeTeamProtocolV1CurrentEvent(value: unknown): TeamProtocolV1CurrentEventDecodeResult {
-  if (isDynamicRecord(value) && value.type === "turn-progress") {
-    const wireValue: TeamProtocolV1JsonValue = JSON.parse(JSON.stringify(value));
-    const current = toCurrentAgentKeys(wireValue);
-    return isAgentEvent(current) ? { kind: "known", event: current } : { kind: "invalid", type: value.type };
-  }
-  const decoded = decodeTeamProtocolV1Event(value);
-  if (decoded.kind !== "known") return decoded;
-  const decodedValue: TeamProtocolV1JsonValue = JSON.parse(JSON.stringify(decoded.event));
-  const current = toCurrentAgentKeys(decodedValue);
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the frozen v1 codec validates the wire value before this versioned boundary clone.
-  return { kind: "known", event: current as AgentEvent | TeamRealtimeEvent };
-}
-
-export function encodeTeamProtocolV1CurrentEvent(
-  event: AgentEvent | TeamRealtimeEvent,
-  options: { preserveSemanticTags?: boolean } = {},
-): string | null {
-  if (event.type === "turn-progress") return JSON.stringify(toWireAgentKeys(JSON.parse(JSON.stringify(event))));
-  const currentValue: TeamProtocolV1JsonValue = JSON.parse(JSON.stringify(event));
-  const wireValue = toWireAgentKeys(currentValue);
-  const downconvertedValue = options.preserveSemanticTags ? wireValue : downconvertCurrentTags(wireValue);
-  const decoded = decodeTeamProtocolV1Event(downconvertedValue);
-  return decoded.kind === "known" ? encodeTeamProtocolV1Event(decoded.event) : null;
-}
 
 export function encodeTeamProtocolV1CurrentHttpRequest(
   method: string,
@@ -122,30 +84,4 @@ function toWireAgentKeysForRequestPath(path: string, value: TeamProtocolV1JsonVa
 
 function toCurrentAgentKeysForResponsePath(path: string, value: TeamProtocolV1JsonValue): TeamProtocolV1JsonValue {
   return isDynamicRecord(value) ? toCurrentAgentKeysObjectForPath(path, value) : toCurrentAgentKeys(value);
-}
-
-export type TeamProtocolV1CurrentClientEvent =
-  | Exclude<TeamProtocolV1ClientEvent, { type: "team-typing" }>
-  | { type: "team-typing"; agentId: string | null; typing: boolean };
-
-export type TeamProtocolV1CurrentEventControl = Exclude<
-  TeamProtocolV1CurrentClientEvent,
-  { type: "agent-event-scope" }
->;
-
-export function toWireTeamProtocolV1ClientEvent(
-  event: TeamProtocolV1CurrentEventControl,
-): Exclude<TeamProtocolV1ClientEvent, { type: "agent-event-scope" }>;
-export function toWireTeamProtocolV1ClientEvent(event: TeamProtocolV1CurrentClientEvent): TeamProtocolV1ClientEvent;
-export function toWireTeamProtocolV1ClientEvent(event: TeamProtocolV1CurrentClientEvent): TeamProtocolV1ClientEvent {
-  return event.type === "team-typing" ? { type: event.type, botId: event.agentId, typing: event.typing } : event;
-}
-
-export function encodeTeamProtocolV1CurrentClientEvent(event: TeamProtocolV1CurrentClientEvent): string {
-  return encodeTeamProtocolV1ClientEvent(toWireTeamProtocolV1ClientEvent(event));
-}
-
-export function decodeTeamProtocolV1CurrentClientEvent(value: unknown): TeamProtocolV1CurrentClientEvent {
-  const event = decodeTeamProtocolV1ClientEvent(value);
-  return event.type === "team-typing" ? { type: event.type, agentId: event.botId, typing: event.typing } : event;
 }

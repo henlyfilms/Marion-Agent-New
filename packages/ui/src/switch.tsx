@@ -4,7 +4,7 @@ import type { ComponentProps, JSX, ValidComponent } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, omit, onCleanup, Show, untrack } from "solid-js";
 import { cx, prefersReducedMotion } from "./utils";
 
-export type SwitchSize = "sm" | "default";
+type SwitchSize = "sm" | "default";
 
 type SwitchAccessibilityProps = {
   "aria-label"?: string;

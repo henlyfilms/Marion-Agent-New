@@ -1,5 +1,4 @@
 import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
-import { supportedAttachmentExtensions } from "@openbot/contracts/attachment-files";
 import {
   type AccountUsageLimit,
   type AgentWait,
@@ -16,14 +15,6 @@ import {
   savedCustomModelId,
   VOICE_MODELS,
 } from "@openbot/contracts/ipc";
-import {
-  TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY,
-  TEAM_EML_ATTACHMENTS_CAPABILITY,
-  TEAM_MEDIA_ATTACHMENTS_CAPABILITY,
-  TEAM_MP4_ATTACHMENTS_CAPABILITY,
-  TEAM_SVG_ATTACHMENTS_CAPABILITY,
-  TEAM_ZIP_ATTACHMENTS_CAPABILITY,
-} from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
 import { spentUsageWindow } from "@openbot/team-client/plan-limits";
 import { Button, CopyButton, Input, toast } from "@openbot/ui";
@@ -243,7 +234,7 @@ export function ConversationComposer() {
   const waitItems = createMemo(() => openWaitItems(props.waits ?? [], props.queue));
   const waitsVisible = () => waitItems().length > 0 && Boolean(props.onCancelWait);
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
-  const voiceAvailable = () => !props.runtime;
+  const voiceAvailable = () => true;
   const speaking = () => {
     const reading = speechReading();
     return reading &&
@@ -459,21 +450,6 @@ export function ConversationComposer() {
       return () => window.clearTimeout(timer);
     },
   );
-  const attachmentAccept = () => {
-    const server = props.server;
-    const local = server?.kind !== "remote";
-    const capabilities = server?.compatibility?.capabilities ?? [];
-    if (local || capabilities.includes(TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY)) return undefined;
-    return supportedAttachmentExtensions({
-      eml: capabilities.includes(TEAM_EML_ATTACHMENTS_CAPABILITY),
-      media: capabilities.includes(TEAM_MEDIA_ATTACHMENTS_CAPABILITY),
-      zip: capabilities.includes(TEAM_ZIP_ATTACHMENTS_CAPABILITY),
-      mp4: capabilities.includes(TEAM_MP4_ATTACHMENTS_CAPABILITY),
-      svg: capabilities.includes(TEAM_SVG_ATTACHMENTS_CAPABILITY),
-    })
-      .map((extension) => `.${extension}`)
-      .join(",");
-  };
   const sendLabel = () => {
     if (editingDeliveryId()) return t("composer.send.saveQueued");
     if (voicePhase() === "recording") return t("composer.send.voice");
@@ -846,15 +822,7 @@ export function ConversationComposer() {
                 !agentReady()
                   ? props.agentsConnecting
                     ? t("common.connecting")
-                    : props.runtime
-                      ? props.server?.state === "online"
-                        ? t("composer.placeholder.hostSetup")
-                        : props.server?.hostedSleep === "sleeping"
-                          ? t("composer.placeholder.hostSleeping")
-                          : props.server?.hostedSleep === "waking"
-                            ? t("composer.placeholder.hostWaking")
-                            : t("composer.placeholder.connectHost")
-                      : t("composer.placeholder.cliSetup")
+                    : t("composer.placeholder.cliSetup")
                   : replyTarget()
                     ? t("composer.placeholder.reply")
                     : composerAnswersPrompt()
@@ -880,7 +848,7 @@ export function ConversationComposer() {
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
               onCopyAttachments={(clipboard, text, attachments, remaining) => {
-                const copied = copyComposerSelection(clipboard, text, attachments, props.runtime?.previewAttachment);
+                const copied = copyComposerSelection(clipboard, text, attachments);
                 if (remaining !== undefined) releaseCutAttachments(attachments, remaining, copied);
               }}
               onPasteAttachments={(clipboard, selection) => {
@@ -898,15 +866,10 @@ export function ConversationComposer() {
             <Input
               ref={setAttachmentPickerElement}
               type="file"
-              accept={attachmentAccept()}
               multiple
               hidden
               tabindex={-1}
-              data-openbot-attachment-picker={props.runtime ? undefined : "true"}
-              onChange={(event) => {
-                if (props.runtime?.importFiles)
-                  void props.runtime.importFiles(Array.from(event.currentTarget.files ?? []));
-              }}
+              data-openbot-attachment-picker="true"
             />
             <ComposerAddMenu
               open={showComposerActions()}
@@ -936,13 +899,6 @@ export function ConversationComposer() {
               <Show when={contextUsageView(context())}>
                 {(usage) => (
                   <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />
-                )}
-              </Show>
-              <Show when={attachmentBusy() && props.runtime?.cancelImportFiles} keyed>
-                {(cancelImportFiles) => (
-                  <Button variant="ghost" type="button" onClick={() => void cancelImportFiles()}>
-                    {t("composer.upload.cancel")}
-                  </Button>
                 )}
               </Show>
               <Show when={voiceAvailable()} fallback={<SendControl />}>

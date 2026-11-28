@@ -1,4 +1,3 @@
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { ItemGroup, SettingsSection } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -18,12 +17,11 @@ interface ServerMemorySection {
 export function createServerMemorySection(host: ServerSettingsSectionHost): ServerMemorySection {
   const { t } = useText();
   const { props, actionsAvailable, busy, run } = host;
-  const canSet = (capability: TeamCurrentCapability) =>
-    serverCanAdminister(props.server, capability) && actionsAvailable();
-  const memoryLimit = () => (canSet("agent-memory-limit-v1") ? props.hostMemoryLimit : undefined);
-  const memoryReview = () => (canSet("memory-review-v1") ? props.memoryReview : undefined);
-  const skillLearning = () => (canSet("skill-learning-v1") ? props.skillLearning : undefined);
-  const browsingMemory = () => (canSet("browsing-memory-v1") ? props.browsingMemory : undefined);
+  const canSet = () => serverCanAdminister(props.server) && actionsAvailable();
+  const memoryLimit = () => (canSet() ? props.hostMemoryLimit : undefined);
+  const memoryReview = () => (canSet() ? props.memoryReview : undefined);
+  const skillLearning = () => (canSet() ? props.skillLearning : undefined);
+  const browsingMemory = () => (canSet() ? props.browsingMemory : undefined);
   const available = () => Boolean(memoryLimit() || memoryReview() || skillLearning() || browsingMemory());
 
   function Panel() {

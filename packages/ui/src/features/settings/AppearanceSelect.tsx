@@ -39,7 +39,7 @@ function sameValues(before: readonly AppearanceSelectValue[], after: readonly Ap
   return before.length === after.length && before.every((value, index) => value === after[index]);
 }
 
-export interface AppearanceSelectPalette {
+interface AppearanceSelectPalette {
   id: string;
   name: string;
 }

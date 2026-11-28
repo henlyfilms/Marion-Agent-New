@@ -52,7 +52,7 @@ export function customStepName(value: WfnFieldValue | undefined): string | undef
   const name = typeof value === "string" ? value.trim() : "";
   return name || undefined;
 }
-export type WfnEdgeTone = "idle" | "run" | "done";
+type WfnEdgeTone = "idle" | "run" | "done";
 export type WfnFieldValue = string | number | boolean;
 export type WfnFields = Record<string, WfnFieldValue>;
 
@@ -178,7 +178,7 @@ export const BRANCH_NAME = {
   no: "workflow.board.branch.no",
 } as const satisfies Record<string, AppTextKey>;
 
-export function branchName(t: AppTranslate, branch: string): string {
+function branchName(t: AppTranslate, branch: string): string {
   return branch === "yes" || branch === "no" ? t(BRANCH_NAME[branch]) : branch;
 }
 

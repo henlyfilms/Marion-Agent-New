@@ -70,10 +70,4 @@ export const messages = defineMessages("onboarding", {
   "onboarding.action.connect": "Connect",
   "onboarding.action.open": "Open Marion Agent",
   "onboarding.action.next": "Next",
-  "onboarding.server.title": "Welcome to {server}",
-  "onboarding.server.description":
-    "Marion Agent does not include an AI subscription. Connect your own provider before you make an agent.",
-  "onboarding.server.label": "Choose your AI provider",
-  "onboarding.server.hint": "The sign-in stays on the server. You can change the provider of each agent later.",
-  "onboarding.server.continue": "Continue",
 });

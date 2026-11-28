@@ -20,7 +20,7 @@ export interface SetSidebarPinsInput {
   items: SidebarPin[];
 }
 
-export function isSidebarPinKind(value: unknown): value is SidebarPinKind {
+function isSidebarPinKind(value: unknown): value is SidebarPinKind {
   return SIDEBAR_PIN_KINDS.some((kind) => kind === value);
 }
 

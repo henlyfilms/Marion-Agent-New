@@ -18,7 +18,7 @@ export const AGENT_RUNTIME_ATTENTION_LIMIT = 4;
 export const AGENT_RUNTIME_PERMISSION_PATHS_LIMIT = 3;
 export const AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT = 256 * 1024;
 
-export interface AgentRuntimeRosterEntry {
+interface AgentRuntimeRosterEntry {
   id: string;
   name: string;
   notifications: boolean;
@@ -64,7 +64,7 @@ function isRuntimeWorkItem(value: unknown): value is AgentRuntimeWorkItem {
   );
 }
 
-export interface AgentRuntimePromptQuestion {
+interface AgentRuntimePromptQuestion {
   id: string;
   header: string;
   question: string;

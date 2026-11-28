@@ -50,7 +50,7 @@ const COVERED_TEXT = {
   "in-folder": "agentSettings.folders.inFolder",
 } as const satisfies Record<AgentFolderCoverageReason, string>;
 
-export function droppedFolders(transfer: DataTransfer | null): File[] | null {
+function droppedFolders(transfer: DataTransfer | null): File[] | null {
   if (!transfer) return null;
   const folders: File[] = [];
   for (const item of transfer.items) {
@@ -62,7 +62,7 @@ export function droppedFolders(transfer: DataTransfer | null): File[] | null {
   return folders.length > 0 ? folders : null;
 }
 
-export function carriesFiles(event: DragEvent): boolean {
+function carriesFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") === true;
 }
 

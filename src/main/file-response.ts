@@ -14,27 +14,6 @@ function byteRange(header: string | null, size: number): { start: number; end: n
   return start > end ? "unsatisfiable" : { start, end };
 }
 
-export function bytesResponse(bytes: Uint8Array, headers: Record<string, string>, range?: string | null): Response {
-  if (range === undefined) return new Response(Buffer.from(bytes), { headers });
-  const requested = byteRange(range, bytes.byteLength);
-  const rangeHeaders = { ...headers, "Accept-Ranges": "bytes" };
-  if (requested === "unsatisfiable") {
-    return new Response(null, {
-      status: 416,
-      headers: { ...rangeHeaders, "Content-Range": `bytes */${bytes.byteLength}` },
-    });
-  }
-  const { start, end } = requested ?? { start: 0, end: bytes.byteLength - 1 };
-  return new Response(Buffer.from(bytes.subarray(start, end + 1)), {
-    status: requested ? 206 : 200,
-    headers: {
-      ...rangeHeaders,
-      "Content-Length": String(end + 1 - start),
-      ...(requested ? { "Content-Range": `bytes ${start}-${end}/${bytes.byteLength}` } : {}),
-    },
-  });
-}
-
 export const fileResponse = Effect.fn("FileResponse.open")(function* (
   path: string,
   headers: Record<string, string>,

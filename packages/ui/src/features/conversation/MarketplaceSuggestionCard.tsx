@@ -5,7 +5,7 @@ import { useText } from "../../text";
 import { PluginIcon } from "../marketplace/PluginIcon";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
-export type MarketplaceSuggestionKind = "app" | "skill";
+type MarketplaceSuggestionKind = "app" | "skill";
 
 export type MarketplaceSuggestionSkillAction = "install" | "save" | "update";
 

@@ -14,26 +14,17 @@ import {
   type ProviderRuntimeDownload,
   type ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
-import { CLAUDE_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/claude-api-key-v1";
-import { CODEX_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/codex-api-key-v1";
-import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/custom-provider-edit-v1";
 import { toast } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, flush } from "solid-js";
+import { createMemo, createSignal, flush } from "solid-js";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
-import { hostCustomAgentsApi } from "./features/custom-agents/custom-agents-port";
-import { createCustomAgentsStore } from "./features/custom-agents/stores/custom-agents-store";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
-import { hostCustomProvidersApi } from "./features/custom-providers/custom-providers-port";
-import { createCustomProvidersStore } from "./features/custom-providers/stores/custom-providers-store";
 import { createProviderConnection } from "./features/provider-updates/provider-connection";
-import { createProviderRuntimeStore, hostConnection } from "./features/provider-updates/provider-runtime-store";
-import { remoteProviderRuntimes } from "./features/provider-updates/remote-provider-runtimes";
-import { remoteAdminServer, serverSupportsCapability } from "./features/servers/server-capabilities";
+import { createProviderRuntimeStore } from "./features/provider-updates/provider-runtime-store";
 import { useServers } from "./features/servers/servers-context";
-import { hostProviderKeyApi, providerKeyApi } from "./features/settings/provider-key-api";
+import { providerKeyApi } from "./features/settings/provider-key-api";
 import { usePlatform } from "./platform";
 import { providersPort } from "./providers-port";
 import { createSimpleContext } from "./simple-context";
@@ -49,67 +40,25 @@ const Providers = createSimpleContext({
       const row = agentStatus().providers?.find((candidate) => candidate.id === provider);
       return row && providerCliSource(row, runtime) === "system" && !row.cliIncomplete ? row.version : null;
     }
-    const providerAdminServerId = createMemo(() => remoteAdminServer(activeServer(), "providers-v1")?.id);
     const providerAdmin = () => providersPort().providerAdmin;
     const runtimes = createProviderRuntimeStore(
-      createMemo(() => {
-        const serverId = providerAdminServerId();
-        return serverId ? remoteProviderRuntimes(providerAdmin, serverId) : providersPort().providerRuntimes;
-      }),
-      {
-        systemCliVersion,
-        isLocalServer: () => activeServer()?.kind === "local",
-        managesRuntimes: () => activeServer()?.kind === "local" || providerAdminServerId() !== undefined,
-        hostConnection: () => hostConnection(activeServer()),
-      },
+      createMemo(() => providersPort().providerRuntimes),
+      { systemCliVersion },
     );
-    const hostReadsClaudeKey = createMemo(() => serverSupportsCapability(activeServer(), CLAUDE_API_KEY_CAPABILITY));
-    const hostReadsCodexKey = createMemo(() => serverSupportsCapability(activeServer(), CODEX_API_KEY_CAPABILITY));
-    const providerKeys = createMemo(() => {
-      const serverId = providerAdminServerId();
-      const api = serverId ? hostProviderKeyApi(providerAdmin, serverId) : providerKeyApi;
-      return {
-        ...api,
-        readsClaudeKey: !serverId || hostReadsClaudeKey(),
-        readsCodexKey: !serverId || hostReadsCodexKey(),
-        setProviderApiKey: async (input: { provider: AgentProviderId; key: string }) => {
-          const result = await api.setProviderApiKey(input);
-          if (isKeyOnlyProvider(input.provider)) runtimes.refreshProviderRuntimes();
-          return result;
-        },
-      };
-    });
-    const hostCustomProviders = createCustomProvidersStore(() => {
-      const serverId = providerAdminServerId();
-      return serverId ? hostCustomProvidersApi(providerAdmin, serverId) : undefined;
-    });
-    const customAgentsServerId = createMemo(() => remoteAdminServer(activeServer(), "custom-agents-v1")?.id);
-    const hostCustomAgents = createCustomAgentsStore(() => {
-      const serverId = customAgentsServerId();
-      return serverId ? hostCustomAgentsApi(serverId) : undefined;
-    });
-    createEffect(customAgentsServerId, (serverId) => {
-      hostCustomAgents.resetCustomAgents();
-      if (serverId) void hostCustomAgents.refreshCustomAgents().catch(() => undefined);
-    });
+    const providerKeys = createMemo(() => ({
+      ...providerKeyApi,
+      readsClaudeKey: true,
+      readsCodexKey: true,
+      setProviderApiKey: async (input: { provider: AgentProviderId; key: string }) => {
+        const result = await providerKeyApi.setProviderApiKey(input);
+        if (isKeyOnlyProvider(input.provider)) runtimes.refreshProviderRuntimes();
+        return result;
+      },
+    }));
     const localCustomProviders = useCustomProviders();
     function activeCustomProviders(): CustomProviderSummary[] | undefined {
-      if (activeServer()?.kind === "local") return localCustomProviders.customProviders();
-      if (providerAdminServerId()) return hostCustomProviders.customProviders();
-      return undefined;
+      return localCustomProviders.customProviders();
     }
-    const hostEditsCustomProviders = createMemo(() =>
-      serverSupportsCapability(activeServer(), CUSTOM_PROVIDER_EDIT_CAPABILITY),
-    );
-    createEffect(
-      () => {
-        const serverId = providerAdminServerId();
-        return serverId ? `${serverId}:${hostEditsCustomProviders()}` : undefined;
-      },
-      (key) => {
-        if (key) void hostCustomProviders.refreshCustomProviders().catch(() => undefined);
-      },
-    );
     function applyAgentStatus(status: AgentStatus): void {
       setAgentStatus(status);
     }
@@ -155,25 +104,25 @@ const Providers = createSimpleContext({
 
     async function setProviderOn(provider: AgentProviderId, on: boolean): Promise<void> {
       const server = activeServer();
-      if (server?.kind !== "local") return;
+      if (server === undefined) return;
       const status = await providersPort().setProviderOn({ provider, on });
       if (activeServer()?.id === server.id) flush(() => applyAgentStatus(status));
     }
 
     async function measureProviderDownload(provider: AgentProviderId): Promise<ProviderRuntimeDownload> {
-      if (activeServer()?.kind !== "local" || !isManagedRuntimeProvider(provider)) return { bytes: 0, versions: 0 };
+      if (activeServer() === undefined || !isManagedRuntimeProvider(provider)) return { bytes: 0, versions: 0 };
       return await providersPort().providerRuntimes.measureDownload(provider);
     }
 
     async function removeProviderDownload(provider: AgentProviderId): Promise<void> {
       const server = activeServer();
-      if (server?.kind !== "local" || !isManagedRuntimeProvider(provider)) return;
+      if (server === undefined || !isManagedRuntimeProvider(provider)) return;
       const snapshot = await providersPort().providerRuntimes.removeDownload(provider);
       if (activeServer()?.id === server.id) flush(() => runtimes.applyProviderRuntimeSnapshot(snapshot));
     }
 
     const providerAccounts = createMemo<ProviderAccountActions | undefined>(() => {
-      if (activeServer()?.kind !== "local") return undefined;
+      if (activeServer() === undefined) return undefined;
       const apply = async (request: Promise<AgentStatus>) => {
         const serverId = activeServer()?.id;
         const status = await request;
@@ -280,11 +229,7 @@ const Providers = createSimpleContext({
 
     return {
       ...runtimes,
-      providerAdminServerId,
       providerKeys,
-      hostCustomProviders,
-      customAgentsServerId,
-      hostCustomAgents,
       activeCustomProviders,
       refreshingProviders,
       applyAgentStatus,

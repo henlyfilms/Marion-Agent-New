@@ -65,7 +65,7 @@ export interface BrowserProxyChoice {
   profileIds: readonly string[];
 }
 
-export function browserComputerName(
+function browserComputerName(
   computer: Pick<BrowserProxyComputer, "mine" | "name">,
   t: ReturnType<typeof useText>["t"],
 ): string {

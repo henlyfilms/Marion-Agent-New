@@ -48,16 +48,10 @@ function refuse(reason: WorkflowFolderRefusalReason): never {
   throw new WorkflowFolderRefusal(reason);
 }
 
-export function workflowFolderName(name: string): string {
+function workflowFolderName(name: string): string {
   const trimmed = name.trim();
   if (trimmed.length === 0 || trimmed.length > WORKFLOW_FOLDER_LIMITS.name) refuse("name");
   return trimmed;
-}
-
-export function workflowFolderActionWorkflowIds(action: WorkflowFolderAction): readonly string[] {
-  if (action.type === "place") return action.workflowIds;
-  if (action.type === "create") return action.workflowIds ?? [];
-  return [];
 }
 
 export function prunedWorkflowFolders(

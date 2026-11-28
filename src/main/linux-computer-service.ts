@@ -25,7 +25,7 @@ import { IdleHibernation } from "../backend/linux-computer/idle-hibernation";
 import { PreferenceStore } from "./preference-file";
 
 export const LINUX_COMPUTER_SETTINGS_FILE = "marion-linux-computers-v1.json";
-export const LINUX_COMPUTER_SWEEP_MS = 60_000;
+const LINUX_COMPUTER_SWEEP_MS = 60_000;
 export const LINUX_COMPUTER_VIEWER_WINDOW_MS = 5000;
 const BUILD_TIMEOUT_MS = 30 * 60_000;
 const PROGRESS_LIMIT = 200;

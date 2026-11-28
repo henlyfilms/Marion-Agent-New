@@ -31,9 +31,9 @@ export interface CrmDrawerData {
   paid: readonly CrmPayment[] | null;
 }
 
-export type CrmApply = (change: CrmChange) => Promise<CrmApplyResult | null>;
+type CrmApply = (change: CrmChange) => Promise<CrmApplyResult | null>;
 
-export interface CrmSourceActions {
+interface CrmSourceActions {
   connect(kind: CrmSourceKind, key: string): Promise<boolean>;
   disconnect(sourceId: string): Promise<boolean>;
   sync(sourceId: string): Promise<boolean>;

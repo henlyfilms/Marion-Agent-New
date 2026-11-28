@@ -17,7 +17,7 @@ import { describeTarget } from "./page-url";
 
 const run = promisify(execFile);
 
-export interface PageMetrics {
+interface PageMetrics {
   target: string;
   recalcStyleCountPerSecond: number;
   layoutCountPerSecond: number;

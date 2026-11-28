@@ -25,13 +25,13 @@ export interface RoutineZoneTarget {
 
 export function desktopRoutineZoneTargets(servers: readonly ServerSummary[]): RoutineZoneTarget[] {
   return servers
-    .filter((server) => server.state === "online" && serverCanAdminister(server, "events-v1"))
+    .filter((server) => server.state === "online" && serverCanAdminister(server))
     .map((server) => ({
       id: server.id,
       name: server.name,
       calendar: (input) => window.openbot.agent.routineCalendar(input, server.id),
       events: desktopEventRoutinesApi(server.id),
-      timezone: serverCanAdminister(server, "host-timezone-v1") ? window.openbot.hostAdmin : undefined,
+      timezone: serverCanAdminister(server) ? window.openbot.hostAdmin : undefined,
     }));
 }
 

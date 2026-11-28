@@ -21,7 +21,7 @@ import {
   saveLibraryCollapsedRows,
   saveLibraryFavorites,
 } from "./library-rows-storage";
-import { canManageStorage, createServerAgents, createStorageUsage } from "./storage-usage";
+import { createServerAgents, createStorageUsage } from "./storage-usage";
 import { escapeClosesViewer } from "./viewer-escape";
 
 const FilePreviewPanel = lazy(() => import("../conversation/FilePreviewPanel"));
@@ -73,10 +73,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
     },
   );
   const hasFolders = () => (folders.snapshot() ? "" : undefined);
-  const canDelete = () => {
-    const current = props.server;
-    return current ? canManageStorage(current) : false;
-  };
+  const canDelete = () => props.server !== undefined;
   const macWindowControls = () => platform.appInfo()?.platform === "darwin";
 
   function saveCollapsedRows(keys: readonly string[]): void {

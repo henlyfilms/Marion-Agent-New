@@ -12,11 +12,11 @@ import type { MetricValues } from "./bench-stats";
 import type { InspectorClient } from "./inspector-client";
 
 export const SECOND = 1_000;
-export const MINUTE = 60 * SECOND;
+const MINUTE = 60 * SECOND;
 
 export type SeedPlan = { kind: "empty" } | { kind: "seed"; scale: SeedScale };
 
-export interface ScenarioContext {
+interface ScenarioContext {
   app: BenchApp;
   browser: Browser;
   page: Page;

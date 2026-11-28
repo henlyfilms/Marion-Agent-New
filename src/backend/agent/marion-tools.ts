@@ -20,9 +20,9 @@ import { approvalTextReason } from "./owner-approval-rules";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 
-export const ASK_CODER_TOOL = "ask_coder";
-export const START_CLOUD_SESSION_TOOL = "start_cloud_session";
-export const REQUEST_APP_CONNECTION_TOOL = "request_app_connection";
+const ASK_CODER_TOOL = "ask_coder";
+const START_CLOUD_SESSION_TOOL = "start_cloud_session";
+const REQUEST_APP_CONNECTION_TOOL = "request_app_connection";
 
 export const MARION_TOOLS: ReadonlySet<string> = new Set([
   ASK_CODER_TOOL,
@@ -32,7 +32,7 @@ export const MARION_TOOLS: ReadonlySet<string> = new Set([
 
 const PROMPT_LIMIT = 20_000;
 
-export const askCoderToolSchema = z.strictObject({
+const askCoderToolSchema = z.strictObject({
   provider: z.enum(CODER_PROVIDERS).describe("The coding CLI to use. Marion Agent never uses another one."),
   prompt: z.string().trim().min(1).max(PROMPT_LIMIT).describe("Everything the coder needs; it does not see this chat."),
   folder: z
@@ -46,7 +46,7 @@ export const askCoderToolSchema = z.strictObject({
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
 });
 
-export const startCloudSessionToolSchema = z.strictObject({
+const startCloudSessionToolSchema = z.strictObject({
   folder: z
     .string()
     .trim()
@@ -62,7 +62,7 @@ export const startCloudSessionToolSchema = z.strictObject({
     .describe("owner/name of the GitHub repository, to check the clone."),
 });
 
-export const requestAppConnectionToolSchema = z.strictObject({
+const requestAppConnectionToolSchema = z.strictObject({
   app: z.string().trim().min(1).max(80).describe("The app to connect, such as Gmail or Notion."),
   reason: z.string().trim().min(1).max(500).describe("Why you need it, in one sentence for the owner."),
   connectUrl: z
@@ -154,7 +154,7 @@ export interface MarionToolContext {
 
 const REPORT_TEXT_LIMIT = 6000;
 
-export function coderReportText(report: CoderRunReport): string {
+function coderReportText(report: CoderRunReport): string {
   const body = report.text.length > REPORT_TEXT_LIMIT ? `${report.text.slice(0, REPORT_TEXT_LIMIT)}…` : report.text;
   return [
     `Coder report (Marion Agent note): ${report.label}, ${report.model}, run ${report.runId}.`,

@@ -66,7 +66,7 @@ export function routineConversationEventItemType(action: RoutineConversationEven
   return itemType;
 }
 
-export function parseRoutineConversationEventItemType(
+function parseRoutineConversationEventItemType(
   itemType: string | undefined,
 ): Pick<RoutineConversationEvent, "action" | "routineId"> | null {
   if (!itemType?.startsWith(ROUTINE_EVENT_ITEM_TYPE_PREFIX)) return null;
@@ -140,7 +140,7 @@ export function hostedSiteConversationEventText(details: HostedSiteConversationE
   return JSON.stringify(details);
 }
 
-export function parseHostedSiteConversationEventItemType(
+function parseHostedSiteConversationEventItemType(
   itemType: string | undefined,
 ): Pick<HostedSiteConversationEvent, "action" | "status" | "operationId"> | null {
   if (!itemType?.startsWith(HOSTED_SITE_EVENT_ITEM_TYPE_PREFIX)) return null;
@@ -222,7 +222,7 @@ function isHostedSiteHostname(value: string): boolean {
   }
 }
 
-export function isHostedSiteConversationEventUrl(value: unknown, hostname: unknown): value is string {
+function isHostedSiteConversationEventUrl(value: unknown, hostname: unknown): value is string {
   if (!isBoundedString(value, INPUT_LIMITS.browserUrl) || !isString(hostname) || !isHostedSiteHostname(hostname)) {
     return false;
   }
@@ -268,7 +268,7 @@ export function channelRoutingConversationEventItemType(
   return itemType;
 }
 
-export function parseChannelRoutingConversationEventItemType(
+function parseChannelRoutingConversationEventItemType(
   itemType: string | undefined,
 ): ChannelRoutingConversationEvent | null {
   if (!itemType?.startsWith(CHANNEL_ROUTING_EVENT_ITEM_TYPE_PREFIX)) return null;

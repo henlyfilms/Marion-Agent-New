@@ -14,8 +14,6 @@ export interface AgentNotificationLevelsSnapshot {
   agents: AgentNotificationLevelEntry[];
 }
 
-export const EMPTY_AGENT_NOTIFICATION_LEVELS: AgentNotificationLevelsSnapshot = { server: null, agents: [] };
-
 export interface SetOwnServerNotificationLevelInput {
   level: ServerNotificationLevel | null;
 }

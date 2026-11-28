@@ -1,53 +1,13 @@
 import {
-  type AccountUsage,
   type AccountUsageLimit,
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
-  agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  type HostProviderAccounts,
-  isAgentProvider,
-  keepUsageCredits,
   usageQuotaForModel,
 } from "@openbot/contracts/ipc";
-import { Schema } from "effect";
 
 export type PlanLimitTone = "neutral" | "warning" | "critical";
-
-export interface PlanLimitWindow {
-  durationMins: number | null;
-  remainingPercent: number;
-  tone: PlanLimitTone;
-  resetsAt: number | null;
-}
-
-export interface PlanLimitGroup {
-  name: string;
-  windowCount: number;
-}
-
-export interface PlanLimitListedWindow extends PlanLimitWindow {
-  group: PlanLimitGroup | null;
-}
-
-export interface PlanLimitRow {
-  provider: AgentProviderId;
-  accountId: string | null;
-  windows: readonly PlanLimitWindow[];
-  listedWindows: readonly PlanLimitListedWindow[];
-  remainingPercent: number;
-  tone: PlanLimitTone;
-}
-
-export interface PlanLimits {
-  usage: AccountUsage;
-  accounts: HostProviderAccounts["providers"] | null;
-}
-
-export class PlanLimitsRequestError extends Schema.TaggedError<PlanLimitsRequestError>()("PlanLimitsRequestError", {
-  cause: Schema.Defect(),
-}) {}
 
 export type PlanLimitWindowKind =
   | { kind: "limit" | "weekly" | "monthly" | "daily" | "fiveHour" }
@@ -97,83 +57,6 @@ export function reportedUsageWindows(
       (left, right) =>
         (left.windowDurationMins ?? Number.POSITIVE_INFINITY) - (right.windowDurationMins ?? Number.POSITIVE_INFINITY),
     );
-}
-
-function planLimitWindow(window: AccountUsageWindow): PlanLimitWindow {
-  const remainingPercent = usageRemainingPercent(window.usedPercent);
-  return {
-    durationMins: window.windowDurationMins,
-    remainingPercent,
-    tone: usageTone(remainingPercent),
-    resetsAt: window.resetsAt,
-  };
-}
-
-export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimitRow[] {
-  const rows: PlanLimitRow[] = [];
-  for (const limit of usage?.limits ?? []) {
-    if (!isAgentProvider(limit.id)) continue;
-    const windows = reportedUsageWindows(limit).map(planLimitWindow);
-    if (windows.length === 0) continue;
-    const remainingPercent = Math.min(...windows.map((window) => window.remainingPercent));
-    const groupWindows = (limit.groups ?? []).flatMap((group) => {
-      const reported = reportedUsageWindows(group);
-      return reported.map(
-        (window): PlanLimitListedWindow => ({
-          ...planLimitWindow(window),
-          group: { name: group.name, windowCount: reported.length },
-        }),
-      );
-    });
-    rows.push({
-      provider: limit.id,
-      accountId: limit.accountId ?? null,
-      windows,
-      listedWindows: groupWindows.length > 0 ? groupWindows : windows.map((window) => ({ ...window, group: null })),
-      remainingPercent,
-      tone: usageTone(remainingPercent),
-    });
-  }
-  return rows.sort(
-    (left, right) =>
-      agentProviderDescriptor(left.provider).pickerOrder - agentProviderDescriptor(right.provider).pickerOrder ||
-      Number(left.accountId !== null) - Number(right.accountId !== null),
-  );
-}
-
-export function withSignInUsage(current: AccountUsage | null | undefined, signIns: AccountUsage): AccountUsage {
-  return {
-    limits: [
-      ...signIns.limits.filter((limit) => limit.accountId === undefined),
-      ...(current?.limits ?? []).filter((limit) => limit.accountId !== undefined),
-    ],
-  };
-}
-
-function usageLimitKey(limit: AccountUsageLimit): string {
-  return JSON.stringify([limit.id, limit.accountId ?? null]);
-}
-
-export function withUsageEvent(current: AccountUsage | null | undefined, event: AccountUsage): AccountUsage {
-  if (event.limits.length === 0) return withSignInUsage(current, event);
-  const limits = new Map((current?.limits ?? []).map((limit) => [usageLimitKey(limit), limit]));
-  for (const limit of event.limits) {
-    const kept = limits.get(usageLimitKey(limit));
-    limits.set(
-      usageLimitKey(limit),
-      keepUsageCredits(
-        kept,
-        limit.primary || limit.secondary || !kept
-          ? limit
-          : { ...withoutReadFailed(limit), primary: kept.primary, secondary: kept.secondary },
-      ),
-    );
-  }
-  return { limits: [...limits.values()] };
-}
-
-function withoutReadFailed({ readFailed: _readFailed, ...limit }: AccountUsageLimit): AccountUsageLimit {
-  return limit;
 }
 
 export interface SpentUsageWindow {

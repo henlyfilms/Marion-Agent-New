@@ -58,13 +58,13 @@ export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
 
 export const OPENBOT_COMMIT_TRAILER = "Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>";
 
-export const DEFAULT_PLAN_START_AFTER_MS = 10_000;
+const DEFAULT_PLAN_START_AFTER_MS = 10_000;
 export const MIN_PLAN_START_AFTER_MS = 5_000;
 export const MAX_PLAN_START_AFTER_MS = 2_147_483_647;
 
-export const DEFAULT_AUTOMATION_RUNS_PER_HOUR = 30;
-export const MIN_AUTOMATION_RUNS_PER_HOUR = 1;
-export const MAX_AUTOMATION_RUNS_PER_HOUR = 10_000;
+const DEFAULT_AUTOMATION_RUNS_PER_HOUR = 30;
+const MIN_AUTOMATION_RUNS_PER_HOUR = 1;
+const MAX_AUTOMATION_RUNS_PER_HOUR = 10_000;
 
 export const DEFAULT_AGENT_DEFAULTS: AgentDefaults = {
   allowAutomation: false,
@@ -200,7 +200,7 @@ export function sameAgentModelChoice(left: AgentModelChoice, right: AgentModelCh
   );
 }
 
-export function isAgentMarketplaceSource(value: unknown): value is NonNullable<AgentSummary["marketplaceSource"]> {
+function isAgentMarketplaceSource(value: unknown): value is NonNullable<AgentSummary["marketplaceSource"]> {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.listingId) &&

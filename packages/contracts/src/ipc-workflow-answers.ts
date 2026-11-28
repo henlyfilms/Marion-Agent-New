@@ -6,7 +6,7 @@ import { type DynamicRecord, isDynamicRecord } from "./runtime-values";
 
 export const WORKFLOW_ANSWER_FIELD = "answer";
 export const WORKFLOW_CHECK_FIELD = "check";
-export const WORKFLOW_ANSWER_MAX_FIELDS = 20;
+const WORKFLOW_ANSWER_MAX_FIELDS = 20;
 export type WorkflowAnswerType = "text" | "number" | "integer" | "yes/no" | "list" | "choice";
 
 export interface WorkflowAnswerField {
@@ -19,7 +19,7 @@ export interface WorkflowAnswerField {
 export type WorkflowAnswerValue = string | number | boolean | readonly string[];
 export type WorkflowAnswer = Readonly<Record<string, WorkflowAnswerValue>>;
 
-export type WorkflowAnswerSpecProblem =
+type WorkflowAnswerSpecProblem =
   | { code: "name"; line: string }
   | { code: "type"; name: string; type: string }
   | { code: "labels"; name: string }
@@ -111,7 +111,7 @@ export function workflowAnswerFieldsOf(node: WorkflowNode): WorkflowAnswerField[
   return parseWorkflowAnswerSpec(fieldString(node, WORKFLOW_ANSWER_FIELD)).fields;
 }
 
-export function canGiveWorkflowAnswer(node: Pick<WorkflowNode, "kind" | "fields">): boolean {
+function canGiveWorkflowAnswer(node: Pick<WorkflowNode, "kind" | "fields">): boolean {
   return node.kind === "agent" || node.kind === "llm" || (node.kind === "trigger" && node.fields.trigger === "webhook");
 }
 
@@ -302,7 +302,7 @@ export function workflowAnswerLines(answer: WorkflowAnswer): string {
     .join("\n");
 }
 
-export function workflowTemplateNames(text: string): string[] {
+function workflowTemplateNames(text: string): string[] {
   return [...new Set([...text.matchAll(TEMPLATE)].flatMap((match) => (match[1] ? [match[1]] : [])))];
 }
 
@@ -311,10 +311,10 @@ export function fillWorkflowTemplate(text: string, values: ReadonlyMap<string, s
   return text.replace(TEMPLATE, (whole, name: string) => values.get(name) ?? whole);
 }
 
-export const WORKFLOW_CHECK_OPERATORS = ["=", "!=", ">", ">=", "<", "<=", "contains", "set", "unset"] as const;
-export type WorkflowCheckOperator = (typeof WORKFLOW_CHECK_OPERATORS)[number];
+const WORKFLOW_CHECK_OPERATORS = ["=", "!=", ">", ">=", "<", "<=", "contains", "set", "unset"] as const;
+type WorkflowCheckOperator = (typeof WORKFLOW_CHECK_OPERATORS)[number];
 
-export interface WorkflowCheckTest {
+interface WorkflowCheckTest {
   name: string;
   operator: WorkflowCheckOperator;
   value: string;
@@ -468,7 +468,7 @@ export interface WorkflowAnswerScope {
   triggerFields: boolean;
 }
 
-export const WORKFLOW_HOST_ANSWER_SCOPE: WorkflowAnswerScope = { triggerFields: true };
+const WORKFLOW_HOST_ANSWER_SCOPE: WorkflowAnswerScope = { triggerFields: true };
 
 export function workflowAnswerSources(
   graph: WorkflowGraph,

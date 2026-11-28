@@ -6,7 +6,7 @@ import type {
   SidebarDragGeometry,
 } from "./sidebar-drag-model";
 
-export const SIDEBAR_DRAG_SELECTORS = {
+const SIDEBAR_DRAG_SELECTORS = {
   chatRow: "[data-chat-id]",
   closedBody: ".sidebar-section-collapse[data-collapsed]",
   personRow: "[data-person-id]",

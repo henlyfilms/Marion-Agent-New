@@ -520,17 +520,6 @@
   }
 }
 
-.server-onboarding-screen {
-  position: fixed;
-}
-
-.server-onboarding-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  -webkit-app-region: no-drag;
-}
-
 .first-run-screen[data-step="choose"] .onboarding-shell {
   width: min(100%, 960px);
 }

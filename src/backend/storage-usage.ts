@@ -63,7 +63,7 @@ export interface StorageChannelFile {
   messageId: string;
 }
 
-export class StorageNotFoundError extends Error {}
+class StorageNotFoundError extends Error {}
 
 export interface HostStoredFiles {
   scannedAt: string;

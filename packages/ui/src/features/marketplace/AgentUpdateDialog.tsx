@@ -3,7 +3,7 @@ import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { useText } from "@openbot/ui/text";
 import { createStore, For, onCleanup, Show } from "solid-js";
 
-export interface AgentUpdateChangedSkill {
+interface AgentUpdateChangedSkill {
   skillId: string;
   name: string;
 }

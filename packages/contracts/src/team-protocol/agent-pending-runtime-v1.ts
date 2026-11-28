@@ -1,24 +1,11 @@
-import { DEFAULT_PROVIDER_ACCOUNT_ID } from "../ipc-agent-status";
-import { isAgentPendingRuntime, type UpdateAgentInput } from "../ipc-agents";
+import { isAgentPendingRuntime } from "../ipc-agents";
 import { isDynamicRecord, isString } from "../runtime-values";
 import { TEAM_API_ROUTES } from "../team-api-routes";
-import {
-  type AdminDecoder,
-  adminRoute,
-  empty,
-  fields,
-  identifier,
-  type OptionalRouteCodec,
-  string,
-} from "./admin-wire";
+import { type AdminDecoder, fields, string } from "./admin-wire";
 import { OPEN_PROVIDER_ID } from "./provider-aware-codec";
 import type { TeamProtocolV8BaseJsonValue } from "./v8-base";
 
 export const AGENT_PENDING_RUNTIME_CAPABILITY = "agent-pending-runtime-v1";
-
-export const AGENT_PENDING_RUNTIME_ROUTES = {
-  update: "/v1/agent-pending-runtime/update",
-} as const;
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/[\],=-]{0,159}$/u;
 const ACCOUNT_ID = /^(?:default|a[0-9a-f]{16})$/u;
@@ -36,34 +23,6 @@ const runtimeFields = {
 };
 const account = { providerAccountId: pattern(ACCOUNT_ID) };
 const runtime = fields(runtimeFields, account);
-
-export const AGENT_PENDING_RUNTIME_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
-  [
-    AGENT_PENDING_RUNTIME_ROUTES.update,
-    adminRoute(fields({ agentId: identifier }, { ...runtimeFields, ...account }), empty),
-  ],
-]);
-
-const RUNTIME_CHANGE_FIELDS: ReadonlySet<string> = new Set([
-  "agentId",
-  "provider",
-  "model",
-  "reasoningEffort",
-  "providerAccountId",
-]);
-
-export function pendingRuntimeUpdateBody(input: UpdateAgentInput): Record<string, string> | null {
-  const changed = Object.entries(input).filter(([, value]) => value !== undefined);
-  if (changed.length < 2 || changed.some(([key]) => !RUNTIME_CHANGE_FIELDS.has(key))) return null;
-  const { agentId, provider, model, reasoningEffort, providerAccountId } = input;
-  return {
-    agentId,
-    ...(provider === undefined ? {} : { provider }),
-    ...(model === undefined ? {} : { model }),
-    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-    ...(providerAccountId === undefined ? {} : { providerAccountId: providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID }),
-  };
-}
 
 export function isAgentListRoute(method: string, path: string): boolean {
   return method === "GET" && new URL(path, "http://openbot.invalid").pathname === TEAM_API_ROUTES.agents.all;

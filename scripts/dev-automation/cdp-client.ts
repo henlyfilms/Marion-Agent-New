@@ -6,11 +6,11 @@ import { type Browser, chromium, type Page } from "playwright-core";
 import { PROCESS_TABLE_PS_ARGS, parseProcessTable } from "./cpu-sampling";
 import { describeTarget, findMainPages } from "./page-url";
 
-export const DEFAULT_DEV_AUTOMATION_PORT = 9_333;
-export const MIN_DEV_AUTOMATION_PORT = 1_024;
-export const MAX_DEV_AUTOMATION_PORT = 65_535;
+const DEFAULT_DEV_AUTOMATION_PORT = 9_333;
+const MIN_DEV_AUTOMATION_PORT = 1_024;
+const MAX_DEV_AUTOMATION_PORT = 65_535;
 
-export class ForeignBrowserError extends Error {}
+class ForeignBrowserError extends Error {}
 
 export interface ResolvedAutomationPort {
   port: number;
@@ -64,7 +64,7 @@ export interface AutomationSession {
   close: () => Promise<void>;
 }
 
-export function findBrowserProcessId(processInfo: unknown): number | null {
+function findBrowserProcessId(processInfo: unknown): number | null {
   if (!Array.isArray(processInfo)) return null;
   for (const entry of processInfo) {
     if (!isDynamicRecord(entry) || entry.type !== "browser") continue;
@@ -73,11 +73,7 @@ export function findBrowserProcessId(processInfo: unknown): number | null {
   return null;
 }
 
-export function processBelongsToInstance(
-  pid: number,
-  ownerPid: number,
-  parentByPid: ReadonlyMap<number, number>,
-): boolean {
+function processBelongsToInstance(pid: number, ownerPid: number, parentByPid: ReadonlyMap<number, number>): boolean {
   let current: number | undefined = pid;
   const seen = new Set<number>();
   while (current !== undefined && !seen.has(current)) {
@@ -146,14 +142,14 @@ export async function verifyBrowserOwnership(browser: BrowserOwnershipProbe, own
   }
 }
 
-export interface RendererCandidate {
+interface RendererCandidate {
   url: () => string;
   evaluate: (probe: string) => Promise<unknown>;
 }
 
 const BRIDGE_PROBE = "typeof window.openbot";
 
-export async function findRendererPages<T extends RendererCandidate>(
+async function findRendererPages<T extends RendererCandidate>(
   pages: T[],
   expectedRendererPort: number | null = null,
 ): Promise<T[]> {

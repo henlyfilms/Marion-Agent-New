@@ -8,7 +8,7 @@ export interface RenderRecordingOptions {
   callCounts: boolean;
 }
 
-export interface FunctionCallCount {
+interface FunctionCallCount {
   function: string;
   calls: number;
 }

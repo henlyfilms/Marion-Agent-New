@@ -1,25 +1,13 @@
 import { isDynamicRecord, isString } from "../runtime-values";
 import { isUuidV4 } from "../validation";
-import { TEAM_LOCAL_PROVIDERS_CAPABILITY } from "./v5";
 import {
   decodeTeamProtocolV7BaseHttpRequest,
   decodeTeamProtocolV7BaseHttpResponse,
-  TEAM_PROTOCOL_V7Base_CAPABILITIES,
   type TeamProtocolV7BaseJsonObject,
   type TeamProtocolV7BaseJsonValue,
 } from "./v7-base";
 
 export const TEAM_PROTOCOL_V7 = 7 as const;
-export const TEAM_PI_MUSE_CAPABILITY = "local-providers-v3";
-export const TEAM_PROTOCOL_V7_CAPABILITIES = [
-  ...TEAM_PROTOCOL_V7Base_CAPABILITIES,
-  "agent-duplication",
-  "opencode",
-  TEAM_LOCAL_PROVIDERS_CAPABILITY,
-  "local-providers-v2",
-  TEAM_PI_MUSE_CAPABILITY,
-] as const;
-export type TeamProtocolV7Capability = (typeof TEAM_PROTOCOL_V7_CAPABILITIES)[number];
 
 export function decodeTeamProtocolV7HttpRequest(
   method: string,

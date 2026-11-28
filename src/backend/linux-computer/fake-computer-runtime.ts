@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { backgroundJob, newJobId, normalizedKeys, outputTail, shellTimeoutSeconds, typeChunks } from "./computer-rules";
 import { ComputerFailed, type ComputerRuntimeShape, type ShellResult } from "./computer-runtime";
 
-export interface FakeComputerCall {
+interface FakeComputerCall {
   agentId: string;
   operation: string;
   detail: string;

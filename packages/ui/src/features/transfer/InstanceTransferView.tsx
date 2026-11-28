@@ -740,7 +740,7 @@ function AgentChecklist(props: {
   );
 }
 
-export function NotMoved(props: { text?: "settings.transfer.notMovedSecrets" | "settings.transfer.copy.notCopied" }) {
+function NotMoved(props: { text?: "settings.transfer.notMovedSecrets" | "settings.transfer.copy.notCopied" }) {
   const { t } = useText();
   return (
     <p class="instance-transfer-not-moved">
@@ -815,7 +815,7 @@ function timeLeftText(t: AppTranslate, seconds: number): string {
   return t("settings.transfer.upload.etaHours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
 }
 
-export function TransferUploadProgress(props: { progress: TransferUploadState }) {
+function TransferUploadProgress(props: { progress: TransferUploadState }) {
   const { t, format } = useText();
   const secondsLeft = createSecondsLeft(() => props.progress);
   const percent = () =>
@@ -840,7 +840,7 @@ export function TransferUploadProgress(props: { progress: TransferUploadState })
   );
 }
 
-export function TransferAlert(props: { title: string; description: string }) {
+function TransferAlert(props: { title: string; description: string }) {
   return (
     <div class="storage-message" role="alert">
       <TriangleAlert class="storage-message-icon" aria-hidden="true" />
@@ -852,7 +852,7 @@ export function TransferAlert(props: { title: string; description: string }) {
   );
 }
 
-export function TransferNotes(props: { title: string; notes: readonly string[] }) {
+function TransferNotes(props: { title: string; notes: readonly string[] }) {
   const { sourceText } = useText();
   return (
     <div class="storage-message">

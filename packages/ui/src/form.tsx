@@ -2,7 +2,7 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { createContext, createUniqueId, flush, omit, Show, useContext } from "solid-js";
 import { cx } from "./utils";
 
-export type ControlSize = "sm" | "md" | "lg";
+type ControlSize = "sm" | "md" | "lg";
 
 interface ControlOptions {
   size?: ControlSize;
@@ -178,7 +178,7 @@ export function NativeSelect(props: NativeSelectProps): JSX.Element {
   );
 }
 
-export function Label(props: ComponentProps<"label">): JSX.Element {
+function Label(props: ComponentProps<"label">): JSX.Element {
   const local = props;
   const field = useContext(FieldContext);
   const others = omit(props, "class", "children", "for");

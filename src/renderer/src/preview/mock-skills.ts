@@ -40,7 +40,7 @@ const SKILL_ORDERS: Record<NonNullable<MarketplaceSkillQuery["sort"]>, typeof by
   name: (a, b) => a.name.localeCompare(b.name),
 };
 
-export function mockSkillPage(
+function mockSkillPage(
   skills: readonly MarketplaceSkillSummary[],
   query: MarketplaceSkillQuery = {},
 ): MarketplaceSkillPage {

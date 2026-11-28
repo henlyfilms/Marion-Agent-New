@@ -225,7 +225,7 @@ state. When the turn of a side thread is not quiet, `AgentTasks` sends the local
 (`routine: true`), the desktop notification, the phone push and the completion sound use it as a
 `turn-completed`, read the answer from the routine thread (`readTask`), and a click opens the routine
 thread. For another side thread, only the phone push uses it (see
-[side thread notifications](channels-and-messaging.md#side-thread-notifications)). The Team API
+side thread notifications). The Team API
 adapters drop this event, so a remote client gets no notification for a turn in a side thread. The released `agent-tasks-v1` routes do not send
 `routineId`; only this computer's IPC list has it.
 
@@ -1505,7 +1505,7 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
 ## Agent import
 
 Server Settings > Import moves agents from a `.zip` export into the local host, or into a remote host
-that serves `agent-import-v2` or `agent-import-v1` (see [Agent import from a joined server](servers.md#agent-import-from-a-joined-server)).
+that serves `agent-import-v2` or `agent-import-v1`.
 The format is `openbot-import.json` plus `agents/<key>/`
 folders. `resources/agent-import/grok-bot/SKILL.md` writes it and `src/main/agent-import-manifest.ts`
 reads it; both are a product contract, so add only optional fields and raise `version` for a change
@@ -1532,7 +1532,7 @@ Server settings > Transfer moves a server's agents and server settings to anothe
 one `.zip` file. It is a separate format from the Grok Bot agent import. The first screen offers "Export
 from this server" and "Import into this server". The section shows for this computer's server, and for a
 joined server with `instance-transfer-v1` when the user is an owner or admin (see
-[Instance transfer with a joined server](servers.md#instance-transfer-with-a-joined-server)). The web
+Instance transfer with a joined server). The web
 client does not show it; the phone shows it for a joined server. App preferences, the default model and
 the providers that are off belong to the app, not to a server, so they are not in the file.
 

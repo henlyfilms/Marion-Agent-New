@@ -3,7 +3,7 @@ import { type DynamicRecord, isDynamicRecord } from "./runtime-values";
 
 export const UNIVERSAL_MEMORY_LIMIT = 50;
 export const UNIVERSAL_MEMORY_TEXT_LIMIT = 600;
-export const UNIVERSAL_MEMORY_PROMPT_BUDGET = 3_000;
+const UNIVERSAL_MEMORY_PROMPT_BUDGET = 3_000;
 export const UNIVERSAL_SKILL_LIMIT = 30;
 
 export type UniversalMemorySource = "owner" | "agent";
@@ -122,7 +122,7 @@ export function isUniversalSkillChange(value: unknown): value is UniversalSkillC
   );
 }
 
-export function cleanUniversalMemoryText(text: string): string {
+function cleanUniversalMemoryText(text: string): string {
   return text.replace(/\s+/gu, " ").trim();
 }
 

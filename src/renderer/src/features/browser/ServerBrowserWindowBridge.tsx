@@ -1,4 +1,3 @@
-import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@openbot/ui/features/browser/browser-suggestions";
 import { currentText } from "@openbot/ui/text";
 import { createMemo, Show } from "solid-js";
@@ -7,7 +6,6 @@ import { usePlatform } from "../../platform";
 import { useAgents } from "../agents/agents-context";
 import { desktopTabProfilesReader, followBrowserTabSession } from "../conversation/browser-full-view-controls";
 import { useConversationController } from "../conversation/conversation-controller-context";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useBrowserTabs } from "./browser-context";
 import { browserPort } from "./browser-port";
@@ -130,7 +128,7 @@ function ServerBrowserWindowRelay() {
         if (!value) return;
         const url = browserAddressUrl(value);
         const tab = tabId === undefined ? undefined : listed(tabId);
-        if (tab && serverSupportsCapability(activeServer(), TEAM_BROWSER_NAVIGATION_CAPABILITY)) {
+        if (tab) {
           browser.navigate({ tabId: tab.id, url }).catch(failed(currentText().t("browser.error.openAddress")));
           return;
         }

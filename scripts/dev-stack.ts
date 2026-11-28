@@ -32,13 +32,13 @@ const logger = createOpenBotLogger("dev-stack", (line) => process.stderr.write(`
 
 const USAGE = "Usage: bun scripts/dev-stack.ts <status|stop|forget|restart-client> [--all] [--pid=<supervisor pid>]";
 
-export interface DevStackInvocation {
+interface DevStackInvocation {
   command: "status" | "stop" | "forget" | "restart-client";
   all: boolean;
   pid: number | null;
 }
 
-export function parseDevStackInvocation(args: string[]): DevStackInvocation {
+function parseDevStackInvocation(args: string[]): DevStackInvocation {
   const command = args.find((argument) => !argument.startsWith("--"));
   if (command !== "status" && command !== "stop" && command !== "forget" && command !== "restart-client")
     throw new Error(USAGE);
@@ -54,15 +54,15 @@ export function parseDevStackInvocation(args: string[]): DevStackInvocation {
   return { command, all, pid };
 }
 
-export type DevStackScope = { kind: "all" } | { kind: "pid"; pid: number } | { kind: "worktree"; projectRoot: string };
+type DevStackScope = { kind: "all" } | { kind: "pid"; pid: number } | { kind: "worktree"; projectRoot: string };
 
-export function devStackScope(invocation: DevStackInvocation, projectRoot: string): DevStackScope {
+function devStackScope(invocation: DevStackInvocation, projectRoot: string): DevStackScope {
   if (invocation.pid !== null) return { kind: "pid", pid: invocation.pid };
   if (invocation.all || invocation.command === "status") return { kind: "all" };
   return { kind: "worktree", projectRoot };
 }
 
-export function selectDevStacks(records: DevStackRecord[], scope: DevStackScope): DevStackRecord[] {
+function selectDevStacks(records: DevStackRecord[], scope: DevStackScope): DevStackRecord[] {
   if (scope.kind === "all") return records;
   if (scope.kind === "pid") return records.filter((record) => record.supervisorPid === scope.pid);
   return records.filter((record) => isSameWorktree(record, scope.projectRoot));
@@ -150,9 +150,9 @@ async function stopDevStack(record: DevStackRecord): Promise<boolean> {
   return true;
 }
 
-export type DevInstanceClaim = "ours" | "another" | "unverified";
+type DevInstanceClaim = "ours" | "another" | "unverified";
 
-export function claimOnDevInstance(
+function claimOnDevInstance(
   instance: DevInstanceRecord,
   record: DevStackRecord,
   verify: (entry: { pid: number; startedAt: number }) => RecordedProcessState = verifyRecordedProcess,
@@ -187,7 +187,7 @@ interface ReportableDevStackProcess {
   groupLive: boolean;
 }
 
-export interface ReportableDevStack {
+interface ReportableDevStack {
   supervisorPid: number;
   services: DevStackService[];
   ports: DevStackPort[];

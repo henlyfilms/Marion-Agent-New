@@ -100,11 +100,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
   );
 }
 
-export function WhatsNewBody(props: {
-  notes: WhatsNewNotes;
-  releases: readonly WhatsNewRelease[];
-  onRetry: () => void;
-}) {
+function WhatsNewBody(props: { notes: WhatsNewNotes; releases: readonly WhatsNewRelease[]; onRetry: () => void }) {
   const { t } = useText();
   const summary = createMemo(() => summarizeWhatsNew(props.releases));
   const noticeTitleId = createUniqueId();

@@ -6,7 +6,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { Context, type Effect, Schema } from "effect";
 
-export const COMPUTER_FAILURE_CODES = [
+const COMPUTER_FAILURE_CODES = [
   "docker-missing",
   "docker-down",
   "image-missing",
@@ -21,7 +21,7 @@ export class ComputerFailed extends Schema.TaggedError<ComputerFailed>()("Comput
   message: Schema.String,
 }) {}
 
-export interface RunningComputer {
+interface RunningComputer {
   agentId: string;
   name: string;
   started: boolean;
@@ -69,7 +69,7 @@ export interface ComputerStatus {
   error: string | null;
 }
 
-export interface RemoveComputerOptions {
+interface RemoveComputerOptions {
   volume: boolean;
 }
 

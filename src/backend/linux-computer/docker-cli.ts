@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { Effect, Schema } from "effect";
 
-export const DOCKER_OUTPUT_LIMIT = 32 * 1024 * 1024;
+const DOCKER_OUTPUT_LIMIT = 32 * 1024 * 1024;
 const STDERR_LIMIT = 8000;
 
 export class DockerCliMissing extends Schema.TaggedError<DockerCliMissing>()("DockerCliMissing", {}) {}
@@ -16,7 +16,7 @@ export interface DockerCliResult {
   timedOut: boolean;
 }
 
-export interface DockerCliOptions {
+interface DockerCliOptions {
   timeoutMs: number;
   input?: Uint8Array | undefined;
   onOutput?: ((text: string) => void) | undefined;
@@ -52,7 +52,7 @@ export function dockerEnvironment(source: NodeJS.ProcessEnv, home: string = home
   return env;
 }
 
-export function dockerProgram(env: Record<string, string>, exists: (path: string) => boolean = existsSync): string {
+function dockerProgram(env: Record<string, string>, exists: (path: string) => boolean = existsSync): string {
   const candidates = [
     ...(env.PATH ?? "").split(delimiter).map((folder) => join(folder, "docker")),
     "/Applications/Docker.app/Contents/Resources/bin/docker",

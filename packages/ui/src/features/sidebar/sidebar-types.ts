@@ -13,7 +13,6 @@ import type { JSX } from "@solidjs/web";
 import type { AvatarMood } from "../../bloub-avatar";
 import type { AgentProfile } from "../../data";
 import type { ThreadItem } from "../conversation/threads/thread-types";
-import type { ServerMenuProps } from "../servers/ServerMenu";
 import type { SidebarPinnedItem } from "./sidebar-pins";
 
 export const SIDEBAR_HIDDEN_GROUP_OPEN_ID = "hidden-agents:open";
@@ -56,7 +55,6 @@ export interface SidebarProps {
   onRestoreChannel?: ((channelId: string) => void) | undefined;
   serverName: string;
   onOpenServerSettings?: ((trigger: HTMLElement) => void) | undefined;
-  serverMenu?: Omit<ServerMenuProps, "serverName" | "compact"> | undefined;
   chatHistory?: SidebarChatHistory | undefined;
   serverUpdate?: { version: string; running: boolean; onOpen: () => void } | undefined;
   topbarDetail?: JSX.Element | undefined;
@@ -140,7 +138,7 @@ export interface SidebarAgentThreads {
   onDelete?: ((agentId: string, threadId: string) => void) | undefined;
 }
 
-export interface SidebarChatHistory {
+interface SidebarChatHistory {
   back: { name: string } | null;
   forward: { name: string } | null;
   keys: { back: string; forward: string };

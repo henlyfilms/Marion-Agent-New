@@ -1714,7 +1714,7 @@ type ScopedArgs<Inner, Server> = [Inner] extends [null]
   ? ServerArgs<Server>
   : [...OptionalArgs<Inner>, ...ServerArgs<Server>];
 
-export type Invoke<Endpoint> =
+type Invoke<Endpoint> =
   Endpoint extends ScopedRequestEndpoint<string, infer Inner, infer Result, infer Server>
     ? (...args: ScopedArgs<Inner, Server>) => Promise<Result>
     : Endpoint extends RequestEndpoint<string, infer Payload, infer Result>
@@ -1723,7 +1723,7 @@ export type Invoke<Endpoint> =
         : (...args: OptionalArgs<Payload>) => Promise<Result>
       : never;
 
-export type Subscribe<Endpoint> =
+type Subscribe<Endpoint> =
   Endpoint extends EventEndpoint<string, infer Payload>
     ? (listener: [Payload] extends [undefined] ? () => void : (payload: Payload) => void) => () => void
     : never;

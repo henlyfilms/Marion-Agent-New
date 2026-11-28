@@ -3,12 +3,10 @@ import { chatVisualReply } from "@openbot/contracts/chat-visual";
 import { type AttachmentSummary, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import { ChatVisual } from "@openbot/ui/features/conversation/ChatVisual";
-import { createSignal, onCleanup, untrack } from "solid-js";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { isChatVisualAppShortcut } from "./chat-visual-shortcuts";
 import { chatVisualPageUrl } from "./chat-visual-url";
-import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { useMessageBackdropAction } from "./message-backdrop";
 import { draftWithPageContext, draftWithPageText } from "./stores/message-actions";
@@ -18,12 +16,9 @@ export interface ChatVisualPage {
   height?: number;
 }
 
-export function shownVisualReply(
-  message: AgentMessage,
-  loadPage: ((attachment: AttachmentSummary) => Promise<string>) | undefined,
-): ChatVisualPage | null {
+export function shownVisualReply(message: AgentMessage): ChatVisualPage | null {
   const visual = chatVisualReply(message);
-  return visual && (chatVisualPageUrl(visual.attachment.previewUrl) || loadPage) ? visual : null;
+  return visual && chatVisualPageUrl(visual.attachment.previewUrl) ? visual : null;
 }
 
 export function ChatVisualReply(props: {
@@ -41,28 +36,11 @@ export function ChatVisualReply(props: {
   const pageUrl = () => chatVisualPageUrl(visual().attachment.previewUrl);
   const pageQuoteId = () =>
     fileQuoteId({ source: "attachment", attachmentId: visual().attachment.id, name: visual().attachment.name });
-  const loadPage = untrack(() => conversationRuntime(view).visualPage);
-  const backdropAction = useMessageBackdropAction(untrack(() => conversationRuntime(view)));
-  const [page, setPage] = createSignal<{ html?: string; failed?: boolean }>({});
-  if (loadPage && !untrack(pageUrl)) {
-    let mounted = true;
-    onCleanup(() => {
-      mounted = false;
-    });
-    void loadPage(untrack(() => props.initial.attachment)).then(
-      (html) => {
-        if (mounted) setPage({ html });
-      },
-      () => {
-        if (mounted) setPage({ failed: true });
-      },
-    );
-  }
+  const backdropAction = useMessageBackdropAction();
   return (
     <ChatVisual
       src={pageUrl()}
-      html={page().html}
-      failed={pageUrl() === undefined && (!loadPage || page().failed === true)}
+      failed={pageUrl() === undefined}
       title={props.message.body}
       height={visual().height}
       onOpenLink={(url) => void openExternalMessageUrl(url)}
@@ -85,7 +63,7 @@ export function useThreadVisualReplyCard(
   focusDraft?: () => void,
   threadId?: string,
 ) {
-  const { props: view, threadComposer } = useConversationViewScope();
+  const { threadComposer } = useConversationViewScope();
   const setDraft = (next: (draft: string) => string | undefined) => {
     const key = draftKey();
     if (!key) return;
@@ -93,10 +71,7 @@ export function useThreadVisualReplyCard(
     if (text !== undefined) threadComposer.setText(key, text);
   };
   return (message: AgentMessage, quote: (messageId: string, text: string) => void) => {
-    const visual = shownVisualReply(
-      message,
-      untrack(() => conversationRuntime(view).visualPage),
-    );
+    const visual = shownVisualReply(message);
     if (!visual) return undefined;
     return (
       <article data-chat-search-message={message.id} aria-label={message.body}>

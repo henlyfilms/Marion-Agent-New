@@ -99,7 +99,7 @@ export function useUsageLimitAsk() {
   const { usageLimits, usageLimitedModels, waitedUsageLimits, setWaitedUsageLimits } = useTurns();
   const { activeServer } = useServers();
   return usageLimitAskFrom({
-    available: () => activeServer()?.kind === "local",
+    available: () => activeServer() !== undefined,
     rememberable: () => true,
     usageLimits,
     waited: waitedUsageLimits,

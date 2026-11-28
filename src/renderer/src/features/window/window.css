@@ -252,10 +252,6 @@
     inset-inline-end: calc(var(--window-edge) + var(--agent-dock-column));
   }
 
-  .app-window > .app-frame-edge > .server-rail {
-    background: var(--window-frame);
-  }
-
   .app-window > .app-frame-edge > .sidebar,
   .app-window > .app-frame-edge :is(.settings-panel, .browser-panel) {
     background: transparent;
@@ -889,7 +885,6 @@
   font-weight: inherit;
 }
 
-.settings-page-switch .server-menu-mark,
 .settings-page-switch-avatar {
   width: var(--openbot-icon-md);
   height: var(--openbot-icon-md);

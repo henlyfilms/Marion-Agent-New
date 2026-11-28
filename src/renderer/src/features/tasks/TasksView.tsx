@@ -74,7 +74,7 @@ export interface TasksVoiceControls {
   sendTask: (taskId: string) => Promise<void>;
 }
 
-export interface TaskFiles {
+interface TaskFiles {
   accepted: () => boolean;
   import: (data: AttachmentDataInput[], serverId: string) => Promise<DraftAttachment[]>;
   discard: (id: string, serverId: string) => Promise<void>;

@@ -33,7 +33,6 @@ import { useConversationController } from "../conversation/conversation-controll
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "../conversation/conversation-keys";
 import { latestIncomingConversationMessage } from "../conversation/conversation-read-state";
 import { appendTurnStepLine } from "../conversation/turn-step-lines";
-import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
@@ -47,7 +46,6 @@ import {
   isRetryNotice,
   providerErrorTitle,
   readableAgentError,
-  remoteAgentError,
 } from "./agent-error-text";
 import { createAgentEventSounds } from "./agent-event-sounds";
 import {
@@ -86,7 +84,7 @@ export function AgentEventBridge() {
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
       accountUserId: owner()?.id ?? null,
-      onOwnComputer: activeServer()?.kind === "local",
+      onOwnComputer: activeServer() !== undefined,
     });
   };
   const backdropPage = { ...agentBackdropPage, isReader };
@@ -471,8 +469,7 @@ export function AgentEventBridge() {
         );
         return;
       case "error": {
-        const server = activeServer();
-        const shownError = !server || server.kind === "local" ? event.message : remoteAgentError(event.message);
+        const shownError = event.message;
         const authFailure = classifyUserError(event.message) === "auth";
         if (authFailure) void refreshAgentProviders({ automatic: true }).catch(() => undefined);
         const agentId = event.agentId;
@@ -511,7 +508,7 @@ export function AgentEventBridge() {
           const mcp = event.code === "mcp_server_not_started";
           toast.error(mcp ? t("agent.error.mcpNotStarted") : providerErrorTitle(event.code), {
             ...{ description: toastKey },
-            ...(mcp && serverCanManageMcp(activeServer())
+            ...(mcp
               ? {
                   action: {
                     label: t("agent.error.openMarketplace"),

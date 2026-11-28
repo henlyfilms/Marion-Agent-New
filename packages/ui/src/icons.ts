@@ -24,9 +24,9 @@ export { default as Braces } from "lucide-solid/icons/braces";
 export { default as Brain } from "lucide-solid/icons/brain";
 export { default as BriefcaseBusiness } from "lucide-solid/icons/briefcase-business";
 export { default as BringToFront } from "lucide-solid/icons/bring-to-front";
-export { default as Bug } from "lucide-solid/icons/bug";
+
 export { default as CalendarClock } from "lucide-solid/icons/calendar-clock";
-export { default as Camera } from "lucide-solid/icons/camera";
+
 export { default as ChartArea } from "lucide-solid/icons/chart-area";
 export { default as ChartNoAxesColumnIncreasing } from "lucide-solid/icons/chart-no-axes-column-increasing";
 export { default as Check } from "lucide-solid/icons/check";
@@ -48,7 +48,7 @@ export { default as CircleQuestionMark } from "lucide-solid/icons/circle-questio
 export { default as CircleX } from "lucide-solid/icons/circle-x";
 export { default as ClipboardPaste } from "lucide-solid/icons/clipboard-paste";
 export { default as Clock3 } from "lucide-solid/icons/clock-3";
-export { default as Cloud } from "lucide-solid/icons/cloud";
+
 export { default as Code } from "lucide-solid/icons/code";
 export { default as Command } from "lucide-solid/icons/command";
 export { default as Copy } from "lucide-solid/icons/copy";
@@ -87,7 +87,7 @@ export { default as Group } from "lucide-solid/icons/group";
 export { default as Hand } from "lucide-solid/icons/hand";
 export { default as HardDrive } from "lucide-solid/icons/hard-drive";
 export { default as Hash } from "lucide-solid/icons/hash";
-export { default as Heart } from "lucide-solid/icons/heart";
+
 export { default as Highlighter } from "lucide-solid/icons/highlighter";
 export { default as Hourglass } from "lucide-solid/icons/hourglass";
 export { default as Image } from "lucide-solid/icons/image";
@@ -128,7 +128,7 @@ export { default as MicOff } from "lucide-solid/icons/mic-off";
 export { default as Minimize2 } from "lucide-solid/icons/minimize-2";
 export { default as Minus } from "lucide-solid/icons/minus";
 export { default as Monitor } from "lucide-solid/icons/monitor";
-export { default as MonitorSmartphone } from "lucide-solid/icons/monitor-smartphone";
+
 export { default as Moon } from "lucide-solid/icons/moon";
 export { default as MousePointer2 } from "lucide-solid/icons/mouse-pointer-2";
 export { default as MousePointerClick } from "lucide-solid/icons/mouse-pointer-click";
@@ -142,7 +142,7 @@ export { default as PanelTop } from "lucide-solid/icons/panel-top";
 export { default as Pause } from "lucide-solid/icons/pause";
 export { default as Pencil } from "lucide-solid/icons/pencil";
 export { default as PencilLine } from "lucide-solid/icons/pencil-line";
-export { default as PictureInPicture2 } from "lucide-solid/icons/picture-in-picture-2";
+
 export { default as Pin } from "lucide-solid/icons/pin";
 export { default as PinOff } from "lucide-solid/icons/pin-off";
 export { default as Play } from "lucide-solid/icons/play";
@@ -158,7 +158,7 @@ export { default as RotateCcw } from "lucide-solid/icons/rotate-ccw";
 export { default as History } from "lucide-solid/icons/rotate-ccw-clock";
 export { default as Rows2 } from "lucide-solid/icons/rows-2";
 export { default as Scan } from "lucide-solid/icons/scan";
-export { default as ScanLine } from "lucide-solid/icons/scan-line";
+
 export { default as Search } from "lucide-solid/icons/search";
 export { default as Send } from "lucide-solid/icons/send";
 export { default as SendToBack } from "lucide-solid/icons/send-to-back";

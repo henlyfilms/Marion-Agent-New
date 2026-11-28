@@ -48,7 +48,7 @@ const createdSchema = z
   })
   .strict();
 
-export async function verifyInstalledHostFile(path: string): Promise<void> {
+async function verifyInstalledHostFile(path: string): Promise<void> {
   await verifyHostPath(dirname(path));
   const info = await lstat(path);
   if (
@@ -120,7 +120,7 @@ async function prepareApplication(): Promise<void> {
   await verifyApplication();
 }
 
-export function validateTenantMetadata(input: {
+function validateTenantMetadata(input: {
   name: string;
   uid: number;
   groups: string;

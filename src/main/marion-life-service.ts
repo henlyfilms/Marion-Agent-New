@@ -18,14 +18,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
 import type { DeletingAgentSnapshot } from "../backend/agent-service";
 import { type MarionLifeClient, redactMarionLifeKey } from "./marion-life-client";
-import {
-  drainOutbox,
-  enqueueRow,
-  MARION_LIFE_OUTBOX_FILE,
-  type MarionLifeOutboxStore,
-  OUTBOX_LIMITS,
-  outboxStatus,
-} from "./marion-life-outbox";
+import { drainOutbox, enqueueRow, type MarionLifeOutboxStore, OUTBOX_LIMITS, outboxStatus } from "./marion-life-outbox";
 import {
   type DeletedBy,
   deletedArchiveParts,
@@ -37,8 +30,6 @@ import {
   sessionRecord,
 } from "./marion-life-records";
 import { PreferenceStore } from "./preference-file";
-
-export { MARION_LIFE_OUTBOX_FILE };
 export const MARION_LIFE_SETTINGS_FILE = "marion-life-settings-v1.json";
 export const MARION_LIFE_KEY_FILE = "marion-life-key.json";
 
@@ -53,13 +44,13 @@ export interface MarionLifeSettings {
   keyVersion: string;
 }
 
-export const DEFAULT_MARION_LIFE_SETTINGS: MarionLifeSettings = {
+const DEFAULT_MARION_LIFE_SETTINGS: MarionLifeSettings = {
   outboxEnabled: false,
   heartbeatEnabled: false,
   keyVersion: "",
 };
 
-export function decodeMarionLifeSettings(parsed: unknown): MarionLifeSettings | null {
+function decodeMarionLifeSettings(parsed: unknown): MarionLifeSettings | null {
   if (!isDynamicRecord(parsed) || parsed.version !== 1) return null;
   return {
     outboxEnabled: isBoolean(parsed.outboxEnabled) ? parsed.outboxEnabled : false,
@@ -72,12 +63,12 @@ export function marionLifeSettingsStore(path: string): PreferenceStore<MarionLif
   return new PreferenceStore({ path, defaultValue: DEFAULT_MARION_LIFE_SETTINGS, decode: decodeMarionLifeSettings });
 }
 
-export interface MarionLifeKeySource {
+interface MarionLifeKeySource {
   get(): string | null;
   set(key: string | null): Effect.Effect<void, { readonly cause: unknown }>;
 }
 
-export interface MarionLifeMcpServers {
+interface MarionLifeMcpServers {
   listMcpServers(): McpServerConfig[];
   saveMcpServerPreset(config: McpServerConfig): Effect.Effect<McpServerConfig[], { readonly cause: unknown }>;
   saveMcpServer(input: { config: McpServerConfig }): Effect.Effect<McpServerConfig[], { readonly cause: unknown }>;
@@ -95,7 +86,7 @@ export interface MarionLifeServiceOptions {
   now?: () => number;
 }
 
-export class MarionLifeFailed extends Schema.TaggedError<MarionLifeFailed>()("MarionLifeFailed", {
+class MarionLifeFailed extends Schema.TaggedError<MarionLifeFailed>()("MarionLifeFailed", {
   cause: Schema.Defect(),
 }) {}
 
@@ -103,7 +94,7 @@ function refused(message: string): MarionLifeFailed {
   return new MarionLifeFailed({ cause: new Error(message) });
 }
 
-export function marionLifeKeyError(key: string): string | null {
+function marionLifeKeyError(key: string): string | null {
   if (key.length === 0) return sourceText("error.connector.marionLifeKeyEmpty");
   if (key.length > 512 || /\s/u.test(key) || !/^[\x21-\x7e]+$/u.test(key))
     return sourceText("error.connector.marionLifeKeyInvalid");

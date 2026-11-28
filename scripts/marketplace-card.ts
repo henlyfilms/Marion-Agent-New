@@ -34,7 +34,7 @@ export interface MarketplaceAdminApi {
   token: string;
 }
 
-export interface DrawnCard {
+interface DrawnCard {
   kind: MarketplaceCardKind;
   listingId: string;
   versionId: string;
@@ -59,7 +59,7 @@ export async function listingsWithoutCards(api: MarketplaceAdminApi, kind: Marke
   return missing;
 }
 
-export async function drawMarketplaceCards(
+async function drawMarketplaceCards(
   api: MarketplaceAdminApi,
   kind: MarketplaceCardKind,
   listingIds: readonly string[],
@@ -80,7 +80,7 @@ export async function drawMarketplaceCards(
 
 const CARD_UPLOAD_ATTEMPTS = 4;
 
-export async function uploadMarketplaceCard(api: MarketplaceAdminApi, card: DrawnCard): Promise<void> {
+async function uploadMarketplaceCard(api: MarketplaceAdminApi, card: DrawnCard): Promise<void> {
   const route = card.kind === "agent" ? "/v1/marketplace/agents/admin/cards/" : "/v1/skills/admin/cards/";
   for (let attempt = 1; ; attempt += 1) {
     const response = await fetch(new URL(`${route}${encodeURIComponent(card.versionId)}`, api.apiUrl), {
@@ -97,16 +97,6 @@ export async function uploadMarketplaceCard(api: MarketplaceAdminApi, card: Draw
     process.stdout.write(`The Worker limits card uploads. Sending ${card.name} again in ${waitSeconds} s.\n`);
     await sleep(waitSeconds * 1000);
   }
-}
-
-export async function publishMarketplaceCards(
-  api: MarketplaceAdminApi,
-  kind: MarketplaceCardKind,
-  listingIds: readonly string[],
-): Promise<DrawnCard[]> {
-  const cards = await drawMarketplaceCards(api, kind, listingIds);
-  for (const card of cards) await uploadMarketplaceCard(api, card);
-  return cards;
 }
 
 export async function runCardCommand(
@@ -154,7 +144,7 @@ export function outDirectoryArgument(args: readonly string[]): string | undefine
   return value;
 }
 
-export async function renderMarketplaceCards(jobs: readonly MarketplaceCardJob[]): Promise<Uint8Array[]> {
+async function renderMarketplaceCards(jobs: readonly MarketplaceCardJob[]): Promise<Uint8Array[]> {
   if (jobs.length === 0) return [];
   const workspace = await mkdtemp(path.join(tmpdir(), "openbot-marketplace-cards-"));
   try {

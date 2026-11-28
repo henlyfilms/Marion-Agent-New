@@ -19,7 +19,7 @@ export function ConversationBrowserTakeover() {
     respondToBrowserTakeover,
   } = useConversationViewScope();
   const { t } = useText();
-  const runtime = conversationRuntime(props);
+  const runtime = conversationRuntime();
   const platform = usePlatform();
   const openPage = () => {
     const chatWindow = platform.chatWindow;

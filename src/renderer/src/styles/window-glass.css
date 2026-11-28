@@ -51,59 +51,6 @@
   --surface: var(--openbot-bg-surface);
 }
 
-:root[data-openbot-window-glass]
-  .app-window
-  :is(
-    [data-popper-positioner],
-    [role="dialog"],
-    [role="alertdialog"],
-    [role="menu"],
-    [role="listbox"],
-    [role="tooltip"],
-    .ui-popover-menu-surface,
-    .mention-picker,
-    .chat-search,
-    .subagents-dock-bar,
-    .scroll-to-latest,
-    .side-panel-drop,
-    .attachment-drop-overlay,
-    .agent-folders-chat-drop,
-    .browser-preview-open-label,
-    .browser-takeover-preview-open-label,
-    .chat-visual-box:popover-open,
-    .file-preview-truncated,
-    .library-pill,
-    .skills-marketplace-error,
-    .media-generation-chip,
-    .agent-settings-avatar-badge,
-    .profile-edit-photo-badge,
-    .server-install-card-badge,
-    .server-rail-muted,
-    .app-loading,
-    .server-onboarding-screen,
-    .sidebar-agent-drag-preview,
-    .sidebar-person-drag-preview,
-    .sidebar-section-drag-preview,
-    .crm-drawer
-  ) {
-  --openbot-bg-canvas: var(--window-solid-canvas);
-  --openbot-bg-sidebar: var(--window-solid-sidebar);
-  --openbot-bg-frame: var(--window-solid-frame);
-  --openbot-bg-sheet: var(--window-solid-sheet);
-  --openbot-bg-sheet-inset: var(--window-solid-sheet-inset);
-  --openbot-bg-grouped: var(--window-solid-grouped);
-  --openbot-bg-surface: var(--window-solid-surface);
-  --openbot-bg-surface-raised: var(--window-solid-surface-raised);
-  --openbot-bg-control: var(--window-solid-control);
-  --openbot-bg-control-hover: var(--window-solid-control-hover);
-  --openbot-bg-control-active: var(--window-solid-control-active);
-  --openbot-tabs-bar-bg: var(--window-solid-tabs-bar);
-  --openbot-tabs-pill-bg: var(--window-solid-tabs-pill);
-  --openbot-queue-surface: var(--openbot-bg-surface);
-  --background: var(--openbot-bg-canvas);
-  --surface: var(--openbot-bg-surface);
-}
-
 :root[data-openbot-window-glass] .app-window .crm-sheet-scroll[data-fade-top] .crm-sheet thead :is(th, td),
 :root[data-openbot-window-glass] .app-window .crm-sheet-scroll[data-fade-bottom] .crm-sheet tfoot td,
 :root[data-openbot-window-glass]
@@ -134,8 +81,7 @@
 }
 
 @media (min-width: 721px) {
-  :root[data-openbot-window-glass] .app-window > .app-frame-edge,
-  :root[data-openbot-window-glass] .app-window > .app-frame-edge > .server-rail {
+  :root[data-openbot-window-glass] .app-window > .app-frame-edge {
     background: transparent;
   }
 

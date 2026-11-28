@@ -19,7 +19,7 @@ import { type ConversationUiBlock, isConversationUiBlock } from "./ui-blocks";
 
 export type ConversationMessageAuthor = "user" | "assistant" | "agent" | "system";
 
-export const IMAGE_GENERATION_ASPECT_RATIOS = ["square", "portrait", "landscape"] as const;
+const IMAGE_GENERATION_ASPECT_RATIOS = ["square", "portrait", "landscape"] as const;
 export type ImageGenerationAspectRatio = (typeof IMAGE_GENERATION_ASPECT_RATIOS)[number];
 
 export interface ImageGenerationInfo {
@@ -69,7 +69,7 @@ export function mergeImageGenerationInfo(
   };
 }
 
-export function isImageGenerationInfo(value: unknown): value is ImageGenerationInfo {
+function isImageGenerationInfo(value: unknown): value is ImageGenerationInfo {
   return (
     isDynamicRecord(value) &&
     (value.prompt === undefined || isString(value.prompt)) &&
@@ -132,7 +132,7 @@ export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuest
   );
 }
 
-export type AgentPromptQuestionResolution = { status: "answered"; answers?: string[] } | { status: "skipped" };
+type AgentPromptQuestionResolution = { status: "answered"; answers?: string[] } | { status: "skipped" };
 
 export type AgentPromptResolution =
   | { status: "answered"; responses: Record<string, AgentPromptQuestionResolution> }
@@ -188,7 +188,7 @@ export function isMessageReaction(value: unknown): value is MessageReaction {
   return matches?.length === 1 && matches[0] === value;
 }
 
-export function isConversationReaction(value: unknown): value is ConversationReaction {
+function isConversationReaction(value: unknown): value is ConversationReaction {
   if (!isDynamicRecord(value) || !isMessageReaction(value.emoji) || !isDynamicRecord(value.actor)) return false;
   return (
     value.actor.kind === "user" ||

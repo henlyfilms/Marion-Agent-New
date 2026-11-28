@@ -17,11 +17,9 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
-import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
-import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import type { SideThread } from "./conversation-types";
 import { useThreadMarketplaceSuggestionCard } from "./MarketplaceSuggestionChatCard";
@@ -64,7 +62,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     toggleSubagentPanel,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
-  const backdropAction = useMessageBackdropAction(conversationRuntime(view));
+  const backdropAction = useMessageBackdropAction();
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
     taskId === undefined ? undefined : view.backgroundWorkSince?.(taskId);
   const { t, errorMessage } = useText();
@@ -240,7 +238,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
         {(current) => (
           <AgentThreadView
             task={current().thread.task}
-            failureText={view.server && view.server.kind !== "local" ? remoteAgentError : undefined}
+            failureText={undefined}
             limit={view.threads?.limit ?? 1}
             agent={current().agent}
             agents={view.agents}
@@ -268,7 +266,6 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onAttachFiles={view.threads?.acceptsFiles ? openPicker : undefined}
             voice={threadVoice(draftKey())}
             focusRequest={focusRequest()}
-            mediaSource={view.runtime?.attachmentMedia}
             imageCopies={imageCopies()}
             downloads={attachmentDownloads}
             onSend={(text) => sendSide(current().thread, text)}

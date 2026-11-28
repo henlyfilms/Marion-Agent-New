@@ -49,12 +49,12 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
     return props.signedIn ? "signed-in" : "sign-in";
   };
   const savedRow = async (serverId: string) => {
-    const rows = await conversationRuntime(view).agent.listMcpServers(serverId);
+    const rows = await conversationRuntime().agent.listMcpServers(serverId);
     return rows.find((row) => row.id === props.config.id && row.transport === "http");
   };
   const worksWithoutSignIn = async (): Promise<boolean> => {
     const serverId = view.server?.id;
-    const test = conversationRuntime(view).agent.testMcpServer;
+    const test = conversationRuntime().agent.testMcpServer;
     if (!serverId || !test) return false;
     setChecking(true);
     try {

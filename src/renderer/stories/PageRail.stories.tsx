@@ -1,5 +1,4 @@
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
-import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
 import { HelpMenu } from "@openbot/ui/features/updates/HelpMenu";
 import {
   type CustomAgentUsageRailRow,
@@ -14,7 +13,6 @@ import { useText } from "@openbot/ui/text";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_SERVERS } from "./fixtures";
 
 const nowSeconds = Math.floor(Date.now() / 1_000);
 
@@ -182,20 +180,6 @@ function RailPreview(props: {
           onSettings={() => setCurrent("settings")}
           settingsNotice={props.updateReady ? t("account.update.ready") : undefined}
           logo={props.logo}
-          server={
-            <ServerMenu
-              rail
-              serverName={STORY_SERVERS.find((server) => server.active)?.name ?? ""}
-              servers={STORY_SERVERS}
-              view="menu"
-              onViewChange={fn()}
-              onSelect={fn()}
-              onAdd={fn()}
-              onSetMuted={fn()}
-              onOpenNotificationSettings={fn()}
-              onOpenSettings={fn()}
-            />
-          }
           help={<HelpMenu news={[]} triggerClass="window-rail-button" onOpenWhatsNew={fn()} />}
         />
       </div>

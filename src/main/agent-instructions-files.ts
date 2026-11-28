@@ -11,7 +11,7 @@ import {
 import type { AgentService } from "../backend/agent-service";
 import { oneAtATimePerKey } from "./ipc/one-at-a-time";
 
-export class AgentInstructionsRefusedError extends Error {}
+class AgentInstructionsRefusedError extends Error {}
 
 const REFUSED_MESSAGES = {
   "too-large": "error.agent.instructionsTooLarge",

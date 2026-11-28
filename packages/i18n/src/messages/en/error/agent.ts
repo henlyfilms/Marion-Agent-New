@@ -30,7 +30,6 @@ export const messages = defineMessages("error.agent", {
   "error.agent.approvalWhileDeleting": "Cannot grant approval while the agent is being deleted.",
   "error.agent.duplicateCleanupFailed": "Agent duplication failed and the incomplete copy could not be removed.",
   "error.agent.commitEffectsFailed": "The transaction committed, but its saved effects failed.",
-  "error.agent.settingsLocalOnly": "Agent settings can only be changed on the computer that runs the agent.",
   "error.agent.searchQueryRequired": "A search query is required.",
   "error.agent.messageTooLong": "Message is too long.",
   "error.agent.messageOrAttachmentRequired": "A message or attachment is required.",

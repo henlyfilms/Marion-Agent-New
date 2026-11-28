@@ -1,10 +1,5 @@
 import { expandChatTagReferences } from "../chat-tag-references";
-import { type AgentEvent, isAgentEvent } from "../ipc-agent-events";
-import { isTeamRealtimeEvent, type TeamRealtimeEvent } from "../ipc-team-host";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
-import { restoreBrowserSecretMetadata } from "./browser-secret-v1";
-import { eventConversationKey, withConversationPlans } from "./conversation-plan-v4";
-import { withConversationSenders } from "./conversation-sender-v5";
 import {
   toCurrentAgentKeys,
   toCurrentAgentKeysObjectForPath,
@@ -12,69 +7,11 @@ import {
   toWireAgentKeysObjectForPath,
 } from "./current-agent-keys";
 import {
-  decodeTeamProtocolV6BaseEvent,
   decodeTeamProtocolV6BaseHttpRequest,
   decodeTeamProtocolV6BaseHttpResponse,
-  encodeTeamProtocolV6BaseEvent,
-  type TeamProtocolV6BaseEventDecodeResult,
   type TeamProtocolV6BaseJsonObject,
   type TeamProtocolV6BaseJsonValue,
 } from "./v6-base";
-
-export type TeamProtocolV6BaseCurrentEventDecodeResult =
-  | { kind: "known"; event: AgentEvent | TeamRealtimeEvent }
-  | Exclude<TeamProtocolV6BaseEventDecodeResult, { kind: "known" }>;
-
-export function decodeTeamProtocolV6BaseCurrentEvent(value: unknown): TeamProtocolV6BaseCurrentEventDecodeResult {
-  if (isDynamicRecord(value) && value.type === "turn-progress") {
-    const wireValue: TeamProtocolV6BaseJsonValue = JSON.parse(JSON.stringify(value));
-    const current = toCurrentAgentKeys(wireValue);
-    return isAgentEvent(current) ? { kind: "known", event: current } : { kind: "invalid", type: value.type };
-  }
-  const decoded = decodeTeamProtocolV6BaseEvent(value);
-  if (decoded.kind !== "known") return decoded;
-  const decodedValue: TeamProtocolV6BaseJsonValue = JSON.parse(JSON.stringify(decoded.event));
-  let current: unknown;
-  try {
-    current = withEventConversationPlans(restoreBrowserSecretMetadata(toCurrentAgentKeys(decodedValue), value), value);
-  } catch {
-    return { kind: "invalid", type: decoded.event.type };
-  }
-  return isAgentEvent(current) || isTeamRealtimeEvent(current)
-    ? { kind: "known", event: current }
-    : { kind: "invalid", type: decoded.event.type };
-}
-
-export function encodeTeamProtocolV6BaseCurrentEvent(
-  event: AgentEvent | TeamRealtimeEvent,
-  options: { preserveSemanticTags?: boolean; preserveBrowserSecrets?: boolean } = {},
-): string | null {
-  if (event.type === "turn-progress") return JSON.stringify(toWireAgentKeys(JSON.parse(JSON.stringify(event))));
-  const currentValue: TeamProtocolV6BaseJsonValue = JSON.parse(JSON.stringify(event));
-  const wireValue = toWireAgentKeys(currentValue);
-  const downconvertedValue = options.preserveSemanticTags ? wireValue : downconvertCurrentTags(wireValue);
-  const decoded = decodeTeamProtocolV6BaseEvent(downconvertedValue);
-  if (decoded.kind !== "known") return null;
-  const encoded = encodeTeamProtocolV6BaseEvent(decoded.event);
-  if (!encoded || (!options.preserveBrowserSecrets && !eventConversationKey(event.type))) return encoded;
-  const output = withEventConversationPlans(JSON.parse(encoded), wireValue);
-  return JSON.stringify(options.preserveBrowserSecrets ? restoreBrowserSecretMetadata(output, wireValue) : output);
-}
-
-function withEventConversationPlans(
-  projected: TeamProtocolV6BaseJsonValue,
-  source: unknown,
-): TeamProtocolV6BaseJsonValue {
-  if (projected === null || Array.isArray(projected) || typeof projected !== "object") return projected;
-  if (!isDynamicRecord(source)) return projected;
-  const key = eventConversationKey(projected.type);
-  const conversation = key ? projected[key] : undefined;
-  if (!key || conversation === undefined) return projected;
-  return {
-    ...projected,
-    [key]: withConversationSenders(withConversationPlans(conversation, source[key]), source[key]),
-  };
-}
 
 export function encodeTeamProtocolV6BaseCurrentHttpRequest(
   method: string,

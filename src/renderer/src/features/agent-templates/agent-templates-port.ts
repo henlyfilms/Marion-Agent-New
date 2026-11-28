@@ -8,8 +8,6 @@ export interface AgentTemplatesPort {
   agentTemplates: Pick<OpenBotDesktopApi["agentTemplates"], "get" | "install" | "preview" | "publish" | "unpublish">;
 }
 
-export type AgentTemplatePublishCalls = Pick<AgentTemplatesPort["agentTemplates"], "preview" | "publish" | "unpublish">;
-
 export interface AgentTemplateInstallCalls {
   agent: Pick<AgentTemplatesPort["agent"], "addTemplateAgent">;
   agentTemplates: Pick<AgentTemplatesPort["agentTemplates"], "get" | "install">;

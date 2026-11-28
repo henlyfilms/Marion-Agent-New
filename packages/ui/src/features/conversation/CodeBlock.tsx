@@ -240,7 +240,7 @@ export function CodeBlock(props: {
   );
 }
 
-export function codeLanguage(language: string): ShjLanguage {
+function codeLanguage(language: string): ShjLanguage {
   const normalized = language.trim().toLowerCase();
   if (!normalized) return "plain";
   const alias = Object.hasOwn(LANGUAGE_ALIASES, normalized) ? LANGUAGE_ALIASES[normalized] : undefined;
@@ -266,7 +266,7 @@ function isTranslatedLanguage(language: ShjLanguage): language is keyof typeof L
   return language in LANGUAGE_TEXT_KEYS;
 }
 
-export function codeLanguageLabel(language: string, t: AppTranslate): string {
+function codeLanguageLabel(language: string, t: AppTranslate): string {
   const normalized = codeLanguage(language);
   if (normalized !== "plain") {
     if (isTranslatedLanguage(normalized)) return t(LANGUAGE_TEXT_KEYS[normalized]);

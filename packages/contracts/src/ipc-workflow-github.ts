@@ -111,7 +111,7 @@ export interface WorkflowGitHubDelivery {
   runId: string | null;
 }
 
-export interface WorkflowGitHubRunItem {
+interface WorkflowGitHubRunItem {
   runId: string;
   item: WorkflowGitHubItem;
 }

@@ -19,7 +19,7 @@ export const UPDATE_MANIFESTS = ["latest.yml", "latest-mac.yml", "latest-linux.y
 
 const STAGING_LINE = /^stagingPercentage\s*:/u;
 
-export function parseStagingPercentage(value: string): number {
+function parseStagingPercentage(value: string): number {
   if (!/^(?:0|[1-9]\d?|100)$/u.test(value)) {
     throw new Error(`The rollout percentage must be a whole number from 0 to 100, not "${value}".`);
   }

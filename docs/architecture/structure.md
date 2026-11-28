@@ -93,7 +93,7 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   conversation storage.
 - D1 is the source of truth for central accounts, remote membership, invitations, and logical sessions.
 - Stripe is the source of truth for paid plans. D1 `billing_subscriptions` is a copy that the Stripe
-  webhook keeps current; see [Billing](servers.md#billing).
+  webhook keeps current; see Billing.
 - A local team host owns conversations, files, agents, and the local member projection used by Team API.
 - `openbot-approval-automation-v3.json` holds which agents have Full access: the `autoApprove` half of
   each agent's Permissions level (Workspace only, Ask first, Full access). OpenBot reads an older

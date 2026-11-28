@@ -1,5 +1,4 @@
 import { isDynamicRecord, isNumber, isString } from "../runtime-values";
-import { CHANNEL_ROUTES } from "./channels-v1";
 import type { TeamProtocolV2Json } from "./webrtc-framing";
 
 export const TEAM_HISTORY_EXTENT_CAPABILITY = "history-extent-v1";
@@ -13,10 +12,6 @@ export function isHistoryExtentRoute(method: string, path: string): boolean {
     /^\/v1\/agents\/[^/]+\/conversation-page$/u.test(pathname) ||
     /^\/v1\/direct\/conversations\/[^/]+\/page$/u.test(pathname)
   );
-}
-
-export function isChannelHistoryExtentRoute(path: string): boolean {
-  return new URL(path, "http://openbot.invalid").pathname === CHANNEL_ROUTES.read;
 }
 
 function historyExtent(source: unknown): { olderCount?: number; oldestAt?: string } {
@@ -37,11 +32,4 @@ export function withPageHistoryExtent(projected: TeamProtocolV2Json, source: unk
   const extent = historyExtent(source.pageInfo);
   if (Object.keys(extent).length === 0) return projected;
   return { ...projected, pageInfo: { ...projected.pageInfo, ...extent } };
-}
-
-export function withChannelHistoryExtent(projected: TeamProtocolV2Json, source: unknown): TeamProtocolV2Json {
-  if (!isDynamicRecord(projected)) return projected;
-  const extent = historyExtent(source);
-  if (Object.keys(extent).length === 0) return projected;
-  return { ...projected, ...extent };
 }

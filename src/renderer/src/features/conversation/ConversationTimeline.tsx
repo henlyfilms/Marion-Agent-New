@@ -7,7 +7,6 @@ import {
   type MessageReaction,
 } from "@openbot/contracts/ipc";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
-import { FEEDBACK_WITHDRAW_CAPABILITY } from "@openbot/contracts/team-protocol/feedback-withdraw-v1";
 import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { Button } from "@openbot/ui";
@@ -57,11 +56,7 @@ import { planItems, planTitle, replacedPlanIds } from "../../app-message-project
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import {
-  remoteRoutineRecovery,
-  serverRoleCanAdminister,
-  serverSupportsCapability,
-} from "../servers/server-capabilities";
+import { remoteRoutineRecovery } from "../servers/server-capabilities";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
 import {
@@ -243,7 +238,7 @@ export function ConversationTimeline() {
   };
   const readAloudAction = (message: AgentMessage) => {
     const agentId = props.agent?.id;
-    if (props.runtime || !agentId || message.author !== "agent" || message.streaming || !message.body.trim()) return;
+    if (!agentId || message.author !== "agent" || message.streaming || !message.body.trim()) return;
     if (!speechModelReady() || !speechTextFromMarkdown(message.body)) return;
     return {
       reading: speechReading()?.messageId === message.id,
@@ -353,22 +348,18 @@ export function ConversationTimeline() {
     <Show when={compaction()}>{(state) => <ContextCompactionMarker compaction={state()} />}</Show>
   );
 
-  const runtime = conversationRuntime(props);
-  const backdropAction = useMessageBackdropAction(runtime);
+  const runtime = conversationRuntime();
+  const backdropAction = useMessageBackdropAction();
   watchAgentBackdrops(
-    runtime,
     () => props.agent?.id,
     () => props.messages,
     () => props.isOwnSender,
   );
-  const messageImageFiles = props.runtime ? undefined : createMessageImageFiles(runtime.agent);
+  const messageImageFiles = createMessageImageFiles(runtime.agent);
   const withdrawFeedback = createMemo(() => {
     const agentId = props.agent?.id;
     const server = props.server;
-    if (channel || !agentId || !server || (server.kind !== "local" && server.role !== "owner")) return undefined;
-    const remove = props.runtime?.withdrawFeedback;
-    if (remove) return (messageId: string) => remove({ agentId, messageId }).then(({ status }) => status);
-    if (props.runtime || !serverSupportsCapability(server, FEEDBACK_WITHDRAW_CAPABILITY)) return undefined;
+    if (channel || !agentId || !server) return undefined;
     return (messageId: string) =>
       conversationPort()
         .agent.withdrawFeedback({ agentId, messageId }, server.id)
@@ -577,7 +568,7 @@ export function ConversationTimeline() {
   const webhookRoutineSource = createMemo(
     () => {
       const agentId = props.agent?.id;
-      const api = webhookRoutinesNeeded() ? desktopChatEventRoutinesApi(props.server, props.runtime) : undefined;
+      const api = webhookRoutinesNeeded() ? desktopChatEventRoutinesApi(props.server, undefined) : undefined;
       return agentId && api
         ? { api, agentId, serverId: props.server?.id, recovery: remoteRoutineRecovery(props.server) }
         : undefined;
@@ -599,11 +590,7 @@ export function ConversationTimeline() {
       const agentId = channel ? undefined : props.agent?.id;
       const server = props.server;
       if (!agentId) return undefined;
-      if (props.runtime) {
-        const routines = props.runtime.routines;
-        return routines ? { agentId, serverId: server?.id, listRuns: routines.listRoutineRuns } : undefined;
-      }
-      if (!server || !serverRoleCanAdminister(server)) return undefined;
+      if (!server) return undefined;
       return {
         agentId,
         serverId: server.id,
@@ -705,7 +692,7 @@ export function ConversationTimeline() {
       next.kind === "subagents" ||
       next.kind === "memory-changes" ||
       next.kind === "thinking" ||
-      shownVisualReply(next, runtime.visualPage)
+      shownVisualReply(next)
     )
       return undefined;
     if (!rowContinuesRun(next, current, rowDayMarker(next, current) !== null)) return undefined;
@@ -1197,7 +1184,6 @@ export function ConversationTimeline() {
                             <div class="chat-action-attachments">
                               <AttachmentCards
                                 attachments={message()?.attachments ?? []}
-                                mediaSource={runtime.attachmentMedia}
                                 downloads={attachmentDownloads}
                                 onPreview={(attachment) => void previewAttachment(attachment)}
                                 onAction={attachmentAction}
@@ -1343,7 +1329,7 @@ export function ConversationTimeline() {
                     </div>
                   );
                 }
-                const initialVisual = untrack(() => shownVisualReply(initialMessage, runtime.visualPage));
+                const initialVisual = untrack(() => shownVisualReply(initialMessage));
                 if (initialVisual) {
                   return (
                     <div
@@ -1557,7 +1543,6 @@ export function ConversationTimeline() {
                             onOpenQuote={openQuote}
                             onOpenTag={openTaggedReference}
                             onDownload={(attachment) => attachmentAction(attachment, "download")}
-                            mediaSource={runtime.attachmentMedia}
                             imageCopies={imageCopies()}
                             downloads={attachmentDownloads}
                             macWindowControls={props.platform === "darwin"}

@@ -9,7 +9,6 @@ import { actionToast } from "../../action-toast";
 import { showNewAgentBackdrop } from "../../agent-backdrops";
 import { setChatBackdrop, useChatBackdrop } from "../../chat-backdrop-preference";
 import { addCustomBackdrop, customBackdropKind, removeCustomBackdrop } from "../../custom-backdrops";
-import type { ConversationRuntime } from "./conversation-runtime";
 import { PENDING_SEND_ID_PREFIX } from "./stores/pending-send-store";
 
 function attachmentMimeType(attachment: AttachmentSummary): string {
@@ -22,9 +21,7 @@ interface BackdropSource {
   bytes: () => Promise<Uint8Array>;
 }
 
-async function attachmentBytes(runtime: ConversationRuntime, attachment: AttachmentSummary): Promise<Uint8Array> {
-  const preview = await runtime.previewAttachment?.(attachment);
-  if (preview?.bytes) return preview.bytes;
+async function attachmentBytes(attachment: AttachmentSummary): Promise<Uint8Array> {
   if (!attachment.previewUrl) throw new Error("The file has no address.");
   const response = await fetch(attachment.previewUrl);
   if (!response.ok) throw new Error("The file cannot be read.");
@@ -32,7 +29,6 @@ async function attachmentBytes(runtime: ConversationRuntime, attachment: Attachm
 }
 
 export function watchAgentBackdrops(
-  runtime: ConversationRuntime,
   agentId: () => string | undefined,
   messages: () => readonly AgentMessage[],
   isOwnSender: () => (senderId: string) => boolean,
@@ -46,14 +42,14 @@ export function watchAgentBackdrops(
       if (!current.agentId) return;
       showNewAgentBackdrop<AttachmentSummary, AgentMessage>(current.agentId, current.messages, {
         title: (message) => message.body,
-        bytes: (attachment) => attachmentBytes(runtime, attachment),
+        bytes: (attachment) => attachmentBytes(attachment),
         isReader: current.isReader,
       });
     },
   );
 }
 
-export function useMessageBackdropAction(runtime: ConversationRuntime) {
+export function useMessageBackdropAction() {
   const { t } = useText();
 
   const backdropSource = (message: AgentMessage): BackdropSource | undefined => {
@@ -67,7 +63,7 @@ export function useMessageBackdropAction(runtime: ConversationRuntime) {
       return {
         name: attachment.name,
         mimeType: attachmentMimeType(attachment),
-        bytes: () => attachmentBytes(runtime, attachment),
+        bytes: () => attachmentBytes(attachment),
       };
     const page = messageHtmlBackdropPage(message.body);
     if (page === null) return;

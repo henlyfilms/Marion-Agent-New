@@ -11,18 +11,8 @@ export const SKILL_CATEGORIES = [
 
 export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
 
-export const SKILL_CATEGORY_LABELS: Record<SkillCategory, string> = {
-  coding: "Coding",
-  design: "Design",
-  "data-analytics": "Data & Analytics",
-  documents: "Documents",
-  productivity: "Productivity",
-  research: "Research",
-  automation: "Automation",
-  other: "Other",
-};
-export type SkillReviewStatus = "pending" | "approved" | "rejected";
-export type InstalledSkillState = "installed" | "update-available" | "modified" | "needs-repair";
+type SkillReviewStatus = "pending" | "approved" | "rejected";
+type InstalledSkillState = "installed" | "update-available" | "modified" | "needs-repair";
 
 export interface MarketplaceSkillSummary {
   creatorAvatarUrl?: string | null;
@@ -102,10 +92,10 @@ export const INSTALLED_SKILL_ORIGINS = ["marketplace", "managed", "local", "work
 
 export const HOME_SKILL_ID_PREFIX = "home:";
 
-export function isHomeSkillId(skillId: string): boolean {
+function isHomeSkillId(skillId: string): boolean {
   return skillId.startsWith(HOME_SKILL_ID_PREFIX);
 }
-export type InstalledSkillOrigin = (typeof INSTALLED_SKILL_ORIGINS)[number];
+type InstalledSkillOrigin = (typeof INSTALLED_SKILL_ORIGINS)[number];
 
 export const SKILL_CREATION_REQUEST =
   "Help me create a new local skill. Use the skill-creation guide. Ask me what workflow it should support before you create it.";
@@ -126,7 +116,7 @@ export interface InstalledSkill {
   problem?: string;
 }
 
-export function isBuiltInSkill(skill: InstalledSkill): boolean {
+function isBuiltInSkill(skill: InstalledSkill): boolean {
   return skill.origin === "managed";
 }
 
@@ -142,7 +132,7 @@ export function isRemovableSkill(skill: InstalledSkill): boolean {
   return !isBuiltInSkill(skill) && !isFolderSkill(skill) && !isHomeSkillId(skill.skillId);
 }
 
-export function isUserAssignedSkill(skill: InstalledSkill): boolean {
+function isUserAssignedSkill(skill: InstalledSkill): boolean {
   return !isBuiltInSkill(skill) && !isHomeSkillId(skill.skillId);
 }
 
@@ -179,37 +169,6 @@ export function isSkillCategory(value: unknown): value is SkillCategory {
 
 export function isSkillNote(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= SKILL_DESCRIPTION_MAX_LENGTH;
-}
-
-export function decodeInstalledSkills(value: unknown): InstalledSkill[] {
-  if (!Array.isArray(value)) throw new Error("Invalid installed skill list.");
-  return value.map((item) => {
-    const skill = decodeRecord(item, "installed skill");
-    const state = requiredString(skill, "state");
-    if (!isOneOf(["installed", "update-available", "modified", "needs-repair"] as const, state)) {
-      throw new Error("Invalid installed skill state.");
-    }
-    const description = optionalSkillDescription(skill.description);
-    return {
-      skillId: requiredString(skill, "skillId"),
-      slug: requiredString(skill, "slug"),
-      name: requiredString(skill, "name"),
-      installedVersion: requiredNumber(skill, "installedVersion"),
-      availableVersion: requiredNumber(skill, "availableVersion"),
-      state,
-      ...(skill.enabled === false ? { enabled: false } : skill.enabled === true ? { enabled: true } : {}),
-      ...(isOneOf(INSTALLED_SKILL_ORIGINS, skill.origin) ? { origin: skill.origin } : {}),
-      ...(description ? { description } : {}),
-      ...(isSkillNote(skill.location) ? { location: skill.location } : {}),
-      ...(isSkillNote(skill.problem) ? { problem: skill.problem } : {}),
-    };
-  });
-}
-
-function optionalSkillDescription(value: unknown): string | undefined {
-  if (!isString(value)) return undefined;
-  const description = value.trim();
-  return description && description.length <= SKILL_DESCRIPTION_MAX_LENGTH ? description : undefined;
 }
 
 export function marketplaceQueryParams(query: MarketplaceSkillQuery): URLSearchParams {
@@ -273,7 +232,6 @@ function isMarketplaceSkillDetail(value: unknown): value is MarketplaceSkillDeta
 }
 
 import { isIdentifier } from "./ipc-bounded-values";
-import { decodeRecord, requiredNumber, requiredString } from "./ipc-decoding";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export interface CreateLocalSkillInput {
@@ -290,7 +248,7 @@ export interface LocalSkillRevisionInput {
 }
 export type InstallLocalSkillInput = LocalSkillRevisionInput & { agentId: string; revision: number };
 
-export const SKILL_LEARNING_MODES = ["automatic", "ask", "off"] as const;
+const SKILL_LEARNING_MODES = ["automatic", "ask", "off"] as const;
 export type SkillLearningMode = (typeof SKILL_LEARNING_MODES)[number];
 export const DEFAULT_SKILL_LEARNING_MODE: SkillLearningMode = "automatic";
 

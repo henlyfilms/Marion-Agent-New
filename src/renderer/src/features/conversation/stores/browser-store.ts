@@ -1,7 +1,4 @@
 import type { BrowserPreview, BrowserTab, BrowserTeachStep } from "@openbot/contracts/ipc";
-import { BROWSER_TEACH_CAPABILITY } from "@openbot/contracts/team-protocol/browser-teach-v1";
-import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
-import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { toast } from "@openbot/ui";
 import type { AgentProfile } from "@openbot/ui/data";
 import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@openbot/ui/features/browser/browser-suggestions";
@@ -15,7 +12,6 @@ import {
   browserControlForTab as sharedBrowserControlForTab,
 } from "../../browser/browser-window-model";
 import { answerLocationRequest } from "../../browser/device-location";
-import { serverSupportsCapability } from "../../servers/server-capabilities";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget, RightPanelMode } from "../conversation-types";
 
@@ -160,7 +156,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       browserTakeoverPreviewKey = requestKey;
       const generation = ++browserTakeoverPreviewGeneration;
       setBrowserTakeoverPreview({ status: "loading", preview: null });
-      void conversationRuntime(deps.props)
+      void conversationRuntime()
         .browser.capturePreview(request.tabId)
         .then((preview) => {
           if (browserTakeoverPreviewGeneration !== generation) return;
@@ -368,12 +364,12 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const targetAgentId = deps.props.agent?.id;
     const target = targetAgentId ? { agentId: targetAgentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     const url = browserAddressUrl(value);
-    const canNavigateCurrentTab = serverSupportsCapability(deps.props.server, TEAM_BROWSER_NAVIGATION_CAPABILITY);
+    const canNavigateCurrentTab = true;
     const currentTab = newTab || !canNavigateCurrentTab ? undefined : activeBrowserTab();
     if (currentTab) {
       if (closingBrowserTabIds.has(currentTab.id)) return;
       try {
-        await conversationRuntime(deps.props).browser.navigate({ tabId: currentTab.id, url });
+        await conversationRuntime().browser.navigate({ tabId: currentTab.id, url });
       } catch (error) {
         const text = currentText();
         deps.setComposerError(text.errorMessage(error, text.t("browser.error.openAddress")), target, error);
@@ -392,7 +388,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     if (pendingRequest) return pendingRequest.promise;
     const request = (async () => {
       try {
-        const tab = await conversationRuntime(deps.props).browser.open({
+        const tab = await conversationRuntime().browser.open({
           url,
           ownerThreadId: owner.threadId,
           ownerAgentId: owner.agentId,
@@ -475,7 +471,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      await conversationRuntime(deps.props).browser.reload(tabId);
+      await conversationRuntime().browser.reload(tabId);
     } catch (error) {
       deps.setComposerError(currentText().t("browser.error.reloadTab"), target, error);
     }
@@ -487,10 +483,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     if (!browserInteractionAvailable() || permissionAnswerPending()) return;
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
-    const browser = conversationRuntime(deps.props).browser;
+    const browser = conversationRuntime().browser;
     setPermissionAnswerPending(true);
     try {
-      const result = await answerLocationRequest(browser, deps.props.server?.kind === "remote", {
+      const result = await answerLocationRequest(browser, false, {
         tabId,
         requestId,
         allow,
@@ -515,14 +511,14 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      await conversationRuntime(deps.props).browser.stop(tabId);
+      await conversationRuntime().browser.stop(tabId);
     } catch (error) {
       deps.setComposerError(currentText().t("browser.error.stopLoading"), target, error);
     }
   }
 
   async function answerBrowserHttpSignIn(tabId: string, answer: { username: string; password: string } | null) {
-    await conversationRuntime(deps.props).browser.answerHttpSignIn(
+    await conversationRuntime().browser.answerHttpSignIn(
       answer ? { tabId, username: answer.username, password: answer.password } : { tabId, cancel: true },
     );
   }
@@ -538,7 +534,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      await conversationRuntime(deps.props).browser.navigate({ tabId, direction });
+      await conversationRuntime().browser.navigate({ tabId, direction });
     } catch (error) {
       deps.setComposerError(
         currentText().t(direction === "back" ? "browser.error.navigateBack" : "browser.error.navigateForward"),
@@ -577,7 +573,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     }
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
-    const browser = conversationRuntime(deps.props).browser;
+    const browser = conversationRuntime().browser;
     try {
       if (action === "take") await browser.takeControl(tabId);
       else await browser.releaseControl(tabId);
@@ -622,7 +618,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       if (moved) {
         takenBrowserTabIds.delete(current.tabId);
         setTeach(null);
-        void conversationRuntime(deps.props)
+        void conversationRuntime()
           .browser.stopTeach({ tabId: current.tabId, save: false })
           .catch(() => undefined);
         return;
@@ -638,11 +634,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       ? { phase: current.phase, pending: current.pending }
       : { phase: current.phase, pending: current.pending, tabId: current.tabId, startedAt: current.startedAt };
   };
-  const canTeachBrowserTask = () =>
-    browserInteractionAvailable() &&
-    Boolean(deps.props.agent) &&
-    serverSupportsCapability(deps.props.server, BROWSER_TEACH_CAPABILITY) &&
-    serverSupportsCapability(deps.props.server, BROWSER_USER_CONTROL_CAPABILITY);
+  const canTeachBrowserTask = () => browserInteractionAvailable() && Boolean(deps.props.agent);
 
   async function openBrowserTeach() {
     if (!canTeachBrowserTask() || teach()) return;
@@ -664,7 +656,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     setTeach({ phase: "ready", pending: true });
     try {
-      await conversationRuntime(deps.props).browser.startTeach(tab.id);
+      await conversationRuntime().browser.startTeach(tab.id);
       takenBrowserTabIds.add(tab.id);
       setTeach({
         phase: "recording",
@@ -689,7 +681,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     setTeach({ ...current, pending: true });
     try {
-      const steps = await conversationRuntime(deps.props).browser.stopTeach({ tabId, save });
+      const steps = await conversationRuntime().browser.stopTeach({ tabId, save });
       takenBrowserTabIds.delete(tabId);
       setTeach(null);
       if (!save) return undefined;

@@ -29,10 +29,6 @@ export function readActionSoundTheme(storage?: PreferenceStorage): SoundTheme {
   }
 }
 
-export function readActionSoundChoice(): SoundChoice {
-  return isActionSoundEnabled() ? readActionSoundTheme() : "off";
-}
-
 function savePreference(key: string, value: string): boolean {
   try {
     window.localStorage.setItem(key, value);

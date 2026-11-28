@@ -5,7 +5,7 @@ import type {
   ServerNotificationLevel,
 } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
-import { type AgentNotificationChannel, agentNotificationLevel, plainPreview } from "./agent-notifications";
+import { agentNotificationLevel, plainPreview } from "./agent-notifications";
 
 export interface ChannelNotificationContent {
   title: string;
@@ -66,13 +66,4 @@ export function channelReplyNotifications(
     const title = options.translate("notification.channelTitle", { agent: agent.name, channel: channel.name });
     return [{ title, body, channelId: channel.id, agentId }];
   });
-}
-
-export function channelForThread(
-  channels: readonly ChannelSummary[],
-  threadId: string | null,
-): AgentNotificationChannel | null {
-  if (threadId === null) return null;
-  const channel = channels.find((candidate) => candidate.threads?.some((thread) => thread.threadId === threadId));
-  return channel ? { id: channel.id, name: channel.name } : null;
 }

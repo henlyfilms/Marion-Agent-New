@@ -1,19 +1,7 @@
-import type { AccountUsage } from "../ipc-agent-status";
 import { isDynamicRecord } from "../runtime-values";
 import type { TeamProtocolV8BaseJsonValue } from "./v8-base";
 
 export const TEAM_USAGE_READ_FAILED_CAPABILITY = "usage-read-failed-v1";
-
-export function usageWithoutReadFailed(usage: AccountUsage): AccountUsage {
-  return usage.limits.some((limit) => limit.readFailed === true)
-    ? { ...usage, limits: usage.limits.filter((limit) => limit.readFailed !== true) }
-    : usage;
-}
-
-export function usageEventWithoutReadFailed(usage: AccountUsage): AccountUsage | null {
-  const sent = usageWithoutReadFailed(usage);
-  return sent.limits.length === 0 && usage.limits.length > 0 ? null : sent;
-}
 
 export function withUsageReadFailed(
   projected: TeamProtocolV8BaseJsonValue,

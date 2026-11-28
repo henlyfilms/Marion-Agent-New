@@ -79,7 +79,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       pane={adapter.pane !== undefined}
       coveringMenus={adapter.pane?.coveringMenus}
       macWindowControls={props.platform === "darwin"}
-      shortcuts={props.runtime || !full() ? undefined : props.platform === "darwin" ? "mac" : "pc"}
+      shortcuts={!full() ? undefined : props.platform === "darwin" ? "mac" : "pc"}
       tabs={controls.tabs()}
       activeTab={activeBrowserTab()}
       history={browserSessionHistory(controls.serverId())}
@@ -103,13 +103,13 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       onSurface={full() ? setBrowserSurfaceElement : setPaneSurface}
       onBack={() => setActiveRightPanel("browser")}
       onOpenFullView={full() ? undefined : () => setActiveRightPanel("browser-expanded")}
-      onEnterPip={props.runtime ? () => undefined : showBrowserPip}
+      onEnterPip={showBrowserPip}
       onOpenWindow={windowOpener()}
       onHttpSignIn={answerBrowserHttpSignIn}
       teach={full() ? teach() : undefined}
       dock={
         <Show when={full()}>
-          <BrowserDockAdapter tab={activeBrowserTab()} overlay={!props.runtime && props.server?.kind === "local"} />
+          <BrowserDockAdapter tab={activeBrowserTab()} overlay={props.server !== undefined} />
         </Show>
       }
     />

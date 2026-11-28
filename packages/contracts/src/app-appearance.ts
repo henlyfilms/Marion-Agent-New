@@ -9,7 +9,7 @@ export const DEFAULT_APP_APPEARANCE: AppAppearance = "dark";
 
 export const DEFAULT_TRANSPARENT_WINDOW = false;
 
-export const APP_THEME_PALETTE_COLORS = [
+const APP_THEME_PALETTE_COLORS = [
   "canvas",
   "frame",
   "sidebar",
@@ -32,13 +32,13 @@ export const isChatBackgroundColor: (value: unknown) => value is ChatBackgroundC
 
 export type AppFontFamily = string;
 
-export const APP_FONT_FAMILY_PATTERN = /^[^\p{Cc}"\\;{}<>]{1,128}$/u;
+const APP_FONT_FAMILY_PATTERN = /^[^\p{Cc}"\\;{}<>]{1,128}$/u;
 
 export function isAppFontFamily(value: unknown): value is AppFontFamily {
   return typeof value === "string" && value.trim() === value && APP_FONT_FAMILY_PATTERN.test(value);
 }
 
-export const APP_THEME_PALETTE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+const APP_THEME_PALETTE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
 export const APP_THEME_PALETTE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/u;
 

@@ -32,7 +32,7 @@ export type Json = string | number | boolean | null | readonly Json[] | { readon
 
 export type ModelAnswer = { text: string } | { tool: string; arguments: { readonly [key: string]: Json } };
 
-export type ModelScript = (request: ModelRequest) => ModelAnswer;
+type ModelScript = (request: ModelRequest) => ModelAnswer;
 
 export interface OpenCodeHarness {
   readonly root: string;

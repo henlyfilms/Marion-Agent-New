@@ -19,7 +19,6 @@ import {
   WORKFLOW_TRIGGER_TYPES,
   WORKFLOW_VIDEO_VOICES,
   type WorkflowFields,
-  type WorkflowNode,
   type WorkflowNodeKind,
 } from "./ipc-workflows";
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
@@ -224,12 +223,4 @@ export function workflowNodeHasUnknownValue(node: unknown): boolean {
   if (!isDynamicRecord(node) || !isString(node.kind) || !isOneOf(WORKFLOW_NODE_KINDS, node.kind)) return false;
   const fields = isDynamicRecord(node.fields) ? node.fields : {};
   return Object.entries(WORKFLOW_NODE_REGISTRY[node.kind]).some(([name, spec]) => !knownValue(spec, fields[name]));
-}
-
-export function workflowNeedsAdmin(node: WorkflowNode): boolean {
-  return Object.entries(WORKFLOW_NODE_REGISTRY[node.kind]).some(([name, spec]) => {
-    const value = node.fields[name];
-    if (!spec.admin || !isString(value)) return false;
-    return isOneOf(spec.admin, value) || !knownValue(spec, value);
-  });
 }

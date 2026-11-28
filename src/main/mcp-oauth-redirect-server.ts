@@ -4,7 +4,7 @@ import { type CallbackAnswer, startLoopbackCallbackServer } from "./loopback-cal
 
 const MCP_OAUTH_REDIRECT_PATH = "/mcp-auth";
 
-export const MCP_OAUTH_REDIRECT_PATHS = [MCP_OAUTH_REDIRECT_PATH, MCP_OAUTH_CALLBACK_PATH] as const;
+const MCP_OAUTH_REDIRECT_PATHS = [MCP_OAUTH_REDIRECT_PATH, MCP_OAUTH_CALLBACK_PATH] as const;
 
 export const MCP_OAUTH_REDIRECT_PORT = 28_417;
 

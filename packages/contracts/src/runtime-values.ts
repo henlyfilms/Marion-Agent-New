@@ -26,7 +26,7 @@ export function isFunction(value: unknown): value is (...args: never[]) => unkno
   return value instanceof Function;
 }
 
-export function isObjectValue(value: unknown): value is object | null {
+function isObjectValue(value: unknown): value is object | null {
   return value === null || (Object(value) === value && !isFunction(value));
 }
 

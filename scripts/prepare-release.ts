@@ -1,17 +1,7 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
-import {
-  assembleSection,
-  FRAGMENT_DIR,
-  IN_REVIEW,
-  MOBILE_CHANGELOG,
-  MOBILE_FRAGMENT_DIR,
-  MOBILE_VERSION_FILES,
-  releaseFragments,
-  releaseNotesProblems,
-  UNRELEASED,
-} from "./release-notes";
+import { assembleSection, FRAGMENT_DIR, releaseFragments, releaseNotesProblems, UNRELEASED } from "./release-notes";
 
 const logger = createOpenBotLogger("prepare-release");
 
@@ -22,8 +12,6 @@ interface ReleaseTarget {
   changelog: string;
   fragmentDir: string;
   versionFiles: readonly string[];
-  lockWorkspace?: string;
-  inReview: boolean;
   next: string;
 }
 
@@ -32,18 +20,7 @@ const DESKTOP: ReleaseTarget = {
   changelog: "CHANGELOG.md",
   fragmentDir: FRAGMENT_DIR,
   versionFiles: ["package.json"],
-  inReview: false,
   next: "write the Discord highlights in .github/release-announcement.json (docs/RELEASING.md#discord-announcement), commit package.json, CHANGELOG.md, changelog.d and the announcement, push, run preflight, then tag it",
-};
-
-const MOBILE: ReleaseTarget = {
-  name: "OpenBot mobile",
-  changelog: MOBILE_CHANGELOG,
-  fragmentDir: MOBILE_FRAGMENT_DIR,
-  versionFiles: MOBILE_VERSION_FILES,
-  lockWorkspace: "apps/mobile",
-  inReview: true,
-  next: "commit the files, merge them to main, then build with bun run mobile:release (step 2). When a store makes the build available, mark it with step 3, and again for the other store. Before the first store, write the Discord highlights in apps/mobile/release-announcement.json (apps/mobile/README.md#discord-announcement)",
 };
 
 const VERSION_FIELD = /("version"\s*:\s*")([^"]*)(")/;
@@ -51,9 +28,9 @@ const VERSION_FIELD = /("version"\s*:\s*")([^"]*)(")/;
 const args = process.argv.slice(2);
 const increment = args.find((arg) => !arg.startsWith("--"));
 if (!isOneOf(["major", "minor", "patch"] as const, increment)) {
-  throw new Error("Usage: bun scripts/prepare-release.ts <major|minor|patch> [--mobile]");
+  throw new Error("Usage: bun scripts/prepare-release.ts <major|minor|patch>");
 }
-const target = args.includes("--mobile") ? MOBILE : DESKTOP;
+const target = DESKTOP;
 
 const versionSources = await Promise.all(target.versionFiles.map((path) => readFile(path, "utf8")));
 const versions = versionSources.map((source, index) => fileVersion(source, target.versionFiles[index] ?? ""));
@@ -63,17 +40,10 @@ if (versions.some((version) => version !== currentVersion)) {
 }
 const changelog = await readFile(target.changelog, "utf8");
 const nextVersion = bumpVersion(currentVersion, increment);
-const releaseHeading = `## [${nextVersion}] - ${target.inReview ? IN_REVIEW : new Date().toISOString().slice(0, 10)}`;
+const releaseHeading = `## [${nextVersion}] - ${new Date().toISOString().slice(0, 10)}`;
 if (changelog.includes(`## [${nextVersion}]`)) {
   throw new Error(`${target.changelog} already contains ${nextVersion}`);
 }
-const waiting = changelog.split("\n").find((line) => line.startsWith("## [") && line.endsWith(`] - ${IN_REVIEW}`));
-if (target.inReview && waiting !== undefined) {
-  throw new Error(
-    `"${waiting}" in ${target.changelog} is still in review on both stores. Run bun run mobile:release:published ios (or android) when a store makes it available, then prepare the next release.`,
-  );
-}
-
 const lines = changelog.split("\n");
 const unreleased = lines.findIndex((line) => line.startsWith(`## [${UNRELEASED}]`));
 if (unreleased === -1) throw new Error(`${target.changelog} has no "## [${UNRELEASED}]" section.`);
@@ -94,7 +64,7 @@ const nextChangelog = [
   ...lines.slice(unreleasedEnd),
 ].join("\n");
 
-const problems = releaseNotesProblems(nextChangelog, nextVersion, { storeReview: target.inReview });
+const problems = releaseNotesProblems(nextChangelog, nextVersion);
 if (problems.length > 0) {
   throw new Error(
     [
@@ -109,12 +79,6 @@ const versionWrites = target.versionFiles.map((path, index) => ({
   path,
   text: withVersion(versionSources[index] ?? "", path, nextVersion),
 }));
-if (target.lockWorkspace !== undefined) {
-  versionWrites.push({
-    path: "bun.lock",
-    text: withLockVersion(await readFile("bun.lock", "utf8"), target.lockWorkspace, nextVersion),
-  });
-}
 await Promise.all([
   ...versionWrites.map(({ path, text }) => writeFile(path, text)),
   writeFile(target.changelog, nextChangelog),
@@ -126,8 +90,7 @@ logger.info(`Prepared ${target.name} v${nextVersion} from ${fragments.length} fr
 function fileVersion(source: string, path: string): string {
   const version = VERSION_FIELD.exec(source)?.[2];
   const parsed = JSON.parse(source);
-  const record = path.endsWith("app.json") && isDynamicRecord(parsed) ? parsed.expo : parsed;
-  const expected = isDynamicRecord(record) ? record.version : undefined;
+  const expected = isDynamicRecord(parsed) ? parsed.version : undefined;
   if (version === undefined || !isString(expected) || version !== expected) {
     throw new Error(`${path} has no valid version.`);
   }
@@ -138,14 +101,6 @@ function withVersion(source: string, path: string, version: string): string {
   const next = source.replace(VERSION_FIELD, `$1${version}$3`);
   if (fileVersion(next, path) !== version) throw new Error(`Could not set the version in ${path}.`);
   return next;
-}
-
-function withLockVersion(lock: string, workspace: string, version: string): string {
-  const entry = new RegExp(
-    `("${workspace.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}": \\{\\s*"name": "[^"]*",\\s*"version": ")[^"]*(")`,
-  );
-  if (!entry.test(lock)) throw new Error(`bun.lock has no version for ${workspace}.`);
-  return lock.replace(entry, `$1${version}$2`);
 }
 
 function bumpVersion(version: string, selectedIncrement: Increment): string {

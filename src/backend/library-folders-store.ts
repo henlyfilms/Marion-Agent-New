@@ -34,7 +34,7 @@ export interface PlacedInLibraryPath {
   created: boolean;
 }
 
-export class LibraryFolderChangeRefused extends Error {
+class LibraryFolderChangeRefused extends Error {
   readonly reason: LibraryFolderRefusalReason;
 
   constructor(reason: LibraryFolderRefusalReason) {

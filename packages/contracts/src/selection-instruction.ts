@@ -8,8 +8,6 @@ export const SELECTION_ACTION_INSTRUCTIONS = {
   Grammar: "Fix the grammar in this selected text.",
 } as const;
 
-export type SelectionAction = keyof typeof SELECTION_ACTION_INSTRUCTIONS;
-
 export interface SelectionInstruction {
   instruction: string;
   quote: string;

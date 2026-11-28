@@ -9,7 +9,7 @@ export function isModelDefaultProvider(value: unknown): value is ModelDefaultPro
   return isOneOf(MODEL_DEFAULT_PROVIDERS, value);
 }
 
-export interface ProviderModelDefault {
+interface ProviderModelDefault {
   model: AgentModelId;
   effort: AgentReasoningEffort;
 }
@@ -131,7 +131,7 @@ export function providerDefaultEffort(defaults: ModelDefaults, provider: AgentPr
   return isModelDefaultProvider(provider) ? defaults.providers[provider].effort : BUILT_IN_REASONING_EFFORT;
 }
 
-export const AGENT_EFFORT_SOURCES = ["agent_override", "provider_default"] as const;
+const AGENT_EFFORT_SOURCES = ["agent_override", "provider_default"] as const;
 export type AgentEffortSource = (typeof AGENT_EFFORT_SOURCES)[number];
 
 export interface AgentRuntimeFields {

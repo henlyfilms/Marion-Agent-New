@@ -286,7 +286,7 @@ export function showProviderInUse(translate: AppTranslate, agents: readonly stri
   toast(text, { id: "provider-in-use" });
 }
 
-export function providerVisualState(
+function providerVisualState(
   state: AgentProviderState,
   connecting: boolean,
   runtimeStatus?: ProviderRuntimeStatus,
@@ -332,7 +332,7 @@ export function runtimeStoreAction(action: ProviderAction): boolean {
   return action === "download" || action === "cancel" || action === "retry";
 }
 
-export function providerRuntimeAction(
+function providerRuntimeAction(
   state: AgentProviderState,
   connecting: boolean,
   runtimeStatus?: ProviderRuntimeStatus,

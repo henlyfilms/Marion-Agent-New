@@ -7,7 +7,7 @@ import {
 import { redactText } from "@openbot/logging";
 import { errnoCode, errorReference, NETWORK_MESSAGE, normalizeMessage } from "./reference";
 
-export { errorReference, referenceCarrierName, referenceFrom, safeReference } from "./reference";
+export { errorReference, referenceCarrierName } from "./reference";
 
 export type UserErrorKind =
   | "auth"

@@ -68,7 +68,6 @@ export function MarketplaceSuggestionChatCard(props: MarketplaceSuggestionChatCa
   };
   const open = (connect: boolean) => props.onOpenMarketplaceApp?.({ appId: props.appId, connect });
   const unavailableText = () => {
-    if (connector()?.access === "local-only") return t("chat.suggestion.localOnly", { name: name() });
     if (props.connectors && !props.connectors.canManage()) return t("chat.suggestion.notAllowed", { name: name() });
     return t("chat.suggestion.unavailable", { name: name() });
   };

@@ -5,7 +5,7 @@ import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runti
 
 export const STORAGE_CAPABILITY = "storage-v1";
 
-export const STORAGE_CATEGORIES = [
+const STORAGE_CATEGORIES = [
   "workspaces",
   "attachments",
   "generated",
@@ -21,14 +21,14 @@ export type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
 export const CLEARABLE_STORAGE_CATEGORIES = ["caches", "logs"] as const;
 export type ClearableStorageCategory = (typeof CLEARABLE_STORAGE_CATEGORIES)[number];
 
-export const STORED_FILE_SOURCES = ["attachment", "generated", "workspace", "download"] as const;
+const STORED_FILE_SOURCES = ["attachment", "generated", "workspace", "download"] as const;
 export type StoredFileSource = (typeof STORED_FILE_SOURCES)[number];
 
-export const STORED_FILE_STATUSES = ["available", "missing", "remote", "failed"] as const;
+const STORED_FILE_STATUSES = ["available", "missing", "remote", "failed"] as const;
 export type StoredFileStatus = (typeof STORED_FILE_STATUSES)[number];
 
-export const STORAGE_SCOPES = ["host", "agent", "conversation", "channel"] as const;
-export type StorageScope = (typeof STORAGE_SCOPES)[number];
+const STORAGE_SCOPES = ["host", "agent", "conversation", "channel"] as const;
+type StorageScope = (typeof STORAGE_SCOPES)[number];
 
 export const STORAGE_LIMITS = {
   files: 2_000,
@@ -59,7 +59,7 @@ export interface ConversationStorageRow {
   messageCount: number;
 }
 
-export interface StoredFileConversation {
+interface StoredFileConversation {
   id: string;
   title: string;
 }
@@ -308,7 +308,7 @@ function decodeFileRow(value: unknown): StoredFileRow {
   };
 }
 
-export function decodeStorageUsage(value: unknown): StorageUsage {
+function decodeStorageUsage(value: unknown): StorageUsage {
   const usage = record(value, "storage usage");
   if (!isOneOf(STORAGE_SCOPES, usage.scope)) invalid("storage scope");
   if (!isNullableBoundedString(usage.agentId, 128) || !isNullableBoundedString(usage.conversationId, 128))
@@ -334,7 +334,7 @@ export function decodeOptionalStorageUsage(value: unknown): StorageUsage | null 
   return value === null ? null : decodeStorageUsage(value);
 }
 
-export function decodeStorageDisk(value: unknown): StorageDisk {
+function decodeStorageDisk(value: unknown): StorageDisk {
   const disk = record(value, "disk space");
   return {
     freeBytes: disk.freeBytes === null ? null : byteCount(disk.freeBytes, "free space"),
@@ -345,36 +345,6 @@ export function decodeStorageDisk(value: unknown): StorageDisk {
   };
 }
 
-export function decodeChannelStorageUsage(value: unknown): StorageUsage {
-  const usage = record(value, "channel storage");
-  if (!isIdentifier(usage.channelId)) invalid("storage channel");
-  if (!isString(usage.scannedAt) || !isBoolean(usage.truncated)) invalid("storage usage");
-  return {
-    scope: "channel",
-    agentId: null,
-    conversationId: null,
-    channelId: usage.channelId,
-    scannedAt: usage.scannedAt,
-    freeBytes: null,
-    breakdown: [],
-    agents: [],
-    conversations: [],
-    files: list(usage.files, STORAGE_LIMITS.files, decodeFileRow, "stored files"),
-    truncated: usage.truncated,
-  };
-}
-
 export function decodeOptionalStorageDisk(value: unknown): StorageDisk | null {
   return value === null ? null : decodeStorageDisk(value);
-}
-
-export function assertStorageUsageScope(result: StorageUsage, input: GetStorageUsageInput): StorageUsage {
-  if (
-    result.scope !== input.scope ||
-    result.agentId !== (input.agentId ?? null) ||
-    result.conversationId !== (input.conversationId ?? null) ||
-    (result.channelId ?? null) !== (input.channelId ?? null)
-  )
-    throw new Error("Storage response does not match the request.");
-  return result;
 }

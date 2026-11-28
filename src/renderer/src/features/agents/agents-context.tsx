@@ -9,7 +9,6 @@ import {
   type ServerNotificationLevel,
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
-import { AGENT_HIDDEN_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
 import { createFirstAgentDraft, type FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
@@ -22,7 +21,6 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useUiErrors } from "../../ui-errors";
 import type { AgentSettingsRequest } from "../conversation/conversation-types";
-import { remoteAdminServer } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
 import { AGENT_SELECTION_STORAGE_KEY, readAgentSelection, writeAgentSelection } from "./agent-selection";
@@ -31,7 +29,7 @@ import { agentsPort } from "./agents-port";
 const Agents = createSimpleContext({
   name: "Agents",
   init: () => {
-    const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+    const { activeServer, activeServerId } = useServers();
     const windowPage = useWindowPage();
     const { uiErrors, setUiErrors, appendUiError } = useUiErrors();
 
@@ -51,30 +49,13 @@ const Agents = createSimpleContext({
     const [agentSetupError, setAgentSetupError] = createSignal<string | null>(null);
     const [creatingAgent, setCreatingAgent] = createSignal(false);
     const [serverSetupChoice, setServerSetupChoice] = createSignal<CreationPreference | null>(null);
-    const serverOnboardingOpen = createMemo(
-      () =>
-        agentSetupOpen() &&
-        agentList().length === 0 &&
-        serverSetupChoice() === null &&
-        remoteAdminServer(activeServer(), "providers-v1") !== undefined,
-    );
-    const agentListConnecting = createMemo(() => {
-      if (agentListSettled()) return false;
-      const server = activeServer();
-      if (!server || server.kind === "local") return true;
-      return (
-        server?.kind === "remote" &&
-        (server.state === "offline" || server.state === "connecting" || server.state === "online") &&
-        server.issue == null &&
-        server.hostedSleep !== "sleeping"
-      );
-    });
+    const agentListConnecting = createMemo(() => !agentListSettled());
     const [settingsRequest, setSettingsRequest] = createSignal<AgentSettingsRequest | null>(null);
     const [providerStatus, setAgentStatus] = createSignal<AgentStatus>(FALLBACK_STATUS);
     const agentStatus = createMemo(() => providerStatus());
     const platform = usePlatform();
     const developmentCreation = createMemo((): DevelopmentCreation | null => {
-      if (activeServer()?.kind !== "local" || platform.appInfo()?.variant !== "dev") return null;
+      if (activeServer() === undefined || platform.appInfo()?.variant !== "dev") return null;
       const available = new Set(
         agentStatus()
           .providers?.filter((row) => row.state === "available")
@@ -86,7 +67,7 @@ const Agents = createSimpleContext({
     const hiddenAgentIds = new Set<string>();
     const [userHiddenAgents, setUserHiddenAgents] = createSignal<HiddenAgent[]>([]);
     const userHiddenAgentIds = createMemo(() => new Set(userHiddenAgents().map((agent) => agent.agentId)));
-    const userHiddenAgentsWork = () => activeServerSupportsCapability(AGENT_HIDDEN_WORK_CAPABILITY);
+    const userHiddenAgentsWork = () => true;
     const noAgentIds: ReadonlySet<string> = new Set();
     const userPausedAgentIds = createMemo(() => (userHiddenAgentsWork() ? noAgentIds : userHiddenAgentIds()));
 
@@ -157,11 +138,6 @@ const Agents = createSimpleContext({
         setAgentSetupError(null);
         setAgentSetupOpen(true);
       }
-    }
-
-    function applyFrameAgents(storedAgents: ClientAgentSummary[]): void {
-      if (agentListSettled()) return;
-      setAgentList(storedAgents.map((stored) => createStoredProfile({ ...toAgentProfile(stored), preview: "" })));
     }
 
     function hideAgent(agentId: string): (() => void) | null {
@@ -250,7 +226,6 @@ const Agents = createSimpleContext({
       setUiErrors,
       appendUiError,
       agentSetupOpen,
-      serverOnboardingOpen,
       serverSetupChoice,
       setServerSetupChoice,
       setAgentSetupOpen,
@@ -270,7 +245,6 @@ const Agents = createSimpleContext({
       explicitlyOpenedAgentChatId,
       setExplicitlyOpenedAgentChatId,
       applyStoredAgents,
-      applyFrameAgents,
       hideAgent,
       forgetHiddenAgent,
       userHiddenAgents,

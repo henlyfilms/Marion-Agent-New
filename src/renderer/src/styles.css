@@ -10,7 +10,6 @@
 @import "./styles/theme-sweep.css";
 @import "@openbot/ui/styles/sliding-tabs.css";
 @import "@openbot/ui/styles/action-menu.css";
-@import "@openbot/ui/styles/confetti.css";
 @import "@openbot/ui/features/dynamic-island/dynamic-island.css";
 @import "@openbot/ui/features/dynamic-island/dynamic-island-surface.css";
 @import "@openbot/ui/features/sidebar/sidebar-mobile-app.css";
@@ -34,7 +33,6 @@
 @import "./features/account/account-update-island.css";
 @import "@openbot/ui/features/servers/install-server-dialog.css";
 @import "@openbot/ui/features/servers/restart-server-dialog.css";
-@import "@openbot/ui/features/servers/server-roles.css";
 @import "@openbot/ui/styles/settings-panel.css";
 @import "@openbot/ui/styles/provider-code-login.css";
 @import "@openbot/ui/styles/scroll-edges.css";

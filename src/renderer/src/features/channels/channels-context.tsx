@@ -1,16 +1,7 @@
-import { CHANNEL_CHATS_CAPABILITY, CHANNEL_TASK_CANCEL_CAPABILITY } from "@openbot/contracts/ipc";
-import { CHANNEL_BROWSER_CAPABILITY } from "@openbot/contracts/team-protocol/channel-browser-v1";
-import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
-import { CHANNEL_ISOLATION_CAPABILITY } from "@openbot/contracts/team-protocol/channel-isolation-v1";
-import { CHANNEL_PICTURE_CAPABILITY } from "@openbot/contracts/team-protocol/channel-picture-v1";
-import { CHAT_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/chat-history-v1";
-import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { createContext, type ParentProps, untrack, useContext } from "solid-js";
 import { noteAgentRequest } from "../../agent-requests";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
-import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
-import { serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
 import { readChannelSelection, writeChannelSelection } from "./channel-selection";
@@ -27,12 +18,12 @@ export function useChannels(): ChannelsController {
   }
 }
 
-export function ChannelsControllerProvider(props: ParentProps<{ controller: ChannelsController }>) {
+function ChannelsControllerProvider(props: ParentProps<{ controller: ChannelsController }>) {
   return <ChannelsContext value={props.controller}>{props.children}</ChannelsContext>;
 }
 
 export function ChannelsProvider(props: ParentProps) {
-  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const { activeServerId } = useServers();
   const { agentList, setAgentSetupOpen } = useAgents();
   const windowPage = useWindowPage();
   const { owner } = useAuth();
@@ -63,37 +54,22 @@ export function ChannelsProvider(props: ParentProps) {
     writeSelection: (channelId) => {
       if (owner()) writeChannelSelection(accountKey(), selectionServerId, channelId);
     },
-    remote: () => activeServer()?.kind === "remote",
-    supported: () => activeServerSupportsCapability(CHANNEL_CHATS_CAPABILITY),
-    deletionSupported: () => activeServer()?.kind !== "remote" || serverRoleCanAdminister(activeServer()),
-    taskCancelSupported: () => activeServerSupportsCapability(CHANNEL_TASK_CANCEL_CAPABILITY),
-    isolationSupported: () => activeServerSupportsCapability(CHANNEL_ISOLATION_CAPABILITY),
-    browserSupported: () => activeServerSupportsCapability(CHANNEL_BROWSER_CAPABILITY),
-    messageDeletionSupported: () => activeServerSupportsCapability(MESSAGE_DELETE_CAPABILITY),
-    deletesAnyMessage: () => activeServer()?.kind === "local" || serverRoleCanAdminister(activeServer()),
-    pictureSupported: () =>
-      activeServer()?.kind === "local" || activeServerSupportsCapability(CHANNEL_PICTURE_CAPABILITY),
-    contextActionsSupported: () =>
-      activeServer() !== undefined && activeServerSupportsCapability(CHAT_HISTORY_CAPABILITY),
-    foldersMode: () => {
-      const server = activeServer();
-      if (server?.kind === "local") return "local";
-      return server?.kind === "remote" &&
-        activeServerSupportsCapability(CHANNEL_FOLDERS_CAPABILITY) &&
-        serverRoleCanAdminister(server)
-        ? "remote"
-        : null;
-    },
+    remote: () => false,
+    supported: () => true,
+    deletionSupported: () => true,
+    taskCancelSupported: () => true,
+    isolationSupported: () => true,
+    browserSupported: () => true,
+    messageDeletionSupported: () => true,
+    deletesAnyMessage: () => true,
+    pictureSupported: () => true,
+    contextActionsSupported: () => true,
+    foldersMode: () => "local",
     beforeOpen: () => {
       setAgentSetupOpen(false);
       windowPage.showAgents();
     },
     canMarkRead: () => document.hasFocus() && !windowPage.conversationCovered(),
-    onList: (channels) => {
-      const server = activeServer();
-      const profile = owner();
-      if (server?.kind === "remote" && profile) saveRemoteFrameChannels(profile.id, server.id, channels);
-    },
   });
   return <ChannelsControllerProvider controller={controller}>{props.children}</ChannelsControllerProvider>;
 }

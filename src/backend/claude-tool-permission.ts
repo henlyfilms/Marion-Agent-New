@@ -12,7 +12,7 @@ export interface UndecidedClaudeTool {
   command: string;
 }
 
-export function claudeToolCallText(toolName: string, toolInput: DynamicRecord): string {
+function claudeToolCallText(toolName: string, toolInput: DynamicRecord): string {
   const text = `${toolName} ${JSON.stringify(toolInput)}`;
   return text.length > INPUT_LIMITS.messageText ? `${text.slice(0, INPUT_LIMITS.messageText - 1)}…` : text;
 }

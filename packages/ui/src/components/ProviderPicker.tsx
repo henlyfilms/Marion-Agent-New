@@ -48,7 +48,7 @@ import {
   showProviderInUse,
 } from "./provider-row";
 
-export type ProviderConnectKind = "browser" | "dialog";
+type ProviderConnectKind = "browser" | "dialog";
 
 export type ProviderAlternativeSignIn = "code" | "address";
 

@@ -10,7 +10,7 @@ import type { ProviderEnvironmentControl } from "@openbot/ui/features/settings/P
 import { useText } from "@openbot/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
-export type HostProviderEnvironmentCalls = Pick<
+type HostProviderEnvironmentCalls = Pick<
   OpenBotDesktopApi["hostAdmin"],
   "getProviderEnvironment" | "setProviderEnvironment"
 >;

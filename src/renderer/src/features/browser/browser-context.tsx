@@ -1,10 +1,9 @@
-import type { BrowserControlState, BrowserDisplayState, BrowserTab, ServerSummary } from "@openbot/contracts/ipc";
+import type { BrowserControlState, BrowserDisplayState, BrowserTab } from "@openbot/contracts/ipc";
 import { createSignal } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServerSwitch } from "../servers/server-switch";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
@@ -30,17 +29,17 @@ const BrowserTabs = createSimpleContext({
     const browserTabActivationOperations = new Map<string, Promise<void>>();
     let browserChangeRevision = 0;
 
-    function supportsBrowser(server: ServerSummary | undefined): boolean {
-      return !landingPreview && serverSupportsCapability(server, "browser-control");
+    function supportsBrowser(): boolean {
+      return !landingPreview;
     }
 
-    function loadDisplayState(server: ServerSummary | undefined): Promise<BrowserDisplayState> {
-      if (!supportsBrowser(server)) return Promise.resolve({ tabs: [], activeTabId: null });
+    function loadDisplayState(): Promise<BrowserDisplayState> {
+      if (!supportsBrowser()) return Promise.resolve({ tabs: [], activeTabId: null });
       return browserPort().browser.getDisplayState();
     }
 
-    function loadControlState(server: ServerSummary | undefined): Promise<BrowserControlState> {
-      if (!supportsBrowser(server)) return Promise.resolve({ sessions: [] });
+    function loadControlState(): Promise<BrowserControlState> {
+      if (!supportsBrowser()) return Promise.resolve({ sessions: [] });
       return browserPort().browser.getControlState();
     }
 

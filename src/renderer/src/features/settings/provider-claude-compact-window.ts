@@ -3,7 +3,7 @@ import type { ProviderClaudeCompactWindow } from "@openbot/ui/features/settings/
 import { useText } from "@openbot/ui/text";
 import { createHostSetting } from "./host-setting-state";
 
-export type HostClaudeCompactWindowCalls = Pick<
+type HostClaudeCompactWindowCalls = Pick<
   OpenBotDesktopApi["hostAdmin"],
   "getClaudeCompactWindow" | "setClaudeCompactWindow"
 >;

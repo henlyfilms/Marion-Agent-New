@@ -6,7 +6,7 @@ export interface ChannelMemory extends MemoryEntry {
   channelId: string;
 }
 
-export function isChannelMemory(value: unknown): value is ChannelMemory {
+function isChannelMemory(value: unknown): value is ChannelMemory {
   return (
     isDynamicRecord(value) &&
     isMemoryEntry(value) &&

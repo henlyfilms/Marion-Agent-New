@@ -12,12 +12,6 @@ export const LibraryPanel = lazy(() =>
   import("./features/files/LibraryPanel").then((module) => ({ default: module.LibraryPanel })),
 );
 export const CrmPage = lazy(() => import("./features/crm/CrmPage").then((module) => ({ default: module.CrmPage })));
-export const CrmScreen = lazy(() =>
-  import("./features/crm/CrmScreen").then((module) => ({ default: module.CrmScreen })),
-);
-export const ServerLibrary = lazy(() =>
-  import("./features/files/ServerLibrary").then((module) => ({ default: module.ServerLibrary })),
-);
 export const GlobalSearch = lazy(() =>
   import("@openbot/ui/components/GlobalSearch").then((module) => ({ default: module.GlobalSearch })),
 );
@@ -35,16 +29,4 @@ export const MarketplaceModal = lazy(() =>
 );
 export const WorkflowsPage = lazy(() =>
   import("./features/workflows/WorkflowsPage").then((module) => ({ default: module.WorkflowsPage })),
-);
-export const WorkflowsCanvas = lazy(() =>
-  import("./features/workflows/WorkflowsCanvas").then((module) => ({ default: module.WorkflowsCanvas })),
-);
-export const ScheduleView = lazy(() =>
-  import("./features/schedule/SchedulePanel").then((module) => ({ default: module.ScheduleView })),
-);
-export const TasksView = lazy(() =>
-  import("./features/tasks/TasksView").then((module) => ({ default: module.TasksView })),
-);
-export const ServerOnboarding = lazy(() =>
-  import("./features/onboarding/ServerOnboarding").then((module) => ({ default: module.ServerOnboarding })),
 );

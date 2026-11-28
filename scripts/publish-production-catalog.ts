@@ -55,14 +55,14 @@ interface PublishedAgent {
   routines: unknown[];
 }
 
-export interface Publication {
+interface Publication {
   catalogVersion: string;
   skills: PublishedSkill[];
   agents: PublishedAgent[];
   retiredAgents: string[];
 }
 
-export function createPublicationSql(publication: Publication, publishedAt: number): string {
+function createPublicationSql(publication: Publication, publishedAt: number): string {
   const statements = [
     "PRAGMA foreign_keys = ON;",
     `INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at) VALUES (${sql(owner.id)}, ${sql(owner.identityKey)}, ${sql(owner.email)}, ${sql(owner.name)}, ${sql(owner.avatarUrl)}, ${publishedAt}, ${publishedAt}) ON CONFLICT(id) DO UPDATE SET identity_key = excluded.identity_key, email = excluded.email, name = excluded.name, avatar_url = excluded.avatar_url, updated_at = excluded.updated_at;`,
@@ -95,10 +95,7 @@ export function createPublicationSql(publication: Publication, publishedAt: numb
   return `${statements.join("\n")}\n`;
 }
 
-export async function publishProductionCatalog(
-  apply: boolean,
-  target: "local" | "production" = "production",
-): Promise<void> {
+async function publishProductionCatalog(apply: boolean, target: "local" | "production" = "production"): Promise<void> {
   const mode = target === "local" ? "--local" : "--remote";
   const bucket = target === "local" ? "openbot-skills-test" : productionBucket;
   const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-production-publish-"));
@@ -358,7 +355,7 @@ async function run(command: string, args: string[]): Promise<void> {
   });
 }
 
-export function parsePublicationArguments(args: string[]): { apply: boolean; target: "local" | "production" } {
+function parsePublicationArguments(args: string[]): { apply: boolean; target: "local" | "production" } {
   if (args.length === 0) return { apply: false, target: "production" };
   if (args.length === 1 && args[0] === "--local") return { apply: false, target: "local" };
   if (args.length === 2 && args.includes("--local") && args.includes("--apply"))

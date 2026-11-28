@@ -34,9 +34,9 @@ import { prepareDevelopmentEnvironment } from "./prepare-dev-environment";
 
 const logger = createOpenBotLogger("dev-services");
 
-export type DevelopmentService = "app";
+type DevelopmentService = "app";
 
-export interface DevelopmentServiceSpec {
+interface DevelopmentServiceSpec {
   name: DevelopmentService;
   executable: string;
   args: string[];
@@ -60,12 +60,12 @@ interface StopOwnedProcessesOptions {
 }
 
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));
-export const projectRoot = dirname(scriptsRoot);
+const projectRoot = dirname(scriptsRoot);
 
 const DEFAULT_RENDERER_PORT = 5_173;
 const DEFAULT_REMOTE_DEBUGGING_PORT = 9_333;
 
-export function createDevelopmentServiceSpec(environment: NodeJS.ProcessEnv = process.env): DevelopmentServiceSpec {
+function createDevelopmentServiceSpec(environment: NodeJS.ProcessEnv = process.env): DevelopmentServiceSpec {
   const childEnvironment = withoutElectronRuntimeFlags(developmentChildEnvironment(environment));
   const outputDirectory = "out-dev-app";
   const electronVite = resolvePackageBin(projectRoot, "electron-vite");
@@ -85,7 +85,7 @@ export function createDevelopmentServiceSpec(environment: NodeJS.ProcessEnv = pr
   };
 }
 
-export function createDevInstanceRecord(
+function createDevInstanceRecord(
   spec: DevelopmentServiceSpec,
   pid: number,
   startedAt: number,
@@ -106,7 +106,7 @@ export function createDevInstanceRecord(
   };
 }
 
-export function developmentProfileToSeed(
+function developmentProfileToSeed(
   specs: readonly DevelopmentServiceSpec[],
   profileExists: (path: string) => boolean = existsSync,
 ): { profile: string; env: NodeJS.ProcessEnv } | null {
@@ -131,14 +131,14 @@ function seedDevelopmentProfile(profile: string, environment: NodeJS.ProcessEnv)
 
 const DEVELOPMENT_OPTIONS = ["--dry-run", "--force", "--shared", "--isolated", "--foreground"] as const;
 
-export interface DevelopmentInvocation {
+interface DevelopmentInvocation {
   dryRun: boolean;
   force: boolean;
   shared: boolean;
   foreground: boolean;
 }
 
-export function parseDevelopmentTarget(args: string[]): DevelopmentInvocation {
+function parseDevelopmentTarget(args: string[]): DevelopmentInvocation {
   const target = args.find((argument) => !argument.startsWith("--")) ?? "app";
   if (target !== "app") throw new Error(`Unknown development target: ${target}. Use app.`);
   const unsupportedOption = args.find(
@@ -232,7 +232,7 @@ async function main(): Promise<void> {
   await runDevelopmentServices(specs, stack);
 }
 
-export function developmentInstanceIdForStart(input: {
+function developmentInstanceIdForStart(input: {
   configured: string | undefined;
   shared: boolean;
   besideOwnStack: boolean;
@@ -242,7 +242,7 @@ export function developmentInstanceIdForStart(input: {
   return developmentInstanceIdForWorktree(input.projectRoot);
 }
 
-export function createDevStackRecord(
+function createDevStackRecord(
   specs: DevelopmentServiceSpec[],
   supervisorPid: number,
   startedAt: number,
@@ -434,7 +434,7 @@ function validateServiceSpecs(specs: DevelopmentServiceSpec[]): void {
   }
 }
 
-export function signalOwnedProcess(
+function signalOwnedProcess(
   child: OwnedProcess,
   signal: NodeJS.Signals,
   platform: NodeJS.Platform = process.platform,

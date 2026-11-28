@@ -105,7 +105,7 @@ export class AgentTaskBranchFailed extends Schema.TaggedError<AgentTaskBranchFai
 
 type BranchFailure = AgentTaskBranchFailed["reason"];
 
-export class AgentThreadLimitError extends Error {
+class AgentThreadLimitError extends Error {
   constructor() {
     super(sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentTasks }));
   }

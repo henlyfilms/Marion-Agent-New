@@ -1,4 +1,4 @@
-export type FitKind = "badge" | "select" | "tab" | "menuitem" | "option" | "header" | "button";
+type FitKind = "badge" | "select" | "tab" | "menuitem" | "option" | "header" | "button";
 
 export interface FitProblem {
   path: string;

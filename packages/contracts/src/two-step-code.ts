@@ -1,4 +1,4 @@
-export type TwoStepAlgorithm = "SHA-1" | "SHA-256" | "SHA-512";
+type TwoStepAlgorithm = "SHA-1" | "SHA-256" | "SHA-512";
 
 export interface TwoStepKey {
   secret: Uint8Array<ArrayBuffer>;
@@ -97,7 +97,7 @@ export function twoStepKeySecret(text: string): string | null {
   return keyParts(text)?.base32 ?? null;
 }
 
-export function twoStepMessage(period: number, at: number): Uint8Array<ArrayBuffer> {
+function twoStepMessage(period: number, at: number): Uint8Array<ArrayBuffer> {
   const counter = Math.floor(at / 1000 / period);
   const message = new DataView(new ArrayBuffer(8));
   message.setUint32(0, Math.floor(counter / 2 ** 32));
@@ -105,7 +105,7 @@ export function twoStepMessage(period: number, at: number): Uint8Array<ArrayBuff
   return new Uint8Array(message.buffer);
 }
 
-export function twoStepCodeFromMac(mac: Uint8Array, digits: number): string {
+function twoStepCodeFromMac(mac: Uint8Array, digits: number): string {
   const view = new DataView(mac.buffer, mac.byteOffset, mac.byteLength);
   const offset = view.getUint8(view.byteLength - 1) & 0x0f;
   return String((view.getUint32(offset) & 0x7fffffff) % 10 ** digits).padStart(digits, "0");

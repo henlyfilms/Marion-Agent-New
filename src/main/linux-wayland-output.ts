@@ -141,12 +141,6 @@ export function takeXWaylandRestartMarker(
   return marker === "above-apps" || marker === "software-rendering" ? marker : "monitor";
 }
 
-export function ozonePlatformArguments(): string[] {
-  if (process.platform !== "linux") return [];
-  const platform = app.commandLine.getSwitchValue("ozone-platform");
-  return platform ? [`--ozone-platform=${platform}`] : [];
-}
-
 export function usesX11Windows(): boolean {
   return process.platform === "linux" && app.commandLine.getSwitchValue("ozone-platform") !== "wayland";
 }

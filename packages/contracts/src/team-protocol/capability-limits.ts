@@ -10,11 +10,3 @@ export const TEAM_PROTOCOL_CAPABILITY_LIMITS = {
   9: 256,
   10: 256,
 } as const;
-
-export function teamProtocolCapabilityLimit(protocol: number | null | undefined): number {
-  let limit: number = TEAM_PROTOCOL_CAPABILITY_LIMITS[1];
-  if (protocol === null || protocol === undefined) return limit;
-  for (const [version, value] of Object.entries(TEAM_PROTOCOL_CAPABILITY_LIMITS))
-    if (protocol >= Number(version)) limit = value;
-  return limit;
-}

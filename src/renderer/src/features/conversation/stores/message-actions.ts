@@ -152,7 +152,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
     deps.setExpandedEmojiMessageId(null);
     const request = holdReaction(message.id, emoji, reactionState(serverMessage(message.id) ?? message));
     try {
-      await conversationRuntime(deps.props).agent.setMessageReaction({
+      await conversationRuntime().agent.setMessageReaction({
         agentId,
         messageId: message.id,
         emoji,
@@ -187,13 +187,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
     const agentId = conversationOwnerId(deps.props);
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      if (message.attachments?.length)
-        await copyMessageWithAttachments(
-          message.body,
-          text,
-          message.attachments,
-          deps.props.runtime?.previewAttachment,
-        );
+      if (message.attachments?.length) await copyMessageWithAttachments(message.body, text, message.attachments);
       else await writeClipboardText(text);
       deps.setCopiedMessageId(message.id);
       window.setTimeout(() => {
@@ -219,7 +213,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
       attachments: deps.currentDraft().attachments.filter((attachment) => attachment.id !== id),
       text: removeAttachmentReferences(deps.currentDraft().text, id),
     });
-    const runtime = conversationRuntime(deps.props);
+    const runtime = conversationRuntime();
     void copiedFileRead(id).then(() => runtime.agent.discardDraftAttachment(id, serverId));
   }
 

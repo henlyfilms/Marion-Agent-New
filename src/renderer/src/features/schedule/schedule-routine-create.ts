@@ -3,7 +3,6 @@ import type {
   RoutineCalendarCreate,
   RoutineCalendarNewRoutine,
 } from "@openbot/ui/features/conversation/RoutineCalendarCreateCard";
-import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import { desktopChatEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import {
   type AgentRoutinesApi,
@@ -11,7 +10,6 @@ import {
   eventRoutinesPort,
   type RoutinesPort,
 } from "../conversation/routines-port";
-import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 
 function desktopAgentRoutinesApi(serverId: string): AgentRoutinesApi {
   const agent = window.openbot.agent;
@@ -28,18 +26,12 @@ function desktopAgentRoutinesApi(serverId: string): AgentRoutinesApi {
 
 export function scheduleRoutinePorts(
   server: ServerSummary | undefined,
-  runtime: ConversationRuntime | undefined,
 ): ((agentId: string) => RoutinesPort) | undefined {
-  if (!server || !serverRoleCanAdminister(server)) return undefined;
-  const api = runtime ? runtime.routines : desktopAgentRoutinesApi(server.id);
-  if (!api) return undefined;
-  const localHost = server.kind === "local";
-  const remote = server.kind === "remote";
-  const runPlace = localHost || (remote && serverSupportsCapability(server, "routine-run-place-v1"));
-  const once = localHost || (remote && serverSupportsCapability(server, "routines-once-v1"));
-  const eventApi = runtime ? runtime.admin?.eventRoutines : desktopChatEventRoutinesApi(server, undefined);
+  if (!server) return undefined;
+  const api = desktopAgentRoutinesApi(server.id);
+  const eventApi = desktopChatEventRoutinesApi(server, undefined);
   return (agentId) => {
-    const legacy = agentRoutinesPort(agentId, undefined, localHost, api, runPlace, once);
+    const legacy = agentRoutinesPort(agentId, undefined, true, api, true, true);
     return eventApi ? eventRoutinesPort({ kind: "agent", id: agentId }, eventApi, legacy) : legacy;
   };
 }

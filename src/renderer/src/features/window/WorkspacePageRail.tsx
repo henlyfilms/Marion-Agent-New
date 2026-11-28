@@ -1,6 +1,4 @@
 import { isUpdateActivePhase } from "@openbot/contracts/ipc";
-import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
-import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
 import { appPort } from "../../app-port";
@@ -9,11 +7,7 @@ import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasStorage } from "../files/storage-usage";
-import {
-  activeServerHasProviderSettings,
-  serverCanAdminister,
-  serverSupportsCapability,
-} from "../servers/server-capabilities";
+import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -47,7 +41,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     desktopMediaCredits,
   );
   const { customAgentUsage } = useCustomAgents();
-  const localAgentUsage = () => (activeServer()?.kind === "local" ? customAgentUsage() : []);
+  const localAgentUsage = () => (activeServer() !== undefined ? customAgentUsage() : []);
   const updateNotice = () => {
     const phase = updates.status().phase;
     if (!layout.leftPanelCompact() || !isUpdateActivePhase(phase)) return undefined;
@@ -55,14 +49,14 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   };
   const tasksAvailable = () => {
     const server = activeServer();
-    return !server || server.kind === "local" || serverSupportsCapability(server, AGENT_TASKS_CAPABILITY);
+    return !server || true || true;
   };
   const openProviders = () => {
     const server = activeServer();
-    if (!server || !activeServerHasProviderSettings(server)) return undefined;
+    if (!server) return undefined;
     return (button: HTMLElement) => openServerSettings(server.id, button, "providers");
   };
-  const crmShown = () => serverCanAdminister(activeServer(), CRM_CAPABILITY) && usage.crmEnabled() === true;
+  const crmShown = () => serverCanAdminister(activeServer()) && usage.crmEnabled() === true;
   function crmRailAction(): ((button: HTMLElement) => void) | undefined {
     return crmShown() ? windowPage.openCrm : undefined;
   }

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 
 const FRAGMENT_DIRECTORY = ".github/review";
 
-export type ReviewFragment = {
+type ReviewFragment = {
   path: string;
   include: string[];
   body: string;
@@ -12,7 +12,7 @@ function git(args: string[]): string {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
-export function parseFragment(path: string, source: string): ReviewFragment {
+function parseFragment(path: string, source: string): ReviewFragment {
   const lines = source.split("\n");
   if (lines[0]?.trim() !== "---") throw new Error(`${path}: missing front matter`);
 
@@ -45,7 +45,7 @@ export function parseFragment(path: string, source: string): ReviewFragment {
   };
 }
 
-export function matchesGlob(glob: string, filePath: string): boolean {
+function matchesGlob(glob: string, filePath: string): boolean {
   const pattern = glob
     .split(/(\*\*\/|\*\*|\*)/)
     .map((part) => {
@@ -58,13 +58,13 @@ export function matchesGlob(glob: string, filePath: string): boolean {
   return new RegExp(`^${pattern}$`).test(filePath);
 }
 
-export function selectFragments(fragments: ReviewFragment[], changedFiles: string[]): ReviewFragment[] {
+function selectFragments(fragments: ReviewFragment[], changedFiles: string[]): ReviewFragment[] {
   return fragments.filter((fragment) =>
     fragment.include.some((glob) => changedFiles.some((file) => matchesGlob(glob, file))),
   );
 }
 
-export function readFragmentsAtCommit(commit: string): ReviewFragment[] {
+function readFragmentsAtCommit(commit: string): ReviewFragment[] {
   let listing: string;
   try {
     listing = git(["ls-tree", "--name-only", commit, `${FRAGMENT_DIRECTORY}/`]);
@@ -79,7 +79,7 @@ export function readFragmentsAtCommit(commit: string): ReviewFragment[] {
     .map((path) => parseFragment(path, git(["show", `${commit}:${path}`])));
 }
 
-export function selectAgentFiles(agentFiles: string[], changedFiles: string[]): string[] {
+function selectAgentFiles(agentFiles: string[], changedFiles: string[]): string[] {
   return agentFiles.filter((path) => {
     if (path === "AGENTS.md") return true;
     const directory = path.slice(0, -"AGENTS.md".length);
@@ -87,7 +87,7 @@ export function selectAgentFiles(agentFiles: string[], changedFiles: string[]): 
   });
 }
 
-export function composeAgentInstructions(baseSha: string, changedFiles: string[]): string {
+function composeAgentInstructions(baseSha: string, changedFiles: string[]): string {
   const agentFiles = git(["ls-tree", "-r", "--name-only", baseSha])
     .split("\n")
     .filter((path) => path === "AGENTS.md" || path.endsWith("/AGENTS.md"))
@@ -100,7 +100,7 @@ export function composeAgentInstructions(baseSha: string, changedFiles: string[]
     .join("\n\n")}\n`;
 }
 
-export function composeFragments(baseSha: string, changedFiles: string[]): string {
+function composeFragments(baseSha: string, changedFiles: string[]): string {
   const selected = selectFragments(readFragmentsAtCommit(baseSha), changedFiles);
   if (selected.length === 0) return "";
 

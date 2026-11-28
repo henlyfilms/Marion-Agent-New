@@ -4,7 +4,7 @@ import { isReleasedRoutineSchedule, type ReleasedRoutineSchedule } from "./ipc-r
 import { isSkillCategory, type SkillCategory } from "./ipc-skills";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
-export type AgentReviewStatus = "pending" | "approved" | "rejected";
+type AgentReviewStatus = "pending" | "approved" | "rejected";
 
 export interface MarketplaceAgentSkill {
   skillId: string;

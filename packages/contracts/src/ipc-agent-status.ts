@@ -5,10 +5,10 @@ import { isBoundedString, isFiniteNumber, isNullableBoundedString } from "./ipc-
 import type { McpSignInRelayPage } from "./ipc-mcp-servers";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
-export const AGENT_PHASES = ["idle", "starting", "ready", "restarting", "blocked", "stopped"] as const;
-export type AgentPhase = (typeof AGENT_PHASES)[number];
+const AGENT_PHASES = ["idle", "starting", "ready", "restarting", "blocked", "stopped"] as const;
+type AgentPhase = (typeof AGENT_PHASES)[number];
 
-export const CAPABILITY_STATES = ["ready", "setup-required", "unavailable"] as const;
+const CAPABILITY_STATES = ["ready", "setup-required", "unavailable"] as const;
 export type CapabilityState = (typeof CAPABILITY_STATES)[number];
 
 export { AGENT_PROVIDERS, type AgentProviderId, isAgentProvider } from "./agent-providers";
@@ -50,7 +50,7 @@ export const PROVIDER_MODEL_SOURCE_NAME_LIMIT = 80;
 
 export type ProviderModelSource = { kind: "provider"; name: string } | { kind: "catalog" };
 
-export function isProviderModelSource(value: unknown): value is ProviderModelSource {
+function isProviderModelSource(value: unknown): value is ProviderModelSource {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "catalog") return true;
   return (
@@ -58,44 +58,6 @@ export function isProviderModelSource(value: unknown): value is ProviderModelSou
     isBoundedString(value.name, PROVIDER_MODEL_SOURCE_NAME_LIMIT) &&
     value.name.trim().length > 0
   );
-}
-
-export interface ProviderModelSourceEntry {
-  provider: string;
-  source: ProviderModelSource;
-}
-
-const AGENT_PROVIDER_LIMIT = 64;
-
-export function decodeProviderModelSources(value: unknown): ProviderModelSourceEntry[] {
-  if (
-    !isDynamicRecord(value) ||
-    !Array.isArray(value.sources) ||
-    value.sources.length > AGENT_PROVIDER_LIMIT ||
-    !value.sources.every(
-      (entry: unknown) =>
-        isDynamicRecord(entry) &&
-        isBoundedString(entry.provider, INPUT_LIMITS.identifier) &&
-        isProviderModelSource(entry.source),
-    )
-  )
-    throw new Error("Invalid model source list.");
-  return value.sources.map((entry: ProviderModelSourceEntry) => ({
-    provider: entry.provider,
-    source: entry.source.kind === "provider" ? { kind: "provider", name: entry.source.name } : { kind: "catalog" },
-  }));
-}
-
-export function withModelSources(status: AgentStatus, sources: readonly ProviderModelSourceEntry[]): AgentStatus {
-  if (!status.providers || sources.length === 0) return status;
-  const byProvider = new Map(sources.map((entry) => [entry.provider, entry.source]));
-  return {
-    ...status,
-    providers: status.providers.map((row) => {
-      const source = byProvider.get(row.id);
-      return source ? { ...row, modelSource: source } : row;
-    }),
-  };
 }
 
 export const PROVIDER_ACCOUNT_POOL_STRATEGIES = ["fillFirst", "spread"] as const;
@@ -121,7 +83,7 @@ export function isProviderAccountId(value: unknown): value is string {
 
 export const MAX_PROVIDER_ACCOUNTS = 20;
 
-export const PROVIDER_ACCOUNT_STATES = ["connected", "connecting", "checking", "signed-out", "error"] as const;
+const PROVIDER_ACCOUNT_STATES = ["connected", "connecting", "checking", "signed-out", "error"] as const;
 export type ProviderAccountState = (typeof PROVIDER_ACCOUNT_STATES)[number];
 
 export interface ProviderAccountStatus {
@@ -135,7 +97,7 @@ export interface ProviderAccountStatus {
 
 export const PROVIDER_ACCOUNT_LABEL_MAX_LENGTH = 60;
 
-export function isProviderAccountStatus(value: unknown): value is ProviderAccountStatus {
+function isProviderAccountStatus(value: unknown): value is ProviderAccountStatus {
   return (
     isDynamicRecord(value) &&
     isProviderAccountId(value.id) &&
@@ -178,7 +140,7 @@ function isAgentProviderStatus(value: unknown): value is AgentProviderStatus {
   );
 }
 
-export function isProviderAccountPool(value: unknown): value is ProviderAccountPool {
+function isProviderAccountPool(value: unknown): value is ProviderAccountPool {
   return (
     isDynamicRecord(value) &&
     Array.isArray(value.leftOut) &&
@@ -274,34 +236,6 @@ export function isAccountUsage(value: unknown): value is AccountUsage {
         (limit.readFailed === undefined || limit.readFailed === true),
     )
   );
-}
-
-export interface UsageCredits {
-  provider: AgentProviderId;
-  accountId: string;
-  available: boolean;
-}
-
-export function decodeUsageCredits(value: unknown): UsageCredits[] {
-  const invalid = () => new Error("Invalid usage credits.");
-  if (!Array.isArray(value)) throw invalid();
-  return value.flatMap((row: unknown) => {
-    if (!isDynamicRecord(row) || !isProviderAccountId(row.accountId) || typeof row.available !== "boolean")
-      throw invalid();
-    return isAgentProvider(row.provider)
-      ? [{ provider: row.provider, accountId: row.accountId, available: row.available }]
-      : [];
-  });
-}
-
-export function withUsageCredits(usage: AccountUsage, credits: readonly UsageCredits[]): AccountUsage {
-  const byAccount = new Map(credits.map((row) => [JSON.stringify([row.provider, row.accountId]), row.available]));
-  return {
-    limits: usage.limits.map((limit) => {
-      const available = byAccount.get(JSON.stringify([limit.id, limit.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID]));
-      return available === undefined ? limit : { ...limit, creditsAvailable: available };
-    }),
-  };
 }
 
 export function keepUsageCredits(previous: AccountUsageLimit | undefined, next: AccountUsageLimit): AccountUsageLimit {
@@ -410,22 +344,6 @@ export interface ProviderUsageResets {
 export const PROVIDER_USAGE_RESET_OUTCOMES = ["reset", "nothingToReset", "noCredit", "alreadyRedeemed"] as const;
 export type ProviderUsageResetOutcome = (typeof PROVIDER_USAGE_RESET_OUTCOMES)[number];
 
-export interface HostProviderAccounts {
-  providers: { provider: AgentProviderId; accounts: ProviderAccountStatus[] }[];
-  pools?: { provider: AgentProviderId; pool: ProviderAccountPool }[];
-  liveVoiceAccount?: string | null;
-  agents: { agentId: string; accountId: string }[];
-}
-
-export interface HostProviderAccountModels {
-  providers: { provider: AgentProviderId; accounts: { accountId: string; models: AgentModelOption[] }[] }[];
-}
-
-export interface SetAgentProviderAccountInput {
-  agentId: string;
-  accountId: string | null;
-}
-
 export interface SubmitProviderCodeLoginInput {
   provider: AgentProviderId;
   code: string;
@@ -468,11 +386,6 @@ export interface ProviderAccountCodeLoginStart {
 }
 
 export interface ProviderAccountCodeLoginStatus {
-  result: { error: string | null } | null;
-}
-
-export interface ProviderHostSignInStatus {
-  tabId: string | null;
   result: { error: string | null } | null;
 }
 

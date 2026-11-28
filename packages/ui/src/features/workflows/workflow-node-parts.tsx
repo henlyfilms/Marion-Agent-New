@@ -241,7 +241,7 @@ export function ToolAction(props: {
   );
 }
 
-export function download(url: string, name: string) {
+function download(url: string, name: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -986,7 +986,7 @@ export function useStepRun(id: string) {
   };
 }
 
-export function stopOf(board: WfnBoard, id: string) {
+function stopOf(board: WfnBoard, id: string) {
   return board.status(id) === "running" && !board.running() ? board.stopStep : undefined;
 }
 

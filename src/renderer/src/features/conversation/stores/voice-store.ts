@@ -61,7 +61,7 @@ interface VoiceSubmitHooks {
   restoreTranscript: (target: ConversationTarget, transcript: string) => void;
 }
 
-type VoiceStoreProps = Pick<ConversationProps, "runtime"> & {
+type VoiceStoreProps = {
   agent: Pick<NonNullable<ConversationProps["agent"]>, "id"> | undefined;
   channel?: Pick<NonNullable<ConversationProps["channel"]>, "id"> | undefined;
   server: Pick<NonNullable<ConversationProps["server"]>, "id"> | undefined;
@@ -170,7 +170,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     if (!held || !notice?.retryable || notice.busy || deps.voicePhase() !== "idle") return;
     deps.setVoiceFailure({ ...notice, busy: true });
     try {
-      const result = await conversationRuntime(deps.props).voice.transcribe({ audio: held.audio });
+      const result = await conversationRuntime().voice.transcribe({ audio: held.audio });
       if (!result.text.trim()) throw new NoSpeechDetected(currentText().t("composer.voice.noSpeechDetected"));
       if (resources.voiceHeld !== held) return;
       dropHeldDictation();
@@ -195,7 +195,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     if (!notice || notice.busy) return;
     deps.setVoiceFailure({ ...notice, busy: true });
     try {
-      const status = await conversationRuntime(deps.props).voice.prepareModel();
+      const status = await conversationRuntime().voice.prepareModel();
       if (deps.voiceFailure()?.target !== notice.target) return;
       if (status.phase !== "ready") {
         const message = currentText().errorMessage(status.message, currentText().t("composer.voice.prepareFailed"));
@@ -249,7 +249,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     let stream: MediaStream | undefined;
     let cloud: VoiceCloudStream | undefined;
     try {
-      const voice = conversationRuntime(deps.props).voice;
+      const voice = conversationRuntime().voice;
       let livePreview = true;
       let streamed = false;
       const [, modelStatus] = await Promise.all([
@@ -337,7 +337,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     stillOpen: () => boolean,
     generation: number,
   ): Promise<VoiceCloudStream | undefined> {
-    const voice = conversationRuntime(deps.props).voice;
+    const voice = conversationRuntime().voice;
     let streamId: string;
     try {
       ({ streamId } = await voice.startStream());
@@ -363,7 +363,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   async function sendCloudAudio(cloud: VoiceCloudStream, samples: Float32Array): Promise<void> {
     const pcm = encodePcm16(samples.subarray(cloud.sentSamples));
     cloud.sentSamples = Math.max(cloud.sentSamples, samples.length);
-    const voice = conversationRuntime(deps.props).voice;
+    const voice = conversationRuntime().voice;
     for (let offset = 0; offset < pcm.byteLength; offset += VOICE_STREAM_LIMITS.maximumChunkBytes)
       await voice.appendStream({
         streamId: cloud.streamId,
@@ -390,12 +390,12 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     if (!cloud) return;
     resources.voiceCloudStream = undefined;
     cloud.stopTranscript();
-    void conversationRuntime(deps.props)
+    void conversationRuntime()
       .voice.cancelStream({ streamId: cloud.streamId })
       .catch(() => {});
   }
 
-  const removeVoiceModelListener = conversationRuntime(deps.props).voice.onModelStatus((status) => {
+  const removeVoiceModelListener = conversationRuntime().voice.onModelStatus((status) => {
     if (deps.voicePhase() !== "preparing" || status.modelId !== preparingModelId || status.phase !== "downloading")
       return;
     deps.setVoiceModelProgress(status.progress);
@@ -460,7 +460,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   ): Promise<void> {
     try {
       const audio = await recordingToWav(new Blob(resources.voiceChunks, { type: recorder.mimeType }));
-      const result = await conversationRuntime(deps.props).voice.transcribe({ audio });
+      const result = await conversationRuntime().voice.transcribe({ audio });
       if (resources.voiceRecorder === recorder && !resources.voiceDisposed)
         deps.setVoiceLiveTranscript({ ...destination, text: result.text.trim() });
     } catch {}
@@ -492,7 +492,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     if (!targetAgentId || !targetServerId || resources.voiceDisposed) {
       if (cloud) {
         cloud.stopTranscript();
-        void conversationRuntime(deps.props)
+        void conversationRuntime()
           .voice.cancelStream({ streamId: cloud.streamId })
           .catch(() => {});
       }
@@ -501,7 +501,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     let heldAudio: Uint8Array | undefined;
     try {
       await resources.voiceLiveRequest;
-      const voice = conversationRuntime(deps.props).voice;
+      const voice = conversationRuntime().voice;
       let result: { text: string };
       if (cloud) {
         try {
@@ -529,7 +529,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       deps.clearConversationError(recordingTarget);
       const draft = submitRequest?.draft ?? deps.drafts()[composerDraftKey(recordingTarget)] ?? EMPTY_DRAFT;
       const transcribedDraft = { ...draft, text: appendVoiceTranscript(draft.text, result.text) };
-      const spokenReply = !deps.props.runtime;
+      const spokenReply = true;
       const inChannel = (agentId: string) => ({ channel: deps.props.channel?.id === agentId });
       if (submitRequest) {
         const target = { agentId: submitRequest.agentId, serverId: submitRequest.serverId };

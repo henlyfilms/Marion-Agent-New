@@ -94,7 +94,7 @@ export const addGroups = (allowed: readonly WorkflowNodeKind[]) =>
     items: group.items.filter((item) => allowed.includes(item.kind)),
   })).filter((group) => group.items.length > 0);
 
-export const addOption = (t: AppTranslate, item: AddItem): PickerOption<AddKey> => ({
+const addOption = (t: AppTranslate, item: AddItem): PickerOption<AddKey> => ({
   value: item.key,
   label: t(item.label),
   tile: item.icon,

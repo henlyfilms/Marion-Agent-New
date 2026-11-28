@@ -14,7 +14,7 @@ export const SPREADSHEET_MAX_COLUMNS = 50;
 const XLSX_XML_ENTRY =
   /^xl\/(?:workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/u;
 
-export interface SpreadsheetSheet {
+interface SpreadsheetSheet {
   name: string;
   rows: string[][];
 }

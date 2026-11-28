@@ -65,7 +65,7 @@ export const UNKNOWN_STATUS = {
   label: "connector.statusUnknown",
 } as const satisfies { status: IntegrationStatus; label: AppTextKey };
 
-export function ReadFailedAlert(props: { message: string; onRetry?: (() => void) | undefined }) {
+function ReadFailedAlert(props: { message: string; onRetry?: (() => void) | undefined }) {
   const { t } = useText();
   const title = () => t("connector.readFailed");
   return (
@@ -92,7 +92,7 @@ export function ReadFailedAlert(props: { message: string; onRetry?: (() => void)
   );
 }
 
-export function ActionFailedAlert(props: { title: string; message: string }) {
+function ActionFailedAlert(props: { title: string; message: string }) {
   const { sourceText } = useText();
   return (
     <Alert tone="danger" role="alert">
@@ -264,7 +264,7 @@ export interface WizardProps {
   onSubmit?: () => void;
 }
 
-export function WizardContent(props: WizardProps & { heading: JSX.Element }) {
+function WizardContent(props: WizardProps & { heading: JSX.Element }) {
   return (
     <>
       <div class="integration-wizard-head">

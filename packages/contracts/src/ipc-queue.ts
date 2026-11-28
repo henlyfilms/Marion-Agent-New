@@ -16,7 +16,7 @@ export const QUEUE_DELIVERY_STATUSES = [
 ] as const;
 export type QueueDeliveryStatus = (typeof QUEUE_DELIVERY_STATUSES)[number];
 
-export const BUSY_MESSAGE_MODES = ["queue", "steer"] as const;
+const BUSY_MESSAGE_MODES = ["queue", "steer"] as const;
 export type BusyMessageMode = (typeof BUSY_MESSAGE_MODES)[number];
 export const DEFAULT_BUSY_MESSAGE_MODE: BusyMessageMode = "steer";
 
@@ -111,8 +111,7 @@ function isQueueSender(value: unknown): value is QueueDelivery["sender"] {
   );
 }
 
-export const QUEUE_HOLD_REASONS = ["channel-task", "provider-restart", "sign-in"] as const;
-export type QueueHoldReason = (typeof QUEUE_HOLD_REASONS)[number];
+const QUEUE_HOLD_REASONS = ["channel-task", "provider-restart", "sign-in"] as const;
 
 export type QueueHold =
   | {

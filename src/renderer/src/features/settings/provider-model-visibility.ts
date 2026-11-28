@@ -3,10 +3,7 @@ import type { ProviderModelVisibilityControl } from "@openbot/ui/features/settin
 import { useText } from "@openbot/ui/text";
 import { createEffect, createStore, untrack } from "solid-js";
 
-export type HostModelVisibilityCalls = Pick<
-  OpenBotDesktopApi["hostAdmin"],
-  "getModelVisibility" | "setModelVisibility"
->;
+type HostModelVisibilityCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getModelVisibility" | "setModelVisibility">;
 
 export interface HostModelVisibilityOptions {
   calls?: HostModelVisibilityCalls;

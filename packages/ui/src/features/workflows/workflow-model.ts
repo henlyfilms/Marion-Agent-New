@@ -64,24 +64,6 @@ export interface WorkflowPlace {
   name: string;
 }
 
-export interface WorkflowDiscordServer {
-  connectionId: string;
-  name: string;
-  channels: readonly { id: string; name: string }[];
-  roles: readonly { id: string; name: string }[];
-}
-
-export interface WorkflowTelegramChat {
-  connectionId: string;
-  name: string;
-}
-
-export interface WorkflowSlackWorkspace {
-  connectionId: string;
-  name: string;
-  channels: readonly { id: string; name: string }[];
-}
-
 export interface WorkflowChannel {
   id: string;
   name: string;
@@ -114,9 +96,6 @@ export interface WorkflowCatalogs {
   models: readonly ClientAgentModelOption[];
   status: AgentStatus;
   places: readonly WorkflowPlace[];
-  discord?: readonly WorkflowDiscordServer[] | undefined;
-  telegram?: readonly WorkflowTelegramChat[] | undefined;
-  slack?: readonly WorkflowSlackWorkspace[] | undefined;
   channels?: readonly WorkflowChannel[] | undefined;
   imageModels: readonly WorkflowImageModel[];
   imageModelsReady?: boolean | undefined;

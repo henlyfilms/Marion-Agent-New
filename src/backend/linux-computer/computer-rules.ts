@@ -16,15 +16,15 @@ export const COMPUTER_LIMITS = {
 
 export const SHELL_TIMEOUT_SECONDS = { min: 1, max: 290, fallback: 120 } as const;
 export const SHELL_OUTPUT_TAIL = 20_000;
-export const TYPE_CHUNK_LENGTH = 1500;
-export const SCROLL_AMOUNT = { min: 1, max: 25, fallback: 3 } as const;
+const TYPE_CHUNK_LENGTH = 1500;
+const SCROLL_AMOUNT = { min: 1, max: 25, fallback: 3 } as const;
 export const IDLE_HIBERNATE_MS = 20 * 60_000;
-export const STOP_GRACE_SECONDS = 5;
+const STOP_GRACE_SECONDS = 5;
 export const COMPUTER_LABEL = "marion-agent.computer";
 export const COMPUTER_AGENT_LABEL = "marion-agent.agent";
-export const COMPUTER_USER_HOME = "/home/marion";
-export const JOBS_FOLDER = `${LINUX_COMPUTER_WORKSPACE}/.jobs`;
-export const BROWSER_PROFILE = `${LINUX_COMPUTER_WORKSPACE}/profiles/browser`;
+const COMPUTER_USER_HOME = "/home/marion";
+const JOBS_FOLDER = `${LINUX_COMPUTER_WORKSPACE}/.jobs`;
+const BROWSER_PROFILE = `${LINUX_COMPUTER_WORKSPACE}/profiles/browser`;
 
 const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/u;
 const KEY_COMBINATION = /^[A-Za-z0-9_]+(\+[A-Za-z0-9_]+)*$/u;
@@ -55,7 +55,7 @@ export interface ComputerSpec {
   shareFolder: string | null;
 }
 
-export function computerLabels(agentId: string): string[] {
+function computerLabels(agentId: string): string[] {
   return ["--label", `${COMPUTER_LABEL}=1`, "--label", `${COMPUTER_AGENT_LABEL}=${agentId}`];
 }
 
@@ -196,7 +196,7 @@ export function backgroundScript(job: string, command: string): string {
   ].join("\n");
 }
 
-export const CONTAINER_APPROVAL_CONTEXT = {
+const CONTAINER_APPROVAL_CONTEXT = {
   cwd: LINUX_COMPUTER_WORKSPACE,
   workspaceRoots: [LINUX_COMPUTER_WORKSPACE, "/tmp", COMPUTER_USER_HOME],
 } as const;
@@ -205,7 +205,7 @@ export function linuxShellApproval(command: string): OwnerApprovalReason | null 
   return commandReason(command, CONTAINER_APPROVAL_CONTEXT);
 }
 
-export const DOCKER_ENGINE_DOWN =
+const DOCKER_ENGINE_DOWN =
   /cannot connect to the docker daemon|is the docker daemon running|docker daemon is not running|failed to connect to the docker api|error during connect:[^\n]*(?:docker|\.sock|pipe)|(?:docker|colima)[^\s]*\.sock[^\n]*(?:no such file|connection refused|connect:)|colima is not running/iu;
 
 export function engineDown(stderr: string): boolean {

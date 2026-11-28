@@ -36,12 +36,11 @@ type RoutineSnapshot = { routines: RoutineFields[]; current: boolean };
 const Turns = createSimpleContext({
   name: "Turns",
   init: () => {
-    const { activeServerId, activeServer } = useServers();
+    const { activeServerId } = useServers();
     const { dynamicIslandCoordinator } = useDynamicIsland();
     const { activeAgent, activeAgentId, agentList, agentListSettled, agentStatus, appendUiError } = useAgents();
     const scopeIsCurrent = createScopeGuard();
     const agentPhase = createMemo(() => agentStatus().phase);
-    const connectionSequence = createMemo(() => activeServer()?.connectionSequence);
 
     const scopeServerId = untrack(activeServerId);
     const seed = dynamicIslandCoordinator.serverState(scopeServerId);
@@ -172,7 +171,6 @@ const Turns = createSimpleContext({
         agentId: activeAgentId(),
         agentPhase: agentPhase(),
         serverId: activeServerId(),
-        connectionSequence: connectionSequence(),
       }),
       ({ agentId, serverId }) => {
         if (!agentId) return;

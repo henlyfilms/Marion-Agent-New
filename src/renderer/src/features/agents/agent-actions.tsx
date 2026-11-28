@@ -1,5 +1,4 @@
 import type { ClientAgentSummary } from "@openbot/contracts/ipc";
-import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { toast } from "@openbot/ui";
 import type { AgentProfile } from "@openbot/ui/data";
 import {
@@ -34,7 +33,7 @@ import { forgetPendingAgentDelete, readPendingAgentDeletes, rememberPendingAgent
 const AgentActions = createSimpleContext({
   name: "Agent actions",
   init: () => {
-    const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+    const { activeServerId } = useServers();
     const scopeIsCurrent = createScopeGuard();
     const {
       agentList,
@@ -69,12 +68,7 @@ const AgentActions = createSimpleContext({
     const [duplicatingSectionIds, setDuplicatingSectionIds] = createSignal<Set<string>>(new Set());
 
     function requestNewAgent(draft: NewAgentDraft, followsDefaults: boolean) {
-      const local = activeServer()?.kind !== "remote";
-      const createModelSupported = local || activeServerSupportsCapability(TEAM_AGENT_CREATE_MODEL_CAPABILITY);
-      const welcomeSupported = local || activeServerSupportsCapability(AGENT_WELCOME_CAPABILITY);
-      return agentsPort().agent.createAgent(
-        newAgentInput(draft, createModelSupported, welcomeSupported, followsDefaults),
-      );
+      return agentsPort().agent.createAgent(newAgentInput(draft, true, true, followsDefaults));
     }
 
     function addNewAgent(stored: ClientAgentSummary): AgentProfile {
@@ -118,7 +112,7 @@ const AgentActions = createSimpleContext({
 
     async function duplicateAgent(agentId: string): Promise<void> {
       if (agentSetupOpen() && creatingAgent()) return;
-      if (!activeServerSupportsCapability("agent-duplication") || duplicatingAgentIds().has(agentId)) return;
+      if (duplicatingAgentIds().has(agentId)) return;
       setDuplicatingAgentIds((current) => new Set(current).add(agentId));
       try {
         const result = await copyAgent(agentId);
@@ -143,9 +137,7 @@ const AgentActions = createSimpleContext({
 
     async function duplicateSection(sectionId: string): Promise<void> {
       if (agentSetupOpen() && creatingAgent()) return;
-      if (!activeServerSupportsCapability("agent-duplication") || !activeServerSupportsCapability("sidebar-layout")) {
-        return;
-      }
+
       if (duplicatingSectionIds().has(sectionId)) return;
       setDuplicatingSectionIds((current) => new Set(current).add(sectionId));
       try {

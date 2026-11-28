@@ -27,7 +27,7 @@ const WORKFLOW_FOLDERS_FORMAT: VersionedJsonFormat<WorkflowFoldersSnapshot> = {
   releases: { 1: decodeWorkflowFoldersSnapshot },
 };
 
-export class WorkflowFolderChangeRefused extends Error {
+class WorkflowFolderChangeRefused extends Error {
   readonly reason: WorkflowFolderRefusalReason;
 
   constructor(reason: WorkflowFolderRefusalReason) {

@@ -22,7 +22,7 @@ export type RoutineScheduleDraft =
 
 export type RoutineDraftKind = RoutineScheduleDraft["kind"];
 
-export const ROUTINE_DRAFT_KIND_VALUES: readonly RoutineDraftKind[] = [
+const ROUTINE_DRAFT_KIND_VALUES: readonly RoutineDraftKind[] = [
   "once",
   "hourly",
   "daily",
@@ -31,8 +31,6 @@ export const ROUTINE_DRAFT_KIND_VALUES: readonly RoutineDraftKind[] = [
   "yearly",
   "custom",
 ];
-
-export const ROUTINE_SAVED_DRAFT_KIND_VALUES = ROUTINE_DRAFT_KIND_VALUES.filter((kind) => kind !== "once");
 
 export const ROUTINE_EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 export const ROUTINE_WORKDAYS = [1, 2, 3, 4, 5];
@@ -116,7 +114,7 @@ function routineDraftCron(draft: RoutineScheduleDraft): string {
   }
 }
 
-export function routineHourlyCron(draft: Extract<RoutineScheduleDraft, { kind: "hourly" }>): string {
+function routineHourlyCron(draft: Extract<RoutineScheduleDraft, { kind: "hourly" }>): string {
   const minute = routineHourlyMinute(draft);
   const step = draft.everyHours > 1 ? `/${draft.everyHours}` : "";
   let hours = `*${step}`;
@@ -182,7 +180,7 @@ export function parseRoutineDateKey(value: string): Date {
 
 export const ROUTINE_YEARLY_CALENDAR_YEAR = 2024;
 
-export function routineYearlyDaysInMonth(month: number): number {
+function routineYearlyDaysInMonth(month: number): number {
   return new Date(ROUTINE_YEARLY_CALENDAR_YEAR, month, 0).getDate();
 }
 

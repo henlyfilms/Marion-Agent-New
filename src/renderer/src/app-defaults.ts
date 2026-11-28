@@ -1,7 +1,6 @@
 import {
   AGENT_PROVIDERS,
   type AgentStatus,
-  type HostStatus,
   type ProviderRuntimeSnapshot,
   type TeamPresenceSnapshot,
   type UpdateStatus,
@@ -51,25 +50,6 @@ export const FALLBACK_PROVIDER_RUNTIMES: ProviderRuntimeSnapshot = {
     mistral: NO_PROVIDER_RUNTIME,
   },
   toolRuntimes: { bun: NO_PROVIDER_RUNTIME },
-};
-
-export const FALLBACK_HOST_STATUS: HostStatus = {
-  phase: "unconfigured",
-  configured: false,
-  enabledOnLaunch: false,
-  serverId: null,
-  serverName: null,
-  logoUrl: null,
-  appearance: null,
-  apiUrl: null,
-  apiOnline: false,
-  remoteDesktopReady: false,
-  remoteDesktopScreenRecordingDenied: false,
-  remoteDesktopNeedsX11Session: false,
-  remoteDesktopUnattended: false,
-  remoteDesktopActiveSessions: 0,
-  remoteDesktopMaxSessions: 4,
-  message: null,
 };
 
 export const EMPTY_TEAM_PRESENCE: TeamPresenceSnapshot = {
