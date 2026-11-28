@@ -55,6 +55,7 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
         <RoutineWebhookEndpoint
           url={props.url}
           connected={props.connected}
+          relayMissing={props.relayMissing}
           secret={props.secret}
           onSecretDismiss={props.onSecretDismiss}
           onRegenerateSecret={props.onRegenerateSecret}

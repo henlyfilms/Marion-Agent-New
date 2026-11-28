@@ -118,6 +118,7 @@ import { storageIpcHandlers } from "./ipc/storage-handlers";
 import { updateIpcHandlers } from "./ipc/update-handlers";
 import { vaultIpcHandlers } from "./ipc/vault-handlers";
 import { voiceIpcHandlers } from "./ipc/voice-handlers";
+import { webhookRelayIpcHandlers } from "./ipc/webhook-relay-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
@@ -731,6 +732,7 @@ function registerIpcHandlers({
   universalTeam,
   marionLife,
   linuxComputers,
+  webhookRelaySettings,
 }: ApplicationServices): void {
   const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
@@ -929,6 +931,7 @@ function registerIpcHandlers({
       translate: language.translate,
     }),
     ...marionLifeIpcHandlers(marionLife),
+    ...webhookRelayIpcHandlers(webhookRelaySettings),
     ...linuxComputerIpcHandlers(linuxComputers),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
     ...learningIpcHandlers(learningIpc),
@@ -1417,9 +1420,17 @@ if (!hasSingleInstanceLock) {
       powerMonitor.on("suspend", () => routineWake.suspend());
       powerMonitor.on("resume", () => routineWake.resume());
       teardown.push(0, "routine wake", () => routineWake.dispose());
+      const webhookRelayResumed = () => built.webhookRelay.wake();
+      powerMonitor.on("resume", webhookRelayResumed);
+      powerMonitor.on("unlock-screen", webhookRelayResumed);
+      teardown.push(0, "webhook relay wake", () => {
+        powerMonitor.off("resume", webhookRelayResumed);
+        powerMonitor.off("unlock-screen", webhookRelayResumed);
+      });
       const outages = new OutageMonitor({
         isOnline: () => net.isOnline(),
         notify: (notice) => {
+          if (notice.kind !== "offline") built.webhookRelay.wake();
           for (const window of BrowserWindow.getAllWindows())
             sendToRenderer(window, IPC_ENDPOINTS.marionLife.connectivity, notice);
         },

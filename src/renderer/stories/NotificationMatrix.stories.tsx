@@ -34,7 +34,6 @@ const LOCAL: NotificationMatrixServer = {
   muted: false,
   mutedUntil: null,
   offline: false,
-  deviceOnly: false,
   agents: {
     status: "ready",
     agents: [
@@ -52,7 +51,6 @@ const ACME: NotificationMatrixServer = {
   muted: true,
   mutedUntil: Date.now() + 2 * 60 * 60_000,
   offline: false,
-  deviceOnly: false,
   agents: {
     status: "ready",
     agents: [
@@ -70,7 +68,6 @@ const LAB: NotificationMatrixServer = {
   muted: false,
   mutedUntil: null,
   offline: false,
-  deviceOnly: true,
   agents: { status: "unsupported" },
 };
 const RESEARCH: NotificationMatrixServer = {
@@ -81,16 +78,11 @@ const RESEARCH: NotificationMatrixServer = {
   muted: false,
   mutedUntil: null,
   offline: true,
-  deviceOnly: false,
   agents: { status: "loading" },
 };
 const SERVERS = [LOCAL, ACME, LAB, RESEARCH];
 
-function MatrixStory(props: {
-  servers: NotificationMatrixServer[];
-  device?: "computer" | "browser";
-  failSaves?: boolean;
-}) {
+function MatrixStory(props: { servers: NotificationMatrixServer[]; failSaves?: boolean }) {
   const [servers, setServers] = createStore<{ list: NotificationMatrixServer[] }>({
     list: structuredClone(props.servers),
   });
@@ -128,12 +120,9 @@ function MatrixStory(props: {
         Notifications
       </Heading>
       <div class="settings-story-panel">
-        <SettingsSection
-          title={<NotificationScopeTitle title="What you hear about" scope="settings.notifications.allDevices" />}
-        >
+        <SettingsSection title={<NotificationScopeTitle title="What you hear about" />}>
           <NotificationMatrix
             servers={servers.list}
-            device={props.device ?? "computer"}
             onSetServerLevel={setServerLevel}
             onSetAgentLevel={setAgentLevel}
             onMute={(serverId, durationMs) => setMuted(serverId, true, durationMs)}
@@ -149,10 +138,6 @@ function MatrixStory(props: {
 
 export const Default: Story = {
   render: () => <MatrixStory servers={SERVERS} />,
-};
-
-export const WebClient: Story = {
-  render: () => <MatrixStory servers={SERVERS} device="browser" />,
 };
 
 export const Loading: Story = {

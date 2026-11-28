@@ -5,6 +5,7 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   GITHUB_CONNECTOR_MCP_SERVER_URL,
+  GITHUB_ROUTE_EVENTS,
   type GitHubConnectorRepositories,
   type GitHubConnectorRepository,
   type GitHubConnectorState,
@@ -12,7 +13,6 @@ import {
   type McpServerConfig,
   type WorkflowGitHubCatalog,
 } from "@openbot/contracts/ipc";
-import { GITHUB_ROUTE_EVENTS } from "@openbot/contracts/signal-protocol/github-route";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, type Layer, Result, Scope, Semaphore } from "effect";

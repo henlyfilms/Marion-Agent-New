@@ -17,6 +17,7 @@ export interface RoutineWebhookTriggerProps {
   url: string | null;
   saved: boolean;
   connected: boolean | null;
+  relayMissing?: boolean | undefined;
   eventType: string;
   filters: EventFilterDraft[];
   onEventTypeChange: (eventType: string) => void;
@@ -51,12 +52,12 @@ function curlExample(url: string): string {
   return [
     `BODY='{"type":"order.created","data":{"order":{"status":"paid"}}}'`,
     "TS=$(date +%s); ID=$(openssl rand -hex 16)",
-    `SIG=$(printf '%s.%s.%s' "$TS" "$ID" "$BODY" | openssl dgst -sha256 -hmac "$OPENBOT_WEBHOOK_SECRET" | sed 's/^.* //')`,
+    `SIG=$(printf '%s.%s.%s' "$TS" "$ID" "$BODY" | openssl dgst -sha256 -hmac "$MARION_WEBHOOK_SECRET" | sed 's/^.* //')`,
     `curl -X POST "${url}" \\`,
     `  -H "Content-Type: application/json" \\`,
-    `  -H "X-OpenBot-Timestamp: $TS" \\`,
-    `  -H "X-OpenBot-Delivery-Id: $ID" \\`,
-    `  -H "X-OpenBot-Signature: sha256=$SIG" \\`,
+    `  -H "X-Marion-Timestamp: $TS" \\`,
+    `  -H "X-Marion-Delivery-Id: $ID" \\`,
+    `  -H "X-Marion-Signature: sha256=$SIG" \\`,
     `  --data "$BODY"`,
   ].join("\n");
 }
@@ -192,6 +193,7 @@ export function RoutineWebhookTrigger(props: RoutineWebhookTriggerProps) {
                 <RoutineWebhookUrlField
                   url={props.url}
                   connected={props.connected}
+                  relayMissing={props.relayMissing}
                   onCopy={() =>
                     setSteps((state) => {
                       state.urlCopied = true;

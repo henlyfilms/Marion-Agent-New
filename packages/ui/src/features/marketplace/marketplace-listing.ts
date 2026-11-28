@@ -7,6 +7,7 @@ import {
 import type { AppTextKey } from "@openbot/i18n";
 import { createEffect, createStore, onCleanup, untrack } from "solid-js";
 import { currentText } from "../../text";
+import { isCatalogUnavailable } from "./marketplace-errors";
 
 export const CATEGORY_LABELS = {
   coding: "marketplace.category.coding",
@@ -88,6 +89,7 @@ export interface MarketplaceListing<T> {
   loading: () => boolean;
   loadingMore: () => boolean;
   error: () => string | null;
+  retryable: () => boolean;
   pending: () => boolean;
   hasMore: () => boolean;
   loadMore: () => void;
@@ -124,7 +126,16 @@ export function createMarketplaceListing<T extends CatalogItem>(options: {
     loading: boolean;
     loadingMore: boolean;
     error: string | null;
-  }>({ loadedQuery: "", items: [], nextCursor: null, loading: true, loadingMore: false, error: null });
+    retryable: boolean;
+  }>({
+    loadedQuery: "",
+    items: [],
+    nextCursor: null,
+    loading: true,
+    loadingMore: false,
+    error: null,
+    retryable: true,
+  });
   let requestVersion = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -171,7 +182,10 @@ export function createMarketplaceListing<T extends CatalogItem>(options: {
       if (version === requestVersion)
         setState((s) => {
           const text = currentText();
-          s.error = text.errorMessage(error, text.t("marketplace.loadFailed"));
+          s.retryable = !isCatalogUnavailable(error);
+          s.error = s.retryable
+            ? text.errorMessage(error, text.t("marketplace.loadFailed"))
+            : text.t("marketplace.catalogOff");
         });
     } finally {
       if (version === requestVersion)
@@ -222,6 +236,7 @@ export function createMarketplaceListing<T extends CatalogItem>(options: {
     loading: () => state.loading,
     loadingMore: () => state.loadingMore,
     error: () => state.error,
+    retryable: () => state.retryable,
     pending: () => state.loadedQuery !== options.query().trim(),
     hasMore: () => Boolean(state.nextCursor) && !searchPending(),
     loadMore: () => {

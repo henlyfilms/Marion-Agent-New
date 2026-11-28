@@ -251,6 +251,7 @@ export function MarketplaceAgentPage(props: {
         <DetailState
           status={detail.status()}
           reference={detail.reference()}
+          retryable={detail.retryable()}
           loadingLabel={t("marketplace.agents.loadingDetail")}
           onRetry={detail.retry}
         >

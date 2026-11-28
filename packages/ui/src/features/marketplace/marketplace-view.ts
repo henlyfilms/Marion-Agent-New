@@ -10,6 +10,7 @@ import {
 import type { MarketplaceListingKind } from "@openbot/contracts/marketplace-links";
 import { errorReference } from "@openbot/user-errors";
 import { createStore, onCleanup, onSettled, untrack } from "solid-js";
+import { isCatalogUnavailable } from "./marketplace-errors";
 import type { MarketplaceListing } from "./marketplace-listing";
 import type { MarketplaceApp, MarketplaceModel } from "./marketplace-model";
 
@@ -149,10 +150,12 @@ export function createDetail<T>(load: () => Promise<T | undefined>) {
     value: T | undefined;
     status: "loading" | "loaded" | "failed";
     reference: string | null;
+    retryable: boolean;
   }>({
     value: undefined,
     status: "loading",
     reference: null,
+    retryable: true,
   });
   let alive = true;
   onCleanup(() => {
@@ -162,6 +165,7 @@ export function createDetail<T>(load: () => Promise<T | undefined>) {
     setState((draft) => {
       draft.status = "loading";
       draft.reference = null;
+      draft.retryable = true;
     });
     void untrack(load).then(
       (value) => {
@@ -175,11 +179,18 @@ export function createDetail<T>(load: () => Promise<T | undefined>) {
         if (alive)
           setState((draft) => {
             draft.status = "failed";
-            draft.reference = errorReference(error);
+            draft.retryable = !isCatalogUnavailable(error);
+            draft.reference = draft.retryable ? errorReference(error) : null;
           });
       },
     );
   };
   onSettled(() => run());
-  return { value: () => state.value, status: () => state.status, reference: () => state.reference, retry: run };
+  return {
+    value: () => state.value,
+    status: () => state.status,
+    reference: () => state.reference,
+    retryable: () => state.retryable,
+    retry: run,
+  };
 }

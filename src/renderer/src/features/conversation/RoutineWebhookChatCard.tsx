@@ -38,14 +38,16 @@ export function createChatWebhookRoutines(source: () => { api: EventRoutinesApi;
   const [state, setState] = createStore<{
     routines: ChatWebhookRoutine[];
     connected: boolean | null;
+    relayMissing: boolean;
     secrets: Record<string, string>;
-  }>({ routines: [], connected: null, secrets: {} });
+  }>({ routines: [], connected: null, relayMissing: false, secrets: {} });
   let request = 0;
   createEffect(source, (current) => {
     request += 1;
     setState((draft) => {
       draft.routines = [];
       draft.connected = null;
+      draft.relayMissing = false;
       draft.secrets = {};
     });
     if (!current) return;
@@ -58,6 +60,7 @@ export function createChatWebhookRoutines(source: () => { api: EventRoutinesApi;
           setState((draft) => {
             draft.routines = routines.filter(isWebhookRoutine);
             draft.connected = status.connected;
+            draft.relayMissing = !status.supported;
           });
         })
         .catch(() => undefined);
@@ -81,6 +84,7 @@ export interface RoutineWebhookChatCardProps {
   action: "created" | "updated";
   routine: ChatWebhookRoutine;
   connected: boolean | null;
+  relayMissing: boolean;
   agentName: string | undefined;
   secret: string | null;
   onSecret: (secret: string | null) => void;
@@ -194,6 +198,7 @@ export function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
       routineName={routine().name}
       url={routine().trigger.url}
       connected={props.connected}
+      relayMissing={props.relayMissing}
       secret={props.secret}
       onSecretDismiss={() => props.onSecret(null)}
       onRegenerateSecret={async () => {

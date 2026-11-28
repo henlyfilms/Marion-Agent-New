@@ -249,6 +249,24 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 - [ ] Turn Wi-Fi off for a minute, then on: one "offline" notice and one "back online" notice.
       Close the lid for 2 minutes: one "woke" notice, then "back online" after the next finished turn.
 
+## Webhook relay
+
+- [ ] Deploy the relay with `bunx wrangler deploy` (see [webhooks](webhooks.md)), add its URL and token
+      in Settings > Connections > Webhook relay: the status shows Connected and Test keeps it
+      Connected. A wrong token shows "The relay refused the token".
+- [ ] A webhook routine shows its relay URL. Remove the relay: the URL changes to the "No webhook
+      relay" note. Add the relay again: the same URL comes back.
+- [ ] Send the Node example from the docs to the URL: `202` and a run starts. A GitHub webhook with
+      the routine's sender secret: the GitHub ping shows a green check and a push or pull request
+      shows in the routine history.
+- [ ] Close the lid for 2 minutes, then open it: the relay status is Connected again within a few
+      seconds, and a new request gets `202`.
+- [ ] Turn Wi-Fi off for a minute, then on: the relay reconnects without a restart. While Wi-Fi is
+      off, the relay answers `503`.
+- [ ] Connect a second Marion Agent (for example `bun run dev`) with the same relay and token: the
+      log of the first app says that another Marion Agent connected, and it tries again once a
+      minute. Remove the relay from the second app: the first app is Connected again.
+
 ## Privacy and copy
 
 - [ ] Open the Marketplace (Apps, Agents, Skills) with a network monitor (Little Snitch or

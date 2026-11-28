@@ -1,13 +1,13 @@
 import type { RoutineLimitPolicy, RoutineRunPlace } from "@openbot/contracts/ipc";
 import { type EventFilter, type EventRoutine, isEventFilter } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { WEBHOOK_DELIVERY_BODY_BYTES_LIMIT } from "@openbot/contracts/signal-protocol/messages";
 import {
+  WEBHOOK_DELIVERY_BODY_BYTES_LIMIT,
   WEBHOOK_DELIVERY_ID_HEADER,
   WEBHOOK_MAX_CLOCK_SKEW_SECONDS,
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
-} from "@openbot/contracts/signal-protocol/webhook-route";
+} from "@openbot/contracts/webhook-relay-protocol";
 import { createOpenBotLogger } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";

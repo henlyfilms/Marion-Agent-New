@@ -10,6 +10,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.category.automation": "Automation",
   "marketplace.category.other": "Other",
   "marketplace.loadFailed": "Could not load the marketplace.",
+  "marketplace.catalogOff": "The online catalog is off in Marion Agent. Add apps from the Apps tab.",
   "marketplace.loading.skills": "Loading skills",
   "marketplace.loading.agents": "Loading agents",
   "marketplace.noMatch.skills": "No skills match this search.",

@@ -12,6 +12,7 @@ import type {
   McpSignInApp,
   McpSignInAppState,
   ServerNotificationLevel,
+  WebhookRelayStatus,
 } from "@openbot/contracts/ipc";
 import {
   type AccountUsage,
@@ -1663,6 +1664,22 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         addComposio: async () => undefined,
         onChanged: () => () => undefined,
         onConnectivity: () => () => undefined,
+      };
+    })(),
+    webhookRelay: (() => {
+      let status: WebhookRelayStatus = { configured: false, connected: false, url: null, connection: "not-set-up" };
+      return {
+        getStatus: async () => status,
+        save: async ({ url }) => {
+          status = { configured: true, connected: true, url, connection: "connected" };
+          return status;
+        },
+        remove: async () => {
+          status = { configured: false, connected: false, url: null, connection: "not-set-up" };
+          return status;
+        },
+        test: async () => status,
+        onChanged: () => () => undefined,
       };
     })(),
     screenshots: {

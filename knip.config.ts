@@ -11,11 +11,10 @@ const config: KnipConfig = {
   includeEntryExports: true,
   ignore: ["tools/**/fixtures/**"],
   ignoreIssues: {
+    "relay/src/worker.ts": ["exports", "types"],
     "scripts/provider-live/e2e.config.ts": ["exports"],
     "tools/vitest/hermetic-global-setup.ts": ["exports"],
     "src/backend/migrations/[0-9]*.ts": ["exports"],
-    "packages/contracts/src/signal-protocol/github-route.ts": ["exports", "types"],
-    "packages/contracts/src/signal-protocol/webhook-route.ts": ["exports", "types"],
     "packages/contracts/src/team-protocol/webhook-tests-v1.ts": ["exports", "types"],
     "packages/contracts/src/ipc-approvals.ts": ["exports", "types"],
     "packages/contracts/src/ipc-learning.ts": ["exports", "types"],
@@ -53,9 +52,16 @@ const config: KnipConfig = {
   ],
   workspaces: {
     ".": {
-      entry: ["scripts/**/*.ts", "tools/**/*.ts", "src/renderer/stories/prototype-support.tsx"],
-      project: ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "tools/**/*.ts"],
+      entry: [
+        "scripts/**/*.ts",
+        "tools/**/*.ts",
+        "src/renderer/stories/prototype-support.tsx",
+        "relay/src/worker.ts",
+        "relay/src/bun-server.ts",
+      ],
+      project: ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "tools/**/*.ts", "relay/src/**/*.ts"],
       ignoreDependencies: [
+        "cloudflare",
         "@speed-highlight/core",
         "class-variance-authority",
         "marked",

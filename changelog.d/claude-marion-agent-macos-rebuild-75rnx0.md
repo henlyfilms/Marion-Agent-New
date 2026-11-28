@@ -87,6 +87,12 @@
 - `ask_coder` resolves real paths and refuses a symlink that leads outside your folders.
 - A cloud session (`claude --cloud`) ends its process group after the link shows.
 - A lead agent's change to channel tasks no longer stops a turn that waits for your approval.
+- Webhook routines get their URL from your own webhook relay (a Cloudflare Worker or a Bun server in
+  `relay/`). Add it in Settings > Connections > Webhook relay. The relay accepts the Marion format
+  (`X-Marion-*` headers), Standard Webhooks and GitHub (`X-Hub-Signature-256`). Without a relay, the
+  routine editor says where to add one.
+- The Marketplace hides Retry when the online catalog is off, and says what to do instead.
+- Settings > Notifications shows "This Mac" instead of "All my devices".
 
 ### Fixed
 

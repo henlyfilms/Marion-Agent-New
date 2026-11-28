@@ -13,6 +13,7 @@ export interface SettingsPort {
   onUniversalSkills: OpenBotDesktopApi["onUniversalSkills"];
   skills: Pick<OpenBotDesktopApi["skills"], "localList">;
   marionLife: OpenBotDesktopApi["marionLife"];
+  webhookRelay: OpenBotDesktopApi["webhookRelay"];
   linuxComputer: OpenBotDesktopApi["linuxComputer"];
   marionImport: OpenBotDesktopApi["marionImport"];
   learning: OpenBotDesktopApi["learning"];

@@ -1,11 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { WEBHOOK_DELIVERY_BODY_BYTES_LIMIT } from "@openbot/contracts/signal-protocol/messages";
 import {
   STANDARD_WEBHOOK_SIGNATURE_PATTERN,
+  WEBHOOK_DELIVERY_BODY_BYTES_LIMIT,
   WEBHOOK_DELIVERY_ID_PATTERN,
   WEBHOOK_MAX_CLOCK_SKEW_SECONDS,
   WEBHOOK_TIMESTAMP_PATTERN,
-} from "@openbot/contracts/signal-protocol/webhook-route";
+} from "@openbot/contracts/webhook-relay-protocol";
 import { Schema } from "effect";
 
 const WEBHOOK_MAX_CLOCK_SKEW_MS = WEBHOOK_MAX_CLOCK_SKEW_SECONDS * 1000;
@@ -86,4 +86,22 @@ export function verifyStandardWebhookSignature(secret: string, input: WebhookSig
     createHmac("sha256", key).update(`${input.deliveryId}.${input.timestamp}.`).update(input.body).digest(),
   );
   if (!supplied.some((value) => expected.some((digest) => timingSafeEqual(digest, value)))) fail("invalid_signature");
+}
+
+function verifyGitHubWebhookInput(input: WebhookSignatureInput): void {
+  if (input.body.byteLength > WEBHOOK_DELIVERY_BODY_BYTES_LIMIT) fail("body_too_large");
+  if (!WEBHOOK_TIMESTAMP_PATTERN.test(input.timestamp)) fail("invalid_timestamp");
+  if (!WEBHOOK_DELIVERY_ID_PATTERN.test(input.deliveryId)) fail("invalid_delivery_id");
+}
+
+export function signGitHubWebhookBody(secret: string, body: Uint8Array): string {
+  return `${WEBHOOK_SIGNATURE_PREFIX}${createHmac("sha256", secret).update(body).digest("hex")}`;
+}
+
+export function verifyGitHubWebhookSignature(secret: string, input: WebhookSignatureInput, signature: string): void {
+  verifyGitHubWebhookInput(input);
+  if (!WEBHOOK_SIGNATURE_PATTERN.test(signature)) fail("invalid_signature");
+  const expected = createHmac("sha256", secret).update(input.body).digest();
+  const supplied = Buffer.from(signature.slice(WEBHOOK_SIGNATURE_PREFIX.length), "hex");
+  if (!timingSafeEqual(expected, supplied)) fail("invalid_signature");
 }

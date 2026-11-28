@@ -26,6 +26,7 @@ import type { MarketplaceApp } from "./marketplace-model";
 export function DetailState(props: {
   status: "loading" | "loaded" | "failed";
   reference?: string | null | undefined;
+  retryable?: boolean | undefined;
   loadingLabel: string;
   onRetry: () => void;
   children: JSX.Element;
@@ -41,12 +42,14 @@ export function DetailState(props: {
       <Match when={props.status === "failed"}>
         <div class="marketplace-empty" role="alert">
           <Text as="p" variant="body-sm" tone="muted">
-            {t("marketplace.loadFailed")}
+            {t(props.retryable === false ? "marketplace.catalogOff" : "marketplace.loadFailed")}
           </Text>
           <ErrorReference reference={props.reference} />
-          <Button type="button" variant="outline" size="sm" onClick={props.onRetry}>
-            {t("common.retry")}
-          </Button>
+          <Show when={props.retryable !== false}>
+            <Button type="button" variant="outline" size="sm" onClick={props.onRetry}>
+              {t("common.retry")}
+            </Button>
+          </Show>
         </div>
       </Match>
       <Match when={props.status === "loaded"}>{props.children}</Match>
@@ -210,9 +213,11 @@ export function ListingPanel(props: {
       <Text as="p" variant="body-sm" tone="muted">
         {props.listing.error()}
       </Text>
-      <Button type="button" variant="outline" size="sm" onClick={props.listing.retry}>
-        {t("common.retry")}
-      </Button>
+      <Show when={props.listing.retryable()}>
+        <Button type="button" variant="outline" size="sm" onClick={props.listing.retry}>
+          {t("common.retry")}
+        </Button>
+      </Show>
     </div>
   );
   return (

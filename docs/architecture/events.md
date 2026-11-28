@@ -89,7 +89,7 @@ Signal then sends the exact bytes and the three header values to the host socket
 status. It also returns 503 when the host has too many pending requests or does not answer in 2.5
 seconds. Slack, webhook and GitHub deliveries share one pending budget for each host (16 requests,
 768 KiB of base64), which stays below the 1 MiB socket backpressure limit. Signal has no queue and does not store or log the
-body. The header patterns are in `packages/contracts/src/signal-protocol/webhook-route.ts`.
+body. The header patterns are in `packages/contracts/src/webhook-relay-protocol.ts`.
 
 The host (`HostEventsService.receive`) returns:
 
