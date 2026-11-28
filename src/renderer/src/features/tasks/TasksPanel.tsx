@@ -119,6 +119,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     voiceAgentId: undefined,
     voiceServerId: undefined,
     voiceThreadSend: false,
+    voiceHeld: undefined,
   };
   const showError = (message: string | null) => {
     if (message) controls.showError(message);
@@ -142,7 +143,12 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     setVoiceLevels: setLevels,
     drafts: () => ({ [key()]: draft() }),
     setDrafts: (update) => controls.setDraft(update({ [key()]: draft() })[key()]?.text ?? ""),
-    setConversationErrors: (update) => showError(update({})[key()] ?? null),
+    voiceFailure: () => null,
+    setVoiceFailure: (notice) => {
+      resources.voiceHeld = undefined;
+      showError(notice?.message ?? null);
+    },
+    platform: () => undefined,
     setComposerError: showError,
     setComposerFocusRequest: () => controls.focus(),
     clearConversationError: () => {},

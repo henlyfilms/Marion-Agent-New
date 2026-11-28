@@ -115,6 +115,32 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
       not resumed, and the chat says the action did not run. Quit twice during one other routine
       run: it resumes at most twice.
 
+## Screenshots and dictation (Phase 6a)
+
+- [ ] Run `defaults write com.apple.screencapture location ~/Pictures/Shots`, then
+      `killall SystemUIServer`. Take a screenshot. Cmd+Shift+S shows it first. Run
+      `defaults delete com.apple.screencapture location`: the picker reads the Desktop again and shows
+      only files named "Screenshot …" or "Screen Shot …".
+- [ ] Cmd+Shift+S in a chat opens the picker with the 3 newest screenshots. Keys 1, 2 and 3 attach
+      that screenshot; Enter attaches the newest. Cmd+Shift+S again closes the picker.
+- [ ] The + menu > Recent screenshots opens the same picker. "Browse all" shows a grid of at most 60.
+- [ ] A screenshot larger than 40 MB does not show. A link named "Screenshot x.png" that points to a
+      file in another folder does not show and cannot be attached.
+- [ ] A HEIC screenshot attaches as a JPEG picture.
+- [ ] Start dictation in chat A, switch to chat B (and to a channel) while it records, stop it there:
+      the text goes to the draft of chat A, not B. Do it again and switch while it transcribes.
+- [ ] Quit and open Marion Agent: the draft of chat A keeps the dictated text.
+- [ ] System Settings > Privacy & Security > Microphone: turn Marion Agent off. Start dictation: the
+      card says that microphone access is blocked and "Open System Settings" opens that pane.
+- [ ] Settings > Voice: remove the voice model, turn Wi-Fi off, start dictation: the card shows
+      "Download voice model". Turn Wi-Fi on and click it: the model downloads.
+- [ ] Record silence: the card says no speech was found, keeps the recording, and shows Retry and
+      Discard.
+- [ ] Kill the transcription helper process while it transcribes: the card shows Retry once. Kill it
+      again on retry: Retry is hidden and only Discard shows.
+- [ ] After a failed transcription, no audio file is in `~/Library/Application Support/Marion Agent`
+      or in the logs.
+
 ## Permissions and native features
 
 - [ ] Microphone permission is asked once. Dictation works and stays with its chat when you switch

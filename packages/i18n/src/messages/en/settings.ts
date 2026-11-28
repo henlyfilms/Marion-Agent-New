@@ -597,6 +597,7 @@ export const messages = defineMessages("settings", {
   "settings.shortcuts.command.globalSearch": "Search everything",
   "settings.shortcuts.command.searchChat": "Search in chat",
   "settings.shortcuts.command.focusComposer": "Focus the message box",
+  "settings.shortcuts.command.recentScreenshots": "Attach a recent screenshot",
   "settings.shortcuts.command.back": "Go back",
   "settings.shortcuts.command.forward": "Go forward",
   "settings.shortcuts.command.toggleSidebar": "Show or hide the sidebar",

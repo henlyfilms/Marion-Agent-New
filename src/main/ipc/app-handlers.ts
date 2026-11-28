@@ -29,7 +29,7 @@ import type { InterfaceSizeService } from "../interface-size-service";
 import type { LanguageService } from "../language-service";
 import { aboveAppsScreenSupport } from "../linux-wayland-output";
 import type { LogoColorService } from "../logo-color-service";
-import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
+import { MAC_MICROPHONE_SETTINGS_URL, MAC_PERMISSION_URLS } from "../mac-permission-urls";
 import { exportDiagnostics, exportOpenBotData } from "../maintenance-service";
 import { readSetupState, writeSetupState } from "../setup-store";
 import { systemHourCycle } from "../system-hour-cycle";
@@ -60,6 +60,7 @@ const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string> = {
   "grok-bot-export": GROK_BOT_EXPORT_URL,
   "chrome-extension": CHROME_EXTENSION_URL,
   "mac-screen-recording": MAC_PERMISSION_URLS["screen-recording"],
+  "mac-microphone": MAC_MICROPHONE_SETTINGS_URL,
 };
 
 import { universalMemoryRefusalText } from "../../backend/agent/universal-team-tools";

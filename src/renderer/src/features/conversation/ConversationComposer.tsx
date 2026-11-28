@@ -52,6 +52,7 @@ import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRe
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
+import { appPort } from "../../app-port";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
@@ -63,7 +64,10 @@ import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
+import { ScreenshotPicker } from "./ScreenshotPicker";
+import { screenshotsPort } from "./screenshots-port";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
+import { VoiceFailureCard } from "./VoiceFailureCard";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
 const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<string, Record<string, string>>>({});
@@ -157,6 +161,18 @@ export function ConversationComposer() {
     sideThreadOpen,
     canTeachBrowserTask,
     openBrowserTeach,
+    currentVoiceFailure,
+    retryHeldDictation,
+    discardHeldDictation,
+    dismissVoiceFailure,
+    downloadVoiceModel,
+    screenshotsAvailable,
+    screenshotPickerOpen,
+    setScreenshotPickerOpen,
+    openScreenshotPicker,
+    attachScreenshot,
+    screenshotShortcutLabel,
+    isScreenshotShortcut,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
@@ -663,6 +679,24 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
+          <ComposerStackCard when={currentVoiceFailure()}>
+            {(notice) => (
+              <VoiceFailureCard
+                notice={notice()}
+                onRetry={() => void retryHeldDictation()}
+                onDiscard={() => {
+                  discardHeldDictation();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+                onDismiss={() => {
+                  dismissVoiceFailure();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+                onDownloadModel={() => void downloadVoiceModel()}
+                onOpenMicrophoneSettings={() => void appPort().openExternal("mac-microphone")}
+              />
+            )}
+          </ComposerStackCard>
           <ComposerStackCard when={voiceLimitNotice()}>
             {() => (
               <ComposerNotice
@@ -882,11 +916,21 @@ export function ConversationComposer() {
               }
               attachDisabled={attachmentBusy()}
               onAttach={openAttachmentPicker}
+              onScreenshots={screenshotsAvailable() ? () => void openScreenshotPicker() : undefined}
+              screenshotsShortcut={screenshotShortcutLabel()}
               onPickSkill={pickSkill()}
               onTeach={teachTask()}
               onSideQuestion={askSideQuestion()}
               onVoice={openVoiceConversation()}
               newChat={newChatMenuItem()}
+            />
+            <ScreenshotPicker
+              open={screenshotPickerOpen()}
+              onOpenChange={setScreenshotPickerOpen}
+              port={screenshotsPort()}
+              shortcutLabel={screenshotShortcutLabel()}
+              isShortcut={isScreenshotShortcut}
+              onAttach={attachScreenshot}
             />
             <div class="composer-primary-actions">
               <Show when={contextUsageView(context())}>

@@ -286,4 +286,5 @@ export type ExternalDestination =
   | "hermes-install"
   | "grok-bot-export"
   | "chrome-extension"
-  | "mac-screen-recording";
+  | "mac-screen-recording"
+  | "mac-microphone";

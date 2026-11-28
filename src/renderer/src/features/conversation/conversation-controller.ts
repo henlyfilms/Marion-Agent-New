@@ -42,6 +42,7 @@ import type {
   SidebarFilePreview,
   VoiceLiveTranscript,
 } from "./conversation-types";
+import type { HeldDictation, VoiceFailureNotice } from "./dictation-failure";
 import { readStoredSidePanels, writeSidePanelsOnChange } from "./side-panel-storage";
 import type { TurnRuntime } from "./stores/activity-store";
 import { createAttachmentUploadStore } from "./stores/attachment-upload-store";
@@ -102,6 +103,7 @@ interface ConversationResources {
     | undefined;
   voiceDisposed: boolean;
   voiceRequestGeneration: number;
+  voiceHeld: HeldDictation | undefined;
   filePreviewRequestGeneration: number;
   runtimeSettingsSaveTails: Map<string, Promise<boolean>>;
   runtimeSettingsAttempts: Map<
@@ -270,6 +272,7 @@ export function createStableConversationState(
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
   const [voiceLimitReached, setVoiceLimitReached] = createSignal<ConversationTarget | null>(null);
   const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
+  const [voiceFailure, setVoiceFailure] = createSignal<VoiceFailureNotice | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
     readStoredBounds(BROWSER_PIP_STORAGE_KEY),
   );
@@ -300,6 +303,7 @@ export function createStableConversationState(
     voiceSubmitRequest: undefined,
     voiceDisposed: false,
     voiceRequestGeneration: 0,
+    voiceHeld: undefined,
     filePreviewRequestGeneration: 0,
     runtimeSettingsSaveTails: new Map(),
     runtimeSettingsAttempts: new Map(),
@@ -315,6 +319,7 @@ export function createStableConversationState(
 
   onCleanup(() => {
     resources.voiceDisposed = true;
+    resources.voiceHeld = undefined;
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
     if (resources.voiceElapsedTimer) clearInterval(resources.voiceElapsedTimer);
     if (resources.voiceRecorder?.state === "recording") resources.voiceRecorder.stop();
@@ -422,6 +427,8 @@ export function createStableConversationState(
     setVoiceLimitReached,
     voiceLanguageChoice,
     setVoiceLanguageChoice,
+    voiceFailure,
+    setVoiceFailure,
     browserPipBounds,
     setBrowserPipBounds,
     browserWindowOpen,

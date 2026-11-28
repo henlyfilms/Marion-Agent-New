@@ -11,6 +11,7 @@ export const messages = defineMessages("error.voice", {
   "error.voice.prepareRequired":
     "Local voice transcription is unavailable. Run `bun run voice:prepare` and restart Marion Agent.",
   "error.voice.transcriptionFailed": "Marion Agent could not transcribe this recording.",
+  "error.voice.engineStopped": "The voice transcription engine stopped while it transcribed this recording.",
   "error.voice.videoModelMissing": "No speech recognition model for recordings is set up in Settings → Voice.",
   "error.voice.cloud.keyRequired": "Add your {provider} API key in Settings → Voice.",
   "error.voice.cloud.keyRejected": "{provider} did not accept the API key. Check the key in Settings → Voice.",

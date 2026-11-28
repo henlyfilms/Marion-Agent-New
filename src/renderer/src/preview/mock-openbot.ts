@@ -1466,6 +1466,29 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
+    screenshots: {
+      listRecent: async ({ limit }) => ({
+        available: true,
+        folderName: "Screenshots",
+        screenshots: Array.from({ length: Math.min(limit, 8) }, (_, index) => ({
+          name: `Screenshot 2026-11-28 at 10.${String(40 - index).padStart(2, "0")}.12.png`,
+          modifiedAt: Date.now() - index * 7 * 60_000,
+          size: 480_000 + index * 1_000,
+          thumbnailUrl: null,
+        })),
+      }),
+      attach: async ({ name }) => [
+        {
+          id: `draft-${crypto.randomUUID()}`,
+          name,
+          size: 480_000,
+          kind: "image",
+          mimeType: "image/png",
+          previewKind: "image",
+          previewUrl: null,
+        },
+      ],
+    },
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
       stop: async (id) => {

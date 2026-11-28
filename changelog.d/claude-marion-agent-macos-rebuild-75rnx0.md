@@ -22,6 +22,14 @@
   most 6 times a day.
 - After a restart, interrupted routine work resumes at most twice, and work that waited for an
   approval does not resume.
+- Cmd+Shift+S, or + > Recent screenshots, opens a picker with the 3 newest screenshots from the
+  macOS screenshot folder. Keys 1, 2 and 3 attach one; "Browse all" shows up to 60. Files larger than
+  40 MB and files outside the folder are not shown.
+- Dictation stays with the chat where it started, also when you switch chats or open a channel
+  while it records or transcribes.
+- When a transcription fails, the recording is kept in memory only, with Retry and Discard. Retry
+  is hidden when the same recording cannot succeed. Microphone, voice model, no speech and engine
+  errors say what to do.
 
 ### Removed
 

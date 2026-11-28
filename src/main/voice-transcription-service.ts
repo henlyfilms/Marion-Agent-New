@@ -632,5 +632,8 @@ function userFacingError(error: unknown): Error {
   if (error instanceof HostFailure && error.category === "runtime-unavailable") {
     return new Error(sourceText("error.voice.prepareRequired"));
   }
+  if (error instanceof HostFailure && error.category === "host-exited") {
+    return new Error(sourceText("error.voice.engineStopped"));
+  }
   return new Error(sourceText("error.voice.transcriptionFailed"));
 }

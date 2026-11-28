@@ -1,0 +1,107 @@
+.agent-memories-modal.screenshot-picker {
+  width: min(600px, calc(100vw - 48px));
+  height: auto;
+  min-height: 0;
+  max-height: calc(100dvh - 48px);
+}
+
+.agent-memories-modal.screenshot-picker[data-mode="all"] {
+  width: min(840px, calc(100vw - 48px));
+  height: min(640px, calc(100dvh - 48px));
+}
+
+.screenshot-picker-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.screenshot-picker-hint {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.screenshot-picker-body {
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3);
+}
+
+.screenshot-picker-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--openbot-space-2);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.screenshot-picker-grid[data-mode="all"] {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+}
+
+.screenshot-picker-tile.ui-button {
+  width: 100%;
+  height: auto;
+  display: grid;
+  gap: var(--openbot-space-1-5);
+  justify-items: stretch;
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-1-5);
+}
+
+.screenshot-picker-frame {
+  display: grid;
+  aspect-ratio: 16 / 10;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-sm);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-muted);
+}
+
+.screenshot-picker-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.screenshot-picker-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.screenshot-picker-time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screenshot-picker-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+}
+
+.composer-add-shortcut {
+  margin-inline-start: auto;
+}
+
+.voice-failure-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+}

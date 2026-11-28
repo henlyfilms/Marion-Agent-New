@@ -439,6 +439,7 @@ const EXTERNAL_DESTINATIONS = [
   "grok-bot-export",
   "chrome-extension",
   "mac-screen-recording",
+  "mac-microphone",
 ] as const satisfies readonly ExternalDestination[];
 
 export function parseExternalDestination(input: unknown): ExternalDestination {

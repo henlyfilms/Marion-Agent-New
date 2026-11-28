@@ -445,6 +445,7 @@ import type {
   TestRoutineInput,
   UpdateRoutineInput,
 } from "./ipc-routines";
+import type { AttachScreenshotInput, ListRecentScreenshotsInput, RecentScreenshotList } from "./ipc-screenshots";
 import type { DeleteSharedTableInput, SharedTable } from "./ipc-shared-tables";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
@@ -815,6 +816,10 @@ export const IPC_ENDPOINTS = {
     startPermissionAppDrag: request<undefined, void>()("computer-use:start-permission-app-drag"),
     revealPermissionApp: request<undefined, void>()("computer-use:reveal-permission-app"),
     highlightPlacement: event<ComputerUseHighlightPlacement>()("computer-use:highlight-placement"),
+  },
+  screenshots: {
+    listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),
+    attach: scopedRequest<AttachScreenshotInput, DraftAttachment[]>()("screenshots:attach"),
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
@@ -1580,6 +1585,7 @@ export const IPC_GROUP_PATHS = {
   agentDock: "agentDock",
   computerUse: "computerUse",
   macAutomation: "macAutomation",
+  screenshots: "screenshots",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",
   customProviders: "customProviders",

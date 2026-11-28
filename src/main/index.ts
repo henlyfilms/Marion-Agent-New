@@ -107,6 +107,7 @@ import { providerDetectionIpcHandlers } from "./ipc/provider-detection-handlers"
 import { providerIpcHandlers } from "./ipc/provider-handlers";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
+import { screenshotIpcHandlers } from "./ipc/screenshot-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
@@ -146,6 +147,8 @@ import { createRendererForwarders } from "./renderer-forwarders";
 import { sendToRenderer } from "./renderer-ipc";
 import { RoutineWake } from "./routine-wake";
 import { RunMarker, type UncleanExitProperties } from "./run-marker";
+import { electronScreenshotImages } from "./screenshot-images";
+import { screenshotSourceFor } from "./screenshot-source";
 import {
   START_LOOP_EXIT_CODE,
   type StartHaltReason,
@@ -914,6 +917,11 @@ function registerIpcHandlers({
       mailbox,
       getMainWindow: getDialogParent,
       translate: language.translate,
+    }),
+    ...screenshotIpcHandlers({
+      source: screenshotSourceFor(process.platform),
+      images: electronScreenshotImages,
+      service,
     }),
     ...storageIpcHandlers({
       storage: storageUsage,

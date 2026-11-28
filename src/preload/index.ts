@@ -287,6 +287,7 @@ import {
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
+import { decodeRecentScreenshotList } from "./screenshot-decoding";
 import {
   decodeAgentInstallation,
   decodeAgentPublicationPreview,
@@ -765,6 +766,10 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,
+  }),
+  screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {
+    listRecent: decodeRecentScreenshotList,
+    attach: decodeAttachments,
   }),
   backgroundProcesses: bridgeGroup(IPC_ENDPOINTS.backgroundProcesses, {
     list: decodeBackgroundProcesses,

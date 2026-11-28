@@ -3,6 +3,8 @@ import {
   CircleDot,
   DropdownMenu,
   File,
+  Image,
+  Kbd,
   MessageCirclePlus,
   MessageCircleQuestionMark,
   Plus,
@@ -19,6 +21,8 @@ export interface ComposerAddMenuProps {
   disabled: boolean;
   attachDisabled?: boolean | undefined;
   onAttach?: (() => void) | undefined;
+  onScreenshots?: (() => void) | undefined;
+  screenshotsShortcut?: string | undefined;
   onPickSkill?: (() => void) | undefined;
   onTeach?: (() => void) | undefined;
   onSideQuestion?: (() => void) | undefined;
@@ -74,6 +78,22 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                 <File aria-hidden="true" />
                 <span>{t("composer.add.files")}</span>
               </DropdownMenu.Item>
+            </Show>
+            <Show when={props.onScreenshots}>
+              {(open) => (
+                <DropdownMenu.Item
+                  disabled={props.attachDisabled ?? false}
+                  onSelectAfterClose={() => {
+                    requestAnimationFrame(() => open()());
+                  }}
+                >
+                  <Image aria-hidden="true" />
+                  <span>{t("composer.add.screenshots")}</span>
+                  <Show when={props.screenshotsShortcut}>
+                    {(shortcut) => <Kbd class="composer-add-shortcut">{shortcut()}</Kbd>}
+                  </Show>
+                </DropdownMenu.Item>
+              )}
             </Show>
             <Show when={props.onPickSkill}>
               <DropdownMenu.Item

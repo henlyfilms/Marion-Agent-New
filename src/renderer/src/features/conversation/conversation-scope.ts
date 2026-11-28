@@ -41,7 +41,7 @@ import {
   useContext,
 } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { matchesShortcut } from "../../keyboard-shortcut-preference";
+import { matchesShortcut, shortcutLabel } from "../../keyboard-shortcut-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
 import { serverSupportsCapability } from "../servers/server-capabilities";
@@ -73,6 +73,7 @@ import {
   workspaceAgentOfPath,
 } from "./quoted-text";
 import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
+import { screenshotsPort } from "./screenshots-port";
 import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
 import { createComposerActions } from "./stores/composer-actions";
@@ -204,6 +205,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceLimitReached,
     voiceLanguageChoice,
     setVoiceLanguageChoice,
+    voiceFailure,
+    setVoiceFailure,
     markingRead,
     setMarkingRead,
     submitting,
@@ -1004,11 +1007,13 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceLevels,
     drafts,
     setDrafts,
-    setConversationErrors,
     setComposerError: setScopedComposerError,
     setComposerFocusRequest,
     clearConversationError,
     setConversationError,
+    voiceFailure,
+    setVoiceFailure,
+    platform: () => props.platform,
     viewIsMounted,
     setVoiceLimitReached: (target, reached) =>
       setVoiceLimitReached((current) =>
@@ -1047,7 +1052,23 @@ export function createConversationViewScope(props: ConversationProps) {
       reportLimit: () => toast.warning(currentText().t("composer.voice.limitReached")),
     },
   });
-  const { startVoiceRecording, stopVoiceRecording, stopVoiceRecordingAndSend, cancelVoiceRecording } = voice;
+  const {
+    startVoiceRecording,
+    stopVoiceRecording,
+    stopVoiceRecordingAndSend,
+    cancelVoiceRecording,
+    retryHeldDictation,
+    discardHeldDictation,
+    dismissVoiceFailure,
+    downloadVoiceModel,
+  } = voice;
+  const currentVoiceFailure = () => {
+    const notice = voiceFailure();
+    const target = currentTarget();
+    return notice && target && notice.target.agentId === target.agentId && notice.target.serverId === target.serverId
+      ? notice
+      : null;
+  };
   const branchThread = async (sourceTaskId: string | null, messageId: string) => {
     const onBranch = props.threads?.onBranch;
     if (!onBranch || !(await onBranch(sourceTaskId, messageId))) return;
@@ -1078,6 +1099,29 @@ export function createConversationViewScope(props: ConversationProps) {
     else setComposerFocusRequest((value) => value + 1);
     return true;
   };
+  const [screenshotPicker, setScreenshotPicker] = createSignal<ConversationTarget | null>(null);
+  const screenshotsAvailable = () =>
+    !props.runtime && props.platform === "darwin" && !props.workspaceCovered && currentTarget() !== undefined;
+  const openScreenshotPicker = (): boolean => {
+    const target = currentTarget();
+    if (!screenshotsAvailable() || !target) return false;
+    setScreenshotPicker(target);
+    return true;
+  };
+  const screenshotPickerOpen = () => screenshotPicker() !== null;
+  const setScreenshotPickerOpen = (open: boolean) => {
+    if (open) openScreenshotPicker();
+    else setScreenshotPicker(null);
+  };
+  async function attachScreenshot(name: string): Promise<void> {
+    const target = screenshotPicker() ?? currentTarget();
+    if (!target) return;
+    const attachments = await screenshotsPort().attach({ name }, target.serverId);
+    await addAttachments(attachments, target);
+    setComposerFocusRequest((current) => current + 1);
+  }
+  const screenshotShortcutLabel = () => shortcutLabel("recentScreenshots", currentText().t);
+  const isScreenshotShortcut = (event: KeyboardEvent) => matchesShortcut(event, "recentScreenshots");
   const threadShortcutAction = (event: KeyboardEvent): (() => boolean) | undefined => {
     if (matchesShortcut(event, "newThread"))
       return () => {
@@ -1088,6 +1132,7 @@ export function createConversationViewScope(props: ConversationProps) {
     if (matchesShortcut(event, "previousThread")) return () => openNeighborThread(-1);
     if (matchesShortcut(event, "nextThread")) return () => openNeighborThread(1);
     if (matchesShortcut(event, "focusComposer")) return focusComposer;
+    if (matchesShortcut(event, "recentScreenshots")) return openScreenshotPicker;
     return undefined;
   };
   const handleThreadShortcut = (event: KeyboardEvent) => {
@@ -3020,6 +3065,18 @@ export function createConversationViewScope(props: ConversationProps) {
     voicePhase,
     voiceThreadKey,
     voiceModelProgress,
+    currentVoiceFailure,
+    retryHeldDictation,
+    discardHeldDictation,
+    dismissVoiceFailure,
+    downloadVoiceModel,
+    screenshotsAvailable,
+    screenshotPickerOpen,
+    setScreenshotPickerOpen,
+    openScreenshotPicker,
+    attachScreenshot,
+    screenshotShortcutLabel,
+    isScreenshotShortcut,
   };
 }
 
