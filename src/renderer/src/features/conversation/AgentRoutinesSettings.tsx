@@ -103,6 +103,7 @@ interface RoutineDraft {
 interface WebhookEditorState {
   secret: string | null;
   connected: boolean | null;
+  relayMissing: boolean;
 }
 
 const LIMIT_POLICY_LABELS = {
@@ -147,6 +148,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [webhook, setWebhook] = createStore<WebhookEditorState>({
     secret: null,
     connected: null,
+    relayMissing: false,
   });
   const [loading, setLoading] = createSignal(true);
   const [routinesLoaded, setRoutinesLoaded] = createSignal(false);
@@ -255,10 +257,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         (status) =>
           setWebhook((state) => {
             state.connected = status.connected;
+            state.relayMissing = !status.supported;
           }),
         () =>
           setWebhook((state) => {
             state.connected = null;
+            state.relayMissing = false;
           }),
       );
     },
@@ -996,6 +1000,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       url={savedWebhook()?.url ?? null}
                       saved={savedWebhook() !== null}
                       connected={webhook.connected}
+                      relayMissing={webhook.relayMissing}
                       eventType={current().eventType}
                       filters={current().eventFilters}
                       onEventTypeChange={(eventType) => changeDraft((value) => ({ ...value, eventType }))}

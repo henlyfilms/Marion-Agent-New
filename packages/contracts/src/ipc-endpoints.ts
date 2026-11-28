@@ -533,6 +533,7 @@ import type {
   VoiceTranscriptionInput,
   VoiceTranscriptionResult,
 } from "./ipc-voice";
+import type { SaveWebhookRelayInput, WebhookRelayStatus } from "./ipc-webhook-relay";
 import type { WorkflowFileSaveResult } from "./ipc-workflow-file";
 import type { WorkflowFolderAction, WorkflowFoldersSnapshot } from "./ipc-workflow-folders";
 import type {
@@ -854,6 +855,13 @@ export const IPC_ENDPOINTS = {
     addComposio: request<AddComposioServerInput, void>()("marion-life:add-composio"),
     changed: event<MarionLifeState>()("marion-life:changed"),
     connectivity: event<ConnectivityNotice>()("marion-life:connectivity"),
+  },
+  webhookRelay: {
+    getStatus: request<undefined, WebhookRelayStatus>()("webhook-relay:get-status"),
+    save: request<SaveWebhookRelayInput, WebhookRelayStatus>()("webhook-relay:save"),
+    remove: request<undefined, WebhookRelayStatus>()("webhook-relay:remove"),
+    test: request<undefined, WebhookRelayStatus>()("webhook-relay:test"),
+    changed: event<WebhookRelayStatus>()("webhook-relay:changed"),
   },
   linuxComputer: {
     overview: request<undefined, LinuxComputerOverview>()("linux-computer:overview"),
@@ -1652,6 +1660,7 @@ export const IPC_GROUP_PATHS = {
   macAutomation: "macAutomation",
   screenshots: "screenshots",
   marionLife: "marionLife",
+  webhookRelay: "webhookRelay",
   linuxComputer: "linuxComputer",
   learning: "learning",
   marionImport: "marionImport",

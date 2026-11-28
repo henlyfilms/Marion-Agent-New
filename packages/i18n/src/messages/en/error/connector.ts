@@ -8,6 +8,11 @@ export const messages = defineMessages("error.connector", {
   "error.connector.marionLifeHeartbeatUnavailable": "Marion Life cannot receive heartbeats yet.",
   "error.connector.composioUrlInvalid": "Enter the https address of your Composio MCP server (composio.dev).",
   "error.connector.composioSaveFailed": "Marion Agent could not add Composio. Try again.",
+  "error.connector.webhookRelayUrlInvalid":
+    "Enter the https:// address of your webhook relay. Use http:// only for localhost.",
+  "error.connector.webhookRelayTokenInvalid":
+    "Enter the relay token: 16 to 512 characters with no spaces. It is the RELAY_TOKEN of the relay.",
+  "error.connector.webhookRelaySaveFailed": "Marion Agent could not save the webhook relay. Try again.",
   "error.connector.githubUnavailable": "This build of Marion Agent has no GitHub App.",
   "error.connector.githubDenied": "The GitHub sign-in was refused.",
   "error.connector.githubCodeExpired": "The GitHub code expired. Connect GitHub again.",

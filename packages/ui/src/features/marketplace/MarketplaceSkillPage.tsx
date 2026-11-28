@@ -343,6 +343,7 @@ export function MarketplaceSkillPage(props: { scope: MarketplaceScope; listing: 
             <DetailState
               status={detail.status()}
               reference={detail.reference()}
+              retryable={detail.retryable()}
               loadingLabel={t("marketplace.skill.loading")}
               onRetry={detail.retry}
             >

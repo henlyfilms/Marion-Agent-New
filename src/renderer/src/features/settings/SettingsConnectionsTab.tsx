@@ -19,6 +19,7 @@ import {
 import { createSignal, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
+import { WebhookRelaySection } from "./WebhookRelaySection";
 
 export function SettingsConnectionsTab() {
   const i18n = useI18n();
@@ -276,6 +277,7 @@ export function SettingsConnectionsTab() {
               </Item>
             </ItemGroup>
           </SettingsSection>
+          <WebhookRelaySection onError={setError} />
           <Show when={error()}>
             {(message) => (
               <Alert tone="danger" role="alert">

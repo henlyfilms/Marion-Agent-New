@@ -380,6 +380,13 @@ import { spawnVoiceSpeechHost } from "./voice-speech-host-process";
 import { VoiceSpeechService } from "./voice-speech-service";
 import { spawnVoiceTranscriptionHost } from "./voice-transcription-host-process";
 import { VoiceTranscriptionService } from "./voice-transcription-service";
+import { WebhookRelayClient } from "./webhook-relay-client";
+import {
+  WEBHOOK_RELAY_SETTINGS_FILE,
+  WEBHOOK_RELAY_TOKEN_FILE,
+  WebhookRelaySettings,
+  webhookRelayPreferenceStore,
+} from "./webhook-relay-settings";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
@@ -474,6 +481,7 @@ const TEARDOWN_ORDER = {
   remoteDesktop: 80,
   routineResults: 84,
   messaging: 85,
+  webhookRelay: 85.4,
   hostEvents: 85.5,
   watchWidgetPush: 85.7,
   watchRelay: 85.75,
@@ -611,6 +619,8 @@ export interface ApplicationServices {
   events: HostEventsService;
   eventsRuntime: HostEventsRuntime;
   webhookPrincipal: () => string | null;
+  webhookRelay: WebhookRelayClient;
+  webhookRelaySettings: WebhookRelaySettings;
   customProviders: CustomProviderStore;
   customProviderChanges: CustomProviderChanges;
   customAgentChanges: CustomAgentChanges;
@@ -2267,7 +2277,24 @@ export async function createApplicationServices({
     onError: (message, error) => logger.warn(message, toLogValue(error)),
   });
   teardown.push(TEARDOWN_ORDER.machineAlerts, "the machine alert check", () => machineAlerts.close());
-  const webhookPrincipal = (): string => LOCAL_OWNER_ID;
+  const webhookRelayPreference = webhookRelayPreferenceStore(
+    join(app.getPath("userData"), WEBHOOK_RELAY_SETTINGS_FILE),
+  );
+  await runCauseEffect(webhookRelayPreference.load());
+  const webhookRelayToken = new VoiceApiKeyStore({
+    path: join(app.getPath("userData"), WEBHOOK_RELAY_TOKEN_FILE),
+    cipher: secretCipher,
+  });
+  await runCauseEffect(webhookRelayToken.load());
+  const webhookRelay = new WebhookRelayClient({
+    receive: (delivery) => events.receive(delivery),
+    changed: (status) => {
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.webhookRelay.changed, status);
+    },
+  });
+  teardown.push(TEARDOWN_ORDER.webhookRelay, "the webhook relay", () => Effect.runPromise(webhookRelay.dispose()));
+  const webhookPrincipal = (): string | null => (webhookRelay.configured() ? LOCAL_OWNER_ID : null);
   const events = new HostEventsService({
     routines: service.routineRecords,
     agentKeys: hostAgentWebhookKeys(
@@ -2279,9 +2306,20 @@ export async function createApplicationServices({
       changed: (workflowId) => service.notifyWorkflowsChanged(workflowId),
     },
     cipher: secretCipher,
+    relay: webhookRelay,
     accountPrincipal: webhookPrincipal,
   });
   const eventsRuntime = new HostEventsRuntime(events);
+  const webhookRelaySettings = new WebhookRelaySettings({
+    preference: webhookRelayPreference,
+    token: webhookRelayToken,
+    client: webhookRelay,
+    changed: () => {
+      eventsRuntime.setAccountPrincipal(webhookPrincipal());
+      eventsRuntime.syncRoutes({ all: true });
+    },
+  });
+  webhookRelaySettings.start();
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
     await Effect.runPromise(eventsRuntime.stop());
   });
@@ -2919,6 +2957,8 @@ export async function createApplicationServices({
     events,
     eventsRuntime,
     webhookPrincipal,
+    webhookRelay,
+    webhookRelaySettings,
     customProviders,
     customProviderChanges,
     customAgentChanges,

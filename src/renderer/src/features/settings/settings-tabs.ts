@@ -118,6 +118,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.connections.marionLife.outbox.description",
       },
       { titleKey: "settings.connections.composio.title", descriptionKey: "settings.connections.composio.description" },
+      {
+        titleKey: "settings.connections.webhookRelay.title",
+        descriptionKey: "settings.connections.webhookRelay.description",
+      },
     ],
   },
   {

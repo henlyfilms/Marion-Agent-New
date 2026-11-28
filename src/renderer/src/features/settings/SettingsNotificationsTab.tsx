@@ -47,20 +47,12 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
   };
   return (
     <>
-      <SettingsSection
-        title={
-          <NotificationScopeTitle
-            title={i18n.t("settings.notifications.whatYouHear")}
-            scope="settings.notifications.allDevices"
-          />
-        }
-      >
+      <SettingsSection title={<NotificationScopeTitle title={i18n.t("settings.notifications.whatYouHear")} />}>
         <NotificationMatrix
           data-settings-row="settings.notifications.whatYouHear"
           servers={props.levels
             .matrixServers()
             .map((server) => ({ ...server, name: i18n.t("settings.notifications.allAgents") }))}
-          device="computer"
           onSetServerLevel={props.onSetServerLevel}
           onSetAgentLevel={props.levels.setAgentLevel}
           onRetry={props.levels.retry}

@@ -48,13 +48,11 @@ export interface NotificationMatrixServer {
   muted: boolean;
   mutedUntil: number | null;
   offline: boolean;
-  deviceOnly: boolean;
   agents: NotificationMatrixAgents;
 }
 
 export interface NotificationMatrixProps {
   servers: readonly NotificationMatrixServer[];
-  device: "computer" | "browser";
   onSetServerLevel: (serverId: string, level: ServerNotificationLevel) => Promise<void>;
   onSetAgentLevel: (serverId: string, agentId: string, level: ServerNotificationLevel | null) => Promise<void>;
   onMute?: ((serverId: string, durationMs: number | null) => Promise<void>) | undefined;
@@ -200,7 +198,7 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{server().name}</ItemTitle>
-                  <ServerNotes server={server()} device={props.device} />
+                  <ServerNotes server={server()} />
                 </ItemContent>
                 <ItemActions>
                   <Show when={!server().offline && server().agents.status === "failed" && props.onRetry}>
@@ -297,19 +295,12 @@ function isLevel(value: string): value is ServerNotificationLevel {
   return SERVER_NOTIFICATION_LEVELS.some((level) => level === value);
 }
 
-function ServerNotes(props: { server: NotificationMatrixServer; device: NotificationMatrixProps["device"] }) {
+function ServerNotes(props: { server: NotificationMatrixServer }) {
   const { t, format } = useText();
   const notes = (): string[] => {
     const server = props.server;
     const keys: AppTextKey[] = [];
     if (server.offline) keys.push("settings.notificationMatrix.offline");
-    if (server.deviceOnly) {
-      keys.push(
-        props.device === "browser"
-          ? "settings.notificationMatrix.thisBrowserOnly"
-          : "settings.notificationMatrix.thisComputerOnly",
-      );
-    }
     if (!server.offline) {
       if (server.agents.status === "loading") keys.push("settings.notificationMatrix.loading");
       if (server.agents.status === "failed") keys.push("settings.notificationMatrix.loadFailed");

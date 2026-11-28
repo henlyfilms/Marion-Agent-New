@@ -324,6 +324,7 @@ import {
   decodeSubmissions,
 } from "./skills-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
+import { decodeWebhookRelayStatus } from "./webhook-relay-decoding";
 import {
   decodeWorkflowDetail,
   decodeWorkflowFileSaveResult,
@@ -790,6 +791,13 @@ const openbotApi: OpenBotDesktopApi = {
     addComposio: decodeVoid,
     changed: decodeMarionLifeState,
     connectivity: decodeConnectivityNotice,
+  }),
+  webhookRelay: bridgeGroup(IPC_ENDPOINTS.webhookRelay, {
+    getStatus: decodeWebhookRelayStatus,
+    save: decodeWebhookRelayStatus,
+    remove: decodeWebhookRelayStatus,
+    test: decodeWebhookRelayStatus,
+    changed: decodeWebhookRelayStatus,
   }),
   linuxComputer: bridgeGroup(IPC_ENDPOINTS.linuxComputer, {
     overview: decodeLinuxComputerOverview,

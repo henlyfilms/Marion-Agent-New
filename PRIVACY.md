@@ -42,6 +42,13 @@ Marion Agent connects only to these destinations:
   or setting of the Mac, and it sees only its own shared folder.
 - **Provider CLI and package downloads** from the provider's own release source, when the owner
   installs or updates a provider.
+- **The webhook relay that the owner runs**, only after the owner adds its URL and token in
+  Settings > Connections > Webhook relay. It is the owner's own Cloudflare Worker or server (see
+  `relay/` and [docs/webhooks.md](docs/webhooks.md)), not a service of Marion Agent. Marion Agent
+  keeps one connection to it and sends the relay token and the route IDs of its webhook routines.
+  Webhook requests from senders pass through it to the Mac: their headers, signature and body. The
+  relay does not store bodies, does not get the signing secrets, and answers for the Mac. The token
+  is kept encrypted on the Mac.
 - **The app update feed**, to find and download new versions of Marion Agent.
 
 Pictures in chats follow the same list: a picture or a site icon in an agent's reply loads from the

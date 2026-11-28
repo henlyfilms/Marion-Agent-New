@@ -123,7 +123,6 @@ export function createNotificationLevelsStore(options: {
       muted: server.notificationsMuted,
       mutedUntil: server.notificationsMutedUntil,
       offline: serverOffline(server),
-      deviceOnly: !serverKeepsLevels(server),
       agents: matrixAgents(server),
     })),
   );

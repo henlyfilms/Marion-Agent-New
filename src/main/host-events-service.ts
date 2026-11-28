@@ -17,15 +17,13 @@ import type {
 } from "@openbot/contracts/ipc-events";
 import { isEventJsonValue } from "@openbot/contracts/ipc-events";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { STANDARD_WEBHOOKS_FORMAT, WEBHOOK_ROUTES_LIMIT } from "@openbot/contracts/signal-protocol/webhook-route";
 import {
+  GITHUB_WEBHOOK_FORMAT,
   WEBHOOK_DELIVERY_BODY_BYTES_LIMIT,
   type WebhookDeliveryStatus,
-} from "@openbot/contracts/signal-protocol/messages";
-import {
-  STANDARD_WEBHOOKS_FORMAT,
-  WEBHOOK_ROUTES_LIMIT,
-  type WebhookSignatureFormat,
-} from "@openbot/contracts/signal-protocol/webhook-route";
+  type WebhookRelayFormat,
+} from "@openbot/contracts/webhook-relay-protocol";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
@@ -50,7 +48,12 @@ import {
   WebhookRouteConflict,
 } from "./host-events-api";
 import type { SecretCipher } from "./provider-credential-store";
-import { signWebhookBody, verifyStandardWebhookSignature, verifyWebhookSignature } from "./webhook-security";
+import {
+  signWebhookBody,
+  verifyGitHubWebhookSignature,
+  verifyStandardWebhookSignature,
+  verifyWebhookSignature,
+} from "./webhook-security";
 
 const logger = createOpenBotLogger("host-events");
 
@@ -60,7 +63,8 @@ export interface WebhookIngressDelivery {
   timestamp: string;
   signature: string;
   body: Uint8Array;
-  format?: WebhookSignatureFormat;
+  format?: WebhookRelayFormat;
+  event?: string;
 }
 const DEFAULT_ACTIVITY_LIMIT = 50;
 const DEFAULT_RUN_LIMIT = 10;
@@ -99,7 +103,7 @@ type WebhookIgnoredReason = "event-type" | "filter" | "inactive" | "busy" | "ref
 
 export interface WebhookDeliveryReport {
   ownerKind: WebhookRouteOwner["kind"] | null;
-  format: "openbot" | "standard";
+  format: "openbot" | "standard" | "github";
   result: WebhookDeliveryResult;
   ignoredReason: WebhookIgnoredReason | null;
   status: WebhookDeliveryStatus;
@@ -279,6 +283,33 @@ function decodeStandardWebhookBody(body: Uint8Array): DecodedWebhookBody | null 
   return { type: value.type, occurredAt, data: value };
 }
 
+const GITHUB_PING_EVENT = "ping";
+
+function decodeGitHubWebhookBody(body: Uint8Array, event: string, receivedAt: string): DecodedWebhookBody | null {
+  const value = parseJsonObject(body);
+  if (!value || !isEventJsonValue(value)) return null;
+  const type = isString(value.action) ? `${event}.${value.action}` : event;
+  if (!isEventType(type)) return null;
+  return { type, occurredAt: receivedAt, data: value };
+}
+
+function reportFormat(format: WebhookRelayFormat | undefined): WebhookDeliveryReport["format"] {
+  if (format === STANDARD_WEBHOOKS_FORMAT) return "standard";
+  return format === GITHUB_WEBHOOK_FORMAT ? "github" : "openbot";
+}
+
+function verifyDelivery(secret: string, input: WebhookIngressDelivery): void {
+  if (input.format === STANDARD_WEBHOOKS_FORMAT) verifyStandardWebhookSignature(secret, input, input.signature);
+  else if (input.format === GITHUB_WEBHOOK_FORMAT) verifyGitHubWebhookSignature(secret, input, input.signature);
+  else verifyWebhookSignature(secret, input, input.signature);
+}
+
+function decodeDeliveryBody(input: WebhookIngressDelivery, receivedAt: string): DecodedWebhookBody | null {
+  if (input.format === STANDARD_WEBHOOKS_FORMAT) return decodeStandardWebhookBody(input.body);
+  if (input.format !== GITHUB_WEBHOOK_FORMAT) return decodeWebhookBody(input.body);
+  return input.event === undefined ? null : decodeGitHubWebhookBody(input.body, input.event, receivedAt);
+}
+
 export class HostEventsService implements HostEventsApi {
   readonly #options: HostEventsServiceOptions;
   #accountPrincipal: string | null;
@@ -292,7 +323,10 @@ export class HostEventsService implements HostEventsApi {
   }
 
   getStatus() {
-    return Effect.sync(() => ({ supported: true, connected: this.#options.relay?.connected() ?? false }));
+    return Effect.sync(() => ({
+      supported: this.#options.relay !== undefined && this.#options.accountPrincipal() !== null,
+      connected: this.#options.relay?.connected() ?? false,
+    }));
   }
 
   readonly listRoutines = Effect.fn("HostEvents.listRoutines")(function* (
@@ -492,8 +526,7 @@ export class HostEventsService implements HostEventsApi {
         syncPrincipal === this.#options.accountPrincipal();
       if (!isCurrent()) return true;
       if (this.#options.accountPrincipal() === null) {
-        relay.setEnabled(false);
-        return true;
+        return yield* this.#disable(relay);
       }
       const routes = this.#options.routines.routes;
       let failed = false;
@@ -501,8 +534,7 @@ export class HostEventsService implements HostEventsApi {
       for (const routeId of yield* eventStep(() => routes.pendingRevocations())) {
         if (!isCurrent()) return true;
         if (this.#options.accountPrincipal() === null) {
-          relay.setEnabled(false);
-          return true;
+          return yield* this.#disable(relay);
         }
         const revoked = yield* Effect.result(relay.revokeRoute(routeId));
         if (!isCurrent()) return true;
@@ -518,8 +550,7 @@ export class HostEventsService implements HostEventsApi {
       for (const route of current) {
         if (!isCurrent()) return true;
         if (this.#options.accountPrincipal() === null) {
-          relay.setEnabled(false);
-          return true;
+          return yield* this.#disable(relay);
         }
         if (!options.all && route.url !== null) continue;
         if (!hostChecked) {
@@ -550,16 +581,12 @@ export class HostEventsService implements HostEventsApi {
       }
       if (!isCurrent()) return true;
       if (this.#options.accountPrincipal() === null) {
-        relay.setEnabled(false);
-        return true;
+        return yield* this.#disable(relay);
       }
       const enabled = current.length > 0;
       if (changed && enabled) relay.refresh();
       relay.setEnabled(enabled);
-      for (const owner of updatedOwners.values()) {
-        if (owner.kind === "workflow") this.#options.workflows?.changed(owner.id);
-        else this.#options.routines.changed(owner);
-      }
+      this.#notifyOwners(updatedOwners.values());
       if (failed) logger.warn("Some webhook routes are not ready. Local settings were retained.");
       return !failed;
     },
@@ -573,6 +600,26 @@ export class HostEventsService implements HostEventsApi {
         ),
       ),
   ).bind(this);
+
+  readonly #disable = Effect.fn("HostEvents.disable")(function* (this: HostEventsService, relay: HostWebhookRelay) {
+    relay.setEnabled(false);
+    const routes = this.#options.routines.routes;
+    const clearedOwners = new Map<string, WebhookRouteOwner>();
+    for (const route of yield* eventStep(() => routes.list())) {
+      if (route.url === null) continue;
+      yield* eventStep(() => routes.setUrl(route.routeId, null));
+      clearedOwners.set(`${route.owner.kind}:${route.owner.id}`, route.owner);
+    }
+    this.#notifyOwners(clearedOwners.values());
+    return true;
+  });
+
+  #notifyOwners(owners: Iterable<WebhookRouteOwner>): void {
+    for (const owner of owners) {
+      if (owner.kind === "workflow") this.#options.workflows?.changed(owner.id);
+      else this.#options.routines.changed(owner);
+    }
+  }
 
   setAccountPrincipal(principalId: string | null): void {
     if (principalId === this.#accountPrincipal) return;
@@ -592,7 +639,7 @@ export class HostEventsService implements HostEventsApi {
     const received = processed?.received ?? null;
     this.#options.onDelivery?.({
       ownerKind: processed?.ownerKind ?? null,
-      format: input.format === STANDARD_WEBHOOKS_FORMAT ? "standard" : "openbot",
+      format: reportFormat(input.format),
       result: processed ? (processed.refusal ?? (received ? deliveryResult(received) : "failed")) : "failed",
       ignoredReason: received?.kind === "ignored" ? received.reason : null,
       status: processed?.status ?? 503,
@@ -625,13 +672,13 @@ export class HostEventsService implements HostEventsApi {
       logger.warn("A webhook signing secret could not be decrypted.");
       return refused(503, "secret_unreadable", ownerKind);
     }
-    const standard = input.format === STANDARD_WEBHOOKS_FORMAT;
-    const verify = standard ? verifyStandardWebhookSignature : verifyWebhookSignature;
-    const authenticated = yield* Effect.result(eventStep(() => verify(secret.success, input, input.signature)));
+    const authenticated = yield* Effect.result(eventStep(() => verifyDelivery(secret.success, input)));
     if (authenticated._tag === "Failure") return refused(401, "bad_signature", ownerKind);
-    const body = standard ? decodeStandardWebhookBody(input.body) : decodeWebhookBody(input.body);
-    if (!body) return refused(400, "bad_body", ownerKind, true);
+    if (input.format === GITHUB_WEBHOOK_FORMAT && input.event === GITHUB_PING_EVENT)
+      return refused(200, "ignored", ownerKind, true);
     const receivedAt = new Date().toISOString();
+    const body = decodeDeliveryBody(input, receivedAt);
+    if (!body) return refused(400, "bad_body", ownerKind, true);
     const event = {
       deliveryId: input.deliveryId,
       eventType: body.type,

@@ -80,6 +80,7 @@
     "./signal-protocol/telegram-route": "./src/signal-protocol/telegram-route.ts",
     "./signal-protocol/ticket": "./src/signal-protocol/ticket.ts",
     "./signal-protocol/webhook-route": "./src/signal-protocol/webhook-route.ts",
+    "./webhook-relay-protocol": "./src/webhook-relay-protocol.ts",
     "./spreadsheet-workbook": "./src/spreadsheet-workbook.ts",
     "./office-zip": "./src/office-zip.ts",
     "./team-api-routes": "./src/team-api-routes.ts",
