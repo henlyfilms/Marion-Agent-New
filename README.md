@@ -24,6 +24,35 @@ servers.
 - Marion Life (tasks, projects, calendar) and Composio apps through MCP.
 - An import path for the old Marion Agent bot export.
 
+## Start here
+
+1. Install the tools on the Mac (one time):
+
+   ```bash
+   curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.2"
+   ```
+
+   ```bash
+   brew install node@24 git
+   ```
+
+2. Get the code:
+
+   ```bash
+   git clone https://github.com/henlyfilms/Marion-Agent-New.git && cd Marion-Agent-New
+   ```
+
+3. Build the app: `bun install --frozen-lockfile`, then `bun run dist:mac`.
+4. Copy `dist/mac-arm64/Marion Agent.app` to `/Applications` and open it.
+5. Follow the first-start screens: connect Claude Code, Codex or Gemini, and allow the
+   Microphone and Screen Recording when macOS asks.
+6. Optional: import the old bots. Settings > Import, choose `marion-agent-bots-export.md`, read
+   the dry run, then select Import.
+7. Optional: webhook routines. Deploy the relay ([docs/webhooks.md](docs/webhooks.md)), then
+   enter its URL and token in Settings > Connections > Webhook relay.
+
+To try a change without a build, run `bun run dev` instead of steps 3 and 4.
+
 ## Development
 
 Requirements: Bun 1.4.2 and Node.js 24 (`.nvmrc`).
