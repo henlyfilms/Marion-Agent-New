@@ -4,8 +4,8 @@ import type {
   AgentDefaultSetting,
   AgentDefaults,
   ClientAgentSummary,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertContent,
@@ -31,7 +31,7 @@ import {
   SettingsSection,
   SwitchField,
   Text,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
@@ -45,7 +45,7 @@ export type AgentDefaultsAgent = Pick<
   "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl" | AgentDefaultKey | "busyMessageMode"
 >;
 
-export const AGENT_DEFAULT_SETTINGS = [
+const AGENT_DEFAULT_SETTINGS = [
   {
     key: "allowAutomation",
     title: "agentSettings.automation.title",
@@ -68,7 +68,7 @@ export function agentDefaultSettingTitle(setting: AgentDefaultSetting): AppTextK
   return AGENT_DEFAULT_SETTINGS.find((item) => item.key === setting)?.title ?? "settings.tab.agents.title";
 }
 
-export function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefaultSetting): AgentDefaultChoice {
+function agentDefaultChoice(agent: AgentDefaultsAgent, setting: AgentDefaultSetting): AgentDefaultChoice {
   if (setting === "busyMessageMode") {
     if (agent.busyMessageMode === undefined) return "default";
     return agent.busyMessageMode === "steer" ? "on" : "off";
@@ -154,7 +154,7 @@ export function SettingsAgentsTab(props: SettingsAgentsTabProps) {
 
   const loadError = () => (
     <Show when={props.loadFailed}>
-      <Alert tone="danger" role="alert" report={{ operation: "settings", source: "system", cause_code: "unknown" }}>
+      <Alert tone="danger" role="alert">
         <AlertContent>
           <AlertDescription>{t("settings.agentDefaults.loadFailed")}</AlertDescription>
         </AlertContent>

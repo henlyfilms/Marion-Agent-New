@@ -13,11 +13,10 @@ import {
   SettingsSection,
   Switch,
   Text,
-} from "@openbot/ui";
-import { McpSignInLinkCopy } from "@openbot/ui/features/settings/McpSignInDialog";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { McpSignInLinkCopy } from "@marion/ui/features/settings/McpSignInDialog";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createStore, Show } from "solid-js";
-import { McpRelaySignIn } from "./McpRelaySignIn";
 import { McpSignInAppSection } from "./McpSignInAppSection";
 import { asksForSignIn, type McpServerTools, type SettledTest, useMcpRuns } from "./mcp-server-tools";
 import {
@@ -43,7 +42,6 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
   const runs = useMcpRuns(() => props.tools);
   const [state, setState] = createStore<ControlsState>({ busy: null, error: "", test: null, signInAppShown: false });
   let run = 0;
-  let testButton: HTMLButtonElement | undefined;
 
   const config = createMemo(() => props.tools.servers().find((candidate) => candidate.id === props.id));
   const signedIn = () => Boolean(props.tools.signIns()[props.id]?.signedIn);
@@ -261,9 +259,6 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
                   </Show>
                 </Show>
                 <Button
-                  ref={(element: HTMLButtonElement) => {
-                    testButton = element;
-                  }}
                   type="button"
                   size="sm"
                   variant="outline"
@@ -309,13 +304,6 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
               </Text>
             )}
           </Show>
-
-          <McpRelaySignIn
-            tools={props.tools}
-            pending={waiting()}
-            onCancel={cancelSignIn}
-            returnFocus={() => testButton}
-          />
         </SettingsSection>
       )}
     </Show>
@@ -325,14 +313,7 @@ export function McpServerControls(props: { tools: McpServerTools; id: string }) 
       {connection}
       <Show when={state.signInAppShown ? signInApp() : undefined}>
         {(api) => (
-          <McpSignInAppSection
-            api={api()}
-            mcpServerId={props.id}
-            urlChanged={false}
-            hostName={props.tools.signIn()?.relay?.hostName}
-            relayed={props.tools.signIn()?.relay !== undefined}
-            disabled={state.busy !== null}
-          />
+          <McpSignInAppSection api={api()} mcpServerId={props.id} urlChanged={false} disabled={state.busy !== null} />
         )}
       </Show>
     </>

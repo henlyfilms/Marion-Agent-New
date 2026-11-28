@@ -8,10 +8,8 @@ import {
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   type ExternalLinkTarget,
   type QuitGuard,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import type { SendShortcutMode } from "../conversation/send-shortcut";
-
-export type { SendShortcutMode };
 
 export const SOUND_THEMES = ["default", "mech", "bubble", "press"] as const;
 export type SoundTheme = (typeof SOUND_THEMES)[number];
@@ -45,13 +43,11 @@ export interface GeneralSettingsValue {
   busyMessageMode: BusyMessageMode;
   agentDefaults: AgentDefaults;
   agentMemoryLimit: AgentMemoryLimit;
-  keepRemoteSessions: boolean;
   soundFeedback: boolean;
   soundTheme: SoundTheme;
   autoDownloadUpdates: boolean;
   allowRemoteUpdates: boolean;
   autoInstallUpdates: boolean;
-  productAnalytics: boolean;
 }
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
@@ -79,11 +75,9 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   busyMessageMode: DEFAULT_BUSY_MESSAGE_MODE,
   agentDefaults: DEFAULT_AGENT_DEFAULTS,
   agentMemoryLimit: DEFAULT_AGENT_MEMORY_LIMIT,
-  keepRemoteSessions: true,
   soundFeedback: false,
   soundTheme: "default",
   autoDownloadUpdates: true,
   allowRemoteUpdates: true,
   autoInstallUpdates: false,
-  productAnalytics: false,
 };

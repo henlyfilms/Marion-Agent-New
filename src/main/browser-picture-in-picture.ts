@@ -1,4 +1,4 @@
-import type { BrowserBounds, BrowserPictureInPictureEvent } from "@openbot/contracts/ipc";
+import type { BrowserBounds, BrowserPictureInPictureEvent } from "@marion/contracts/ipc";
 import { Effect, Schema } from "effect";
 import { BrowserWindow, screen, WebContentsView } from "electron";
 import type { BrowserHost } from "../backend/browser-host";
@@ -20,10 +20,6 @@ interface BrowserPictureInPictureOptions {
   onEvent: (event: BrowserPictureInPictureEvent) => void;
 }
 
-export interface BrowserPictureInPictureLiveView {
-  clipboard: boolean;
-}
-
 const HOVER_POLL_INTERVAL_MS = 150;
 const PICTURE_IN_PICTURE_DARK_BACKGROUND = "#111415";
 
@@ -42,7 +38,6 @@ export class BrowserPictureInPicture {
   readonly open = Effect.fn("BrowserPictureInPicture.open")(function* (
     this: BrowserPictureInPicture,
     savedBounds?: BrowserBounds,
-    liveView?: BrowserPictureInPictureLiveView,
   ): Effect.fn.Return<BrowserBounds, PictureInPictureFailed> {
     const existing = this.#window;
     if (existing && !existing.isDestroyed()) {
@@ -67,7 +62,7 @@ export class BrowserPictureInPicture {
       maximizable: false,
       skipTaskbar: true,
       backgroundColor: windowBackgroundColor(PICTURE_IN_PICTURE_DARK_BACKGROUND),
-      title: "OpenBot Browser",
+      title: "Marion Agent Browser",
       icon: this.#options.iconPath,
       webPreferences: {
         preload: this.#options.preloadPath,
@@ -137,17 +132,13 @@ export class BrowserPictureInPicture {
     const developmentUrl = this.#options.developmentUrl;
     const pageUrl = developmentUrl
       ? new URL("browser-pip.html", `${developmentUrl}/`)
-      : new URL("openbot-app://app/browser-pip.html");
-    if (liveView) {
-      pageUrl.searchParams.set("view", "live");
-      if (liveView.clipboard) pageUrl.searchParams.set("clipboard", "1");
-    }
+      : new URL("marion-app://app/browser-pip.html");
     yield* pipCall(() => window.loadURL(pageUrl.toString()));
     if (controlsView.webContents.isDestroyed()) return bounds;
     yield* pipCall(() =>
       developmentUrl
         ? controlsView.webContents.loadURL(new URL("browser-pip-controls.html", `${developmentUrl}/`).toString())
-        : controlsView.webContents.loadURL("openbot-app://app/browser-pip-controls.html"),
+        : controlsView.webContents.loadURL("marion-app://app/browser-pip-controls.html"),
     );
     if (!window.isDestroyed()) {
       this.#startHoverTracking(window, controlsView);

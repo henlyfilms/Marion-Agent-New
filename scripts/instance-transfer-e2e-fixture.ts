@@ -2,9 +2,8 @@ import { dirname, join } from "node:path";
 import {
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_MACHINE_ALERT_SETTINGS,
-  DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
   type HostTurnLimitsInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
 import { LocalSkillFailure } from "../src/main/local-skill-library";
@@ -166,7 +165,6 @@ export function emptyInstanceTransferService(
     browsingMemory: preference("browsingMemory", { enabled: true }),
     claudeUserSetup: preference("claudeUserSetup", false),
     cacheExpiryCompaction: preference("cacheExpiryCompaction", true),
-    mediaApprovalCredits: preference("mediaApprovalCredits", DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING),
     claudeCompactWindow: preference<number | null>("claudeCompactWindow", null),
     machineAlerts: preference("machineAlerts", DEFAULT_MACHINE_ALERT_SETTINGS),
     modelVisibility: preference<{ provider: string; hidden: string[] }[]>("modelVisibility", []),

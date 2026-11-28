@@ -1,8 +1,9 @@
+import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@marion/brand/bloub-avatar-motion";
+import { agentAvatarShapeForId } from "@marion/contracts/agent-berry-avatar";
+import type { AgentStepActivity, AvatarColor, AvatarHue } from "@marion/contracts/ipc";
+import { prefersReducedMotion } from "@marion/ui/utils";
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
-import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
-import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
-import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { useAmbientMotion } from "../../ambient-motion";
 import {
@@ -16,6 +17,7 @@ import type { AgentProfile } from "../../data";
 import { documentFocused } from "../../document-focus";
 import { documentStillFaces } from "../../document-rendering";
 import { observeOnScreen } from "../../on-screen";
+import { BerryAvatar, type BerryAvatarAppearance } from "./BerryAvatar";
 
 const AVATAR_FPS = 80;
 const BACKGROUND_AVATAR_FPS = 30;
@@ -79,7 +81,11 @@ const STATIC_MOTIONS: ReadonlySet<AvatarMotion> = new Set(["hover", "idle"]);
 const HOVER_GROUP = "[data-avatar-hover], button, a, [role='button'], [role='link'], [role='menuitem']";
 
 interface AgentAvatarProps {
-  agent?: Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl"> | undefined;
+  agent?:
+    | (Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl"> &
+        Partial<Pick<AgentProfile, "id" | "avatarShape" | "avatarGlow" | "avatarStemColor">>)
+    | undefined;
+  berry?: BerryAvatarAppearance | null | undefined;
   seed?: string | undefined;
   hue?: AvatarHue | null;
   color?: AvatarColor | null | undefined;
@@ -107,6 +113,15 @@ export function AgentAvatar(props: AgentAvatarProps) {
   const motion = () => props.motion ?? "hover";
   const url = createMemo(() => (props.url !== undefined ? props.url : (props.agent?.avatarUrl ?? null)));
   const mood = (): AvatarMood => props.mood ?? "idle";
+  const berry = createMemo((): BerryAvatarAppearance | null => {
+    if (props.berry !== undefined) return props.berry;
+    return {
+      shape: props.agent?.avatarShape ?? agentAvatarShapeForId(props.agent?.id ?? seed()),
+      glow: props.agent?.avatarGlow !== false,
+      stemColor: props.agent?.avatarStemColor ?? null,
+    };
+  });
+  const berryColor = createMemo(() => bloubAvatarProfile(seed(), hue(), color()).color);
   const [imageFailed, setImageFailed] = createSignal(false);
   createEffect(
     () => url(),
@@ -125,23 +140,41 @@ export function AgentAvatar(props: AgentAvatarProps) {
     <Show
       when={url() && !imageFailed()}
       fallback={
-        <GeneratedAvatar
-          seed={seed()}
-          hue={hue()}
-          color={color()}
-          motion={motion()}
-          mood={mood()}
-          animationOffset={props.animationOffset}
-          shape={props.shape}
-          expression={props.expression}
-          transition={props.transition ?? "pop"}
-          followPointer={props.followPointer === true}
-          workingFaces={props.workingFaces === true}
-          activity={props.activity ?? null}
-          eyeScale={props.eyeScale}
-          class={className()}
-          style={props.style}
-        />
+        <Show
+          when={props.shape === undefined && props.expression === undefined ? berry() : null}
+          fallback={
+            <GeneratedAvatar
+              seed={seed()}
+              hue={hue()}
+              color={color()}
+              motion={motion()}
+              mood={mood()}
+              animationOffset={props.animationOffset}
+              shape={props.shape}
+              expression={props.expression}
+              transition={props.transition ?? "pop"}
+              followPointer={props.followPointer === true}
+              workingFaces={props.workingFaces === true}
+              activity={props.activity ?? null}
+              eyeScale={props.eyeScale}
+              class={className()}
+              style={props.style}
+            />
+          }
+        >
+          {(appearance) => (
+            <BerryAvatar
+              shape={appearance().shape}
+              glow={appearance().glow}
+              stemColor={appearance().stemColor}
+              color={berryColor()}
+              working={PLUSH_MOODS[mood()].busy && ambientMotion()}
+              seed={props.agent?.id ?? seed()}
+              class={className()}
+              style={props.style}
+            />
+          )}
+        </Show>
       }
     >
       <span

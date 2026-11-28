@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { playableMediaKind } from "@openbot/contracts/attachment-files";
-import { rewriteAttachmentReferences } from "@openbot/contracts/attachment-references";
-import type { ImageSize } from "@openbot/contracts/image-size";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { playableMediaKind } from "@marion/contracts/attachment-files";
+import { rewriteAttachmentReferences } from "@marion/contracts/attachment-references";
+import type { ImageSize } from "@marion/contracts/image-size";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AgentRuntimeWorkItem,
   AgentTaskAwaitedReply,
@@ -22,7 +22,7 @@ import type {
   QueuedMessageReceipt,
   QueueSnapshot,
   QueueSteerFallback,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   AGENT_EXCHANGE_ITEM_TYPE,
   AGENT_RUNTIME_ATTENTION_LIMIT,
@@ -33,11 +33,11 @@ import {
   isConversationMessageSender,
   isMessageReaction,
   QUEUE_STEER_FALLBACKS,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { QueueEditRejectedError } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { QueueEditRejectedError } from "@marion/contracts/team-protocol/queue-edit-v1";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText } from "@marion/logging";
 import { Effect, Result } from "effect";
 import {
   AttachmentFiles,
@@ -56,18 +56,20 @@ import { isEmptyStoredFile, parseStoredJson } from "./atomic-json-file";
 import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { type MailboxRowLookup, mailboxReactionRowKey } from "./database/mailbox-projection";
 import { MailboxDeliveryGate } from "./mailbox-delivery-gate";
+import type { MarionDatabase } from "./marion-database";
 import { runIdOrigins } from "./message-run-ids";
-import type { OpenBotDatabase } from "./openbot-database";
 import { isRecord } from "./protocol";
 import { recordRestartActivity } from "./restart-activity";
 
-const logger = createOpenBotLogger("mailbox-store");
+const logger = createMarionLogger("mailbox-store");
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
+const RESTARTED_AGAIN_KEY_PREFIX = "restarted-again:";
+const APPROVAL_WAIT_KEY_PREFIX = "approval-wait:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
 export interface MessagingOrigin {
   linkId: string;
@@ -317,7 +319,7 @@ export const MESSAGING_LANE = "\u0001messaging";
 export class MailboxStore {
   readonly #statePath: string;
   readonly #files: AttachmentFiles;
-  readonly #database: OpenBotDatabase;
+  readonly #database: MarionDatabase;
   readonly #queueUpdates = new Set<string>();
   #usesMessagingLane: (agentId: string, linkId: string) => boolean = () => true;
   readonly #editHolds = new Map<string, { editId: string; startedAt: number }>();
@@ -348,7 +350,7 @@ export class MailboxStore {
     reactionKeys: new Set<string>(),
   };
 
-  constructor(userDataPath: string, sharedRoot: string, database: OpenBotDatabase) {
+  constructor(userDataPath: string, sharedRoot: string, database: MarionDatabase) {
     this.#statePath = join(userDataPath, "mailbox.json");
     this.#files = new AttachmentFiles({ userDataPath, sharedRoot });
     this.#database = database;
@@ -374,7 +376,7 @@ export class MailboxStore {
         this.#state = normalizeStoredState(persisted.state);
         for (const row of persisted.skippedRows) if (row.kind === "draft" && row.id) skippedDraftIds.push(row.id);
         if (persisted.skippedRows.length > 0) {
-          logger.warn("Stored mailbox rows that OpenBot cannot read were left out.", {
+          logger.warn("Stored mailbox rows that Marion Agent cannot read were left out.", {
             skippedRows: persisted.skippedRows,
           });
         } else if (JSON.stringify(this.#state) !== JSON.stringify(stored)) {
@@ -2731,10 +2733,10 @@ export class MailboxStore {
       text: [
         "Status: blocked",
         outcome === "failed"
-          ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${(delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT)}`
+          ? `Result: Marion Agent note, not written by this teammate: the request failed before the teammate answered. ${(delivery.error ?? "The provider gave no reason.").slice(0, FAILED_REQUEST_REASON_LIMIT)}`
           : steered
-            ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
-            : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
+            ? "Result: Marion Agent note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
+            : "Result: Marion Agent note, not written by this teammate: the teammate's turn stopped when Marion Agent or its provider restarted, before the teammate answered. Part of the work can be done.",
         "Evidence: none",
         outcome === "failed" && temporary
           ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
@@ -3429,7 +3431,9 @@ export class MailboxStore {
   ): Effect.fn.Return<boolean, StoredStateFailure> {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery && this.#messageById(delivery.messageId);
-    const key = `${RESTARTED_RESULT_KEY_PREFIX}${deliveryId}`;
+    const key = [`${RESTARTED_RESULT_KEY_PREFIX}${deliveryId}`, `${RESTARTED_AGAIN_KEY_PREFIX}${deliveryId}`].find(
+      (candidate) => this.#state.idempotency[candidate] === undefined,
+    );
     const teammateResult =
       message?.sender.kind === "agent" &&
       message.replyToMessageId !== null &&
@@ -3440,7 +3444,8 @@ export class MailboxStore {
       !message ||
       (delivery.status !== "starting" && delivery.status !== "running") ||
       !(routineRetry ? message.sender.kind === "routine" : teammateResult) ||
-      this.#state.idempotency[key] !== undefined
+      key === undefined ||
+      this.waitedForApproval(deliveryId)
     )
       return false;
     this.#rememberIdempotencyKey(key, message.id);
@@ -3449,6 +3454,45 @@ export class MailboxStore {
     yield* this.requeueRefused(deliveryId);
     return true;
   }, Effect.uninterruptible).bind(this);
+
+  restartResumes(deliveryId: string): number {
+    const restarts = [RESTARTED_RESULT_KEY_PREFIX, RESTARTED_AGAIN_KEY_PREFIX].filter(
+      (prefix) => this.#state.idempotency[`${prefix}${deliveryId}`] !== undefined,
+    ).length;
+    return restarts + (this.#deliveryById(deliveryId)?.planContinuation?.turnIds.length ?? 0);
+  }
+
+  waitedForApproval(deliveryId: string): boolean {
+    return this.#state.idempotency[`${APPROVAL_WAIT_KEY_PREFIX}${deliveryId}`] !== undefined;
+  }
+
+  markApprovalWait(deliveryIds: readonly string[], waiting: boolean): void {
+    const changed: Array<{ key: string; previous: string | undefined }> = [];
+    for (const deliveryId of deliveryIds) {
+      const delivery = this.#deliveryById(deliveryId);
+      const key = `${APPROVAL_WAIT_KEY_PREFIX}${deliveryId}`;
+      const previous = this.#state.idempotency[key];
+      if (waiting && delivery && previous === undefined) {
+        this.#rememberIdempotencyKey(key, delivery.messageId);
+        changed.push({ key, previous });
+      } else if (!waiting && previous !== undefined) {
+        delete this.#state.idempotency[key];
+        changed.push({ key, previous });
+      }
+    }
+    if (changed.length === 0) return;
+    this.#idempotencyChanged();
+    try {
+      this.#persist(waiting ? "delivery.approval-wait" : "delivery.approval-settled");
+    } catch (error) {
+      for (const { key, previous } of changed) {
+        if (previous === undefined) delete this.#state.idempotency[key];
+        else this.#state.idempotency[key] = previous;
+      }
+      this.#idempotencyChanged();
+      throw error;
+    }
+  }
 
   requeueForPlan = Effect.fn("MailboxStore.requeueForPlan")(function* (
     this: MailboxStore,

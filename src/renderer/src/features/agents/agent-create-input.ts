@@ -1,6 +1,6 @@
-import type { CreateAgentInput } from "@openbot/contracts/ipc";
-import { createAgentInitialMessage } from "@openbot/ui/features/agents/agent-initial-message";
-import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
+import type { CreateAgentInput } from "@marion/contracts/ipc";
+import { createAgentInitialMessage } from "@marion/ui/features/agents/agent-initial-message";
+import type { FirstAgentDraft } from "@marion/ui/features/agents/FirstAgentSetup";
 
 export type NewAgentDraft = Pick<FirstAgentDraft, "name" | "purpose" | "avatarSeed" | "avatarHue" | "avatarColor"> &
   Partial<Pick<FirstAgentDraft, "provider" | "model" | "reasoningEffort" | "providerAccountId">>;
@@ -9,6 +9,7 @@ export function newAgentInput(
   draft: NewAgentDraft,
   createModelSupported: boolean,
   welcomeSupported: boolean,
+  followsDefaults = false,
 ): CreateAgentInput {
   return {
     name: draft.name.trim(),
@@ -16,7 +17,7 @@ export function newAgentInput(
     avatarSeed: draft.avatarSeed,
     avatarHue: draft.avatarHue,
     avatarColor: draft.avatarColor ?? null,
-    ...(createModelSupported && draft.provider && draft.model
+    ...(createModelSupported && !followsDefaults && draft.provider && draft.model
       ? {
           provider: draft.provider,
           model: draft.model,

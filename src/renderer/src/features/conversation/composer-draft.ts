@@ -1,16 +1,16 @@
-import { attachmentReferenceIds } from "@openbot/contracts/attachment-references";
-import { serializeChatTagReference } from "@openbot/contracts/chat-tag-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { attachmentReferenceIds } from "@marion/contracts/attachment-references";
+import { serializeChatTagReference } from "@marion/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type DraftAttachment,
   isAttachmentSummary,
   type MarketplaceSkillDetail,
   SKILL_CREATION_REQUEST,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { decodeQueueEditRequest, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { skillExamplePrompt } from "@openbot/ui/components/SkillPreview";
-import type { ComposerSelection } from "@openbot/ui/features/conversation/ComposerEditor";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { decodeQueueEditRequest, type QueueEditRequest } from "@marion/contracts/team-protocol/queue-edit-v1";
+import { skillExamplePrompt } from "@marion/ui/components/SkillPreview";
+import type { ComposerSelection } from "@marion/ui/features/conversation/ComposerEditor";
 import type { ComposerDraft } from "./conversation-types";
 
 export const EMPTY_DRAFT: ComposerDraft = {
@@ -50,7 +50,7 @@ function appendDraftLine(draft: ComposerDraft, line: string): ComposerDraft {
   return { ...draft, text: draft.text ? `${draft.text}\n${line}` : line };
 }
 
-export const QUEUE_EDIT_STORAGE_KEY = "openbot:queue-edit";
+export const QUEUE_EDIT_STORAGE_KEY = "marion:queue-edit";
 type StoredQueueSave = Extract<QueueEditRequest, { action: "save" }>;
 export interface StoredQueueEdit {
   agentId: string;
@@ -71,11 +71,6 @@ function isComposerDraft(value: unknown): value is ComposerDraft {
     value.attachments.every(isAttachmentSummary) &&
     (value.replyToMessageId === null || isString(value.replyToMessageId))
   );
-}
-export function clearStoredQueueEdit(): void {
-  try {
-    window.localStorage.removeItem(QUEUE_EDIT_STORAGE_KEY);
-  } catch {}
 }
 export function readStoredQueueEdit(): StoredQueueEdit | null {
   try {
@@ -158,7 +153,7 @@ export function queueEditChanged(
   );
 }
 
-export const THREAD_QUEUE_EDIT_STORAGE_KEY = "openbot:thread-queue-edit";
+export const THREAD_QUEUE_EDIT_STORAGE_KEY = "marion:thread-queue-edit";
 export interface StoredThreadQueueEdit extends StoredQueueEdit {
   taskId: string;
   draftKey: string;

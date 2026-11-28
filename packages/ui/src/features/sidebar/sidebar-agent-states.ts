@@ -1,4 +1,4 @@
-import { type ChannelSummary, type QueueSnapshot, queueHoldWorker } from "@openbot/contracts/ipc";
+import { type ChannelSummary, type QueueSnapshot, queueHoldWorker } from "@marion/contracts/ipc";
 import type { SidebarAgentState, SidebarChannelWait, SidebarRoutinePhase } from "./sidebar-types";
 
 export type SidebarAttention =
@@ -53,7 +53,7 @@ export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Recor
 
 export type SidebarAgentWait = Extract<SidebarAgentState, { kind: "waiting" | "limited" }>;
 
-export function sidebarAgentWait(
+function sidebarAgentWait(
   agentId: string,
   input: Pick<SidebarAgentStatesInput, "pendingPrompts" | "pendingApprovals" | "usageLimits">,
 ): SidebarAgentWait | undefined {

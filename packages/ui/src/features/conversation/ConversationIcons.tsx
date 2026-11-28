@@ -161,15 +161,6 @@ export function RemoteDesktopIcon() {
   );
 }
 
-export function BrowserControlIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" class="ui-glyph-16 browser-tab-control-icon">
-      <path d="M3.25 2.5 11 8.2 7.55 9.3l-1.5 3.45z" />
-      <circle cx="11.75" cy="3.75" r="1.45" />
-    </svg>
-  );
-}
-
 export function BrowserBackIcon() {
   return (
     <svg

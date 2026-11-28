@@ -4,32 +4,18 @@ import {
   type ClientAgentSummary,
   type ServerNotificationLevel,
   type ServerSummary,
-} from "@openbot/contracts/ipc";
-import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
-import {
-  AGENTS_SYNC_COLLECTION,
-  NOTIFICATION_LEVELS_SYNC_COLLECTION,
-} from "@openbot/contracts/team-protocol/sync-collections";
+} from "@marion/contracts/ipc";
 import type {
   NotificationMatrixAgents,
   NotificationMatrixServer,
-} from "@openbot/ui/features/settings/NotificationMatrix";
+} from "@marion/ui/features/settings/NotificationMatrix";
 import { createEffect, createMemo, createStore, onSettled } from "solid-js";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { settingsPort } from "./settings-port";
 
 interface ServerLevelsEntry {
   status: "loading" | "failed" | "ready";
   agents: ClientAgentSummary[];
   levels: AgentNotificationLevelsSnapshot | null;
-}
-
-function serverOffline(server: ServerSummary): boolean {
-  return server.kind === "remote" && server.state !== "online";
-}
-
-function serverKeepsLevels(server: ServerSummary): boolean {
-  return serverSupportsCapability(server, AGENT_NOTIFICATION_LEVELS_CAPABILITY);
 }
 
 export function createNotificationLevelsStore(options: {
@@ -50,15 +36,6 @@ export function createNotificationLevelsStore(options: {
     }),
   );
 
-  onSettled(() =>
-    settingsPort().agent.onSyncChanged((change) => {
-      if (change.name !== AGENTS_SYNC_COLLECTION.name && change.name !== NOTIFICATION_LEVELS_SYNC_COLLECTION.name)
-        return;
-      const server = options.servers().find((candidate) => candidate.id === change.serverId);
-      if (server && entries[server.id]?.status === "ready") void load(server, false);
-    }),
-  );
-
   async function load(server: ServerSummary, showLoading = true): Promise<void> {
     const serverId = server.id;
     const generation = (generations.get(serverId) ?? 0) + 1;
@@ -71,7 +48,7 @@ export function createNotificationLevelsStore(options: {
     try {
       const [agents, levels] = await Promise.all([
         port.listAgents(serverId),
-        serverKeepsLevels(server) ? port.listAgentNotificationLevels(serverId) : Promise.resolve(null),
+        port.listAgentNotificationLevels(serverId),
       ]);
       if (generations.get(serverId) !== generation) return;
       setEntries((draft) => {
@@ -89,7 +66,6 @@ export function createNotificationLevelsStore(options: {
     options.visible()
       ? options
           .servers()
-          .filter((server) => !serverOffline(server))
           .map((server) => server.id)
           .join("\n")
       : "",
@@ -105,7 +81,6 @@ export function createNotificationLevelsStore(options: {
   });
 
   function matrixAgents(server: ServerSummary): NotificationMatrixAgents {
-    if (server.kind === "remote" && !serverKeepsLevels(server)) return { status: "unsupported" };
     const entry = entries[server.id];
     if (!entry || entry.status === "loading") return { status: "loading" };
     if (entry.status === "failed") return { status: "failed" };
@@ -125,18 +100,14 @@ export function createNotificationLevelsStore(options: {
   }
 
   const matrixServers = createMemo((): NotificationMatrixServer[] =>
-    [
-      ...options.servers().filter((server) => server.kind === "local"),
-      ...options.servers().filter((server) => server.kind === "remote"),
-    ].map((server) => ({
+    [...options.servers()].map((server) => ({
       id: server.id,
       name: server.name,
       logoUrl: server.logoUrl,
       level: server.notificationLevel,
       muted: server.notificationsMuted,
       mutedUntil: server.notificationsMutedUntil,
-      offline: serverOffline(server),
-      deviceOnly: !serverKeepsLevels(server),
+      offline: false,
       agents: matrixAgents(server),
     })),
   );

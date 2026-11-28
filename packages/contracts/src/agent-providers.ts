@@ -30,7 +30,7 @@ export function isAgentProvider(value: unknown): value is AgentProviderId {
   return isOneOf(AGENT_PROVIDERS, value);
 }
 
-export const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
+const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
 declare const FOREIGN_PROVIDER: unique symbol;
 export type ForeignProviderId = string & { readonly [FOREIGN_PROVIDER]: true };
@@ -92,7 +92,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     id: "codex",
     displayName: "ChatGPT",
     cliName: "Codex CLI",
-    onboardingDescription: "Included with OpenBot",
+    onboardingDescription: "Included with Marion Agent",
     signInMessage: "Connect ChatGPT to continue.",
     installGuideLink: null,
     defaultModel: "gpt-6-luna",
@@ -116,7 +116,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     id: "claude",
     displayName: "Claude",
     cliName: "Claude Code",
-    onboardingDescription: "Included with OpenBot",
+    onboardingDescription: "Included with Marion Agent",
     signInMessage: "Connect Claude to continue.",
     installGuideLink: "claude-install",
     defaultModel: "claude-haiku-5-5",
@@ -141,7 +141,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     id: "grok",
     displayName: "Grok",
     cliName: "Grok CLI",
-    onboardingDescription: "Included with OpenBot",
+    onboardingDescription: "Included with Marion Agent",
     signInMessage: "Run `grok login` or set XAI_API_KEY to use Grok.",
     installGuideLink: null,
     defaultModel: "grok-4.7",
@@ -352,7 +352,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     id: "pi",
     displayName: "Pi",
     cliName: "Pi CLI",
-    onboardingDescription: "Included with OpenBot",
+    onboardingDescription: "Included with Marion Agent",
     signInMessage: "Use /login in Pi on the host computer. Close Pi when sign-in is complete.",
     installGuideLink: null,
     defaultModel: "",
@@ -375,7 +375,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     id: "muse",
     displayName: "Muse",
     cliName: "Muse CLI",
-    onboardingDescription: "Included with OpenBot",
+    onboardingDescription: "Included with Marion Agent",
     signInMessage: "Sign in to Muse on the host computer to continue.",
     installGuideLink: null,
     defaultModel: "",
@@ -519,7 +519,7 @@ export function agentProviderDescriptor(provider: AgentProviderId): AgentProvide
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider];
 }
 
-export function providerSteersTurns(provider: AgentProviderRef): boolean {
+function providerSteersTurns(provider: AgentProviderRef): boolean {
   return !isKnownAgentProvider(provider) || agentProviderDescriptor(provider).steer === "native";
 }
 
@@ -575,7 +575,7 @@ export function isManagedRuntimeProvider(provider: AgentProviderId): provider is
   return isOneOf(MANAGED_RUNTIME_PROVIDERS, provider);
 }
 
-export const LOCAL_ONLY_PROVIDERS = [
+const LOCAL_ONLY_PROVIDERS = [
   "antigravity",
   "cursor",
   "cline",
@@ -687,7 +687,7 @@ export function usageQuotaForModel(
     : limit;
 }
 
-export function usageGroupForModel<Group extends { models: readonly string[] }>(
+function usageGroupForModel<Group extends { models: readonly string[] }>(
   groups: readonly Group[],
   model: string,
 ): Group | undefined {

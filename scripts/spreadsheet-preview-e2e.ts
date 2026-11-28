@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 import { developmentUserDataName, readDevelopmentInstanceId } from "../src/main/development-profile";
 import { type AutomationSession, assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
 import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation/instance-registry";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const OUT = resolve(ROOT, ".openbot-build/spreadsheet-preview-e2e");
+const OUT = resolve(ROOT, ".marion-build/spreadsheet-preview-e2e");
 const SOURCE = resolve(ROOT, "packages/contracts/src/spreadsheet-workbook.ts");
 const phase = process.argv.find((arg) => arg.startsWith("--phase="))?.slice("--phase=".length);
 if (phase !== "before" && phase !== "after") throw new Error("Pass --phase=before or --phase=after.");
@@ -128,7 +128,7 @@ try {
   assert.ok(instance);
   assert.equal(resolve(instance.projectRoot), ROOT, "Refuse a foreign worktree.");
   assert.equal(realpathSync(instance.projectRoot), realpathSync(ROOT));
-  assert.equal(instance.profile, developmentUserDataName("app", instanceId), "Refuse a shared or mismatched profile.");
+  assert.equal(instance.profile, developmentUserDataName(instanceId), "Refuse a shared or mismatched profile.");
   report.instance = {
     instanceId: instance.instanceId,
     profile: instance.profile,
@@ -137,7 +137,7 @@ try {
     pid: instance.pid,
   };
   stage = "Connect to the registered app";
-  session = await connectToDevApp(instance.remoteDebuggingPort, createOpenBotLogger("spreadsheet-preview-e2e"), {
+  session = await connectToDevApp(instance.remoteDebuggingPort, createMarionLogger("spreadsheet-preview-e2e"), {
     expectedRendererPort: instance.rendererPort,
     ownerPid: instance.pid,
   });

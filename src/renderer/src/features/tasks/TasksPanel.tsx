@@ -1,6 +1,6 @@
-import { type AgentApproval, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
-import { currentText } from "@openbot/ui/text";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { type AgentApproval, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
+import { currentText } from "@marion/ui/text";
+import { appendVoiceTranscript } from "@marion/ui/voice-recording";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
@@ -17,8 +17,6 @@ import { createAttachmentDownloads } from "../conversation/attachment-downloads"
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ComposerDraft } from "../conversation/conversation-types";
-import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
-import { useNearPaymentApproval } from "../conversation/near-payment-approval";
 import { createVoiceStore, VOICE_LEVEL_COUNT, type VoiceStoreDeps } from "../conversation/stores/voice-store";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
@@ -37,23 +35,19 @@ export function TasksPanel(props: TasksPanelProps) {
   const { agentList } = useAgents();
   const { approvals, pendingPrompts, respondToApprovalRequest } = useTurns();
   const threads = useAgentTasks();
-  const mediaApproval = useDesktopMediaApproval();
-  const { card: nearPaymentCard } = useNearPaymentApproval(() => props.serverId === LOCAL_SERVER_ID);
   const tabs = useAgentThreads();
   const { selectAgent } = useNavigation();
   const platform = usePlatform();
   const { servers } = useServers();
   const responseStyle = createServerResponseStyle(
     () => servers().find((server) => server.id === props.serverId),
-    window.openbot.hostAdmin,
+    window.marion.hostAdmin,
   );
 
   const attachmentFiles = createAttachmentDownloads({
     serverId: () => props.serverId,
     calls: () => ({
-      open: (input) => window.openbot.agent.openAttachment(input, props.serverId),
-      stop: (attachmentId) => window.openbot.agent.stopAttachmentDownload(attachmentId, props.serverId),
-      subscribe: window.openbot.agent.onAttachmentDownload,
+      open: (input) => window.marion.agent.openAttachment(input, props.serverId),
     }),
     target: () => undefined,
     onError: (error) => {
@@ -76,15 +70,14 @@ export function TasksPanel(props: TasksPanelProps) {
       source={desktopTasksSource()}
       failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
       agents={agentList()}
-      mediaApproval={mediaApproval}
       voice={createTasksVoice}
       onOpenLink={(url) => void appPort().openUrl(url)}
       onAttachmentAction={attachmentFiles.open}
       downloads={attachmentFiles.downloads}
       files={{
         accepted: threads.filesAccepted,
-        import: (data, serverId) => window.openbot.agent.importAttachmentData(data, serverId),
-        discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
+        import: (data, serverId) => window.marion.agent.importAttachmentData(data, serverId),
+        discard: (id, serverId) => window.marion.agent.discardDraftAttachment(id, serverId),
       }}
       approvals={approvals()}
       waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
@@ -96,13 +89,6 @@ export function TasksPanel(props: TasksPanelProps) {
       responseStyle={responseStyle()}
       onRead={(input, messageId) => threads.markTaskRead(input.agentId, input.taskId, messageId)}
       onRespondApproval={respondApproval}
-      approvalCard={(approval) =>
-        nearPaymentCard(
-          approval,
-          () => respondApproval(approval, "accept"),
-          () => respondApproval(approval, "decline"),
-        )
-      }
     />
   );
 }
@@ -133,6 +119,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     voiceAgentId: undefined,
     voiceServerId: undefined,
     voiceThreadSend: false,
+    voiceHeld: undefined,
   };
   const showError = (message: string | null) => {
     if (message) controls.showError(message);
@@ -156,7 +143,12 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     setVoiceLevels: setLevels,
     drafts: () => ({ [key()]: draft() }),
     setDrafts: (update) => controls.setDraft(update({ [key()]: draft() })[key()]?.text ?? ""),
-    setConversationErrors: (update) => showError(update({})[key()] ?? null),
+    voiceFailure: () => null,
+    setVoiceFailure: (notice) => {
+      resources.voiceHeld = undefined;
+      showError(notice?.message ?? null);
+    },
+    platform: () => undefined,
     setComposerError: showError,
     setComposerFocusRequest: () => controls.focus(),
     clearConversationError: () => {},

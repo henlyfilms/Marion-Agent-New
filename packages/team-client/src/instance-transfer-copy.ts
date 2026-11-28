@@ -1,7 +1,6 @@
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 
-export const INSTANCE_TRANSFER_MANIFEST = "openbot-transfer.json";
-const MANIFEST_MAX_BYTES = 64 * 1024 * 1024;
+export const INSTANCE_TRANSFER_MANIFEST = "marion-transfer.json";
 const LIBRARY_PREFIX = "library/";
 
 const END = 0x06054b50;
@@ -163,37 +162,6 @@ export function copyTail(directory: Uint8Array, offset: number, manifest: Uint8A
   endView.setUint32(12, directoryBytes, true);
   endView.setUint32(16, directoryOffset, true);
   return concat([local, manifest, ...kept.map(({ record }) => record), central, end]);
-}
-
-export interface TransferFileReader {
-  size: number;
-  read(offset: number, length: number): Uint8Array;
-}
-
-export function copyTransfer(file: TransferFileReader): { offset: number; tail: Uint8Array } | null {
-  const read = (offset: number, length: number) => {
-    const bytes = file.read(offset, length);
-    return bytes.length === length ? bytes : null;
-  };
-  const tailStart = Math.max(0, file.size - ZIP_TAIL_BYTES);
-  const end = read(tailStart, file.size - tailStart);
-  const location = end && zipDirectory(end, tailStart);
-  if (!location) return null;
-  const directory = read(location.offset, location.bytes);
-  const entry = directory && centralRecords(directory)?.find(({ name }) => name === INSTANCE_TRANSFER_MANIFEST);
-  const header = entry && read(entry.localHeaderOffset, LOCAL_BYTES);
-  if (!directory || !entry || !header || dataView(header).getUint32(0, true) !== LOCAL) return null;
-  const start =
-    entry.localHeaderOffset + LOCAL_BYTES + dataView(header).getUint16(26, true) + dataView(header).getUint16(28, true);
-  const stored =
-    entry.compressedSize <= MANIFEST_MAX_BYTES && start + entry.compressedSize <= location.offset
-      ? read(start, entry.compressedSize)
-      : null;
-  if (!stored) return null;
-  if (entry.method !== 0 || crc32(stored) !== entry.crc) return null;
-  const manifest = copyManifestBytes(stored);
-  const tail = manifest && copyTail(directory, location.offset, manifest);
-  return tail ? { offset: location.offset, tail } : null;
 }
 
 function dataView(bytes: Uint8Array): DataView {

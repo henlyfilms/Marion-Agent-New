@@ -1,5 +1,5 @@
-import { AGENT_INSTRUCTION_FILE_NAMES } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { AGENT_INSTRUCTION_FILE_NAMES } from "@marion/contracts/ipc";
+import { isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 import {
   type InstructionsFileText,
   instructionsFileUpdate,

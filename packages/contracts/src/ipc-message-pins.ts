@@ -39,7 +39,7 @@ export interface PinnedMessagesSnapshot {
   pins: PinnedMessage[];
 }
 
-export function isMessagePinner(value: unknown): value is MessagePinner {
+function isMessagePinner(value: unknown): value is MessagePinner {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "agent") return isIdentifier(value.agentId);
   return value.kind === "person" && (value.sender === null || isConversationMessageSender(value.sender));

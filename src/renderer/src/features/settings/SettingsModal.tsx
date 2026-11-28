@@ -1,25 +1,13 @@
-import type { CreditsState } from "@openbot/contracts/credits";
 import type {
-  AccountSession,
   AppInfo,
   AvatarColor,
   AvatarImageInput,
-  BillingDesktopApi,
-  CentralAuthUser,
-  CreditsDesktopApi,
   DynamicIslandGeometry,
-  HostedServersDesktopApi,
-  LicenseDesktopApi,
-  MobileConnectedDevice,
-  MobileConnectLink,
-  MobileConnectTicket,
-  ReferralDesktopApi,
-  RemoteNetworkRoute,
-  RemoteNetworkRouteState,
+  OwnerProfile,
   ServerNotificationLevel,
   ServerSummary,
   UpdateStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   Alert,
   AlertActions,
@@ -27,46 +15,39 @@ import {
   AlertDescription,
   AlertIcon,
   Button,
+  HardDrive,
   Tabs,
   TriangleAlert,
-} from "@openbot/ui";
-import { BillingPanel } from "@openbot/ui/features/billing/BillingPanel";
-import { createBillingStore } from "@openbot/ui/features/billing/billing-store";
-import { LicenseSection } from "@openbot/ui/features/billing/LicenseSection";
-import { createLicenseStore } from "@openbot/ui/features/billing/license-store";
-import { CreditActivitySection } from "@openbot/ui/features/credits/CreditActivitySection";
-import { CreditsSection } from "@openbot/ui/features/credits/CreditsSection";
-import { createCreditsStore } from "@openbot/ui/features/credits/credits-store";
-import { ReferralPanel } from "@openbot/ui/features/referral/ReferralPanel";
-import { createReferralStore } from "@openbot/ui/features/referral/referral-store";
-import type { GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
+} from "@marion/ui";
+import type { GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
 import {
   SettingsDialogShell,
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
-} from "@openbot/ui/features/settings/SettingsDialogShell";
-import type { MobileInstallRequest } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
-import { SettingsMobileConnectTab } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
-import { SettingsProfileTab } from "@openbot/ui/features/settings/SettingsProfileTab";
-import { SettingsUpdatesTab } from "@openbot/ui/features/settings/SettingsUpdatesTab";
-import { createSettingsHostedServersStore } from "@openbot/ui/features/settings/stores/hosted-servers-store";
-import { createSettingsMobileConnectStore } from "@openbot/ui/features/settings/stores/mobile-connect-store";
-import { createSettingsProfileStore } from "@openbot/ui/features/settings/stores/profile-store";
-import { createSettingsUpdatesStore } from "@openbot/ui/features/settings/stores/updates-store";
+} from "@marion/ui/features/settings/SettingsDialogShell";
+import { SettingsProfileTab } from "@marion/ui/features/settings/SettingsProfileTab";
+import { SettingsUpdatesTab } from "@marion/ui/features/settings/SettingsUpdatesTab";
+import { createSettingsProfileStore } from "@marion/ui/features/settings/stores/profile-store";
+import { createSettingsUpdatesStore } from "@marion/ui/features/settings/stores/updates-store";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import type { LiveVoiceAccountChoice } from "./LiveVoiceAccountRow";
-import { licenseContactUs, trackLicenseEvent } from "./license-analytics";
 import { createNotificationLevelsStore } from "./notification-levels-store";
 import { createProfileActivityStore } from "./profile-activity-store";
 import { renderProfileShareImage } from "./profile-share-image";
 import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAgentDockTab";
+import { SettingsConnectionsTab } from "./SettingsConnectionsTab";
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
+import { SettingsImportTab } from "./SettingsImportTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
+import { SettingsLearningTab } from "./SettingsLearningTab";
+import { SettingsLinuxComputerTab } from "./SettingsLinuxComputerTab";
+import { SettingsModelsTab } from "./SettingsModelsTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
+import { SettingsTeamTab } from "./SettingsTeamTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
 import { dynamicIslandSettingsShown, navItem, navItems, type SettingsTab, settingsTabShown } from "./settings-tabs";
 import { createSettingsVoiceStore } from "./settings-voice-store";
@@ -83,7 +64,6 @@ export interface SettingsModalProps {
   agentDock?: AgentDockSettingsModel | undefined;
   servers?: readonly ServerSummary[];
   onSetServerNotificationLevel?: ((serverId: string, level: ServerNotificationLevel) => Promise<void>) | undefined;
-  onSetServerMuted?: ((serverId: string, muted: boolean, durationMs?: number) => Promise<void>) | undefined;
   notificationFocusRequest?: { serverId: string; nonce: number } | null | undefined;
   updateStatus: UpdateStatus;
   onUpdateAction: () => Promise<void>;
@@ -92,100 +72,41 @@ export interface SettingsModalProps {
   onRestartWhenIdle?: () => Promise<void>;
   onCancelIdleRestart?: () => Promise<void>;
   onRestartNow?: () => Promise<void>;
-  account: CentralAuthUser;
+  account: OwnerProfile;
   onUpdateAccountName: (name: string) => Promise<void>;
   onUpdateAccountAvatar: (image: AvatarImageInput | null) => Promise<void>;
   onSetChatColor: (color: AvatarColor | null) => Promise<void>;
-  onCreateMobileConnect?: () => Promise<MobileConnectTicket>;
-  onCancelMobileConnect?: () => Promise<void>;
-  onGetMobileConnectLink?: () => Promise<MobileConnectLink | null>;
-  onCreateMobileConnectLink?: () => Promise<MobileConnectLink>;
-  onRevokeMobileConnectLink?: () => Promise<void>;
-  onListMobileConnectedDevices?: () => Promise<MobileConnectedDevice[]>;
-  onRevokeMobileConnectedDevice?: (sessionId: string) => Promise<void>;
-  onGetRemoteNetworkRoute?: () => Promise<RemoteNetworkRouteState>;
-  onSetRemoteNetworkRoute?: (route: RemoteNetworkRoute) => Promise<RemoteNetworkRouteState>;
-  onListAccountSessions?: () => Promise<AccountSession[]>;
-  onRevokeAccountSession?: (sessionId: string) => Promise<void>;
-  onSignOut?: (() => Promise<void>) | undefined;
   processAvatarFile?: (file: File) => Promise<AvatarImageInput>;
-  billingApi?: BillingDesktopApi;
-  referralApi?: ReferralDesktopApi | undefined;
-  licenseApi?: LicenseDesktopApi | undefined;
-  creditsApi?: CreditsDesktopApi | undefined;
-  onCreditsChange?: ((credits: CreditsState) => void) | undefined;
-  onBuyCredits?: ((serverId: string | null) => void) | undefined;
-  onContactUs?: (() => void) | undefined;
-  hostedServersApi?: HostedServersDesktopApi | undefined;
-  onAddHostedServer?: (() => void) | undefined;
   codexLiveAccess?: CodexLiveAccess | undefined;
   liveVoiceAccount?: LiveVoiceAccountChoice | undefined;
   onConnectCodex?: (() => void) | undefined;
-  hostedServerDeleteRequest?: { serverId: string; nonce: number } | null;
-  mobileInstallRequest?: MobileInstallRequest | null;
-  onMobileInstallRequestHandled?: (() => void) | undefined;
   onTestNotification?: () => void | Promise<void>;
   onOpenNotificationSettings?: () => void | Promise<void>;
   restoreFocusTarget?: HTMLElement | null;
   initialTab?: SettingsTab | undefined;
   openTab?: SettingsTab | undefined;
+  onOpenAgentsAndData?: (() => void) | undefined;
   page: SettingsPagePlacement | undefined;
 }
 
 export function SettingsModal(props: SettingsModalProps) {
   const i18n = useI18n();
-  const [activeTab, setActiveTab] = createSignal<SettingsTab>(
-    untrack(() => (props.initialTab === "hosted-servers" ? "billing" : props.initialTab)) ?? "general",
-  );
+  const [activeTab, setActiveTab] = createSignal<SettingsTab>(untrack(() => props.initialTab) ?? "general");
   let modalElement: HTMLElement | undefined;
-  const profile = createSettingsProfileStore(props, () => activeTab() === "profile");
+  const profile = createSettingsProfileStore(props);
   const profileActivity = createProfileActivityStore(
     () => props.open && activeTab() === "profile",
     (stats) => renderProfileShareImage(props.account, stats),
   );
-  const mobileConnect = createSettingsMobileConnectStore(props, () => activeTab() === "mobile-connect");
   const updates = createSettingsUpdatesStore(props);
-  const billing = createBillingStore(
-    () => props.billingApi,
-    () => props.open && activeTab() === "billing",
-  );
-  const referral = createReferralStore(
-    () => props.referralApi,
-    () => props.open && activeTab() === "referral",
-  );
-  const license = createLicenseStore(
-    () => props.licenseApi,
-    () => props.open && activeTab() === "billing",
-    trackLicenseEvent,
-  );
-  const credits = createCreditsStore(
-    () => props.creditsApi,
-    () => props.open && activeTab() === "billing",
-    (state) => props.onCreditsChange?.(state),
-    { activity: true },
-  );
-  const hostedServers = createSettingsHostedServersStore(props, () => activeTab() === "billing");
   const voice = createSettingsVoiceStore(() => props.open && activeTab() === "voice");
   const notificationLevels = createNotificationLevelsStore({
     visible: () => props.open && activeTab() === "notifications",
     servers: () => props.servers ?? [],
   });
-  let handledHostedServerDeleteNonce = 0;
-  createEffect(
-    () => (props.open ? props.hostedServerDeleteRequest : null),
-    (request) => {
-      if (!request || request.nonce === handledHostedServerDeleteNonce) return;
-      handledHostedServerDeleteNonce = request.nonce;
-      hostedServers.requestDeleteById(request.serverId);
-    },
-  );
-
   const dynamicIslandShown = () => dynamicIslandSettingsShown(props.appInfo?.platform, props.chatWindow === true);
   createEffect(
-    () => {
-      const tab = props.open ? props.openTab : undefined;
-      return tab === "hosted-servers" ? "billing" : tab;
-    },
+    () => (props.open ? props.openTab : undefined),
     (tab) => {
       if (!tab) return;
       setActiveTab(tab);
@@ -211,6 +132,12 @@ export function SettingsModal(props: SettingsModalProps) {
     onChange(value: string) {
       if (
         value === "general" ||
+        value === "models" ||
+        value === "team" ||
+        value === "connections" ||
+        value === "linux-computer" ||
+        value === "import" ||
+        value === "learning" ||
         value === "appearance" ||
         value === "app-behavior" ||
         value === "notifications" ||
@@ -220,9 +147,6 @@ export function SettingsModal(props: SettingsModalProps) {
         (value === "agent-dock" && agentDockShown()) ||
         value === "computer-use" ||
         value === "profile" ||
-        value === "billing" ||
-        value === "referral" ||
-        value === "mobile-connect" ||
         value === "updates"
       ) {
         setActiveTab(value);
@@ -234,7 +158,7 @@ export function SettingsModal(props: SettingsModalProps) {
 
   const preferencesLoadError = () => (
     <Show when={props.preferencesLoadFailed}>
-      <Alert tone="danger" role="alert" report={{ operation: "settings", source: "system", cause_code: "unknown" }}>
+      <Alert tone="danger" role="alert">
         <AlertIcon>
           <TriangleAlert aria-hidden="true" />
         </AlertIcon>
@@ -292,6 +216,22 @@ export function SettingsModal(props: SettingsModalProps) {
                 </>
               );
             })}
+            <Show when={props.onOpenAgentsAndData}>
+              {(open) => (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class="settings-modal-nav-item"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    open()();
+                  }}
+                >
+                  <HardDrive aria-hidden="true" />
+                  <span>{i18n.t("settings.tab.agentsAndData.title")}</span>
+                </Button>
+              )}
+            </Show>
           </Tabs.List>
         }
       >
@@ -356,9 +296,6 @@ export function SettingsModal(props: SettingsModalProps) {
             onSetServerLevel={(serverId, level) =>
               props.onSetServerNotificationLevel?.(serverId, level) ?? Promise.resolve()
             }
-            onSetServerMuted={(serverId, muted, durationMs) =>
-              props.onSetServerMuted?.(serverId, muted, durationMs) ?? Promise.resolve()
-            }
             focusRequest={props.notificationFocusRequest}
             menuMount={modalElement}
           />
@@ -373,6 +310,18 @@ export function SettingsModal(props: SettingsModalProps) {
             liveVoiceAccount={props.liveVoiceAccount}
             platform={props.appInfo?.platform}
           />
+        </Tabs.Content>
+
+        <Tabs.Content value="models" class="settings-modal-tab-panel" data-tab="models">
+          <SettingsModelsTab selectMount={modalElement} />
+        </Tabs.Content>
+
+        <Tabs.Content value="connections" class="settings-modal-tab-panel" data-tab="connections">
+          <SettingsConnectionsTab />
+        </Tabs.Content>
+
+        <Tabs.Content value="team" class="settings-modal-tab-panel" data-tab="team">
+          <SettingsTeamTab />
         </Tabs.Content>
 
         <Tabs.Content value="keyboard" class="settings-modal-tab-panel" data-tab="keyboard">
@@ -406,59 +355,20 @@ export function SettingsModal(props: SettingsModalProps) {
           <ComputerUseSetup variant="settings" />
         </Tabs.Content>
 
+        <Tabs.Content value="linux-computer" class="settings-modal-tab-panel" data-tab="linux-computer">
+          <SettingsLinuxComputerTab />
+        </Tabs.Content>
+
+        <Tabs.Content value="learning" class="settings-modal-tab-panel" data-tab="learning">
+          <SettingsLearningTab />
+        </Tabs.Content>
+
+        <Tabs.Content value="import" class="settings-modal-tab-panel" data-tab="import">
+          <SettingsImportTab />
+        </Tabs.Content>
+
         <Tabs.Content value="profile" class="settings-modal-tab-panel profile-panel" data-tab="profile">
-          <SettingsProfileTab
-            store={profile}
-            account={props.account}
-            activity={profileActivity}
-            canListSessions={Boolean(props.onListAccountSessions)}
-            canRevokeSession={Boolean(props.onRevokeAccountSession)}
-            onSignOut={props.onSignOut}
-          />
-        </Tabs.Content>
-
-        <Tabs.Content value="billing" class="settings-modal-tab-panel" data-tab="billing">
-          <BillingPanel
-            store={billing}
-            available={Boolean(props.billingApi)}
-            hostedServers={hostedServers}
-            onAddServer={hostedServers.state.available ? props.onAddHostedServer : undefined}
-            license={
-              <LicenseSection
-                store={license}
-                onManagePayment={() => void billing.openPortal({ flow: "manage" })}
-                onContactUs={licenseContactUs(props.onContactUs)}
-                billingDetails={props.billingApi}
-              />
-            }
-            credits={
-              <Show when={props.onBuyCredits}>
-                {(onBuy) => (
-                  <>
-                    <CreditsSection store={credits} onBuy={(serverId) => onBuy()(serverId)} />
-                    <CreditActivitySection store={credits} />
-                  </>
-                )}
-              </Show>
-            }
-          />
-        </Tabs.Content>
-
-        <Tabs.Content value="referral" class="settings-modal-tab-panel" data-tab="referral">
-          <ReferralPanel store={referral} available={props.referralApi !== undefined} />
-        </Tabs.Content>
-
-        <Tabs.Content value="mobile-connect" class="settings-modal-tab-panel" data-tab="mobile-connect">
-          <SettingsMobileConnectTab
-            store={mobileConnect}
-            canCreateTicket={Boolean(props.onCreateMobileConnect)}
-            canCancelTicket={Boolean(props.onCancelMobileConnect)}
-            canManageLink={Boolean(props.onCreateMobileConnectLink && props.onRevokeMobileConnectLink)}
-            canRevokeDevice={Boolean(props.onRevokeMobileConnectedDevice)}
-            canSetRoute={Boolean(props.onSetRemoteNetworkRoute)}
-            installRequest={props.open ? props.mobileInstallRequest : null}
-            onInstallRequestHandled={props.onMobileInstallRequestHandled}
-          />
+          <SettingsProfileTab store={profile} account={props.account} activity={profileActivity} />
         </Tabs.Content>
 
         <Tabs.Content value="updates" class="settings-modal-tab-panel" data-tab="updates">

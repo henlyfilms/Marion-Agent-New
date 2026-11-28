@@ -52,7 +52,7 @@
 .otp-input-focus-ring {
   width: var(--otp-slot-size);
   height: var(--otp-slot-height);
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--marion-radius-md);
 }
 
 .otp-input-slot {
@@ -60,22 +60,22 @@
   display: grid;
   flex: 0 0 var(--otp-slot-size);
   place-items: center;
-  border: 1px solid var(--otp-slot-border, var(--openbot-border-strong));
-  background: var(--otp-slot-background, var(--openbot-bg-control));
+  border: 1px solid var(--otp-slot-border, var(--marion-border-strong));
+  background: var(--otp-slot-background, var(--marion-bg-control));
   box-shadow: var(--otp-slot-shadow, none);
-  color: var(--openbot-text-primary);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-semibold);
+  color: var(--marion-text-primary);
+  font-family: var(--marion-font-mono);
+  font-size: var(--marion-text-xl);
+  font-weight: var(--marion-weight-semibold);
   line-height: 1;
   transition:
-    border-color var(--openbot-duration-hover) ease,
-    background-color var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease;
+    border-color var(--marion-duration-hover) ease,
+    background-color var(--marion-duration-hover) ease,
+    color var(--marion-duration-hover) ease;
 }
 
 .otp-input-slot[data-filled="true"] {
-  background: var(--otp-slot-filled-background, var(--otp-slot-background, var(--openbot-bg-control)));
+  background: var(--otp-slot-filled-background, var(--otp-slot-background, var(--marion-bg-control)));
 }
 
 .otp-input-slot[data-group-start="true"] {
@@ -87,16 +87,16 @@
   z-index: 1;
   top: 0;
   left: 0;
-  border: 1px solid var(--openbot-border-focus);
-  box-shadow: var(--openbot-focus-ring);
+  border: 1px solid var(--marion-border-focus);
+  box-shadow: var(--marion-focus-ring);
   opacity: 0;
   pointer-events: none;
   transform: translateX(
     calc(var(--otp-active-index) * (var(--otp-slot-size) + var(--otp-slot-gap)) + var(--otp-group-offset))
   );
   transition:
-    transform var(--openbot-duration-hover) var(--openbot-ease-out),
-    opacity var(--openbot-duration-hover) ease;
+    transform var(--marion-duration-hover) var(--marion-ease-out),
+    opacity var(--marion-duration-hover) ease;
 }
 
 .otp-input-focus-ring[data-visible="true"] {
@@ -106,7 +106,7 @@
 .otp-input-character {
   position: relative;
   z-index: 1;
-  animation: otp-character-enter var(--openbot-duration-overlay) var(--openbot-ease-out);
+  animation: otp-character-enter var(--marion-duration-overlay) var(--marion-ease-out);
 }
 
 .otp-input-caret {
@@ -116,7 +116,7 @@
   left: 50%;
   width: 1px;
   height: 24px;
-  background: var(--openbot-text-primary);
+  background: var(--marion-text-primary);
   animation: otp-caret-blink 1s steps(1, end) infinite;
   transform: translateX(-50%);
 }
@@ -132,32 +132,32 @@
 
 .otp-input[data-size="compact"] .otp-input-slots {
   --otp-slot-height: 48px;
-  --otp-slot-gap: var(--openbot-space-2);
+  --otp-slot-gap: var(--marion-space-2);
   --otp-group-gap: 14px;
   --otp-slot-size: min(
-    var(--openbot-control-xl),
+    var(--marion-control-xl),
     calc((100cqw - (var(--otp-length) - 1) * var(--otp-slot-gap) - var(--otp-group-gap)) / var(--otp-length))
   );
 }
 
 .otp-input[data-status="verifying"] .otp-input-slot {
-  color: var(--openbot-text-secondary);
+  color: var(--marion-text-secondary);
 }
 
 .otp-input[data-status="error"] .otp-input-slot {
-  border-color: var(--openbot-danger);
-  background: var(--openbot-danger-soft);
+  border-color: var(--marion-danger);
+  background: var(--marion-danger-soft);
 }
 
 .otp-input[data-status="error"] .otp-input-focus-ring {
-  border-color: var(--openbot-danger);
-  box-shadow: 0 0 0 3px var(--openbot-danger-soft);
+  border-color: var(--marion-danger);
+  box-shadow: 0 0 0 3px var(--marion-danger-soft);
 }
 
 .otp-input[data-status="success"] .otp-input-slot {
-  border-color: var(--openbot-success);
-  background: var(--openbot-success-soft);
-  color: var(--openbot-success);
+  border-color: var(--marion-success);
+  background: var(--marion-success-soft);
+  color: var(--marion-success);
 }
 
 .otp-input-success {
@@ -165,7 +165,7 @@
   height: 16px;
   flex: 0 0 auto;
   overflow: visible;
-  color: var(--openbot-success);
+  color: var(--marion-success);
 }
 
 .otp-input-success path {
@@ -177,7 +177,7 @@
   stroke-linejoin: round;
 
   stroke-width: 2;
-  animation: otp-check-draw 350ms var(--openbot-duration-fast) var(--openbot-ease-out) forwards;
+  animation: otp-check-draw 350ms var(--marion-duration-fast) var(--marion-ease-out) forwards;
 }
 
 .otp-input-message {
@@ -187,18 +187,18 @@
   justify-content: center;
   gap: 5px;
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
   line-height: 17px;
   text-align: center;
 }
 
 .otp-input[data-status="error"] .otp-input-message {
-  color: var(--openbot-danger);
+  color: var(--marion-danger);
 }
 
 .otp-input[data-status="success"] .otp-input-message {
-  color: var(--openbot-success);
+  color: var(--marion-success);
 }
 
 .otp-input[data-size="compact"] .otp-input-message {

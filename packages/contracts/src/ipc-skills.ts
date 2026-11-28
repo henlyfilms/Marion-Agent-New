@@ -11,18 +11,7 @@ export const SKILL_CATEGORIES = [
 
 export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
 
-export const SKILL_CATEGORY_LABELS: Record<SkillCategory, string> = {
-  coding: "Coding",
-  design: "Design",
-  "data-analytics": "Data & Analytics",
-  documents: "Documents",
-  productivity: "Productivity",
-  research: "Research",
-  automation: "Automation",
-  other: "Other",
-};
-export type SkillReviewStatus = "pending" | "approved" | "rejected";
-export type InstalledSkillState = "installed" | "update-available" | "modified" | "needs-repair";
+type InstalledSkillState = "installed" | "update-available" | "modified" | "needs-repair";
 
 export interface MarketplaceSkillSummary {
   creatorAvatarUrl?: string | null;
@@ -40,8 +29,6 @@ export interface MarketplaceSkillSummary {
   updatedAt: string;
 }
 
-export type MarketplaceSkillSort = "installs" | "updated" | "name";
-
 export interface MarketplaceSkillDetail extends MarketplaceSkillSummary {
   versionId: string;
   bundleSha256: string;
@@ -49,36 +36,6 @@ export interface MarketplaceSkillDetail extends MarketplaceSkillSummary {
   instructions: string;
   examplePrompt?: string;
   cardUrl?: string | null;
-}
-
-export interface MarketplaceSkillPage {
-  skills: MarketplaceSkillSummary[];
-  nextCursor: string | null;
-}
-
-export interface MarketplaceSkillQuery {
-  query?: string | undefined;
-  category?: SkillCategory;
-  featured?: boolean;
-  verified?: boolean | undefined;
-  sort?: MarketplaceSkillSort | undefined;
-  cursor?: string | undefined;
-  limit?: number;
-}
-
-export interface SkillSubmission {
-  showCreatorAvatar?: boolean;
-  id: string;
-  skillId: string;
-  slug: string;
-  name: string;
-  description: string;
-  category: SkillCategory;
-  version: number;
-  status: SkillReviewStatus;
-  rejectionNote: string | null;
-  iconUrl: string | null;
-  createdAt: string;
 }
 
 export interface SkillPackagePreview {
@@ -90,22 +47,14 @@ export interface SkillPackagePreview {
   size: number;
 }
 
-export interface SubmitSkillInput {
-  showCreatorAvatar?: boolean;
-  draftId: string;
-  category: SkillCategory;
-  icon: { mimeType: "image/png" | "image/jpeg" | "image/webp"; bytes: Uint8Array } | null;
-  skillId?: string;
-}
-
 export const INSTALLED_SKILL_ORIGINS = ["marketplace", "managed", "local", "workspace"] as const;
 
 export const HOME_SKILL_ID_PREFIX = "home:";
 
-export function isHomeSkillId(skillId: string): boolean {
+function isHomeSkillId(skillId: string): boolean {
   return skillId.startsWith(HOME_SKILL_ID_PREFIX);
 }
-export type InstalledSkillOrigin = (typeof INSTALLED_SKILL_ORIGINS)[number];
+type InstalledSkillOrigin = (typeof INSTALLED_SKILL_ORIGINS)[number];
 
 export const SKILL_CREATION_REQUEST =
   "Help me create a new local skill. Use the skill-creation guide. Ask me what workflow it should support before you create it.";
@@ -126,10 +75,8 @@ export interface InstalledSkill {
   problem?: string;
 }
 
-export function isBuiltInSkill(skill: InstalledSkill): boolean {
-  return (
-    skill.origin === "managed" || skill.slug === "openbot-site-hosting" || skill.skillId === "openbot-site-hosting"
-  );
+function isBuiltInSkill(skill: InstalledSkill): boolean {
+  return skill.origin === "managed";
 }
 
 export function isFolderSkill(skill: InstalledSkill): boolean {
@@ -144,7 +91,7 @@ export function isRemovableSkill(skill: InstalledSkill): boolean {
   return !isBuiltInSkill(skill) && !isFolderSkill(skill) && !isHomeSkillId(skill.skillId);
 }
 
-export function isUserAssignedSkill(skill: InstalledSkill): boolean {
+function isUserAssignedSkill(skill: InstalledSkill): boolean {
   return !isBuiltInSkill(skill) && !isHomeSkillId(skill.skillId);
 }
 
@@ -183,100 +130,8 @@ export function isSkillNote(value: unknown): value is string {
   return isString(value) && value.length > 0 && value.length <= SKILL_DESCRIPTION_MAX_LENGTH;
 }
 
-export function decodeInstalledSkills(value: unknown): InstalledSkill[] {
-  if (!Array.isArray(value)) throw new Error("Invalid installed skill list.");
-  return value.map((item) => {
-    const skill = decodeRecord(item, "installed skill");
-    const state = requiredString(skill, "state");
-    if (!isOneOf(["installed", "update-available", "modified", "needs-repair"] as const, state)) {
-      throw new Error("Invalid installed skill state.");
-    }
-    const description = optionalSkillDescription(skill.description);
-    return {
-      skillId: requiredString(skill, "skillId"),
-      slug: requiredString(skill, "slug"),
-      name: requiredString(skill, "name"),
-      installedVersion: requiredNumber(skill, "installedVersion"),
-      availableVersion: requiredNumber(skill, "availableVersion"),
-      state,
-      ...(skill.enabled === false ? { enabled: false } : skill.enabled === true ? { enabled: true } : {}),
-      ...(isOneOf(INSTALLED_SKILL_ORIGINS, skill.origin) ? { origin: skill.origin } : {}),
-      ...(description ? { description } : {}),
-      ...(isSkillNote(skill.location) ? { location: skill.location } : {}),
-      ...(isSkillNote(skill.problem) ? { problem: skill.problem } : {}),
-    };
-  });
-}
-
-function optionalSkillDescription(value: unknown): string | undefined {
-  if (!isString(value)) return undefined;
-  const description = value.trim();
-  return description && description.length <= SKILL_DESCRIPTION_MAX_LENGTH ? description : undefined;
-}
-
-export function marketplaceQueryParams(query: MarketplaceSkillQuery): URLSearchParams {
-  const params = new URLSearchParams();
-  if (query.query) params.set("query", query.query);
-  if (query.category) params.set("category", query.category);
-  if (query.featured) params.set("featured", "true");
-  if (query.verified !== undefined) params.set("verified", String(query.verified));
-  if (query.sort) params.set("sort", query.sort);
-  if (query.cursor) params.set("cursor", query.cursor);
-  if (query.limit) params.set("limit", String(query.limit));
-  return params;
-}
-
-export function decodeMarketplaceSkillPage(value: unknown): MarketplaceSkillPage {
-  if (!isDynamicRecord(value) || !Array.isArray(value.skills) || !value.skills.every(isMarketplaceSkillSummary))
-    throw new Error("Invalid skill marketplace response.");
-  if (value.nextCursor !== null && !isString(value.nextCursor)) throw new Error("Invalid skill marketplace response.");
-  return {
-    skills: value.skills.map(({ verified, ...skill }) => (isBoolean(verified) ? { ...skill, verified } : skill)),
-    nextCursor: value.nextCursor,
-  };
-}
-
-export function decodeMarketplaceSkillDetail(value: unknown): MarketplaceSkillDetail {
-  if (!isMarketplaceSkillDetail(value)) throw new Error("Invalid skill detail response.");
-  const { verified, ...skill } = value;
-  return isBoolean(verified) ? { ...skill, verified } : skill;
-}
-
-function isMarketplaceSkillSummary(value: unknown): value is MarketplaceSkillSummary {
-  return (
-    isDynamicRecord(value) &&
-    isString(value.id) &&
-    isString(value.slug) &&
-    isString(value.name) &&
-    isString(value.description) &&
-    isSkillCategory(value.category) &&
-    isString(value.creatorName) &&
-    (value.creatorAvatarUrl === undefined || value.creatorAvatarUrl === null || isString(value.creatorAvatarUrl)) &&
-    isNumber(value.version) &&
-    isNumber(value.installs) &&
-    isBoolean(value.featured) &&
-    (value.iconUrl === null || isString(value.iconUrl)) &&
-    isString(value.updatedAt)
-  );
-}
-
-function isMarketplaceSkillDetail(value: unknown): value is MarketplaceSkillDetail {
-  return (
-    isDynamicRecord(value) &&
-    isMarketplaceSkillSummary(value) &&
-    isString(value.versionId) &&
-    isString(value.bundleSha256) &&
-    isString(value.instructions) &&
-    (value.examplePrompt === undefined || (isString(value.examplePrompt) && value.examplePrompt.length <= 1_000)) &&
-    (value.cardUrl === undefined || value.cardUrl === null || isString(value.cardUrl)) &&
-    Array.isArray(value.files) &&
-    value.files.every(isString)
-  );
-}
-
 import { isIdentifier } from "./ipc-bounded-values";
-import { decodeRecord, requiredNumber, requiredString } from "./ipc-decoding";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export interface CreateLocalSkillInput {
   agentId: string;
@@ -292,7 +147,7 @@ export interface LocalSkillRevisionInput {
 }
 export type InstallLocalSkillInput = LocalSkillRevisionInput & { agentId: string; revision: number };
 
-export const SKILL_LEARNING_MODES = ["automatic", "ask", "off"] as const;
+const SKILL_LEARNING_MODES = ["automatic", "ask", "off"] as const;
 export type SkillLearningMode = (typeof SKILL_LEARNING_MODES)[number];
 export const DEFAULT_SKILL_LEARNING_MODE: SkillLearningMode = "automatic";
 

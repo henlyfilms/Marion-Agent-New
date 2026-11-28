@@ -15,14 +15,6 @@ export type AgentModelId = string;
 export const AGENT_REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
 export type AgentReasoningEffort = (typeof AGENT_REASONING_EFFORTS)[number];
 
-export const LEGACY_AGENT_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
-export type LegacyAgentReasoningEffort = (typeof LEGACY_AGENT_REASONING_EFFORTS)[number];
-
-export function legacyReasoningEffort(effort: AgentReasoningEffort): LegacyAgentReasoningEffort {
-  if (effort === "none" || effort === "minimal") return "low";
-  return effort === "ultra" ? "max" : effort;
-}
-
 export const AVATAR_HUES = [0, 30, 55, 100, 150, 185, 215, 245, 280, 320] as const;
 export type AvatarHue = (typeof AVATAR_HUES)[number];
 
@@ -96,7 +88,7 @@ export function isAvatarHue(value: unknown): value is AvatarHue {
   return isOneOf(AVATAR_HUES, value);
 }
 
-export const AGENT_MODEL_LISTINGS = ["new", "older", "kept"] as const;
+const AGENT_MODEL_LISTINGS = ["new", "older", "kept"] as const;
 export type AgentModelListing = (typeof AGENT_MODEL_LISTINGS)[number];
 
 export interface AgentModelOption {

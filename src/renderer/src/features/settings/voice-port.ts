@@ -1,9 +1,9 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface VoicePort {
-  voice: OpenBotDesktopApi["voice"];
+  voice: MarionDesktopApi["voice"];
 }
 
 export function voicePort(): VoicePort {
-  return window.openbot;
+  return window.marion;
 }

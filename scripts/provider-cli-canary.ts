@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { MANAGED_RUNTIME_PROVIDERS, type ManagedProviderId } from "@openbot/contracts/ipc";
+import { MANAGED_RUNTIME_PROVIDERS, type ManagedProviderId } from "@marion/contracts/ipc";
 import { Effect, Option, Schema } from "effect";
 import lockValue from "../native-runtime.lock.json";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
@@ -15,15 +15,14 @@ import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/p
 import { providerRuntimeDescriptor, type RuntimeTarget } from "../src/main/provider-runtime-descriptors";
 import { ProviderRuntimeManager, runtimeTarget } from "../src/main/provider-runtime-manager";
 import {
-  type BlockedVersions,
-  fetchBlockedVersions,
+  BUNDLED_BLOCKED_VERSIONS,
   type LatestReleaseContext,
   latestRelease,
 } from "../src/main/provider-runtime-releases";
 import { parseAgentRuntimeLock } from "./agent-runtime-lock";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-cli-canary");
+const OUT = resolve(import.meta.dirname, "../.marion-build/provider-cli-canary");
 const REQUEST_TIMEOUT_MS = 120_000;
 const TARGETS: readonly RuntimeTarget[] = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"];
 
@@ -77,7 +76,7 @@ function requestedProviders(): ManagedProviderId[] {
   return known.filter((provider) => names.includes(provider));
 }
 
-const root = await mkdtemp(join(tmpdir(), "openbot-provider-cli-canary-"));
+const root = await mkdtemp(join(tmpdir(), "marion-provider-cli-canary-"));
 const report: Report = { passed: false, releases: {}, results: [], failure: null, notCovered: NOT_COVERED };
 const clients: AgentClient[] = [];
 
@@ -198,9 +197,7 @@ async function expectedVersion(provider: ManagedProviderId): Promise<string> {
   const target = runtimeTarget(process.platform, process.arch);
   if (!target) throw new Error(`No provider runtime exists for ${process.platform}-${process.arch}.`);
   const newest = await runCauseEffect(latestRelease(provider, { target, lock, fetch }));
-  const blocked = await Effect.runPromise(
-    fetchBlockedVersions(fetch).pipe(Effect.catch(() => Effect.succeed<BlockedVersions>(new Map()))),
-  );
+  const blocked = BUNDLED_BLOCKED_VERSIONS;
   const pinned = providerRuntimeDescriptor(provider).spec(target, lock).version;
   return blocked.get(provider)?.has(newest.version) || !olderVersion(pinned, newest.version) ? pinned : newest.version;
 }
@@ -259,7 +256,7 @@ async function canary(manager: ProviderRuntimeManager, provider: ManagedProvider
   const resumed = await runTurn(client, thread, { model, text: "Reply with the single word: ok" });
   assert.equal(resumed.status, "completed", `${provider} ${version}: a turn on the restored session completes.`);
 
-  const gone = thread.replace(/[^:]+$/u, "ses_openbotcanarymissing");
+  const gone = thread.replace(/[^:]+$/u, "ses_marioncanarymissing");
   const missingSession = await runCauseEffect(
     client.request("thread/resume", { threadId: gone, cwd: workspace, model }, (value) => value),
   ).then(

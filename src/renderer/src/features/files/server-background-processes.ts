@@ -1,5 +1,5 @@
-import type { BackgroundProcess, ClientAgentSummary } from "@openbot/contracts/ipc";
-import { currentText } from "@openbot/ui/text";
+import type { BackgroundProcess, ClientAgentSummary } from "@marion/contracts/ipc";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createStore, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import type { FilesPort } from "./files-port";
@@ -82,7 +82,6 @@ export function createServerBackgroundProcesses(target: () => ServerBackgroundPr
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("settings.backgroundProcesses.stopFailed")), {
           id: "server-background-process-stop-failed",
-          report: { operation: "settings", source: "action", cause_code: "unknown" },
         });
       })
       .finally(() => {

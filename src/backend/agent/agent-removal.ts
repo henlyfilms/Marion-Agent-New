@@ -1,6 +1,6 @@
-import type { AgentEvent, AgentSummary } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import type { Logger } from "@openbot/logging";
+import type { AgentEvent, AgentSummary } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import type { Logger } from "@marion/logging";
 import { Cause, Effect, Exit, Option, Result, Schema } from "effect";
 import type { AgentApiKeys } from "../agent-api-keys";
 import type { AgentClient, AgentProvider } from "../agent-client";
@@ -8,13 +8,11 @@ import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore } from "../mailbox-store";
-import type { MessagingThreads } from "../messaging/messaging-threads";
 import { isRecord } from "../protocol";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
 import type { DuplicationGate } from "./duplication-gate";
-import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import type { RoutineScheduler } from "./routine-scheduler";
 import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { AgentBrowserHost, TurnLifecycle } from "./turn-lifecycle";
@@ -39,13 +37,11 @@ export interface AgentRemovalOptions {
   conversation: ConversationRuntime;
   browser: AgentBrowserHost;
   channels: ChannelService;
-  messaging: MessagingThreads;
   routines: RoutineScheduler;
   duplication: DuplicationGate;
   drain: DrainScheduler;
   threads: ThreadLifecycle;
   turn: TurnLifecycle;
-  hostedSites: HostedSiteCoordinator;
   compaction: ContextCompaction;
   apiKeys?: AgentApiKeys | null | undefined;
   deleteWithRevokedApproval: (
@@ -66,13 +62,11 @@ export class AgentRemoval {
   readonly #conversation: ConversationRuntime;
   readonly #browser: AgentBrowserHost;
   readonly #channels: ChannelService;
-  readonly #messaging: MessagingThreads;
   readonly #routines: RoutineScheduler;
   readonly #duplication: DuplicationGate;
   readonly #drain: DrainScheduler;
   readonly #threads: ThreadLifecycle;
   readonly #turn: TurnLifecycle;
-  readonly #hostedSites: HostedSiteCoordinator;
   readonly #compaction: ContextCompaction;
   readonly #apiKeys: AgentApiKeys | null;
   readonly #deleteWithRevokedApproval: AgentRemovalOptions["deleteWithRevokedApproval"];
@@ -85,13 +79,11 @@ export class AgentRemoval {
     this.#conversation = options.conversation;
     this.#browser = options.browser;
     this.#channels = options.channels;
-    this.#messaging = options.messaging;
     this.#routines = options.routines;
     this.#duplication = options.duplication;
     this.#drain = options.drain;
     this.#threads = options.threads;
     this.#turn = options.turn;
-    this.#hostedSites = options.hostedSites;
     this.#compaction = options.compaction;
     this.#apiKeys = options.apiKeys ?? null;
     this.#deleteWithRevokedApproval = options.deleteWithRevokedApproval;
@@ -229,15 +221,12 @@ export class AgentRemoval {
       })),
     );
     let stage = "provider-files";
-    let orchestratorOf: readonly string[] = [];
     let processKeptForWork = false;
     yield* Effect.gen({ self: this }, function* () {
       for (const session of providerSessions)
         yield* this.#threads
           .deleteProviderSessionFiles(session.externalSessionId, session.id)
           .pipe(toAgentRemovalFailed);
-      stage = "messaging";
-      orchestratorOf = yield* this.#messaging.deleteForAgent(agent.id).pipe(toAgentRemovalFailed);
       stage = "tasks";
       yield* this.#hooks.deleteTasks(agent.id);
       stage = "mailbox";
@@ -269,18 +258,6 @@ export class AgentRemoval {
         ),
       );
     }).pipe(
-      Effect.tapError(() =>
-        removalStep(() => {
-          if (this.#store.list().some((candidate) => candidate.id === agent.id))
-            this.#messaging.store.restoreOrchestrator(agent.id, orchestratorOf);
-        }).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() =>
-              this.#logger.warn("Could not restore a deleted agent's orchestrator role.", removalErrorCode(failure)),
-            ),
-          ),
-        ),
-      ),
       Effect.mapError((failure) => {
         const code = removalErrorCode(failure);
         this.#logger.warn("Agent deletion failed.", { stage, ...code });
@@ -304,7 +281,6 @@ export class AgentRemoval {
       this.#conversation.forgetAgent(agent.id);
       this.#turn.forgetAgent(agent.id);
       this.#drain.forgetAgent(agent.id);
-      this.#hostedSites.forgetAgent(agent.id);
       if (agent.threadId) {
         for (const session of providerSessions) {
           this.#conversation.unbindThread(session.externalSessionId);

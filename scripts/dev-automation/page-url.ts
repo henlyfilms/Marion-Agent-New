@@ -17,7 +17,7 @@ export function describeTarget(url: string): string {
   return `${parsed.origin}/… (path hidden)${surface}`;
 }
 
-export function isMainAppUrl(url: string, expectedRendererPort: number | null = null): boolean {
+function isMainAppUrl(url: string, expectedRendererPort: number | null = null): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);

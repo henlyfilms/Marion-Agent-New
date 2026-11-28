@@ -3,19 +3,14 @@ import {
   eventFilterDraft,
   eventFilterDraftsValid,
   eventFiltersFromDrafts,
-} from "@openbot/contracts/event-filter-value";
-import type {
-  EventFilter,
-  EventRoutine,
-  EventRoutineOwner,
-  RoutineWebhookTrigger,
-} from "@openbot/contracts/ipc-events";
+} from "@marion/contracts/event-filter-value";
+import type { EventFilter, EventRoutine, EventRoutineOwner, RoutineWebhookTrigger } from "@marion/contracts/ipc-events";
 import {
   RoutineWebhookCard,
   type RoutineWebhookCardProps,
   type RoutineWebhookCardState,
-} from "@openbot/ui/features/conversation/RoutineWebhookCard";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/RoutineWebhookCard";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createStore } from "solid-js";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
 import { agentRoutinesPort } from "./routines-port";
@@ -38,14 +33,16 @@ export function createChatWebhookRoutines(source: () => { api: EventRoutinesApi;
   const [state, setState] = createStore<{
     routines: ChatWebhookRoutine[];
     connected: boolean | null;
+    relayMissing: boolean;
     secrets: Record<string, string>;
-  }>({ routines: [], connected: null, secrets: {} });
+  }>({ routines: [], connected: null, relayMissing: false, secrets: {} });
   let request = 0;
   createEffect(source, (current) => {
     request += 1;
     setState((draft) => {
       draft.routines = [];
       draft.connected = null;
+      draft.relayMissing = false;
       draft.secrets = {};
     });
     if (!current) return;
@@ -58,6 +55,7 @@ export function createChatWebhookRoutines(source: () => { api: EventRoutinesApi;
           setState((draft) => {
             draft.routines = routines.filter(isWebhookRoutine);
             draft.connected = status.connected;
+            draft.relayMissing = !status.supported;
           });
         })
         .catch(() => undefined);
@@ -81,6 +79,7 @@ export interface RoutineWebhookChatCardProps {
   action: "created" | "updated";
   routine: ChatWebhookRoutine;
   connected: boolean | null;
+  relayMissing: boolean;
   agentName: string | undefined;
   secret: string | null;
   onSecret: (secret: string | null) => void;
@@ -194,6 +193,7 @@ export function RoutineWebhookChatCard(props: RoutineWebhookChatCardProps) {
       routineName={routine().name}
       url={routine().trigger.url}
       connected={props.connected}
+      relayMissing={props.relayMissing}
       secret={props.secret}
       onSecretDismiss={() => props.onSecret(null)}
       onRegenerateSecret={async () => {

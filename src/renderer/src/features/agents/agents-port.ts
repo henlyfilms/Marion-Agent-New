@@ -1,8 +1,8 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface AgentsPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     | "createAgent"
     | "deleteAgent"
     | "duplicateAgent"
@@ -27,7 +27,6 @@ export interface AgentsPort {
     | "getSidebarPins"
     | "listModels"
     | "onEvent"
-    | "onSyncChanged"
     | "getRuntimeSnapshot"
     | "listPendingPrompts"
     | "setAgentHidden"
@@ -36,9 +35,8 @@ export interface AgentsPort {
     | "updateAgent"
     | "updateAgentAdminSettings"
   >;
-  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "accountUsage">;
 }
 
 export function agentsPort(): AgentsPort {
-  return window.openbot;
+  return window.marion;
 }

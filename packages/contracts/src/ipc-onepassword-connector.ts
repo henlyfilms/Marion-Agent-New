@@ -1,6 +1,6 @@
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
-export type OnePasswordConnectorState = "disconnected" | "connecting" | "choose-account" | "connected";
+type OnePasswordConnectorState = "disconnected" | "connecting" | "choose-account" | "connected";
 
 function isOnePasswordConnectorState(value: unknown): value is OnePasswordConnectorState {
   return value === "disconnected" || value === "connecting" || value === "choose-account" || value === "connected";
@@ -11,7 +11,7 @@ export interface OnePasswordAccount {
   label: string;
 }
 
-export type OnePasswordCliState = "checking" | "missing" | "installing" | "ready";
+type OnePasswordCliState = "checking" | "missing" | "installing" | "ready";
 
 function isOnePasswordCliState(value: unknown): value is OnePasswordCliState {
   return value === "checking" || value === "missing" || value === "installing" || value === "ready";
@@ -99,27 +99,6 @@ export function parseOnePasswordConnectorStatus(value: unknown): OnePasswordConn
     accounts,
     vaultNames: [...value.vaultNames],
     loginCount: value.loginCount,
-    error: value.error,
-  };
-}
-
-export function decodeHostOnePasswordConnectorStatus(value: unknown): OnePasswordConnectorStatus {
-  if (
-    !isDynamicRecord(value) ||
-    !isString(value.state) ||
-    !Array.isArray(value.vaultNames) ||
-    !value.vaultNames.every(isString) ||
-    !(value.loginCount === null || isNumber(value.loginCount)) ||
-    !(value.error === null || isString(value.error))
-  ) {
-    throw new Error("Invalid 1Password connector response.");
-  }
-  const state = value.state === "connecting" || value.state === "connected" ? value.state : "disconnected";
-  return {
-    ...DISCONNECTED_ONEPASSWORD_CONNECTOR,
-    state,
-    vaultNames: state === "connected" ? [...value.vaultNames] : [],
-    loginCount: state === "connected" ? value.loginCount : null,
     error: value.error,
   };
 }

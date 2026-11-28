@@ -3,7 +3,7 @@ import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Option, Schema } from "effect";
 
-export const RUN_MARKER_FILE = "openbot-run-marker-v1.json";
+export const RUN_MARKER_FILE = "marion-run-marker-v1.json";
 const RUN_HEARTBEAT_MS = 60_000;
 const MAX_CRASH_DUMPS = 10;
 const CRASH_DUMP_DEPTH = 3;
@@ -15,7 +15,7 @@ const UPTIME_CLASSES = [
   ["lt8h", 8 * 60 * 60_000],
   ["lt24h", 24 * 60 * 60_000],
 ] as const;
-export const UNCLEAN_EXIT_ENUMS = {
+const UNCLEAN_EXIT_ENUMS = {
   phase: ["running", "quitting", "quit_timeout"],
   uptime_class: [...UPTIME_CLASSES.map(([name]) => name), "ge24h"],
   host_kind: ["desktop", "server"],

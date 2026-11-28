@@ -1,17 +1,16 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AgentEvent,
   AgentTask,
   AgentTasksSnapshot,
   ArchivedAgentTasksCursor,
   ConversationSnapshot,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { retryOperationIds } from "@marion/team-client/retry-operation-id";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createStore, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { desktopAnalytics } from "../../analytics";
 import { isQuietSteerRefusal } from "../../quiet-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasksPort } from "./agent-tasks-port";
@@ -20,14 +19,6 @@ export type AgentTaskEvent = Extract<
   AgentEvent,
   { type: "agent-tasks-changed" | "agent-task-conversation" | "agent-task-conversation-delta" }
 >;
-
-export function isAgentTaskEvent(event: { type: string }): event is AgentTaskEvent {
-  return (
-    event.type === "agent-tasks-changed" ||
-    event.type === "agent-task-conversation" ||
-    event.type === "agent-task-conversation-delta"
-  );
-}
 
 interface AgentTasksState {
   snapshots: Record<string, AgentTasksSnapshot>;
@@ -666,12 +657,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
   ): Promise<AgentTask | null> {
     const branch = port().branchTask;
     if (!branch || !branchable()) return null;
-    const analytics = desktopAnalytics.scope();
     const task = await runAction(
       () => branch({ agentId, taskId: sourceTaskId, messageId, requestId: crypto.randomUUID() }),
       "conversation.threads.error.branch",
     );
-    analytics.track("agent_action", { action: "branch", result: task ? "succeeded" : "failed" });
     if (task && scopeIsCurrent()) rememberTask(task);
     return task;
   }

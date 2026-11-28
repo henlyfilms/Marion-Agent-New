@@ -1,15 +1,23 @@
-import type { BotExpression, ExpressionId } from "@norbert_bodziony/bloub";
-import { PLUSH_CHARACTER_BY_ID, PlushBot } from "@norbert_bodziony/bloub/plush";
+import type { AgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
 import { createEffect, createSignal, For, onSettled, untrack } from "solid-js";
-import type { CrewFace, CrewFilm, CrewMember, CrewPile } from "./crew-pile";
+import { BerryAvatar } from "../agents/BerryAvatar";
+import type { CrewFace, CrewFilm, CrewPile } from "./crew-pile";
 
-function restFace(member: CrewMember): BotExpression | undefined {
-  return PLUSH_CHARACTER_BY_ID.get(member.character)?.face;
-}
+const CREW_BERRIES: ReadonlyArray<{ shape: AgentAvatarShape; tint: string }> = [
+  { shape: "marionberry", tint: "#6233d9" },
+  { shape: "blueberry", tint: "#3d63e0" },
+  { shape: "heart", tint: "#e0436f" },
+  { shape: "star", tint: "#f5a524" },
+  { shape: "cloud", tint: "#13b7a2" },
+  { shape: "ghost", tint: "#8f59f9" },
+];
 
-function crewExpression(member: CrewMember, face: CrewFace): BotExpression | ExpressionId {
-  if (face.happy) return "heureux";
-  return restFace(member) ?? "neutre";
+const CREW_BERRY_STYLE = { width: "100%", height: "100%", transform: "scale(0.66)" } as const;
+
+function crewBerry(index: number): { shape: AgentAvatarShape; tint: string } {
+  const berry = CREW_BERRIES[index % CREW_BERRIES.length];
+  if (!berry) throw new Error("The crew has no berries.");
+  return berry;
 }
 
 interface CrewRig {
@@ -249,11 +257,7 @@ export function CrewPileStage(props: CrewPileStageProps) {
             const index = untrack(position);
             const [face, setFace] = createSignal(pile.startFaces[index]);
             faces[index] = (next) => setFace(next);
-            const crewState = () => face()?.state ?? "idle";
-            const expression = () => {
-              const current = face();
-              return current ? crewExpression(member, current) : (restFace(member) ?? "neutre");
-            };
+            const berry = crewBerry(index);
             return (
               <div
                 ref={(element) => {
@@ -273,15 +277,15 @@ export function CrewPileStage(props: CrewPileStageProps) {
                   class="app-loading-squash"
                   style={{ "transform-origin": `50% ${(member.cy + member.h / 2) * 100}%` }}
                 >
-                  <PlushBot
-                    character={member.character}
-                    state={crewState()}
-                    expression={expression()}
-                    size={member.size}
-                    initialPhase={index * 0.7}
-                    autoPause={false}
-                    paused={true}
-                    ariaLabel=""
+                  <BerryAvatar
+                    shape={berry.shape}
+                    color={berry.tint}
+                    glow={true}
+                    stemColor={berry.shape === "marionberry" ? "#69864a" : null}
+                    working={face()?.happy === true}
+                    seed={member.id}
+                    class="app-loading-berry"
+                    style={CREW_BERRY_STYLE}
                   />
                 </div>
               </div>

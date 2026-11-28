@@ -1,20 +1,17 @@
-import type { ClientAgentSummary } from "@openbot/contracts/ipc";
-import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
-import { classifyFailure } from "@openbot/telemetry";
-import { toast } from "@openbot/ui";
-import type { AgentProfile } from "@openbot/ui/data";
+import type { ClientAgentSummary } from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import type { AgentProfile } from "@marion/ui/data";
 import {
   AGENT_DELETE_UNDO_MS,
   AgentDeleteUndoToast,
   startUndoCountdown,
   type UndoCountdown,
-} from "@openbot/ui/features/agents/AgentDeleteUndoToast";
-import type { FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
-import { duplicateSection as duplicateSectionWith } from "@openbot/ui/features/sidebar/duplicate-section";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/features/agents/AgentDeleteUndoToast";
+import type { FirstAgentDraft } from "@marion/ui/features/agents/FirstAgentSetup";
+import { duplicateSection as duplicateSectionWith } from "@marion/ui/features/sidebar/duplicate-section";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { desktopAnalytics } from "../../analytics";
 import { toAgentProfile, withoutAgent } from "../../app-message-projection";
 import { createStoredProfile } from "../../app-stored-values";
 import { useNavigation } from "../../navigation";
@@ -36,7 +33,7 @@ import { forgetPendingAgentDelete, readPendingAgentDeletes, rememberPendingAgent
 const AgentActions = createSimpleContext({
   name: "Agent actions",
   init: () => {
-    const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+    const { activeServerId } = useServers();
     const scopeIsCurrent = createScopeGuard();
     const {
       agentList,
@@ -44,6 +41,7 @@ const AgentActions = createSimpleContext({
       setAgentList,
       agentSetupOpen,
       agentSetupDraft,
+      agentSetupModelTouched,
       setAgentSetupError,
       creatingAgent,
       setCreatingAgent,
@@ -53,7 +51,6 @@ const AgentActions = createSimpleContext({
       setActiveAgentId,
       setSettingsRequest,
       setUiErrors,
-      analyticsAgentProperties,
       hideAgent,
       forgetHiddenAgent,
       userHiddenAgents,
@@ -70,11 +67,8 @@ const AgentActions = createSimpleContext({
     const { selectAgent, openCreatedAgent } = useNavigation();
     const [duplicatingSectionIds, setDuplicatingSectionIds] = createSignal<Set<string>>(new Set());
 
-    function requestNewAgent(draft: NewAgentDraft) {
-      const local = activeServer()?.kind !== "remote";
-      const createModelSupported = local || activeServerSupportsCapability(TEAM_AGENT_CREATE_MODEL_CAPABILITY);
-      const welcomeSupported = local || activeServerSupportsCapability(AGENT_WELCOME_CAPABILITY);
-      return agentsPort().agent.createAgent(newAgentInput(draft, createModelSupported, welcomeSupported));
+    function requestNewAgent(draft: NewAgentDraft, followsDefaults: boolean) {
+      return agentsPort().agent.createAgent(newAgentInput(draft, true, true, followsDefaults));
     }
 
     function addNewAgent(stored: ClientAgentSummary): AgentProfile {
@@ -86,17 +80,14 @@ const AgentActions = createSimpleContext({
 
     async function createAgent(draft: FirstAgentDraft = agentSetupDraft()) {
       if (creatingAgent()) return;
-      const analytics = desktopAnalytics.scope();
       const submitted = { ...draft };
+      const followsDefaults = !agentSetupModelTouched();
       setCreatingAgent(true);
       setAgentSetupError(null);
       try {
-        const newAgent = addNewAgent(await requestNewAgent(submitted));
+        const newAgent = addNewAgent(await requestNewAgent(submitted, followsDefaults));
         openCreatedAgent(newAgent.id);
-        const properties = analyticsAgentProperties(newAgent.id);
-        analytics.track("agent_action", { action: "create", result: "succeeded", ...(properties ?? {}) });
       } catch (error) {
-        analytics.track("agent_action", { action: "create", result: "failed", failure_code: "create_failed" });
         const { t, errorMessage } = currentText();
         setAgentSetupError(errorMessage(error, t("agent.error.createFailed")));
       } finally {
@@ -121,28 +112,18 @@ const AgentActions = createSimpleContext({
 
     async function duplicateAgent(agentId: string): Promise<void> {
       if (agentSetupOpen() && creatingAgent()) return;
-      if (!activeServerSupportsCapability("agent-duplication") || duplicatingAgentIds().has(agentId)) return;
-      const analytics = desktopAnalytics.scope();
-      const properties = analyticsAgentProperties(agentId);
+      if (duplicatingAgentIds().has(agentId)) return;
       setDuplicatingAgentIds((current) => new Set(current).add(agentId));
       try {
         const result = await copyAgent(agentId);
         if (!result) return;
         selectAgent(result.agent.id);
-        analytics.track("agent_action", { action: "duplicate", result: "succeeded", ...(properties ?? {}) });
       } catch (error) {
-        analytics.track("agent_action", {
-          action: "duplicate",
-          result: "failed",
-          failure_code: "duplicate_failed",
-          ...(properties ?? {}),
-        });
         const { t, errorMessage } = currentText();
         actionToast.error(t("agent.error.duplicateTitle"), {
           ...{
             description: errorMessage(error, t("agent.error.duplicateFailed")),
           },
-          report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
         });
         throw error;
       } finally {
@@ -156,9 +137,7 @@ const AgentActions = createSimpleContext({
 
     async function duplicateSection(sectionId: string): Promise<void> {
       if (agentSetupOpen() && creatingAgent()) return;
-      if (!activeServerSupportsCapability("agent-duplication") || !activeServerSupportsCapability("sidebar-layout")) {
-        return;
-      }
+
       if (duplicatingSectionIds().has(sectionId)) return;
       setDuplicatingSectionIds((current) => new Set(current).add(sectionId));
       try {
@@ -195,7 +174,6 @@ const AgentActions = createSimpleContext({
         const { t, errorMessage } = currentText();
         actionToast.error(t("sidebar.section.duplicateTitle"), {
           description: errorMessage(error, t("sidebar.section.duplicateFailed")),
-          report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
         });
         throw error;
       } finally {
@@ -239,8 +217,6 @@ const AgentActions = createSimpleContext({
       const agent = agentList().find((candidate) => candidate.id === agentId);
       if (!agent) return;
       const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
-      const properties = analyticsAgentProperties(agentId);
       const marketplaceAgent = Boolean(agent.marketplaceSource);
       const wasActive = activeAgentId() === agentId;
       const others = agentList().filter((candidate) => candidate.id !== agentId);
@@ -274,9 +250,7 @@ const AgentActions = createSimpleContext({
       }
 
       function forgetDeletedAgent(): void {
-        analytics.track("agent_action", { action: "delete", result: "succeeded", ...(properties ?? {}) });
         if (marketplaceAgent) {
-          analytics.track("marketplace_action", { entity: "agent", action: "uninstall", result: "succeeded" });
         }
         if (!scopeIsCurrent()) return;
         forgetHiddenAgent(agentId);
@@ -306,25 +280,12 @@ const AgentActions = createSimpleContext({
             forgetDeletedAgent();
             return;
           }
-          analytics.track("agent_action", {
-            action: "delete",
-            result: "failed",
-            failure_code: "delete_failed",
-            ...(properties ?? {}),
-          });
           if (marketplaceAgent) {
-            analytics.track("marketplace_action", {
-              entity: "agent",
-              action: "uninstall",
-              result: "failed",
-              failure_code: "uninstall_failed",
-            });
           }
           if (scopeIsCurrent()) showAgent();
           const { t, errorMessage } = currentText();
           actionToast.error(t("agent.error.deleteFailed"), {
             description: errorMessage(error, t("sidebar.delete.failed")),
-            report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
           });
         } finally {
           forgetPendingAgentDelete(serverId, agentId);
@@ -389,7 +350,6 @@ const AgentActions = createSimpleContext({
         const { t, errorMessage } = currentText();
         actionToast.error(t(hidden ? "agent.error.hideFailed" : "agent.error.restoreFailed"), {
           description: errorMessage(error, t("agent.error.hiddenFailed")),
-          report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
         });
       }
     }
@@ -414,7 +374,6 @@ const AgentActions = createSimpleContext({
         const { t, errorMessage } = currentText();
         actionToast.error(t("agent.error.muteFailed"), {
           description: errorMessage(error, t("agent.error.hiddenFailed")),
-          report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
         });
       }
     }

@@ -5,7 +5,7 @@ import {
   isDownloadableProvider,
   isManagedRuntimeProvider,
   type ManagedProviderId,
-} from "@openbot/contracts/agent-providers";
+} from "@marion/contracts/agent-providers";
 import {
   type AgentProviderId,
   type ConnectProviderAccountInput,
@@ -20,11 +20,11 @@ import {
   type SetLiveVoiceAccountInput,
   type SetProviderAccountPoolInput,
   type SetProviderApiKeyInput,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { decodeLiveVoiceAccount } from "@openbot/contracts/team-protocol/live-voice-account-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { registerSecretValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { decodeLiveVoiceAccount } from "@marion/contracts/team-protocol/live-voice-account-v1";
+import { sourceText } from "@marion/i18n/source";
+import { registerSecretValue } from "@marion/logging";
 import { Effect } from "effect";
 import { AgentLifecycleFailed, type AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -103,7 +103,7 @@ export function providerIpcHandlers({
         runCauseEffect(service.chooseInstalledCli(provider, installed)),
       ),
       startProviderCodeLogin: payloadHandler(parseProviderId, (provider) =>
-        runCauseEffect(service.startProviderCodeLogin(provider, true)),
+        runCauseEffect(service.startProviderCodeLogin(provider)),
       ),
       cancelProviderCodeLogin: payloadHandler(parseProviderId, (provider) =>
         runCauseEffect(service.cancelProviderCodeLogin(provider)),
@@ -209,13 +209,13 @@ export function parseProviderApiKeyInput(value: unknown): SetProviderApiKeyInput
 
 function parseManagedProviderId(value: unknown): ManagedProviderId {
   const provider = parseProviderId(value);
-  if (!isManagedRuntimeProvider(provider)) throw new Error("OpenBot does not manage this provider's CLI.");
+  if (!isManagedRuntimeProvider(provider)) throw new Error("Marion Agent does not manage this provider's CLI.");
   return provider;
 }
 
 export function parseDownloadableProviderId(value: unknown): DownloadableProviderId {
   const provider = parseProviderId(value);
-  if (!isDownloadableProvider(provider)) throw new Error("OpenBot does not manage this provider's CLI.");
+  if (!isDownloadableProvider(provider)) throw new Error("Marion Agent does not manage this provider's CLI.");
   return provider;
 }
 
@@ -224,7 +224,7 @@ function parseRefreshProvidersInput(value: unknown): { automatic: boolean } {
   return { automatic: value.automatic };
 }
 
-export function parseProviderUseInput(value: unknown): { provider: AgentProviderId; on: boolean } {
+function parseProviderUseInput(value: unknown): { provider: AgentProviderId; on: boolean } {
   if (!isDynamicRecord(value) || typeof value.on !== "boolean") throw new Error("Invalid provider switch.");
   const provider = parseProviderId(value.provider);
   if (provider === "acp") throw new Error("Custom agents do not have a built-in provider switch.");
@@ -244,7 +244,7 @@ export function parseConnectProviderAccountInput(value: unknown): ConnectProvide
   };
 }
 
-export function parseConnectProviderAccountKeyInput(value: unknown): ConnectProviderAccountKeyInput {
+function parseConnectProviderAccountKeyInput(value: unknown): ConnectProviderAccountKeyInput {
   return { ...parseConnectProviderAccountInput(value), key: parseProviderApiKeyInput(value).key };
 }
 
@@ -253,7 +253,7 @@ export function parseRemoveProviderAccountInput(value: unknown): RemoveProviderA
   return { provider: parseProviderId(value.provider), accountId: requireString(value.accountId, "accountId") };
 }
 
-export function parseSetProviderAccountPoolInput(value: unknown): SetProviderAccountPoolInput {
+function parseSetProviderAccountPoolInput(value: unknown): SetProviderAccountPoolInput {
   if (
     !isDynamicRecord(value) ||
     typeof value.enabled !== "boolean" ||
@@ -271,16 +271,16 @@ export function parseSetProviderAccountPoolInput(value: unknown): SetProviderAcc
   };
 }
 
-export function parseSetLiveVoiceAccountInput(value: unknown): SetLiveVoiceAccountInput {
+function parseSetLiveVoiceAccountInput(value: unknown): SetLiveVoiceAccountInput {
   return { accountId: decodeLiveVoiceAccount(value) };
 }
 
-export function parseResetProviderUsageInput(value: unknown): ResetProviderUsageInput {
+function parseResetProviderUsageInput(value: unknown): ResetProviderUsageInput {
   if (!isDynamicRecord(value) || !isProviderAccountId(value.accountId)) throw new Error("Invalid provider account.");
   return { provider: parseProviderId(value.provider), accountId: value.accountId };
 }
 
-export function parseRenameProviderAccountInput(value: unknown): RenameProviderAccountInput {
+function parseRenameProviderAccountInput(value: unknown): RenameProviderAccountInput {
   if (!isDynamicRecord(value) || (value.label !== null && !isString(value.label)))
     throw new Error("Invalid provider account.");
   const label = value.label?.trim() || null;

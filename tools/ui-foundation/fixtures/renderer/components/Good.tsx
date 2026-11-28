@@ -3,5 +3,5 @@
 import { Button } from "./ui/Button";
 
 export function Good() {
-  return <Button style={{ color: "var(--openbot-text)", "border-radius": "var(--openbot-radius-md)" }} />;
+  return <Button style={{ color: "var(--marion-text)", "border-radius": "var(--marion-radius-md)" }} />;
 }

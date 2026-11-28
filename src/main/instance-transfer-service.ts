@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { type AgentProviderId, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
-import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { type AgentProviderId, MANAGED_SKILL_FOLDERS } from "@marion/contracts/agent-providers";
+import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   AGENT_IMPORT_LIMITS,
   type AgentImportPreviewAgent,
@@ -67,19 +67,19 @@ import {
   type SidebarPinKind,
   type UpdateAgentInput,
   type UpdateHostIdentityInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   type EventRoutine,
   type EventRoutineOwner,
   isEventRoutineTriggerInput,
   type SaveEventRoutineInput,
-} from "@openbot/contracts/ipc-events";
-import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
-import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@openbot/team-client/instance-transfer-copy";
+} from "@marion/contracts/ipc-events";
+import { withoutMcpAccountFragment } from "@marion/contracts/mcp-accounts";
+import { isDynamicRecord, isOneOf } from "@marion/contracts/runtime-values";
+import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@marion/contracts/team-protocol/instance-transfer-v1";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, toLogValue } from "@marion/logging";
+import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@marion/team-client/instance-transfer-copy";
 import { Cause, Deferred, Effect, Exit, Result } from "effect";
 import { Zip, ZipPassThrough, zipSync } from "fflate";
 import { isMissingFileError } from "../backend/file-errors";
@@ -101,7 +101,6 @@ import {
   writeTreeEffect,
 } from "./agent-archive";
 import type { AgentImportSkills, ChannelActor } from "./agent-import-service";
-import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { InstanceTransferChunks } from "./instance-transfer-chunks";
 import {
@@ -151,6 +150,7 @@ import { parseHostIdentity } from "./ipc/server-inputs";
 import { OWNERSHIP_MARKER } from "./managed-skill-service";
 import { readPackFolders } from "./skill-marketplace-service";
 import { isUnsafeArchivePath, normalizedFiles } from "./skill-package";
+import { validTimezone } from "./valid-timezone";
 
 const ARCHIVE: ArchiveLimits = {
   files: INSTANCE_TRANSFER_LIMITS.files,
@@ -166,7 +166,7 @@ const REMOTE_ARCHIVE: ArchiveLimits = {
   expandedTooLarge: sourceText("error.import.transferRemoteTooLarge"),
   invalid: sourceText("error.import.transferNotFile"),
 };
-const logger = createOpenBotLogger("instance-transfer");
+const logger = createMarionLogger("instance-transfer");
 const LOCAL_OWNER = "local";
 
 export interface MemberPreferences<Id> {
@@ -176,8 +176,8 @@ export interface MemberPreferences<Id> {
   pins: { kind: SidebarPinKind; id: Id }[];
 }
 const UPLOAD_TTL_MS = 30 * 60_000;
-const SKILL_STAGING = ".openbot/import-skills";
-const WORKSPACE_SKIPPED = [".openbot", ...MANAGED_SKILL_FOLDERS];
+const SKILL_STAGING = ".marion/import-skills";
+const WORKSPACE_SKIPPED = [".marion", ...MANAGED_SKILL_FOLDERS];
 const AVATAR_EXTENSIONS: Record<AvatarImageInput["mimeType"], string> = {
   "image/png": "png",
   "image/jpeg": "jpg",

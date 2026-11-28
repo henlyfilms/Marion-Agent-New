@@ -1,7 +1,6 @@
 import type {
   AccountUsage,
   AgentStatus,
-  AgentSubmission,
   AttachmentSummary,
   BrowserControlState,
   BrowserTab,
@@ -10,41 +9,29 @@ import type {
   ConversationMessage,
   ConversationPlan,
   ConversationSnapshot,
-  DirectConversationSnapshot,
   DirectThreadSummary,
   ForeignProviderId,
   HostedSiteSummary,
-  HostStatus,
   InstalledSkill,
-  MarketplaceAgentDetail,
-  MarketplaceAgentRoutine,
-  MarketplaceAgentSkill,
-  MarketplaceAgentSummary,
   MarketplaceSkillDetail,
   MarketplaceSkillSummary,
   QueueDelivery,
-  RemoteDesktopSession,
-  ServerAuditEntry,
   ServerSummary,
   SharedTable,
-  SkillPackagePreview,
-  SkillSubmission,
-  TeamInviteSummary,
   TeamMemberSummary,
   TeamPresenceSnapshot,
-  TeamSessionSummary,
   UpdateStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   CONVERSATION_PLAN_ITEM_TYPE,
   conversationPlanText,
   isAgentStatus,
   isForeignProviderId,
   isKnownAgentProvider,
-} from "@openbot/contracts/ipc";
-import type { AgentProfile } from "@openbot/ui/data";
-import type { AgentRuntimeSettings } from "@openbot/ui/features/conversation/AgentSettingsPanel";
-import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
+} from "@marion/contracts/ipc";
+import type { AgentProfile } from "@marion/ui/data";
+import type { AgentRuntimeSettings } from "@marion/ui/features/conversation/AgentSettingsPanel";
+import type { MarketplacePluginDetail } from "@marion/ui/features/settings/marketplace-plugins";
 import type { McpServerConfig } from "../features/servers/mcp-servers";
 
 const STORY_NOW = "2026-08-19T10:00:00.000Z";
@@ -61,7 +48,7 @@ export const STORY_AGENT_SUMMARIES: ClientAgentSummary[] = [
     reasoningEffort: "medium",
     access: "full",
     threadId: "thread-chief",
-    workspacePath: "/mock/OpenBot/Agents/chief",
+    workspacePath: "/mock/Marion/Agents/chief",
     preview: "I pulled together the latest project notes and next steps.",
     updatedAt: STORY_NOW,
     avatarSeed: "chief",
@@ -79,7 +66,7 @@ export const STORY_AGENT_SUMMARIES: ClientAgentSummary[] = [
     reasoningEffort: "high",
     access: "full",
     threadId: "thread-research",
-    workspacePath: "/mock/OpenBot/Agents/research",
+    workspacePath: "/mock/Marion/Agents/research",
     preview: "Three useful sources are ready for your review.",
     updatedAt: "2026-08-18T16:32:00.000Z",
     avatarSeed: "research",
@@ -97,7 +84,7 @@ export const STORY_AGENT_SUMMARIES: ClientAgentSummary[] = [
     reasoningEffort: "medium",
     access: "workspace",
     threadId: "thread-sales",
-    workspacePath: "/mock/OpenBot/Agents/sales",
+    workspacePath: "/mock/Marion/Agents/sales",
     preview: "The follow-up draft is ready to send.",
     updatedAt: "2026-08-17T09:20:00.000Z",
     avatarSeed: "sales-outbound",
@@ -407,7 +394,7 @@ export const STORY_CONVERSATION_MESSAGES: ConversationMessage[] = [
     id: "message-agent-1",
     author: "assistant",
     source: "assistant",
-    text: "Absolutely. I’ll structure the plan around the launch milestones and ask @Research to verify the supporting sources.\n\nThe first draft is ready here: https://openbot.run/docs",
+    text: "Absolutely. I’ll structure the plan around the launch milestones and ask @Research to verify the supporting sources.\n\nThe first draft is ready here: https://example.com/docs",
     createdAt: "2026-08-19T09:43:00.000Z",
     status: "completed",
     attachments: STORY_ATTACHMENTS,
@@ -600,31 +587,6 @@ const STORY_DIRECT_ALICE_THREAD: DirectThreadSummary = {
 
 export const STORY_DIRECT_THREADS: DirectThreadSummary[] = [STORY_DIRECT_ALICE_THREAD];
 
-export const STORY_DIRECT_SNAPSHOTS: Record<string, DirectConversationSnapshot> = {
-  "member-alice": {
-    threadId: "direct-alice",
-    otherMemberId: "member-alice",
-    revision: 1,
-    readState: {
-      unreadCount: 1,
-      firstUnreadMessageId: "direct-message-alice",
-      throughSequence: 1,
-    },
-    messages: [
-      {
-        id: "direct-message-hello",
-        threadId: "direct-alice",
-        senderMemberId: "member-self",
-        recipientMemberId: "member-alice",
-        text: "I’m reviewing the launch notes now.",
-        createdAt: "2026-08-19T09:21:00.000Z",
-        sequence: 1,
-      },
-      STORY_DIRECT_ALICE_THREAD.lastMessage,
-    ],
-  },
-};
-
 export const STORY_SERVERS: [ServerSummary, ...ServerSummary[]] = [
   {
     id: "local",
@@ -635,49 +597,15 @@ export const STORY_SERVERS: [ServerSummary, ...ServerSummary[]] = [
     notificationLevel: "all",
     kind: "local",
     state: "online",
-    apiUrl: null,
-    remoteDesktopAvailable: false,
-    role: null,
     active: true,
-  },
-  {
-    id: "team",
-    name: "OpenBot team",
-    logoUrl: null,
-    notificationsMuted: false,
-    notificationsMutedUntil: null,
-    notificationLevel: "all",
-    kind: "remote",
-    state: "online",
-    apiUrl: "https://team.example.com",
-    remoteDesktopAvailable: true,
-    role: "owner",
-    active: false,
-  },
-  {
-    id: "6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f",
-    name: "Research server",
-    logoUrl: null,
-    notificationsMuted: false,
-    notificationsMutedUntil: null,
-    notificationLevel: "all",
-    kind: "remote",
-    state: "offline",
-    apiUrl: null,
-    remoteDesktopAvailable: false,
-    role: "owner",
-    active: false,
-    hostedSleep: "sleeping",
-    hostedIssue: null,
-    hostedStart: null,
   },
 ];
 
 export const STORY_BROWSER_TABS: BrowserTab[] = [
   {
     id: "browser-tab-docs",
-    title: "OpenBot documentation",
-    url: "https://openbot.run/docs",
+    title: "Marion Agent documentation",
+    url: "https://example.com/docs",
     loading: false,
     ownerThreadId: "thread-chief",
     ownerAgentId: "chief",
@@ -707,25 +635,6 @@ export const STORY_BROWSER_CONTROL: BrowserControlState = {
   ],
 };
 
-export const STORY_HOST_STATUS: HostStatus = {
-  phase: "online",
-  configured: true,
-  enabledOnLaunch: true,
-  serverId: "team",
-  serverName: "OpenBot team",
-  logoUrl: null,
-  appearance: null,
-  apiUrl: "https://team.example.com",
-  apiOnline: true,
-  remoteDesktopReady: true,
-  remoteDesktopScreenRecordingDenied: false,
-  remoteDesktopNeedsX11Session: false,
-  remoteDesktopUnattended: true,
-  remoteDesktopActiveSessions: 1,
-  remoteDesktopMaxSessions: 4,
-  message: null,
-};
-
 export const STORY_TEAM_MEMBERS: TeamMemberSummary[] = STORY_PRESENCE.members.map((member) => ({
   id: member.id,
   username: member.username,
@@ -735,139 +644,6 @@ export const STORY_TEAM_MEMBERS: TeamMemberSummary[] = STORY_PRESENCE.members.ma
   createdAt: member.createdAt,
   disabled: member.disabled,
 }));
-
-const ALICE = { id: "member-alice", name: "Alice Chen" };
-const NORBERT = { id: "member-self", name: "Norbert" };
-const JON = { id: "member-jon", name: "Jon Bell" };
-const MAYA = { id: "member-maya", name: "Maya Singh" };
-const LEGAL = { id: "role-legal", name: "Legal team" };
-const FINANCE = { id: "role-finance", name: "Finance" };
-const RESEARCH = { id: "research", name: "Research" };
-const SALES = { id: "sales", name: "Sales Outbound" };
-
-export const STORY_SERVER_AUDIT_ENTRIES: ServerAuditEntry[] = [
-  {
-    id: "audit-14",
-    at: "2026-11-02T14:05:00.000Z",
-    actor: NORBERT,
-    change: { kind: "role-renamed", roleId: LEGAL.id, from: "Legal team", to: "Legal" },
-  },
-  {
-    id: "audit-13",
-    at: "2026-11-02T10:16:00.000Z",
-    actor: ALICE,
-    change: { kind: "agent-level", role: null, agent: SALES, from: "manage", to: "view" },
-  },
-  {
-    id: "audit-12",
-    at: "2026-11-02T10:15:00.000Z",
-    actor: ALICE,
-    change: { kind: "agent-level", role: null, agent: RESEARCH, from: "manage", to: "none" },
-  },
-  {
-    id: "audit-11",
-    at: "2026-11-02T10:02:00.000Z",
-    actor: NORBERT,
-    change: { kind: "member-role", member: ALICE, from: "member", to: "admin" },
-  },
-  {
-    id: "audit-10",
-    at: "2026-10-31T16:40:00.000Z",
-    actor: NORBERT,
-    change: { kind: "role-deleted", role: { id: "role-contractors", name: "Contractors" } },
-  },
-  {
-    id: "audit-09",
-    at: "2026-10-31T16:20:00.000Z",
-    actor: NORBERT,
-    change: { kind: "member-removed", member: { id: "member-sam", name: "Sam Ortiz" } },
-  },
-  {
-    id: "audit-08",
-    at: "2026-10-31T11:07:00.000Z",
-    actor: ALICE,
-    change: { kind: "role-member", role: FINANCE, member: MAYA, added: true },
-  },
-  {
-    id: "audit-07",
-    at: "2026-10-31T11:07:00.000Z",
-    actor: ALICE,
-    change: { kind: "role-member", role: FINANCE, member: JON, added: true },
-  },
-  {
-    id: "audit-06",
-    at: "2026-10-31T11:06:00.000Z",
-    actor: ALICE,
-    change: { kind: "agent-level", role: FINANCE, agent: SALES, from: "none", to: "manage" },
-  },
-  {
-    id: "audit-05",
-    at: "2026-10-31T11:05:00.000Z",
-    actor: ALICE,
-    change: { kind: "role-created", role: FINANCE },
-  },
-  {
-    id: "audit-04",
-    at: "2026-10-30T09:42:00.000Z",
-    actor: NORBERT,
-    change: { kind: "role-member", role: LEGAL, member: JON, added: true },
-  },
-  {
-    id: "audit-03",
-    at: "2026-10-30T09:41:00.000Z",
-    actor: NORBERT,
-    change: { kind: "agent-level", role: LEGAL, agent: RESEARCH, from: "none", to: "chat" },
-  },
-  {
-    id: "audit-02",
-    at: "2026-10-30T09:40:00.000Z",
-    actor: NORBERT,
-    change: { kind: "role-created", role: LEGAL },
-  },
-  {
-    id: "audit-01",
-    at: "2026-10-30T09:12:00.000Z",
-    actor: null,
-    change: { kind: "member-joined", member: MAYA, role: "member" },
-  },
-];
-
-export const STORY_INVITES: TeamInviteSummary[] = [
-  {
-    id: "invite-1",
-    role: "member",
-    expiresAt: "2026-08-29T10:00:00.000Z",
-    usedAt: null,
-    email: "new-person@example.com",
-    permanent: false,
-    useCount: 0,
-  },
-];
-
-export const STORY_SESSIONS: TeamSessionSummary[] = [
-  {
-    id: "session-1",
-    memberId: "member-alice",
-    username: "alice",
-    createdAt: "2026-08-18T10:00:00.000Z",
-    expiresAt: "2026-09-18T10:00:00.000Z",
-  },
-];
-
-export const STORY_REMOTE_DESKTOP_SESSION: RemoteDesktopSession = {
-  id: "remote-desktop-1",
-  serverId: "team",
-  viewerUrl: "https://team.example.com/v1/remote-screen/sessions/remote-desktop-1/viewer",
-  viewerGrant: "story-viewer-grant",
-  displays: [{ id: "display-1", label: "Main display", width: 1920, height: 1080, primary: true }],
-  selectedDisplayId: "display-1",
-  phase: "connected",
-  transport: "p2p",
-  errorCode: null,
-  message: null,
-  createdAt: STORY_NOW,
-  grantExpiresAt: "2026-08-19T10:01:00.000Z",
-};
 
 export const STORY_UPDATE_STATUS: UpdateStatus = {
   phase: "available",
@@ -880,7 +656,7 @@ export const STORY_UPDATE_STATUS: UpdateStatus = {
 };
 
 export const STORY_APP_INFO = {
-  name: "OpenBot",
+  name: "Marion Agent",
   version: "0.1.11",
   platform: "darwin" as const,
   variant: "production" as const,
@@ -899,7 +675,7 @@ export const STORY_MARKETPLACE_SKILLS: MarketplaceSkillSummary[] = [
     name: "Release notes",
     description: "Turns a range of commits into a changelog a reader outside the team can follow.",
     category: "documents",
-    creatorName: "OpenBot",
+    creatorName: "Marion Agent",
     version: 4,
     installs: 1_284,
     featured: true,
@@ -955,7 +731,7 @@ export const STORY_MARKETPLACE_SKILLS: MarketplaceSkillSummary[] = [
     name: "Source check",
     description: "Follows every citation in a draft and flags the ones that do not say what is claimed.",
     category: "research",
-    creatorName: "OpenBot",
+    creatorName: "Marion Agent",
     version: 3,
     installs: 209,
     featured: false,
@@ -1019,10 +795,10 @@ export const STORY_MARKETPLACE_SKILL_DETAILS: Record<string, MarketplaceSkillDet
 export const STORY_INSTALLED_SKILLS: Record<string, InstalledSkill[]> = {
   chief: [
     {
-      skillId: "openbot-skill-creator",
-      slug: "openbot-skill-creator",
-      name: "openbot-skill-creator",
-      description: "Create or revise a reusable local OpenBot skill.",
+      skillId: "marion-skill-creator",
+      slug: "marion-skill-creator",
+      name: "marion-skill-creator",
+      description: "Create or revise a reusable local Marion Agent skill.",
       installedVersion: 1,
       availableVersion: 1,
       state: "installed",
@@ -1030,9 +806,9 @@ export const STORY_INSTALLED_SKILLS: Record<string, InstalledSkill[]> = {
       origin: "managed",
     },
     {
-      skillId: "openbot-site-hosting",
-      slug: "openbot-site-hosting",
-      name: "openbot-site-hosting",
+      skillId: "marion-data",
+      slug: "marion-data",
+      name: "marion-data",
       installedVersion: 1,
       availableVersion: 1,
       state: "installed",
@@ -1093,7 +869,7 @@ export const STORY_MCP_SERVERS: McpServerConfig[] = [
     transport: "stdio",
     enabled: true,
     command: "openai-dev-mcp",
-    args: ["serve-sqlite", "--database", "./openbot.db"],
+    args: ["serve-sqlite", "--database", "./marion.db"],
     env: [{ key: "SQLITE_READONLY", value: "1" }],
     envPassthrough: ["HOME"],
     workingDirectory: "~/code",
@@ -1141,480 +917,6 @@ export const STORY_MCP_SERVERS: McpServerConfig[] = [
   },
 ];
 
-export const STORY_SKILL_SUBMISSIONS: SkillSubmission[] = [
-  {
-    id: "submission-standup",
-    skillId: "skill-standup-digest",
-    slug: "standup-digest",
-    name: "Standup digest",
-    description: "Collects yesterday's activity into the three lines a standup actually needs.",
-    category: "productivity",
-    version: 1,
-    status: "pending",
-    rejectionNote: null,
-    iconUrl: null,
-    createdAt: "2026-08-18T08:15:00.000Z",
-  },
-  {
-    id: "submission-source-check",
-    skillId: "skill-source-check",
-    slug: "source-check",
-    name: "Source check",
-    description: "Follows every citation in a draft and flags the ones that do not say what is claimed.",
-    category: "research",
-    version: 3,
-    status: "approved",
-    rejectionNote: null,
-    iconUrl: null,
-    createdAt: "2026-08-04T16:20:00.000Z",
-  },
-  {
-    id: "submission-mail-merge",
-    skillId: "skill-mail-merge",
-    slug: "mail-merge",
-    name: "Mail merge",
-    description: "Fills a template from a spreadsheet and sends the result to each row.",
-    category: "automation",
-    version: 1,
-    status: "rejected",
-    rejectionNote: "Sends mail without a confirmation step. Add one and resubmit.",
-    iconUrl: null,
-    createdAt: "2026-07-30T12:00:00.000Z",
-  },
-];
-
-export const STORY_SKILL_PACKAGE_PREVIEW: SkillPackagePreview = {
-  draftId: "draft-standup-digest",
-  name: "Standup digest",
-  description: "Collects yesterday's activity into the three lines a standup actually needs.",
-  slug: "standup-digest",
-  files: ["SKILL.md", "README.md", "scripts/digest.ts"],
-  size: 18_432,
-};
-
-export const STORY_MARKETPLACE_AGENTS: MarketplaceAgentSummary[] = [
-  {
-    id: "listing-release-manager",
-    category: "coding",
-    name: "Release Manager",
-    title: "Ships the release",
-    description: "Cuts the tag, writes the notes, and watches the rollout until it is green.",
-    creatorName: "OpenBot",
-    version: 6,
-    installs: 731,
-    featured: true,
-    avatarSeed: "release-manager",
-    avatarHue: 30,
-    avatarUrl: null,
-    skillCount: 2,
-    routineCount: 2,
-    activeRoutineCount: 1,
-    updatedAt: "2026-08-16T10:45:00.000Z",
-  },
-  {
-    id: "listing-desk-researcher",
-    category: "research",
-    name: "Desk Researcher",
-    title: "Reads so you do not have to",
-    description: "Turns a question into a brief with sources you can check in an afternoon.",
-    creatorName: "Marta Nowak",
-    version: 3,
-    installs: 488,
-    featured: true,
-    avatarSeed: "desk-researcher",
-    avatarHue: 215,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 1,
-    activeRoutineCount: 1,
-    updatedAt: "2026-08-12T13:10:00.000Z",
-  },
-  {
-    id: "listing-migration-pilot",
-    category: "coding",
-    name: "Migration Pilot",
-    title: "Moves a codebase one step at a time",
-    description: "Plans a framework upgrade, lands it file by file, and keeps the build green.",
-    creatorName: "Ines Duarte",
-    version: 2,
-    installs: 318,
-    featured: false,
-    avatarSeed: "migration-pilot",
-    avatarHue: 100,
-    avatarUrl: null,
-    skillCount: 2,
-    routineCount: 1,
-    activeRoutineCount: 0,
-    updatedAt: "2026-08-07T08:20:00.000Z",
-  },
-  {
-    id: "listing-test-writer",
-    category: "coding",
-    name: "Test Writer",
-    title: "Covers what the change broke",
-    description: "Reads a diff and writes the test that would have caught the bug.",
-    creatorName: "Ada",
-    version: 5,
-    installs: 276,
-    featured: false,
-    avatarSeed: "test-writer",
-    avatarHue: 150,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 0,
-    activeRoutineCount: 0,
-    updatedAt: "2026-08-05T15:40:00.000Z",
-  },
-  {
-    id: "listing-build-doctor",
-    category: "coding",
-    name: "Build Doctor",
-    title: "Finds why the pipeline is red",
-    description: "Reads the failed job, names the first real error, and proposes the fix.",
-    creatorName: "Kettle Labs",
-    version: 3,
-    installs: 214,
-    featured: false,
-    avatarSeed: "build-doctor",
-    avatarHue: 0,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 1,
-    activeRoutineCount: 1,
-    updatedAt: "2026-08-03T09:05:00.000Z",
-  },
-  {
-    id: "listing-api-designer",
-    category: "coding",
-    name: "API Designer",
-    title: "Keeps a contract honest",
-    description: "Reviews an endpoint against its callers and flags every breaking change.",
-    creatorName: "Priya Raman",
-    version: 2,
-    installs: 188,
-    featured: false,
-    avatarSeed: "api-designer",
-    avatarHue: 245,
-    avatarUrl: null,
-    skillCount: 2,
-    routineCount: 0,
-    activeRoutineCount: 0,
-    updatedAt: "2026-07-30T11:25:00.000Z",
-  },
-  {
-    id: "listing-perf-hunter",
-    category: "coding",
-    name: "Perf Hunter",
-    title: "Explains where the time goes",
-    description: "Profiles a slow path, points at the cost, and measures the change after it.",
-    creatorName: "Tom Weaver",
-    version: 1,
-    installs: 143,
-    featured: false,
-    avatarSeed: "perf-hunter",
-    avatarHue: 320,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 1,
-    activeRoutineCount: 0,
-    updatedAt: "2026-07-26T16:50:00.000Z",
-  },
-  {
-    id: "listing-design-critic",
-    category: "design",
-    name: "Design Critic",
-    title: "Reads a screen the way a reviewer does",
-    description: "Checks a layout against the design system and names what to change first.",
-    creatorName: "Studio Kappa",
-    version: 4,
-    installs: 402,
-    featured: false,
-    avatarSeed: "design-critic",
-    avatarHue: 280,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 0,
-    activeRoutineCount: 0,
-    updatedAt: "2026-08-14T09:20:00.000Z",
-  },
-  {
-    id: "listing-code-reviewer",
-    category: "coding",
-    name: "Code Reviewer",
-    title: "Reviews the diff before the team does",
-    description: "Reads a branch, flags the risky lines, and writes the review comment for each one.",
-    creatorName: "Ravi Menon",
-    version: 9,
-    installs: 1204,
-    featured: false,
-    avatarSeed: "code-reviewer",
-    avatarHue: 150,
-    avatarUrl: null,
-    skillCount: 2,
-    routineCount: 1,
-    activeRoutineCount: 0,
-    updatedAt: "2026-08-19T15:05:00.000Z",
-  },
-  {
-    id: "listing-inbox-triage",
-    category: "productivity",
-    name: "Inbox Triage",
-    title: "Sorts the morning mail",
-    description: "Splits the inbox into what needs a reply today and what can wait for the week.",
-    creatorName: "Jules Fournier",
-    version: 2,
-    installs: 318,
-    featured: false,
-    avatarSeed: "inbox-triage",
-    avatarHue: 55,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 1,
-    activeRoutineCount: 1,
-    updatedAt: "2026-08-09T07:45:00.000Z",
-  },
-  {
-    id: "listing-query-analyst",
-    category: "data-analytics",
-    name: "Query Analyst",
-    title: "Answers with the numbers behind it",
-    description: "Turns a question into a query, runs it, and explains what the result does not cover.",
-    creatorName: "Marta Nowak",
-    version: 5,
-    installs: 657,
-    featured: false,
-    avatarSeed: "query-analyst",
-    avatarHue: 185,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 0,
-    activeRoutineCount: 0,
-    updatedAt: "2026-08-11T11:30:00.000Z",
-  },
-  {
-    id: "listing-contract-reader",
-    category: "documents",
-    name: "Contract Reader",
-    title: "Finds the clause that matters",
-    description: "Reads a long agreement and reports the dates, the duties, and the ways out.",
-    creatorName: "OpenBot",
-    version: 3,
-    installs: 245,
-    featured: false,
-    avatarSeed: "contract-reader",
-    avatarHue: 245,
-    avatarUrl: null,
-    skillCount: 0,
-    routineCount: 0,
-    activeRoutineCount: 0,
-    updatedAt: "2026-08-07T14:00:00.000Z",
-  },
-  {
-    id: "listing-lab-assistant",
-    name: "Lab Assistant",
-    title: "Keeps the experiment log",
-    description: "Records what was tried, what it produced, and what is still worth a run.",
-    creatorName: "Ada",
-    version: 1,
-    installs: 88,
-    featured: false,
-    avatarSeed: "lab-assistant",
-    avatarHue: 100,
-    avatarUrl: null,
-    skillCount: 0,
-    routineCount: 0,
-    activeRoutineCount: 0,
-    updatedAt: "2026-07-28T10:10:00.000Z",
-  },
-  {
-    id: "listing-ops-watch",
-    category: "automation",
-    name: "Ops Watch",
-    title: "Keeps an eye on the stack",
-    description: "Checks the backups ran, the certificates are current, and the disks have room.",
-    creatorName: "Ravi Menon",
-    version: 2,
-    installs: 173,
-    featured: false,
-    avatarSeed: "ops-watch",
-    avatarHue: 320,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 3,
-    activeRoutineCount: 3,
-    updatedAt: "2026-08-02T06:00:00.000Z",
-  },
-];
-
-const STORY_MARKETPLACE_AGENT_CONTENTS: Record<
-  string,
-  { skills: MarketplaceAgentSkill[]; routines: MarketplaceAgentRoutine[] }
-> = {
-  "listing-release-manager": {
-    skills: [
-      {
-        skillId: "skill-release-notes",
-        versionId: "skill-release-notes-v4",
-        slug: "release-notes",
-        name: "Release notes",
-        version: 4,
-      },
-      {
-        skillId: "skill-sql-review",
-        versionId: "skill-sql-review-v2",
-        slug: "sql-review",
-        name: "SQL review",
-        version: 2,
-      },
-    ],
-    routines: [
-      {
-        name: "Draft the release notes",
-        instruction: "Summarise everything merged since the last tag and post the draft in the thread.",
-        active: true,
-        schedule: { kind: "weekly", weekday: 4, time: "16:00" },
-      },
-      {
-        name: "Watch the rollout",
-        instruction: "Check the release job every hour on release day and report the first failure.",
-        active: false,
-        schedule: { kind: "daily", time: "09:00" },
-      },
-    ],
-  },
-  "listing-desk-researcher": {
-    skills: [
-      {
-        skillId: "skill-source-check",
-        versionId: "skill-source-check-v3",
-        slug: "source-check",
-        name: "Source check",
-        version: 3,
-      },
-    ],
-    routines: [
-      {
-        name: "Morning reading list",
-        instruction: "Collect what changed overnight in the areas I follow and rank it by relevance.",
-        active: true,
-        schedule: { kind: "daily", time: "07:30" },
-      },
-    ],
-  },
-  "listing-design-critic": {
-    skills: [
-      {
-        skillId: "skill-design-audit",
-        versionId: "skill-design-audit-v2",
-        slug: "design-audit",
-        name: "Design audit",
-        version: 2,
-      },
-    ],
-    routines: [],
-  },
-  "listing-code-reviewer": {
-    skills: [
-      {
-        skillId: "skill-sql-review",
-        versionId: "skill-sql-review-v2",
-        slug: "sql-review",
-        name: "SQL review",
-        version: 2,
-      },
-      {
-        skillId: "skill-release-notes",
-        versionId: "skill-release-notes-v4",
-        slug: "release-notes",
-        name: "Release notes",
-        version: 4,
-      },
-    ],
-    routines: [
-      {
-        name: "Review the open branches",
-        instruction: "Read every branch opened since yesterday and post one review comment each.",
-        active: false,
-        schedule: { kind: "daily", time: "10:00" },
-      },
-    ],
-  },
-  "listing-inbox-triage": {
-    skills: [
-      {
-        skillId: "skill-inbox-triage",
-        versionId: "skill-inbox-triage-v1",
-        slug: "inbox-triage",
-        name: "Inbox triage",
-        version: 1,
-      },
-    ],
-    routines: [
-      {
-        name: "Morning triage",
-        instruction: "Sort the overnight mail and report what needs an answer today.",
-        active: true,
-        schedule: { kind: "daily", time: "08:00" },
-      },
-    ],
-  },
-  "listing-query-analyst": {
-    skills: [
-      {
-        skillId: "skill-sql-review",
-        versionId: "skill-sql-review-v2",
-        slug: "sql-review",
-        name: "SQL review",
-        version: 2,
-      },
-    ],
-    routines: [],
-  },
-  "listing-ops-watch": {
-    skills: [
-      {
-        skillId: "skill-nightly-backup",
-        versionId: "skill-nightly-backup-v5",
-        slug: "nightly-backup",
-        name: "Nightly backup",
-        version: 5,
-      },
-    ],
-    routines: [
-      {
-        name: "Backup check",
-        instruction: "Confirm last night's backup completed and report the size delta.",
-        active: true,
-        schedule: { kind: "daily", time: "08:00" },
-      },
-      {
-        name: "Certificate expiry",
-        instruction: "List certificates expiring within thirty days.",
-        active: true,
-        schedule: { kind: "weekly", weekday: 1, time: "08:15" },
-      },
-      {
-        name: "Disk headroom",
-        instruction: "Report any volume above eighty percent used.",
-        active: true,
-        schedule: { kind: "daily", time: "08:30" },
-      },
-    ],
-  },
-};
-
-export const STORY_MARKETPLACE_AGENT_DETAILS: Record<string, MarketplaceAgentDetail> = Object.fromEntries(
-  STORY_MARKETPLACE_AGENTS.map((agent) => [
-    agent.id,
-    {
-      ...agent,
-      versionId: `${agent.id}-v${agent.version}`,
-      skills: STORY_MARKETPLACE_AGENT_CONTENTS[agent.id]?.skills ?? [],
-      routines: STORY_MARKETPLACE_AGENT_CONTENTS[agent.id]?.routines ?? [],
-    },
-  ]),
-);
-
 const STORY_MARKETPLACE_PLUGIN_AAVE: MarketplacePluginDetail = {
   id: "plugin-aave",
   slug: "aave",
@@ -1632,7 +934,6 @@ const STORY_MARKETPLACE_PLUGIN_AAVE: MarketplacePluginDetail = {
   installs: 2_410,
   featured: true,
   updatedAt: "2026-09-02T11:30:00.000Z",
-  shareUrl: "https://openbot.run/plugins/aave",
   prompts: [
     { id: "prompt-stablecoin-yield", text: "Where can I earn the most on stablecoins across Aave right now?" },
     { id: "prompt-usdc-rates", text: "Which pays more for USDC right now, Aave V3 or V4 on Ethereum?" },
@@ -1711,7 +1012,6 @@ export const STORY_MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
     installs: 5_180,
     featured: true,
     updatedAt: "2026-08-28T09:10:00.000Z",
-    shareUrl: "https://openbot.run/plugins/linear",
     prompts: [
       { id: "prompt-linear-cycle", text: "What is still open in the current cycle, and who is it on?" },
       { id: "prompt-linear-file", text: "File a bug for the crash I just described, on the Desktop team." },
@@ -1784,7 +1084,6 @@ export const STORY_MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
     installs: 3_060,
     featured: false,
     updatedAt: "2026-09-08T16:45:00.000Z",
-    shareUrl: "https://openbot.run/plugins/figma",
     prompts: [
       { id: "prompt-figma-frames", text: "What frames are on the Settings page of this file?" },
       { id: "prompt-figma-tokens", text: "Which colour variables does the button component bind to?" },
@@ -1849,7 +1148,6 @@ export const STORY_MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
     installs: 1_420,
     featured: false,
     updatedAt: "2026-09-30T10:20:00.000Z",
-    shareUrl: "https://openbot.run/plugins/resend",
     prompts: [
       { id: "prompt-resend-send", text: "Send the launch announcement draft to the beta list." },
       { id: "prompt-resend-status", text: "Did the invoice email reach the customer?" },
@@ -1907,7 +1205,6 @@ export const STORY_MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
     installs: 4_270,
     featured: false,
     updatedAt: "2026-10-02T13:05:00.000Z",
-    shareUrl: "https://openbot.run/plugins/notion",
     prompts: [
       { id: "prompt-notion-spec", text: "Find the current launch spec and summarize the open questions." },
       { id: "prompt-notion-notes", text: "Turn these bullets into a structured meeting note in my team space." },
@@ -1948,7 +1245,6 @@ export const STORY_MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
     installs: 640,
     featured: false,
     updatedAt: "2026-07-19T08:00:00.000Z",
-    shareUrl: "https://openbot.run/plugins/changelog-writer",
     prompts: [{ id: "prompt-changelog", text: "Write the release notes for everything merged since the last tag." }],
     apps: [],
     skills: [
@@ -1971,48 +1267,11 @@ export const STORY_MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   },
 ];
 
-export const STORY_AGENT_SUBMISSIONS: AgentSubmission[] = [
-  {
-    id: "agent-submission-chief",
-    listingId: "listing-chief-of-staff",
-    name: "Chief",
-    title: "Chief of staff",
-    description: "Coordinates projects, priorities, and next steps across the workspace.",
-    version: 2,
-    status: "pending",
-    rejectionNote: null,
-    avatarSeed: "chief",
-    avatarHue: 245,
-    avatarUrl: null,
-    skillCount: 2,
-    routineCount: 1,
-    activeRoutineCount: 1,
-    createdAt: "2026-08-18T09:00:00.000Z",
-  },
-  {
-    id: "agent-submission-ops",
-    listingId: "listing-ops-watch",
-    name: "Ops Watch",
-    title: "Keeps an eye on the stack",
-    description: "Checks the backups ran, the certificates are current, and the disks have room.",
-    version: 2,
-    status: "approved",
-    rejectionNote: null,
-    avatarSeed: "ops-watch",
-    avatarHue: 320,
-    avatarUrl: null,
-    skillCount: 1,
-    routineCount: 3,
-    activeRoutineCount: 3,
-    createdAt: "2026-08-02T06:00:00.000Z",
-  },
-];
-
 export const STORY_HOSTED_SITES: HostedSiteSummary[] = [
   {
     id: "site-launch-notes",
-    hostname: "launch-notes.openbot.site",
-    url: "https://launch-notes.openbot.site",
+    hostname: "launch-notes.marion.example",
+    url: "https://launch-notes.marion.example",
     title: "Launch notes",
     description: "The public changelog for the 0.2 release.",
     framework: "astro",
@@ -2025,8 +1284,8 @@ export const STORY_HOSTED_SITES: HostedSiteSummary[] = [
   },
   {
     id: "site-design-review",
-    hostname: "design-review.openbot.site",
-    url: "https://design-review.openbot.site",
+    hostname: "design-review.marion.example",
+    url: "https://design-review.marion.example",
     title: "Design review",
     description: "A one-page mockup shared with the design studio.",
     framework: "vanilla",

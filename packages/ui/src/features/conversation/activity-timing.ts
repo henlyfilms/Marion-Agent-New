@@ -9,13 +9,13 @@ export function rendererDuration(property: string, fallback: number): number {
 }
 
 export function agentActivityExitDuration(): number {
-  return rendererDuration("--openbot-duration-overlay", 240);
+  return rendererDuration("--marion-duration-overlay", 240);
 }
 
 export function agentActivityShowDelay(): number {
-  return rendererDuration("--openbot-agent-activity-show-delay", 750);
+  return rendererDuration("--marion-agent-activity-show-delay", 750);
 }
 
 export function agentActivityExitDelay(): number {
-  return rendererDuration("--openbot-agent-activity-exit-delay", 500);
+  return rendererDuration("--marion-agent-activity-exit-delay", 500);
 }

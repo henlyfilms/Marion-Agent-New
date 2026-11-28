@@ -4,19 +4,19 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent, routineConversationEvent } from "@openbot/contracts/ipc";
-import type { EventActivity, EventRoutine } from "@openbot/contracts/ipc-events";
+import { AGENT_PROVIDERS, type AgentEvent, routineConversationEvent } from "@marion/contracts/ipc";
+import type { EventActivity, EventRoutine } from "@marion/contracts/ipc-events";
 import {
   STANDARD_WEBHOOKS_FORMAT,
   WEBHOOK_DELIVERY_ID_HEADER,
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
-} from "@openbot/contracts/signal-protocol/webhook-route";
+} from "@marion/contracts/webhook-relay-protocol";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-webhook-routine-e2e");
-const root = await mkdtemp(join(tmpdir(), "openbot-webhook-tool-"));
+const OUT = resolve(import.meta.dirname, "../.marion-build/agent-webhook-routine-e2e");
+const root = await mkdtemp(join(tmpdir(), "marion-webhook-tool-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
@@ -24,14 +24,14 @@ const fakeLog = join(root, "codex.jsonl");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
-process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.MARION_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { MarionDatabase } = await import("../src/backend/marion-database");
 const { agentWebhookRoutineWriter, HostEventsService, hostAgentWebhookKeys } = await import(
   "../src/main/host-events-service"
 );
@@ -97,11 +97,11 @@ const answer = (message) => {
           threadId: params.threadId,
           turnId,
           callId: "call-" + turnId,
-          namespace: "openbot",
+          namespace: "marion",
           tool: "tool_call",
           arguments: (() => {
             const { __tool = "create_webhook_routine", ...args } = JSON.parse(match[1]);
-            return { name: "openbot." + __tool, arguments: args };
+            return { name: "marion." + __tool, arguments: args };
           })(),
         },
       });
@@ -177,6 +177,8 @@ const report: {
     legacyStandard: number;
     activity: EventActivity[];
   };
+  github?: { statuses: Record<string, number>; latest: EventActivity | undefined };
+  relayRemoved?: { without: (string | null)[]; with: (string | null)[] };
   standard?: {
     refusals: { shortSecret: string | null; scheduleRoutine: string | null };
     statuses: Record<string, number>;
@@ -248,7 +250,7 @@ function pass(name: string, condition: boolean, detail?: string) {
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const vault = new VaultService({
-  store: new VaultStore(join(root, "openbot-vault.json"), {
+  store: new VaultStore(join(root, "marion-vault.json"), {
     encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
     decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
   }),
@@ -256,10 +258,11 @@ const vault = new VaultService({
 });
 await Effect.runPromise(vault.load());
 const apiKeys = new AgentApiKeys(join(root, "agent-api-keys"), vault.items);
-const database = new OpenBotDatabase(userData);
+const database = new MarionDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 let relayUp = true;
+let principal: string | null = "account-1";
 const agents = new AgentService({
   store,
   mailbox,
@@ -288,7 +291,7 @@ const events = new HostEventsService({
         : Effect.fail({ cause: new Error("The relay is down.") }),
     revokeRoute: () => Effect.void,
   },
-  accountPrincipal: () => "account-1",
+  accountPrincipal: () => principal,
 });
 const agentEvents: AgentEvent[] = [];
 agents.on("event", (event) => agentEvents.push(event));
@@ -668,6 +671,54 @@ try {
   pass("A sender's secret updates the agent's key", (await keyValue()) === pasted);
   keyStatuses.pastedKey = (await deliverStandard(pasted, standardBody("GMAIL_NEW_GMAIL_MESSAGE"))).status;
   pass("The updated key signs as the sender's secret", keyStatuses.pastedKey === 202);
+  const githubPayload = new TextEncoder().encode(JSON.stringify({ action: "opened", number: 7 }));
+  const deliverGitHub = (key: string, event: string) =>
+    Effect.runPromise(
+      events.receive({
+        routeId,
+        deliveryId: randomUUID(),
+        timestamp: String(Math.floor(Date.now() / 1000)),
+        signature: `sha256=${createHmac("sha256", key).update(githubPayload).digest("hex")}`,
+        body: githubPayload,
+        format: "github",
+        event,
+      }),
+    );
+  const githubStatuses = {
+    signed: (await deliverGitHub(pasted, "pull_request")).status,
+    wrongKey: (await deliverGitHub("not-the-github-secret", "pull_request")).status,
+    ping: (await deliverGitHub(pasted, "ping")).status,
+  };
+  const githubActivity = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
+  report.github = { statuses: githubStatuses, latest: githubActivity[0] };
+  pass(
+    "A signed GitHub request becomes the event <event>.<action>",
+    githubStatuses.signed === 202 && githubActivity[0]?.eventType === "pull_request.opened",
+  );
+  pass("A GitHub request with another secret is refused", githubStatuses.wrongKey === 401);
+  pass(
+    "A GitHub ping is accepted and starts nothing",
+    githubStatuses.ping === 200 && githubActivity[0]?.eventType === "pull_request.opened",
+  );
+  principal = null;
+  events.setAccountPrincipal(null);
+  await Effect.runPromise(events.syncRoutes({ all: false }));
+  const withoutRelay = await Effect.runPromise(events.listRoutines({ owner }));
+  principal = "account-1";
+  events.setAccountPrincipal("account-1");
+  await Effect.runPromise(events.syncRoutes({ all: true }));
+  const withRelay = await Effect.runPromise(events.listRoutines({ owner }));
+  const webhookUrls = (routines: EventRoutine[]) =>
+    routines.flatMap((routine) => (routine.trigger.kind === "webhook" ? [routine.trigger.url] : []));
+  report.relayRemoved = { without: webhookUrls(withoutRelay), with: webhookUrls(withRelay) };
+  pass(
+    "Removing the relay clears every webhook URL",
+    webhookUrls(withoutRelay).length > 0 && webhookUrls(withoutRelay).every((url) => url === null),
+  );
+  pass(
+    "Adding the relay back gives every webhook routine its URL again",
+    webhookUrls(withRelay).every((url) => url?.startsWith(`${RELAY_ORIGIN}/v1/webhooks/`) === true),
+  );
   const channelRefusal = await Effect.runPromise(
     events.giveSecretToAgent({ owner: { kind: "channel", id: "channel-1" }, id: result.routineId }),
   ).then(

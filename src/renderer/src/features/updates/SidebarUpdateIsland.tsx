@@ -1,7 +1,6 @@
-import { classifyFailure } from "@openbot/telemetry";
-import { toast } from "@openbot/ui";
-import { AccountUpdateIsland } from "@openbot/ui/features/account/AccountUpdateIsland";
-import { useText } from "@openbot/ui/text";
+import { toast } from "@marion/ui";
+import { AccountUpdateIsland } from "@marion/ui/features/account/AccountUpdateIsland";
+import { useText } from "@marion/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { beam } from "../../theme-sweep";
@@ -70,7 +69,6 @@ export function SidebarUpdateIsland() {
         error: cause,
         fallback: title,
         duration: Number.POSITIVE_INFINITY,
-        report: { operation: "update", source: "action", cause_code: classifyFailure(cause) },
       });
     }
   }

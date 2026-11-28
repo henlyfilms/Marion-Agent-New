@@ -1,4 +1,4 @@
-import { MASKED_WEBHOOK_SECRET } from "@openbot/contracts/event-filter-value";
+import { MASKED_WEBHOOK_SECRET } from "@marion/contracts/event-filter-value";
 import {
   Bot,
   Button,
@@ -10,13 +10,14 @@ import {
   KeyRound,
   RefreshCw,
   Text,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
 
 export interface RoutineWebhookUrlFieldProps {
   url: string | null;
   connected: boolean | null;
+  relayMissing?: boolean | undefined;
   onCopy?: (() => void) | undefined;
 }
 
@@ -29,7 +30,13 @@ export function RoutineWebhookUrlField(props: RoutineWebhookUrlFieldProps) {
         when={props.url}
         fallback={
           <Text variant="caption" tone="muted" role="status" class="routine-webhook-value">
-            {t(props.connected === false ? "routine.webhook.urlPendingOffline" : "routine.webhook.urlPending")}
+            {t(
+              props.relayMissing
+                ? "routine.webhook.relayMissing"
+                : props.connected === false
+                  ? "routine.webhook.urlPendingOffline"
+                  : "routine.webhook.urlPending",
+            )}
           </Text>
         }
       >
@@ -289,6 +296,7 @@ export function RoutineWebhookSecretField(props: RoutineWebhookSecretFieldProps)
 export interface RoutineWebhookEndpointProps {
   url: string | null;
   connected: boolean | null;
+  relayMissing?: boolean | undefined;
   secret: string | null;
   onSecretDismiss: () => void;
   onRegenerateSecret: () => Promise<void>;
@@ -300,7 +308,7 @@ export function RoutineWebhookEndpoint(props: RoutineWebhookEndpointProps) {
   const { t } = useText();
   return (
     <>
-      <RoutineWebhookUrlField url={props.url} connected={props.connected} />
+      <RoutineWebhookUrlField url={props.url} connected={props.connected} relayMissing={props.relayMissing} />
       <Show when={props.url && props.connected === false}>
         <Text variant="caption" tone="warning" class="routine-webhook-note">
           {t("routine.webhook.relayOffline")}

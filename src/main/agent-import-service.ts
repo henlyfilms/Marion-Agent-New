@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   AGENT_IMPORT_LIMITS,
   type AgentImportChannel,
@@ -17,8 +17,8 @@ import {
   type CreateChannelRoutineInput,
   type CreateRoutineInput,
   isChannelDraft,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Deferred, Effect, Exit, Result } from "effect";
 import { zipSync } from "fflate";
 import { parseDocument } from "yaml";
@@ -44,13 +44,13 @@ import {
   type ImportAgent,
   type ImportChannel,
 } from "./agent-import-manifest";
-import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
 import { inspectArchive, SKILL_FRONTMATTER } from "./skill-package";
+import { validTimezone } from "./valid-timezone";
 
-const SKILL_STAGING = ".openbot/import-skills";
+const SKILL_STAGING = ".marion/import-skills";
 const IMPORTED_FILES = "imported";
 const IMPORT_ARCHIVE: ArchiveLimits = {
   files: AGENT_IMPORT_LIMITS.files,

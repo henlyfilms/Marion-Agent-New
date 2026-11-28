@@ -4,7 +4,6 @@ import {
   type AnalyticsAgent,
   AnalyticsInputError,
   type AnalyticsProviderDay,
-  analyticsQuery,
   decodeAnalyticsAgents,
   decodeAnalyticsProviderDays,
   decodeAnalyticsReport,
@@ -79,19 +78,4 @@ export function decodeHostAnalytics(value: unknown): HostAnalytics {
 }
 export function decodeOptionalHostAnalytics(value: unknown): HostAnalytics | null {
   return value === null ? null : decodeHostAnalytics(value);
-}
-export function hostAnalyticsQuery(input: HostAnalyticsInput): string {
-  const query = new URLSearchParams(analyticsQuery(input));
-  if (input.agentId !== undefined) query.set("agentId", input.agentId);
-  return query.toString();
-}
-export function assertHostAnalyticsScope(result: HostAnalytics, input: HostAnalyticsInput): HostAnalytics {
-  if (
-    result.agentId !== input.agentId ||
-    result.startDate !== input.startDate ||
-    result.endDate !== input.endDate ||
-    result.timeZone !== input.timeZone
-  )
-    throw new Error("Analytics response does not match the request.");
-  return result;
 }

@@ -1,12 +1,14 @@
 import {
   type AppAppearancePreference,
+  appearanceColorScheme,
   DEFAULT_APP_APPEARANCE,
   DEFAULT_TRANSPARENT_WINDOW,
   selectedThemePalette,
-} from "@openbot/contracts/app-appearance";
+} from "@marion/contracts/app-appearance";
 import { type BrowserWindow, nativeTheme } from "electron";
 
 const LIGHT_WINDOW_BACKGROUND = "#f5f5f6";
+const SOFT_WINDOW_BACKGROUND = "#efede9";
 
 const GLASS_VIBRANCY = "under-window";
 
@@ -24,7 +26,9 @@ const listeners = new Set<() => void>();
 
 export function setWindowAppearance(preference: AppAppearancePreference): void {
   current = { ...preference };
-  const appearance = selectedThemePalette(preference)?.scheme ?? preference.appearance;
+  const palette = selectedThemePalette(preference);
+  const appearance =
+    palette?.scheme ?? (preference.appearance === "system" ? "system" : appearanceColorScheme(preference.appearance));
   nativeTheme.themeSource = preference.transparentWindow ? appearance : "system";
   for (const listener of listeners) listener();
 }
@@ -32,6 +36,7 @@ export function setWindowAppearance(preference: AppAppearancePreference): void {
 export function windowBackgroundColor(darkColor: string): string {
   const palette = selectedThemePalette(current);
   if (palette !== null) return palette.colors.canvas.slice(0, 7);
+  if (current.appearance === "soft") return SOFT_WINDOW_BACKGROUND;
   const dark = current.appearance === "system" ? nativeTheme.shouldUseDarkColors : current.appearance === "dark";
   return dark ? darkColor : LIGHT_WINDOW_BACKGROUND;
 }

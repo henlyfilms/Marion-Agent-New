@@ -7,13 +7,10 @@ import {
   type ConversationMessage,
   conversationPlanText,
   conversationSubagentsText,
-  type DirectMessage,
   type QueueDelivery,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   LANDING_DEMO_SCENES,
-  LANDING_DIRECT_DEMO_SCRIPTS,
-  LANDING_DIRECT_SCRIPT_MESSAGE_PREFIX,
   LANDING_SCRIPT_MESSAGE_PREFIX,
   LANDING_TYPED_REPLIES,
   type LandingDemoScene,
@@ -22,7 +19,7 @@ import {
   type LandingSceneStep,
 } from "./landing-demo-scripts";
 import { LANDING_CONTEXT_TOKENS, LANDING_LEAD_AGENT_ID, landingRuntimeSnapshot } from "./landing-fixtures";
-import type { MockOpenBotControls, MockSentMessage } from "./mock-openbot";
+import type { MockMarionControls, MockSentMessage } from "./mock-marion";
 
 interface LandingDemoControllerOptions {
   agents: readonly ClientAgentSummary[];
@@ -53,12 +50,6 @@ interface SceneRun {
   settle: (() => void) | null;
 }
 
-interface DirectScriptRun {
-  memberId: string;
-  timers: Set<Timer>;
-  typing: boolean;
-}
-
 type SelectedConversation = { kind: "agent"; id: string } | { kind: "direct"; id: string };
 
 const STREAM_CHUNK_SIZE = 24;
@@ -67,10 +58,6 @@ const SCENE_END_DELAY_MS = 300;
 
 function runPrefix(runId: number): string {
   return `${LANDING_SCRIPT_MESSAGE_PREFIX}${runId}:`;
-}
-
-function isDirectScriptMessage(message: DirectMessage): boolean {
-  return message.id.startsWith(LANDING_DIRECT_SCRIPT_MESSAGE_PREFIX);
 }
 
 function splitIntoChunks(value: string): string[] {
@@ -86,22 +73,19 @@ function isBarrier(step: LandingSceneStep): boolean {
 }
 
 export function createLandingDemoController(
-  mock: MockOpenBotControls,
+  mock: MockMarionControls,
   options: LandingDemoControllerOptions,
 ): { activate: () => void; dispose: () => void } {
   const scenes = options.scenes ?? LANDING_DEMO_SCENES;
-  const directScripts = options.directScripts ?? LANDING_DIRECT_DEMO_SCRIPTS;
   const instant = options.reducedMotion === true;
   const contextTokens: Record<string, number> = Object.fromEntries(
     Object.entries(LANDING_CONTEXT_TOKENS).map(([agentId, tokens]) => [agentId, tokens.before]),
   );
   const playedScenes = new Set<string>();
-  const playedDirectScripts = new Set<string>();
   let activated = false;
   let disposed = false;
   let selectedConversation: SelectedConversation | null = null;
   let activeRun: SceneRun | null = null;
-  let activeDirectRun: DirectScriptRun | null = null;
   let runCounter = 0;
 
   const now = () => new Date().toISOString();
@@ -120,15 +104,6 @@ export function createLandingDemoController(
     const timer = setTimeout(() => {
       run.timers.delete(timer);
       if (disposed || activeRun !== run) return;
-      callback();
-    }, delay);
-    run.timers.add(timer);
-  }
-
-  function scheduleDirect(run: DirectScriptRun, callback: () => void, delay: number): void {
-    const timer = setTimeout(() => {
-      run.timers.delete(timer);
-      if (disposed || activeDirectRun !== run) return;
       callback();
     }, delay);
     run.timers.add(timer);
@@ -669,120 +644,15 @@ export function createLandingDemoController(
     return true;
   }
 
-  function emitDirectTyping(run: DirectScriptRun, typing: boolean): void {
-    run.typing = typing;
-    mock.emitDirectTyping({
-      type: "team-direct-typing",
-      senderMemberId: run.memberId,
-      recipientMemberId: "member-self",
-      typing,
-    });
-  }
-
-  function cancelActiveDirectRun(): void {
-    const run = activeDirectRun;
-    if (!run) return;
-    clearRunTimers(run);
-    if (run.typing) emitDirectTyping(run, false);
-    activeDirectRun = null;
-  }
-
-  function createDirectMessages(
-    script: LandingDirectDemoScript,
-  ): [DirectMessage, DirectMessage, DirectMessage, DirectMessage] {
-    const snapshot = mock.readDirectConversationSnapshot(script.memberId);
-    let sequence = snapshot.messages.reduce((highest, message) => Math.max(highest, message.sequence), 0);
-    const startedAt = Date.now();
-    const createMessage = (part: string, senderMemberId: string, recipientMemberId: string, text: string) => {
-      sequence += 1;
-      return {
-        id: `${LANDING_DIRECT_SCRIPT_MESSAGE_PREFIX}${script.memberId}:${part}`,
-        threadId: snapshot.threadId,
-        senderMemberId,
-        recipientMemberId,
-        text,
-        createdAt: new Date(startedAt + sequence * 1_000).toISOString(),
-        sequence,
-      } satisfies DirectMessage;
-    };
-    return [
-      createMessage("question-1", "member-self", script.memberId, script.question),
-      createMessage("answer-1", script.memberId, "member-self", script.answer),
-      createMessage("question-2", "member-self", script.memberId, script.followUp),
-      createMessage("answer-2", script.memberId, "member-self", script.finalAnswer),
-    ];
-  }
-
-  function appendDirectMessage(memberId: string, message: DirectMessage): void {
-    mock.updateDirectConversationSnapshot(memberId, (snapshot) => {
-      if (snapshot.messages.some((candidate) => candidate.id === message.id)) return;
-      snapshot.messages = [...snapshot.messages, message];
-    });
-    mock.emitDirectMessage({
-      type: "team-direct-message",
-      message,
-      memberIds: [message.senderMemberId, message.recipientMemberId],
-    });
-  }
-
-  function startDirectScript(script: LandingDirectDemoScript): void {
-    if (playedDirectScripts.has(script.memberId)) return;
-    mock.updateDirectConversationSnapshot(script.memberId, (snapshot) => {
-      snapshot.messages = snapshot.messages.filter((message) => !isDirectScriptMessage(message));
-    });
-    const messages = createDirectMessages(script);
-    if (instant) {
-      for (const message of messages) appendDirectMessage(script.memberId, message);
-      playedDirectScripts.add(script.memberId);
-      return;
-    }
-
-    const run: DirectScriptRun = { memberId: script.memberId, timers: new Set(), typing: false };
-    activeDirectRun = run;
-    scheduleDirect(run, () => appendDirectMessage(script.memberId, messages[0]), 250);
-    scheduleDirect(run, () => emitDirectTyping(run, true), 650);
-    scheduleDirect(
-      run,
-      () => {
-        emitDirectTyping(run, false);
-        appendDirectMessage(script.memberId, messages[1]);
-      },
-      1_350,
-    );
-    scheduleDirect(run, () => appendDirectMessage(script.memberId, messages[2]), 1_900);
-    scheduleDirect(run, () => emitDirectTyping(run, true), 2_250);
-    scheduleDirect(
-      run,
-      () => {
-        emitDirectTyping(run, false);
-        appendDirectMessage(script.memberId, messages[3]);
-        playedDirectScripts.add(script.memberId);
-        activeDirectRun = null;
-      },
-      3_100,
-    );
-  }
-
   function selectAgent(agentId: string): void {
     if (selectedConversation?.kind === "agent" && selectedConversation.id === agentId) return;
-    cancelActiveDirectRun();
     selectedConversation = { kind: "agent", id: agentId };
     if (activeRun?.agentId === agentId) return;
     settleActiveRun();
     if (activated) startScene(agentId);
   }
 
-  function selectDirectMember(memberId: string): void {
-    if (selectedConversation?.kind === "direct" && selectedConversation.id === memberId) return;
-    settleActiveRun();
-    cancelActiveDirectRun();
-    selectedConversation = { kind: "direct", id: memberId };
-    const script = directScripts[memberId];
-    if (activated && script) startDirectScript(script);
-  }
-
   const unsubscribeAgent = mock.onLatestConversationOpened(selectAgent);
-  const unsubscribeDirect = mock.onLatestDirectConversationOpened(selectDirectMember);
   const unsubscribeSent = mock.onMessageSent(replyToTypedMessage);
   const unsubscribePrompt = mock.onPromptResponse((input) => {
     const prompt = activeRun?.prompt;
@@ -793,22 +663,15 @@ export function createLandingDemoController(
     activate: () => {
       if (activated || disposed) return;
       activated = true;
-      if (selectedConversation?.kind === "direct") {
-        const script = directScripts[selectedConversation.id];
-        if (script) startDirectScript(script);
-        return;
-      }
       startScene(selectedConversation?.id ?? LANDING_LEAD_AGENT_ID);
     },
     dispose: () => {
       if (disposed) return;
       disposed = true;
       unsubscribeAgent();
-      unsubscribeDirect();
       unsubscribeSent();
       unsubscribePrompt();
       cancelActiveRun();
-      cancelActiveDirectRun();
     },
   };
 }

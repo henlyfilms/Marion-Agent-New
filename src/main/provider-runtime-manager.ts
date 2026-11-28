@@ -38,10 +38,10 @@ import {
   type ProviderRuntimeSnapshot,
   type ProviderRuntimeStatus,
   type RemovableRuntimes,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type LogValue, redactText, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
+import { matchingSourceKeys, sourceText } from "@marion/i18n/source";
+import { createMarionLogger, type LogValue, redactText, toLogValue } from "@marion/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope, Stream } from "effect";
 import lockValue from "../../native-runtime.lock.json";
 import { type AgentRuntimeLock, parseAgentRuntimeLock } from "../../scripts/agent-runtime-lock";
@@ -72,13 +72,13 @@ import {
 import { ProviderRuntimeFailure, runtimeIO, runtimeSync } from "./provider-runtime-effects";
 import {
   type BlockedVersions,
-  fetchBlockedVersions,
+  BUNDLED_BLOCKED_VERSIONS,
   latestRelease,
   readLimitedBody,
 } from "./provider-runtime-releases";
 
 const execFileAsync = promisify(execFile);
-const logger = createOpenBotLogger("provider-runtimes");
+const logger = createMarionLogger("provider-runtimes");
 const PROVIDERS = MANAGED_RUNTIME_PROVIDERS;
 const RUNTIMES = [...MANAGED_RUNTIME_PROVIDERS, ...MANAGED_TOOL_RUNTIMES] as const;
 const FREE_SPACE_HEADROOM = 100_000_000;
@@ -110,6 +110,7 @@ export interface ProviderRuntimeManagerOptions {
   platform?: NodeJS.Platform;
   architecture?: string;
   fetchImpl?: Fetch;
+  blockedVersions?: BlockedVersions;
   lock?: AgentRuntimeLock;
   availableDiskBytes?: () => Promise<number>;
   heldStageWaitMs?: number;
@@ -126,7 +127,7 @@ export interface ProviderRuntimeManagerOptions {
 export function providerRuntimeRoot(input: { appData: string; userDataOverride: string }): string {
   const override = input.userDataOverride.trim();
   if (override) return join(resolve(override), "provider-runtimes");
-  return join(input.appData, "OpenBot", "provider-runtimes");
+  return join(input.appData, "Marion Agent Next", "provider-runtimes");
 }
 
 export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerEvents> {
@@ -159,7 +160,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     signal: AbortSignal,
     onWait: () => void,
   ) => Effect.Effect<void, ProviderRuntimeFailure>;
-  #blocked: BlockedVersions = new Map();
+  readonly #blocked: BlockedVersions;
   #check: Deferred.Deferred<void, ProviderRuntimeFailure> | null = null;
   readonly #scope = Scope.makeUnsafe();
   #checkTimer: NodeJS.Timeout | null = null;
@@ -179,6 +180,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     this.#updateRuntime = options.updateRuntime ?? ((_runtime, install) => install().pipe(Effect.asVoid));
     this.#target = runtimeTarget(options.platform ?? process.platform, options.architecture ?? process.arch);
     this.#fetch = options.fetchImpl ?? fetch;
+    this.#blocked = options.blockedVersions ?? BUNDLED_BLOCKED_VERSIONS;
     this.#lock = options.lock ?? parseAgentRuntimeLock(lockValue);
     this.#availableDiskBytes =
       options.availableDiskBytes ??
@@ -404,27 +406,20 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
   #runCheck(target: RuntimeTarget): Effect.Effect<void, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<void, ProviderRuntimeFailure> {
-      const [blocked, releases] = yield* Effect.all(
-        [
-          Effect.result(fetchBlockedVersions(this.#fetch)),
-          Effect.forEach(
-            PROVIDERS,
-            (provider) =>
-              Effect.result(
-                latestRelease(provider, { target, lock: this.#lock, fetch: this.#fetch }).pipe(
-                  Effect.tap((release) =>
-                    Effect.sync(() => {
-                      this.#latest.set(provider, release);
-                    }),
-                  ),
-                ),
+      const releases = yield* Effect.forEach(
+        PROVIDERS,
+        (provider) =>
+          Effect.result(
+            latestRelease(provider, { target, lock: this.#lock, fetch: this.#fetch }).pipe(
+              Effect.tap((release) =>
+                Effect.sync(() => {
+                  this.#latest.set(provider, release);
+                }),
               ),
-            { concurrency: "unbounded" },
+            ),
           ),
-        ],
         { concurrency: "unbounded" },
       );
-      if (Result.isSuccess(blocked)) this.#blocked = blocked.success;
       yield* this.#startAutomaticUpdates(target);
       yield* Effect.forEach(
         this.#stopping ? [] : PROVIDERS.filter((provider) => !this.#tasks.has(provider)),
@@ -702,19 +697,9 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     );
   }
   #findLatestRelease(provider: ManagedProviderId, target: RuntimeTarget): Effect.Effect<void> {
-    const lookups = [
-      fetchBlockedVersions(this.#fetch).pipe(
-        Effect.tap((blocked) =>
-          Effect.sync(() => {
-            this.#blocked = blocked;
-          }),
-        ),
-      ),
-      latestRelease(provider, { target, lock: this.#lock, fetch: this.#fetch }).pipe(
-        Effect.tap((release) => Effect.sync(() => this.#latest.set(provider, release))),
-      ),
-    ];
-    return Effect.forEach(lookups, (lookup) => Effect.ignore(lookup), { concurrency: "unbounded", discard: true }).pipe(
+    return latestRelease(provider, { target, lock: this.#lock, fetch: this.#fetch }).pipe(
+      Effect.tap((release) => Effect.sync(() => this.#latest.set(provider, release))),
+      Effect.ignore,
       Effect.timeoutOrElse({ duration: RELEASE_CHECK_WAIT_MS, orElse: () => Effect.void }),
     );
   }
@@ -1215,7 +1200,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       );
       const response = yield* runtimeIO((signal) =>
         this.#fetch(url, {
-          headers: { "User-Agent": "OpenBot-runtime-installer" },
+          headers: { "User-Agent": "Marion-Agent-runtime-installer" },
           signal: AbortSignal.any([signal, controller.signal, AbortSignal.timeout(30_000)]),
         }),
       ).pipe(Effect.mapError(({ cause }) => requestFailure(url, cause)));
@@ -1245,7 +1230,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           signal: AbortSignal.any([signal, effectSignal]),
           redirect: "follow",
           headers: {
-            "User-Agent": "OpenBot-runtime-installer",
+            "User-Agent": "Marion-Agent-runtime-installer",
             ...(offset > 0 ? { Range: `bytes=${offset}-`, ...(etag ? { "If-Range": etag } : {}) } : {}),
           },
         }),

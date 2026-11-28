@@ -3,21 +3,20 @@ import type {
   AgentImportResult,
   AgentImportSkillSource,
   HermesImportPreview,
-  OpenBotDesktopApi,
-} from "@openbot/contracts/ipc";
-import { classifyFailure } from "@openbot/telemetry";
-import { AgentImportSources } from "@openbot/ui/features/import/AgentImportSources";
+  MarionDesktopApi,
+} from "@marion/contracts/ipc";
+import { AgentImportSources } from "@marion/ui/features/import/AgentImportSources";
 import {
   type AgentImportPhase,
   type AgentImportSetup,
   AgentImportView,
-} from "@openbot/ui/features/import/AgentImportView";
+} from "@marion/ui/features/import/AgentImportView";
 import {
   type HermesImportPhase,
   type HermesImportSelection,
   HermesImportView,
-} from "@openbot/ui/features/import/HermesImportView";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/import/HermesImportView";
+import { useText } from "@marion/ui/text";
 import { createEffect, createSignal, createStore, Match, onSettled, Switch } from "solid-js";
 import { actionToast } from "../../action-toast";
 
@@ -32,8 +31,8 @@ export interface ServerImportDetail {
 }
 
 const SETUP_STORAGE_KEYS = {
-  "grok-bot": "openbot.agent-import.setup",
-  "hermes-agent": "openbot.agent-import.hermes-setup",
+  "grok-bot": "marion.agent-import.setup",
+  "hermes-agent": "marion.agent-import.hermes-setup",
 } as const satisfies Record<AgentImportSkillSource, string>;
 
 function setupsFor(source: AgentImportSkillSource, folder: boolean): readonly AgentImportSetup[] {
@@ -54,10 +53,10 @@ function readSetup(source: AgentImportSkillSource, folder: boolean): AgentImport
 
 type HermesCall = "readHermes" | "chooseHermes" | "applyHermes" | "discardHermes";
 
-export type AgentImportCalls = Omit<OpenBotDesktopApi["agentImport"], HermesCall> & {
+export type AgentImportCalls = Omit<MarionDesktopApi["agentImport"], HermesCall> & {
   openExportAgent(): void;
-  hermes?: Pick<OpenBotDesktopApi["agentImport"], Exclude<HermesCall, "chooseHermes">> &
-    Partial<Pick<OpenBotDesktopApi["agentImport"], "chooseHermes">>;
+  hermes?: Pick<MarionDesktopApi["agentImport"], Exclude<HermesCall, "chooseHermes">> &
+    Partial<Pick<MarionDesktopApi["agentImport"], "chooseHermes">>;
 };
 
 export type HermesFolderPlace = "computer" | "server";
@@ -69,9 +68,9 @@ export interface ServerImportOptions {
 }
 
 const desktopCalls = (): AgentImportCalls => ({
-  ...window.openbot.agentImport,
-  openExportAgent: () => void window.openbot.openExternal("grok-bot-export"),
-  hermes: window.openbot.agentImport,
+  ...window.marion.agentImport,
+  openExportAgent: () => void window.marion.openExternal("grok-bot-export"),
+  hermes: window.marion.agentImport,
 });
 
 interface ImportState {
@@ -156,7 +155,6 @@ export function ServerImportPanel(
         ...{
           description: errorMessage(error, t("server.import.tryAgain")),
         },
-        report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
       });
     }
   };

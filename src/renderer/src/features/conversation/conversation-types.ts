@@ -27,31 +27,26 @@ import type {
   ResponseStyle,
   RoutineFields,
   ServerSummary,
-  TeamPresenceSnapshot,
   UpdateAgentAdminSettingsInput,
   UpdateAgentInput,
   UpdateCustomProviderInput,
   WorkspaceDirectory,
-} from "@openbot/contracts/ipc";
-import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
-import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@openbot/ui/data";
-import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
-import type { ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
-import type { AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
-import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
-import type { ChatMessageAuthor } from "@openbot/ui/features/conversation/ChatMessageRow";
-import type { UnloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
-import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
-import type { SidePanelPane } from "@openbot/ui/features/conversation/SidePanel";
-import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
-import type { ThreadHeaderProps, ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
-import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+} from "@marion/contracts/ipc";
+import type { ConversationUiBlock } from "@marion/contracts/ui-blocks";
+import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@marion/ui/data";
+import type { ChannelWorker } from "@marion/ui/features/channels/ChannelActivityIndicator";
+import type { AwaitingReplyItem } from "@marion/ui/features/conversation/AwaitingReplies";
+import type { UsageLimitAskCardProps } from "@marion/ui/features/conversation/BackupModels";
+import type { ChatMessageAuthor } from "@marion/ui/features/conversation/ChatMessageRow";
+import type { UnloadedHistory } from "@marion/ui/features/conversation/ChatScrollRail";
+import type { SidePanelPane } from "@marion/ui/features/conversation/SidePanel";
+import type { AgentThreadOlderMessages } from "@marion/ui/features/conversation/threads/AgentThreadView";
+import type { ThreadHeaderProps, ThreadItem } from "@marion/ui/features/conversation/threads/thread-types";
+import type { SidebarAgentWait } from "@marion/ui/features/sidebar/sidebar-agent-states";
 import type { JSX } from "@solidjs/web";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
-import type { ConversationRuntime } from "./conversation-runtime";
-import type { ServerInstallWatch } from "./ServerInstallChatCard";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface AgentSettingsRequest {
@@ -108,7 +103,6 @@ export interface ConversationChannelSettingsPaneProps {
 export interface ConversationProps {
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;
-  runtime?: ConversationRuntime | undefined;
   notice?: JSX.Element | undefined;
   onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
   onOpenMarketplace?: (() => void) | undefined;
@@ -118,8 +112,7 @@ export interface ConversationProps {
   onOpenMcpSignIn?: ((mcpServerId: string, trigger: HTMLElement | null) => void) | undefined;
   mcpSignedIn?: ((mcpServerId: string) => boolean) | undefined;
   refreshMcpSignIns?: (() => void) | undefined;
-  serverInstall?: ServerInstallWatch | undefined;
-  platform?: import("@openbot/contracts/ipc").AppInfo["platform"] | undefined;
+  platform?: import("@marion/contracts/ipc").AppInfo["platform"] | undefined;
 
   agentStatus: AgentStatus;
   agentsConnecting?: boolean | undefined;
@@ -176,18 +169,12 @@ export interface ConversationProps {
   browserVisibilitySuspended: boolean;
   workspaceCovered?: boolean | undefined;
   browserControlState: BrowserControlState;
-  browserRuntime?: BrowserViewRuntime | undefined;
   server: ServerSummary | undefined;
   responseStyle?: ResponseStyle | undefined;
-  presence: TeamPresenceSnapshot;
-  currentUserEmail: string;
   currentUserChatColor?: AvatarColor | null | undefined;
   isOwnSender: (senderId: string) => boolean;
   browserEnabled?: boolean | undefined;
   openLinksInBrowser?: boolean | undefined;
-  remoteDesktopEnabled?: boolean | undefined;
-  remoteDesktopSessionActive: boolean;
-  remoteDesktopVisible: boolean;
   prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
   promptUiBlock?: ConversationUiBlock | undefined;
   approval: Extract<AgentEvent, { type: "approval" }>["approval"] | undefined;
@@ -226,14 +213,7 @@ export interface ConversationProps {
   onPromptResolutionPresented?: ((agentId: string, turnId: string, requestId: string | number) => void) | undefined;
   onRespondToApproval: (decision: "accept" | "decline") => Promise<boolean>;
   onAlwaysAllowApproval?: (() => Promise<boolean>) | undefined;
-  mediaApproval?: MediaApprovalControls | undefined;
   agentAutoApproves?: boolean | undefined;
-  remoteBackupModelsLoaded?: boolean | undefined;
-  remotePlanCardLoaded?: boolean | undefined;
-  remoteBuiltinMemoryLoaded?: boolean | undefined;
-  remoteComputerUseLoaded?: boolean | undefined;
-  remoteNewChatLoaded?: boolean | undefined;
-  remoteBusyMessageModeLoaded?: boolean | undefined;
   defaultBusyMessageMode?: BusyMessageMode | undefined;
   agentDefaults?: AgentDefaults | undefined;
   agentMemoryLimit?: number | undefined;
@@ -257,7 +237,6 @@ export interface ConversationProps {
   onReorderQueue: (deliveryIds: string[]) => void;
   onActivateBrowserTab: (tabId: string) => void;
   onCloseBrowserTab: (tabId: string) => void | Promise<void>;
-  onOpenRemoteDesktop: (serverId: string, trigger: HTMLElement) => Promise<void>;
   onStop: () => void;
 }
 
@@ -302,10 +281,10 @@ export type RightPanelMode =
 export type { SidePanelPane };
 
 export interface ConversationMessagePins {
-  list: (agentId: string) => Promise<import("@openbot/contracts/ipc").PinnedMessagesSnapshot>;
+  list: (agentId: string) => Promise<import("@marion/contracts/ipc").PinnedMessagesSnapshot>;
   set: (
-    input: import("@openbot/contracts/ipc").SetMessagePinnedInput,
-  ) => Promise<import("@openbot/contracts/ipc").PinnedMessagesSnapshot>;
+    input: import("@marion/contracts/ipc").SetMessagePinnedInput,
+  ) => Promise<import("@marion/contracts/ipc").PinnedMessagesSnapshot>;
   subscribe: (agentId: string, changed: () => void) => () => void;
 }
 

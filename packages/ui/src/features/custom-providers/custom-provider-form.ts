@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   CustomProviderHarness,
   CustomProviderInputKind,
@@ -6,7 +6,7 @@ import type {
   CustomProviderSummary,
   SaveCustomProviderInput,
   UpdateCustomProviderInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   AGENT_PROVIDERS,
   CUSTOM_PROVIDER_ID_PATTERN,
@@ -18,8 +18,8 @@ import {
   isCustomProviderContextWindow,
   isCustomProviderHeaderName,
   isCustomProviderMaxOutput,
-} from "@openbot/contracts/ipc";
-import type { AppFormat, AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppFormat, AppTranslate } from "@marion/i18n";
 import { currentText } from "../../text";
 
 export interface CustomModelDraft {

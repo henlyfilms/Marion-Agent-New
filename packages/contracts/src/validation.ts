@@ -5,15 +5,13 @@ const EMAIL_LOCAL_PART_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/u;
 export const ONE_TIME_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const ONE_TIME_CODE_LENGTH = 8;
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
-const TEAM_HOST_PATTERN = /^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)-([a-z2-7]{8})-host\.openbot\.run$/u;
-const TEAM_HOST_SLUG_MIN_LENGTH = 6;
 const TEAM_HOST_SLUG_MAX_LENGTH = 44;
 const ACCOUNT_NAME_UNSAFE_CHARACTER_PATTERN = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
 const ACCOUNT_NAME_FORMAT_CHARACTER_PATTERN = /\p{Cf}/u;
 const ACCOUNT_NAME_ALLOWED_FORMAT_CHARACTERS = new Set(["\u200c", "\u200d"]);
 const ACCOUNT_NAME_JOINER_NEIGHBOR_PATTERN = /[\p{L}\p{M}\p{N}\p{S}]/u;
 
-export type ProfileNameValidationError = "required" | "unsafe" | "too-short" | "too-long";
+type ProfileNameValidationError = "required" | "unsafe" | "too-short" | "too-long";
 
 export interface ProfileNameValidationResult {
   name: string;
@@ -27,7 +25,7 @@ export function normalizeAccountName(value: string): string {
     .trim();
 }
 
-export function hasUnsafeAccountNameCharacters(value: string): boolean {
+function hasUnsafeAccountNameCharacters(value: string): boolean {
   if (ACCOUNT_NAME_UNSAFE_CHARACTER_PATTERN.test(value)) return true;
   const characters = [...value];
   return characters.some((character, index) => {
@@ -61,7 +59,7 @@ function countVisibleCharacters(value: string): number {
   return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)].length;
 }
 
-export function isValidHostname(value: string, requireDot = true): boolean {
+function isValidHostname(value: string, requireDot = true): boolean {
   if (value.length === 0 || value.length > INPUT_LIMITS.hostname || (requireDot && !value.includes("."))) {
     return false;
   }
@@ -85,21 +83,8 @@ export function normalizeEmailAddress(value: string): string | null {
   return normalized;
 }
 
-export function normalizeOneTimeCode(value: string): string | null {
-  const normalized = value.toUpperCase().replace(/[\s-]/gu, "");
-  return normalized.length === ONE_TIME_CODE_LENGTH &&
-    [...normalized].every((character) => ONE_TIME_CODE_ALPHABET.includes(character))
-    ? normalized
-    : null;
-}
-
 export function isUuidV4(value: string): boolean {
   return UUID_V4_PATTERN.test(value);
-}
-
-export function isOpenBotTeamApiHostname(value: string): boolean {
-  const match = TEAM_HOST_PATTERN.exec(value);
-  return Boolean(match && !value.startsWith("vnc-") && isValidTeamHostSlug(match[1]));
 }
 
 export function slugifyTeamServerName(value: string): string {
@@ -112,16 +97,6 @@ export function slugifyTeamServerName(value: string): string {
     .replace(/^-+|-+$/gu, "")
     .slice(0, TEAM_HOST_SLUG_MAX_LENGTH)
     .replace(/-+$/gu, "");
-}
-
-function isValidTeamHostSlug(value: string | undefined): boolean {
-  return Boolean(
-    value &&
-      value.length >= TEAM_HOST_SLUG_MIN_LENGTH &&
-      value.length <= TEAM_HOST_SLUG_MAX_LENGTH &&
-      !value.includes("--") &&
-      DOMAIN_LABEL_PATTERN.test(value),
-  );
 }
 
 export function legacyAgentId(agentId: string): string {

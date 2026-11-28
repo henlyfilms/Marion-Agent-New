@@ -2,19 +2,17 @@ import type {
   BrowserBounds,
   BrowserControlState,
   BrowserDisplayState,
-  BrowserLiveViewEvent,
   BrowserPictureInPictureEvent,
   BrowserTab,
   BrowserTabAgent,
   BrowserWindowEvent,
   BrowserWindowModel,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import {
   decodeBrowserBounds,
   decodeBrowserControlState,
   decodeBrowserDisplayState,
-  decodeBrowserLiveViewEvent,
   decodeBrowserPictureInPictureEvent,
   decodeBrowserTab,
   decodeBrowserTabs,
@@ -77,15 +75,6 @@ const controlState = {
   ],
 } satisfies BrowserControlState;
 
-const frame = {
-  type: "frame",
-  tabId: "tab-1",
-  sequence: 4,
-  width: 1280,
-  height: 720,
-  image: new Uint8Array([255, 216, 255]),
-} satisfies BrowserLiveViewEvent;
-
 const agent: BrowserTabAgent = {
   id: "agent-1",
   name: "Chief",
@@ -111,8 +100,6 @@ const windowModel = {
   history: [{ url: "https://example.test", title: "", visits: 3 }],
   canReopen: true,
   canCloseTabs: true,
-  liveViewTabId: null,
-  liveViewClipboard: false,
   shortcuts: "mac",
 } satisfies BrowserWindowModel;
 
@@ -128,26 +115,6 @@ describe("browser decoders", () => {
     ],
     ["browser control state", decodeBrowserControlState, controlState],
     ["browser bounds", decodeBrowserBounds, bounds],
-    ["live view frame", decodeBrowserLiveViewEvent, frame],
-    [
-      "stopped live view",
-      decodeBrowserLiveViewEvent,
-      { type: "stopped", tabId: "tab-1", reason: "The live view of this page ended." } satisfies BrowserLiveViewEvent,
-    ],
-    [
-      "live view dialog",
-      decodeBrowserLiveViewEvent,
-      {
-        type: "dialog",
-        tabId: "tab-1",
-        dialog: { id: "dialog-1", type: "confirm", message: "Pay now?" },
-      } satisfies BrowserLiveViewEvent,
-    ],
-    [
-      "closed live view dialog",
-      decodeBrowserLiveViewEvent,
-      { type: "dialog", tabId: "tab-1", dialog: null } satisfies BrowserLiveViewEvent,
-    ],
     [
       "picture-in-picture move",
       decodeBrowserPictureInPictureEvent,
@@ -224,19 +191,6 @@ describe("browser decoders", () => {
       { sessions: [{ ...controlState.sessions[0], action: "fly" }] },
     ],
     ["browser bounds without a height", decodeBrowserBounds, { x: 0, y: 0, width: 1 }],
-    ["live view frame with a text image", decodeBrowserLiveViewEvent, { ...frame, image: "jpeg" }],
-    ["live view event of an unknown type", decodeBrowserLiveViewEvent, { type: "paused", tabId: "tab-1" }],
-    [
-      "live view dialog of an unknown type",
-      decodeBrowserLiveViewEvent,
-      { type: "dialog", tabId: "tab-1", dialog: { id: "dialog-1", type: "prompt", message: "Name?" } },
-    ],
-    [
-      "live view dialog without a message",
-      decodeBrowserLiveViewEvent,
-      { type: "dialog", tabId: "tab-1", dialog: { id: "dialog-1", type: "alert" } },
-    ],
-    ["live view dialog event without a dialog", decodeBrowserLiveViewEvent, { type: "dialog", tabId: "tab-1" }],
     ["picture-in-picture move without bounds", decodeBrowserPictureInPictureEvent, { type: "bounds-changed" }],
     ["picture-in-picture event of an unknown type", decodeBrowserPictureInPictureEvent, { type: "grow" }],
     [

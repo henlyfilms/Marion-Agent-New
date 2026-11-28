@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   isGitHubRepositoryName,
   WORKFLOW_GITHUB_ACTIONS,
@@ -9,9 +9,9 @@ import {
   type WorkflowGraph,
   type WorkflowNode,
   workflowListField,
-} from "@openbot/contracts/ipc";
-import { isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { isOneOf, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { extractJsonObject, StructuredOutputError } from "../structured-output";
 import { EXTERNAL_EVENT_END, EXTERNAL_EVENT_START } from "../webhook-trigger";
 import { githubObjectKey, githubTriggerRepositories } from "./github-matching";
@@ -130,7 +130,7 @@ const FRAME_END = `\n${EXTERNAL_EVENT_END}`;
 const EMPTY_INPUT_NAME = /(?<=^|\n)Input \d+:\s*(?=Input \d+:\n|$)/gu;
 const INPUT_NAME = /(?<=^|\n)Input \d+:\n\n/gu;
 
-export function withoutEvents(input: string): string {
+function withoutEvents(input: string): string {
   let text = input;
   for (let start = text.indexOf(EXTERNAL_EVENT_START); start >= 0; start = text.indexOf(EXTERNAL_EVENT_START)) {
     const end = text.indexOf(FRAME_END, start);

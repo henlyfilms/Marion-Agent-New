@@ -1,4 +1,5 @@
-import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent-providers";
+import type { AgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
+import type { AgentProviderId, AgentProviderRef } from "@marion/contracts/agent-providers";
 import type {
   AgentAccess,
   AgentExchangeSummary,
@@ -14,7 +15,6 @@ import type {
   ClientAgentSummary,
   ConversationMemoryChange,
   ConversationMessageSender,
-  ConversationNearPayment,
   ConversationPlan,
   ConversationQuestionPrompt,
   ConversationReaction,
@@ -33,8 +33,8 @@ import type {
   SkillConversationEvent,
   SkillSuggestionEvent,
   VideoGenerationInfo,
-} from "@openbot/contracts/ipc";
-import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
+} from "@marion/contracts/ipc";
+import type { ConversationUiBlock } from "@marion/contracts/ui-blocks";
 
 export type MessageKind =
   | "text"
@@ -45,7 +45,6 @@ export type MessageKind =
   | "plan"
   | "subagents"
   | "memory-changes"
-  | "near-payment"
   | "error";
 
 export interface AgentMessagePlan extends ConversationPlan {
@@ -185,7 +184,7 @@ export interface MessageCitation {
   host?: string;
 }
 
-export interface MessageReactionSummary {
+interface MessageReactionSummary {
   emojis: MessageReaction[];
   overflowCount?: number;
 }
@@ -212,7 +211,6 @@ export interface AgentMessage {
   videoGeneration?: VideoGenerationInfo | undefined;
   questionPrompt?: ConversationQuestionPrompt | undefined;
   uiBlock?: ConversationUiBlock;
-  nearPayment?: ConversationNearPayment | undefined;
   citations?: MessageCitation[];
   exchange?: AgentExchangeSummary | undefined;
   reaction?: MessageReaction | null | undefined;
@@ -246,6 +244,9 @@ export interface AgentProfile {
   provider: AgentProviderRef;
   model: AgentModelId;
   reasoningEffort: AgentReasoningEffort;
+  followsDefaultModel?: boolean | undefined;
+  followsDefaultEffort?: boolean | undefined;
+  executive?: boolean | undefined;
   providerAccountId?: string | undefined;
   access?: AgentAccess | undefined;
   computerUse?: boolean | undefined;
@@ -270,6 +271,9 @@ export interface AgentProfile {
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
   chatColor?: AvatarColor | undefined;
+  avatarShape?: AgentAvatarShape | undefined;
+  avatarGlow?: boolean | undefined;
+  avatarStemColor?: AvatarColor | undefined;
   avatarUrl: string | null;
   marketplaceSource?: NonNullable<ClientAgentSummary["marketplaceSource"]>;
   updatedAt?: string | null;
@@ -279,7 +283,18 @@ export interface AgentProfile {
 
 export type ComposerAgent = Pick<
   AgentProfile,
-  "id" | "name" | "title" | "description" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl" | "chatColor"
+  | "id"
+  | "name"
+  | "title"
+  | "description"
+  | "avatarSeed"
+  | "avatarHue"
+  | "avatarColor"
+  | "avatarUrl"
+  | "chatColor"
+  | "avatarShape"
+  | "avatarGlow"
+  | "avatarStemColor"
 >;
 
 export type ComposerSkill = Pick<

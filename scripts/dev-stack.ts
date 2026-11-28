@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import { createMarionLogger, redactText, toLogValue } from "@marion/logging";
 import {
   type DevInstanceRecord,
   describeDevInstance,
@@ -28,20 +28,19 @@ import {
 } from "./dev-automation/stack-registry";
 import { type OwnedProcess, stopOwnedProcesses } from "./dev-services";
 
-const logger = createOpenBotLogger("dev-stack", (line) => process.stderr.write(`${line}\n`));
+const logger = createMarionLogger("dev-stack", (line) => process.stderr.write(`${line}\n`));
 
-const USAGE = "Usage: bun scripts/dev-stack.ts <status|stop|forget|restart-client> [--all] [--pid=<supervisor pid>]";
+const USAGE = "Usage: bun scripts/dev-stack.ts <status|stop|forget> [--all] [--pid=<supervisor pid>]";
 
-export interface DevStackInvocation {
-  command: "status" | "stop" | "forget" | "restart-client";
+interface DevStackInvocation {
+  command: "status" | "stop" | "forget";
   all: boolean;
   pid: number | null;
 }
 
-export function parseDevStackInvocation(args: string[]): DevStackInvocation {
+function parseDevStackInvocation(args: string[]): DevStackInvocation {
   const command = args.find((argument) => !argument.startsWith("--"));
-  if (command !== "status" && command !== "stop" && command !== "forget" && command !== "restart-client")
-    throw new Error(USAGE);
+  if (command !== "status" && command !== "stop" && command !== "forget") throw new Error(USAGE);
   const raw = args.find((argument) => argument.startsWith("--pid="))?.slice("--pid=".length);
   const pid = raw === undefined ? null : Number(raw);
   if (pid !== null && (!Number.isInteger(pid) || pid <= 0)) throw new Error("--pid must be a positive integer.");
@@ -54,15 +53,15 @@ export function parseDevStackInvocation(args: string[]): DevStackInvocation {
   return { command, all, pid };
 }
 
-export type DevStackScope = { kind: "all" } | { kind: "pid"; pid: number } | { kind: "worktree"; projectRoot: string };
+type DevStackScope = { kind: "all" } | { kind: "pid"; pid: number } | { kind: "worktree"; projectRoot: string };
 
-export function devStackScope(invocation: DevStackInvocation, projectRoot: string): DevStackScope {
+function devStackScope(invocation: DevStackInvocation, projectRoot: string): DevStackScope {
   if (invocation.pid !== null) return { kind: "pid", pid: invocation.pid };
   if (invocation.all || invocation.command === "status") return { kind: "all" };
   return { kind: "worktree", projectRoot };
 }
 
-export function selectDevStacks(records: DevStackRecord[], scope: DevStackScope): DevStackRecord[] {
+function selectDevStacks(records: DevStackRecord[], scope: DevStackScope): DevStackRecord[] {
   if (scope.kind === "all") return records;
   if (scope.kind === "pid") return records.filter((record) => record.supervisorPid === scope.pid);
   return records.filter((record) => isSameWorktree(record, scope.projectRoot));
@@ -70,32 +69,6 @@ export function selectDevStacks(records: DevStackRecord[], scope: DevStackScope)
 
 function ownedProcess(pid: number): OwnedProcess {
   return { pid, exitCode: null };
-}
-
-function restartTestClient(selected: DevStackRecord[]): void {
-  const withClient = selected.filter((record) => record.services.includes("test-client"));
-  const [record] = withClient;
-  if (!record || withClient.length > 1) {
-    logger.error(
-      withClient.length > 1
-        ? "More than one stack runs a test client. Name one with --pid=<supervisor pid>."
-        : "No dev stack of this worktree runs a test client. Start one with `bun run dev:test-client`.",
-    );
-    process.exitCode = 1;
-    return;
-  }
-  if (process.platform === "win32") {
-    logger.error("Restarting only the test client needs SIGUSR2, which Windows does not have.");
-    process.exitCode = 1;
-    return;
-  }
-  if (verifyRecordedProcess({ pid: record.supervisorPid, startedAt: record.startedAt }) !== "live") {
-    logger.error(`Cannot confirm pid ${record.supervisorPid} is the runner of this stack, so it was not signalled.`);
-    process.exitCode = 1;
-    return;
-  }
-  process.kill(record.supervisorPid, "SIGUSR2");
-  logger.info(`Asked ${describeDevStack(record)} to restart its test client.`);
 }
 
 async function stopDevStack(record: DevStackRecord): Promise<boolean> {
@@ -150,9 +123,9 @@ async function stopDevStack(record: DevStackRecord): Promise<boolean> {
   return true;
 }
 
-export type DevInstanceClaim = "ours" | "another" | "unverified";
+type DevInstanceClaim = "ours" | "another" | "unverified";
 
-export function claimOnDevInstance(
+function claimOnDevInstance(
   instance: DevInstanceRecord,
   record: DevStackRecord,
   verify: (entry: { pid: number; startedAt: number }) => RecordedProcessState = verifyRecordedProcess,
@@ -187,7 +160,7 @@ interface ReportableDevStackProcess {
   groupLive: boolean;
 }
 
-export interface ReportableDevStack {
+interface ReportableDevStack {
   supervisorPid: number;
   services: DevStackService[];
   ports: DevStackPort[];
@@ -238,10 +211,6 @@ async function main(): Promise<void> {
 
   const scope = devStackScope(invocation, projectRoot);
   const selected = selectDevStacks(records, scope);
-  if (invocation.command === "restart-client") {
-    restartTestClient(selected);
-    return;
-  }
   if (selected.length === 0) {
     if (scope.kind === "worktree" && records.length > 0) {
       const elsewhere = invocation.command === "forget" ? "Recorded elsewhere" : "Live elsewhere";

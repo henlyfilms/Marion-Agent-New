@@ -1,4 +1,4 @@
-import { ProviderLogo } from "@openbot/brand";
+import { ProviderLogo } from "@marion/brand";
 import type {
   AccountUsage,
   AccountUsageWindow,
@@ -14,7 +14,7 @@ import type {
   ForeignProviderId,
   ProviderAccountStatus,
   ProviderRuntimeStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   agentProviderCliName,
   agentProviderName,
@@ -24,11 +24,12 @@ import {
   defaultProviderModel,
   isCustomProviderHarness,
   isReasoningEffort,
+  modelLabelOrId,
   PICKER_PROVIDERS,
   providerDisplayName,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import { planLimitWindowKind, spentUsageWindow } from "@openbot/team-client/plan-limits";
+} from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
+import { planLimitWindowKind, spentUsageWindow } from "@marion/team-client/plan-limits";
 import {
   Badge,
   Button,
@@ -50,9 +51,9 @@ import {
   Text,
   Tooltip,
   Zap,
-} from "@openbot/ui";
-import { ContentExitMotion } from "@openbot/ui/menu-motion";
-import { cx } from "@openbot/ui/utils";
+} from "@marion/ui";
+import { ContentExitMotion } from "@marion/ui/menu-motion";
+import { cx } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { formatUsageReset, usageWindowLabel } from "../features/account/account-usage-view";
@@ -1385,7 +1386,7 @@ function providerStatusLabel(state: AgentProviderStatus["state"], t: AppTranslat
 }
 
 function displayModelName(name: string | undefined, fallback: string): string {
-  return name?.replace(/^[\s:–—-]+/, "") || fallback;
+  return name?.replace(/^[\s:–—-]+/, "") || modelLabelOrId(fallback);
 }
 
 interface FixedModelSettings {

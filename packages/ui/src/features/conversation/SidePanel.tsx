@@ -1,4 +1,4 @@
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Archive,
   ArrowDown,
@@ -29,15 +29,15 @@ import {
   Ungroup,
   Workflow,
   X,
-} from "@openbot/ui";
+} from "@marion/ui";
 import {
   AttachmentReferenceVisual,
   attachmentReferenceTone,
-} from "@openbot/ui/features/conversation/AttachmentReference";
-import { ComputerIcon } from "@openbot/ui/features/conversation/ConversationIcons";
-import { TabShape } from "@openbot/ui/features/conversation/TabShape";
-import { type ThreadItem, threadBusy } from "@openbot/ui/features/conversation/threads/thread-types";
-import { type TextValue, useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/AttachmentReference";
+import { ComputerIcon } from "@marion/ui/features/conversation/ConversationIcons";
+import { TabShape } from "@marion/ui/features/conversation/TabShape";
+import { type ThreadItem, threadBusy } from "@marion/ui/features/conversation/threads/thread-types";
+import { type TextValue, useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
 import { createTabRow } from "../../components/createTabRow";
@@ -215,14 +215,14 @@ export interface SidePanelHeaderProps {
   onCloseGroup?: (() => void) | undefined;
 }
 
-export interface SidePanelFileTab {
+interface SidePanelFileTab {
   key: string;
   name: string;
   folder: boolean;
   unavailable?: boolean | undefined;
 }
 
-export interface SidePanelFiles {
+interface SidePanelFiles {
   items: readonly SidePanelFileTab[];
   selectedKey: string | null;
   onSelect: (key: string) => void;
@@ -230,7 +230,7 @@ export interface SidePanelFiles {
   onMove: (key: string, index: number) => void;
 }
 
-export interface SidePanelBrowserTab {
+interface SidePanelBrowserTab {
   id: string;
   title: string;
   loading: boolean;
@@ -244,7 +244,7 @@ export interface SidePanelBrowsers {
   onMove: (id: string, index: number) => void;
 }
 
-export interface SidePanelPageTabs {
+interface SidePanelPageTabs {
   shown: boolean;
   onChange: (shown: boolean) => void;
 }
@@ -261,7 +261,7 @@ function PageTabsIcon(props: { shown: boolean }) {
   );
 }
 
-export interface SidePanelThreads {
+interface SidePanelThreads {
   items: readonly ThreadItem[];
   selectedId: string | null;
   onSelect: (id: string) => void;

@@ -8,10 +8,10 @@ import type {
   VoiceLiveEvent,
   VoiceLiveSession,
   VoiceLiveStart,
-} from "@openbot/contracts/ipc";
-import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
-import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { speechTextFromMarkdown } from "@marion/contracts/speech-text";
+import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Deferred, Effect, Fiber, Schema, Semaphore } from "effect";
 import type { AgentClient } from "../agent-client";
 import {
@@ -39,7 +39,7 @@ const FORBIDDEN = /^(?=[\s\S]*\brealtime\b)[\s\S]*(?:\bstatus 403\b|\b403 Forbid
 const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
 const ASK_TOOL = "ask_agent";
-const ASK_NAMESPACE = "openbot";
+const ASK_NAMESPACE = "marion";
 const RELAY_VERBATIM_BYTES = 600;
 const RELAY_SUMMARY_WORDS = 150;
 const LONG_ANSWER_MARK = "[long answer]";
@@ -100,7 +100,7 @@ const requestWords = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const logger = createOpenBotLogger("live-voice");
+const logger = createMarionLogger("live-voice");
 
 class LiveVoiceFailed extends Schema.TaggedError<LiveVoiceFailed>()("LiveVoiceFailed", {
   cause: Schema.Defect(),
@@ -274,7 +274,7 @@ export class LiveVoice {
               {
                 type: "namespace",
                 name: ASK_NAMESPACE,
-                description: "OpenBot, which runs the agent.",
+                description: "Marion Agent, which runs the agent.",
                 tools: [
                   {
                     type: "function",

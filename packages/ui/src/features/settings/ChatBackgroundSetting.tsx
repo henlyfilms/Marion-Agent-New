@@ -1,6 +1,6 @@
-import { CHAT_BACKGROUND_PRESETS, type ChatBackgroundScheme } from "@openbot/brand/chat-colors";
-import type { AvatarColor } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import { CHAT_BACKGROUND_PRESETS, type ChatBackgroundScheme } from "@marion/brand/chat-colors";
+import type { AvatarColor } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import { createMemo, Show } from "solid-js";
 import { ColorPicker, ColorPickerTrigger } from "../../color-picker";
 import { useText } from "../../text";

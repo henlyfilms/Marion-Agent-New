@@ -1,6 +1,5 @@
 import {
   isRoutinePausedByRun,
-  isRoutineRunFields,
   isRoutineSchedule,
   ROUTINE_MISSED_POLICIES,
   ROUTINE_RUN_PLACES,
@@ -22,7 +21,7 @@ export type EventJsonValue =
   | EventJsonValue[]
   | { readonly [key: string]: EventJsonValue };
 
-export const EVENT_DELIVERY_ID_MAX_LENGTH = 512;
+const EVENT_DELIVERY_ID_MAX_LENGTH = 512;
 
 export type EventScalar = string | number | boolean | null;
 
@@ -36,7 +35,7 @@ export interface EventFilter {
   value: EventScalar;
 }
 
-export interface RoutineScheduleTrigger {
+interface RoutineScheduleTrigger {
   kind: "schedule";
   schedule: RoutineSchedule;
 }
@@ -50,7 +49,7 @@ export interface RoutineWebhookTrigger {
 
 export type RoutineWebhookTriggerInput = Omit<RoutineWebhookTrigger, "url">;
 
-export type EventRoutineTrigger = RoutineScheduleTrigger | RoutineWebhookTrigger;
+type EventRoutineTrigger = RoutineScheduleTrigger | RoutineWebhookTrigger;
 export type EventRoutineTriggerInput = RoutineScheduleTrigger | RoutineWebhookTriggerInput;
 
 export type EventRoutineOwner = { kind: "agent"; id: string } | { kind: "channel"; id: string };
@@ -111,12 +110,6 @@ export interface EventRoutineRef {
 }
 
 export interface ListEventActivityInput {
-  owner: EventRoutineOwner;
-  routineId: string;
-  limit?: number;
-}
-
-export interface ListEventRoutineRunsInput {
   owner: EventRoutineOwner;
   routineId: string;
   limit?: number;
@@ -229,7 +222,7 @@ export function isEventRoutineTriggerInput(value: unknown): value is EventRoutin
   return isRoutineWebhookTriggerInput(value) || isRoutineScheduleTrigger(value);
 }
 
-export function isEventRoutineTrigger(value: unknown): value is EventRoutineTrigger {
+function isEventRoutineTrigger(value: unknown): value is EventRoutineTrigger {
   return (
     isRoutineScheduleTrigger(value) ||
     (isDynamicRecord(value) && isNullableString(value.url) && isRoutineWebhookTriggerInput(value))
@@ -320,13 +313,3 @@ export const decodeSaveEventRoutineResult = decodeOne(isSaveEventRoutineResult, 
 export const decodeWebhookSecret = decodeOne(isWebhookSecret, "Invalid webhook secret response.");
 export const decodeAgentWebhookSecret = decodeOne(isAgentWebhookSecret, "Invalid webhook secret response.");
 export const decodeWebhookTestResult = decodeOne(isWebhookTestResult, "Invalid webhook test response.");
-function isEventRoutineRun(value: unknown): value is EventRoutineRun {
-  return (
-    isRoutineRunFields(value) &&
-    isDynamicRecord(value) &&
-    (value.deliveryId === undefined || value.deliveryId === null || isString(value.deliveryId)) &&
-    (value.requestMessageId === undefined || value.requestMessageId === null || isString(value.requestMessageId))
-  );
-}
-
-export const decodeEventRoutineRuns = decodeList(isEventRoutineRun, "Invalid routine run response.");

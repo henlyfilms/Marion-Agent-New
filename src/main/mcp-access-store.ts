@@ -9,14 +9,14 @@ import {
   parseSetMcpAccessInput,
   type SetMcpAccessInput,
   type TeamMemberSummary,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isNumber } from "@marion/contracts/runtime-values";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 
-export const MCP_ACCESS_FILE = "openbot-mcp-access-v1.json";
+export const MCP_ACCESS_FILE = "marion-mcp-access-v1.json";
 
 const CLOSED: McpServerAccess = { agents: [], everyone: "none", roles: {} };
 
@@ -33,7 +33,7 @@ export function mcpAgentsOnlyAdded(before: McpServerAccess["agents"], after: Mcp
   return before?.every((agentId) => after.includes(agentId)) === true;
 }
 
-export function mcpAccessLevel(
+function mcpAccessLevel(
   access: McpServerAccess,
   member: Pick<TeamMemberSummary, "id" | "role">,
   roles: readonly AgentAccessRole[],

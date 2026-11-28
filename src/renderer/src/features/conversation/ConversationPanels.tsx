@@ -1,18 +1,12 @@
-import { LOCAL_SERVER_ID, type ServerSummary } from "@openbot/contracts/ipc";
-import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
-import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
-import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
-import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@openbot/contracts/team-protocol/routine-run-command-v1";
-import { WORKSPACE_DIRECTORY_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-directory-v1";
-import { classifyFailure } from "@openbot/telemetry";
-import { PanelResizer } from "@openbot/ui/components/PanelResizer";
-import { settingsPanelMaxWidth } from "@openbot/ui/components/SettingsPanel";
+import { LOCAL_SERVER_ID, type ServerSummary } from "@marion/contracts/ipc";
+import { PanelResizer } from "@marion/ui/components/PanelResizer";
+import { settingsPanelMaxWidth } from "@marion/ui/components/SettingsPanel";
 import {
   BrowserPageCover,
   type BrowserPageMenu,
   type CoverBrowserPage,
-} from "@openbot/ui/features/browser/browser-page-cover";
-import { BROWSER_NEW_TAB_URL, browserDisplayUrl } from "@openbot/ui/features/browser/browser-suggestions";
+} from "@marion/ui/features/browser/browser-page-cover";
+import { BROWSER_NEW_TAB_URL, browserDisplayUrl } from "@marion/ui/features/browser/browser-suggestions";
 import {
   type SidePanelBrowsers,
   SidePanelHeader,
@@ -21,13 +15,13 @@ import {
   type SidePanelPane,
   type SidePanelPaneBadge,
   SidePanelToggle,
-} from "@openbot/ui/features/conversation/SidePanel";
-import { SideQuestionPanel } from "@openbot/ui/features/conversation/SideQuestionPanel";
-import { SubagentPanel } from "@openbot/ui/features/conversation/Subagents";
-import { ThreadsPane } from "@openbot/ui/features/conversation/threads/ThreadsPane";
-import { VoicePill } from "@openbot/ui/features/conversation/VoicePill";
-import { McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPage";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/SidePanel";
+import { SideQuestionPanel } from "@marion/ui/features/conversation/SideQuestionPanel";
+import { SubagentPanel } from "@marion/ui/features/conversation/Subagents";
+import { ThreadsPane } from "@marion/ui/features/conversation/threads/ThreadsPane";
+import { VoicePill } from "@marion/ui/features/conversation/VoicePill";
+import { McpSignInRelayDialog } from "@marion/ui/features/settings/McpSignInPage";
+import { useText } from "@marion/ui/text";
 import { actionToast } from "../../action-toast";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import {
@@ -37,28 +31,24 @@ import {
   saveSidePanelWidth,
 } from "../../components/side-panel-width";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
-import { type AgentTemplatePublishCalls, agentTemplatesPort } from "../agent-templates/agent-templates-port";
-import { createPublishAgent } from "../agent-templates/PublishAgent";
 import { desktopBrowserProfileCalls } from "../browser/browser-profiles-port";
 import { moveBrowserTab, orderedBrowserTabs } from "../browser/browser-tab-session";
 import type { AgentFilesOptions } from "../files/AgentFilesSettings";
 import type { ChatFilesSource } from "../files/ChatFilesPanel";
-import { canManageStorage, serverHasChannelStorage, serverHasStorage } from "../files/storage-usage";
+import { serverHasStorage } from "../files/storage-usage";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import { serverCanAdminister, serverCanManageMcp, serverSupportsCapability } from "../servers/server-capabilities";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { openedAttachmentUrl } from "./attachment-preview";
 import { ConversationSideThread } from "./ConversationSideThread";
 import { isChatVisualAppShortcut } from "./chat-visual-shortcuts";
-import { htmlAttachmentPageUrl, htmlFilePageHtml } from "./chat-visual-url";
+import { htmlAttachmentPageUrl } from "./chat-visual-url";
 import { useConversationController } from "./conversation-controller-context";
 import { type AgentNotificationLevelCalls, conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
-import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";
 import { useSidePanelToggle } from "./side-panel-toggle";
 import {
@@ -78,16 +68,10 @@ import { setVoiceTalkMode, useVoiceTalkMode } from "./voice-talk-mode";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
 
-import { type HostFolderPick, HostFolderPicker } from "@openbot/ui/features/conversation/HostFolderPicker";
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Loading, lazy, onSettled, Show, untrack } from "solid-js";
-import {
-  agentFolderCalls,
-  agentInstructionsCalls,
-  browseHostFolders,
-  type HostFolderPickFn,
-  remoteAgentFolderCalls,
-} from "./agent-folders-port";
+import { agentRuntimeDefaultsView, createModelDefaults } from "../settings/model-defaults-view";
+import { agentFolderCalls, agentInstructionsCalls } from "./agent-folders-port";
 import { conversationPort } from "./conversation-port";
 import { conversationOwnerId } from "./stores/composer-store";
 
@@ -99,16 +83,7 @@ function VoiceConversationPane(pill: VoicePillPresence) {
     return ownerId ? controller.voiceSessions.running(ownerId) : null;
   });
   if (channel) return <VoiceConversation kind={running ?? "transcribed"} open={pill.open} onClosed={pill.onClosed} />;
-  const runtimeLive = untrack(() => props.runtime?.liveVoice);
-  if (runtimeLive) {
-    const liveKind: VoiceConversationKind = running ?? "codex-live";
-    return <VoiceConversation kind={liveKind} port={runtimeLive} open={pill.open} onClosed={pill.onClosed} />;
-  }
-  const codex = untrack(
-    () =>
-      (props.server?.kind !== "remote" || serverSupportsCapability(props.server, "live-voice-v1")) &&
-      codexLiveAccess(props.agentStatus.providers) !== "signIn",
-  );
+  const codex = untrack(() => codexLiveAccess(props.agentStatus.providers) !== "signIn");
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running ?? (codex ? null : "transcribed"));
   if (!running && codex)
     void speechPort()
@@ -222,7 +197,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     setSidePanelWidth,
     handleRoutineSettingsRequest,
     sidebarFilePreview,
-    settingsOpen,
     skillSettingsRequest,
     clearSkillSettingsRequest,
     instructionsSettingsRequest,
@@ -272,6 +246,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const { t, errorMessage } = useText();
+  const modelDefaults = createModelDefaults();
+  const runtimeDefaults = () => {
+    const defaults = modelDefaults();
+    const agent = props.agent;
+    if (!defaults || !agent) return undefined;
+    return agentRuntimeDefaultsView(agent, defaults, props.modelOptions, t);
+  };
   const sidePanelToggle = useSidePanelToggle();
   const chatAgentKey = () => {
     const ownerId = conversationOwnerId(props);
@@ -294,140 +275,24 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       }
     },
   );
-  const publishCalls = (): AgentTemplatePublishCalls => {
-    if (props.runtime?.admin) return props.runtime.admin.agentTemplates;
-    const server = props.server;
-    if (server?.kind !== "remote") return agentTemplatesPort().agentTemplates;
-    const { agent } = agentTemplatesPort();
-    return {
-      preview: (agentId) => agent.previewAgentTemplate(agentId, server.id),
-      publish: (input) => agent.publishAgentTemplate(input, server.id),
-      unpublish: (agentId) => agent.unpublishAgentTemplate(agentId, server.id),
-    };
-  };
-  const publishAgent = createPublishAgent((url) => void conversationRuntime(props).openUrl(url), publishCalls);
-  const localAgentDefaults = () => (props.server?.kind === "local" ? props.agentDefaults : undefined);
+  const localAgentDefaults = () => (props.server !== undefined ? props.agentDefaults : undefined);
   const localFolderCalls = agentFolderCalls();
-  const [folderPick, setFolderPick] = createSignal<
-    (HostFolderPick & { serverId: string; agentId: string; done: (path: string | null) => void }) | null
-  >(null);
-  const finishFolderPick = (path: string | null) => {
-    const pick = folderPick();
-    setFolderPick(null);
-    pick?.done(path);
-  };
-  const webFolderApi = createMemo(() => props.runtime?.agentFolders);
-  const folderServerId = createMemo(() => {
-    if (props.runtime) return webFolderApi() ? props.server?.id : undefined;
-    return props.server?.kind === "remote" && serverCanAdminister(props.server, "agent-folders-v1")
-      ? props.server.id
-      : undefined;
-  });
-  const folderCalls = createMemo(() => {
-    if (!props.runtime && props.server?.kind === "local") return localFolderCalls;
-    const serverId = folderServerId();
-    if (serverId === undefined) return undefined;
-    const api = webFolderApi();
-    const pick: HostFolderPickFn = (agentId, mode, start) =>
-      new Promise((done) => {
-        folderPick()?.done(null);
-        const agentName = props.agent?.id === agentId ? props.agent.name : "";
-        setFolderPick({ mode, agentName, start, serverId, agentId, done });
-      });
-    return remoteAgentFolderCalls(serverId, pick, api);
-  });
-  const browsePickFolders = (path: string | null) => {
-    const pick = folderPick();
-    if (!pick) return Promise.reject(new Error(t("agentSettings.folders.browse.failed")));
-    return browseHostFolders(pick.serverId, pick.agentId, path, webFolderApi());
-  };
+
+  const folderCalls = createMemo(() => (props.server !== undefined ? localFolderCalls : undefined));
   const openInstructionsLink = (url: string) => void openExternalMessageUrl(url);
   const localInstructions = { ...agentInstructionsCalls(), openLink: openInstructionsLink };
-  const webInstructionsApi = createMemo(() => props.runtime?.agentInstructions);
-  const instructionsServerId = createMemo(() => {
-    if (props.runtime) return webInstructionsApi() ? props.server?.id : undefined;
-    return props.server?.kind === "remote" && serverCanAdminister(props.server, "agent-instructions-v1")
-      ? props.server.id
-      : undefined;
-  });
-  const instructionsCalls = createMemo(() => {
-    if (!props.runtime && props.server?.kind === "local") return localInstructions;
-    const serverId = instructionsServerId();
-    return serverId === undefined
-      ? undefined
-      : { ...agentInstructionsCalls(serverId, webInstructionsApi()), openLink: openInstructionsLink };
-  });
-  const routineRunCommand = createMemo(() => {
-    if (props.runtime) return props.runtime.routineRunCommand;
-    return serverCanAdminister(props.server, ROUTINE_RUN_COMMAND_CAPABILITY)
-      ? window.openbot.agent.automationRunCommand
-      : undefined;
-  });
-  const routineResultsServerId = createMemo((): string | RoutineResultsCalls | undefined => {
-    if (props.runtime) return props.runtime.routineResultCalls;
-    return props.server?.kind === "remote" && serverCanAdminister(props.server, "routine-results-v1")
-      ? props.server.id
-      : undefined;
-  });
-  const memoryLimitServerId = createMemo(() => {
-    if (props.runtime) return props.runtime.agentMemoryLimit ? props.server?.id : undefined;
-    return props.server?.kind === "remote" && serverCanAdminister(props.server, AGENT_MEMORY_LIMIT_CAPABILITY)
-      ? props.server.id
-      : undefined;
-  });
-  const readMemoryLimit = (serverId: string): Promise<number> => {
-    const web = props.runtime?.agentMemoryLimit;
-    if (props.runtime) return web ? web() : Promise.reject(new Error(t("conversation.panels.tryAgain")));
-    return window.openbot.hostAdmin.getAgentMemoryLimit(serverId).then(({ limit }) => limit);
-  };
-  const [remoteMemoryLimit, setRemoteMemoryLimit] = createSignal<{ serverId: string; limit: number } | null>(null);
-  createEffect(
-    () => (settingsOpen() ? memoryLimitServerId() : undefined),
-    (serverId) => {
-      if (serverId === undefined) return;
-      let current = true;
-      untrack(() => readMemoryLimit(serverId)).then(
-        (limit) => {
-          if (current) setRemoteMemoryLimit({ serverId, limit });
-        },
-        () => {},
-      );
-      return () => {
-        current = false;
-      };
-    },
+  const instructionsCalls = createMemo(() => (props.server !== undefined ? localInstructions : undefined));
+  const routineRunCommand = createMemo(() =>
+    props.server !== undefined ? window.marion.agent.automationRunCommand : undefined,
   );
-  const agentMemoryLimit = (): number | undefined => {
-    if (props.server?.kind === "local") return props.agentMemoryLimit;
-    const remote = remoteMemoryLimit();
-    return remote && remote.serverId === memoryLimitServerId() ? remote.limit : undefined;
-  };
-  const canPublish = () =>
-    props.runtime
-      ? props.runtime.admin !== undefined && serverCanAdminister(props.server, "agent-publish-v1")
-      : props.server?.kind === "local" ||
-        (props.server?.kind === "remote" && serverCanAdminister(props.server, "agent-publish-v1"));
-  const browserProfileServerId = createMemo(() =>
-    props.server && serverSupportsCapability(props.server, BROWSER_PROFILES_CAPABILITY) ? props.server.id : undefined,
-  );
+  const agentMemoryLimit = (): number | undefined => (props.server !== undefined ? props.agentMemoryLimit : undefined);
   const browserProfileCalls = createMemo(() => {
-    if (props.runtime) return props.runtime.browserProfiles;
-    const serverId = browserProfileServerId();
+    const serverId = props.server?.id;
     return serverId === undefined ? undefined : desktopBrowserProfileCalls(serverId);
   });
-  const notificationLevelServerId = createMemo(() =>
-    props.server && serverSupportsCapability(props.server, AGENT_NOTIFICATION_LEVELS_CAPABILITY)
-      ? props.server.id
-      : undefined,
-  );
   const notificationLevelCalls = createMemo((): AgentNotificationLevelCalls | undefined => {
-    const serverId = notificationLevelServerId();
+    const serverId = props.server?.id;
     if (serverId === undefined) return undefined;
-    const remote = props.runtime;
-    if (remote) {
-      const calls = remote.agentNotificationLevels;
-      return calls ? { list: () => calls.list() } : undefined;
-    }
     return {
       list: () => conversationPort().agent.listAgentNotificationLevels(serverId),
       subscribe: (listener) =>
@@ -441,7 +306,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const serverId = props.server?.id;
     if (serverId) props.onOpenNotificationSettings?.(serverId, trigger);
   };
-  const storageReachable = () => !props.runtime || props.runtime.storageCalls !== undefined;
   let browserPreviewTrigger: HTMLButtonElement | undefined;
   const filesSource = (): ChatFilesSource | undefined => {
     if (channel) return { scope: "channel", channelId: channel.id };
@@ -450,13 +314,10 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   };
   const filesServer = () => {
     const server = props.server;
-    if (!storageReachable()) return undefined;
-    if (channel) return serverHasChannelStorage(server) ? server : undefined;
     return serverHasStorage(server) ? server : undefined;
   };
   const filesTitle = () => channel?.name() ?? props.agent?.name ?? "this chat";
   const workspaceAgents = createMemo(() => {
-    if (!serverSupportsCapability(props.server, WORKSPACE_DIRECTORY_CAPABILITY)) return [];
     if (!channel) return props.agent ? [props.agent] : [];
     const agentIds = channel.memberAgentIds();
     return props.agents.filter((agent) => agentIds.has(agent.id));
@@ -490,32 +351,27 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   });
   const sidePanelMaxWidth = () => settingsPanelMaxWidth(conversationPanelElement());
   const agentFiles = (server: ServerSummary | undefined, agentId: string): AgentFilesOptions | undefined => {
-    if (!storageReachable() || !serverHasStorage(server)) return undefined;
+    if (!serverHasStorage(server)) return undefined;
     return {
       serverId: server.id,
-      calls: props.runtime?.storageCalls,
-      canManage: canManageStorage(server),
-      onOpenWorkspace:
-        server.kind === "local"
-          ? () =>
-              void conversationPort()
-                .storage.openLocation({ agentId })
-                .catch((error) =>
-                  actionToast.error(t("conversation.panels.openWorkspaceFailed"), {
-                    ...{
-                      description: errorMessage(error, t("conversation.panels.tryAgain")),
-                    },
-                    report: { operation: "turn", source: "action", cause_code: classifyFailure(error) },
-                  }),
-                )
-          : undefined,
+      canManage: true,
+      onOpenWorkspace: () =>
+        void conversationPort()
+          .storage.openLocation({ agentId })
+          .catch((error) =>
+            actionToast.error(t("conversation.panels.openWorkspaceFailed"), {
+              ...{
+                description: errorMessage(error, t("conversation.panels.tryAgain")),
+              },
+            }),
+          ),
       onPreviewFile: (file) => void previewAttachment(file),
       onShowMessage: (messageId) => void openRoutineRunMessage(messageId),
       onOpenConversation: () => setActiveRightPanel("none"),
     };
   };
   createEffect(
-    () => ({ expanded: browserExpandedOpen(), suspended: props.globalOverlayOpen || props.remoteDesktopVisible }),
+    () => ({ expanded: browserExpandedOpen(), suspended: props.globalOverlayOpen }),
     ({ expanded, suspended }) => {
       if (!expanded || suspended) return;
       const frame = conversationPanelElement()?.closest<HTMLElement>(".app-frame");
@@ -688,11 +544,10 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 serverId={server().id}
                 source={source()}
                 conversationTitle={filesTitle()}
-                canManage={canManageStorage(server())}
+                canManage
                 onClose={() => closeSidePanelPane("files")}
                 onPreviewFile={(file) => void previewAttachment(file)}
                 onShowMessage={showFileMessage}
-                calls={props.runtime?.storageCalls}
                 workspaceAgents={workspaceAgents()}
                 onOpenWorkspace={openAgentWorkspace}
                 resizer={paneResizer(split, "conversation-files-panel")}
@@ -762,11 +617,10 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       tabs={browserTabs()}
       busyTabIds={busyBrowserTabIds()}
       hidden={browserExpandedOpen()}
-      suspended={props.browserVisibilitySuspended || props.globalOverlayOpen || props.remoteDesktopVisible}
+      suspended={props.browserVisibilitySuspended || props.globalOverlayOpen}
       contextKey={`${props.server?.id ?? "local"}:${props.agent?.id ?? ""}`}
       maxWidth={sidePanelMaxWidth}
       onWidthChange={paneWidthChange(split)}
-      capturePreview={props.runtime?.browser.capturePreview}
       onOpenTab={(tabId, trigger) => {
         browserPreviewTrigger = trigger;
         if (activeBrowserTab()?.id !== tabId) activateBrowserTab(tabId);
@@ -797,51 +651,33 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         {(agent) => (
           <Loading>
             <AgentSettingsPanel
-              remoteClient={Boolean(props.runtime)}
-              localHost={props.server?.kind === "local"}
-              routineRunPlace={
-                props.server?.kind === "remote" && serverSupportsCapability(props.server, "routine-run-place-v1")
-              }
-              routinesOnce={
-                props.server?.kind === "remote" && serverSupportsCapability(props.server, "routines-once-v1")
-              }
-              routineResultsServerId={routineResultsServerId()}
+              localHost={props.server !== undefined}
               routineRunCommand={routineRunCommand()}
               folders={folderCalls()}
               instructionsFile={instructionsCalls()}
-              sessionSettingsEditable={serverCanAdminister(props.server, "agent-session-settings-v1")}
-              adminCalls={props.runtime?.admin}
-              skillCatalog={props.runtime?.skillCatalog}
+              sessionSettingsEditable={props.server !== undefined}
               skillsMarketplaceOpen={props.skillsMarketplaceOpen}
               workspaceCovered={props.workspaceCovered}
-              onAddFromMarketplace={
-                serverCanAdminister(props.server, "skills-admin-v1") ? props.onOpenMarketplace : undefined
-              }
-              skillsMode={agentSkillsMode(props.server, props.runtime)}
+              onAddFromMarketplace={props.server !== undefined ? props.onOpenMarketplace : undefined}
+              skillsMode={agentSkillsMode(props.server)}
               skillsServerId={props.server?.id}
               previewWorkspaceFile={(path) =>
-                conversationRuntime(props).agent.previewWorkspaceFile({ agentId: agent().id, path, exactPath: true })
+                conversationRuntime().agent.previewWorkspaceFile({ agentId: agent().id, path, exactPath: true })
               }
-              tablesVisible={
-                (!props.runtime || props.runtime.admin !== undefined) &&
-                serverCanAdminister(props.server, "shared-tables-v1")
-              }
+              tablesVisible={props.server !== undefined}
               autoApprove={props.agentAutoApproves}
               onUpdatePermissions={props.onUpdateAgentPermissions}
-              computerUseEditable={props.server?.kind === "local" || props.remoteComputerUseLoaded === true}
-              automationEditable={
-                props.server?.kind === "local" ||
-                (serverCanAdminister(props.server, "agent-host-settings-v1") && agent().allowAutomation !== undefined)
-              }
-              busyMessageModeEditable={props.server?.kind === "local" || props.remoteBusyMessageModeLoaded === true}
-              busyMessageDefaultIsHost={props.server?.kind === "remote"}
-              newChatEditable={props.server?.kind === "local" || props.remoteNewChatLoaded === true}
-              quickAcknowledgementEditable={props.server?.kind === "local" || props.remotePlanCardLoaded === true}
-              builtinMemoryEditable={props.server?.kind === "local" || props.remoteBuiltinMemoryLoaded === true}
+              computerUseEditable={props.server !== undefined}
+              automationEditable={props.server !== undefined}
+              busyMessageModeEditable={props.server !== undefined}
+              busyMessageDefaultIsHost={false}
+              newChatEditable={props.server !== undefined}
+              quickAcknowledgementEditable={props.server !== undefined}
+              builtinMemoryEditable={props.server !== undefined}
               fastMode={fastMode()}
               ultrafast={ultrafast()}
               onFastModeChange={fastModeChange()}
-              backupModelsEditable={props.server?.kind === "local" || props.remoteBackupModelsLoaded === true}
+              backupModelsEditable={props.server !== undefined}
               usageLimited={props.usageLimited}
               providerFailed={props.providerFailed}
               defaultBusyMessageMode={props.defaultBusyMessageMode}
@@ -852,7 +688,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onDeleteHistory={props.onDeleteAgentHistory}
               onDeleteAgent={props.onDeleteAgent}
               onCreateSkill={
-                serverCanAdminister(props.server, "skills-admin-v1") &&
+                props.server !== undefined &&
                 agentReady() &&
                 !controller.submitting() &&
                 controller.voicePhase() === "idle" &&
@@ -865,7 +701,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                   : undefined
               }
               onTrySkill={
-                serverCanAdminister(props.server, "skills-admin-v1") &&
+                props.server !== undefined &&
                 agentReady() &&
                 !controller.submitting() &&
                 controller.voicePhase() === "idle" &&
@@ -878,14 +714,14 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                   : undefined
               }
               onOpenUsage={panelProps.onOpenUsage}
-              onOpenApps={serverCanManageMcp(props.server) ? props.onOpenMarketplace : undefined}
-              onPublish={canPublish() ? () => publishAgent.open(agent().id) : undefined}
+              onOpenApps={props.server !== undefined ? props.onOpenMarketplace : undefined}
               agent={agent()}
               runtimeSettings={{
                 provider: settingsProvider(),
                 model: settingsModel(),
                 reasoningEffort: settingsReasoning(),
               }}
+              runtimeDefaults={runtimeDefaults()}
               agentStatus={props.agentStatus}
               providerRuntimeStatuses={props.providerRuntimeStatuses}
               customProviders={props.customProviders}
@@ -895,9 +731,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onConnectProvider={props.onConnectProvider}
               canConnectProvider={props.canConnectProvider}
               onManageProviders={props.onManageProviders}
-              browserProfileCalls={
-                serverCanAdminister(props.server, BROWSER_PROFILES_CAPABILITY) ? browserProfileCalls() : undefined
-              }
+              browserProfileCalls={props.server !== undefined ? browserProfileCalls() : undefined}
               onManageBrowserProfiles={props.onManageBrowserProfiles}
               notificationLevelCalls={notificationLevelCalls()}
               serverNotificationLevel={props.server?.notificationLevel}
@@ -926,9 +760,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onOpenRoutineRun={props.onOpenSearchMessage ? openRoutineRunMessage : undefined}
               onOpenRoutineThread={props.threads ? openRoutineThread : undefined}
               files={agentFiles(props.server, agent().id)}
-              eventRoutines={desktopChatEventRoutinesApi(props.server, props.runtime)}
-              routines={props.runtime?.routines}
-              memoriesApi={props.runtime?.agentMemories}
+              eventRoutines={desktopChatEventRoutinesApi(props.server, undefined)}
             />
           </Loading>
         )}
@@ -945,7 +777,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   };
   return (
     <>
-      <HostFolderPicker request={folderPick()} browse={browsePickFolders} onDone={finishFolderPick} />
       <Show when={sidePanelOpen()}>
         <BrowserPageCover value={coverBrowserPage}>
           <SidePanelHeader
@@ -1023,7 +854,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           return (
             <Loading>
               <FilePreviewPanel
-                allowExternalOpen={!props.runtime}
+                allowExternalOpen
                 macWindowControls={props.platform === "darwin"}
                 remoteContent={remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID)}
                 preview={file().preview}
@@ -1038,7 +869,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 onBack={sidebarFileBack() === null ? undefined : openSidebarFileBack}
                 sourceUrl={openedAttachmentUrl(attached()?.previewUrl)}
                 pageUrl={htmlAttachmentPageUrl(attached()) ?? file().preview?.pageUrl}
-                pageHtml={props.runtime?.visualPage ? htmlFilePageHtml(attached(), file().preview) : undefined}
                 fileKey={previewFileKey()}
                 selectionQuoteId={previewQuoteId()}
                 onPageQuote={(text) => {
@@ -1054,7 +884,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 quoteShortcut={deviceQuoteShortcut(props.platform)}
                 onOpenExternally={openSidebarFileExternally}
                 onDownload={downloadSidebarFile}
-                onReveal={props.runtime ? undefined : revealSidebarFile}
+                onReveal={revealSidebarFile}
                 onClose={closeShownSidePanelFile}
               />
             </Loading>
@@ -1182,7 +1012,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         </BrowserPageCover>
       </Show>
 
-      {publishAgent.dialog()}
       <Show when={messageLinkRelay()} keyed>
         {(relay) => (
           <McpSignInRelayDialog

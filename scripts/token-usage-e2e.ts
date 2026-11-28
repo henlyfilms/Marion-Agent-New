@@ -3,29 +3,29 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/token-usage-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/token-usage-e2e");
 const MODEL = "claude-haiku-5-5";
 const PROMPT = "Reply with the single word OK. Do not use any tool.";
 const turnsArgument = process.argv.find((argument) => argument.startsWith("--turns="));
 const CHAT_TURNS = turnsArgument ? Number(turnsArgument.slice("--turns=".length)) : 20;
 assert.ok(Number.isInteger(CHAT_TURNS) && CHAT_TURNS >= 2, "--turns must be a whole number of 2 or more");
 
-const root = await mkdtemp(join(tmpdir(), "openbot-token-usage-"));
+const root = await mkdtemp(join(tmpdir(), "marion-token-usage-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 mkdirSync(home, { recursive: true });
 
 interface TurnReport {
-  kind: "chat" | "routine" | "discord";
+  kind: "chat" | "routine";
   index: number;
   messageCharacters: number;
   uncachedInput: number | null;
@@ -76,7 +76,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
   }
 }
 
-const database = new OpenBotDatabase(userData);
+const database = new MarionDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
@@ -188,30 +188,6 @@ try {
   assert.ok(run.deliveryId, "the routine run has no delivery");
   await measure(agent.id, run.deliveryId, "routine", 1, instruction.length);
 
-  const threads = agents.messaging;
-  const connection = threads.store.ensureConnection("discord", "guild-1", "Test server");
-  threads.store.updateConnection(connection.connectionId, { enabled: true });
-  for (const [index, messageId] of ["101", "102", "103"].entries()) {
-    const text = `Discord message ${index + 1}. ${PROMPT}`;
-    const received = await runCauseEffect(
-      threads.receive({
-        connectionId: connection.connectionId,
-        agentId: agent.id,
-        platformChannelId: "channel-1",
-        threadKey: "100",
-        isDirect: false,
-        title: "#general",
-        text,
-        sourcePaths: [],
-        origin: { authorId: "user-1", authorName: "Ada", platformMessageId: messageId },
-        idempotencyKey: `discord:${messageId}`,
-      }),
-    );
-    assert.equal(received.status, "queued");
-    if (received.status !== "queued") break;
-    await measure(agent.id, received.deliveryId, "discord", index + 1, text.length);
-  }
-
   const chat = report.turns.filter((turn) => turn.kind === "chat");
   const later = chat.slice(2);
   report.summary = {
@@ -222,7 +198,6 @@ try {
     chatAverageCacheWriteAfterTurn2: average(later.map((turn) => turn.cacheCreation)),
     chatAverageCacheReadAfterTurn2: average(later.map((turn) => turn.cachedInput)),
     routinePrompt: report.turns.find((turn) => turn.kind === "routine")?.prompt ?? null,
-    discordAveragePrompt: average(report.turns.filter((turn) => turn.kind === "discord").map((turn) => turn.prompt)),
   };
   assert.ok(
     later.every((turn) => (turn.cachedInput ?? 0) > 0),

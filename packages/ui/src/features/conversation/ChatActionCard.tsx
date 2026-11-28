@@ -1,9 +1,9 @@
-import { Button, Check, ChevronRight, Spinner, TriangleAlert } from "@openbot/ui";
+import { Button, Check, ChevronRight, Spinner, TriangleAlert } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createUniqueId, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 
-export interface ChatActionCardAction {
+interface ChatActionCardAction {
   label: string;
   onClick: () => void;
 }

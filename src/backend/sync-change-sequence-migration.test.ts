@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LATEST_SCHEMA_VERSION, migrateMarionDatabase, NewerDatabaseError } from "./marion-database-schema";
 import { releasedDatabaseCases } from "./migration-harness";
 import { migration as syncChangeMigration } from "./migrations/0071-sync-change-sequence";
 import type * as Registry from "./migrations/registry";
-import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -40,13 +40,13 @@ function databaseAt(version: number): DatabaseSync {
 function migrateUpTo(db: DatabaseSync, version: number): void {
   db.exec(`CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migrateMarionDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
 }
 
 function migrateToSyncChanges(db: DatabaseSync): void {
   if (LATEST_SCHEMA_VERSION > syncChangeMigration.version) migrateUpTo(db, syncChangeMigration.version);
-  else migrateOpenBotDatabase(db);
+  else migrateMarionDatabase(db);
 }
 
 function seedThreads(db: DatabaseSync): void {
@@ -206,10 +206,10 @@ describe("sync change sequence migration", () => {
 
   it("gives each write, edit, reaction and delete a new sequence, and none to a rewrite with the same content", () => {
     const upgraded = upgradedFrom(PREVIOUS);
-    migrateOpenBotDatabase(upgraded);
+    migrateMarionDatabase(upgraded);
     const created = new DatabaseSync(":memory:");
     databases.push(created);
-    migrateOpenBotDatabase(created);
+    migrateMarionDatabase(created);
     seedThreads(created);
     seedChannels(created);
     created.exec("DELETE FROM sync_message_changes");
@@ -225,7 +225,7 @@ describe("sync change sequence migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=${syncChangeMigration.version}
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${syncChangeMigration.version} failed`);
+    expect(() => migrateMarionDatabase(db)).toThrow(`migration to version ${syncChangeMigration.version} failed`);
     expect(contents(db)).toEqual(before);
     expect(syncObjects(db)).toEqual([]);
     expect(
@@ -243,7 +243,7 @@ describe("sync change sequence migration", () => {
     const db = upgradedFrom(PREVIOUS);
     const before = contents(db);
     db.exec("CREATE TABLE sync_message_changes_owner (conflict TEXT)");
-    expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${syncChangeMigration.version} failed`);
+    expect(() => migrateMarionDatabase(db)).toThrow(`migration to version ${syncChangeMigration.version} failed`);
     expect(
       db.prepare("SELECT version FROM schema_migrations WHERE version = ?").all(syncChangeMigration.version),
     ).toEqual([]);
@@ -259,10 +259,10 @@ describe("sync change sequence migration", () => {
     const db = upgradedFrom(PREVIOUS);
     const before = contents(db);
     db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
-    expect(() => migrateOpenBotDatabase(db)).toThrow(NewerDatabaseError);
+    expect(() => migrateMarionDatabase(db)).toThrow(NewerDatabaseError);
     db.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION + 1);
     db.exec("DELETE FROM schema_migrations WHERE version=20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migrateMarionDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(syncObjects(db)).toEqual([]);
   });
@@ -276,7 +276,7 @@ describe("sync change sequence migration", () => {
     expect(syncChangeMigration.version).toBeGreaterThan(olderNewest);
 
     const db = upgradedFrom(PREVIOUS);
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     db.exec("UPDATE projection_thread_messages SET status = 'failed' WHERE message_id = 'agent-chief-message-2'");
     const after = contents(db);
     const recorded = changes(db);
@@ -286,9 +286,9 @@ describe("sync change sequence migration", () => {
       const registry = await importOriginal<typeof Registry>();
       return { ...registry, MIGRATIONS: registry.MIGRATIONS.filter((entry) => entry.version <= olderNewest) };
     });
-    const older = await import("./openbot-database-schema");
+    const older = await import("./marion-database-schema");
     expect(older.LATEST_SCHEMA_VERSION).toBe(olderNewest);
-    expect(() => older.migrateOpenBotDatabase(db)).toThrow(older.NewerDatabaseError);
+    expect(() => older.migrateMarionDatabase(db)).toThrow(older.NewerDatabaseError);
     expect(contents(db)).toEqual(after);
     expect(changes(db)).toEqual(recorded);
   });

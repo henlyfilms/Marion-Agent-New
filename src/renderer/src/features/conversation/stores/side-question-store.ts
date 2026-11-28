@@ -1,12 +1,7 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import {
-  SIDE_QUESTION_CAPABILITY,
-  SIDE_QUESTION_THREADS_CAPABILITY,
-} from "@openbot/contracts/team-protocol/side-question-v1";
-import type { SideQuestionExchange } from "@openbot/ui/features/conversation/SideQuestionPanel";
-import { currentText } from "@openbot/ui/text";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { SideQuestionExchange } from "@marion/ui/features/conversation/SideQuestionPanel";
+import { currentText } from "@marion/ui/text";
 import type { Store, StoreSetter } from "solid-js";
-import { serverSupportsCapability } from "../../servers/server-capabilities";
 import { conversationPort } from "../conversation-port";
 import type { ConversationProps } from "../conversation-types";
 
@@ -37,16 +32,8 @@ export function createSideQuestionStore(deps: SideQuestionStoreDeps) {
     const agentId = deps.props.agent?.id;
     return agentId ? stateKey(agentId, openTaskId()) : undefined;
   };
-  const threadsAvailable = () =>
-    deps.props.runtime
-      ? deps.props.runtime.sideQuestionThreads === true
-      : serverSupportsCapability(deps.props.server, SIDE_QUESTION_THREADS_CAPABILITY);
-  const openTaskId = () => (threadsAvailable() ? deps.props.threads?.open?.id : undefined);
-  const sideQuestionAvailable = () =>
-    (deps.props.runtime
-      ? Boolean(deps.props.runtime.askSideQuestion)
-      : serverSupportsCapability(deps.props.server, SIDE_QUESTION_CAPABILITY)) &&
-    (deps.props.threads?.open?.id === undefined || threadsAvailable());
+  const openTaskId = () => deps.props.threads?.open?.id;
+  const sideQuestionAvailable = () => true;
   const sideQuestion = (): SideQuestionState => {
     const key = currentKey();
     return (key && questions[key]) || SIDE_QUESTION_EMPTY;
@@ -101,10 +88,9 @@ export function createSideQuestionStore(deps: SideQuestionStoreDeps) {
       draft.draft = "";
       draft.error = null;
     });
-    const runtimeAsk = deps.props.runtime?.askSideQuestion;
     const serverId = deps.props.server?.id;
     const input = { agentId, question, earlier, ...(taskId === undefined ? {} : { taskId }) };
-    const ask = runtimeAsk ? runtimeAsk(input) : conversationPort().agent.askSideQuestion(input, serverId);
+    const ask = conversationPort().agent.askSideQuestion(input, serverId);
     void ask.then(
       (answer) => {
         if (!questions[key]) return;

@@ -28,10 +28,8 @@ export const SETTING_LINK_SCOPES = {
   "voice.speech-speed": "app",
   "voice.codex-live": "app",
   "voice.server": "app",
-  "phones.devices": "app",
   "app.launch-at-login": "app",
   "app.restore-workspace": "app",
-  "app.fast-server-connection": "app",
   "app.keep-awake": "app",
   "app.keep-awake-on-battery": "app",
   "island.show": "app",
@@ -41,6 +39,8 @@ export const SETTING_LINK_SCOPES = {
   "updates.track": "app",
   "updates.auto-install": "app",
   "credits.explainer": "app",
+  "connections.marion-life": "app",
+  "connections.composio": "app",
   "agent.model": "agent",
   "agent.backup-models": "agent",
   "agent.chat-color": "agent",
@@ -62,7 +62,6 @@ export const SETTING_LINK_SCOPES = {
 } as const satisfies Record<string, "app" | "agent">;
 
 export type SettingLinkId = keyof typeof SETTING_LINK_SCOPES;
-export type SettingLinkScope = (typeof SETTING_LINK_SCOPES)[SettingLinkId];
 
 export const SETTING_LINK_IDS: readonly SettingLinkId[] = Object.keys(SETTING_LINK_SCOPES).filter(isSettingLinkId);
 

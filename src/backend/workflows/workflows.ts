@@ -1,6 +1,6 @@
-import { isAgentProvider } from "@openbot/contracts/agent-providers";
-import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { isAgentProvider } from "@marion/contracts/agent-providers";
+import { attachmentMimeTypeForName } from "@marion/contracts/attachment-files";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentEvent,
   type AgentReasoningEffort,
@@ -57,10 +57,10 @@ import {
   workflowMediaKind,
   workflowMediaModel,
   workflowMediaSpecs,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isOneOf } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import {
   Cause,
   Context,
@@ -78,26 +78,7 @@ import {
 import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { AgentProvider } from "../agent-client";
 import { coalescedPasses } from "../coalesced-passes";
-import type {
-  MessagingDiscordMention,
-  MessagingDiscordSend,
-  MessagingMentionResult,
-  MessagingPostFailure,
-  MessagingSlackMention,
-  MessagingSlackSend,
-  MessagingTelegramMention,
-  MessagingTelegramSend,
-} from "../messaging/messaging-threads";
-import { resultText } from "../routine-results/routine-results";
 import type { ReceivedWebhookEvent } from "../routine-store";
-import {
-  type DiscordOutputPlan,
-  discordOutputPlan,
-  discordTriggerFiles,
-  discordTriggerMatches,
-  discordTriggerMessage,
-  workflowDiscordPayload,
-} from "./discord-matching";
 import {
   type GitHubEventFacts,
   githubEventFacts,
@@ -118,20 +99,6 @@ import {
   githubOutputText,
   githubResultKeys,
 } from "./github-output";
-import {
-  type SlackOutputPlan,
-  slackOutputPlan,
-  slackTriggerMatches,
-  slackTriggerMessage,
-  workflowSlackPayload,
-} from "./slack-matching";
-import {
-  type TelegramOutputPlan,
-  telegramOutputPlan,
-  telegramTriggerMatches,
-  telegramTriggerMessage,
-  workflowTelegramPayload,
-} from "./telegram-matching";
 import {
   agentAnswerAsk,
   answerFields,
@@ -160,7 +127,6 @@ import {
   publicStep,
   type StoredWorkflowRun,
   type StoredWorkflowStep,
-  type WorkflowOutputDelivery,
   type WorkflowRunStore,
   type WorkflowStepEnd,
 } from "./workflow-run-store";
@@ -196,7 +162,7 @@ import {
   usedMediaSettings,
 } from "./workflow-walk";
 
-const logger = createOpenBotLogger("workflows");
+const logger = createMarionLogger("workflows");
 
 const GITHUB_CHAIN_RUNS = 3;
 const GITHUB_CHAIN_WINDOW_MS = 10 * 60_000;
@@ -205,7 +171,7 @@ const CREDIT_MEDIA_AT_ONCE = 4;
 const SUBSCRIPTION_MEDIA_AT_ONCE = 2;
 
 const paysWithCredits = (provider: WorkflowMediaProvider) =>
-  provider === "sunra" || provider === "higgsfield" || provider === "openbot";
+  provider === "sunra" || provider === "higgsfield" || provider === "marion";
 
 class WorkflowFailed extends Schema.TaggedError<WorkflowFailed>()("WorkflowFailed", {
   cause: Schema.Defect(),
@@ -275,8 +241,6 @@ interface WorkflowMediaRequest {
   voice: string | null;
 }
 
-type ChatOutputSend = { action: "reply" | "post"; text: string } | { action: "react"; emoji: string };
-
 interface RunOrigin {
   source: WorkflowRunSource;
   scheduledFor: string | null;
@@ -329,30 +293,12 @@ export interface WorkflowsDependencies {
   mediaCatalog?: (only?: WorkflowCatalogSource) => Effect.Effect<WorkflowMediaCatalog>;
   mediaPrice?: (request: WorkflowMediaPriceRequest) => Effect.Effect<WorkflowMediaPrice>;
   notify(notice: WorkflowNotice): void;
-  connectionOn(connectionId: string): boolean;
-  post(
-    connectionId: string,
-    placeId: string,
-    markdown: string,
-  ): Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>;
   channelPost?: (input: {
     operationId: string;
     channelId: string;
     author: { id: string; name: string };
     text: string;
   }) => Effect.Effect<"posted" | "missing" | "archived", { readonly cause: unknown }>;
-  discordSend?: (
-    connectionId: string,
-    send: MessagingDiscordSend,
-  ) => Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>;
-  telegramSend?: (
-    connectionId: string,
-    send: MessagingTelegramSend,
-  ) => Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>;
-  slackSend?: (
-    connectionId: string,
-    send: MessagingSlackSend,
-  ) => Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>;
   changed(workflowId: string, agentId?: string): void;
   rearm(): void;
   timezone(): string;
@@ -415,9 +361,6 @@ interface WorkflowsShape {
   startScheduled(start: ScheduledWorkflowStart): Effect.Effect<void, WorkflowFailed>;
   receiveWebhook(delivery: WorkflowWebhookDelivery): Effect.Effect<WorkflowWebhookResult, WorkflowFailed>;
   receiveGitHub(event: WorkflowGitHubEventInput): Effect.Effect<WorkflowGitHubResult, WorkflowFailed>;
-  receiveDiscord(mention: MessagingDiscordMention): Effect.Effect<MessagingMentionResult, WorkflowFailed>;
-  receiveTelegram(mention: MessagingTelegramMention): Effect.Effect<MessagingMentionResult, WorkflowFailed>;
-  receiveSlack(mention: MessagingSlackMention): Effect.Effect<MessagingMentionResult, WorkflowFailed>;
   githubOffline(from: Date, to: Date): Effect.Effect<void, WorkflowFailed>;
   githubHistory(workflowId: string): Effect.Effect<WorkflowGitHubHistory, WorkflowFailed>;
   githubLastEvent(input: WorkflowGitHubLastEventInput): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
@@ -442,7 +385,7 @@ interface WorkflowsShape {
   working(): boolean;
 }
 
-class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/backend/Workflows") {
+class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/backend/Workflows") {
   static layer(dependencies: WorkflowsDependencies) {
     return Layer.effect(
       Workflows,
@@ -754,7 +697,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               ? (yield* mediaCatalog(service)).models.flatMap((entry) => workflowCatalogMediaModel(entry) ?? [])
               : [];
             const model = workflowMediaModel(node.fields, live);
-            if (resumed && model?.provider !== "openbot") {
+            if (resumed && model?.provider !== "marion") {
               settle(step, { status: "failed", error: sourceText("error.workflow.interrupted") });
               return yield* requestSweep();
             }
@@ -763,7 +706,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               runs.recordUsedSettings(step.id, usedMediaSettings(kind, model, specs));
             const recorded = runs.step(step.id) ?? step;
             const earlier =
-              model?.provider === "openbot"
+              model?.provider === "marion"
                 ? earlierJobIds(recorded, runs.earlierAttempts(recorded, EARLIER_JOB_LOOKUPS))
                 : [];
             const result = empty
@@ -775,7 +718,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                   : yield* (paysWithCredits(model.provider) ? creditMedia : subscriptionMedia)
                       .withPermit(
                         Effect.suspend(() => {
-                          if (model.provider === "openbot") paidMedia.add(step.id);
+                          if (model.provider === "marion") paidMedia.add(step.id);
                           return generateMedia({
                             jobId: step.id,
                             earlierJobIds: earlier,
@@ -807,68 +750,6 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
             Effect.asVoid,
           );
-        };
-
-        const startPost = (
-          step: StoredWorkflowStep,
-          output: WorkflowOutputDelivery,
-          send = dependencies.post(output.connectionId, output.placeId, output.text),
-        ): Effect.Effect<void> => {
-          const post = Effect.gen(function* () {
-            if (!runs.claimOutput(step.id, now())) return;
-            const result = yield* send.pipe(
-              Effect.onExit((exit) =>
-                Exit.isSuccess(exit)
-                  ? Effect.void
-                  : Effect.gen(function* () {
-                      runs.endOutput(step.id, "uncertain", "interrupted", now());
-                      if (Cause.hasInterruptsOnly(exit.cause)) return;
-                      logger.warn("A workflow output post stopped with a defect.", {
-                        stepId: step.id,
-                        cause: String(exit.cause),
-                      });
-                      settle(step, { status: "failed", error: outputError("uncertain") });
-                      yield* requestSweep();
-                    }),
-              ),
-            );
-            if ("posted" in result) {
-              runs.endOutput(step.id, "sent", null, now());
-              settle(step, { status: "done", output: step.input });
-            } else {
-              logger.warn("A workflow output was not posted.", { stepId: step.id, failure: result.failure });
-              runs.endOutput(step.id, result.failure === "unknown" ? "uncertain" : "failed", result.failure, now());
-              settle(step, { status: "failed", error: outputError(result.failure) });
-            }
-            yield* requestSweep();
-          }).pipe(Effect.ensuring(Effect.sync(() => working.delete(step.id))));
-          return Effect.forkIn(post, scope).pipe(
-            Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))),
-            Effect.asVoid,
-          );
-        };
-
-        const sendOutput = (step: StoredWorkflowStep, node: WorkflowNode): Effect.Effect<void> => {
-          const connectionId = fieldText(node, "connectionId");
-          const placeId = fieldText(node, "placeId");
-          if (!connectionId || !placeId) {
-            settle(step, { status: "failed", error: sourceText("error.workflow.outputPlaceMissing") });
-            return Effect.void;
-          }
-          if (!step.input.trim()) {
-            settle(step, { status: "done", output: "" });
-            return Effect.void;
-          }
-          if (!dependencies.connectionOn(connectionId)) {
-            settle(step, { status: "failed", error: outputError("gone") });
-            return Effect.void;
-          }
-          runs.addOutput(
-            { stepId: step.id, connectionId, placeId, text: resultText(titleOf(step.workflowId), step.input) },
-            now(),
-          );
-          const output = runs.output(step.id);
-          return output ? startPost(step, output) : Effect.void;
         };
 
         const sendChannelNote = Effect.fn("Workflows.sendChannelNote")(function* (
@@ -920,16 +801,14 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             });
         });
 
-        const resumeOutput = (
-          step: StoredWorkflowStep,
-          send?: Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>,
-        ): Effect.Effect<boolean> => {
+        const resumeOutput = (step: StoredWorkflowStep): Effect.Effect<boolean> => {
           const output = runs.output(step.id);
           if (!output)
             return Effect.succeed(settle(step, { status: "failed", error: sourceText("error.workflow.interrupted") }));
           switch (output.status) {
             case "pending":
-              return startPost(step, output, send).pipe(Effect.as(false));
+              runs.endOutput(step.id, "failed", "gone", now());
+              return Effect.succeed(settle(step, { status: "failed", error: outputError("gone") }));
             case "sent":
               return Effect.succeed(settle(step, { status: "done", output: step.input }));
             case "failed":
@@ -941,71 +820,6 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               return Effect.succeed(settle(step, { status: "failed", error: outputError("uncertain") }));
           }
         };
-
-        const discordPlan = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) =>
-          discordOutputPlan(node, step.input, run?.source === "discord" ? discordTriggerMessage(run.payload) : null);
-
-        const discordPost = (plan: Extract<DiscordOutputPlan, { send: unknown }>) =>
-          dependencies.discordSend
-            ? dependencies.discordSend(plan.connectionId, plan.send)
-            : Effect.succeed({ failure: "not-running" as const });
-
-        const sendChat = <Plan extends { connectionId: string; send: ChatOutputSend }>(
-          step: StoredWorkflowStep,
-          plan: Plan | { error: string },
-          placeId: (plan: Plan) => string,
-          post: (plan: Plan) => Effect.Effect<{ posted: true } | { failure: MessagingPostFailure }>,
-        ) => {
-          if ("error" in plan) {
-            settle(step, { status: "failed", error: plan.error });
-            return Effect.void;
-          }
-          const { send } = plan;
-          if (send.action !== "react" && !send.text.trim()) {
-            settle(step, { status: "done", output: "" });
-            return Effect.void;
-          }
-          if (!dependencies.connectionOn(plan.connectionId)) {
-            settle(step, { status: "failed", error: outputError("gone") });
-            return Effect.void;
-          }
-          runs.addOutput(
-            {
-              stepId: step.id,
-              connectionId: plan.connectionId,
-              placeId: placeId(plan),
-              text: send.action === "react" ? send.emoji : send.text,
-            },
-            now(),
-          );
-          const output = runs.output(step.id);
-          return output ? startPost(step, output, post(plan)) : Effect.void;
-        };
-
-        const sendDiscord = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) =>
-          sendChat(step, discordPlan(step, node, run), (plan) => plan.send.channelId, discordPost);
-
-        const telegramPlan = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) =>
-          telegramOutputPlan(node, step.input, run?.source === "telegram" ? telegramTriggerMessage(run.payload) : null);
-
-        const telegramPost = (plan: Extract<TelegramOutputPlan, { send: unknown }>) =>
-          dependencies.telegramSend
-            ? dependencies.telegramSend(plan.connectionId, plan.send)
-            : Effect.succeed({ failure: "not-running" as const });
-
-        const sendTelegram = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) =>
-          sendChat(step, telegramPlan(step, node, run), (plan) => plan.chatId, telegramPost);
-
-        const slackPlan = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) =>
-          slackOutputPlan(node, step.input, run?.source === "slack" ? slackTriggerMessage(run.payload) : null);
-
-        const slackPost = (plan: Extract<SlackOutputPlan, { send: unknown }>) =>
-          dependencies.slackSend
-            ? dependencies.slackSend(plan.connectionId, plan.send)
-            : Effect.succeed({ failure: "not-running" as const });
-
-        const sendSlack = (step: StoredWorkflowStep, node: WorkflowNode, run: StoredWorkflowRun | null) =>
-          sendChat(step, slackPlan(step, node, run), (plan) => plan.send.channelId, slackPost);
 
         const githubActionKey = (step: StoredWorkflowStep) => {
           if (!step.runId) return `step:${step.id}`;
@@ -1121,7 +935,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             run?.graph ?? null,
             run?.triggerNodeId ?? null,
             step.runId ? github.runItem(step.runId) : null,
-            run?.source === "discord" ? discordTriggerFiles(run.payload) : null,
+            null,
             fillOf(step, run),
           );
           if (plan.kind === "failed") {
@@ -1154,21 +968,6 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           const run = step.runId ? runs.run(step.runId) : null;
           const graph = run?.graph ?? store.detail(step.workflowId)?.graph;
           const node = graph?.nodes.find((candidate) => candidate.id === step.nodeId);
-          if (node && fieldText(node, "target") === "discord") {
-            const plan = discordPlan(step, node, run);
-            if ("error" in plan) return settle(step, { status: "failed", error: plan.error });
-            return yield* resumeOutput(step, discordPost(plan));
-          }
-          if (node && fieldText(node, "target") === "telegram") {
-            const plan = telegramPlan(step, node, run);
-            if ("error" in plan) return settle(step, { status: "failed", error: plan.error });
-            return yield* resumeOutput(step, telegramPost(plan));
-          }
-          if (node && fieldText(node, "target") === "slack") {
-            const plan = slackPlan(step, node, run);
-            if ("error" in plan) return settle(step, { status: "failed", error: plan.error });
-            return yield* resumeOutput(step, slackPost(plan));
-          }
           if (node && fieldText(node, "target") === "chat-channel") {
             yield* sendChannelNote(step, node);
             return runs.step(step.id)?.status !== "running";
@@ -1249,10 +1048,6 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               }
               return;
             case "output":
-              if (fieldText(node, "target") === "channel") {
-                yield* sendOutput(step, node);
-                return;
-              }
               if (fieldText(node, "target") === "chat-channel") {
                 yield* sendChannelNote(step, node);
                 return;
@@ -1261,16 +1056,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 yield* sendGitHub(step, node, run);
                 return;
               }
-              if (fieldText(node, "target") === "discord") {
-                yield* sendDiscord(step, node, run);
-                return;
-              }
-              if (fieldText(node, "target") === "telegram") {
-                yield* sendTelegram(step, node, run);
-                return;
-              }
-              if (fieldText(node, "target") === "slack") {
-                yield* sendSlack(step, node, run);
+              if (MESSAGING_OUTPUT_TARGETS.has(fieldText(node, "target"))) {
+                settle(step, { status: "failed", error: sourceText("error.workflow.nodeUnsupported") });
                 return;
               }
               dependencies.notify({
@@ -1796,91 +1583,6 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           );
         });
 
-        const receiveMention = (chat: {
-          matches: (node: WorkflowNode) => boolean;
-          sameMessage: (run: StoredWorkflowRun) => boolean;
-          origin: (node: WorkflowNode) => Omit<RunOrigin, "scheduledFor">;
-          failure: string;
-        }) =>
-          locked(
-            Effect.gen(function* (): Effect.fn.Return<MessagingMentionResult, WorkflowFailed> {
-              const triggers = (yield* attempt(() => store.listWithGraphs())).flatMap(
-                ({ summary, graph, needsNewerApp }) =>
-                  summary.paused || needsNewerApp
-                    ? []
-                    : graph.nodes.filter(chat.matches).map((node) => ({ workflowId: summary.id, node })),
-              );
-              if (triggers.length === 0) return "none";
-              let started = false;
-              for (const { workflowId, node } of triggers) {
-                const open = runs.openRuns().filter((run) => run.workflowId === workflowId);
-                if (open.some(chat.sameMessage)) {
-                  started = true;
-                  continue;
-                }
-                if (open.length > 0) continue;
-                const detail = yield* attempt(() => store.detail(workflowId));
-                if (!detail) continue;
-                const result = yield* begin(detail, node, { ...chat.origin(node), scheduledFor: null }).pipe(
-                  Effect.result,
-                );
-                if (Result.isFailure(result)) {
-                  if (!started && !(result.failure.cause instanceof WorkflowStoreError)) return yield* result.failure;
-                  logger.warn(chat.failure, { workflowId, nodeId: node.id, cause: String(result.failure.cause) });
-                  continue;
-                }
-                started = true;
-              }
-              return started ? "started" : "skipped";
-            }),
-          );
-
-        const receiveDiscord = Effect.fn("Workflows.receiveDiscord")(function* (mention: MessagingDiscordMention) {
-          return yield* receiveMention({
-            matches: (node) => discordTriggerMatches(node, mention),
-            sameMessage: (run) =>
-              run.source === "discord" && discordTriggerMessage(run.payload)?.messageId === mention.messageId,
-            origin: (node) => ({
-              source: "discord",
-              idempotencyKey: `discord:${node.id}:${mention.messageId}`,
-              payload: workflowDiscordPayload(node.id, mention),
-            }),
-            failure: "A Discord mention did not start a workflow run.",
-          });
-        });
-
-        const receiveTelegram = Effect.fn("Workflows.receiveTelegram")(function* (mention: MessagingTelegramMention) {
-          return yield* receiveMention({
-            matches: (node) => telegramTriggerMatches(node, mention),
-            sameMessage: (run) => {
-              const message = run.source === "telegram" ? telegramTriggerMessage(run.payload) : null;
-              return message?.connectionId === mention.connectionId && message.messageId === mention.messageId;
-            },
-            origin: (node) => ({
-              source: "telegram",
-              idempotencyKey: `telegram:${node.id}:${mention.connectionId}:${mention.messageId}`,
-              payload: workflowTelegramPayload(node.id, mention),
-            }),
-            failure: "A Telegram message did not start a workflow run.",
-          });
-        });
-
-        const receiveSlack = Effect.fn("Workflows.receiveSlack")(function* (mention: MessagingSlackMention) {
-          return yield* receiveMention({
-            matches: (node) => slackTriggerMatches(node, mention),
-            sameMessage: (run) => {
-              const message = run.source === "slack" ? slackTriggerMessage(run.payload) : null;
-              return message?.channelId === mention.channelId && message.messageId === mention.messageId;
-            },
-            origin: (node) => ({
-              source: "slack",
-              idempotencyKey: `slack:${node.id}:${mention.channelId}:${mention.messageId}`,
-              payload: workflowSlackPayload(node.id, mention),
-            }),
-            failure: "A Slack mention did not start a workflow run.",
-          });
-        });
-
         const githubTriggers = () =>
           store.listWithGraphs().flatMap(({ summary, graph, needsNewerApp }) =>
             (summary.paused || needsNewerApp ? [] : graph.nodes).flatMap((node) => {
@@ -2360,9 +2062,6 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           startScheduled,
           receiveWebhook,
           receiveGitHub,
-          receiveDiscord,
-          receiveTelegram,
-          receiveSlack,
           githubOffline,
           githubHistory,
           githubLastEvent,
@@ -2403,6 +2102,8 @@ export const createWorkflows = Effect.fn("createWorkflows")(function* (dependenc
   const service = Context.get(context, Workflows);
   return { ...service, close: () => runtime.disposeEffect } satisfies WorkflowsHandle;
 });
+
+const MESSAGING_OUTPUT_TARGETS = new Set(["channel", "discord", "telegram", "slack"]);
 
 function outputError(reason: string | null): string {
   switch (reason) {

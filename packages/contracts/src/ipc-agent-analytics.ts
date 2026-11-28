@@ -34,7 +34,7 @@ export interface AnalyticsModel extends AnalyticsTotals {
   model: string;
   share: number;
 }
-export const WORKFLOWS_USAGE_ID = "openbot:workflows";
+export const WORKFLOWS_USAGE_ID = "marion:workflows";
 
 export interface AnalyticsAgent extends AnalyticsTotals {
   agentId: string;
@@ -144,14 +144,6 @@ export function parseAgentAnalyticsInput(value: unknown): AgentAnalyticsInput {
   if (!isDynamicRecord(value) || !isString(value.agentId) || !value.agentId || value.agentId.length > 256)
     throw new AnalyticsInputError("Invalid analytics request.");
   return { ...parseAnalyticsRange(value), agentId: value.agentId };
-}
-
-export function analyticsQuery(input: Omit<AgentAnalyticsInput, "agentId">): string {
-  return new URLSearchParams({
-    startDate: input.startDate,
-    endDate: input.endDate,
-    timeZone: input.timeZone,
-  }).toString();
 }
 
 function number(value: unknown): number {
@@ -264,21 +256,10 @@ export function decodeAnalyticsProviderDays(value: unknown): AnalyticsProviderDa
   });
 }
 
-export function decodeAgentAnalytics(value: unknown): AgentAnalytics {
+function decodeAgentAnalytics(value: unknown): AgentAnalytics {
   return { ...decodeAnalyticsReport(value), ...parseAgentAnalyticsInput(value) };
 }
 
 export function decodeOptionalAgentAnalytics(value: unknown): AgentAnalytics | null {
   return value === null ? null : decodeAgentAnalytics(value);
-}
-
-export function assertAnalyticsScope(result: AgentAnalytics, input: AgentAnalyticsInput): AgentAnalytics {
-  if (
-    result.agentId !== input.agentId ||
-    result.startDate !== input.startDate ||
-    result.endDate !== input.endDate ||
-    result.timeZone !== input.timeZone
-  )
-    throw new Error("Analytics response does not match the request.");
-  return result;
 }

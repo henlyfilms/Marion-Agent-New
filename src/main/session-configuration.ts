@@ -1,8 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
-import { CHAT_VISUAL_PAGE_LIMIT, isChatVisualMimeType } from "@openbot/contracts/chat-visual";
-import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { CHAT_VISUAL_PAGE_LIMIT, isChatVisualMimeType } from "@marion/contracts/chat-visual";
+import { LOCAL_SERVER_ID } from "@marion/contracts/ipc";
 import { app, session } from "electron";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -16,22 +15,15 @@ import {
   staticChatVisualOptions,
 } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
-import { buildContentSecurityPolicy, readSelfHostedSignalOrigin } from "./content-security-policy";
+import { buildContentSecurityPolicy } from "./content-security-policy";
 import { filePreviewPages } from "./file-preview-pages";
-import { bytesResponse, fileResponse } from "./file-response";
-import { canAnswerRemoteRanges } from "./remote-attachment-cache";
-import type { RemoteServerManager } from "./remote-server-manager";
-import { parseRemoteAvatarUrl, remoteAttachmentPreviewSize } from "./remote-server-urls";
+import { fileResponse } from "./file-response";
 import { canCheckRendererPermission, canRequestRendererPermission } from "./renderer-permissions";
 import type { TeamStore } from "./team-store";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
 export function configureContentSecurityPolicy(): void {
-  const policy = buildContentSecurityPolicy(
-    app.isPackaged,
-    process.env.REMOTE_SIGNAL_URL,
-    readSelfHostedSignalOrigin(process.env.OPENBOT_AUTH_API_URL, process.env.OPENBOT_REMOTE_SIGNAL_URL),
-  );
+  const policy = buildContentSecurityPolicy(app.isPackaged);
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     if (details.resourceType !== "mainFrame" || !isTrustedRendererUrl(details.url)) {
@@ -66,7 +58,6 @@ export function configureRendererPermissions(): void {
 export interface AttachmentProtocolDependencies {
   mailbox: MailboxStore;
   agents: AgentService;
-  remoteServers: RemoteServerManager;
   attachmentPreviews: AttachmentPreviews;
 }
 
@@ -74,18 +65,12 @@ function asksForPreview(url: URL): boolean {
   return url.searchParams.get("preview") === "1";
 }
 
-function asksToOpen(url: URL): boolean {
-  return url.searchParams.get("open") === "1";
-}
-
 export function configureAttachmentProtocol({
   mailbox,
   agents,
-  remoteServers,
   attachmentPreviews,
 }: AttachmentProtocolDependencies): void {
-  const logger = createOpenBotLogger("attachment-protocol");
-  session.defaultSession.protocol.handle("openbot-attachment", async (request) => {
+  session.defaultSession.protocol.handle("marion-attachment", async (request) => {
     try {
       const url = new URL(request.url);
       const id = url.pathname.split("/").filter(Boolean).at(-1);
@@ -114,41 +99,7 @@ export function configureAttachmentProtocol({
       return new Response("Not found", { status: 404 });
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-attachment", async (request) => {
-    try {
-      const url = new URL(request.url);
-      const serverId = decodeURIComponent(url.hostname);
-      const attachmentId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
-      if (!serverId || !attachmentId) return new Response("Not found", { status: 404 });
-      const attachment = await runCauseEffect(
-        asksForPreview(url)
-          ? remoteServers.downloadAttachmentPreview(attachmentId, serverId)
-          : remoteServers.downloadAttachment(
-              attachmentId,
-              serverId,
-              true,
-              remoteAttachmentPreviewSize(url),
-              !asksToOpen(url),
-            ),
-      );
-      return bytesResponse(
-        attachment.bytes,
-        {
-          "Content-Type": attachment.mimeType,
-          "Cache-Control": "no-store",
-          ...attachmentCorsHeaders(request.headers.get("Origin")),
-          ...attachmentDocumentHeaders(attachment.mimeType),
-          "X-Content-Type-Options": "nosniff",
-          "Content-Disposition": inlineContentDisposition(attachment.name),
-        },
-        canAnswerRemoteRanges(attachment) ? request.headers.get("Range") : undefined,
-      );
-    } catch (error) {
-      logger.warn("A remote attachment could not be shown.", { cause: toLogValue(error) });
-      return new Response("Not found", { status: 404 });
-    }
-  });
-  session.defaultSession.protocol.handle("openbot-visual", async (request) => {
+  session.defaultSession.protocol.handle("marion-visual", async (request) => {
     try {
       const url = new URL(request.url);
       if (url.hostname === "preview") return await filePreviewPages.response(request);
@@ -162,21 +113,7 @@ export function configureAttachmentProtocol({
       return new Response("Not found", { status: 404 });
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-visual", async (request) => {
-    try {
-      const url = new URL(request.url);
-      const serverId = decodeURIComponent(url.hostname);
-      const attachmentId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
-      if (!serverId || !attachmentId) return new Response("Not found", { status: 404 });
-      const attachment = await runCauseEffect(remoteServers.downloadAttachment(attachmentId, serverId));
-      if (!isChatVisualMimeType(attachment.mimeType)) return new Response("Not found", { status: 404 });
-      return chatVisualResponse(attachment.bytes, {}, staticChatVisualOptions(url));
-    } catch (error) {
-      logger.warn("A remote visual reply could not be shown.", { cause: toLogValue(error) });
-      return new Response("Not found", { status: 404 });
-    }
-  });
-  session.defaultSession.protocol.handle("openbot-avatar", async (request) => {
+  session.defaultSession.protocol.handle("marion-avatar", async (request) => {
     try {
       const url = new URL(request.url);
       if (url.hostname !== "agent" && url.hostname !== "channel") return new Response("Not found", { status: 404 });
@@ -196,35 +133,14 @@ export function configureAttachmentProtocol({
       return new Response("Not found", { status: 404 });
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-avatar", async (request) => {
-    try {
-      const target = parseRemoteAvatarUrl(request.url);
-      if (!target) return new Response("Not found", { status: 404 });
-      const avatar = await runCauseEffect(
-        target.kind === "agent"
-          ? remoteServers.downloadAgentAvatar(target.id, target.serverId, target.version)
-          : remoteServers.downloadChannelImage(target.id, target.serverId, target.version),
-      );
-      return new Response(Buffer.from(avatar.bytes), {
-        headers: {
-          "Content-Type": avatar.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
-    } catch {
-      return new Response("Not found", { status: 404 });
-    }
-  });
 }
 
 export interface ServerLogoProtocolDependencies {
   teamStore: TeamStore;
-  remoteServers: RemoteServerManager;
 }
 
-export function configureServerLogoProtocols({ teamStore, remoteServers }: ServerLogoProtocolDependencies): void {
-  session.defaultSession.protocol.handle("openbot-server-logo", async (request) => {
+export function configureServerLogoProtocols({ teamStore }: ServerLogoProtocolDependencies): void {
+  session.defaultSession.protocol.handle("marion-server-logo", async (request) => {
     try {
       const url = new URL(request.url);
       const logo = teamStore.resolveLogo();
@@ -242,29 +158,11 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
       return new Response("Not found", { status: 404 });
     }
   });
-  session.defaultSession.protocol.handle("openbot-remote-server-logo", async (request) => {
-    try {
-      const url = new URL(request.url);
-      const serverId = decodeURIComponent(url.hostname);
-      const version = url.searchParams.get("v");
-      if (!serverId || !version) return new Response("Not found", { status: 404 });
-      const logo = await runCauseEffect(remoteServers.downloadServerLogo(serverId, version));
-      return new Response(Buffer.from(logo.bytes), {
-        headers: {
-          "Content-Type": logo.mimeType,
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
-    } catch {
-      return new Response("Not found", { status: 404 });
-    }
-  });
 }
 
 export function configureApplicationProtocol(): void {
   const rendererRoot = resolve(__dirname, "../renderer");
-  session.defaultSession.protocol.handle("openbot-app", async (request) => {
+  session.defaultSession.protocol.handle("marion-app", async (request) => {
     try {
       const url = new URL(request.url);
       if (url.host !== "app") return new Response("Not found", { status: 404 });

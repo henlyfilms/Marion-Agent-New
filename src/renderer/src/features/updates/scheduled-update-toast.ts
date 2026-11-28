@@ -1,7 +1,6 @@
-import type { UpdateStatus } from "@openbot/contracts/ipc";
-import { classifyFailure } from "@openbot/telemetry";
-import { toast } from "@openbot/ui";
-import { currentText } from "@openbot/ui/text";
+import type { UpdateStatus } from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import { currentText } from "@marion/ui/text";
 import { type Accessor, createEffect, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 
@@ -38,9 +37,7 @@ export function createScheduledUpdateToast(options: {
           onClick: () => {
             options.cancel().catch((error: unknown) => {
               const text = currentText();
-              actionToast.error(text.errorMessage(error, text.t("update.scheduled.cancelFailed")), {
-                report: { operation: "update", source: "action", cause_code: classifyFailure(error) },
-              });
+              actionToast.error(text.errorMessage(error, text.t("update.scheduled.cancelFailed")), {});
             });
           },
         },

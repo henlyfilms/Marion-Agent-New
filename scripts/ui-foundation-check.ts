@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 
 function filesUnder(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -175,12 +175,12 @@ export function checkUiFoundation(
 }
 
 if (import.meta.main) {
-  const logger = createOpenBotLogger("ui-foundation-check");
+  const logger = createMarionLogger("ui-foundation-check");
   const projectRoot = fileURLToPath(new URL("..", import.meta.url));
   const { failures, manualCompositeCount } = checkUiFoundation(
     resolve(projectRoot, "src/renderer/src"),
     projectRoot,
-    [resolve(projectRoot, "src"), resolve(projectRoot, "apps"), resolve(projectRoot, "packages/ui/src")],
+    [resolve(projectRoot, "src"), resolve(projectRoot, "packages/ui/src"), resolve(projectRoot, "packages/brand/src")],
     resolve(projectRoot, "packages/ui/src"),
   );
 

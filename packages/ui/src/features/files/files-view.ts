@@ -1,18 +1,16 @@
-import type { StorageBreakdown, StorageCategory, StoredFileRow } from "@openbot/contracts/ipc";
-import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
-import type { FileSort, FileTypeFilter } from "@openbot/team-client/stored-files";
+import type { StorageBreakdown, StorageCategory, StoredFileRow } from "@marion/contracts/ipc";
+import type { AppFormat, AppTextKey, AppTranslate } from "@marion/i18n";
+import type { FileSort, FileTypeFilter } from "@marion/team-client/stored-files";
 
 export type {
   AgentStorageRow,
   ConversationStorageRow,
   StorageBreakdown,
   StorageCategory,
-  StorageUsage,
-  StoredFileConversation,
   StoredFileRow,
   StoredFileSource,
   StoredFileStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 export type StoredFileAction = "open" | "reveal" | "download" | "show-in-chat" | "delete" | "retry";
 
@@ -29,9 +27,9 @@ export const STORAGE_CATEGORY_LABELS = {
 
 export type StorageGroup = "workspaces" | "files" | "chats" | "downloads" | "runtimes" | "app";
 
-export const STORAGE_GROUPS: readonly StorageGroup[] = ["workspaces", "files", "chats", "downloads", "runtimes", "app"];
+const STORAGE_GROUPS: readonly StorageGroup[] = ["workspaces", "files", "chats", "downloads", "runtimes", "app"];
 
-export const STORAGE_GROUP_LABELS = {
+const STORAGE_GROUP_LABELS = {
   workspaces: "files.group.workspaces",
   files: "files.group.files",
   chats: "files.group.chats",
@@ -85,12 +83,11 @@ export function sharePercent(bytes: number, total: number): number {
 export {
   type FileQuery,
   type FileSort,
-  type FileType,
   type FileTypeFilter,
   fileTypeCounts,
   fileTypeOf,
   queryFiles,
-} from "@openbot/team-client/stored-files";
+} from "@marion/team-client/stored-files";
 
 export const FILE_TYPE_FILTERS: ReadonlyArray<{ value: FileTypeFilter; label: AppTextKey }> = [
   { value: "all", label: "files.type.all" },

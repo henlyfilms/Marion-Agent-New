@@ -46,7 +46,7 @@ export function mermaidMayLoadRemoteContent(source: string): boolean {
 export const CHAT_MERMAID_FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
-export function sizedMermaidSvg(svg: string): string {
+function sizedMermaidSvg(svg: string): string {
   const viewBox = /<svg\b[^>]*\bviewBox="([^"]+)"/u.exec(svg)?.[1];
   const [, , width, height] =
     viewBox

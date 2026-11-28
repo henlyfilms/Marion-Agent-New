@@ -1,15 +1,18 @@
-import type { ExpressionId } from "@norbert_bodziony/bloub";
 import {
   agentProviderDescriptor,
   agentProviderName,
   agentSteersTurns,
   foreignProvider,
-} from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+} from "@marion/contracts/agent-providers";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
+  AGENT_AVATAR_SHAPES,
+  AGENT_AVATAR_STEM_PRESETS,
+  type AgentAvatarShape,
   type AgentBackupModels,
   type AgentBrowserProfile,
   type AgentDefaults,
+  type AgentEffortSource,
   type AgentModelChoice,
   type AgentModelId,
   type AgentPermissionLevel,
@@ -20,6 +23,7 @@ import {
   type AvatarHue,
   type AvatarImageInput,
   agentAutomationAllowed,
+  agentAvatarShapeForId,
   agentBrowserProfile,
   agentComputerUseEnabled,
   agentMemoryEnabled,
@@ -34,16 +38,18 @@ import {
   type CustomAgentSummary,
   type CustomProviderSummary,
   DEFAULT_AGENT_ACCESS,
+  DEFAULT_AGENT_AVATAR_STEM_COLOR,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_BUSY_MESSAGE_MODE,
+  modelLabelOrId,
   type ProviderRuntimeStatus,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentInput,
   widensAgentPermission,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   ArrowLeftRight,
   Bell,
@@ -64,16 +70,15 @@ import {
   ShieldCheck,
   Shuffle,
   SlidersHorizontal,
-  SlidingTabs,
   Switch,
+  SwitchField,
   Text,
   toast,
-} from "@openbot/ui";
-import { normalizeAvatarFile } from "@openbot/ui/avatar-image";
+} from "@marion/ui";
+import { normalizeAvatarFile } from "@marion/ui/avatar-image";
 import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
-  AVATAR_STYLES,
   type AvatarColorChoice,
   type AvatarStyle,
   avatarDefaultSeed,
@@ -84,10 +89,10 @@ import {
   isAvatarColorChoice,
   SUPPORTED_AVATAR_SILHOUETTES,
   type SupportedAvatarSilhouetteId,
-} from "@openbot/ui/bloub-avatar";
-import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
-import { findModelOption } from "@openbot/ui/components/provider-accounts";
-import { ResizableTextarea } from "@openbot/ui/components/ResizableTextarea";
+} from "@marion/ui/bloub-avatar";
+import { ProviderModelPicker } from "@marion/ui/components/ProviderModelPicker";
+import { findModelOption } from "@marion/ui/components/provider-accounts";
+import { ResizableTextarea } from "@marion/ui/components/ResizableTextarea";
 import {
   SettingsField,
   SettingsLinkGroup,
@@ -95,16 +100,18 @@ import {
   SettingsPanel,
   SettingsPanelContent,
   SettingsPanelHeader,
-} from "@openbot/ui/components/SettingsPanel";
-import type { AgentProfile } from "@openbot/ui/data";
-import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
-import { InstructionsLimit, instructionsTooLong } from "@openbot/ui/features/agents/InstructionsLimit";
+} from "@marion/ui/components/SettingsPanel";
+import type { AgentProfile } from "@marion/ui/data";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import type { BerryAvatarAppearance } from "@marion/ui/features/agents/BerryAvatar";
+import { InstructionsLimit, instructionsTooLong } from "@marion/ui/features/agents/InstructionsLimit";
 import {
   type BrowserProfileChoice,
   BrowserProfileSelect,
   type BrowserProfileSelectProfile,
-} from "@openbot/ui/features/browser/BrowserProfileSelect";
-import { errorReference } from "@openbot/user-errors";
+} from "@marion/ui/features/browser/BrowserProfileSelect";
+import { errorReference } from "@marion/user-errors";
+import type { ExpressionId } from "@norbert_bodziony/bloub";
 import type { JSX } from "@solidjs/web";
 import {
   createEffect,
@@ -145,9 +152,17 @@ export type AgentRuntimeSettingsPatch =
   | (AgentRuntimeSettings & Pick<UpdateAgentInput, "providerAccountId">)
   | Pick<AgentRuntimeSettings, "reasoningEffort">;
 
+export interface AgentRuntimeDefaultsView {
+  followsDefaultModel: boolean;
+  effortSource: AgentEffortSource;
+  defaultModelName: string;
+  defaultEffortName: string;
+}
+
 export interface AgentSettingsPanelProps {
   agent: AgentProfile;
   runtimeSettings: AgentRuntimeSettings;
+  runtimeDefaults?: AgentRuntimeDefaultsView | undefined;
   agentStatus: AgentStatus;
   modelOptions: ClientAgentModelOption[];
   working: boolean;
@@ -232,9 +247,39 @@ interface AgentTextFields {
   title: string;
 }
 
+const BERRY_SHAPE_LABEL_KEYS = {
+  marionberry: "agentSettings.avatar.berryShape.marionberry",
+  blueberry: "agentSettings.avatar.berryShape.blueberry",
+  funkyberry: "agentSettings.avatar.berryShape.funkyberry",
+  star: "agentSettings.avatar.berryShape.star",
+  heart: "agentSettings.avatar.berryShape.heart",
+  cloud: "agentSettings.avatar.berryShape.cloud",
+  ghost: "agentSettings.avatar.berryShape.ghost",
+  rocket: "agentSettings.avatar.berryShape.rocket",
+  cat: "agentSettings.avatar.berryShape.cat",
+  bunny: "agentSettings.avatar.berryShape.bunny",
+  mushroom: "agentSettings.avatar.berryShape.mushroom",
+  cactus: "agentSettings.avatar.berryShape.cactus",
+  robot: "agentSettings.avatar.berryShape.robot",
+  chip: "agentSettings.avatar.berryShape.chip",
+  gear: "agentSettings.avatar.berryShape.gear",
+  sun: "agentSettings.avatar.berryShape.sun",
+  flower: "agentSettings.avatar.berryShape.flower",
+  gem: "agentSettings.avatar.berryShape.gem",
+  pyramid: "agentSettings.avatar.berryShape.pyramid",
+  drop: "agentSettings.avatar.berryShape.drop",
+  bubble: "agentSettings.avatar.berryShape.bubble",
+  capsule: "agentSettings.avatar.berryShape.capsule",
+  ufo: "agentSettings.avatar.berryShape.ufo",
+  plus: "agentSettings.avatar.berryShape.plus",
+} as const satisfies Record<AgentAvatarShape, AppTextKey>;
+
 interface AvatarEditor {
   hue: AvatarHue | null;
   color: AvatarColor | null;
+  berryShape: AgentAvatarShape | null;
+  berryGlow: boolean;
+  berryStem: AvatarColor | null;
   pickerOpen: boolean;
   seed: string;
   uploadBusy: boolean;
@@ -277,6 +322,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     avatar: {
       hue: null,
       color: null,
+      berryShape: null,
+      berryGlow: true,
+      berryStem: null,
       pickerOpen: false,
       seed: "agent",
       uploadBusy: false,
@@ -456,6 +504,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           agent.avatarSeed,
           String(agent.avatarHue),
           agent.avatarColor ?? "",
+          agent.avatarShape ?? "",
+          String(agent.avatarGlow !== false),
+          agent.avatarStemColor ?? "",
         ].join("\u0000"),
       };
     },
@@ -501,6 +552,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.avatar.seed = agent.avatarSeed;
           state.avatar.hue = agent.avatarHue;
           state.avatar.color = agent.avatarColor ?? null;
+          state.avatar.berryShape = agent.avatarShape ?? agentAvatarShapeForId(agent.id);
+          state.avatar.berryGlow = agent.avatarGlow !== false;
+          state.avatar.berryStem = agent.avatarStemColor ?? null;
           if (agentChanged) state.avatar.pickerOpen = false;
         });
       }),
@@ -732,6 +786,33 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     await saveAgentPatch(hue === undefined ? { avatarSeed: seed } : { avatarSeed: seed, avatarHue: hue });
   }
 
+  const draftBerry = (): BerryAvatarAppearance | null =>
+    draft.avatar.berryShape === null
+      ? null
+      : { shape: draft.avatar.berryShape, glow: draft.avatar.berryGlow, stemColor: draft.avatar.berryStem };
+
+  async function selectBerryShape(shape: AgentAvatarShape | null): Promise<void> {
+    if (shape !== null && avatarUrl() && !(await setCustomAvatar(null))) return;
+    setDraft((state) => {
+      state.avatar.berryShape = shape;
+    });
+    await saveAgentPatch({ avatarShape: shape });
+  }
+
+  async function selectBerryGlow(glow: boolean): Promise<void> {
+    setDraft((state) => {
+      state.avatar.berryGlow = glow;
+    });
+    await saveAgentPatch({ avatarGlow: glow });
+  }
+
+  async function selectBerryStem(stem: AvatarColor | null): Promise<void> {
+    setDraft((state) => {
+      state.avatar.berryStem = stem;
+    });
+    await saveAgentPatch({ avatarStemColor: stem });
+  }
+
   async function selectAvatarFace(change: {
     shape?: SupportedAvatarSilhouetteId;
     expression?: ExpressionId;
@@ -781,6 +862,16 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       state.runtime.model = previous.model;
       state.runtime.reasoningEffort = previous.reasoningEffort;
     });
+  }
+
+  async function useDefaults(
+    choice: Pick<UpdateAgentInput, "followsDefaultModel" | "followsDefaultEffort">,
+  ): Promise<void> {
+    try {
+      await props.onUpdateAgent(props.agent.id, choice);
+    } catch (error) {
+      props.onUnshownSaveError?.(error instanceof Error ? error.message : String(error));
+    }
   }
 
   async function selectReasoning(nextReasoning: AgentReasoningEffort): Promise<void> {
@@ -867,7 +958,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   const ownModelName = () => {
     const own = ownModel();
-    return findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name ?? own.model;
+    return modelLabelOrId(
+      own.model,
+      findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name,
+    );
   };
 
   const backupModelsSummary = () => {
@@ -1038,6 +1132,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       hue={draft.avatar.hue}
                       color={draft.avatar.color}
                       url={avatarUrl()}
+                      berry={draftBerry()}
                       motion="always"
                     />
                     <span class="agent-settings-avatar-badge" aria-hidden="true">
@@ -1102,24 +1197,69 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     </Button>
                     <div class="avatar-editor-divider" />
                     <div class="avatar-editor-heading">
-                      <span>{t("agentSettings.avatar.shape")}</span>
+                      <span>{t("agentSettings.avatar.berry")}</span>
+                    </div>
+                    <fieldset class="avatar-berry-grid" aria-label={t("agentSettings.avatar.berryShapes")}>
+                      <For each={AGENT_AVATAR_SHAPES}>
+                        {(shape) => (
+                          <Button
+                            variant="ghost"
+                            type="button"
+                            class={[
+                              "avatar-face-choice avatar-berry-choice",
+                              { "avatar-choice-selected": !avatarUrl() && draft.avatar.berryShape === shape },
+                            ]}
+                            aria-label={t(BERRY_SHAPE_LABEL_KEYS[shape])}
+                            aria-pressed={!avatarUrl() && draft.avatar.berryShape === shape ? "true" : "false"}
+                            onClick={() => void selectBerryShape(shape)}
+                          >
+                            <AgentAvatar
+                              seed={draft.avatar.seed}
+                              hue={draft.avatar.hue}
+                              color={draft.avatar.color}
+                              berry={{ shape, glow: false, stemColor: draft.avatar.berryStem }}
+                            />
+                          </Button>
+                        )}
+                      </For>
+                    </fieldset>
+                    <Show when={draft.avatar.berryShape !== null}>
+                      <div class="avatar-berry-options">
+                        <SwitchField
+                          checked={draft.avatar.berryGlow}
+                          onChange={(checked) => void selectBerryGlow(checked)}
+                          label={t("agentSettings.avatar.berryGlow")}
+                        />
+                        <SwitchField
+                          checked={draft.avatar.berryStem !== null}
+                          onChange={(checked) => void selectBerryStem(checked ? DEFAULT_AGENT_AVATAR_STEM_COLOR : null)}
+                          label={t("agentSettings.avatar.berryStem")}
+                        />
+                        <Show when={draft.avatar.berryStem !== null}>
+                          <For each={AGENT_AVATAR_STEM_PRESETS}>
+                            {(stem) => (
+                              <Button
+                                variant="ghost"
+                                type="button"
+                                class={[
+                                  "avatar-stem-choice",
+                                  { "avatar-choice-selected": draft.avatar.berryStem === stem },
+                                ]}
+                                aria-label={t("agentSettings.avatar.berryStemColor", { color: stem })}
+                                aria-pressed={draft.avatar.berryStem === stem ? "true" : "false"}
+                                onClick={() => void selectBerryStem(stem)}
+                              >
+                                <span class="avatar-stem-swatch" style={{ background: stem }} />
+                              </Button>
+                            )}
+                          </For>
+                        </Show>
+                      </div>
+                    </Show>
+                    <div class="avatar-editor-divider" />
+                    <div class="avatar-editor-heading">
+                      <span>{t("agentSettings.avatar.color")}</span>
                       <div class="avatar-editor-heading-end">
-                        <SlidingTabs.Root
-                          value={avatarStyle()}
-                          onChange={(value) => {
-                            const style = AVATAR_STYLES.find((option) => option === value);
-                            if (style && style !== avatarStyle()) void selectAvatarFace({ style });
-                          }}
-                        >
-                          <SlidingTabs.List class="avatar-style-tabs" aria-label={t("agentSettings.avatar.style")}>
-                            <SlidingTabs.Trigger value="plush">
-                              {t("agentSettings.avatar.stylePlush")}
-                            </SlidingTabs.Trigger>
-                            <SlidingTabs.Trigger value="flat">
-                              {t("agentSettings.avatar.styleFlat")}
-                            </SlidingTabs.Trigger>
-                          </SlidingTabs.List>
-                        </SlidingTabs.Root>
                         <div class="avatar-editor-actions">
                           <Show when={draft.avatar.seed !== avatarResetSeed()}>
                             <IconButton
@@ -1146,69 +1286,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                           </IconButton>
                         </div>
                       </div>
-                    </div>
-                    <fieldset class="avatar-face-grid avatar-shape-grid" aria-label={t("agentSettings.avatar.shapes")}>
-                      <For each={SUPPORTED_AVATAR_SILHOUETTES}>
-                        {(shape, index) => (
-                          <Button
-                            variant="ghost"
-                            type="button"
-                            class={[
-                              "avatar-face-choice",
-                              { "avatar-choice-selected": !avatarUrl() && avatarFace().shape === shape },
-                            ]}
-                            aria-label={t("agentSettings.avatar.shapeOption", { number: index() + 1 })}
-                            aria-pressed={!avatarUrl() && avatarFace().shape === shape ? "true" : "false"}
-                            data-cuelume-tap="select"
-                            onClick={() => void selectAvatarFace({ shape })}
-                          >
-                            <AgentAvatar
-                              seed={draft.avatar.seed}
-                              hue={draft.avatar.hue}
-                              color={draft.avatar.color}
-                              shape={shape}
-                              transition="cut"
-                            />
-                          </Button>
-                        )}
-                      </For>
-                    </fieldset>
-                    <div class="avatar-editor-divider" />
-                    <div class="avatar-editor-heading">
-                      <span>{t("agentSettings.avatar.eyes")}</span>
-                    </div>
-                    <fieldset
-                      class="avatar-face-grid avatar-eyes-grid"
-                      aria-label={t("agentSettings.avatar.eyesLabel")}
-                    >
-                      <For each={AVATAR_EXPRESSIONS}>
-                        {(expression, index) => (
-                          <Button
-                            variant="ghost"
-                            type="button"
-                            class={[
-                              "avatar-face-choice",
-                              { "avatar-choice-selected": !avatarUrl() && avatarFace().expression === expression },
-                            ]}
-                            aria-label={t("agentSettings.avatar.eyesOption", { number: index() + 1 })}
-                            aria-pressed={!avatarUrl() && avatarFace().expression === expression ? "true" : "false"}
-                            data-cuelume-tap="select"
-                            onClick={() => void selectAvatarFace({ expression })}
-                          >
-                            <AgentAvatar
-                              seed={draft.avatar.seed}
-                              hue={draft.avatar.hue}
-                              color={draft.avatar.color}
-                              expression={expression}
-                              transition="cut"
-                            />
-                          </Button>
-                        )}
-                      </For>
-                    </fieldset>
-                    <div class="avatar-editor-divider" />
-                    <div class="avatar-editor-heading">
-                      <span>{t("agentSettings.avatar.color")}</span>
                     </div>
                     <fieldset class="avatar-color-grid" aria-label={t("agentSettings.avatar.colorLabel")}>
                       <Button
@@ -1341,6 +1418,42 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   ultrafast={props.ultrafast}
                   onFastModeChange={props.onFastModeChange}
                 />
+                <Show when={props.runtimeDefaults}>
+                  {(defaults) => (
+                    <>
+                      <Show
+                        when={!defaults().followsDefaultModel}
+                        fallback={
+                          <Text class="settings-link-note" tone="secondary">
+                            {t("agentSettings.runtime.followsDefaultModel", { model: defaults().defaultModelName })}
+                          </Text>
+                        }
+                      >
+                        <SettingsLinkRow
+                          icon={<RotateCcw aria-hidden="true" />}
+                          label={t("agentSettings.runtime.useDefaultModel")}
+                          value={defaults().defaultModelName}
+                          onClick={() => void useDefaults({ followsDefaultModel: true })}
+                        />
+                      </Show>
+                      <Show
+                        when={defaults().effortSource === "agent_override"}
+                        fallback={
+                          <Text class="settings-link-note" tone="secondary">
+                            {t("agentSettings.runtime.effortFromDefault", { effort: defaults().defaultEffortName })}
+                          </Text>
+                        }
+                      >
+                        <SettingsLinkRow
+                          icon={<RotateCcw aria-hidden="true" />}
+                          label={t("agentSettings.runtime.useDefaultEffort")}
+                          value={defaults().defaultEffortName}
+                          onClick={() => void useDefaults({ followsDefaultEffort: true })}
+                        />
+                      </Show>
+                    </>
+                  )}
+                </Show>
               </SettingsLinkGroup>
               <Show when={props.backupModelsEditable}>
                 <SettingsLinkGroup inset>
@@ -1606,6 +1719,18 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   </Button>
                 </div>
               </Show>
+              <div class="agent-settings-notifications">
+                <div>
+                  <strong>{t("agentSettings.executive.title")}</strong>
+                  <span>{t("agentSettings.executive.description")}</span>
+                </div>
+                <Switch
+                  size="sm"
+                  aria-label={t("agentSettings.executive.title")}
+                  checked={props.agent.executive === true}
+                  onChange={(next) => void saveAgentPatch({ executive: next })}
+                />
+              </div>
               <Show when={props.newChatEditable}>
                 <div class="agent-settings-notifications">
                   <div>

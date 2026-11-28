@@ -10,52 +10,46 @@ import {
   type ServerNotificationLevel,
   type TestRoutineInput,
   userAssignedSkills,
-} from "@openbot/contracts/ipc";
-import { Blocks, BookMarked, CalendarClock, FileText, Folder, Gauge, Puzzle, Table2, Upload } from "@openbot/ui";
-import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
-import type { AgentProfile } from "@openbot/ui/data";
-import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
-import { browserProfileProxyNames } from "@openbot/ui/features/browser/BrowserProxies";
+} from "@marion/contracts/ipc";
+import { Blocks, BookMarked, CalendarClock, FileText, Folder, Gauge, Monitor, Puzzle, Table2 } from "@marion/ui";
+import { SettingsLinkGroup, SettingsLinkRow } from "@marion/ui/components/SettingsPanel";
+import type { AgentProfile } from "@marion/ui/data";
+import type { BrowserProfileSelectProfile } from "@marion/ui/features/browser/BrowserProfileSelect";
+import { browserProfileProxyNames } from "@marion/ui/features/browser/BrowserProxies";
 import {
   type AgentInstructionsCalls,
   AgentInstructionsView,
-} from "@openbot/ui/features/conversation/AgentInstructionsView";
+} from "@marion/ui/features/conversation/AgentInstructionsView";
 import {
   AgentSessionSettings,
   type AgentSessionSettingsApi,
-} from "@openbot/ui/features/conversation/AgentSessionSettings";
+} from "@marion/ui/features/conversation/AgentSessionSettings";
 import SharedAgentSettingsPanel, {
   type AgentBrowserProfileOptions,
   type AgentNotificationLevelOptions,
   type AgentSettingsPanelProps as SharedAgentSettingsPanelProps,
-} from "@openbot/ui/features/conversation/AgentSettingsPanel";
-import type { AgentSettingLinkId, AgentSettingReveal } from "@openbot/ui/features/conversation/agent-setting-links";
-import { agentFilesLinkValue } from "@openbot/ui/features/files/AgentFilesView";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/AgentSettingsPanel";
+import type { AgentSettingLinkId, AgentSettingReveal } from "@marion/ui/features/conversation/agent-setting-links";
+import { agentFilesLinkValue } from "@marion/ui/features/files/AgentFilesView";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { createSidePanelWidth, readSidePanelWidth, saveSidePanelWidth } from "../../components/side-panel-width";
-import type { SkillCatalogCalls } from "../../skills-port";
 import { agentSkillCalls, skillsPort } from "../../skills-port";
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
 import { createBrowserProfilesStore } from "../browser/stores/browser-profiles-store";
 import { type AgentFilesOptions, AgentFilesSettings } from "../files/AgentFilesSettings";
 import { filesPort } from "../files/files-port";
 import { createStorageUsage } from "../files/storage-usage";
+import { AgentLinuxComputerView } from "../linux-computer/AgentLinuxComputerView";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
 import { AgentRoutinesSettings, type DetailLeaveGuard, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
 import { AgentSkillsModal, type AgentSkillsMode, type SkillDetail } from "./AgentSkillsModal";
 import { conversationPort, type SharedTableCalls } from "./conversation-port";
-import type { AgentNotificationLevelCalls, ConversationRuntime } from "./conversation-runtime";
-import { type AgentMemoriesApi, agentMemoriesPort, type MemoriesPort } from "./memories-port";
+import type { AgentNotificationLevelCalls } from "./conversation-runtime";
+import { agentMemoriesPort, type MemoriesPort } from "./memories-port";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
-import {
-  type AgentRoutinesApi,
-  agentRoutinesPort,
-  eventRoutinesPort,
-  type RoutineResultsCalls,
-  type RoutinesPort,
-} from "./routines-port";
+import { agentRoutinesPort, eventRoutinesPort, type RoutinesPort } from "./routines-port";
 import { SharedTablesModal } from "./SharedTablesModal";
 
 interface AgentSettingsPanelProps
@@ -71,13 +65,9 @@ interface AgentSettingsPanelProps
     | "notificationLevel"
     | "reveal"
   > {
-  remoteClient?: boolean;
-  skillCatalog?: SkillCatalogCalls | undefined;
   localHost?: boolean;
   sessionSettingsEditable?: boolean;
   memoryLimit?: number | undefined;
-  adminCalls?: ConversationRuntime["admin"] | undefined;
-  onPublish?: (() => void) | undefined;
   onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
   onOpenApps?: (() => void) | undefined;
   onWidthChange: (width: number) => void;
@@ -98,12 +88,7 @@ interface AgentSettingsPanelProps
   tablesVisible?: boolean | undefined;
   agents?: readonly AgentProfile[] | undefined;
   eventRoutines?: EventRoutinesApi | undefined;
-  routines?: AgentRoutinesApi | undefined;
-  routineRunPlace?: boolean | undefined;
-  routinesOnce?: boolean | undefined;
   routineRunCommand?: ((input: TestRoutineInput) => Promise<string>) | undefined;
-  routineResultsServerId?: string | RoutineResultsCalls | undefined;
-  memoriesApi?: AgentMemoriesApi | undefined;
   onCreateSkill?: (() => void) | undefined;
   onTrySkill?: ((skill: SkillDetail) => void) | undefined;
   previewWorkspaceFile?: ((path: string) => Promise<FilePreview>) | undefined;
@@ -134,7 +119,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const { t, errorMessage } = useText();
   const sessionSettings = createMemo((): AgentSessionSettingsApi | undefined => {
     if (!props.sessionSettingsEditable) return undefined;
-    if (props.remoteClient) return props.adminCalls?.sessionSettings;
     const serverId = props.skillsServerId;
     const api = conversationPort().agent;
     return {
@@ -159,6 +143,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     routines: { count: 0, open: false },
     files: { open: false },
     instructions: { open: false },
+    linuxComputer: { open: false },
     skills: { count: 0, open: false, reopenAfterMarketplace: false },
   });
   const browserProfiles = createMemo(() => {
@@ -210,11 +195,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       onManage: manage,
     };
   };
-  const memoriesPort = createMemo(() =>
-    agentMemoriesPort(props.agent.id, props.agent.name, props.memoryLimit ?? null, props.memoriesApi),
-  );
-  const memoriesShown = () => !props.remoteClient || props.memoriesApi !== undefined;
-  const routinesShown = () => !props.remoteClient || props.routines !== undefined;
+  const memoriesPort = createMemo(() => agentMemoriesPort(props.agent.id, props.agent.name, props.memoryLimit ?? null));
   const legacyRoutinesPort = createMemo(() =>
     agentRoutinesPort(
       props.agent.id,
@@ -226,23 +207,20 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         ? props.routineRunCommand
         : undefined,
       props.localHost === true,
-      props.routines,
-      props.localHost === true || props.routineRunPlace === true,
-      props.routineResultsServerId,
-      props.localHost === true || props.routinesOnce === true,
+      undefined,
+      props.localHost === true,
+      props.localHost === true,
     ),
   );
   const routinesPort = createMemo(() => {
-    const eventApi = props.eventRoutines ?? props.adminCalls?.eventRoutines;
+    const eventApi = props.eventRoutines;
     return eventApi
       ? eventRoutinesPort({ kind: "agent", id: props.agent.id }, eventApi, legacyRoutinesPort())
       : legacyRoutinesPort();
   });
   const skillsMode = () => props.skillsMode ?? "mutable";
-  const skillCatalog = () => (props.remoteClient ? (props.skillCatalog ?? null) : undefined);
-  const tableCalls = (): SharedTableCalls => props.adminCalls?.sharedTables ?? conversationPort().agent;
-  const skillCalls = () =>
-    props.adminCalls?.skills ?? agentSkillCalls(skillsMode() === "host" ? props.skillsServerId : undefined);
+  const tableCalls = (): SharedTableCalls => conversationPort().agent;
+  const skillCalls = () => agentSkillCalls(skillsMode() === "host" ? props.skillsServerId : undefined);
   const storage = createStorageUsage(
     () => {
       const files = props.files;
@@ -305,12 +283,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   createEffect(
     () => ({
       agentId: currentAgentId(),
-      remoteClient: untrack(() => props.remoteClient === true),
-      tablesVisible: untrack(() => props.tablesVisible !== false),
-      memories: untrack(memoriesShown),
-      routines: untrack(routinesShown),
     }),
-    ({ agentId, remoteClient, tablesVisible, memories, routines }) => {
+    ({ agentId }) => {
       setDraft((state) => {
         state.tables.open = false;
         state.memories.open = false;
@@ -320,30 +294,28 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         state.skills.open = false;
         state.skills.reopenAfterMarketplace = false;
       });
-      if (!remoteClient || tablesVisible) {
-        void tableCalls()
-          .listTables()
-          .catch(() => [])
-          .then((items) => {
-            setDraft((state) => {
-              state.tables.count = items.length;
-            });
+      void tableCalls()
+        .listTables()
+        .catch(() => [])
+        .then((items) => {
+          setDraft((state) => {
+            state.tables.count = items.length;
           });
-      }
+        });
       void untrack(() => loadSkillsCount(agentId));
-      if (memories) untrack(() => loadMemoriesCount(memoriesPort()));
-      if (routines) untrack(() => loadRoutinesCount(routinesPort()));
+      untrack(() => loadMemoriesCount(memoriesPort()));
+      untrack(() => loadRoutinesCount(routinesPort()));
     },
   );
 
   createEffect(
     () => ({
-      memories: memoriesShown() ? memoriesPort() : null,
-      routines: routinesShown() ? routinesPort() : null,
+      memories: memoriesPort(),
+      routines: routinesPort(),
     }),
     ({ memories, routines }) => {
-      const stopMemories = memories?.subscribe(() => loadMemoriesCount(memories));
-      const stopRoutines = routines?.subscribe(() => loadRoutinesCount(routines));
+      const stopMemories = memories.subscribe(() => loadMemoriesCount(memories));
+      const stopRoutines = routines.subscribe(() => loadRoutinesCount(routines));
       return () => {
         stopMemories?.();
         stopRoutines?.();
@@ -465,14 +437,15 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       state.skills.open = detail === "skills";
       state.routines.open = detail === "routines";
       state.files.open = false;
+      state.linuxComputer.open = false;
     });
     setPanelReveal(detail === "skills" ? null : request);
   }
   function revealDetail(settingId: AgentSettingLinkId): "instructions" | "memories" | "skills" | "routines" | null {
     if (settingId === "agent.instructions" && props.instructionsFile) return "instructions";
-    if (settingId === "agent.memories" && memoriesShown()) return "memories";
+    if (settingId === "agent.memories") return "memories";
     if (settingId === "agent.skills" && skillsMode() !== "hidden") return "skills";
-    if (settingId === "agent.routines" && routinesShown()) return "routines";
+    if (settingId === "agent.routines") return "routines";
     return null;
   }
 
@@ -489,10 +462,15 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       onUnshownSaveError={(message) =>
         actionToast.error(message, {
           id: "agent-settings-save-failed",
-          report: { operation: "settings", source: "action", cause_code: "unknown" },
         })
       }
-      detailOpen={draft.routines.open || draft.files.open || draft.memories.open || draft.instructions.open}
+      detailOpen={
+        draft.routines.open ||
+        draft.files.open ||
+        draft.memories.open ||
+        draft.instructions.open ||
+        draft.linuxComputer.open
+      }
       links={
         <>
           <Show when={sessionSettings()}>
@@ -504,115 +482,103 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               />
             )}
           </Show>
-          <Show
-            when={
-              memoriesShown() ||
-              skillsMode() !== "hidden" ||
-              props.tablesVisible !== false ||
-              props.files ||
-              props.instructionsFile
-            }
-          >
-            <SettingsLinkGroup inset title={t("agentSettings.groups.knows")}>
-              <Show when={props.instructionsFile}>
-                <SettingsLinkRow
-                  icon={<FileText aria-hidden="true" />}
-                  label={t("agentSettings.instructions")}
-                  onClick={() =>
-                    setDraft((state) => {
-                      state.instructions.open = true;
-                    })
-                  }
-                />
-              </Show>
-              <Show when={memoriesShown()}>
-                <SettingsLinkRow
-                  icon={<BookMarked aria-hidden="true" />}
-                  label={t("agentSettings.links.memories")}
-                  value={t("agentSettings.links.memoriesCount", { count: draft.memories.count })}
-                  onClick={() =>
-                    setDraft((state) => {
-                      state.memories.open = true;
-                    })
-                  }
-                />
-              </Show>
-              <Show when={skillsMode() !== "hidden"}>
-                <SettingsLinkRow
-                  icon={<Puzzle aria-hidden="true" />}
-                  label={t("agentSettings.links.skills")}
-                  value={t("agentSettings.links.skillsCount", { count: draft.skills.count })}
-                  onClick={() =>
-                    setDraft((state) => {
-                      state.skills.open = true;
-                    })
-                  }
-                />
-              </Show>
-              <Show when={props.files}>
-                <SettingsLinkRow
-                  icon={<Folder aria-hidden="true" />}
-                  label={t("agentSettings.links.files")}
-                  value={storage.state.usage ? agentFilesLinkValue(storage.state.usage.breakdown) : undefined}
-                  onClick={() =>
-                    setDraft((state) => {
-                      state.files.open = true;
-                    })
-                  }
-                />
-              </Show>
-              <Show when={props.tablesVisible !== false}>
-                <SettingsLinkRow
-                  icon={<Table2 aria-hidden="true" />}
-                  label={t("agentSettings.links.tables")}
-                  value={t("agentSettings.links.tablesCount", { count: draft.tables.count })}
-                  onClick={() =>
-                    setDraft((state) => {
-                      state.tables.open = true;
-                    })
-                  }
-                />
-              </Show>
-            </SettingsLinkGroup>
-          </Show>
-          <Show when={routinesShown() || props.onOpenUsage || props.onOpenApps || props.onPublish}>
-            <SettingsLinkGroup inset title={t("agentSettings.groups.does")}>
-              <Show when={routinesShown()}>
-                <SettingsLinkRow
-                  icon={<CalendarClock aria-hidden="true" />}
-                  label={t("agentSettings.links.routines")}
-                  value={t("agentSettings.links.routinesCount", { count: draft.routines.count })}
-                  onClick={() =>
-                    setDraft((state) => {
-                      state.routines.open = true;
-                    })
-                  }
-                />
-              </Show>
-              <Show when={props.onOpenUsage}>
-                <SettingsLinkRow
-                  icon={<Gauge aria-hidden="true" />}
-                  label={t("agentSettings.links.usage")}
-                  onClick={(trigger) => props.onOpenUsage?.(trigger)}
-                />
-              </Show>
-              <Show when={props.onOpenApps}>
-                <SettingsLinkRow
-                  icon={<Blocks aria-hidden="true" />}
-                  label={t("agentSettings.links.apps")}
-                  value={t("agentSettings.links.appsScope")}
-                  onClick={() => props.onOpenApps?.()}
-                />
-              </Show>
-              <Show when={props.onPublish}>
-                <SettingsLinkRow
-                  icon={<Upload aria-hidden="true" />}
-                  label={t("conversation.header.publish")}
-                  onClick={() => props.onPublish?.()}
-                />
-              </Show>
-            </SettingsLinkGroup>
-          </Show>
+          <SettingsLinkGroup inset title={t("agentSettings.groups.knows")}>
+            <Show when={props.instructionsFile}>
+              <SettingsLinkRow
+                icon={<FileText aria-hidden="true" />}
+                label={t("agentSettings.instructions")}
+                onClick={() =>
+                  setDraft((state) => {
+                    state.instructions.open = true;
+                  })
+                }
+              />
+            </Show>
+            <SettingsLinkRow
+              icon={<BookMarked aria-hidden="true" />}
+              label={t("agentSettings.links.memories")}
+              value={t("agentSettings.links.memoriesCount", { count: draft.memories.count })}
+              onClick={() =>
+                setDraft((state) => {
+                  state.memories.open = true;
+                })
+              }
+            />
+            <Show when={skillsMode() !== "hidden"}>
+              <SettingsLinkRow
+                icon={<Puzzle aria-hidden="true" />}
+                label={t("agentSettings.links.skills")}
+                value={t("agentSettings.links.skillsCount", { count: draft.skills.count })}
+                onClick={() =>
+                  setDraft((state) => {
+                    state.skills.open = true;
+                  })
+                }
+              />
+            </Show>
+            <Show when={props.files}>
+              <SettingsLinkRow
+                icon={<Folder aria-hidden="true" />}
+                label={t("agentSettings.links.files")}
+                value={storage.state.usage ? agentFilesLinkValue(storage.state.usage.breakdown) : undefined}
+                onClick={() =>
+                  setDraft((state) => {
+                    state.files.open = true;
+                  })
+                }
+              />
+            </Show>
+            <Show when={props.tablesVisible !== false}>
+              <SettingsLinkRow
+                icon={<Table2 aria-hidden="true" />}
+                label={t("agentSettings.links.tables")}
+                value={t("agentSettings.links.tablesCount", { count: draft.tables.count })}
+                onClick={() =>
+                  setDraft((state) => {
+                    state.tables.open = true;
+                  })
+                }
+              />
+            </Show>
+          </SettingsLinkGroup>
+          <SettingsLinkGroup inset title={t("agentSettings.groups.does")}>
+            <Show when={props.localHost}>
+              <SettingsLinkRow
+                icon={<Monitor aria-hidden="true" />}
+                label={t("agentSettings.linuxComputer.title")}
+                onClick={() =>
+                  setDraft((state) => {
+                    state.linuxComputer.open = true;
+                  })
+                }
+              />
+            </Show>
+            <SettingsLinkRow
+              icon={<CalendarClock aria-hidden="true" />}
+              label={t("agentSettings.links.routines")}
+              value={t("agentSettings.links.routinesCount", { count: draft.routines.count })}
+              onClick={() =>
+                setDraft((state) => {
+                  state.routines.open = true;
+                })
+              }
+            />
+            <Show when={props.onOpenUsage}>
+              <SettingsLinkRow
+                icon={<Gauge aria-hidden="true" />}
+                label={t("agentSettings.links.usage")}
+                onClick={(trigger) => props.onOpenUsage?.(trigger)}
+              />
+            </Show>
+            <Show when={props.onOpenApps}>
+              <SettingsLinkRow
+                icon={<Blocks aria-hidden="true" />}
+                label={t("agentSettings.links.apps")}
+                value={t("agentSettings.links.appsScope")}
+                onClick={() => props.onOpenApps?.()}
+              />
+            </Show>
+          </SettingsLinkGroup>
         </>
       }
     >
@@ -631,6 +597,18 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             onClose={props.onClose}
           />
         )}
+      </Show>
+      <Show when={draft.linuxComputer.open && props.localHost}>
+        <AgentLinuxComputerView
+          agentId={props.agent.id}
+          agentName={props.agent.name}
+          onBack={() =>
+            setDraft((state) => {
+              state.linuxComputer.open = false;
+            })
+          }
+          onClose={props.onClose}
+        />
       </Show>
       <Show when={draft.files.open && props.files}>
         {(files) => (
@@ -676,7 +654,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       <Show when={props.tablesVisible !== false}>
         <SharedTablesModal
           agents={props.agents ?? []}
-          calls={props.adminCalls?.sharedTables}
           open={draft.tables.open}
           onOpenChange={(open) =>
             setDraft((state) => {
@@ -714,8 +691,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           open={draft.skills.open}
           skillsMode={skillsMode()}
           serverId={props.skillsServerId}
-          calls={props.adminCalls?.skills}
-          catalog={skillCatalog()}
           onCreateSkill={props.onCreateSkill}
           onTrySkill={props.onTrySkill}
           previewWorkspaceFile={props.previewWorkspaceFile}

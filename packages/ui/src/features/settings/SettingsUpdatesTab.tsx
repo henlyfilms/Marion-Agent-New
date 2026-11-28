@@ -1,4 +1,4 @@
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertActions,
@@ -23,7 +23,7 @@ import {
   SelectValue,
   SettingsSection,
   SwitchField,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, Show } from "solid-js";
 import { useText } from "../../text";
 import { restartReasonKey } from "../updates/restart-reasons";
@@ -250,13 +250,6 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
                 onChange={(checked) => props.onUpdateSetting("autoInstallUpdates", checked)}
                 label={t("settings.updates.autoInstall.title")}
                 description={t("settings.updates.autoInstall.description")}
-              />
-              <SwitchField
-                data-settings-row="settings.updates.allowRemote.title"
-                checked={props.value.allowRemoteUpdates}
-                onChange={(checked) => props.onUpdateSetting("allowRemoteUpdates", checked)}
-                label={t("settings.updates.allowRemote.title")}
-                description={t("settings.updates.allowRemote.description")}
               />
             </>
           }

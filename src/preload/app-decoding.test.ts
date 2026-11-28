@@ -1,44 +1,38 @@
 import type {
-  AccountSession,
   AppAppearancePreference,
   AppInfo,
   ApprovalAutomationPreference,
   AppSetupState,
   AppThemePalette,
-  CentralAuthState,
-  MobileConnectedDevice,
   NotificationOpenedEvent,
+  OwnerProfile,
   UpdateStatus,
   WorkflowNotificationOpenedEvent,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import {
-  decodeAccountSessions,
-  decodeAnalyticsPreference,
   decodeAppAppearancePreference,
   decodeAppBehaviorPreference,
   decodeAppInfo,
   decodeAppLanguagePreference,
   decodeApprovalAutomationPreference,
   decodeAppSetupState,
-  decodeBillingState,
-  decodeCentralAuthState,
   decodeChatWindowTargets,
   decodeCustomAgentResult,
   decodeCustomAgents,
   decodeCustomAgentUsage,
-  decodeCustomServerCheckoutResult,
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
-  decodeHostedServer,
   decodeInstalledFonts,
-  decodeMobileConnectedDevices,
-  decodeMobileConnectTicket,
+  decodeModelDefaults,
   decodeNotificationOpenedEvent,
   decodeNotificationPreference,
-  decodePendingMarketplaceListing,
+  decodeOwnerProfile,
   decodeProviderDetectionSettings,
+  decodeReaderMemberId,
   decodeSentMessageStats,
+  decodeUniversalMemoriesSnapshot,
+  decodeUniversalSkillsSnapshot,
   decodeUpdatePreference,
   decodeUpdateStatus,
   decodeVoiceServerProbe,
@@ -93,14 +87,6 @@ const customAgent = {
   resolvedCommand: "/opt/homebrew/bin/goose",
 };
 
-const codeSent = {
-  status: "code_sent",
-  challengeId: "challenge-1",
-  email: "user@example.com",
-  expiresAt: 2,
-  resendAvailableAt: 1,
-} satisfies CentralAuthState;
-
 const voiceServer = {
   address: "http://studio.local:8000/v1",
   hasApiKey: true,
@@ -113,9 +99,35 @@ const voiceServer = {
   },
 };
 
+const modelDefaults = {
+  provider: "codex",
+  providers: {
+    codex: { model: "gpt-6.2-sol", effort: "medium" },
+    antigravity: { model: "gemini-4-neon", effort: "medium" },
+    claude: { model: "claude-opus-5-5", effort: "high" },
+  },
+  quotaFallback: true,
+};
+
+const universalMemory = {
+  id: "umem-3f2a",
+  text: "Henly prefers short answers.",
+  createdAt: "2026-11-28T08:00:00.000Z",
+  updatedAt: "2026-11-28T08:00:00.000Z",
+  locked: false,
+  source: "owner",
+  confirmations: 0,
+};
+
 const valid: [string, (value: unknown) => unknown, unknown][] = [
-  ["an opened custom server checkout", decodeCustomServerCheckoutResult, { opened: true }],
-  ["a custom server checkout with no link", decodeCustomServerCheckoutResult, { opened: false }],
+  ["model defaults", decodeModelDefaults, modelDefaults],
+  ["universal memories", decodeUniversalMemoriesSnapshot, { memories: [universalMemory] }],
+  [
+    "a universal memory an agent saved",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, source: "agent", agentId: "agent-1", locked: true, confirmations: 2 }] },
+  ],
+  ["universal skills", decodeUniversalSkillsSnapshot, { skillIds: ["local-skill-1"] }],
   [
     "app behavior with a quit guard",
     decodeAppBehaviorPreference,
@@ -147,24 +159,13 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   [
     "app info",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "darwin", variant: "dev" } satisfies AppInfo,
-  ],
-  [
-    "app info with an install ID",
-    decodeAppInfo,
-    {
-      name: "OpenBot",
-      version: "1.0.0",
-      platform: "darwin",
-      variant: "production",
-      analyticsInstallId: "install-0b5c7c9e-8d55-4a3f-9d0e-2f7c1a6b4e21",
-    } satisfies AppInfo,
+    { name: "Marion Agent", version: "1.0.0", platform: "darwin", variant: "dev" } satisfies AppInfo,
   ],
   [
     "app info drawn on the CPU",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "linux",
       variant: "production",
@@ -175,7 +176,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     "app info on a Mac set to a 24-hour clock",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "darwin",
       variant: "production",
@@ -186,7 +187,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     "app info on an X11 desktop with no compositor",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "linux",
       variant: "production",
@@ -197,7 +198,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     "app info on a server with no Dynamic Island",
     decodeAppInfo,
     {
-      name: "OpenBot",
+      name: "Marion Agent",
       version: "1.0.0",
       platform: "linux",
       variant: "production",
@@ -206,12 +207,13 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
   ],
   ["sent message stats", decodeSentMessageStats, { firstSentAt: "2026-11-01T09:30:00.000Z", sentCount: 12 }],
   ["sent message stats before the first message", decodeSentMessageStats, { firstSentAt: null, sentCount: 0 }],
+  ["a reader member", decodeReaderMemberId, "member-1"],
+  ["no reader member", decodeReaderMemberId, null],
   [
     "setup state",
     decodeAppSetupState,
     { completed: true, preferredProvider: "codex", preferredModel: null } satisfies AppSetupState,
   ],
-  ["analytics preference", decodeAnalyticsPreference, { enabled: false }],
   [
     "approval automation",
     decodeApprovalAutomationPreference,
@@ -278,73 +280,20 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     } satisfies AppAppearancePreference,
   ],
   ["installed fonts", decodeInstalledFonts, ["Al Bayan", "DejaVu Sans", "Noto Kufi Arabic"]],
-  ["signed out", decodeCentralAuthState, { status: "signed_out" } satisfies CentralAuthState],
   [
-    "signed out after a keyring change",
-    decodeCentralAuthState,
-    { status: "signed_out", reason: "keyring_changed" } satisfies CentralAuthState,
+    "an owner profile",
+    decodeOwnerProfile,
+    { id: "owner", name: null, avatarUrl: null, chatColor: null } satisfies OwnerProfile,
   ],
-  ["code sent", decodeCentralAuthState, codeSent],
   [
-    "code sent with every option",
-    decodeCentralAuthState,
+    "an owner profile with a name, a picture and a chat color",
+    decodeOwnerProfile,
     {
-      ...codeSent,
-      developmentCode: "123456",
-      issue: { code: "rate_limited", message: "Wait.", retryAfterSeconds: 30 },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in with an analytics answer",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, analyticsEnabled: true },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in with a chat color",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: "#3b82f6" },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in with no chat color",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: null },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "account error",
-    decodeCentralAuthState,
-    { status: "error", issue: { code: "offline", message: "No network." } } satisfies CentralAuthState,
-  ],
-  ["Mobile Connect ticket", decodeMobileConnectTicket, { qrData: "openbot://mobile-connect", expiresAt: 1 }],
-  [
-    "connected devices",
-    decodeMobileConnectedDevices,
-    [
-      { sessionId: "session-1", name: "Phone", platform: "ios", connectedAt: 1, lastActiveAt: 2, via: "link" },
-    ] satisfies MobileConnectedDevice[],
-  ],
-  [
-    "account sessions",
-    decodeAccountSessions,
-    [
-      { sessionId: "session-1", name: "Mac", kind: "desktop", current: true, connectedAt: 1, lastActiveAt: 2 },
-    ] satisfies AccountSession[],
+      id: "owner",
+      name: "Ada",
+      avatarUrl: "data:image/png;base64,iVBORw0KGgo=",
+      chatColor: "#3b82f6",
+    } satisfies OwnerProfile,
   ],
   ["update status", decodeUpdateStatus, updateStatus],
   ["host-managed update status", decodeUpdateStatus, { ...updateStatus, managedByHost: true } satisfies UpdateStatus],
@@ -397,8 +346,37 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
 ];
 
 const malformed: [string, (value: unknown) => unknown, unknown][] = [
-  ["a custom server checkout without a result", decodeCustomServerCheckoutResult, {}],
-  ["a custom server checkout with a text result", decodeCustomServerCheckoutResult, { opened: "yes" }],
+  [
+    "a universal memory with a bad id",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, id: "agent-memory-1" }] },
+  ],
+  [
+    "a universal memory that is too long",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, text: "x".repeat(601) }] },
+  ],
+  [
+    "a universal memory with an unknown source",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, source: "routine" }] },
+  ],
+  ["universal skills that are not strings", decodeUniversalSkillsSnapshot, { skillIds: [1] }],
+  [
+    "too many universal skills",
+    decodeUniversalSkillsSnapshot,
+    { skillIds: Array.from({ length: 31 }, (_, index) => `local-skill-${index}`) },
+  ],
+  ["model defaults with an unknown provider", decodeModelDefaults, { ...modelDefaults, provider: "grok" }],
+  [
+    "model defaults with an unknown effort",
+    decodeModelDefaults,
+    {
+      ...modelDefaults,
+      providers: { ...modelDefaults.providers, claude: { model: "claude-opus-5-5", effort: "huge" } },
+    },
+  ],
+  ["model defaults without a fallback switch", decodeModelDefaults, { ...modelDefaults, quotaFallback: "yes" }],
   [
     "an unknown quit guard",
     decodeAppBehaviorPreference,
@@ -416,30 +394,38 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     { launchAtLogin: true, keepRunningInBackground: false, keepAwake: null, keepAwakeOnBattery: null },
   ],
   ["sent message stats with a negative count", decodeSentMessageStats, { firstSentAt: null, sentCount: -1 }],
-  [
-    "app info with an install ID that is not text",
-    decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "darwin", variant: "production", analyticsInstallId: 1 },
-  ],
+  ["a reader member that is not text", decodeReaderMemberId, 7],
   [
     "app info with a software rendering flag that is not a boolean",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "linux", variant: "production", softwareRendering: "yes" },
+    { name: "Marion Agent", version: "1.0.0", platform: "linux", variant: "production", softwareRendering: "yes" },
   ],
   [
     "app info with an unknown hour cycle",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "darwin", variant: "production", hourCycle: "h24" },
+    { name: "Marion Agent", version: "1.0.0", platform: "darwin", variant: "production", hourCycle: "h24" },
   ],
   [
     "app info with an unknown agent dock screen support",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "linux", variant: "production", aboveAppsSupport: "no-composer" },
+    {
+      name: "Marion Agent",
+      version: "1.0.0",
+      platform: "linux",
+      variant: "production",
+      aboveAppsSupport: "no-composer",
+    },
   ],
   [
     "app info with a Dynamic Island availability that is not a boolean",
     decodeAppInfo,
-    { name: "OpenBot", version: "1.0.0", platform: "linux", variant: "production", dynamicIslandUnavailable: "yes" },
+    {
+      name: "Marion Agent",
+      version: "1.0.0",
+      platform: "linux",
+      variant: "production",
+      dynamicIslandUnavailable: "yes",
+    },
   ],
   ["a voice server with its key", decodeVoiceServerSettings, { ...voiceServer, apiKey: "sk-secret" }],
   [
@@ -461,14 +447,13 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   [
     "app info on an unknown platform",
     decodeAppInfo,
-    { name: "OpenBot", version: "1", platform: "aix", variant: "dev" },
+    { name: "Marion Agent", version: "1", platform: "aix", variant: "dev" },
   ],
   [
     "setup state with an unknown provider",
     decodeAppSetupState,
     { completed: true, preferredProvider: "other", preferredModel: null },
   ],
-  ["analytics preference without a switch", decodeAnalyticsPreference, {}],
   ["approval automation without overrides", decodeApprovalAutomationPreference, { defaultAutoApprove: true }],
   ["language preference with an unknown tag", decodeAppLanguagePreference, { language: "xx" }],
   ["appearance preference with no transparent window", decodeAppAppearancePreference, { appearance: "dark" }],
@@ -564,13 +549,8 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
       chatBackgroundDark: null,
     },
   ],
-  ["an unknown account status", decodeCentralAuthState, { status: "banned" }],
-  ["signed out with an unknown reason", decodeCentralAuthState, { status: "signed_out", reason: "expired" }],
-  ["signed in without a user", decodeCentralAuthState, { status: "signed_in" }],
-  ["code sent with a text expiry", decodeCentralAuthState, { ...codeSent, expiresAt: "soon" }],
-  ["Mobile Connect ticket without data", decodeMobileConnectTicket, { expiresAt: 1 }],
-  ["a device on an unknown platform", decodeMobileConnectedDevices, [{ sessionId: "s", name: "n", platform: "tv" }]],
-  ["account sessions that are not a list", decodeAccountSessions, { sessionId: "s" }],
+  ["an owner profile without an id", decodeOwnerProfile, { name: null, avatarUrl: null, chatColor: null }],
+  ["an owner profile without a chat color", decodeOwnerProfile, { id: "owner", name: null, avatarUrl: null }],
   ["update status in an unknown phase", decodeUpdateStatus, { ...updateStatus, phase: "done" }],
   ["update status with an unknown failure", decodeUpdateStatus, { ...updateStatus, errorCode: "boom" }],
   ["update status with a staged release that is not text", decodeUpdateStatus, { ...updateStatus, stagedVersion: 68 }],
@@ -599,28 +579,14 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["custom agent usage of an invalid id", decodeCustomAgentUsage, [{ id: "Not An Id", text: "42%" }]],
   ["custom agent usage with no text", decodeCustomAgentUsage, [{ id: "devin", text: null }]],
   [
-    "an account analytics answer that is not a yes or a no",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, analyticsEnabled: "yes" },
-    },
+    "an owner chat color that is not a lower-case hex color",
+    decodeOwnerProfile,
+    { id: "owner", name: null, avatarUrl: null, chatColor: "#3B82F6" },
   ],
   [
-    "an account chat color that is not a lower-case hex color",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: "#3B82F6" },
-    },
-  ],
-  [
-    "an account chat color that is a CSS expression",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: "red;x:url(a)" },
-    },
+    "an owner chat color that is a CSS expression",
+    decodeOwnerProfile,
+    { id: "owner", name: null, avatarUrl: null, chatColor: "red;x:url(a)" },
   ],
   ["a model list with an empty id", decodeDiscoverModelsResult, { models: [{ id: "" }] }],
   [
@@ -637,96 +603,5 @@ describe("app decoding", () => {
 
   it.each(malformed)("rejects %s", (_name, decode, value) => {
     expect(() => decode(value)).toThrow(/^Invalid /);
-  });
-});
-
-const AGENT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
-
-describe("pending Marketplace listing", () => {
-  it.each([
-    ["an agent", { kind: "agent", id: AGENT_ID }],
-    ["a curated agent", { kind: "agent", id: "openbot-curated-agent-copy-editor" }],
-    ["a skill", { kind: "skill", id: "release-notes" }],
-  ])("keeps %s", (_name, value) => {
-    expect(decodePendingMarketplaceListing(value)).toEqual(value);
-  });
-
-  it("drops a field main did not name", () => {
-    expect(decodePendingMarketplaceListing({ kind: "skill", id: "release-notes", install: true })).toEqual({
-      kind: "skill",
-      id: "release-notes",
-    });
-  });
-
-  it.each([
-    ["no link", null],
-    ["a bare slug", "release-notes"],
-    ["an unknown kind", { kind: "plugin", id: "release-notes" }],
-    ["an agent id in upper case", { kind: "agent", id: AGENT_ID.toUpperCase() }],
-    ["an agent with a path", { kind: "agent", id: "../account" }],
-    ["an agent with a dot", { kind: "agent", id: "agent.md" }],
-    ["an agent id over 128 characters", { kind: "agent", id: "a".repeat(129) }],
-    ["a skill with a path", { kind: "skill", id: "../account" }],
-    ["a skill with a dot", { kind: "skill", id: "notes.md" }],
-    ["a skill slug over 64 characters", { kind: "skill", id: "a".repeat(65) }],
-    ["an empty id", { kind: "skill", id: "" }],
-    ["an id that is not text", { kind: "agent", id: 42 }],
-  ])("refuses %s", (_name, value) => {
-    expect(decodePendingMarketplaceListing(value)).toBeNull();
-  });
-});
-
-describe("server storage", () => {
-  const server = {
-    deletionScheduledAt: null,
-    serverId: "server-1",
-    name: "Server",
-    size: "small",
-    plan: "starter",
-    interval: "month",
-    currency: "eur",
-    state: "running",
-    error: null,
-    createdAt: "2026-11-11T12:00:00.000Z",
-    updatedAt: "2026-11-11T12:00:00.000Z",
-  };
-  const plan = {
-    subscriptionId: "sub_1",
-    serverId: "server-1",
-    serverName: "Server",
-    plan: "starter",
-    interval: "month",
-    currency: "eur",
-    amount: 900,
-    status: "active",
-    currentPeriodEnd: null,
-    cancelAtPeriodEnd: false,
-  };
-  const state = (storageGb?: unknown) => ({
-    available: true,
-    hasCustomer: true,
-    servers: [storageGb === undefined ? plan : { ...plan, storageGb }],
-  });
-
-  it("keeps the storage of a hosted server and of a plan", () => {
-    expect(decodeHostedServer({ ...server, storageGb: 25 })).toEqual({ ...server, storageGb: 25 });
-    expect(decodeBillingState(state(25))).toEqual(state(25));
-  });
-
-  it("keeps a server and a plan from an account server that sends no storage", () => {
-    expect(decodeHostedServer(server)).toEqual(server);
-    expect(decodeBillingState(state())).toEqual(state());
-  });
-
-  it.each([
-    ["zero", 0],
-    ["a negative number", -25],
-    ["a fraction", 25.5],
-    ["text", "25"],
-    ["null", null],
-    ["a number that is not safe", 2 ** 60],
-  ])("leaves out a storage that is %s", (_name, storageGb) => {
-    expect(decodeHostedServer({ ...server, storageGb })).toEqual(server);
-    expect(decodeBillingState(state(storageGb))).toEqual(state());
   });
 });

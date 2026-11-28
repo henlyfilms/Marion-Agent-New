@@ -1,4 +1,4 @@
-import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
+import { SpeakingBar } from "@marion/ui/features/conversation/SpeakingBar";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT } from "./fixtures";

@@ -86,7 +86,6 @@ export const messages = defineMessages("agent", {
   "agent.error.hiddenFailed": "The change was not saved. Try again.",
   "agent.error.muteFailed": "Could not change notifications",
   "agent.error.settingsFailed": "Could not save agent settings",
-  "agent.error.adminOnly": "Agent settings can only be changed by a server administrator.",
   "agent.error.continueFailed": "The agent could not continue. Try again.",
   "agent.error.copyDetails": "Copy details",
   "agent.error.mcpNotStarted": "MCP server not started",

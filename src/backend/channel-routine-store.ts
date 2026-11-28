@@ -4,8 +4,8 @@ import type {
   ChannelRoutineRunStatus,
   CreateChannelRoutineInput,
   UpdateChannelRoutineInput,
-} from "@openbot/contracts/ipc";
-import type { OpenBotDatabase } from "./openbot-database";
+} from "@marion/contracts/ipc";
+import type { MarionDatabase } from "./marion-database";
 import {
   type DueRoutine,
   type ImportedRoutineRun,
@@ -26,7 +26,7 @@ export interface DueChannelRoutine {
 }
 
 export class ChannelRoutineStore extends RoutineStore {
-  constructor(database: OpenBotDatabase) {
+  constructor(database: MarionDatabase) {
     super(database, ROUTINE_TABLES.channel);
   }
 

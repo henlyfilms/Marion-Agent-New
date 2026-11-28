@@ -9,9 +9,6 @@ import {
   type BrowserDisplayState,
   type BrowserEnvironment,
   type BrowserHttpSignIn,
-  type BrowserLiveViewEvent,
-  type BrowserLocalSignInEnd,
-  type BrowserLocalSignInResult,
   type BrowserPermissionRequest,
   type BrowserPictureInPictureEvent,
   type BrowserPreview,
@@ -25,7 +22,7 @@ import {
   type BrowserWindowModel,
   type BrowserWindowTabDetails,
   isAvatarColor,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   decodeList,
   decodeRecord,
@@ -33,11 +30,10 @@ import {
   requiredBoolean,
   requiredNumber,
   requiredString,
-} from "@openbot/contracts/ipc-decoding";
-import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc-decoding";
+import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const CONTROL_PHASES = ["acting", "waiting"] as const;
-const DIALOG_TYPES = ["alert", "confirm"] as const;
 const VIEWPORT_MODES = ["fill", "custom"] as const;
 const VIEWPORT_PRESETS = ["desktop", "tablet", "mobile"] as const;
 const COLOR_SCHEMES = ["light", "dark", "system"] as const;
@@ -70,52 +66,6 @@ export function decodeBrowserBounds(value: unknown): BrowserBounds {
   };
 }
 
-export function decodeBrowserLocalSignInEnd(value: unknown): BrowserLocalSignInEnd {
-  const end = decodeRecord(value, "browser sign-in end");
-  return { signedIn: requiredBoolean(end, "signedIn") };
-}
-
-export function decodeBrowserLocalSignInResult(value: unknown): BrowserLocalSignInResult | null {
-  if (value === null) return null;
-  const result = decodeRecord(value, "browser sign-in result");
-  return { cookies: requiredNumber(result, "cookies"), signedIn: requiredBoolean(result, "signedIn") };
-}
-
-export function decodeBrowserLiveViewEvent(value: unknown): BrowserLiveViewEvent {
-  const event = decodeRecord(value, "browser live view event");
-  const tabId = requiredString(event, "tabId");
-  switch (event.type) {
-    case "frame":
-      if (!(event.image instanceof Uint8Array)) throw new Error("Invalid image.");
-      return {
-        type: "frame",
-        tabId,
-        sequence: requiredNumber(event, "sequence"),
-        width: requiredNumber(event, "width"),
-        height: requiredNumber(event, "height"),
-        image: event.image,
-      };
-    case "stopped":
-      return { type: "stopped", tabId, reason: requiredString(event, "reason") };
-    case "copied":
-      return { type: "copied", tabId, text: requiredString(event, "text") };
-    case "copyTooLarge":
-      return { type: "copyTooLarge", tabId };
-    case "dialog": {
-      if (event.dialog === null) return { type: "dialog", tabId, dialog: null };
-      const dialog = decodeRecord(event.dialog, "browser live view dialog");
-      if (!isOneOf(DIALOG_TYPES, dialog.type)) throw new Error("Invalid browser live view dialog type.");
-      return {
-        type: "dialog",
-        tabId,
-        dialog: { id: requiredString(dialog, "id"), type: dialog.type, message: requiredString(dialog, "message") },
-      };
-    }
-    default:
-      throw new Error("Invalid browser live view event type.");
-  }
-}
-
 export function decodeBrowserPictureInPictureEvent(value: unknown): BrowserPictureInPictureEvent {
   const event = decodeRecord(value, "picture-in-picture event");
   switch (event.type) {
@@ -145,8 +95,6 @@ export function decodeBrowserWindowModel(value: unknown): BrowserWindowModel | n
     })),
     canReopen: requiredBoolean(model, "canReopen"),
     canCloseTabs: requiredBoolean(model, "canCloseTabs"),
-    liveViewTabId: nullableString(model, "liveViewTabId"),
-    liveViewClipboard: requiredBoolean(model, "liveViewClipboard"),
     shortcuts,
   };
 }

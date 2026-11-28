@@ -1,5 +1,5 @@
-import type { AgentInstructionsFile, SaveAgentInstructionsInput } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { AgentInstructionsFile, SaveAgentInstructionsInput } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Result } from "effect";
 import {
   type AgentInstructionsFileFailed,
@@ -11,7 +11,7 @@ import {
 import type { AgentService } from "../backend/agent-service";
 import { oneAtATimePerKey } from "./ipc/one-at-a-time";
 
-export class AgentInstructionsRefusedError extends Error {}
+class AgentInstructionsRefusedError extends Error {}
 
 const REFUSED_MESSAGES = {
   "too-large": "error.agent.instructionsTooLarge",

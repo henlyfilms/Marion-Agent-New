@@ -15,14 +15,14 @@ import {
   type WorkflowRunDetail,
   workflowFileHostExport,
   workflowFromFile,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { redactText } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { redactText } from "@marion/logging";
 import { Effect } from "effect";
 import { decodeRemoteWorkflowDetail } from "../packages/team-client/src/workflow-decoding";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
 import { WorkflowStore } from "../src/backend/workflows/workflow-store";
@@ -30,7 +30,7 @@ import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-trigger
 import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/workflows";
 import { exportWorkflows, importWorkflows } from "../src/main/instance-transfer-workflows";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-format-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/workflow-format-e2e");
 const APP_VERSION = String(JSON.parse(readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8")).version);
 const WAIT_MS = 10_000;
 const AGENT_A = "agent-on-host-a";
@@ -157,8 +157,8 @@ const FIXTURES: Fixture[] = [
         node("start", "trigger", 0, {
           trigger: "github",
           event: "issue.opened",
-          repository: "openbot/demo",
-          repositories: "openbot/demo\nopenbot/site",
+          repository: "marion/demo",
+          repositories: "marion/demo\nmarion/site",
           filters: "",
           labels: "bug",
         }),
@@ -169,52 +169,13 @@ const FIXTURES: Fixture[] = [
           item: "event",
           labelsFrom: "list",
           labels: "triage",
-          repository: "openbot/demo",
+          repository: "marion/demo",
         }),
       ],
       [edge("start", "sort"), edge("sort", "label")],
     ),
     replies: ["Bug."],
     steps: { sort: "done" },
-  },
-  {
-    title: "Discord, Telegram and Slack",
-    pr: "#4531, #4743, #4747",
-    format: 1,
-    graph: graphOf(
-      [
-        node("start", "trigger", 0, {
-          trigger: "discord",
-          event: "mention",
-          connectionId: "connection-discord",
-          placeId: "place-discord",
-        }),
-        node("answer", "llm", 300, { prompt: "Answer the mention." }),
-        node("discord", "output", 600, {
-          target: "discord",
-          action: "post",
-          connectionId: "connection-discord",
-          placeId: "place-discord",
-        }),
-        node("telegram", "output", 600, {
-          target: "telegram",
-          action: "post",
-          connectionId: "connection-telegram",
-          placeId: "place-telegram",
-        }),
-        node("slack", "output", 600, {
-          target: "slack",
-          action: "post",
-          connectionId: "connection-slack",
-          placeId: "place-slack",
-          emoji: "",
-        }),
-      ],
-      [edge("start", "answer"), edge("answer", "discord"), edge("answer", "telegram"), edge("answer", "slack")],
-    ),
-    replies: ["Hello."],
-    steps: { answer: "done", discord: "done", telegram: "done", slack: "done" },
-    posts: ["discord", "slack", "telegram"],
   },
   {
     title: "Condition provider, model and effort",
@@ -437,27 +398,14 @@ const posts: string[] = [];
 
 interface Host {
   directory: string;
-  database: OpenBotDatabase;
+  database: MarionDatabase;
   workflows: WorkflowsHandle;
 }
 
 async function openHost(name: string): Promise<Host> {
-  const directory = await mkdtemp(join(tmpdir(), `openbot-workflow-format-${name}-`));
-  const database = new OpenBotDatabase(directory);
+  const directory = await mkdtemp(join(tmpdir(), `marion-workflow-format-${name}-`));
+  const database = new MarionDatabase(directory);
   await Effect.runPromise(database.initialize());
-  const addedAt = new Date().toISOString();
-  const addConnection = database.connection.prepare(
-    `INSERT INTO projection_messaging_connections
-       (connection_id, platform, workspace_id, workspace_name, enabled, created_at, updated_at)
-     VALUES (?, ?, ?, 'Nightly', 1, ?, ?)`,
-  );
-  for (const platform of ["discord", "telegram", "slack"])
-    addConnection.run(`connection-${platform}`, platform, `workspace-${platform}`, addedAt, addedAt);
-  const posted = (label: string) => () =>
-    Effect.sync(() => {
-      posts.push(label);
-      return { posted: true as const };
-    });
   const workflows = await Effect.runPromise(
     createWorkflows({
       store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
@@ -477,16 +425,11 @@ async function openHost(name: string): Promise<Host> {
       generateMedia: () => Effect.succeed("file-media"),
       mediaProviders: () => ({ sunra: false, higgsfield: false, accounts: null }),
       notify: () => {},
-      connectionOn: () => true,
-      post: posted("post"),
       channelPost: () =>
         Effect.sync(() => {
           posts.push("channel");
           return "posted" as const;
         }),
-      discordSend: posted("discord"),
-      telegramSend: posted("telegram"),
-      slackSend: posted("slack"),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",
@@ -806,13 +749,8 @@ try {
   );
   const relinked = transferred.filter((entry: { relink?: boolean }) => entry.relink === true);
   check(
-    "a transfer marks only the workflow with chat app links and warns to link it again",
-    relinked.length === 1 &&
-      relinked[0].title === "Discord, Telegram and Slack" &&
-      warnings.includes(
-        sourceText("error.import.transferWorkflowConnection", { name: "Discord, Telegram and Slack" }),
-      ) &&
-      warnings.includes(sourceText("error.import.transferWorkflowPaused")),
+    "a transfer marks no workflow to link again and warns that the workflows are paused",
+    relinked.length === 0 && warnings.includes(sourceText("error.import.transferWorkflowPaused")),
     warnings,
   );
 

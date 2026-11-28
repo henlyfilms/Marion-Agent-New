@@ -1,10 +1,10 @@
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
+import { createMarionLogger, registerSecretValue, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { GitHubFetch } from "./github-device-flow";
 import { GitHubOperationError, githubCall, githubDecode } from "./github-effects";
 
-const logger = createOpenBotLogger("github-bot-tokens");
+const logger = createMarionLogger("github-bot-tokens");
 
 const RENEW_MARGIN_MS = 10 * 60_000;
 const RETRY_MS = 15 * 60_000;
@@ -28,13 +28,13 @@ export interface GitHubBotToken {
 }
 
 export interface GitHubBotTokensOptions {
-  apiUrl: string;
+  apiUrl: string | null;
   fetch: GitHubFetch;
   now: () => number;
 }
 
 export class GitHubBotTokens {
-  readonly #apiUrl: string;
+  readonly #apiUrl: string | null;
   readonly #fetch: GitHubFetch;
   readonly #now: () => number;
   #byRepository = new Map<string, GitHubBotToken>();
@@ -61,7 +61,7 @@ export class GitHubBotTokens {
   }
 
   due(): boolean {
-    return this.#now() >= this.#nextAt;
+    return this.#apiUrl !== null && this.#now() >= this.#nextAt;
   }
 
   invalidate(): void {
@@ -79,11 +79,13 @@ export class GitHubBotTokens {
     userToken: string,
     signal?: AbortSignal,
   ): Effect.fn.Return<boolean, GitHubOperationError> {
+    const apiUrl = this.#apiUrl;
+    if (apiUrl === null) return false;
     const epoch = this.#epoch;
     let refused = false;
     yield* Effect.gen({ self: this }, function* () {
       const response = yield* githubCall((fiberSignal) =>
-        this.#fetch(new URL("/v1/github/installation-tokens", this.#apiUrl).toString(), {
+        this.#fetch(new URL("/v1/github/installation-tokens", apiUrl).toString(), {
           method: "POST",
           headers: { Authorization: `Bearer ${userToken}`, Accept: "application/json" },
           signal: signal
@@ -100,7 +102,7 @@ export class GitHubBotTokens {
       refused = response.status === 401;
       if (!response.ok)
         return yield* new GitHubOperationError({
-          cause: new Error(`The OpenBot API refused the GitHub token request (HTTP ${response.status}).`),
+          cause: new Error(`The Marion Agent API refused the GitHub token request (HTTP ${response.status}).`),
         });
       const json = yield* githubCall(() => response.json());
       const answer = yield* githubDecode(() => answerSchema.parse(json));

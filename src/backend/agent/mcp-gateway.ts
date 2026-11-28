@@ -11,11 +11,11 @@ import type {
   SetMcpServerEnabledInput,
   SignOutMcpServerInput,
   TestMcpServerInput,
-} from "@openbot/contracts/ipc";
-import { GITHUB_CONNECTOR_MCP_SERVER_ID, mcpConfigErrors, normalizeMcpConfig } from "@openbot/contracts/ipc";
-import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
-import { type Logger, redactSecrets, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { GITHUB_CONNECTOR_MCP_SERVER_ID, mcpConfigErrors, normalizeMcpConfig } from "@marion/contracts/ipc";
+import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@marion/contracts/mcp-accounts";
+import { matchingSourceKeys, sourceText, sourceTextValues } from "@marion/i18n/source";
+import { type Logger, redactSecrets, toLogValue } from "@marion/logging";
 import { Effect, Exit, Result, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
@@ -80,8 +80,13 @@ export interface GitHubConnectorSource {
   mcpAuthorization(): Effect.Effect<string | null, McpGatewayFailed>;
 }
 
+export interface McpServerKeys {
+  authorization(mcpServerId: string): string | null;
+}
+
 export interface McpGatewayOptions {
   servers: McpServerStore;
+  serverKeys?: McpServerKeys | null;
   credentials: ProviderClientContext;
   computerUseMcpServer: () => McpServerConfig | null;
   githubConnector?: GitHubConnectorSource | null;
@@ -94,6 +99,7 @@ export class McpGateway {
   readonly #servers: McpServerStore;
   readonly #computerUseMcpServer: () => McpServerConfig | null;
   readonly #githubConnector: GitHubConnectorSource | null;
+  readonly #serverKeys: McpServerKeys | null;
   readonly #toolRuntimes: McpToolRuntimeSource;
   readonly #oauth: McpOAuthAuthority | null;
   readonly #handoff = new McpHandoffLog();
@@ -112,6 +118,7 @@ export class McpGateway {
     this.#servers = options.servers;
     this.#computerUseMcpServer = options.computerUseMcpServer;
     this.#githubConnector = options.githubConnector ?? null;
+    this.#serverKeys = options.serverKeys ?? null;
     this.#toolRuntimes = () => credentials.mcpToolRuntimes?.() ?? NO_MCP_TOOL_RUNTIMES;
     this.#oauth = credentials.mcpOAuth ?? null;
     this.#logger = options.logger;
@@ -151,6 +158,8 @@ export class McpGateway {
   ): Effect.fn.Return<McpEndpoint | McpEndpointRefusal, McpGatewayFailed> {
     if (config.id === GITHUB_CONNECTOR_MCP_SERVER_ID)
       return { url: config.url, authorization: yield* this.#githubAuthorization(), proxied: false };
+    const keyed = this.#keyedAuthorization(config);
+    if (keyed !== null) return { url: config.url, authorization: keyed, proxied: false };
     if (!this.#proxied(config))
       return { url: withoutMcpAccountFragment(config.url), authorization: null, proxied: false };
     const route = yield* this.#proxy
@@ -163,6 +172,22 @@ export class McpGateway {
     this.#handoff.recordSecret(route.success.bearer);
     return { url: route.success.url, authorization: route.success.bearer, proxied: true };
   });
+
+  #keyedAuthorization(config: McpServerConfig): string | null {
+    if (config.transport !== "http") return null;
+    const key = this.#serverKeys?.authorization(config.id) ?? null;
+    if (key) this.#handoff.recordSecret(key);
+    return key || null;
+  }
+
+  readonly savePreset = Effect.fn("McpGateway.savePreset")(function* (this: McpGateway, config: McpServerConfig) {
+    const previous = this.#servers.get(config.id);
+    yield* Effect.try({
+      try: () => this.#servers.save(config, undefined, { keepId: true }),
+      catch: (cause) => new McpGatewayFailed({ cause }),
+    });
+    return yield* this.changed("now", [config.name, previous?.name]);
+  }, Effect.uninterruptible);
 
   readonly #githubAuthorization = Effect.fnUntraced(function* (this: McpGateway) {
     const github = this.#githubConnector;
@@ -204,6 +229,7 @@ export class McpGateway {
       oauth !== null &&
       config.transport === "http" &&
       config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID &&
+      !this.#serverKeys?.authorization(config.id) &&
       !config.headers.some((pair) => pair.key.trim().toLowerCase() === "authorization") &&
       oauth.hasSignIn(config.url)
     );
@@ -309,6 +335,14 @@ export class McpGateway {
     const errors = mcpConfigErrors(config);
     const firstError = errors.name ?? errors.command ?? errors.url ?? errors.headers;
     if (firstError) return yield* new McpGatewayFailed({ cause: new Error(firstError) });
+    const keyed = this.#keyedAuthorization(config);
+    if (keyed !== null) {
+      const outcome = yield* inspectMcpServer(config, undefined, this.#toolRuntimes(), {
+        accessToken: () => Effect.succeed(keyed),
+        signIn: () => null,
+      }).pipe(toMcpGatewayFailed);
+      return { toolCount: outcome.toolCount, error: outcome.error };
+    }
     const stored = this.#oauth;
     const silent: Pick<McpOAuthAuthority, "accessToken" | "signIn"> | undefined =
       !options.interactive && options.storedCredentials && stored
@@ -410,6 +444,7 @@ export class McpGateway {
     args: McpToolArguments,
   ) {
     const github = config.id === GITHUB_CONNECTOR_MCP_SERVER_ID ? yield* this.#githubAuthorization() : null;
+    const keyed = this.#keyedAuthorization(config);
     const stored = this.#oauth;
     const sent: { token: string | null } = { token: null };
     const outcome = yield* callMcpServerTool(
@@ -419,18 +454,20 @@ export class McpGateway {
       this.#toolRuntimes(),
       config.id === GITHUB_CONNECTOR_MCP_SERVER_ID
         ? { accessToken: () => Effect.succeed(github) }
-        : stored
-          ? {
-              accessToken: (url) =>
-                stored.accessToken(url).pipe(
-                  Effect.tap((token) =>
-                    Effect.sync(() => {
-                      sent.token = token;
-                    }),
+        : keyed !== null
+          ? { accessToken: () => Effect.succeed(keyed) }
+          : stored
+            ? {
+                accessToken: (url) =>
+                  stored.accessToken(url).pipe(
+                    Effect.tap((token) =>
+                      Effect.sync(() => {
+                        sent.token = token;
+                      }),
+                    ),
                   ),
-                ),
-            }
-          : undefined,
+              }
+            : undefined,
     ).pipe(toMcpGatewayFailed);
     const refusedScope = "refusedScope" in outcome ? outcome.refusedScope : undefined;
     if (refusedScope === undefined || !stored || sent.token === null) return outcome;
@@ -498,7 +535,7 @@ export class McpGateway {
     const config = this.#httpRow(input.mcpServerId);
     const oauth = this.#oauth;
     return {
-      redirectUrl: oauth && config ? oauth.signInAppRedirectUrl(config.url) : (oauth?.redirectUrl ?? null),
+      redirectUrl: oauth?.redirectUrl ?? null,
       app: config && oauth ? oauth.signInApp(config.url) : null,
     };
   }

@@ -1,6 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
-import { sourceText } from "@openbot/i18n/source";
-import { registerSecretValue } from "@openbot/logging";
+import { sourceText } from "@marion/i18n/source";
+import { registerSecretValue } from "@marion/logging";
 import { Effect, Result, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";

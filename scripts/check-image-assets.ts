@@ -1,23 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 
 const ALLOWED_DIRECTORIES = [
   "build/",
   "src/renderer/src/assets/",
   "src/renderer/stories/assets/",
   "packages/ui/src/assets/",
-  "apps/mobile/assets/",
-  "apps/browser-extension/public/icons/",
-  "apps/auth-api/public/",
-  "apps/auth-api/content-art/",
-  "apps/auth-api/src/content/guides/media/",
-  "scripts/hosting/desktop/",
-  "docs/store-assets/",
 ] as const;
 
 const IMAGE_FILE = /\.(avif|bmp|gif|heic|icns|ico|jpe?g|mov|mp4|png|svg|tiff?|webm|webp)$/i;
 
-const logger = createOpenBotLogger("check-image-assets");
+const logger = createMarionLogger("check-image-assets");
 
 const result = spawnSync("git", ["ls-files", "-z"], { encoding: "utf8" });
 if (result.status !== 0) {

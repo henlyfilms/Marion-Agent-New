@@ -1,4 +1,4 @@
-import type { AgentStatus, BrowserTakeoverRequest, CentralAuthUser } from "@openbot/contracts/ipc";
+import type { AgentStatus, BrowserTakeoverRequest, OwnerProfile } from "@marion/contracts/ipc";
 import { createMemo, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
@@ -9,18 +9,7 @@ import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
-import { creditsHoldControls } from "../conversation/credits-hold-controls";
-import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
-import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
-import {
-  remoteMcpSignIn,
-  remoteRoutineRecovery,
-  serverCanAdminister,
-  serverSendsWebhookTests,
-  serverSetsWebhookSenderSecret,
-  serverSupportsCapability,
-} from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
@@ -34,7 +23,7 @@ import { ChannelErrorNotice } from "./ChannelConversationParts";
 import { createChannelConversation } from "./channel-conversation";
 import { useChannels } from "./channels-context";
 
-export function WorkspaceChannelConversation(props: { account: () => CentralAuthUser }) {
+export function WorkspaceChannelConversation(props: { account: () => OwnerProfile }) {
   const channels = useChannels();
   return (
     <Show when={channels.state.selectedId} keyed>
@@ -43,15 +32,15 @@ export function WorkspaceChannelConversation(props: { account: () => CentralAuth
   );
 }
 
-function DesktopChannelConversation(props: { channelId: string; account: () => CentralAuthUser }) {
+function DesktopChannelConversation(props: { channelId: string; account: () => OwnerProfile }) {
   const channels = useChannels();
   const platform = usePlatform();
   const scope = useServerScope();
   const connectors = useConnectors();
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
-  const { teamPresence, readerMemberId } = usePresence();
-  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const { readerMemberId } = usePresence();
+  const { activeServer } = useServers();
   const { serverSettingsOpen } = useServerSettings();
   const {
     appSettingsOpen,
@@ -73,14 +62,12 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     activateBrowserTab,
     closeBrowserTab,
   } = useBrowserTabs();
-  const { activeRemoteDesktopSession, remoteDesktopWorkspaceVisible, openRemoteDesktopWorkspace } = useRemoteDesktop();
   const windowPage = useWindowPage();
   const isOwnSender = (senderId: string) => {
-    const state = auth.centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
-      accountUserId: state.status === "signed_in" ? state.user.id : null,
-      onOwnComputer: activeServer()?.kind === "local",
+      accountUserId: auth.owner()?.id ?? null,
+      onOwnComputer: activeServer() !== undefined,
     });
   };
   const takeovers = createMemo(() => {
@@ -97,12 +84,11 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     isOwnSender,
     connectionReady: () => scope.loaded(),
     routines: {
-      localHost: () => activeServer()?.kind === "local",
-      onceSchedule: () => serverSupportsCapability(activeServer(), "routines-once-v1"),
-      eventsServerId: () => (serverCanAdminister(activeServer(), "events-v1") ? activeServer()?.id : undefined),
-      routineRecovery: () => remoteRoutineRecovery(activeServer()),
-      webhookTests: () => serverSendsWebhookTests(activeServer()),
-      webhookSenderSecret: () => serverSetsWebhookSenderSecret(activeServer()),
+      localHost: () => activeServer() !== undefined,
+      onceSchedule: () => true,
+      eventsServerId: () => (activeServer() !== undefined ? activeServer()?.id : undefined),
+      webhookTests: () => activeServer() !== undefined,
+      webhookSenderSecret: () => activeServer() !== undefined,
     },
     approvals,
     takeovers,
@@ -128,7 +114,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   trackUsageLimitShown(usageLimitAsk);
   const shownAgentStatus = (): AgentStatus =>
     scope.loaded() ? agentStatus() : { ...agentStatus(), phase: "starting" };
-  const responseStyle = createServerResponseStyle(activeServer, window.openbot.hostAdmin);
+  const responseStyle = createServerResponseStyle(activeServer, window.marion.hostAdmin);
   return (
     <Conversation
       channel={view.source}
@@ -158,15 +144,10 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       browserControlState={browserControlState()}
       server={activeServer()}
       responseStyle={responseStyle()}
-      presence={teamPresence()}
-      currentUserEmail={props.account().email}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={isOwnSender}
-      browserEnabled={!platform.landingPreview && activeServerSupportsCapability("browser-control")}
-      openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
-      remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}
-      remoteDesktopVisible={remoteDesktopWorkspaceVisible()}
-      remoteDesktopEnabled={!platform.landingPreview && activeServerSupportsCapability("remote-desktop")}
+      browserEnabled={!platform.landingPreview}
+      openLinksInBrowser={generalSettings().externalLinkTarget.kind === "marion"}
       prompt={view.prompt()}
       promptUiBlock={view.promptUiBlock()}
       approval={view.approval()}
@@ -177,7 +158,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       mcpSettingsOpen={skillsMarketplaceOpen()}
       globalOverlayOpen={
         globalSearchOpen() ||
-        joinServerOpen() ||
         serverSettingsOpen() ||
         appSettingsOpen() ||
         skillsMarketplaceOpen() ||
@@ -194,18 +174,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       onTypingChange={() => {}}
       onAnswerPrompt={view.onAnswerPrompt}
       onRespondToApproval={view.onRespondToApproval}
-      mediaApproval={{
-        ...view.mediaApproval,
-        setDefault: desktopMediaApprovalDefault(activeServerId),
-        hold: creditsHoldControls({
-          agents: agentList,
-          credits: windowPage.creditsMenu,
-          walletId: () =>
-            activeServer()?.kind === "local" ? (windowPage.creditsMenu().localServerId ?? null) : activeServerId(),
-          serverId: () => activeServer()?.id,
-          ...view.creditsHold,
-        }),
-      }}
       onRespondToBrowserTakeover={view.onRespondToBrowserTakeover}
       onCancelQueuedMessage={() => {}}
       onSteerQueuedMessage={() => {}}
@@ -213,13 +181,12 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       onReorderQueue={() => {}}
       onActivateBrowserTab={activateBrowserTab}
       onCloseBrowserTab={closeBrowserTab}
-      onOpenRemoteDesktop={openRemoteDesktopWorkspace}
       onStop={view.onStop}
       onDeleteMessage={view.deleteMessageAction()}
       canDeleteMessage={view.canDeleteMessage}
       onOpenMcpSignIn={(() => {
         const server = activeServer();
-        if (!server || (server.kind === "remote" && !remoteMcpSignIn(server))) return undefined;
+        if (!server) return undefined;
         return (mcpServerId: string) => {
           setPendingMcpSignIn(mcpServerId);
           setSkillsMarketplaceOpen(true);

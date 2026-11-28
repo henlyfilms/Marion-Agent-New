@@ -1,4 +1,4 @@
-import { chatVisualReply } from "@openbot/contracts/chat-visual";
+import { chatVisualReply } from "@marion/contracts/chat-visual";
 import type {
   AgentApproval,
   AgentDockBackupModel,
@@ -7,7 +7,7 @@ import type {
   AgentDockUsageLimit,
   BrowserTab,
   LocalBrowserSecretResponse,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   AppWindow,
   ArrowUp,
@@ -23,7 +23,7 @@ import {
   PinOff,
   Plus,
   X,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createMemo, For, onCleanup, Show } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { QuestionPromptBubble } from "../../components/QuestionPromptBubble";
@@ -38,7 +38,6 @@ import { ComposerEditor } from "../conversation/ComposerEditor";
 import { ApprovalCard, BrowserTakeoverCard } from "../conversation/ConversationPrompts";
 import { createComposerRowsResize } from "../conversation/createComposerRowsResize";
 import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
-import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import { DRAFT_THREAD_ID } from "../conversation/threads/thread-types";
 import { ComposerVoiceControls, type VoicePhase } from "../conversation/VoiceRecordingMorph";
 import { SidebarWaitIcon } from "../sidebar/SidebarAgentIndicator";
@@ -75,7 +74,6 @@ export interface AgentDockChatAnswers {
   secret: (takeover: AgentDockTakeover, input: LocalBrowserSecretResponse) => Promise<void>;
   usageLimitSend: (limit: AgentDockUsageLimit, option: AgentDockBackupModel, remember: boolean) => Promise<void>;
   usageLimitWait: (limit: AgentDockUsageLimit) => void;
-  media?: MediaApprovalControls | undefined;
 }
 
 export interface AgentDockPendingMessage {
@@ -613,7 +611,6 @@ export function AgentDockChat(props: {
                         approval={current().approval}
                         onApprove={() => respond(current().approval, "accept")}
                         onReject={() => respond(current().approval, "decline")}
-                        media={props.answers?.media}
                       />
                     </div>
                   )}

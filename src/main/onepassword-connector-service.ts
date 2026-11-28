@@ -8,9 +8,9 @@ import {
   type OnePasswordConnectInput,
   type OnePasswordConnectorStatus,
   type OnePasswordSetup,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText, registerSecretValue, toLogValue } from "@marion/logging";
 import { Deferred, Effect, Exit, Schedule, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import {
@@ -26,9 +26,9 @@ import type { OnePasswordConnectorRecord, OnePasswordConnectorStore } from "./on
 import { OnePasswordOperationError, onePasswordCall, onePasswordDecode } from "./onepassword-effects";
 import type { RuntimeTarget } from "./provider-runtime-descriptors";
 
-const logger = createOpenBotLogger("onepassword-connector");
+const logger = createMarionLogger("onepassword-connector");
 
-const ONEPASSWORD_SHARED_VAULT = "Shared with OpenBot";
+const ONEPASSWORD_SHARED_VAULT = "Shared with Marion Agent";
 const MIN_CLI_VERSION = [2, 18] as const;
 const CLI_TIMEOUT_MS = 2 * 60_000;
 const SETUP_CHECK_TIMEOUT_MS = 15_000;
@@ -199,7 +199,11 @@ const runOnePasswordCli: OnePasswordCliRunner = async (executable, args, signal)
 
 async function createSdkClient(token: string, appVersion: string): Promise<OnePasswordClient> {
   const sdk = await import("@1password/sdk");
-  const client = await sdk.createClient({ auth: token, integrationName: "OpenBot", integrationVersion: appVersion });
+  const client = await sdk.createClient({
+    auth: token,
+    integrationName: "Marion Agent",
+    integrationVersion: appVersion,
+  });
   return {
     vaults: { list: () => client.vaults.list() },
     items: {
@@ -629,7 +633,7 @@ export class OnePasswordConnectorService implements PasswordVault {
           "create",
           ONEPASSWORD_SHARED_VAULT,
           "--description",
-          "Logins that OpenBot agents may use to sign in to sites.",
+          "Logins that Marion Agent agents may use to sign in to sites.",
           ...scope,
           "--format",
           "json",
@@ -640,7 +644,7 @@ export class OnePasswordConnectorService implements PasswordVault {
       [
         "service-account",
         "create",
-        `OpenBot on ${this.#hostName}`,
+        `Marion Agent on ${this.#hostName}`,
         "--vault",
         `${vaultId}:read_items`,
         ...scope,

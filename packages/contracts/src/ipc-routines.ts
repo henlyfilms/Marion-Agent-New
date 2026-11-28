@@ -5,11 +5,11 @@ import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values"
 export type RoutineIntervalUnit = "minutes" | "hours" | "days";
 
 export const ROUTINE_MINIMUM_INTERVAL_MINUTES = 3;
-export type RoutineDaySelection =
+type RoutineDaySelection =
   | { kind: "every-day" }
   | { kind: "days-of-week"; days: number[] }
   | { kind: "days-of-month"; days: number[] };
-export type RoutineTimeSelection =
+type RoutineTimeSelection =
   | { kind: "at-time"; time: string }
   | { kind: "every"; amount: number; unit: Exclude<RoutineIntervalUnit, "days"> };
 

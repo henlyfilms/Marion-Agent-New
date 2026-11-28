@@ -13,13 +13,15 @@ import {
   COMPUTER_USE_MCP_SERVER_ID,
   DEFAULT_RESPONSE_STYLE,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  MARION_LIFE_MCP_SERVER_ID,
   type McpServerConfig,
   type ResponseStyle,
+  type UniversalMemory,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { type AgentClient, type AgentProvider, ProviderStoppedError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -81,6 +83,7 @@ import { isProviderTimeout } from "./provider-status";
 import { sessionSettingsIdentity } from "./session-settings";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
+import { universalMemoryPromptEntries } from "./universal-team-source";
 import {
   AGENT_INSTRUCTIONS_FILE_BYTES,
   missingInstructionFileNames,
@@ -100,7 +103,7 @@ import {
   workspaceWritableRoots,
 } from "./workspace-sandbox";
 
-const logger = createOpenBotLogger("thread-lifecycle");
+const logger = createMarionLogger("thread-lifecycle");
 
 const CODEX_MCP_ADAPTER_VERSION = 10;
 
@@ -111,7 +114,7 @@ const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude"
 export type RuntimeRefreshTiming = "now" | "after-background-work";
 
 type CodexToolApprovals = Array<[string, DynamicRecord]>;
-const SESSION_NAME_PREFIX = "OpenBot · ";
+const SESSION_NAME_PREFIX = "Marion Agent · ";
 
 interface InstructionsFileInPrompt {
   fileName: PromptInstructionsFile["fileName"];
@@ -193,7 +196,7 @@ export interface ThreadLifecycleOptions {
   branchThread?: (threadId: string) => boolean;
   importedHistory?: (threadId: string) => boolean;
   routineThread?: (threadId: string) => boolean;
-  asksFirst?: (agentId: string) => boolean;
+  universalMemories?: () => readonly UniversalMemory[];
 }
 
 export class ThreadLifecycle {
@@ -228,7 +231,7 @@ export class ThreadLifecycle {
   readonly #branchThread: (threadId: string) => boolean;
   readonly #importedHistory: (threadId: string) => boolean;
   readonly #routineThread: (threadId: string) => boolean;
-  readonly #asksFirst: (agentId: string) => boolean;
+  readonly #universalMemories: () => readonly UniversalMemory[];
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #givenTurnContext = new Map<string, string>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
@@ -272,11 +275,11 @@ export class ThreadLifecycle {
     this.#branchThread = options.branchThread ?? (() => false);
     this.#importedHistory = options.importedHistory ?? (() => false);
     this.#routineThread = options.routineThread ?? (() => false);
-    this.#asksFirst = options.asksFirst ?? (() => false);
+    this.#universalMemories = options.universalMemories ?? (() => []);
   }
 
   approvalPolicy(agent: Pick<AgentSummary, "id" | "access">): CodexApprovalPolicy {
-    return codexApprovalPolicy(agent, this.#asksFirst(agent.id));
+    return codexApprovalPolicy(agent);
   }
 
   #toolRuntimes(): McpToolRuntimes {
@@ -683,7 +686,7 @@ export class ThreadLifecycle {
         instructionsFile,
         yield* this.#workspaceSkills(agent, client),
       ),
-      serviceName: "openbot",
+      serviceName: "marion",
       dynamicTools: visibleDynamicTools(client.provider),
     };
     return { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params };
@@ -1087,8 +1090,8 @@ export class ThreadLifecycle {
     return client.provider === "codex" || agentComputerUseEnabled(agent) ? {} : { computerUse: false };
   }
 
-  #mcpAgentParam(agent: AgentSummary, client: AgentClient): { openbotAgentId?: string } {
-    return client.provider === "codex" ? {} : { openbotAgentId: agent.id };
+  #mcpAgentParam(agent: AgentSummary, client: AgentClient): { marionAgentId?: string } {
+    return client.provider === "codex" ? {} : { marionAgentId: agent.id };
   }
 
   #channelToolsParam(client: AgentClient, publicThreadId: string): { channelTools?: true } {
@@ -1199,8 +1202,10 @@ export class ThreadLifecycle {
     workspaceSkills: readonly string[] = [],
   ): DynamicRecord {
     const memoryEnabled = agentMemoryEnabled(agent);
-    const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
+    const universal = universalMemoryPromptEntries(this.#universalMemories());
+    const memories = memoryEnabled ? [...universal, ...this.#memories.essentialFor(agent.id)] : [];
     const options = {
+      universalMemories: memoryEnabled ? [] : universal.map((memory) => memory.text),
       computerUseInOwnChat,
       computerUseNotReady:
         agentComputerUseEnabled(agent) && !mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID),
@@ -1217,7 +1222,7 @@ export class ThreadLifecycle {
       memoryReview: this.#memoryReview(),
       skillRevision: this.#skillRevision(),
       memoryLimit: this.#memories.limit(),
-      storedMemoryCount: this.#memories.listFor(agent.id).length,
+      storedMemoryCount: this.#memories.listFor(agent.id).length + (memoryEnabled ? universal.length : 0),
       memoriesInTurns: memoryEnabled && client.turnContext === true,
       teammatesInTurns: client.turnContext === true,
       savedLoginsInTurns: client.turnContext === true,
@@ -1227,12 +1232,13 @@ export class ThreadLifecycle {
       workspaceSkills,
       httpMcpServers: mcpServers.some((config) => config.transport === "http"),
       mcpApps: mcpServers.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
+      marionLife: mcpServers.some((config) => config.id === MARION_LIFE_MCP_SERVER_ID),
       deferredMcpServers:
         client.provider === "codex"
           ? codexDeferredMcpServers(mcpServers).map((config) => config.name)
           : client.provider === "opencode"
             ? openCodeMcpServers(mcpServers).map((config) => config.name)
-            : // Antigravity 1.5 leaves the tools over its schema budget out (#7427). OpenBot runs the
+            : // Antigravity 1.5 leaves the tools over its schema budget out (#7427). Marion Agent runs the
               client.provider === "antigravity"
               ? mcpServers
                   .filter((config) => mcpFallbackRunsServer(config, agent))

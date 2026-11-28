@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 import { devInstanceRegistryDirectory } from "./instance-registry";
 import {
   assertRegistryDirectoryOwnership,
@@ -10,16 +10,16 @@ import {
   writeRegistryFile,
 } from "./registry-files";
 
-export type DevStackService = "api" | "remote" | "app" | "test-client" | "storybook";
+export type DevStackService = "app" | "storybook";
 
-const DEV_STACK_SERVICES: readonly DevStackService[] = ["api", "remote", "app", "test-client", "storybook"];
+const DEV_STACK_SERVICES: readonly DevStackService[] = ["app", "storybook"];
 
 export interface DevStackPort {
   name: string;
   port: number;
 }
 
-export interface DevStackProcess {
+interface DevStackProcess {
   name: DevStackService;
   pid: number;
   startedAt: number;
@@ -83,7 +83,7 @@ function parseEach<T>(raw: unknown, parseOne: (value: unknown) => T | null): T[]
   return parsed;
 }
 
-export function parseDevStackRecord(raw: unknown): DevStackRecord | null {
+function parseDevStackRecord(raw: unknown): DevStackRecord | null {
   if (!isDynamicRecord(raw)) return null;
   const { services, projectRoot, supervisorPid, startedAt, ports, processes } = raw;
   const parsedServices = parseEach(services, (value) => (isOneOf(DEV_STACK_SERVICES, value) ? value : null));
@@ -119,7 +119,7 @@ export function removeDevStackRecord(
 
 export type RecordedProcessLiveness = (entry: { pid: number; startedAt: number }) => boolean;
 
-export function holdsDevStackResources(entry: { pid: number; startedAt: number }): boolean {
+function holdsDevStackResources(entry: { pid: number; startedAt: number }): boolean {
   return isLiveRecordedProcess(entry) || isProcessGroupAlive(entry.pid);
 }
 
@@ -127,10 +127,7 @@ function supervisor(record: DevStackRecord): { pid: number; startedAt: number } 
   return { pid: record.supervisorPid, startedAt: record.startedAt };
 }
 
-export function isDevStackLive(
-  record: DevStackRecord,
-  isLive: RecordedProcessLiveness = holdsDevStackResources,
-): boolean {
+function isDevStackLive(record: DevStackRecord, isLive: RecordedProcessLiveness = holdsDevStackResources): boolean {
   return isLive(supervisor(record)) || record.processes.some((entry) => isLive(entry));
 }
 

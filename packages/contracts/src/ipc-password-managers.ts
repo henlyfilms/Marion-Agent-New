@@ -1,18 +1,18 @@
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-export const PASSWORD_MANAGER_IDS = ["onepassword", "bitwarden", "protonpass"] as const;
+const PASSWORD_MANAGER_IDS = ["onepassword", "bitwarden", "protonpass"] as const;
 export type PasswordManagerId = (typeof PASSWORD_MANAGER_IDS)[number];
 
-export const PASSWORD_MANAGER_STATES = ["disconnected", "signing-in", "connected", "failed"] as const;
-export type PasswordManagerState = (typeof PASSWORD_MANAGER_STATES)[number];
+const PASSWORD_MANAGER_STATES = ["disconnected", "signing-in", "connected", "failed"] as const;
+type PasswordManagerState = (typeof PASSWORD_MANAGER_STATES)[number];
 
-export const PASSWORD_MANAGER_STEPS = ["browser", "extra-password", "setup"] as const;
+const PASSWORD_MANAGER_STEPS = ["browser", "extra-password", "setup"] as const;
 export type PasswordManagerStep = (typeof PASSWORD_MANAGER_STEPS)[number];
 
-export const PASSWORD_MANAGER_METHODS = ["browser", "key"] as const;
+const PASSWORD_MANAGER_METHODS = ["browser", "key"] as const;
 export type PasswordManagerMethod = (typeof PASSWORD_MANAGER_METHODS)[number];
 
-export const PASSWORD_MANAGER_ERROR_CODES = ["plan", "expired", "extra-password"] as const;
+const PASSWORD_MANAGER_ERROR_CODES = ["plan", "expired", "extra-password"] as const;
 export type PasswordManagerErrorCode = (typeof PASSWORD_MANAGER_ERROR_CODES)[number];
 
 export interface PasswordManagerStatus {
@@ -103,20 +103,4 @@ export function decodePasswordManagerStatus(value: unknown): PasswordManagerStat
     error: value.error,
     errorCode: known(PASSWORD_MANAGER_ERROR_CODES, value.errorCode),
   };
-}
-
-export function decodePasswordManagerStatuses(value: unknown): PasswordManagerStatus[] {
-  if (!Array.isArray(value)) throw new Error("Invalid password manager list.");
-  return value.flatMap((status) => decodePasswordManagerStatus(status) ?? []);
-}
-
-export function decodeHostPasswordManagerList(value: unknown): PasswordManagerStatus[] {
-  if (!isDynamicRecord(value)) throw new Error("Invalid password manager list.");
-  return decodePasswordManagerStatuses(value.managers);
-}
-
-export function decodeHostPasswordManagerStatus(value: unknown): PasswordManagerStatus {
-  const status = decodePasswordManagerStatus(value);
-  if (!status) throw new Error("Invalid password manager status.");
-  return status;
 }

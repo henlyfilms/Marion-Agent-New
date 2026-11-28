@@ -1,4 +1,4 @@
-import { agentSteersTurns } from "@openbot/contracts/agent-providers";
+import { agentSteersTurns } from "@marion/contracts/agent-providers";
 import {
   BROWSER_DOCK_LIMITS,
   type BrowserDockAction,
@@ -11,15 +11,13 @@ import {
   isBrowserDockIsland,
   queueHoldWorker,
   routineRunsTurn,
-} from "@openbot/contracts/ipc";
-import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
-import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@openbot/ui/data";
-import { BrowserDock, type BrowserIslandContent } from "@openbot/ui/features/browser/BrowserDock";
-import { browserActionLabel } from "@openbot/ui/features/browser/browser-action-labels";
-import { useText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { ComposerAgent, ComposerMcpServer, ComposerSkill } from "@marion/ui/data";
+import { BrowserDock, type BrowserIslandContent } from "@marion/ui/features/browser/BrowserDock";
+import { browserActionLabel } from "@marion/ui/features/browser/browser-action-labels";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, Show, snapshot, untrack } from "solid-js";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { browserSecretVault } from "./browser-secret-vault";
 import { conversationPort } from "./conversation-port";
 import { conversationRuntime } from "./conversation-runtime";
@@ -45,7 +43,6 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     respondToBrowserTakeover,
     takeBrowserControl,
     releaseBrowserControl,
-    localSignIn,
     openExternalMessageUrl,
     setActiveRightPanel,
   } = useConversationViewScope();
@@ -144,11 +141,10 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     const content = island();
     if (!tab || content?.kind !== "activity") return undefined;
     if (content.control === "request") {
-      if (takeover()?.reason === "sign-in-blocked" && localSignIn.canStart(tab)) return undefined;
       return async () => void (await respondToBrowserTakeover("complete"));
     }
     if (content.control === "user") return () => releaseBrowserControl(tab.id);
-    if (!serverSupportsCapability(props.server, BROWSER_USER_CONTROL_CAPABILITY)) return undefined;
+
     return () => takeBrowserControl(tab.id);
   };
 
@@ -387,10 +383,9 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             onReorder={reorderPresentedQueue}
             onHandoff={onHandoff()}
             vault={browserSecretVault(props.server)}
-            onRespondSecret={(input) => conversationRuntime(props).agent.respondToBrowserSecret(input)}
+            onRespondSecret={(input) => conversationRuntime().agent.respondToBrowserSecret(input)}
             onAnswerPrompt={answerPrompt}
             onRespondApproval={respondApproval}
-            media={props.mediaApproval}
             onDismissReply={dismissReply}
             onOpenChat={() => setActiveRightPanel("browser")}
             onSelectAgent={props.onSelectAgent}

@@ -8,20 +8,12 @@ import {
   assertSupportedAttachmentName,
   isOpenableAttachmentName,
   isSupportedAttachmentNameFor,
-} from "@openbot/contracts/attachment-files";
-import {
-  legacyTeamCapabilities,
-  TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY,
-  TEAM_CURRENT_CAPABILITIES,
-  TEAM_PROTOCOL_V9_ONLY_CAPABILITIES,
-  teamCapabilitiesForProtocol,
-} from "@openbot/contracts/team-protocol/current";
-import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@openbot/contracts/team-protocol/v9";
+} from "@marion/contracts/attachment-files";
 import { Effect } from "effect";
 import { AttachmentFiles } from "../src/backend/attachment-files";
 
 const workspace = dirname(dirname(import.meta.filename));
-const artifactPath = join(workspace, ".openbot-build", "any-file-attachment-e2e", "report.json");
+const artifactPath = join(workspace, ".marion-build", "any-file-attachment-e2e", "report.json");
 
 function digest(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -43,7 +35,7 @@ const heif = ftyp("mif1", "mif1", "heic");
 const avif = ftyp("avif", "mif1", "miaf");
 
 async function run() {
-  const root = await mkdtemp(join(tmpdir(), "openbot-any-file-attachment-"));
+  const root = await mkdtemp(join(tmpdir(), "marion-any-file-attachment-"));
   try {
     const sharedRoot = join(root, "shared");
     const files = new AttachmentFiles({ userDataPath: join(root, "user-data"), sharedRoot });
@@ -162,15 +154,6 @@ async function run() {
     assert.equal(isSupportedAttachmentNameFor("office.ovpn", newHost), true);
     assert.equal(isSupportedAttachmentNameFor("kubeconfig", newHost), true);
     assert.equal(isSupportedAttachmentNameFor("logo.svg", { ...newHost, svg: false }), false);
-    assert.equal(
-      legacyTeamCapabilities(TEAM_CURRENT_CAPABILITIES).includes(TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY),
-      false,
-    );
-    assert.equal(TEAM_PROTOCOL_V9_ONLY_CAPABILITIES.has(TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY), true);
-    assert.equal(teamCapabilitiesForProtocol(8).includes(TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY), false);
-    assert.equal(teamCapabilitiesForProtocol(9).includes(TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY), true);
-    assert.ok(teamCapabilitiesForProtocol(8).length <= 128);
-    assert.ok(teamCapabilitiesForProtocol(9).length <= TEAM_PROTOCOL_V9_CAPABILITY_LIMIT);
 
     return {
       status: "pass",

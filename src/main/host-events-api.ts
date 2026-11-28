@@ -3,18 +3,16 @@ import type {
   EventActivity,
   EventRoutine,
   EventRoutineRef,
-  EventRoutineRun,
   EventStatus,
   ListEventActivityInput,
-  ListEventRoutineRunsInput,
   ListEventRoutinesInput,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
   SetWebhookSecretInput,
   WebhookSecret,
   WebhookTestResult,
-} from "@openbot/contracts/ipc-events";
-import { matchingSourceKeys } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc-events";
+import { matchingSourceKeys } from "@marion/i18n/source";
 import { type Effect, Schema } from "effect";
 
 export class HostEventsFailure extends Schema.TaggedError<HostEventsFailure>()("HostEventsFailure", {
@@ -39,5 +37,4 @@ export interface HostEventsApi {
   giveSecretToAgent(input: EventRoutineRef): Effect.Effect<AgentWebhookSecret, HostEventsFailure>;
   sendTestEvent(input: EventRoutineRef): Effect.Effect<WebhookTestResult, HostEventsFailure>;
   listActivity(input: ListEventActivityInput): Effect.Effect<EventActivity[], HostEventsFailure>;
-  listRoutineRuns(input: ListEventRoutineRunsInput): Effect.Effect<EventRoutineRun[], HostEventsFailure>;
 }

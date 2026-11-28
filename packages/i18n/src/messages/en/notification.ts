@@ -4,7 +4,6 @@ export const messages = defineMessages("notification", {
   "notification.needsInput": "Needs your input.",
   "notification.needsApproval": "Needs your approval.",
   "notification.needsBrowserStep": "Needs you to finish a step in the browser.",
-  "notification.waitsForSignIn": "Waits for {provider} sign-in.",
   "notification.needsApprovalFor": "Needs your approval: {action}",
   "notification.finished": "Finished working.",
   "notification.workflowApproval": "A step waits for your approval.",
@@ -16,8 +15,8 @@ export const messages = defineMessages("notification", {
   "notification.channelMessage": "Sent a message.",
   "notification.usageLimit.title": "{provider} account reached its limit",
   "notification.usageLimit.body": {
-    one: "{count} agent waits. OpenBot will try again later.",
-    other: "{count} agents wait. OpenBot will try again later.",
+    one: "{count} agent waits. Marion Agent will try again later.",
+    other: "{count} agents wait. Marion Agent will try again later.",
   },
   "notification.usageLimit.bodyResets": {
     one: "{count} agent waits. Resets {reset}.",
@@ -28,7 +27,7 @@ export const messages = defineMessages("notification", {
   "notification.machineAlert.cpu": "{server}: CPU {percent} busy",
   "notification.machineAlert.body": "It passed the alert level of {level}. See Server settings > Storage.",
   "notification.test": "Notifications are working.",
-  "notification.welcome": "OpenBot will tell you here when an agent needs you.",
+  "notification.welcome": "Marion Agent will tell you here when an agent needs you.",
   "notification.toast.region": "Notifications",
   "notification.toast.close": "Close notification",
 });

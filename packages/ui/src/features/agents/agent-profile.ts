@@ -1,6 +1,6 @@
-import type { ClientAgentSummary } from "@openbot/contracts/ipc";
-import { markdownImageNames, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
+import type { ClientAgentSummary } from "@marion/contracts/ipc";
+import { markdownImageNames, markdownPreviewText } from "@marion/contracts/markdown-preview-text";
+import { cleanAgentMessageText } from "@marion/team-client/agent-message-text";
 import type { AgentProfile } from "../../data";
 import { currentText } from "../../text";
 
@@ -14,6 +14,9 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     provider: stored.provider,
     model: stored.model,
     reasoningEffort: stored.reasoningEffort,
+    ...(stored.followsDefaultModel ? { followsDefaultModel: true } : {}),
+    ...(stored.followsDefaultEffort ? { followsDefaultEffort: true } : {}),
+    ...(stored.executive ? { executive: true } : {}),
     ...(stored.providerAccountId === undefined ? {} : { providerAccountId: stored.providerAccountId }),
     ...(stored.access === undefined ? {} : { access: stored.access }),
     ...(stored.computerUse === undefined ? {} : { computerUse: stored.computerUse }),
@@ -38,6 +41,9 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     avatarHue: stored.avatarHue,
     ...(stored.avatarColor == null ? {} : { avatarColor: stored.avatarColor }),
     ...(stored.chatColor === undefined ? {} : { chatColor: stored.chatColor }),
+    ...(stored.avatarShape === undefined ? {} : { avatarShape: stored.avatarShape }),
+    ...(stored.avatarGlow === undefined ? {} : { avatarGlow: stored.avatarGlow }),
+    ...(stored.avatarStemColor === undefined ? {} : { avatarStemColor: stored.avatarStemColor }),
     avatarUrl: stored.avatarUrl,
     ...(stored.marketplaceSource === undefined ? {} : { marketplaceSource: stored.marketplaceSource }),
     updatedAt: stored.updatedAt,

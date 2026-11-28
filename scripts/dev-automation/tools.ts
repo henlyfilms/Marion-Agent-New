@@ -1,7 +1,7 @@
 import { lstatSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
-import { dummyLogger, type Logger, redactText } from "@openbot/logging";
+import { dummyLogger, type Logger, redactText } from "@marion/logging";
 import type { Page } from "playwright-core";
 import { describeTarget } from "./page-url";
 
@@ -140,7 +140,7 @@ const SENSITIVE_CONTROL_NAME = /one[\s-]?time|passcode|password|\botp\b|secret|t
 
 const NAMED_NODE = /^(\s*)- ([a-z]+) "((?:[^"\\]|\\.)*)"((?: \[[^\]]*\])*)(?::(.*))?$/u;
 
-export function redactSensitiveSnapshotValues(yaml: string): string {
+function redactSensitiveSnapshotValues(yaml: string): string {
   const lines: string[] = [];
   const sensitiveIndents: number[] = [];
   let replaced = false;

@@ -2,7 +2,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { IPC_ENDPOINTS, type IpcEndpoint, type IpcEndpointGroup } from "@openbot/contracts/ipc";
+import { IPC_ENDPOINTS, type IpcEndpoint, type IpcEndpointGroup } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
@@ -50,8 +50,6 @@ const TRUSTED_WRAPPERS = /\bhandleTrusted(?:WithEvent)?\b/;
 const WRAPPER_CHANNEL_PARAMETER = "channel";
 
 const SENDER_CHECK = "isTrustedRendererUrl";
-
-const TWIN_DECODER_FLOOR = 8;
 
 const TWIN_ALIAS_FIXTURE = `
 const decodeAliasedFromMain = decodeAliasedFromHost;
@@ -195,14 +193,6 @@ describe("IPC channel coverage", () => {
     expect(declared).toEqual([]);
   });
 
-  it("gives every FromHost decoder a FromMain twin, and the reverse", () => {
-    const host = twinDecoders(mainSources, "Host");
-    const main = twinDecoders(preloadSources, "Main");
-
-    expect(host.length).toBeGreaterThanOrEqual(TWIN_DECODER_FLOOR);
-    expect(host).toEqual(main);
-  });
-
   it("declares each twin decoder rather than aliasing the other", () => {
     expect(aliasedTwinsIn(TWIN_ALIAS_FIXTURE)).toEqual([
       "decodeAliasedFromMain",
@@ -240,18 +230,6 @@ function channelsOfKind(kind: IpcEndpoint["kind"]): readonly string[] {
     }
   }
   return ids.sort();
-}
-
-function twinDecoders(files: readonly string[], side: "Host" | "Main"): readonly string[] {
-  const declaration = new RegExp(`(?:function|const)\\s+(decode[A-Za-z0-9_]*)From${side}\\b`, "g");
-  const names = new Set<string>();
-  for (const file of files) {
-    for (const match of readSource(file).matchAll(declaration)) {
-      const name = match[1];
-      if (name !== undefined) names.add(name);
-    }
-  }
-  return [...names].sort();
 }
 
 const TWIN_ASSIGNMENT = /const\s+(decode[A-Za-z0-9_]*From(?:Host|Main))\s*(?::(?:[^=;]|=>)+)?=\s*([^;]+);/g;

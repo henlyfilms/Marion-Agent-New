@@ -1,6 +1,6 @@
-import { AppLogo } from "@openbot/brand";
-import type { AppTextKey } from "@openbot/i18n";
-import { Button, ChevronDown, Dialog, ExternalLink, Heading, IconButton, Text, TriangleAlert, X } from "@openbot/ui";
+import { AppLogo } from "@marion/brand";
+import type { AppTextKey } from "@marion/i18n";
+import { Button, ChevronDown, Dialog, Heading, IconButton, Text, TriangleAlert, X } from "@marion/ui";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, onSettled, Show, Switch } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
 import { useText } from "../../text";
@@ -28,7 +28,6 @@ export interface WhatsNewDialogProps {
   previousVersion: string | null;
   notes: WhatsNewNotes;
   onRetry: () => void;
-  onOpenChangelog: () => void;
 }
 
 export function WhatsNewDialog(props: WhatsNewDialogProps) {
@@ -83,10 +82,6 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
             <WhatsNewBody notes={props.notes} releases={releases()} onRetry={retry} />
 
             <footer class="whats-new-actions">
-              <Button type="button" variant="ghost" onClick={() => props.onOpenChangelog()}>
-                {t("update.whatsNew.changelog")}
-                <ExternalLink aria-hidden="true" />
-              </Button>
               <Button
                 ref={(element: HTMLButtonElement) => {
                   doneButton = element;
@@ -105,11 +100,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
   );
 }
 
-export function WhatsNewBody(props: {
-  notes: WhatsNewNotes;
-  releases: readonly WhatsNewRelease[];
-  onRetry: () => void;
-}) {
+function WhatsNewBody(props: { notes: WhatsNewNotes; releases: readonly WhatsNewRelease[]; onRetry: () => void }) {
   const { t } = useText();
   const summary = createMemo(() => summarizeWhatsNew(props.releases));
   const noticeTitleId = createUniqueId();

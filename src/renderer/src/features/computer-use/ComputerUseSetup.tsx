@@ -1,5 +1,5 @@
-import type { ComputerUseState, MacPermissionId } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import type { ComputerUseState, MacPermissionId } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertActions,
@@ -24,10 +24,9 @@ import {
   SettingsSection,
   Skeleton,
   TriangleAlert,
-} from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
-import { desktopAnalytics } from "../../analytics";
 import { idleRestartTarget } from "../updates/updates-port";
 import { computerUsePort } from "./computer-use-port";
 
@@ -81,7 +80,6 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
     if (busyPermission()) return;
     setBusyPermission(permission);
     setError(null);
-    desktopAnalytics.track("computer_use_action", { action: "permission_opened", permission });
     try {
       const next = await computerUsePort().computerUse.openPermissionPane(permission);
       if (!disposed) setState(next);

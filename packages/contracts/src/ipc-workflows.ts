@@ -3,7 +3,7 @@ import { isCreditAmount } from "./credits";
 import { INPUT_LIMITS } from "./input-limits";
 import { integerInRange, isBoundedString, isFiniteNumber, isIdentifier } from "./ipc-bounded-values";
 import { isRoutineSchedule, type RoutineSchedule } from "./ipc-routines";
-import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export function isWorkflowFormat(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
@@ -25,7 +25,7 @@ export const WORKFLOW_NODE_KINDS = [
 ] as const;
 export type WorkflowNodeKind = (typeof WORKFLOW_NODE_KINDS)[number];
 
-export const WORKFLOW_ANNOTATION_KINDS = ["text", "note", "shape"] as const satisfies readonly WorkflowNodeKind[];
+const WORKFLOW_ANNOTATION_KINDS = ["text", "note", "shape"] as const satisfies readonly WorkflowNodeKind[];
 
 export function isWorkflowStepKind(kind: WorkflowNodeKind): boolean {
   return !isOneOf(WORKFLOW_ANNOTATION_KINDS, kind);
@@ -74,14 +74,7 @@ export type WorkflowMediaKind = (typeof WORKFLOW_MEDIA_KINDS)[number];
 
 export const WORKFLOW_MEDIA_ASPECTS = ["1:1", "4:3", "16:9", "9:16", "4:5", "5:4", "21:9", "3:4"] as const;
 export type WorkflowMediaAspect = (typeof WORKFLOW_MEDIA_ASPECTS)[number];
-export const WORKFLOW_MEDIA_CATALOG_V1_ASPECTS: readonly WorkflowMediaAspect[] = [
-  "1:1",
-  "4:3",
-  "16:9",
-  "9:16",
-  "4:5",
-  "5:4",
-];
+const WORKFLOW_MEDIA_CATALOG_V1_ASPECTS: readonly WorkflowMediaAspect[] = ["1:1", "4:3", "16:9", "9:16", "4:5", "5:4"];
 const WORKFLOW_IMAGE_ASPECTS = WORKFLOW_MEDIA_CATALOG_V1_ASPECTS;
 const WORKFLOW_VIDEO_ASPECTS: readonly WorkflowMediaAspect[] = ["1:1", "4:3", "16:9", "9:16"];
 export const WORKFLOW_MEDIA_LEGACY_ASPECTS: readonly WorkflowMediaAspect[] = WORKFLOW_VIDEO_ASPECTS;
@@ -95,7 +88,7 @@ export interface WorkflowMediaSize {
   height: number;
 }
 
-export type WorkflowMediaProvider = "codex" | "grok" | "sunra" | "higgsfield" | "openbot";
+export type WorkflowMediaProvider = "codex" | "grok" | "sunra" | "higgsfield" | "marion";
 
 export interface WorkflowMediaModel {
   id: string;
@@ -142,7 +135,6 @@ export const WORKFLOW_MEDIA_MODE_OPTION = "mode";
 export const WORKFLOW_MEDIA_OPTIONS_MAX = 16;
 export const WORKFLOW_MEDIA_OPTION_VALUES_MAX = 16;
 export const WORKFLOW_MEDIA_OPTION_TEXT_MAX = 64;
-export const WORKFLOW_MEDIA_SWITCH_VALUES = ["off", "on"] as const;
 
 const SUNRA_IMAGE_RESOLUTIONS = ["1K", "2K", "4K"] as const;
 const SUNRA_VIDEO_RESOLUTIONS = ["720p", "1080p"] as const;
@@ -295,7 +287,7 @@ export function workflowAssetType(file: { name: string; type: string }, clips: b
 }
 
 export const WORKFLOW_VIDEO_DURATIONS = [6, 10] as const;
-export const WORKFLOW_VIDEO_RESOLUTIONS = ["480p", "720p"] as const;
+const WORKFLOW_VIDEO_RESOLUTIONS = ["480p", "720p"] as const;
 
 export const WORKFLOW_VIDEO_VOICES = [
   { id: "ara", name: "Ara" },
@@ -303,7 +295,6 @@ export const WORKFLOW_VIDEO_VOICES = [
   { id: "leo", name: "Leo" },
   { id: "rex", name: "Rex" },
 ] as const;
-export type WorkflowVideoVoice = (typeof WORKFLOW_VIDEO_VOICES)[number]["id"];
 
 export function workflowMediaKind(fields: WorkflowFields): WorkflowMediaKind {
   return fields.media === "video" ? "video" : "image";
@@ -326,15 +317,6 @@ export function workflowVideoDurations(model: WorkflowMediaRange | null | undefi
 }
 
 export const WORKFLOW_MEDIA_CATALOG_DURATIONS_MAX = 64;
-const WORKFLOW_VIDEO_LENGTH_CHOICES = 5;
-
-export function workflowVideoLengthChoices(durations: readonly number[]): number[] {
-  const sorted = [...new Set(durations)].sort((left, right) => left - right);
-  if (sorted.length <= WORKFLOW_VIDEO_LENGTH_CHOICES) return sorted;
-  const first = sorted[0];
-  const last = sorted[sorted.length - 1];
-  return sorted.filter((value) => value === first || value === last || value % 5 === 0);
-}
 
 export function workflowMediaResolutions(
   model: WorkflowMediaRange | null | undefined,
@@ -352,7 +334,7 @@ export function isWorkflowMediaSide(value: unknown): value is number {
   );
 }
 
-export function workflowMediaSize(fields: WorkflowFields, kind: WorkflowMediaKind): WorkflowMediaSize | null {
+function workflowMediaSize(fields: WorkflowFields, kind: WorkflowMediaKind): WorkflowMediaSize | null {
   if (kind !== "image" || fields.aspect !== WORKFLOW_MEDIA_CUSTOM_ASPECT) return null;
   const { width, height } = fields;
   return isWorkflowMediaSide(width) && isWorkflowMediaSide(height) ? { width, height } : null;
@@ -617,11 +599,7 @@ export const WORKFLOW_PORTS: Readonly<
   shape: { in: [], out: [] },
 };
 
-export function workflowEdgeProblem(
-  from: WorkflowNode,
-  to: WorkflowNode,
-  edge: WorkflowEdge,
-): WorkflowGraphProblem | null {
+function workflowEdgeProblem(from: WorkflowNode, to: WorkflowNode, edge: WorkflowEdge): WorkflowGraphProblem | null {
   if (!isWorkflowStepKind(from.kind) || !isWorkflowStepKind(to.kind)) return "annotation";
   if (!WORKFLOW_PORTS[from.kind].out.includes(edge.type) || !WORKFLOW_PORTS[to.kind].in.includes(edge.type))
     return "port";
@@ -962,21 +940,6 @@ export function isWorkflowSummary(value: unknown): value is WorkflowSummary {
   );
 }
 
-function withKnownRunStatus(record: DynamicRecord): DynamicRecord {
-  const lastRun = record.lastRun;
-  if (!isDynamicRecord(lastRun)) return record;
-  const status = lastRun.status;
-  return isString(status) && !isOneOf(WORKFLOW_RUN_STATUSES, status)
-    ? { ...record, lastRun: { ...lastRun, status: "stopped" } }
-    : record;
-}
-
-export function decodeWorkflowSummary(value: unknown): WorkflowSummary {
-  const summary = isDynamicRecord(value) ? withKnownRunStatus(value) : value;
-  if (!isWorkflowSummary(summary)) throw new Error("Invalid remote workflow.");
-  return summary;
-}
-
 function isTriggerState(value: unknown): value is WorkflowTriggerState {
   return (
     isDynamicRecord(value) &&
@@ -1016,7 +979,7 @@ export function isWorkflowVersion(value: unknown): value is WorkflowVersion {
   );
 }
 
-export function isWorkflowRun(value: unknown): value is WorkflowRun {
+function isWorkflowRun(value: unknown): value is WorkflowRun {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -1169,7 +1132,7 @@ export interface WorkflowMediaProviders {
   sunra: boolean;
   higgsfield: boolean;
   accounts: readonly WorkflowMediaServiceAccount[] | null;
-  openbot?: boolean;
+  marion?: boolean;
 }
 
 export const WORKFLOW_MEDIA_SERVICE_ACCOUNT_MAX = 32;
@@ -1181,7 +1144,7 @@ export interface WorkflowMediaServiceAccount {
   name: string | null;
 }
 
-export function isWorkflowMediaServiceAccount(value: unknown): value is WorkflowMediaServiceAccount {
+function isWorkflowMediaServiceAccount(value: unknown): value is WorkflowMediaServiceAccount {
   return (
     isDynamicRecord(value) &&
     isOneOf(WORKFLOW_CATALOG_PROVIDERS, value.provider) &&
@@ -1199,7 +1162,7 @@ export function isWorkflowMediaProviders(value: unknown): value is WorkflowMedia
     isBoolean(value.sunra) &&
     isBoolean(value.higgsfield) &&
     isNullableListOf(value.accounts, isWorkflowMediaServiceAccount) &&
-    (value.openbot === undefined || isBoolean(value.openbot))
+    (value.marion === undefined || isBoolean(value.marion))
   );
 }
 
@@ -1212,7 +1175,7 @@ export interface WorkflowMediaCredits {
   sunra: WorkflowMediaCreditBalance | null;
   higgsfield: WorkflowMediaCreditBalance | null;
   accounts: readonly WorkflowMediaAccountCredits[] | null;
-  openbot?: WorkflowMediaCreditBalance | null;
+  marion?: WorkflowMediaCreditBalance | null;
 }
 
 export interface WorkflowMediaAccountCredits extends WorkflowMediaServiceAccount {
@@ -1222,13 +1185,13 @@ export interface WorkflowMediaAccountCredits extends WorkflowMediaServiceAccount
 const isCreditCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
-export function isWorkflowMediaCreditBalance(value: unknown): value is WorkflowMediaCreditBalance {
+function isWorkflowMediaCreditBalance(value: unknown): value is WorkflowMediaCreditBalance {
   return (
     isDynamicRecord(value) && isCreditCount(value.available) && (value.quota === null || isCreditCount(value.quota))
   );
 }
 
-function isOpenBotCreditBalance(value: unknown): value is WorkflowMediaCreditBalance {
+function isMarionCreditBalance(value: unknown): value is WorkflowMediaCreditBalance {
   return (
     isDynamicRecord(value) && isCreditAmount(value.available) && (value.quota === null || isCreditAmount(value.quota))
   );
@@ -1240,11 +1203,11 @@ export function isWorkflowMediaCredits(value: unknown): value is WorkflowMediaCr
     (value.sunra === null || isWorkflowMediaCreditBalance(value.sunra)) &&
     (value.higgsfield === null || isWorkflowMediaCreditBalance(value.higgsfield)) &&
     isNullableListOf(value.accounts, isWorkflowMediaAccountCredits) &&
-    (value.openbot === undefined || value.openbot === null || isOpenBotCreditBalance(value.openbot))
+    (value.marion === undefined || value.marion === null || isMarionCreditBalance(value.marion))
   );
 }
 
-export function isWorkflowMediaAccountCredits(value: unknown): value is WorkflowMediaAccountCredits {
+function isWorkflowMediaAccountCredits(value: unknown): value is WorkflowMediaAccountCredits {
   return (
     isWorkflowMediaServiceAccount(value) &&
     isDynamicRecord(value) &&
@@ -1254,16 +1217,16 @@ export function isWorkflowMediaAccountCredits(value: unknown): value is Workflow
 
 export type WorkflowCatalogProvider = "sunra" | "higgsfield";
 export const WORKFLOW_CATALOG_PROVIDERS: readonly WorkflowCatalogProvider[] = ["sunra", "higgsfield"];
-export type WorkflowCatalogSource = WorkflowCatalogProvider | "openbot";
-export const WORKFLOW_CATALOG_SOURCES: readonly WorkflowCatalogSource[] = [...WORKFLOW_CATALOG_PROVIDERS, "openbot"];
+export type WorkflowCatalogSource = WorkflowCatalogProvider | "marion";
+export const WORKFLOW_CATALOG_SOURCES: readonly WorkflowCatalogSource[] = [...WORKFLOW_CATALOG_PROVIDERS, "marion"];
 export const WORKFLOW_MEDIA_CATALOG_MAX = 1000;
-export const WORKFLOW_CREDIT_MODEL_PREFIX = "openbot-";
+export const WORKFLOW_CREDIT_MODEL_PREFIX = "marion-";
 
 export const workflowCatalogProvider = (id: string): WorkflowCatalogProvider | null =>
   id.startsWith("sunra-") ? "sunra" : id.startsWith("higgsfield-") ? "higgsfield" : null;
 
 export const workflowCatalogSource = (id: string): WorkflowCatalogSource | null =>
-  id.startsWith(WORKFLOW_CREDIT_MODEL_PREFIX) ? "openbot" : workflowCatalogProvider(id);
+  id.startsWith(WORKFLOW_CREDIT_MODEL_PREFIX) ? "marion" : workflowCatalogProvider(id);
 const WORKFLOW_MEDIA_NAME_MAX = 160;
 const WORKFLOW_MEDIA_MAKER_MAX = 120;
 const WORKFLOW_MEDIA_RESOLUTION_MAX = 16;
@@ -1286,7 +1249,7 @@ export interface WorkflowMediaCatalogModel {
   modes?: readonly WorkflowMediaMode[];
 }
 
-export const WORKFLOW_MEDIA_FRAME_COUNT_MAX = 2;
+const WORKFLOW_MEDIA_FRAME_COUNT_MAX = 2;
 
 export interface WorkflowMediaUnavailableModel {
   id: string;
@@ -1302,7 +1265,7 @@ export interface WorkflowMediaCatalog {
 const isListOf = <T>(value: unknown, max: number, item: (entry: unknown) => entry is T): value is readonly T[] =>
   Array.isArray(value) && value.length <= max && value.every(item);
 
-export function isWorkflowMediaCatalogModel(value: unknown): value is WorkflowMediaCatalogModel {
+function isWorkflowMediaCatalogModel(value: unknown): value is WorkflowMediaCatalogModel {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -1355,7 +1318,7 @@ function isWorkflowMediaOptionValue(value: unknown): value is WorkflowMediaOptio
   return isDynamicRecord(value) && isIdentifier(value.name) && isOptionText(value.value);
 }
 
-export function isWorkflowMediaUnavailableModel(value: unknown): value is WorkflowMediaUnavailableModel {
+function isWorkflowMediaUnavailableModel(value: unknown): value is WorkflowMediaUnavailableModel {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -1376,7 +1339,7 @@ export function isWorkflowMediaCatalog(value: unknown): value is WorkflowMediaCa
 const WORKFLOW_CATALOG_SOURCE_NAMES: Readonly<Record<WorkflowCatalogSource, string>> = {
   sunra: "Sunra",
   higgsfield: "Higgsfield",
-  openbot: "OpenBot",
+  marion: "Marion Agent",
 };
 
 export function workflowCatalogMediaModel(entry: WorkflowMediaCatalogModel): WorkflowMediaModel | null {
@@ -1440,7 +1403,7 @@ export interface WorkflowMediaPrice {
   credits: number | null;
 }
 
-export const WORKFLOW_MEDIA_PRICE_MAX = 1_000_000_000;
+const WORKFLOW_MEDIA_PRICE_MAX = 1_000_000_000;
 
 export function isWorkflowMediaPriceRequest(value: unknown): value is WorkflowMediaPriceRequest {
   return (

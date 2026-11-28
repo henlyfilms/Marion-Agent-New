@@ -1,9 +1,6 @@
 import { isIdentifier, isRequestId } from "./ipc-bounded-values";
 import { isDynamicRecord, isString } from "./runtime-values";
 
-export const BROWSER_SECRET_CAPABILITY = "browser-secret-handoff";
-export const BROWSER_SECRET_RESPONSE_PATH = "/v1/browser-secrets/respond";
-
 export interface BrowserSecretRequest {
   method: "password" | "otp" | "authenticator";
   origin: string;
@@ -30,7 +27,7 @@ export function isBrowserSecretRequest(value: unknown): value is BrowserSecretRe
   }
 }
 
-export function parseBrowserSecretResponse(value: unknown): RespondToBrowserSecretInput {
+function parseBrowserSecretResponse(value: unknown): RespondToBrowserSecretInput {
   if (!isDynamicRecord(value) || !isRequestId(value.requestId) || !isIdentifier(value.agentId))
     throw new Error("Invalid secure authentication response.");
   const identity = { requestId: value.requestId, agentId: value.agentId };

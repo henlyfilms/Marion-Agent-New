@@ -1,6 +1,6 @@
-import { feedbackSentIssue } from "@openbot/contracts/feedback";
-import { serverInstallEvent } from "@openbot/contracts/hosted-servers";
-import type { ConversationMessage, ConversationSearchPage, QueueDeliveryStatus } from "@openbot/contracts/ipc";
+import { feedbackSentIssue } from "@marion/contracts/feedback";
+import { serverInstallEvent } from "@marion/contracts/hosted-servers";
+import type { ConversationMessage, ConversationSearchPage, QueueDeliveryStatus } from "@marion/contracts/ipc";
 import {
   AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE,
   AGENT_WELCOME_ITEM_TYPE,
@@ -25,11 +25,11 @@ import {
   signInFailureProvider,
   skillConversationEvent,
   skillSuggestionEvent,
-} from "@openbot/contracts/ipc";
-import { sourceText as englishSourceText } from "@openbot/i18n/source";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
+} from "@marion/contracts/ipc";
+import { sourceText as englishSourceText } from "@marion/i18n/source";
+import { cleanAgentMessageText } from "@marion/team-client/agent-message-text";
 
-export { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
+export { toAgentProfile } from "@marion/ui/features/agents/agent-profile";
 
 import type {
   AgentDeliveryMarkerStatus,
@@ -38,10 +38,10 @@ import type {
   AgentProfile,
   ChatActionMarkerModel,
   ComposerThreadMessageMatch,
-} from "@openbot/ui/data";
-import { formatChatTimestamp } from "@openbot/ui/features/conversation/chat-timestamp";
-import type { TaskListItem } from "@openbot/ui/features/conversation/TaskList";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/data";
+import { formatChatTimestamp } from "@marion/ui/features/conversation/chat-timestamp";
+import type { TaskListItem } from "@marion/ui/features/conversation/TaskList";
+import { currentText } from "@marion/ui/text";
 import { isRoutineEventItem } from "./features/conversation/conversation-read-state";
 
 function feedbackSentTitle(text: string): string {
@@ -111,17 +111,15 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
     ...(message.itemType === undefined ? {} : { itemType: message.itemType }),
     kind: message.questionPrompt
       ? "question"
-      : message.nearPayment
-        ? "near-payment"
-        : actionMarker
-          ? "action-marker"
-          : plan
-            ? "plan"
-            : subagents?.length
-              ? "subagents"
-              : memoryChanges
-                ? "memory-changes"
-                : "text",
+      : actionMarker
+        ? "action-marker"
+        : plan
+          ? "plan"
+          : subagents?.length
+            ? "subagents"
+            : memoryChanges
+              ? "memory-changes"
+              : "text",
     ...(exchangeSenderId === undefined ? {} : { senderAgentId: exchangeSenderId }),
     ...(senderMember === undefined ? {} : { senderMember }),
     ...(message.replyToMessageId === undefined ? {} : { replyToMessageId: message.replyToMessageId }),
@@ -132,7 +130,6 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
     ...(message.videoGeneration === undefined ? {} : { videoGeneration: message.videoGeneration }),
     ...(message.questionPrompt === undefined ? {} : { questionPrompt: message.questionPrompt }),
     ...(message.uiBlock ? { uiBlock: message.uiBlock } : {}),
-    ...(message.nearPayment ? { nearPayment: message.nearPayment } : {}),
     ...(message.exchange === undefined ? {} : { exchange: message.exchange }),
     ...(message.reaction === undefined ? {} : { reaction: message.reaction }),
     reactions:
@@ -273,6 +270,9 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.avatarHue === right.avatarHue &&
     (left.avatarColor ?? null) === (right.avatarColor ?? null) &&
     left.chatColor === right.chatColor &&
+    left.avatarShape === right.avatarShape &&
+    left.avatarGlow === right.avatarGlow &&
+    left.avatarStemColor === right.avatarStemColor &&
     left.avatarUrl === right.avatarUrl &&
     marketplaceSourcesEqual(left.marketplaceSource, right.marketplaceSource) &&
     left.updatedAt === right.updatedAt &&
@@ -335,7 +335,6 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     sameJson(left.imageGeneration, right.imageGeneration) &&
     sameJson(left.videoGeneration, right.videoGeneration) &&
     sameJson(left.uiBlock, right.uiBlock) &&
-    sameJson(left.nearPayment, right.nearPayment) &&
     sameJson(left.memoryChanges, right.memoryChanges) &&
     sameJson(left.trace, right.trace)
   );

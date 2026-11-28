@@ -1,62 +1,13 @@
 import {
-  type AccountUsage,
   type AccountUsageLimit,
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
-  agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  decodeUsageCredits,
-  type HostProviderAccounts,
-  isAccountUsage,
-  isAgentProvider,
-  keepUsageCredits,
-  type UsageCredits,
   usageQuotaForModel,
-  withUsageCredits,
-} from "@openbot/contracts/ipc";
-import { decodeRecord } from "@openbot/contracts/ipc-decoding";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
-import { Effect, Schema } from "effect";
-import { listProviderAccounts, providerAccountUsage } from "./team-admin-requests";
-import type { TeamApiRequest } from "./team-api-requests";
+} from "@marion/contracts/ipc";
 
 export type PlanLimitTone = "neutral" | "warning" | "critical";
-
-export interface PlanLimitWindow {
-  durationMins: number | null;
-  remainingPercent: number;
-  tone: PlanLimitTone;
-  resetsAt: number | null;
-}
-
-export interface PlanLimitGroup {
-  name: string;
-  windowCount: number;
-}
-
-export interface PlanLimitListedWindow extends PlanLimitWindow {
-  group: PlanLimitGroup | null;
-}
-
-export interface PlanLimitRow {
-  provider: AgentProviderId;
-  accountId: string | null;
-  windows: readonly PlanLimitWindow[];
-  listedWindows: readonly PlanLimitListedWindow[];
-  remainingPercent: number;
-  tone: PlanLimitTone;
-}
-
-export interface PlanLimits {
-  usage: AccountUsage;
-  accounts: HostProviderAccounts["providers"] | null;
-}
-
-export class PlanLimitsRequestError extends Schema.TaggedError<PlanLimitsRequestError>()("PlanLimitsRequestError", {
-  cause: Schema.Defect(),
-}) {}
 
 export type PlanLimitWindowKind =
   | { kind: "limit" | "weekly" | "monthly" | "daily" | "fiveHour" }
@@ -107,129 +58,6 @@ export function reportedUsageWindows(
         (left.windowDurationMins ?? Number.POSITIVE_INFINITY) - (right.windowDurationMins ?? Number.POSITIVE_INFINITY),
     );
 }
-
-function planLimitWindow(window: AccountUsageWindow): PlanLimitWindow {
-  const remainingPercent = usageRemainingPercent(window.usedPercent);
-  return {
-    durationMins: window.windowDurationMins,
-    remainingPercent,
-    tone: usageTone(remainingPercent),
-    resetsAt: window.resetsAt,
-  };
-}
-
-export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimitRow[] {
-  const rows: PlanLimitRow[] = [];
-  for (const limit of usage?.limits ?? []) {
-    if (!isAgentProvider(limit.id)) continue;
-    const windows = reportedUsageWindows(limit).map(planLimitWindow);
-    if (windows.length === 0) continue;
-    const remainingPercent = Math.min(...windows.map((window) => window.remainingPercent));
-    const groupWindows = (limit.groups ?? []).flatMap((group) => {
-      const reported = reportedUsageWindows(group);
-      return reported.map(
-        (window): PlanLimitListedWindow => ({
-          ...planLimitWindow(window),
-          group: { name: group.name, windowCount: reported.length },
-        }),
-      );
-    });
-    rows.push({
-      provider: limit.id,
-      accountId: limit.accountId ?? null,
-      windows,
-      listedWindows: groupWindows.length > 0 ? groupWindows : windows.map((window) => ({ ...window, group: null })),
-      remainingPercent,
-      tone: usageTone(remainingPercent),
-    });
-  }
-  return rows.sort(
-    (left, right) =>
-      agentProviderDescriptor(left.provider).pickerOrder - agentProviderDescriptor(right.provider).pickerOrder ||
-      Number(left.accountId !== null) - Number(right.accountId !== null),
-  );
-}
-
-export function withSignInUsage(current: AccountUsage | null | undefined, signIns: AccountUsage): AccountUsage {
-  return {
-    limits: [
-      ...signIns.limits.filter((limit) => limit.accountId === undefined),
-      ...(current?.limits ?? []).filter((limit) => limit.accountId !== undefined),
-    ],
-  };
-}
-
-function usageLimitKey(limit: AccountUsageLimit): string {
-  return JSON.stringify([limit.id, limit.accountId ?? null]);
-}
-
-export function withUsageEvent(current: AccountUsage | null | undefined, event: AccountUsage): AccountUsage {
-  if (event.limits.length === 0) return withSignInUsage(current, event);
-  const limits = new Map((current?.limits ?? []).map((limit) => [usageLimitKey(limit), limit]));
-  for (const limit of event.limits) {
-    const kept = limits.get(usageLimitKey(limit));
-    limits.set(
-      usageLimitKey(limit),
-      keepUsageCredits(
-        kept,
-        limit.primary || limit.secondary || !kept
-          ? limit
-          : { ...withoutReadFailed(limit), primary: kept.primary, secondary: kept.secondary },
-      ),
-    );
-  }
-  return { limits: [...limits.values()] };
-}
-
-function withoutReadFailed({ readFailed: _readFailed, ...limit }: AccountUsageLimit): AccountUsageLimit {
-  return limit;
-}
-
-function decodeAccountUsage(value: unknown): AccountUsage {
-  if (!isAccountUsage(value)) throw new Error("The server returned invalid usage limits.");
-  return value;
-}
-
-export function readUsageCredits(request: TeamApiRequest): Effect.Effect<UsageCredits[]> {
-  return Effect.tryPromise(() =>
-    request(
-      "POST",
-      USAGE_CREDITS_ROUTES.list,
-      (value) => decodeUsageCredits(decodeRecord(value, "usage credits").accounts),
-      {},
-    ),
-  ).pipe(Effect.orElseSucceed(() => []));
-}
-
-export const readPlanLimits = Effect.fn("TeamClient.readPlanLimits")(function* (
-  request: TeamApiRequest,
-  accounts: boolean,
-  credits = false,
-): Effect.fn.Return<PlanLimits, PlanLimitsRequestError> {
-  const signIns = Effect.tryPromise({
-    try: () => request("GET", TEAM_API_ROUTES.agents.usage, decodeAccountUsage),
-    catch: (cause) => new PlanLimitsRequestError({ cause }),
-  });
-  const creditRows = credits ? readUsageCredits(request) : Effect.succeed([]);
-  if (!accounts) {
-    const [signInUsage, rows] = yield* Effect.all([signIns, creditRows], { concurrency: "unbounded" });
-    return { usage: withUsageCredits(withSignInUsage(null, signInUsage), rows), accounts: null };
-  }
-  const [signInUsage, extra, rows] = yield* Effect.all(
-    [
-      signIns,
-      Effect.all([providerAccountUsage(request), listProviderAccounts(request)], {
-        concurrency: "unbounded",
-      }).pipe(Effect.orElseSucceed(() => null)),
-      creditRows,
-    ],
-    { concurrency: "unbounded" },
-  );
-  return {
-    usage: withUsageCredits(withSignInUsage(extra?.[0], signInUsage), rows),
-    accounts: extra?.[1].providers ?? null,
-  };
-});
 
 export interface SpentUsageWindow {
   slot: "primary" | "secondary";

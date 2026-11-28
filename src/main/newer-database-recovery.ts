@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { UpdateStatus } from "@openbot/contracts/ipc";
-import { isNewerRelease, isValidSemver } from "@openbot/contracts/release-version";
-import type { AppTranslate } from "@openbot/i18n";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import type { UpdateStatus } from "@marion/contracts/ipc";
+import { isNewerRelease, isValidSemver } from "@marion/contracts/release-version";
+import type { AppTranslate } from "@marion/i18n";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import { app, type BrowserWindow, dialog, shell } from "electron";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -18,12 +18,11 @@ import {
   UPDATE_INSTALL_TIMEOUT_MS,
   UpdateService,
 } from "./update-service";
-import { listSiblingOpenBotInstances } from "./update-sibling-instances";
+import { listSiblingMarionInstances } from "./update-sibling-instances";
 
-const logger = createOpenBotLogger("update");
+const logger = createMarionLogger("update");
 const STALLED_INSTALL_DIALOG_MS = 10 * 60_000;
-const GUIDE_URL =
-  "https://github.com/nightly-labs/openbot/blob/main/docs/TROUBLESHOOTING.md#openbot-says-a-newer-version-saved-your-data";
+const GUIDE_URL = "https://github.com/henlyfilms/Marion-Agent-New/blob/main/docs/TROUBLESHOOTING.md";
 
 interface NewerDatabaseRecoveryOptions {
   window: BrowserWindow | null;
@@ -47,7 +46,7 @@ export async function recoverFromNewerDatabase(options: NewerDatabaseRecoveryOpt
   }
   if (loopVersion) {
     logger.warn(
-      `An older OpenBot started over newer data, and OpenBot ${loopVersion} did not start. Not installing it.`,
+      `An older Marion Agent started over newer data, and Marion Agent ${loopVersion} did not start. Not installing it.`,
     );
     await showLatestDidNotStart(options.translate, loopVersion);
   } else {
@@ -81,7 +80,7 @@ async function createRecoveryUpdater(
     autoDownload: true,
     beforeInstall: () => beforeInstall(UPDATE_INSTALL_TIMEOUT_MS + STALLED_INSTALL_DIALOG_MS),
     checkSiblingInstances: () =>
-      listSiblingOpenBotInstances({
+      listSiblingMarionInstances({
         executablePath: app.getPath("exe"),
         currentPid: process.pid,
         platform: process.platform,
@@ -117,7 +116,7 @@ async function installLatest(
   updater.start(false);
   const downloaded = nextPhase(updater, ["ready", "up-to-date", "unsupported", "error"]);
   const checked = await Effect.runPromise(updater.checkForUpdates());
-  logger.info(`An older OpenBot started over newer data. Update check: ${checked.phase}.`);
+  logger.info(`An older Marion Agent started over newer data. Update check: ${checked.phase}.`);
   if (checked.phase !== "available" && checked.phase !== "downloading" && checked.phase !== "ready") {
     downloaded.cancel();
     return;

@@ -6,16 +6,16 @@ import {
   type CustomAgentUsage,
   type DeleteCustomAgentInput,
   LOCAL_SERVER_ID,
-  type OpenBotDesktopApi,
+  type MarionDesktopApi,
   type SaveCustomAgentInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 interface CustomAgentsPort {
-  customAgents: OpenBotDesktopApi["customAgents"];
+  customAgents: MarionDesktopApi["customAgents"];
 }
 
 function customAgentsPort(): CustomAgentsPort {
-  return window.openbot;
+  return window.marion;
 }
 
 export interface CustomAgentsEndpointApi {
@@ -34,14 +34,5 @@ export function localCustomAgentsApi(): CustomAgentsEndpointApi {
     delete: (input) => api().delete(input, LOCAL_SERVER_ID),
     check: (input) => api().check(input),
     usage: () => api().usage(),
-  };
-}
-
-export function hostCustomAgentsApi(serverId: string): CustomAgentsEndpointApi {
-  const api = () => customAgentsPort().customAgents;
-  return {
-    list: () => api().list(serverId),
-    save: (input) => api().save(input, serverId),
-    delete: (input) => api().delete(input, serverId),
   };
 }

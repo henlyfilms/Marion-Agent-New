@@ -5,16 +5,16 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   GITHUB_CONNECTOR_MCP_SERVER_URL,
+  GITHUB_ROUTE_EVENTS,
   type GitHubConnectorRepositories,
   type GitHubConnectorRepository,
   type GitHubConnectorState,
   type GitHubConnectorStatus,
   type McpServerConfig,
   type WorkflowGitHubCatalog,
-} from "@openbot/contracts/ipc";
-import { GITHUB_ROUTE_EVENTS } from "@openbot/contracts/signal-protocol/github-route";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText, registerSecretValue, toLogValue } from "@marion/logging";
 import { Deferred, Effect, Exit, type Layer, Result, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
@@ -36,7 +36,7 @@ import {
 import { GitHubOperationError, GitHubPlatform, githubCall, toGitHubOperationError } from "./github-effects";
 import { GitHubMcpProxy } from "./github-mcp-proxy";
 
-const logger = createOpenBotLogger("github-connector");
+const logger = createMarionLogger("github-connector");
 
 const REFRESH_MARGIN_MS = 10 * 60_000;
 const REFRESH_CHECK_MS = 60_000;
@@ -69,7 +69,7 @@ export interface GitHubConnectorServiceOptions {
   app: GitHubAppConfig | null;
   store: GitHubConnectorStore;
   toolDirectory: string;
-  apiUrl: string;
+  apiUrl: string | null;
   openExternal: (url: string) => Promise<void>;
   fetch?: GitHubFetch;
   now?: () => number;
@@ -88,7 +88,7 @@ export class GitHubConnectorService {
   readonly #scope = Scope.makeUnsafe();
   readonly #operations = new Set<Deferred.Deferred<void>>();
   readonly #fetch: GitHubFetch;
-  readonly #apiUrl: string;
+  readonly #apiUrl: string | null;
   readonly #now: () => number;
   readonly #statusListeners = new Set<(status: GitHubConnectorStatus) => void>();
   readonly #accessListeners = new Set<() => void>();
@@ -624,10 +624,12 @@ export class GitHubConnectorService {
     this: GitHubConnectorService,
     token: string,
   ): Effect.fn.Return<z.infer<typeof publicRepositoriesSchema>["repositories"], GitHubOperationError, GitHubPlatform> {
+    const apiUrl = this.#apiUrl;
+    if (apiUrl === null) return [];
     const cached = this.#publicRepositoriesCache;
     if (cached?.token === token && this.#now() - cached.at < PUBLIC_REPOSITORIES_CACHE_MS) return cached.repositories;
     const response = yield* GitHubPlatform.use((platform) =>
-      platform.fetch(new URL("/v1/github/public-repositories", this.#apiUrl).toString(), {
+      platform.fetch(new URL("/v1/github/public-repositories", apiUrl).toString(), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
@@ -845,7 +847,7 @@ export class GitHubConnectorService {
         Effect.sync(() => {
           this.#refreshFailures += 1;
           if (this.#refreshFailures === 1) {
-            logger.warn("The GitHub token could not be refreshed. OpenBot tries again each minute.", {
+            logger.warn("The GitHub token could not be refreshed. Marion Agent tries again each minute.", {
               cause: toLogValue(error),
             });
           }
@@ -1029,7 +1031,7 @@ function githubApiHeaders(accessToken: string): Record<string, string> {
   return {
     Accept: "application/vnd.github+json",
     Authorization: `Bearer ${accessToken}`,
-    "User-Agent": "OpenBot",
+    "User-Agent": "Marion Agent",
     "X-GitHub-Api-Version": "2022-11-28",
   };
 }

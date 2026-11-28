@@ -1,16 +1,11 @@
-import type { BrowserDisplayState } from "@openbot/contracts/ipc";
-import BrowserLiveView, { browserPageSite } from "@openbot/ui/features/browser/BrowserLiveView";
-import { useText } from "@openbot/ui/text";
+import type { BrowserDisplayState } from "@marion/contracts/ipc";
+import { useText } from "@marion/ui/text";
 import { render } from "@solidjs/web";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 import "../../styles.css";
 import { syncAppearance } from "../../appearance-choice";
 import { I18nProvider } from "../../i18n-context";
 import { browserPort } from "./browser-port";
-
-const page = new URLSearchParams(window.location.search);
-const liveView = page.get("view") === "live";
-const liveViewClipboard = page.get("clipboard") === "1";
 
 function BrowserPictureInPicture() {
   const { t } = useText();
@@ -70,17 +65,6 @@ function BrowserPictureInPicture() {
   return (
     <aside class="browser-pip-window" aria-label={t("browser.pip.window")}>
       <div class="browser-surface browser-pip-surface" ref={surface}>
-        <Show when={liveView && state().activeTabId}>
-          {(tabId) => (
-            <BrowserLiveView
-              runtime={browserPort().browser}
-              tabId={tabId()}
-              active
-              clipboard={liveViewClipboard}
-              site={browserPageSite(state().tabs.find((entry) => entry.id === tabId())?.url)}
-            />
-          )}
-        </Show>
         <Show when={state().tabs.length === 0}>
           <div class="browser-empty-state">
             <strong>{t("browser.empty.title")}</strong>

@@ -2,8 +2,8 @@ import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.import", {
   "error.import.manifestNotJson": "{manifest} is not valid JSON.",
-  "error.import.notAgentExport": "{manifest} is not an OpenBot agent export.",
-  "error.import.newerExportSkill": "This export was made by a newer export skill. Update OpenBot and try again.",
+  "error.import.notAgentExport": "{manifest} is not a Marion Agent agent export.",
+  "error.import.newerExportSkill": "This export was made by a newer export skill. Update Marion Agent and try again.",
   "error.import.noAgents": "The export contains no agents.",
   "error.import.tooManyAgents": "The export contains more than {limit} agents.",
   "error.import.tooManyChannels": "The export contains more than {limit} channels.",
@@ -45,8 +45,6 @@ export const messages = defineMessages("error.import", {
   "error.import.hostBusy": "The server is reading other exports. Try again in a few minutes.",
   "error.import.uploadDiskSpace":
     "The export needs {size} GB of free disk space on the server, and {free} GB is free. Free up space on the server, then choose the export again.",
-  "error.import.remoteZipTooLargeOldHost":
-    "This server accepts an export of up to 100 MB. Update OpenBot on the server to import a larger export.",
   "error.import.skillKept":
     '{name}: the server already has the skill "{skill}", so the agent uses that skill. Ask an admin to update it.',
   "error.import.skillRenamed":
@@ -61,11 +59,11 @@ export const messages = defineMessages("error.import", {
   "error.import.hermesSkillCodeAdded":
     "It has code that it did not have when the profiles were read. Read them again to allow it.",
   "error.import.hermesLinkNotSaved":
-    "{name}: OpenBot could not save which agent came from this profile, so the next import adds it as a new agent.",
+    "{name}: Marion Agent could not save which agent came from this profile, so the next import adds it as a new agent.",
   "error.import.transferRemoteTooLarge":
     "A transfer file for a joined server must be under 100 MB. Turn off workspace files, or export fewer agents.",
-  "error.import.transferNotFile": "This file is not an OpenBot transfer file.",
-  "error.import.transferNewer": "A newer version of OpenBot made this file. Update OpenBot and try again.",
+  "error.import.transferNotFile": "This file is not a Marion Agent transfer file.",
+  "error.import.transferNewer": "A newer version of Marion Agent made this file. Update Marion Agent and try again.",
   "error.import.transferEmpty": "The file contains no agents and no settings.",
   "error.import.transferTooLarge":
     "A transfer file must be under 2 GB and 50,000 files. Turn off workspace files, or export fewer agents.",
@@ -117,9 +115,9 @@ export const messages = defineMessages("error.import", {
   "error.import.transferWorkflowConnection":
     "{name}: choose the Slack, Discord, or Telegram connection of the workflow again after you connect it here.",
   "error.import.transferWorkflowNewer":
-    "{name}: some steps need a newer version of OpenBot. They are kept as locked notes.",
+    "{name}: some steps need a newer version of Marion Agent. They are kept as locked notes.",
   "error.import.transferWorkflowNewerSettings":
-    "{name}: some settings need a newer version of OpenBot. Open the workflow and examine its steps.",
+    "{name}: some settings need a newer version of Marion Agent. Open the workflow and examine its steps.",
   "error.import.transferWorkflowPaused": "The imported workflows are paused. Examine each workflow, then resume it.",
   "error.import.transferHistorySkipped": "{name}: the chat history in the file is invalid, so it is not imported.",
   "error.import.transferChatsSkipped": {
@@ -138,4 +136,36 @@ export const messages = defineMessages("error.import", {
   "error.import.transferPartInvalid": "Part of the transfer file did not arrive correctly. Try again.",
   "error.import.transferStepFailed": "This server did not save it.",
   "error.import.transferNoSpace": "There is not enough free disk space on the server for this transfer file.",
+  "error.import.marionNotMarkdown": "Choose the Markdown (.md) file of the export.",
+  "error.import.marionReadFailed": "Marion Agent could not read the export file.",
+  "error.import.marionTooLarge": "The export file is larger than {limit} MB.",
+  "error.import.marionInvalid": "The file is not a Marion Agent bots export (line {line}: {reason})",
+  "error.import.marionClosed": "The import preview closed. Choose the export file again.",
+  "error.import.marionProviderUnknown":
+    "{name}: the provider {provider} is not known. The agent uses the default model.",
+  "error.import.marionModelMissing":
+    "{name}: the export has a provider but no model. The agent uses the default model.",
+  "error.import.marionColorUnknown": "{name}: the color {color} is not known. The agent gets no color.",
+  "error.import.marionShapeUnknown": "{name}: the shape {shape} is not known. The agent gets the default berry.",
+  "error.import.marionDescriptionLong": "{name}: the description is longer than {limit} characters and is cut.",
+  "error.import.marionIntegration":
+    "{name}: the old app connected {integration}. Nothing is connected. Connect it again in Settings if you need it.",
+  "error.import.marionHidden": "{name}: the agent was hidden in the old app. It is visible here.",
+  "error.import.marionRoutineOldPaths":
+    "{name}: the routine {routine} reads files of the old app. Change its prompt before you turn it on.",
+  "error.import.marionRoutineTrigger":
+    "{name}: the routine {routine} had an event trigger. Only its schedule is imported.",
+  "error.import.marionMemorySplit":
+    "{name}: the memory {id} is longer than {limit} characters, so Marion Agent imports it as {count} memories.",
+  "error.import.marionMemoryEmpty": "{name}: Marion Agent skips the memory {id} because it is empty.",
+  "error.import.marionSkillRenamed": "{name}: more agents have the skill {skill}, so it is imported as {to}.",
+  "error.import.marionSkillInvalid":
+    "{name}: Marion Agent skips the skill {skill} because its name or description is not valid.",
+  "error.import.marionUniversalSkillInvalid":
+    "Marion Agent skips the universal skill {skill} because its name or description is not valid.",
+  "error.import.marionUniversalMemoryLong":
+    "Marion Agent skips the universal memory {id} because it is empty or too long.",
+  "error.import.marionManyExecutives": "The export has {count} executive agents. Only {name} is the executive.",
+  "error.import.marionAgentRemoved": "{name}: you removed this agent after the last import. It is not imported again.",
+  "error.import.marionArchived": "The export has {count} archived agents without contents. They are not imported.",
 });

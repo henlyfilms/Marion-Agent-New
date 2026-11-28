@@ -192,10 +192,6 @@ interface DialogApi {
   CloseButton: typeof DialogPrimitive.CloseButton;
 }
 
-export function dialogOpen(): boolean {
-  return document.querySelector(".ui-dialog-content") !== null;
-}
-
 const [mountedDialogs, setMountedDialogs] = createSignal(0);
 
 export const dialogShown = () => mountedDialogs() > 0;

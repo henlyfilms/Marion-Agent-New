@@ -80,7 +80,7 @@ function inlineText(tokens: Token[], lineBreak = " "): string {
   return text;
 }
 
-export function isWordStarEmphasis(token: Token, before: string, after: string): boolean {
+function isWordStarEmphasis(token: Token, before: string, after: string): boolean {
   return (
     token.type === "em" &&
     token.raw.startsWith("*") &&
@@ -121,52 +121,4 @@ function imageNames(tokens: readonly Token[]): string[] {
 
 export function markdownImageNames(body: string): string[] {
   return imageNames(markdown.lexer(body));
-}
-
-export function markdownInlinePlainText(body: string): string {
-  return inlineText(new markdown.Lexer(markdown.defaults).inlineTokens(body)).replace(/\s+/gu, " ").trim();
-}
-
-function listLines(token: Tokens.List, depth: number): string[] {
-  const start = typeof token.start === "number" ? token.start : 1;
-  return token.items.flatMap((item, index) => {
-    const marker = token.ordered ? `${start + index}.` : "•";
-    const indent = "  ".repeat(depth);
-    const nested = item.tokens.filter(isList);
-    const text = inlineText(item.tokens.filter((child) => !isList(child)))
-      .replace(/\n+/gu, " ")
-      .trim();
-    return [`${indent}${marker} ${text}`, ...nested.flatMap((list) => listLines(list, depth + 1))];
-  });
-}
-
-function isList(token: Token): token is Tokens.List {
-  return token.type === "list";
-}
-
-function blockText(token: Token): string {
-  if (isList(token)) return listLines(token, 0).join("\n");
-  switch (token.type) {
-    case "code":
-    case "blockMath":
-      return typeof token.text === "string" ? token.text : token.raw;
-    case "blockquote":
-      return (token.tokens ?? []).map(blockText).filter(Boolean).join("\n");
-    case "table":
-      return [token.header, ...token.rows].map((row) => row.map(plainTextOf).join("\t")).join("\n");
-    case "paragraph":
-    case "heading":
-    case "text":
-      return inlineText(token.tokens ?? [], "\n");
-  }
-  return plainText(token).trim();
-}
-
-export function markdownPlainText(body: string): string {
-  return markdown
-    .lexer(body)
-    .map(blockText)
-    .filter((text) => text.trim())
-    .join("\n\n")
-    .trim();
 }

@@ -1,16 +1,16 @@
-import { type WorkflowMediaInput, workflowCatalogSource } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
-import { Button, Download, Film, Image, Maximize2, Mic, RotateCcw, Square, Textarea, TriangleAlert } from "@openbot/ui";
+import { type WorkflowMediaInput, workflowCatalogSource } from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
+import { Button, Download, Film, Image, Maximize2, Mic, RotateCcw, Square, Textarea, TriangleAlert } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { ImageLightbox, type ImageLightboxOpening } from "../conversation/ImageLightbox";
 import { MediaGenerationCanvas } from "../conversation/media-generation-frame";
 import { VideoPlayer } from "../conversation/VideoPlayer";
-import { CreditIcon } from "../credits/CreditIcon";
 import { usePictureShape } from "./picture-shape";
 import { MediaModelPicker } from "./WorkflowMediaModelPicker";
 import { makingTake, resultValue, useBoard, type WfnResult } from "./workflow-board";
+import { CreditIcon } from "./workflow-credit-icon";
 import {
   type Aspect,
   BACKGROUND_TEXT,
@@ -187,7 +187,7 @@ export function ImageNode(props: { id: string; image?: string | undefined; promp
     const shown = board.shown(props.id);
     return shown?.failed ? shown : undefined;
   };
-  const paidWithCredits = () => workflowCatalogSource(model()?.id ?? "") === "openbot";
+  const paidWithCredits = () => workflowCatalogSource(model()?.id ?? "") === "marion";
   const stoppable = () => !paidWithCredits() && run.stop();
   const durationText = (value: number) => t("workflow.video.seconds", { value: String(value) });
   const frameText = () => {

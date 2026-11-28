@@ -2,14 +2,13 @@ import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { developmentInstanceIdForWorktree, developmentUserDataName } from "../../src/main/development-profile";
 import { resolveDevelopmentAppDataRoot } from "../development-state-paths";
 import { readScriptArguments } from "../script-arguments";
 import { cleanupSeedOwnedTransfers, seedDevelopmentState } from "../seed-dev-state";
-import { ensureBenchAuthApi, signInBenchAccount } from "./bench-auth";
 import { checkBudget, parseBudget } from "./bench-budget";
 import { type BenchApp, launchBenchApp } from "./bench-launch";
 import { assertBenchBuild, PROBES_ENVIRONMENT, startProbes } from "./bench-probes";
@@ -31,12 +30,12 @@ import { writeHeapSnapshot } from "./memory-profile";
 import { readStartupMarks, startRenderRecording } from "./render-metrics";
 import { ResourceSampler } from "./resource-sampler";
 
-const logger = createOpenBotLogger("dev-bench", (line) => process.stderr.write(`${line}\n`), "info");
+const logger = createMarionLogger("dev-bench", (line) => process.stderr.write(`${line}\n`), "info");
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const BENCH_ROOT = join(PROJECT_ROOT, ".openbot-build", "dev-automation", "bench");
+const BENCH_ROOT = join(PROJECT_ROOT, ".marion-build", "dev-automation", "bench");
 const READY_TIMEOUT_MS = 90_000;
-const CENTRAL_AUTH_FILE = "openbot-central-auth-v1.bin";
+const CENTRAL_AUTH_FILE = "marion-central-auth-v1.bin";
 
 const INSTANCE_ID = developmentInstanceIdForWorktree(`${PROJECT_ROOT}#bench`);
 
@@ -52,7 +51,7 @@ const wait = (milliseconds: number) => new Promise<void>((resolveWait) => setTim
 
 function benchProfilePath(): { appDataRoot: string; profile: string } {
   const appDataRoot = resolveDevelopmentAppDataRoot(process.platform, process.env, homedir());
-  const profile = resolve(appDataRoot, developmentUserDataName("app", INSTANCE_ID));
+  const profile = resolve(appDataRoot, developmentUserDataName(INSTANCE_ID));
   if (dirname(profile) !== appDataRoot) throw new Error(`Unsafe bench profile path: ${profile}`);
   return { appDataRoot, profile };
 }
@@ -100,13 +99,13 @@ async function waitFor<T>(what: string, timeoutMs: number, probe: () => Promise<
 }
 
 function isAppWindowUrl(url: string): boolean {
-  return url.startsWith("openbot-app://app/index.html") && !url.includes("surface=");
+  return url.startsWith("marion-app://app/index.html") && !url.includes("surface=");
 }
 
 async function findAppPage(browser: Browser): Promise<Page | null> {
   for (const page of browser.contexts().flatMap((context) => context.pages())) {
     if (!isAppWindowUrl(page.url())) continue;
-    if ((await page.evaluate("typeof window.openbot").catch(() => "")) === "object") return page;
+    if ((await page.evaluate("typeof window.marion").catch(() => "")) === "object") return page;
   }
   return null;
 }
@@ -131,9 +130,8 @@ async function connect(app: BenchApp): Promise<{ browser: Browser; page: Page }>
   }
   const page = await waitFor("the app window", READY_TIMEOUT_MS, () => findAppPage(browser));
   const agentCount = await waitFor("the agent list", READY_TIMEOUT_MS, () =>
-    page.evaluate<number>("window.openbot.agent.listAgents().then((agents) => agents.length)"),
+    page.evaluate<number>("window.marion.agent.listAgents().then((agents) => agents.length)"),
   );
-  await signInBenchAccount(page, logger);
   if (agentCount > 0) {
     await page.locator(".sidebar-agent-item").first().waitFor({ state: "attached", timeout: READY_TIMEOUT_MS });
   }
@@ -208,7 +206,6 @@ async function writeActTrace(browser: Browser, page: Page, base: string, actDone
 
 interface RunOptions {
   label: string;
-  authApiUrl: string;
   cpuProfile: boolean;
   frames: boolean;
   callCounts: boolean;
@@ -246,7 +243,7 @@ async function writeFailureScreenshot(page: Page, path: string): Promise<void> {
 async function runOnce(
   scenario: Scenario,
   index: number,
-  { label, authApiUrl, cpuProfile, frames, callCounts, probes, solidCauses, mainProfile, traceAct }: RunOptions,
+  { label, cpuProfile, frames, callCounts, probes, solidCauses, mainProfile, traceAct }: RunOptions,
 ): Promise<RunResult> {
   await prepareProfile(scenario.seed);
   const scenarioEnvironment = scenario.prepare
@@ -260,7 +257,6 @@ async function runOnce(
     environment: {
       ...scenarioEnvironment,
       ...(probes ? PROBES_ENVIRONMENT : {}),
-      OPENBOT_AUTH_API_URL: authApiUrl,
     },
     logPath: join(BENCH_ROOT, "logs", `${label}-${scenario.id}-${index + 1}.log`),
   });
@@ -454,43 +450,37 @@ async function main(): Promise<void> {
   });
   await mkdir(BENCH_ROOT, { recursive: true });
   const jsonPath = join(BENCH_ROOT, `${label}.json`);
-  const authApi = await ensureBenchAuthApi(PROJECT_ROOT, BENCH_ROOT, logger);
   const failed: string[] = [];
-  try {
-    for (const scenario of selectScenarios(selector)) {
-      const results: RunResult[] = [];
-      try {
-        for (let index = 0; index < runs; index += 1) {
-          logger.info(`${scenario.id}: run ${index + 1} of ${runs}`);
-          results.push(
-            await runOnce(scenario, index, {
-              label,
-              authApiUrl: authApi.url,
-              cpuProfile,
-              frames,
-              callCounts,
-              probes,
-              solidCauses,
-              mainProfile,
-              traceAct,
-            }),
-          );
-        }
-      } catch (error) {
-        logger.error(`${scenario.id} failed: ${error instanceof Error ? error.message : String(error)}`);
-        failed.push(scenario.id);
-        continue;
+  for (const scenario of selectScenarios(selector)) {
+    const results: RunResult[] = [];
+    try {
+      for (let index = 0; index < runs; index += 1) {
+        logger.info(`${scenario.id}: run ${index + 1} of ${runs}`);
+        results.push(
+          await runOnce(scenario, index, {
+            label,
+            cpuProfile,
+            frames,
+            callCounts,
+            probes,
+            solidCauses,
+            mainProfile,
+            traceAct,
+          }),
+        );
       }
-      scenarios.push({
-        scenario: scenario.id,
-        description: scenario.description,
-        runs: results,
-        metrics: summarizeRuns(results),
-      });
-      await writeFile(jsonPath, `${JSON.stringify(report(), null, 2)}\n`);
+    } catch (error) {
+      logger.error(`${scenario.id} failed: ${error instanceof Error ? error.message : String(error)}`);
+      failed.push(scenario.id);
+      continue;
     }
-  } finally {
-    await authApi.stop();
+    scenarios.push({
+      scenario: scenario.id,
+      description: scenario.description,
+      runs: results,
+      metrics: summarizeRuns(results),
+    });
+    await writeFile(jsonPath, `${JSON.stringify(report(), null, 2)}\n`);
   }
   const markdown = renderReport(report());
   await writeFile(join(BENCH_ROOT, `${label}.md`), `${markdown}\n`);

@@ -3,7 +3,7 @@ import {
   type UiBlockSpec,
   type UiBlockState,
   validateUiBlockResponse,
-} from "@openbot/contracts/ui-blocks";
+} from "@marion/contracts/ui-blocks";
 
 export interface UiBlockProps<Spec extends UiBlockSpec> {
   spec: Spec;
@@ -17,7 +17,7 @@ export interface UiBlockProps<Spec extends UiBlockSpec> {
   elementRef?: ((element: HTMLElement) => void) | undefined;
 }
 
-export const PENDING_UI_BLOCK_STATE: UiBlockState = { status: "pending" };
+const PENDING_UI_BLOCK_STATE: UiBlockState = { status: "pending" };
 
 export function uiBlockState(props: { state?: UiBlockState | undefined }): UiBlockState {
   return props.state ?? PENDING_UI_BLOCK_STATE;

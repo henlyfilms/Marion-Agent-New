@@ -10,7 +10,6 @@ import { messages as errorCrm } from "./error/crm";
 import { messages as errorHost } from "./error/host";
 import { messages as errorImport } from "./error/import";
 import { messages as errorKind } from "./error/kind";
-import { messages as errorMarketplace } from "./error/marketplace";
 import { messages as errorMcp } from "./error/mcp";
 import { messages as errorMessaging } from "./error/messaging";
 import { messages as errorProvider } from "./error/provider";
@@ -29,7 +28,6 @@ import { messages as statusComputerUse } from "./status/computerUse";
 import { messages as statusHost } from "./status/host";
 import { messages as statusMessaging } from "./status/messaging";
 import { messages as statusProvider } from "./status/provider";
-import { messages as statusRemote } from "./status/remote";
 import { messages as statusUpdate } from "./status/update";
 
 export const source = {
@@ -48,7 +46,6 @@ export const source = {
   ...errorCrm,
   ...errorBackend,
   ...errorSkill,
-  ...errorMarketplace,
   ...errorSite,
   ...errorBilling,
   ...errorAttachment,
@@ -61,7 +58,6 @@ export const source = {
   ...errorMessaging,
   ...statusHost,
   ...statusMessaging,
-  ...statusRemote,
   ...statusAgent,
   ...statusProvider,
   ...statusComputerUse,

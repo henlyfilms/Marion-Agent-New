@@ -20,7 +20,7 @@ export function isHiddenAt(value: unknown): value is string {
   return isBoundedString(value, 64) && value.length > 0 && !Number.isNaN(Date.parse(value));
 }
 
-export function isHiddenAgent(value: unknown): value is HiddenAgent {
+function isHiddenAgent(value: unknown): value is HiddenAgent {
   return (
     isDynamicRecord(value) &&
     Object.keys(value).every((key) => key === "agentId" || key === "hiddenAt") &&

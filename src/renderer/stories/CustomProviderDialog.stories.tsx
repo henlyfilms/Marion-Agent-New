@@ -1,5 +1,5 @@
-import { CustomProviderDialog } from "@openbot/ui/features/custom-providers/CustomProviderDialog";
-import type { CustomProviderDraft } from "@openbot/ui/features/custom-providers/custom-provider-form";
+import { CustomProviderDialog } from "@marion/ui/features/custom-providers/CustomProviderDialog";
+import type { CustomProviderDraft } from "@marion/ui/features/custom-providers/custom-provider-form";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
@@ -182,7 +182,7 @@ export const DialogBusy: Story = {
 };
 
 export const DialogSubmitError: Story = {
-  args: { draft: localEndpoint, submitError: "OpenBot could not reach http://127.0.0.1:11434/v1." },
+  args: { draft: localEndpoint, submitError: "Marion Agent could not reach http://127.0.0.1:11434/v1." },
 };
 
 export const DialogScrolls: Story = {
@@ -267,6 +267,6 @@ export const DiscoveryFailed: Story = {
   args: {
     draft: ollama,
     onDiscoverModels: fn(),
-    discovery: { status: "failed", message: "OpenBot could not reach http://127.0.0.1:11434/v1/models." },
+    discovery: { status: "failed", message: "Marion Agent could not reach http://127.0.0.1:11434/v1/models." },
   },
 };

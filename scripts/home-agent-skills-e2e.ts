@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
+import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@marion/contracts/ipc";
 import { displayMessageReferences } from "../src/backend/agent/delivery-content";
 import { developerInstructions } from "../src/backend/agent/developer-instructions";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
@@ -12,14 +12,14 @@ import { listHomeSkills } from "../src/backend/home-skills";
 import { listHomeFolderSkills } from "../src/main/skill-folder-discovery";
 
 const SIGN_IN_TOKEN = "e2e-sign-in-token";
-const OUT = resolve(import.meta.dirname, "../.openbot-build/home-agent-skills-e2e");
-const ROOT_VARIABLE = "OPENBOT_HOME_SKILLS_E2E_ROOT";
+const OUT = resolve(import.meta.dirname, "../.marion-build/home-agent-skills-e2e");
+const ROOT_VARIABLE = "MARION_HOME_SKILLS_E2E_ROOT";
 
 if (!process.env[ROOT_VARIABLE]) {
-  const root = await mkdtemp(join(tmpdir(), "openbot-home-skills-e2e-"));
+  const root = await mkdtemp(join(tmpdir(), "marion-home-skills-e2e-"));
   const child = spawnSync(process.execPath, [import.meta.filename], {
     stdio: "inherit",
-    env: { ...process.env, HOME: join(root, "home"), OPENBOT_REAL_HOME: process.env.HOME ?? "", [ROOT_VARIABLE]: root },
+    env: { ...process.env, HOME: join(root, "home"), MARION_REAL_HOME: process.env.HOME ?? "", [ROOT_VARIABLE]: root },
   });
   await rm(root, { recursive: true, force: true });
   process.exit(child.status ?? 1);
@@ -37,7 +37,7 @@ interface Report {
   error?: string;
 }
 const report: Report = { passed: false, checks: {} };
-const realHome = process.env.OPENBOT_REAL_HOME;
+const realHome = process.env.MARION_REAL_HOME;
 const root = process.env[ROOT_VARIABLE] ?? "";
 const clients: ClaudeAgentClient[] = [];
 
@@ -141,8 +141,16 @@ try {
   const settingsFile = offSettings[0] ?? "";
   assert.equal((await stat(settingsFile)).mode & 0o777, 0o600, "Only this user can read the settings file.");
   const signInSettings = JSON.parse(await readFile(settingsFile, "utf8"));
+  const {
+    attribution: _attribution,
+    disableRemoteControl,
+    skillOverrides: _skillOverrides,
+    claudeMdExcludes: _claudeMdExcludes,
+    ...userKeys
+  } = signInSettings;
+  assert.equal(disableRemoteControl, true, "Marion Agent turns off Remote Control for its sessions.");
   assert.deepEqual(
-    signInSettings,
+    userKeys,
     {
       apiKeyHelper: "/usr/local/bin/key-helper",
       env: { ANTHROPIC_BASE_URL: "https://gateway.example", ANTHROPIC_AUTH_TOKEN: SIGN_IN_TOKEN },
@@ -153,7 +161,15 @@ try {
 
   const argv = await claudeArguments(true);
   await assert.rejects(stat(settingsFile), "The settings file is deleted when its query closes.");
-  assert.deepEqual(flagValues(argv, "--settings"), [], "The user's setup loads the settings file itself.");
+  const onSettings = flagValues(argv, "--settings");
+  assert.equal(onSettings.length, 1, "Marion Agent passes its own session settings inline.");
+  const ownSettings = JSON.parse(onSettings[0] ?? "{}");
+  assert.equal(ownSettings.disableRemoteControl, true, "The inline settings turn off Remote Control.");
+  assert.ok(
+    !("apiKeyHelper" in ownSettings) && !("hooks" in ownSettings) && !("enabledPlugins" in ownSettings),
+    "The user's setup loads the user's own settings file itself.",
+  );
+  assert.ok(!onSettings[0]?.includes(SIGN_IN_TOKEN), "No sign-in key is on the command line.");
   const pluginDirectories = flagValues(argv, "--plugin-dir");
   assert.equal(pluginDirectories.length, 1, "A Full access Claude session gets one plugin: the home skills.");
   const plugin = pluginDirectories[0] ?? "";

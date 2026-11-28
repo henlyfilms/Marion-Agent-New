@@ -6,19 +6,18 @@ import {
   type WorkflowRunPage,
   type WorkflowVersion,
   workflowAssetType,
-} from "@openbot/contracts/ipc";
-import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
-import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { HelpMenu } from "@openbot/ui/features/updates/HelpMenu";
-import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
-import { WorkflowCanvas } from "@openbot/ui/features/workflows/WorkflowCanvas";
+} from "@marion/contracts/ipc";
+import { accountUsageProviderRows } from "@marion/ui/features/account/account-usage-view";
+import { Sidebar } from "@marion/ui/features/sidebar/Sidebar";
+import { HelpMenu } from "@marion/ui/features/updates/HelpMenu";
+import { PageRail, type PageRailPage } from "@marion/ui/features/window/PageRail";
+import { WorkflowCanvas } from "@marion/ui/features/workflows/WorkflowCanvas";
 import {
   WORKFLOW_FEATURES_V1,
   type WorkflowCatalogs,
   type WorkflowFeatures,
-} from "@openbot/ui/features/workflows/workflow-model";
-import type { WorkflowPresence } from "@openbot/ui/features/workflows/workflow-presence";
-import type { WorkflowRunView } from "@openbot/ui/features/workflows/workflow-run-view";
+} from "@marion/ui/features/workflows/workflow-model";
+import type { WorkflowRunView } from "@marion/ui/features/workflows/workflow-run-view";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show, untrack } from "solid-js";
 import { fn } from "storybook/test";
@@ -35,7 +34,6 @@ export const STORY_ALL_FEATURES: WorkflowFeatures = {
   triggers: WORKFLOW_TRIGGER_TYPES,
   outputs: WORKFLOW_OUTPUT_TARGETS,
   uploads: true,
-  presence: false,
   format: WORKFLOW_FORMAT,
 };
 
@@ -145,31 +143,13 @@ function storyWorkflowHost(workflows: readonly StoryWorkflow[]): WorkflowHost {
     },
     places: async () => [...STORY_CATALOGS.places],
     channels: async () => [...(STORY_CATALOGS.channels ?? [])],
-    discordServers: async () => [],
-    telegramChats: async () => [],
-    slackWorkspaces: async () => [],
     agentLevels: async () => null,
-    githubSupported: () => true,
-    mediaSupported: () => true,
-    clipsSupported: () => true,
-    mediaAccountSupported: () => true,
-    mediaTransparentSupported: () => true,
-    mediaSizeSupported: () => true,
-    agentFilesSupported: () => true,
-    answersSupported: () => true,
-    stepSettingsSupported: () => true,
-    pauseSupported: () => true,
-    portableSupported: () => true,
-    foldersSupported: () => true,
     folders: () => api.folders(),
     folderAction: (action) => api.folderAction(action),
     onFoldersChanged(changed) {
       folderListeners.add(changed);
       return () => folderListeners.delete(changed);
     },
-    presenceSupported: () => false,
-    setSpot: () => undefined,
-    onSpot: () => () => undefined,
     pictures: async () => [],
     uploadPicture: async (file) =>
       keptPicture(crypto.randomUUID(), file, workflowAssetType(file, true) ?? file.type, URL.createObjectURL(file)),
@@ -177,7 +157,6 @@ function storyWorkflowHost(workflows: readonly StoryWorkflow[]): WorkflowHost {
     mediaPreviewUrl: () => null,
     githubConnector: createMockGitHubConnector(),
     hostName: () => undefined,
-    remote: () => false,
     openUrl: async () => undefined,
   };
 }
@@ -186,7 +165,6 @@ export function WorkflowStory(props: {
   workflows: readonly StoryWorkflow[];
   features?: WorkflowFeatures;
   catalogs?: WorkflowCatalogs;
-  presence?: WorkflowPresence;
 }) {
   const story = createWorkflowsController(storyWorkflowHost(untrack(() => props.workflows)));
   const features = () => props.features ?? WORKFLOW_FEATURES_V1;
@@ -198,7 +176,6 @@ export function WorkflowStory(props: {
           features={features()}
           catalogs={props.catalogs ?? STORY_CATALOGS}
           github={story.github}
-          presence={props.presence}
           {...story.props}
         />
       )}
@@ -224,18 +201,7 @@ function WorkflowAppWindow(props: { children: JSX.Element }) {
         onUsage={() => setPage("usage")}
         onMarketplace={fn()}
         onSettings={() => setPage("settings")}
-        help={
-          <HelpMenu
-            news={[]}
-            triggerClass="window-rail-button"
-            onOpenWhatsNew={fn()}
-            onOpenChangelog={fn()}
-            onOpenGuides={fn()}
-            onOpenDiscord={fn()}
-            onReportProblem={fn()}
-            onSendFeedback={fn()}
-          />
-        }
+        help={<HelpMenu news={[]} triggerClass="window-rail-button" onOpenWhatsNew={fn()} />}
       />
       <div
         class="app-frame app-frame-edge app-frame-platform-darwin"

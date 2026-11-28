@@ -1,9 +1,9 @@
 import { isDynamicRecord } from "./runtime-values";
 
-export const CLAUDE_COMPACT_WINDOW_MIN_TOKENS = 100_000;
-export const CLAUDE_COMPACT_WINDOW_MAX_TOKENS = 1_000_000;
+const CLAUDE_COMPACT_WINDOW_MIN_TOKENS = 100_000;
+const CLAUDE_COMPACT_WINDOW_MAX_TOKENS = 1_000_000;
 
-export const CLAUDE_COMPACT_WINDOW_CHOICES = [
+const CLAUDE_COMPACT_WINDOW_CHOICES = [
   null,
   100_000,
   150_000,

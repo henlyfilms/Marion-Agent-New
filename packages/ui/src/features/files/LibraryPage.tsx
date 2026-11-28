@@ -8,7 +8,7 @@ import {
   libraryFolderPath,
   libraryFolderTree,
   type StoredFileWorkflow,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   ArrowRight,
   Ban,
@@ -23,9 +23,9 @@ import {
   LayoutGrid,
   List,
   toast,
-} from "@openbot/ui";
-import type { AgentProfile } from "@openbot/ui/data";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import type { AgentProfile } from "@marion/ui/data";
+import { useText } from "@marion/ui/text";
 import { type JSX, Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { AgentPicker } from "../agents/AgentPicker";

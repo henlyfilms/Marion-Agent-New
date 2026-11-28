@@ -1,12 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type {
-  AgentContextCategoryUsage,
-  AgentContextCompactionReason,
-  AgentContextState,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { AgentContextCategoryUsage, AgentContextCompactionReason, AgentContextState } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -32,7 +28,7 @@ interface ThreadContextBudget {
   repeatedCompactions: number;
 }
 
-const logger = createOpenBotLogger("context-compaction");
+const logger = createMarionLogger("context-compaction");
 
 export const CONTEXT_COMPACTION_THRESHOLD = 0.8;
 const INEFFECTIVE_COMPACTION_SHARE = CONTEXT_COMPACTION_THRESHOLD - 0.1;

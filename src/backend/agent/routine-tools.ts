@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   isRoutineSchedule,
   ROUTINE_LIMIT_POLICIES,
@@ -9,10 +9,10 @@ import {
   type RoutineMissedPolicy,
   type RoutineRunPlace,
   type RoutineSchedule,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { RoutineInputError } from "@openbot/team-client/routine-schedule";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { RoutineInputError } from "@marion/team-client/routine-schedule";
 import { isRecord } from "../protocol";
 import { routineScheduleZodSchema } from "../routine-tool-schema";
 
@@ -59,12 +59,6 @@ export function routineToolRunPlace(args: DynamicRecord): { runIn?: RoutineRunPl
     throw new RoutineInputError(`runIn must be one of: ${ROUTINE_RUN_PLACES.join(", ")}.`);
   }
   return { runIn };
-}
-
-export function siteToolString(value: unknown, field: string, limit: number): string {
-  if (!isString(value) || !value.trim()) throw new Error(`${field} is required.`);
-  if (value.length > limit) throw new Error(`${field} is too long.`);
-  return value.trim();
 }
 
 export function routineToolSchedule(value: unknown): RoutineSchedule {
@@ -117,7 +111,7 @@ export function localTimezone(): string {
   }
 }
 
-export interface OpenBotToolResponse {
+export interface MarionToolResponse {
   success: boolean;
   contentItems: Array<{ type: "inputText"; text: string }>;
 }
@@ -139,14 +133,14 @@ export function routineListInstruction(instruction: string) {
   } as const;
 }
 
-export function openBotToolResult(value: unknown): OpenBotToolResponse {
+export function marionToolResult(value: unknown): MarionToolResponse {
   return {
     success: true,
     contentItems: [{ type: "inputText", text: JSON.stringify(value) }],
   };
 }
 
-export function openBotToolFailure(message: string, details?: Readonly<Record<string, number>>): OpenBotToolResponse {
+export function marionToolFailure(message: string, details?: Readonly<Record<string, number>>): MarionToolResponse {
   return {
     success: false,
     contentItems: [{ type: "inputText", text: JSON.stringify({ ...details, error: message }) }],

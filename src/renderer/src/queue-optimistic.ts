@@ -1,4 +1,4 @@
-import type { QueueDelivery, QueueSnapshot } from "@openbot/contracts/ipc";
+import type { QueueDelivery, QueueSnapshot } from "@marion/contracts/ipc";
 import { queuedDeliveriesInOrder } from "./queue-reconciliation";
 
 const QUEUE_STATE_KEYS = ["status", "position", "turnId", "error"] as const satisfies readonly (keyof QueueDelivery)[];
@@ -78,17 +78,6 @@ function editSource(delivery: QueueDelivery, edit: QueueEdit, direction: QueueEd
   if (before === undefined || after === undefined) return null;
   if (direction === "apply") return sameQueueState(delivery, before) ? after : null;
   return sameQueueState(delivery, after) ? before : null;
-}
-
-export function patchQueueDeliveries(
-  deliveries: QueueDelivery[],
-  edit: QueueEdit,
-  direction: QueueEditDirection,
-): void {
-  for (const delivery of deliveries) {
-    const source = editSource(delivery, edit, direction);
-    if (source !== null) writeQueueState(delivery, source);
-  }
 }
 
 export function queueWithEdit(snapshot: QueueSnapshot, edit: QueueEdit, direction: QueueEditDirection): QueueSnapshot {

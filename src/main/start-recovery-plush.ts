@@ -1,45 +1,32 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import {
+  APP_LOGO_EYES,
+  APP_LOGO_LOBES,
+  APP_LOGO_SHEEN,
+  APP_LOGO_STEM,
+  APP_LOGO_STEM_LEAF,
+  APP_LOGO_STEM_STALK,
+  APP_LOGO_STEM_TRANSFORM,
+} from "@marion/brand/app-logo-shape";
+import { APP_LOGO_COLOR_HEX, APP_LOGO_EYE_HEX } from "@marion/contracts/app-logo-color";
 
-const logger = createOpenBotLogger("start-recovery");
-const CHARACTER = "cloe";
+const BERRY_LIGHT = "#8f66ee";
+const BERRY_SHADE = "#43209f";
 
-export function recoveryPlushSvg(): string | null {
-  try {
-    const assets = join(dirname(createRequire(import.meta.url).resolve("@norbert_bodziony/bloub/plush")), "assets");
-    const body = webpDataUrl(join(assets, `${CHARACTER}-corps.webp`));
-    const eye = webpDataUrl(join(assets, `${CHARACTER}-oeil0-x.webp`));
-    return plushSvg(body, eye);
-  } catch (error) {
-    logger.warn("The recovery window shows no plush:", toLogValue(error));
-    return null;
-  }
-}
-
-function webpDataUrl(path: string): string {
-  return `data:image/webp;base64,${readFileSync(path).toString("base64")}`;
-}
-
-function plushSvg(body: string, eye: string): string {
-  const slice = (x: number, width: number, viewBox: string) =>
-    `<svg preserveAspectRatio="none" x="${x}" y="-28.54" width="${width}" height="57.07" viewBox="${viewBox}" style="mix-blend-mode:plus-lighter"><use href="#plush-eye-texture"/></svg>`;
-  const eyeSlices = [
-    slice(-36.65, 32.15, "0 0 0.5 1"),
-    slice(4.5, 32.15, "0.5 0 0.5 1"),
-    slice(-4.5, 4.5, "0.5 0 0.07 1"),
-    slice(0, 4.5, "0.43 0 0.07 1"),
-  ].join("");
-  return `<svg class="plush" viewBox="-110 -120 220 200" aria-hidden="true" focusable="false">
+export function recoveryPlushSvg(): string {
+  const lobes = APP_LOGO_LOBES.map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}"/>`).join("");
+  const { rx, ry, tilt } = APP_LOGO_EYES;
+  const eyes = [APP_LOGO_EYES.left, APP_LOGO_EYES.right]
+    .map(
+      (eye) =>
+        `<ellipse cx="${eye.cx}" cy="${eye.cy}" rx="${rx}" ry="${ry}" transform="rotate(${tilt} ${eye.cx} ${eye.cy})"/>`,
+    )
+    .join("");
+  return `<svg class="plush" viewBox="14 14 212 212" aria-hidden="true" focusable="false">
 <defs>
-<image id="plush-eye-texture" width="1" height="1" preserveAspectRatio="none" href="${eye}"/>
-<g id="plush-eye" style="isolation:isolate">${eyeSlices}</g>
+<radialGradient id="plush-berry" gradientUnits="userSpaceOnUse" cx="${APP_LOGO_SHEEN.cx}" cy="${APP_LOGO_SHEEN.cy}" r="${APP_LOGO_SHEEN.r}"><stop offset="0" stop-color="${BERRY_LIGHT}"/><stop offset="0.72" stop-color="${APP_LOGO_COLOR_HEX.marionberry}"/><stop offset="1" stop-color="${BERRY_SHADE}"/></radialGradient>
 </defs>
-<image x="-158" y="-158" width="316" height="316" href="${body}"/>
-<g class="plush-eyes">
-<use href="#plush-eye" transform="translate(2.46,-3.84) matrix(0.85,-0.4,0.45,0.89,-31.31,22.88)"/>
-<use href="#plush-eye" transform="translate(-4.15,-3.95) matrix(0.81,0.39,-0.44,0.9,44.26,22.41)"/>
-</g>
+<g transform="${APP_LOGO_STEM_TRANSFORM}"><path d="${APP_LOGO_STEM_STALK}" fill="none" stroke="${APP_LOGO_STEM}" stroke-width="4" stroke-linecap="round"/><path d="${APP_LOGO_STEM_LEAF}" fill="${APP_LOGO_STEM}"/></g>
+<g fill="url(#plush-berry)">${lobes}</g>
+<g class="plush-eyes" fill="${APP_LOGO_EYE_HEX.marionberry}">${eyes}</g>
 </svg>`;
 }

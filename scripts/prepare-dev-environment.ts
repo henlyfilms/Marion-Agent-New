@@ -7,9 +7,9 @@ import { developmentInstanceIdForWorktree } from "../src/main/development-profil
 import { type DevelopmentStateOutcome, ensureDevelopmentState } from "./development-secrets";
 
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));
-export const developmentProjectRoot = dirname(scriptsRoot);
+const developmentProjectRoot = dirname(scriptsRoot);
 
-export type DevelopmentCommandRunner = (
+type DevelopmentCommandRunner = (
   executable: string,
   args: string[],
   options: { cwd: string; stdio: "inherit"; env?: NodeJS.ProcessEnv },
@@ -17,9 +17,9 @@ export type DevelopmentCommandRunner = (
 
 export const supportedBunVersion = "1.4.2";
 
-const INSTALL_STAMP = join("node_modules", ".openbot-install-stamp");
+const INSTALL_STAMP = join("node_modules", ".marion-install-stamp");
 const LOCAL_D1_STATE = join("apps", "auth-api", ".wrangler", "state", "v3", "d1");
-const MIGRATION_STAMP = join(LOCAL_D1_STATE, ".openbot-migrate-local-stamp");
+const MIGRATION_STAMP = join(LOCAL_D1_STATE, ".marion-migrate-local-stamp");
 const MIGRATIONS_DIRECTORY = join("apps", "auth-api", "migrations");
 
 export interface DevelopmentPreparationInput {
@@ -79,7 +79,7 @@ function readStamp(path: string): string | null {
   }
 }
 
-export function installFingerprint(projectRoot: string): string {
+function installFingerprint(projectRoot: string): string {
   const files = ["bun.lock", "bunfig.toml", "package.json", ...workspaceManifests(projectRoot)];
   const patches = join(projectRoot, "patches");
   if (existsSync(patches)) {
@@ -90,7 +90,7 @@ export function installFingerprint(projectRoot: string): string {
   return fingerprintFiles(projectRoot, files, [`bun ${process.versions.bun ?? "unknown"}`]);
 }
 
-export function migrationFingerprint(projectRoot: string): string {
+function migrationFingerprint(projectRoot: string): string {
   const directory = join(projectRoot, MIGRATIONS_DIRECTORY);
   const names = existsSync(directory) ? readdirSync(directory) : [];
   return fingerprintFiles(
@@ -136,7 +136,7 @@ function fingerprintFiles(projectRoot: string, files: string[], extra: string[])
   return hash.digest("hex");
 }
 
-export function prepareDevelopmentWorktree(input: DevelopmentPreparationInput = {}): DevelopmentStateOutcome {
+function prepareDevelopmentWorktree(input: DevelopmentPreparationInput = {}): DevelopmentStateOutcome {
   const projectRoot = input.projectRoot ?? developmentProjectRoot;
   const stateOutcome = prepareDevelopmentEnvironment({ ...input, projectRoot });
   const executable = input.executable ?? process.execPath;
@@ -146,13 +146,12 @@ export function prepareDevelopmentWorktree(input: DevelopmentPreparationInput = 
 
   run(executable, ["run", "dev:seed", "--if-missing"], {
     ...options,
-    env: { ...process.env, OPENBOT_DEV_INSTANCE_ID: instanceId },
+    env: { ...process.env, MARION_DEV_INSTANCE_ID: instanceId },
   });
-  run(executable, ["run", "marketplace:seed:local"], options);
   return stateOutcome;
 }
 
-export function copyWorktreeIncludes(projectRoot: string, mainCheckoutRoot: string | undefined): string[] {
+function copyWorktreeIncludes(projectRoot: string, mainCheckoutRoot: string | undefined): string[] {
   if (!mainCheckoutRoot || resolve(mainCheckoutRoot) === resolve(projectRoot)) return [];
   const listPath = join(projectRoot, ".worktreeinclude");
   if (!existsSync(listPath)) return [];
@@ -188,11 +187,11 @@ function findMainCheckoutRoot(projectRoot: string): string | undefined {
   }
 }
 
-export function assertSupportedBunVersion(version: string): void {
+function assertSupportedBunVersion(version: string): void {
   if (version === supportedBunVersion) return;
 
   throw new Error(
-    `Unsupported Bun ${version}. OpenBot development requires stable Bun ${supportedBunVersion}. Install the exact version with the command in https://github.com/nightly-labs/openbot#development, then retry.`,
+    `Unsupported Bun ${version}. Marion Agent development requires stable Bun ${supportedBunVersion}. Install the exact version with the command in https://github.com/henlyfilms/Marion-Agent-New#development, then retry.`,
   );
 }
 

@@ -1,4 +1,4 @@
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { ComputerUsePermissionHelpWindowController } from "../computer-use-permission-help-window";
 import type { CuaDriverRuntime } from "../cua-driver-runtime";
@@ -6,7 +6,7 @@ import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
 import { parseMacPermission } from "./app-inputs";
 import { eventHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 
-const logger = createOpenBotLogger("computer-use");
+const logger = createMarionLogger("computer-use");
 
 export interface ComputerUseIpcDependencies {
   cuaDriver: Pick<CuaDriverRuntime, "state">;
@@ -36,10 +36,10 @@ export function computerUseIpcHandlers({
       closePermissionHelp: handler(async () => {
         permissionHelp.close();
       }),
-      getPermissionApp: eventHandler((event) => runCauseEffect(permissionHelp.permissionApp(event.sender.id))),
+      getPermissionApp: handler(() => runCauseEffect(permissionHelp.permissionApp())),
       startPermissionAppDrag: eventHandler((event) => runCauseEffect(permissionHelp.startDrag(event.sender))),
-      revealPermissionApp: eventHandler(async (event) => {
-        permissionHelp.reveal(event.sender.id);
+      revealPermissionApp: handler(async () => {
+        permissionHelp.reveal();
       }),
     },
   };

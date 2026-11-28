@@ -4,9 +4,8 @@ import {
   type LibraryFolderContext,
   LibraryFolderRefusal,
   type LibraryFoldersSnapshot,
-} from "@openbot/contracts/ipc";
-import { classifyFailure } from "@openbot/telemetry";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type FilesPort, filesPort } from "./files-port";
@@ -76,7 +75,6 @@ export function createLibraryFolders(
     const text = currentText();
     actionToast.error(text.t("files.folder.changeFailed"), {
       description: text.errorMessage(error, text.t("files.storage.tryAgain")),
-      report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
     });
     read();
   }

@@ -2,69 +2,13 @@ import {
   DISCONNECTED_BITWARDEN_CONNECTOR,
   DISCONNECTED_ONEPASSWORD_CONNECTOR,
   disconnectedPasswordManager,
-  type MessagingConnection,
-} from "@openbot/contracts/ipc";
-import type { ConnectorDetail } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
-import type { SlackIntegrationAgent } from "@openbot/ui/features/settings/SlackIntegrationPanel";
-import { WHATSAPP_LINK_IDLE } from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
+} from "@marion/contracts/ipc";
+import type { ConnectorDetail } from "@marion/ui/features/connectors/ConnectorDetailPanel";
 import { fn } from "storybook/test";
 import type { ConnectorController } from "../src/features/connectors/connector-controller";
 import type { ConnectorSet } from "../src/features/connectors/connector-registry";
 
-const workspace = {
-  agents: [],
-  connections: [],
-  busy: false,
-  onConnectWorkspace: fn(),
-  onDisconnectWorkspace: fn(),
-  onDisconnectAll: fn(),
-  onReconnect: fn(),
-  onSetEnabled: fn(),
-  onAddOrchestrator: fn(),
-};
-
 export const STORY_CONNECTOR_DETAILS: readonly ConnectorDetail[] = [
-  { id: "slack", props: { ...workspace, platform: "slack" } },
-  { id: "discord", props: { ...workspace, platform: "discord" } },
-  {
-    id: "telegram",
-    props: {
-      agents: [],
-      connections: [],
-      busy: false,
-      onConnectChat: fn(async () => true),
-      onDisconnectChat: fn(),
-      onDisconnectAll: fn(),
-      onReconnect: fn(),
-      onSetEnabled: fn(),
-      onAddOrchestrator: fn(),
-    },
-  },
-  {
-    id: "whatsapp",
-    props: {
-      agents: [],
-      connections: [],
-      accounts: [],
-      busy: false,
-      link: WHATSAPP_LINK_IDLE,
-      onStartLink: fn(),
-      onEndLink: fn(),
-      onDisconnectNumber: fn(),
-      onDisconnectAll: fn(),
-      onReconnect: fn(),
-      onSetEnabled: fn(),
-      onSetOwnNumber: fn(),
-      onSetWorkingMessage: fn(),
-      onSetStatusReactions: fn(),
-      onAddOrchestrator: fn(),
-      loadGroups: fn(async () => []),
-      onAddSender: fn(),
-      onRemoveSender: fn(),
-      onSetSenderReadOnly: fn(),
-      onAnswerRequest: fn(),
-    },
-  },
   {
     id: "github",
     props: {
@@ -130,83 +74,19 @@ export const STORY_CONNECTOR_DETAILS: readonly ConnectorDetail[] = [
   },
 ];
 
-const ORCHESTRATOR: SlackIntegrationAgent = {
-  id: "agent-orchestrator",
-  name: "Orchestrator",
-  title: "Answers in the channel and asks the team",
-  avatarSeed: "orchestrator",
-  avatarHue: 280,
-  avatarUrl: null,
-};
-
-function channel(update: Partial<MessagingConnection> & Pick<MessagingConnection, "platform">): MessagingConnection {
-  return {
-    workspaceId: "T0STORY",
-    enabled: true,
-    state: "connected",
-    workspaceName: "Acme Inc.",
-    botUserId: "U0STORY",
-    missingScopes: [],
-    retryAt: null,
-    credentials: "saved",
-    orchestratorAgentId: ORCHESTRATOR.id,
-    ...update,
-  };
-}
-
 export const CONNECTED_CONNECTOR_DETAILS: readonly ConnectorDetail[] = STORY_CONNECTOR_DETAILS.map((detail) => {
   switch (detail.id) {
-    case "slack":
-      return {
-        ...detail,
-        props: { ...detail.props, agents: [ORCHESTRATOR], connections: [channel({ platform: "slack" })] },
-      };
-    case "discord":
-      return {
-        ...detail,
-        props: {
-          ...detail.props,
-          agents: [ORCHESTRATOR],
-          connections: [channel({ platform: "discord", workspaceId: "1000", workspaceName: "Acme community" })],
-        },
-      };
-    case "telegram":
-      return {
-        ...detail,
-        props: {
-          ...detail.props,
-          agents: [ORCHESTRATOR],
-          connections: [
-            channel({ platform: "telegram", workspaceId: "-1001234567890", workspaceName: "Acme team" }),
-            channel({ platform: "telegram", workspaceId: "123456789", workspaceName: "Ada Lovelace" }),
-          ],
-        },
-      };
-    case "whatsapp":
-      return {
-        ...detail,
-        props: {
-          ...detail.props,
-          agents: [ORCHESTRATOR],
-          connections: [channel({ platform: "whatsapp", workspaceId: "447700900123", workspaceName: "Ada Lovelace" })],
-          accounts: [
-            {
-              workspaceId: "447700900123",
-              ownNumber: true,
-              workingMessage: true,
-              statusReactions: true,
-              allowedSenders: [],
-              pendingRequests: [],
-            },
-          ],
-        },
-      };
     case "onepassword":
       return {
         ...detail,
         props: {
           ...detail.props,
-          status: { ...detail.props.status, state: "connected", vaultNames: ["Shared with OpenBot"], loginCount: 3 },
+          status: {
+            ...detail.props.status,
+            state: "connected",
+            vaultNames: ["Shared with Marion Agent"],
+            loginCount: 3,
+          },
         },
       };
     case "bitwarden":
@@ -219,7 +99,7 @@ export const CONNECTED_CONNECTOR_DETAILS: readonly ConnectorDetail[] = STORY_CON
           status: {
             ...detail.props.status,
             state: "connected",
-            vaultNames: ["Shared with OpenBot"],
+            vaultNames: ["Shared with Marion Agent"],
             loginCount: 12,
             expiresAt: Date.UTC(2027, 10, 5),
           },
@@ -237,12 +117,7 @@ function storyConnector(detail: ConnectorDetail): ConnectorController {
     available: () => true,
     busy: () => false,
     detail,
-    connect:
-      detail.id === "github" || detail.id === "protonpass"
-        ? detail.props.onConnect
-        : detail.id === "slack" || detail.id === "discord"
-          ? detail.props.onConnectWorkspace
-          : undefined,
+    connect: detail.id === "github" || detail.id === "protonpass" ? detail.props.onConnect : undefined,
     reload: fn(),
     watch: () => () => undefined,
   };

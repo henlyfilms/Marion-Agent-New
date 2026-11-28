@@ -1,7 +1,7 @@
 import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
 import { isDynamicRecord } from "./runtime-values";
 
-export const APP_APPEARANCES = ["system", "light", "dark"] as const;
+export const APP_APPEARANCES = ["system", "light", "soft", "dark"] as const;
 
 export type AppAppearance = (typeof APP_APPEARANCES)[number];
 
@@ -9,7 +9,7 @@ export const DEFAULT_APP_APPEARANCE: AppAppearance = "dark";
 
 export const DEFAULT_TRANSPARENT_WINDOW = false;
 
-export const APP_THEME_PALETTE_COLORS = [
+const APP_THEME_PALETTE_COLORS = [
   "canvas",
   "frame",
   "sidebar",
@@ -32,13 +32,13 @@ export const isChatBackgroundColor: (value: unknown) => value is ChatBackgroundC
 
 export type AppFontFamily = string;
 
-export const APP_FONT_FAMILY_PATTERN = /^[^\p{Cc}"\\;{}<>]{1,128}$/u;
+const APP_FONT_FAMILY_PATTERN = /^[^\p{Cc}"\\;{}<>]{1,128}$/u;
 
 export function isAppFontFamily(value: unknown): value is AppFontFamily {
   return typeof value === "string" && value.trim() === value && APP_FONT_FAMILY_PATTERN.test(value);
 }
 
-export const APP_THEME_PALETTE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+const APP_THEME_PALETTE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
 export const APP_THEME_PALETTE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/u;
 
@@ -72,6 +72,12 @@ export type SetAppAppearancePreferenceInput = Partial<
     | "codeFont"
   >
 >;
+
+export type AppColorScheme = "light" | "dark";
+
+export function appearanceColorScheme(appearance: Exclude<AppAppearance, "system">): AppColorScheme {
+  return appearance === "dark" ? "dark" : "light";
+}
 
 export function isAppAppearance(value: unknown): value is AppAppearance {
   return APP_APPEARANCES.some((appearance) => appearance === value);

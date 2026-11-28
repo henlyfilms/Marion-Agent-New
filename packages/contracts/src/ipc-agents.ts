@@ -1,3 +1,4 @@
+import { type AgentAvatarShape, isAgentAvatarShape } from "./agent-berry-avatar";
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
 import { isAgentAdditionalFolders } from "./ipc-agent-folders";
@@ -55,15 +56,15 @@ export type AgentDefaults = Record<AgentDefaultKey, boolean> & {
   commitCoAuthor: boolean;
 };
 
-export const OPENBOT_COMMIT_TRAILER = "Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>";
+export const MARION_COMMIT_TRAILER = "Co-authored-by: Marion Agent <mariongit[bot]@users.noreply.github.com>";
 
-export const DEFAULT_PLAN_START_AFTER_MS = 10_000;
+const DEFAULT_PLAN_START_AFTER_MS = 10_000;
 export const MIN_PLAN_START_AFTER_MS = 5_000;
 export const MAX_PLAN_START_AFTER_MS = 2_147_483_647;
 
-export const DEFAULT_AUTOMATION_RUNS_PER_HOUR = 30;
-export const MIN_AUTOMATION_RUNS_PER_HOUR = 1;
-export const MAX_AUTOMATION_RUNS_PER_HOUR = 10_000;
+const DEFAULT_AUTOMATION_RUNS_PER_HOUR = 30;
+const MIN_AUTOMATION_RUNS_PER_HOUR = 1;
+const MAX_AUTOMATION_RUNS_PER_HOUR = 10_000;
 
 export const DEFAULT_AGENT_DEFAULTS: AgentDefaults = {
   allowAutomation: false,
@@ -199,7 +200,7 @@ export function sameAgentModelChoice(left: AgentModelChoice, right: AgentModelCh
   );
 }
 
-export function isAgentMarketplaceSource(value: unknown): value is NonNullable<AgentSummary["marketplaceSource"]> {
+function isAgentMarketplaceSource(value: unknown): value is NonNullable<AgentSummary["marketplaceSource"]> {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.listingId) &&
@@ -224,6 +225,9 @@ export interface AgentSummary {
   provider: AgentProviderId;
   model: AgentModelId;
   reasoningEffort: AgentReasoningEffort;
+  followsDefaultModel?: boolean;
+  followsDefaultEffort?: boolean;
+  executive?: boolean;
   sessionSettingOverrides?: AgentSessionSettingOverrides;
   sessionSettingResets?: string[];
   access?: AgentAccess;
@@ -253,6 +257,9 @@ export interface AgentSummary {
   avatarSeed: string;
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
+  avatarShape?: AgentAvatarShape;
+  avatarGlow?: boolean;
+  avatarStemColor?: AvatarColor;
   chatColor?: AvatarColor;
   avatarUrl: string | null;
   marketplaceSource?: {
@@ -283,6 +290,9 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     isBoolean(value.notifications) &&
     isAgentModel(value.model) &&
     isReasoningEffort(value.reasoningEffort) &&
+    (value.followsDefaultModel === undefined || isBoolean(value.followsDefaultModel)) &&
+    (value.followsDefaultEffort === undefined || isBoolean(value.followsDefaultEffort)) &&
+    (value.executive === undefined || isBoolean(value.executive)) &&
     (value.sessionSettingOverrides === undefined || isAgentSessionSettingOverrides(value.sessionSettingOverrides)) &&
     (value.sessionSettingResets === undefined || isAgentSessionSettingResets(value.sessionSettingResets)) &&
     (value.access === undefined || isAgentAccess(value.access)) &&
@@ -312,6 +322,9 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     isAvatarSeed(value.avatarSeed) &&
     (value.avatarHue === null || isAvatarHue(value.avatarHue)) &&
     (value.avatarColor === undefined || value.avatarColor === null || isAvatarColor(value.avatarColor)) &&
+    (value.avatarShape === undefined || isAgentAvatarShape(value.avatarShape)) &&
+    (value.avatarGlow === undefined || isBoolean(value.avatarGlow)) &&
+    (value.avatarStemColor === undefined || isAvatarColor(value.avatarStemColor)) &&
     (value.chatColor === undefined || isAvatarColor(value.chatColor)) &&
     (value.avatarUrl === null || isBoundedString(value.avatarUrl, INPUT_LIMITS.avatarUrl)) &&
     (value.marketplaceSource === undefined || isAgentMarketplaceSource(value.marketplaceSource))
@@ -341,6 +354,9 @@ export interface UpdateAgentInput {
   provider?: AgentProviderId;
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;
+  followsDefaultModel?: boolean;
+  followsDefaultEffort?: boolean;
+  executive?: boolean;
   access?: AgentAccess;
   computerUse?: boolean;
   memory?: boolean;
@@ -357,6 +373,9 @@ export interface UpdateAgentInput {
   avatarSeed?: string;
   avatarHue?: AvatarHue | null;
   avatarColor?: AvatarColor | null;
+  avatarShape?: AgentAvatarShape | null;
+  avatarGlow?: boolean;
+  avatarStemColor?: AvatarColor | null;
   chatColor?: AvatarColor | null;
 }
 

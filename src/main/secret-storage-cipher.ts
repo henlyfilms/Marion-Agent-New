@@ -10,8 +10,9 @@ import {
   rmSync,
   writeSync,
 } from "node:fs";
-import { dirname } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
+import { dirname, join } from "node:path";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { app, safeStorage } from "electron";
 import { isMissingFileError } from "../backend/file-errors";
 
@@ -22,7 +23,7 @@ const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-const logger = createOpenBotLogger("secret-storage");
+const logger = createMarionLogger("secret-storage");
 
 export interface SecretStorageCipher {
   canPersist: () => boolean;
@@ -90,7 +91,7 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
     const created = readKey();
     if (!created) throw new Error("The secret storage key file was not made.");
     madeKeyFile = true;
-    logger.warn("The system keyring did not keep the secrets. OpenBot keeps new secrets in its own key file.", {
+    logger.warn("The system keyring did not keep the secrets. Marion Agent keeps new secrets in its own key file.", {
       reason,
       backend: safeStorage.getSelectedStorageBackend(),
     });
@@ -170,4 +171,19 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
     }),
     madeKeyFile: () => madeKeyFile,
   };
+}
+
+let userDataSecretStorage: SecretStorage | null = null;
+
+function userDataStorage(): SecretStorage {
+  userDataSecretStorage ??= createSecretStorage({
+    keyPath: join(app.getPath("userData"), SECRET_STORAGE_KEY_FILE),
+  });
+  return userDataSecretStorage;
+}
+
+export function safeStorageCipher(
+  unavailableKey: "error.app.secretStorageUnavailable" | "error.app.macSecureStorageUnavailable",
+): SecretStorageCipher {
+  return userDataStorage().cipher(() => sourceText(unavailableKey));
 }

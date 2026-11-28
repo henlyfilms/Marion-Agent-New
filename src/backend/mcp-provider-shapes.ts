@@ -9,11 +9,11 @@ import {
   isReservedMcpServerName,
   type McpServerConfig,
   type McpTransport,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
-import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsPathExtensions } from "./cli";
+import { agentLaunchPath, isExecutable } from "./cli";
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
 import type { McpOperationError } from "./mcp-effects";
@@ -121,7 +121,7 @@ export function computerUseParam(params: unknown): boolean {
 }
 
 export function mcpAgentParam(params: unknown): string | null {
-  return isDynamicRecord(params) && typeof params.openbotAgentId === "string" ? params.openbotAgentId : null;
+  return isDynamicRecord(params) && typeof params.marionAgentId === "string" ? params.marionAgentId : null;
 }
 
 export const usableMcpServers = Effect.fnUntraced(function* (
@@ -191,8 +191,7 @@ function appendToolRuntimes(path: string | null, binDirectories: readonly string
 
 function expandHomePath(value: string): string {
   const trimmed = value.trim();
-  const homeRelative = process.platform === "win32" ? /^~[/\\]/u : /^~\//u;
-  if (trimmed !== "~" && !homeRelative.test(trimmed)) return trimmed;
+  if (trimmed !== "~" && !/^~\//u.test(trimmed)) return trimmed;
   const rest = trimmed.slice(2);
   return rest ? join(homedir(), rest) : homedir();
 }
@@ -223,7 +222,6 @@ const resolveMcpCommand = Effect.fn("McpShape.resolveCommand")(function* (comman
 const COMMAND_FILE_CHECK_MS = 2_000;
 
 const isMissingCommandFile = Effect.fn("McpShape.isMissingCommandFile")(function* (command: string) {
-  if (process.platform === "win32" && !isWindowsRunnable(command, process.env.PATHEXT)) return false;
   return yield* mcpShapeIo(() => access(command)).pipe(
     Effect.as(false),
     Effect.catch(({ cause }) =>
@@ -239,45 +237,20 @@ export function clearMcpCommandCache(): void {
   resolvedCommands.clear();
 }
 
-export function pickWindowsExecutable(stdout: string, pathext: string | undefined): string | null {
-  const lines = stdout
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  return lines.find((line) => isWindowsRunnable(line, pathext)) ?? lines[0] ?? null;
-}
-
 const lookUpMcpCommand = Effect.fn("McpShape.lookUpCommand")(
   function* (trimmed: string, path: string | null) {
-    const windows = process.platform === "win32";
-    if (trimmed.includes("/") || (windows && trimmed.includes("\\"))) return null;
-    const names = windows ? windowsCommandNames(trimmed, process.env.PATHEXT) : [trimmed];
+    if (trimmed.includes("/")) return null;
     const value = path ?? process.env.PATH ?? "";
-    let notRunnable: string | null = null;
-    for (const folder of windows ? windowsPathEntries(value) : value.split(delimiter)) {
+    for (const folder of value.split(delimiter)) {
       if (!isAbsolute(folder)) continue;
-      for (const name of names) {
-        const candidate = join(folder, name);
-        const found = yield* isExecutable(candidate).pipe(Effect.timeoutOption(COMMAND_FILE_CHECK_MS));
-        if (Option.isNone(found)) break;
-        if (!found.value) continue;
-        if (!windows || isWindowsRunnable(candidate, process.env.PATHEXT)) return candidate;
-        notRunnable ??= candidate;
-      }
+      const candidate = join(folder, trimmed);
+      const found = yield* isExecutable(candidate).pipe(Effect.timeoutOption(COMMAND_FILE_CHECK_MS));
+      if (Option.isSome(found) && found.value) return candidate;
     }
-    return notRunnable;
+    return null;
   },
   Effect.catch(() => Effect.succeed(null)),
 );
-
-function windowsPathEntries(value: string): string[] {
-  return (value.match(/(?:"[^"]*"|[^;"])+/gu) ?? []).map((entry) => entry.replaceAll('"', "").trim());
-}
-
-function windowsCommandNames(command: string, pathext: string | undefined): string[] {
-  if (isWindowsRunnable(command, pathext)) return [command];
-  return [...windowsPathExtensions(pathext).map((extension) => `${command}${extension}`), command];
-}
 
 export const needsManagedRuntime = Effect.fn("McpShape.needsManagedRuntime")(function* (
   config: McpServerConfig,
@@ -352,7 +325,7 @@ export function acpMcpServerName(
 ): string {
   const name = form(providerMcpServerName(config.name));
   if (config.id === COMPUTER_USE_MCP_SERVER_ID || !own.includes(name)) return name;
-  const renamed = form(`openbot_${name}`);
+  const renamed = form(`marion_${name}`);
   return own.includes(renamed) || isReservedMcpServerName(renamed) ? name : renamed;
 }
 
@@ -433,7 +406,7 @@ export type CodexMcpServer =
     }
   | { url: string; http_headers: Record<string, string> };
 
-export const CODEX_PLACEHOLDER_COMMAND = "openbot-mcp";
+export const CODEX_PLACEHOLDER_COMMAND = "marion-mcp";
 export const CODEX_PLACEHOLDER_URL = "http://127.0.0.1:1";
 
 export type CodexOwnTransports = Readonly<Record<string, McpTransport>>;
@@ -484,7 +457,7 @@ export function providerMcpServerName(name: string): string {
 export function codexMcpServerKey(config: McpServerConfig, own: CodexOwnTransports = {}): string {
   const name = providerMcpServerName(config.name);
   if (config.id === COMPUTER_USE_MCP_SERVER_ID) return name;
-  const renamed = `openbot_${name}`;
+  const renamed = `marion_${name}`;
   const renamedTaken = Object.hasOwn(own, renamed) || isReservedMcpServerName(renamed);
   return renamedTaken && (!Object.hasOwn(own, name) || own[name] === config.transport) ? name : renamed;
 }

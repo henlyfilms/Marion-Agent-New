@@ -1,9 +1,9 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface TeamPort {
-  servers: Pick<OpenBotDesktopApi["servers"], "onPresence" | "setTyping">;
+  getReaderMemberId: MarionDesktopApi["getReaderMemberId"];
 }
 
 export function teamPort(): TeamPort {
-  return window.openbot;
+  return window.marion;
 }

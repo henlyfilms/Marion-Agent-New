@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 import { RoutineFlowStore } from "../src/backend/routine-flows/routine-flow-store";
 import { createRoutineFlows } from "../src/backend/routine-flows/routine-flows";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/routine-flow-sweep-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/routine-flow-sweep-e2e");
 const QUARTER_HOUR_MS = 15 * 60 * 1000;
 const SOLO_RUNS = 23_000;
 const SOLO_RUN_GAP_MS = 26_000;
@@ -38,7 +38,7 @@ const report: Report = {
   passed: false,
 };
 
-function seed(database: OpenBotDatabase): void {
+function seed(database: MarionDatabase): void {
   const db = database.connection;
   const now = Date.now();
   const at = (ms: number) => new Date(ms).toISOString();
@@ -86,7 +86,7 @@ function seed(database: OpenBotDatabase): void {
   db.exec("COMMIT");
 }
 
-async function sweepPlans(database: OpenBotDatabase, sweep: () => Promise<void>): Promise<Record<string, string[]>> {
+async function sweepPlans(database: MarionDatabase, sweep: () => Promise<void>): Promise<Record<string, string[]>> {
   const connection = database.connection;
   const prepare = connection.prepare.bind(connection);
   const statements = new Set<string>();
@@ -112,7 +112,7 @@ async function sweepPlans(database: OpenBotDatabase, sweep: () => Promise<void>)
   );
 }
 
-function checkTurnAnswerRead(database: OpenBotDatabase): string[] {
+function checkTurnAnswerRead(database: MarionDatabase): string[] {
   const db = database.connection;
   const at = (second: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, second)).toISOString();
   db.prepare(
@@ -166,11 +166,11 @@ function checkTurnAnswerRead(database: OpenBotDatabase): string[] {
   return plan;
 }
 
-function count(database: OpenBotDatabase, sql: string): number {
+function count(database: MarionDatabase, sql: string): number {
   return Number(database.connection.prepare(sql).get()?.count);
 }
 
-function endRun(database: OpenBotDatabase, runId: string, routineId: string, agentId: string, endedAt: number): void {
+function endRun(database: MarionDatabase, runId: string, routineId: string, agentId: string, endedAt: number): void {
   const time = new Date(endedAt).toISOString();
   database.connection
     .prepare(
@@ -181,7 +181,7 @@ function endRun(database: OpenBotDatabase, runId: string, routineId: string, age
     .run(runId, routineId, agentId, time, `${runId}-delivery`, time, time);
 }
 
-function ageSettledSteps(database: OpenBotDatabase): void {
+function ageSettledSteps(database: MarionDatabase): void {
   database.connection.exec(
     `UPDATE routine_flow_steps SET created_at = run.updated_at, updated_at = run.updated_at
      FROM projection_routine_runs AS run
@@ -196,11 +196,11 @@ async function timed(work: () => Promise<void>): Promise<number> {
 }
 
 function linkProbe(line: string): boolean {
-  return line === "SCAN routine_flow_links USING COVERING INDEX routine_flow_links_to";
+  return /^SCAN routine_flow_links (EXISTS )?USING COVERING INDEX routine_flow_links_to$/u.test(line);
 }
 
-const root = await mkdtemp(join(tmpdir(), "openbot-routine-flow-sweep-"));
-const database = new OpenBotDatabase(join(root, "profile"));
+const root = await mkdtemp(join(tmpdir(), "marion-routine-flow-sweep-"));
+const database = new MarionDatabase(join(root, "profile"));
 try {
   await runCauseEffect(database.initialize());
   const indexes = database.connection

@@ -8,16 +8,17 @@ import type {
   AgentSummary,
   CustomProviderHarness,
   ProviderAccountStatus,
+  ResolvedAgentRuntime,
   UpdateAgentInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   AGENT_PROVIDERS,
   composedCustomModelId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   sameAgentModelChoice,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import type { AgentProvider } from "../agent-client";
 import { isEncodedModelOf } from "../encoded-model-id";
 import { AgentSettingsRefused } from "./agent-settings-refused";
@@ -492,4 +493,16 @@ export function requestedRuntime(
   }
   requireReasoningEffort(current, request.reasoningEffort);
   return { reasoningEffort: request.reasoningEffort };
+}
+
+export function effectiveRuntimeView(resolved: ResolvedAgentRuntime) {
+  return {
+    effectiveRuntime: {
+      provider: resolved.provider,
+      model: resolved.model,
+      reasoningEffort: resolved.effort,
+      effortSource: resolved.source,
+      followsDefaultModel: resolved.followsDefaultModel,
+    },
+  };
 }

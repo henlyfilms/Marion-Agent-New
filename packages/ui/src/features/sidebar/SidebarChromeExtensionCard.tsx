@@ -1,5 +1,5 @@
-import { PlatformLogo } from "@openbot/brand";
-import { Button, IconButton, X } from "@openbot/ui";
+import { PlatformLogo } from "@marion/brand";
+import { Button, IconButton, X } from "@marion/ui";
 import { For } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";

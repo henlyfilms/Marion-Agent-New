@@ -1,8 +1,8 @@
-import type { McpServerConfig } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import { McpSignInCard, type McpSignInCardState } from "@openbot/ui/features/conversation/McpSignInCard";
-import { isPluginAppConfig } from "@openbot/ui/features/settings/marketplace-plugins";
-import { useText } from "@openbot/ui/text";
+import type { McpServerConfig } from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
+import { McpSignInCard, type McpSignInCardState } from "@marion/ui/features/conversation/McpSignInCard";
+import { isPluginAppConfig } from "@marion/ui/features/settings/marketplace-plugins";
+import { useText } from "@marion/ui/text";
 import { createMemo, createSignal, Show } from "solid-js";
 import { marketplacePlugins } from "../settings/marketplace-plugin-source";
 import { conversationRuntime } from "./conversation-runtime";
@@ -49,12 +49,12 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
     return props.signedIn ? "signed-in" : "sign-in";
   };
   const savedRow = async (serverId: string) => {
-    const rows = await conversationRuntime(view).agent.listMcpServers(serverId);
+    const rows = await conversationRuntime().agent.listMcpServers(serverId);
     return rows.find((row) => row.id === props.config.id && row.transport === "http");
   };
   const worksWithoutSignIn = async (): Promise<boolean> => {
     const serverId = view.server?.id;
-    const test = conversationRuntime(view).agent.testMcpServer;
+    const test = conversationRuntime().agent.testMcpServer;
     if (!serverId || !test) return false;
     setChecking(true);
     try {

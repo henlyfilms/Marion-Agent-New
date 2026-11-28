@@ -1,12 +1,9 @@
-import type { AgentModelId, AgentProviderId, AppSetupState } from "@openbot/contracts/ipc";
-import { errorReference } from "@openbot/user-errors";
+import type { AgentModelId, AgentProviderId, AppSetupState } from "@marion/contracts/ipc";
+import { errorReference } from "@marion/user-errors";
 import { createSignal, createStore, onSettled } from "solid-js";
-import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { firstRunTransition } from "./first-run-transition";
 import { onboardingPort } from "./onboarding-port";
-
-export type OnboardingJourney = Pick<DesktopAnalyticsProperties<"onboarding_completed">, "path" | "skipped">;
 
 interface SetupRead {
   loaded: boolean;
@@ -20,7 +17,6 @@ const Setup = createSimpleContext({
   init: () => {
     const [setupState, setSetupState] = createSignal<AppSetupState | null>(null);
     const [read, setRead] = createStore<SetupRead>({ loaded: false, failed: false, retrying: false, reference: null });
-    const [pendingInviteUrl, setPendingInviteUrl] = createSignal("");
 
     async function readSetupState(): Promise<void> {
       try {
@@ -42,7 +38,6 @@ const Setup = createSimpleContext({
 
     onSettled(() => {
       void readSetupState();
-      return onboardingPort().onSetupState(setSetupState);
     });
 
     async function retrySetupRead(): Promise<void> {
@@ -69,13 +64,8 @@ const Setup = createSimpleContext({
       return previous.preferredModel ?? null;
     }
 
-    async function saveSetup(
-      preferredProvider: AgentProviderId,
-      preferredModel?: AgentModelId | null,
-      journey: OnboardingJourney = {},
-    ) {
+    async function saveSetup(preferredProvider: AgentProviderId, preferredModel?: AgentModelId | null) {
       const wasCompleted = setupState()?.completed === true;
-      const analytics = desktopAnalytics.scope();
       const state = await onboardingPort().saveSetup({
         preferredProvider,
         preferredModel: preferredModel === undefined ? keptModel(preferredProvider) : preferredModel,
@@ -84,14 +74,9 @@ const Setup = createSimpleContext({
         await firstRunTransition("open", () => {
           setSetupState(state);
         });
-        analytics.track("onboarding_completed", { preferred_provider: preferredProvider, ...journey });
       } else {
         setSetupState(state);
       }
-    }
-
-    async function previewInvite(input: { inviteUrl: string }) {
-      return onboardingPort().servers.previewInvite(input);
     }
 
     return {
@@ -102,10 +87,7 @@ const Setup = createSimpleContext({
       setupReadReference: () => read.reference,
       retrySetupRead,
       setUpAgain,
-      pendingInviteUrl,
-      setPendingInviteUrl,
       saveSetup,
-      previewInvite,
     };
   },
 });

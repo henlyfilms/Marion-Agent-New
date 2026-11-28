@@ -2,10 +2,10 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 
-const logger = createOpenBotLogger("process-launcher-e2e");
-const OUTPUT = resolve(".openbot-build/process-launcher-e2e");
+const logger = createMarionLogger("process-launcher-e2e");
+const OUTPUT = resolve(".marion-build/process-launcher-e2e");
 const BUNDLE = join(OUTPUT, "bundle");
 const REPORT = join(OUTPUT, "report.json");
 const ELECTRON = String(createRequire(import.meta.url)("electron"));
@@ -30,7 +30,10 @@ function runElectron(): Promise<number | null> {
   };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolveExit, reject) => {
-    const child = spawn(ELECTRON, [BUNDLE], { env, stdio: ["ignore", "inherit", "inherit"] });
+    const child = spawn(ELECTRON, [...(process.platform === "linux" ? ["--no-sandbox"] : []), BUNDLE], {
+      env,
+      stdio: ["ignore", "inherit", "inherit"],
+    });
     const deadline = setTimeout(() => child.kill("SIGKILL"), 120_000);
     child.once("error", reject);
     child.once("exit", (code) => {

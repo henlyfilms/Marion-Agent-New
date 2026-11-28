@@ -1,9 +1,9 @@
-import type { AppTranslate } from "@openbot/i18n";
+import type { AppTranslate } from "@marion/i18n";
 import {
   type RoutineScheduleDraft,
   routineScheduleFromDraft,
   routineScheduleToDraft,
-} from "@openbot/team-client/routine-schedule-draft";
+} from "@marion/team-client/routine-schedule-draft";
 import {
   Button,
   CalendarClock,
@@ -14,22 +14,19 @@ import {
   toast,
   Webhook,
   Zap,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { RoutineSchedulePicker } from "../conversation/RoutineSchedulePicker";
 import { RoutineWebhookSecretField } from "../conversation/RoutineWebhookEndpoint";
 import { AnswerAction, AnswerProblems } from "./workflow-answer-parts";
 import { useBoard } from "./workflow-board";
-import { DISCORD_TRIGGER_DEFAULTS, DiscordIcon, DiscordTriggerRows } from "./workflow-discord-parts";
 import { GITHUB_TRIGGER_DEFAULTS, GitHubIcon, GitHubTriggerRows, useGitHubTriggerReady } from "./workflow-github-parts";
 import { knownTimeZone, localTimeZone, newTriggerSchedule, stableJson } from "./workflow-history";
 import { type Choice, NodeShell, NodeToolbar, oneOf, useField, useLocked, useStepRun } from "./workflow-node-parts";
 import { PlaceRow, SettingRow, SettingRows, SettingsFoot, StaticRow } from "./workflow-setting-rows";
-import { SLACK_TRIGGER_DEFAULTS, SlackIcon, SlackTriggerRows } from "./workflow-slack-parts";
-import { TELEGRAM_TRIGGER_DEFAULTS, TelegramIcon, TelegramTriggerRows } from "./workflow-telegram-parts";
 
-type TriggerType = "schedule" | "manual" | "webhook" | "message" | "github" | "discord" | "telegram" | "slack";
+type TriggerType = "schedule" | "manual" | "webhook" | "message" | "github";
 
 const TRIGGERS = (t: AppTranslate): readonly Choice<TriggerType>[] => [
   {
@@ -49,29 +46,14 @@ const TRIGGERS = (t: AppTranslate): readonly Choice<TriggerType>[] => [
     icon: () => <MessageSquare aria-hidden="true" />,
   },
   { value: "github", label: t("workflow.trigger.type.github"), icon: () => <GitHubIcon /> },
-  { value: "discord", label: t("workflow.trigger.type.discord"), icon: () => <DiscordIcon /> },
-  { value: "telegram", label: t("workflow.trigger.type.telegram"), icon: () => <TelegramIcon /> },
-  { value: "slack", label: t("workflow.trigger.type.slack"), icon: () => <SlackIcon /> },
 ];
 
-const TRIGGER_TYPES: readonly TriggerType[] = [
-  "schedule",
-  "manual",
-  "webhook",
-  "message",
-  "github",
-  "discord",
-  "telegram",
-  "slack",
-];
+const TRIGGER_TYPES: readonly TriggerType[] = ["schedule", "manual", "webhook", "message", "github"];
 
-const HOST_TYPES: readonly TriggerType[] = ["github", "discord", "telegram", "slack"];
+const HOST_TYPES: readonly TriggerType[] = ["github"];
 
 const TRIGGER_DEFAULTS: Partial<Record<TriggerType, Record<string, string>>> = {
   github: GITHUB_TRIGGER_DEFAULTS,
-  discord: DISCORD_TRIGGER_DEFAULTS,
-  telegram: TELEGRAM_TRIGGER_DEFAULTS,
-  slack: SLACK_TRIGGER_DEFAULTS,
 };
 
 export function TriggerNode(props: {
@@ -257,15 +239,6 @@ export function TriggerNode(props: {
         </Show>
         <Show when={isGitHub()}>
           <GitHubTriggerRows id={props.id} locked={locked()} />
-        </Show>
-        <Show when={trigger() === "discord"}>
-          <DiscordTriggerRows id={props.id} locked={locked()} />
-        </Show>
-        <Show when={trigger() === "telegram"}>
-          <TelegramTriggerRows id={props.id} locked={locked()} />
-        </Show>
-        <Show when={trigger() === "slack"}>
-          <SlackTriggerRows id={props.id} locked={locked()} />
         </Show>
       </SettingRows>
     </NodeShell>

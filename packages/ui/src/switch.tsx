@@ -4,7 +4,7 @@ import type { ComponentProps, JSX, ValidComponent } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, omit, onCleanup, Show, untrack } from "solid-js";
 import { cx, prefersReducedMotion } from "./utils";
 
-export type SwitchSize = "sm" | "default";
+type SwitchSize = "sm" | "default";
 
 type SwitchAccessibilityProps = {
   "aria-label"?: string;
@@ -12,13 +12,13 @@ type SwitchAccessibilityProps = {
   "aria-describedby"?: string | undefined;
 };
 
-type OpenBotSwitchProps = SwitchAccessibilityProps & {
+type MarionSwitchProps = SwitchAccessibilityProps & {
   class?: JSX.HTMLAttributes<HTMLElement>["class"];
   size?: SwitchSize;
 };
 
 export type SwitchProps<T extends ValidComponent = "div"> = PolymorphicProps<T, SwitchPrimitive.SwitchRootProps<T>> &
-  OpenBotSwitchProps &
+  MarionSwitchProps &
   Partial<Pick<ComponentProps<T>, "class">>;
 
 const SWITCH_DRAG_THRESHOLD_PX = 3;

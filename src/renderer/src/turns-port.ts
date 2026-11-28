@@ -1,8 +1,8 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface TurnsPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     | "cancelQueuedMessage"
     | "cancelWait"
     | "clearContext"
@@ -14,20 +14,16 @@ export interface TurnsPort {
     | "listQueue"
     | "listRoutines"
     | "listWaits"
-    | "readMediaApproval"
     | "readPendingApproval"
     | "reorderQueue"
     | "respondToApproval"
     | "respondToBrowserTakeover"
-    | "respondToCreditsHold"
-    | "respondToMediaApproval"
     | "respondToPrompt"
-    | "setCreditsAskMuted"
     | "steerQueuedMessage"
     | "updateQueuedMessage"
   >;
 }
 
 export function turnsPort(): TurnsPort {
-  return window.openbot;
+  return window.marion;
 }

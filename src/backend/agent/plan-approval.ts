@@ -1,6 +1,6 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 
 export const PLAN_APPROVE = sourceText("status.messaging.approve");
 export const PLAN_STOP = sourceText("status.agent.planStop");

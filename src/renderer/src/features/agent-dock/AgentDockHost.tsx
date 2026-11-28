@@ -1,6 +1,6 @@
-import type { AgentProviderRef } from "@openbot/contracts/agent-providers";
-import { leadingAddress } from "@openbot/contracts/chat-tag-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import type { AgentProviderRef } from "@marion/contracts/agent-providers";
+import { leadingAddress } from "@marion/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   AGENT_DOCK_LIMITS,
   type AgentApproval,
@@ -26,12 +26,12 @@ import {
   isAttachmentSummary,
   LOCAL_SERVER_ID,
   sameAgentModelChoice,
-  withOpenBotSource,
-} from "@openbot/contracts/ipc";
-import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
-import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
-import { approvalIsCut } from "@openbot/team-client/runtime-attention";
-import type { AgentMessage, ComposerAgent } from "@openbot/ui/data";
+  withMarionSource,
+} from "@marion/contracts/ipc";
+import { isAgentTaskActive } from "@marion/team-client/agent-tasks";
+import { retryOperationIds } from "@marion/team-client/retry-operation-id";
+import { approvalIsCut } from "@marion/team-client/runtime-attention";
+import type { AgentMessage, ComposerAgent } from "@marion/ui/data";
 import {
   AgentDock,
   type AgentDockChatAnswers,
@@ -41,17 +41,17 @@ import {
   type AgentDockChannel as AgentDockUiChannel,
   type AgentDockSeat as AgentDockUiSeat,
   agentDockSeatKey,
-} from "@openbot/ui/features/agent-dock/AgentDock";
-import { isDockAnswer, isDockMessage, isDockVisualReply } from "@openbot/ui/features/agent-dock/AgentDockChat";
-import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
-import { markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
-import { threadLists } from "@openbot/ui/features/conversation/threads/thread-items";
-import { DRAFT_THREAD_ID, type ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
-import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
-import { sidebarChannelWaits, sidebarUnreadBadge } from "@openbot/ui/features/sidebar/sidebar-agent-states";
-import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
-import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch, untrack } from "solid-js";
+} from "@marion/ui/features/agent-dock/AgentDock";
+import { isDockAnswer, isDockMessage, isDockVisualReply } from "@marion/ui/features/agent-dock/AgentDockChat";
+import type { UsageLimitAskCardProps } from "@marion/ui/features/conversation/BackupModels";
+import { markdownPlainText } from "@marion/ui/features/conversation/MarkdownMessageText";
+import { threadLists } from "@marion/ui/features/conversation/threads/thread-items";
+import { DRAFT_THREAD_ID, type ThreadItem } from "@marion/ui/features/conversation/threads/thread-types";
+import { sidebarAgentOrder } from "@marion/ui/features/sidebar/sidebar-agent-order";
+import { sidebarChannelWaits, sidebarUnreadBadge } from "@marion/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarAgentState } from "@marion/ui/features/sidebar/sidebar-types";
+import { useText } from "@marion/ui/text";
+import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
 import { toAgentMessages } from "../../app-message-projection";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
@@ -77,11 +77,8 @@ import { browserSecretVault } from "../conversation/browser-secret-vault";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
-import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
-import { createAgentMessageDeleteAccess, desktopAgentMessageDeleteAccess } from "../conversation/message-delete-access";
 import { narrationRows, placeTurnRowsByTime } from "../conversation/narration-rows";
 import { usageLimitAskFrom } from "../conversation/usage-limit-ask";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
@@ -176,8 +173,7 @@ export function AgentDockHost() {
 }
 
 function createServerDock(serverId: string, options: { readWhenHidden: boolean }) {
-  const { activeAgentId, agentList, userHiddenAgentIds, agentStatus, modelOptions, updateAgent, appendUiError } =
-    useAgents();
+  const { agentList, userHiddenAgentIds, agentStatus, modelOptions, updateAgent, appendUiError } = useAgents();
   const {
     conversations,
     markAgentMessagesRead,
@@ -253,9 +249,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   const seated = (seat: AgentDockSeatRef) => seatRefs().some((item) => item.kind === seat.kind && item.id === seat.id);
 
   const shownAgents = createMemo(() => agentList().filter((agent) => !userHiddenAgentIds().has(agent.id)));
-  const shownChannels = createMemo(() =>
-    channels.supported() ? channels.state.channels.filter((channel) => !channel.archived) : [],
-  );
+  const shownChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
   const channelWaits = createMemo(() => {
     const prompts = Object.values(pendingPrompts());
     return sidebarChannelWaits({
@@ -327,11 +321,10 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   );
 
   const isOwnSender = (senderId: string) => {
-    const state = auth.centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
-      accountUserId: state.status === "signed_in" ? state.user.id : null,
-      onOwnComputer: activeServer()?.kind === "local",
+      accountUserId: auth.owner()?.id ?? null,
+      onOwnComputer: activeServer() !== undefined,
     });
   };
 
@@ -485,13 +478,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     return null;
   };
 
-  const deletesAnyAgentMessage = createAgentMessageDeleteAccess(desktopAgentMessageDeleteAccess(activeServer));
-  const remote = () => activeServer()?.kind === "remote";
   const usageLimitAskFor = usageLimitAskFrom({
-    available: (agentId) =>
-      serverSupportsCapability(activeServer(), "agent-usage-limit-v1") &&
-      (!remote() || deletesAnyAgentMessage(agentId)),
-    rememberable: () => !remote(),
+    available: () => true,
+    rememberable: () => true,
     usageLimits,
     waited: waitedUsageLimits,
     wait: (agentId, resetsAt) => setWaitedUsageLimits((current) => ({ ...current, [agentId]: resetsAt })),
@@ -626,27 +615,6 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   createEffect(unloadedThread, (unloaded) => {
     if (unloaded) agentTasks.openTask(unloaded.agentId, unloaded.taskId);
   });
-  let connectedSequence: number | undefined;
-  createEffect(
-    () => {
-      const server = activeServer();
-      return server?.state === "online" ? server.connectionSequence : undefined;
-    },
-    (sequence) => {
-      if (sequence === undefined || sequence === connectedSequence) return;
-      const reconnected = connectedSequence !== undefined;
-      connectedSequence = sequence;
-      if (!reconnected) return;
-      const loaded = untrack(() =>
-        seats().flatMap((seat) =>
-          seat.kind === "agent" && seat.agent.id !== activeAgentId() && conversations[seat.agent.id]?.messages?.length
-            ? [seat.agent.id]
-            : [],
-        ),
-      );
-      for (const agentId of loaded) void loadLatestAgentMessages(agentId).catch(() => undefined);
-    },
-  );
   const channelReadThrough = new Map<string, number>();
   createEffect(
     () => {
@@ -845,7 +813,6 @@ function WindowAgentDock(props: { serverId: string }) {
   const channels = useChannels();
   const { openAppSettings } = useSettings();
   const dock = createServerDock(props.serverId, { readWhenHidden: false });
-  const media = useDesktopMediaApproval();
   const voice = createAgentDockVoice(() => props.serverId);
   const openTakeoverPage = useTakeoverPageOpener((agentId) => dock.mainTabOf(agentId));
   const answers: AgentDockChatAnswers = {
@@ -858,7 +825,6 @@ function WindowAgentDock(props: { serverId: string }) {
     secret: (_takeover, input) => agentDockPort().agent.respondToBrowserSecret(input, props.serverId),
     usageLimitSend: (limit, option, remember) => dock.sendOnBackup(limit.agentId, option.key, remember),
     usageLimitWait: (limit) => dock.waitForReset(limit.agentId),
-    media,
   };
 
   return (
@@ -888,7 +854,7 @@ function WindowAgentDock(props: { serverId: string }) {
       voice={voice}
       agents={dock.agents()}
       onSelectAgent={(agentId) => selectAgent(agentId)}
-      onOpenLink={(url) => void appPort().openUrl(withOpenBotSource(url))}
+      onOpenLink={(url) => void appPort().openUrl(withMarionSource(url))}
       onOpenSettings={() => openAppSettings(null, "agent-dock")}
       onHide={() => setAgentDockPreference({ shown: false })}
       results={dock.results()}
@@ -969,7 +935,7 @@ function ScreenAgentDock(props: { serverId: string }) {
   onSettled(() => {
     const unsubscribe = agentDockPort().agentDock.onAction((action) => {
       if (action.type === "open-link") {
-        void appPort().openUrl(withOpenBotSource(action.url));
+        void appPort().openUrl(withMarionSource(action.url));
         return;
       }
       if (action.type === "open-settings") {

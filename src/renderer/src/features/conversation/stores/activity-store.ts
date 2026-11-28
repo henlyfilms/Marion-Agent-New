@@ -4,16 +4,16 @@ import {
   type AgentReasoningEffort,
   type AgentStepActivity,
   agentStepActivity,
-} from "@openbot/contracts/ipc";
-import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
-import { type AgentActivityLabel, nextAgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
+} from "@marion/contracts/ipc";
+import { markdownPreviewText } from "@marion/contracts/markdown-preview-text";
+import type { AgentMessage, AgentProfile } from "@marion/ui/data";
+import { type AgentActivityLabel, nextAgentActivityLabel } from "@marion/ui/features/conversation/AgentActivity";
 import {
   agentActivityExitDelay,
   agentActivityExitDuration,
   agentActivityShowDelay,
-} from "@openbot/ui/features/conversation/activity-timing";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/activity-timing";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { agentConversationKey } from "../conversation-keys";
 import type { ConversationProps } from "../conversation-types";

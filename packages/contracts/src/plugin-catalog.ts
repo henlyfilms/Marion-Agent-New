@@ -3,16 +3,14 @@ import { isSkillCategory, type SkillCategory } from "./ipc-skills";
 import type { McpAuth, McpAuthField, McpConnectFlow } from "./mcp-connect-flows";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-export const PLUGIN_CATALOG_PATH = "/v1/plugins/catalog";
+const PLUGIN_CATALOG_SCHEMA_VERSION = 1;
 
-export const PLUGIN_CATALOG_SCHEMA_VERSION = 1;
-
-export interface CatalogPluginPrompt {
+interface CatalogPluginPrompt {
   id: string;
   text: string;
 }
 
-export type CatalogPluginServer =
+type CatalogPluginServer =
   | { name: string; transport: "http"; url: string; earlierUrls?: string[]; auth?: McpAuth }
   | {
       name: string;
@@ -23,7 +21,7 @@ export type CatalogPluginServer =
       auth?: McpAuth;
     };
 
-export interface CatalogPluginApp {
+interface CatalogPluginApp {
   id: string;
   name: string;
   description: string;

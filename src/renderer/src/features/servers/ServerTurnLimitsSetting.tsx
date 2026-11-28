@@ -4,8 +4,8 @@ import {
   type HostTurnLimit,
   type HostTurnLimits,
   type HostTurnLimitsInput,
-  type OpenBotDesktopApi,
-} from "@openbot/contracts/ipc";
+  type MarionDesktopApi,
+} from "@marion/contracts/ipc";
 import {
   Item,
   ItemActions,
@@ -17,11 +17,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@openbot/ui";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { useText } from "@marion/ui/text";
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
-export type HostTurnLimitsCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getTurnLimits" | "setTurnLimits">;
+export type HostTurnLimitsCalls = Pick<MarionDesktopApi["hostAdmin"], "getTurnLimits" | "setTurnLimits">;
 
 export interface ServerTurnLimitsOptions {
   calls?: HostTurnLimitsCalls;
@@ -71,7 +71,7 @@ export function ServerTurnLimitsSetting(
   },
 ) {
   const { t, errorMessage, format } = useText();
-  const calls = (): HostTurnLimitsCalls => props.calls ?? window.openbot.hostAdmin;
+  const calls = (): HostTurnLimitsCalls => props.calls ?? window.marion.hostAdmin;
   const [settings, setSettings] = createSignal<HostTurnLimits | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [loaded, setLoaded] = createSignal(false);
@@ -115,7 +115,7 @@ export function ServerTurnLimitsSetting(
       if (serverId === untrack(() => props.serverId)) load(serverId);
     };
     if (props.onChanged) return props.onChanged(listener);
-    return window.openbot.agent.onScopedEvent(({ serverId, event }) => {
+    return window.marion.agent.onScopedEvent(({ serverId, event }) => {
       if (event.type === "host-turn-limits-changed") listener(serverId);
     });
   });

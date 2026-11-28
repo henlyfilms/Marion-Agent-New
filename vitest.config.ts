@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import solidPlugin from "@solidjs/vite-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 import { TEST_TIMEOUT_MS } from "./src/backend/test-deadlines";
@@ -5,6 +6,9 @@ import BalancedSequencer from "./tools/vitest/balanced-sequencer";
 
 export default defineConfig({
   plugins: [solidPlugin()],
+  resolve: {
+    alias: { "@openbot/logging": resolve(import.meta.dirname, "packages/logging/src/released-migrations.ts") },
+  },
   test: {
     execArgv: ["--disable-warning=ExperimentalWarning"],
     globals: true,
@@ -30,7 +34,6 @@ export default defineConfig({
             "src/renderer/**/*.test.ts",
             "scripts/**/*.test.ts",
             "packages/logging/**/*.test.ts",
-            "apps/mobile/src/**/*.test.ts",
           ],
           exclude: [...configDefaults.exclude, "**/*.dom.test.ts"],
         },
@@ -50,9 +53,8 @@ export default defineConfig({
     ],
     exclude: [
       ...configDefaults.exclude,
-      "apps/auth-api/**",
       "tests/visual/**",
-      ".openbot-build/**",
+      ".marion-build/**",
       "**/.worktrees/**",
       "**/.claude/worktrees/**",
       "**/.codex/**",

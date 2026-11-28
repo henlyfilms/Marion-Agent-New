@@ -1,0 +1,199 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { afterEach, describe, expect, it } from "vitest";
+import type { CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
+import {
+  claudeCloudProcess,
+  cloudSessionHost,
+  cloudSessionUrl,
+  cloudSupportFromHelp,
+  repositoryFromRemote,
+} from "./cloud-session-cli";
+import { type CoderCommand, type CoderProcessResult, coderCommand, parseCoderOutput } from "./coder-cli";
+import { CoderRelay } from "./coder-relay";
+
+const folders: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
+});
+
+async function tempFolder(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "coder-relay-"));
+  folders.push(folder);
+  return folder;
+}
+
+function fakeRunner(results: CoderProcessResult[]) {
+  const commands: { command: CoderCommand; cwd: string }[] = [];
+  return {
+    commands,
+    runner: {
+      run: (command: CoderCommand, cwd: string) => {
+        commands.push({ command, cwd });
+        return Effect.succeed(results.shift() ?? { exitCode: 0, stdout: "", stderr: "" });
+      },
+    },
+  };
+}
+
+function run(folder: string, overrides: Partial<CoderRunStart> = {}): CoderRunStart {
+  return {
+    agentId: "agent-1",
+    provider: "claude",
+    model: "claude-opus-5-5",
+    effort: "medium",
+    folder,
+    prompt: "Fix the login redirect",
+    newSession: false,
+    label: "Claude Code in app",
+    ...overrides,
+  };
+}
+
+function waitForReport(): { promise: Promise<CoderRunReport>; finished: (report: CoderRunReport) => void } {
+  let finished: (report: CoderRunReport) => void = () => undefined;
+  const promise = new Promise<CoderRunReport>((resolve) => {
+    finished = resolve;
+  });
+  return { promise, finished };
+}
+
+const claudeResult = (text: string, sessionId: string) =>
+  JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId });
+
+describe("coderCommand", () => {
+  it("runs exactly the CLI of the provider that the agent asked for", () => {
+    const base = { model: "m", effort: "medium" as const, prompt: "p", resumeId: null };
+    expect(coderCommand({ ...base, provider: "claude" }).program).toBe("claude");
+    expect(coderCommand({ ...base, provider: "codex" }).program).toBe("codex");
+    expect(coderCommand({ ...base, provider: "gemini" }).program).toBe("gemini");
+  });
+
+  it("runs Claude Code in auto permission mode with the model and effort", () => {
+    const { args } = coderCommand({
+      provider: "claude",
+      model: "claude-opus-5-5",
+      effort: "medium",
+      prompt: "p",
+      resumeId: "s1",
+    });
+    expect(args).toEqual(
+      expect.arrayContaining(["--permission-mode", "auto", "--model", "claude-opus-5-5", "--effort", "medium"]),
+    );
+    expect(args.slice(-2)).toEqual(["--resume", "s1"]);
+  });
+});
+
+describe("parseCoderOutput", () => {
+  it("reads the Codex thread and its last answer", () => {
+    const stdout = [
+      JSON.stringify({ type: "thread.started", thread_id: "t-1" }),
+      JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Done." } }),
+    ].join("\n");
+    expect(parseCoderOutput("codex", stdout)).toEqual({ text: "Done.", sessionId: "t-1", error: null });
+  });
+
+  it("reads a Claude error result", () => {
+    const stdout = JSON.stringify({ type: "result", is_error: true, result: "Model not found", session_id: "s" });
+    expect(parseCoderOutput("claude", stdout).error).toBe("Model not found");
+  });
+});
+
+describe("CoderRelay", () => {
+  it("runs in the folder, reports the answer and continues the same session next time", async () => {
+    const folder = await tempFolder();
+    const { commands, runner } = fakeRunner([
+      { exitCode: 0, stdout: claudeResult("Fixed it.", "session-1"), stderr: "" },
+      { exitCode: 0, stdout: claudeResult("Again.", "session-1"), stderr: "" },
+    ]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner });
+    const first = waitForReport();
+    await Effect.runPromise(relay.start(run(folder), first.finished));
+    expect(await first.promise).toMatchObject({ status: "completed", text: "Fixed it.", provider: "claude" });
+    expect(commands[0]?.cwd).toBe(folder);
+    const second = waitForReport();
+    await Effect.runPromise(relay.start(run(folder), second.finished));
+    await second.promise;
+    expect(commands[1]?.command.args).toEqual(expect.arrayContaining(["--resume", "session-1"]));
+    const fresh = waitForReport();
+    await Effect.runPromise(relay.start(run(folder, { newSession: true }), fresh.finished));
+    await fresh.promise;
+    expect(commands[2]?.command.args).not.toContain("--resume");
+  });
+
+  it("reports a failed run with the CLI error and does not retry another provider", async () => {
+    const folder = await tempFolder();
+    const { commands, runner } = fakeRunner([{ exitCode: 1, stdout: "", stderr: "codex: not signed in" }]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner });
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder, { provider: "codex", model: "gpt-6.2-sol" }), report.finished));
+    expect(await report.promise).toMatchObject({ status: "failed", error: "codex: not signed in" });
+    expect(commands.map((entry) => entry.command.program)).toEqual(["codex"]);
+  });
+
+  it("refuses a folder that does not exist", async () => {
+    const folder = await tempFolder();
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    const outcome = await Effect.runPromise(Effect.result(relay.start(run(join(folder, "missing")), () => undefined)));
+    expect(outcome._tag).toBe("Failure");
+  });
+
+  it("keeps folder approvals per agent", async () => {
+    const folder = await tempFolder();
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    expect(relay.folderApproved("agent-1", folder)).toBe(false);
+    await Effect.runPromise(relay.approveFolder("agent-1", folder));
+    expect(relay.folderApproved("agent-1", folder)).toBe(true);
+    expect(relay.folderApproved("agent-2", folder)).toBe(false);
+    const reloaded = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    await Effect.runPromise(reloaded.load());
+    expect(reloaded.folderApproved("agent-1", folder)).toBe(true);
+  });
+});
+
+describe("Claude cloud sessions", () => {
+  it("finds the session link and the --cloud option", () => {
+    expect(cloudSessionUrl("View: https://claude.ai/code/session_01AbC-9 now")).toBe(
+      "https://claude.ai/code/session_01AbC-9",
+    );
+    expect(cloudSessionUrl("https://example.com/code/session_1")).toBeNull();
+    expect(cloudSupportFromHelp("  --cloud            Run in a cloud session")).toBe(true);
+    expect(cloudSupportFromHelp("  --continue  Continue")).toBe(false);
+    expect(repositoryFromRemote("git@github.com:henlyfilms/Marion-Agent-New.git")).toBe("henlyfilms/Marion-Agent-New");
+    expect(repositoryFromRemote("https://github.com/henlyfilms/site")).toBe("henlyfilms/site");
+  });
+
+  it("returns a clear reason when the CLI has no --cloud option", async () => {
+    const host = cloudSessionHost({
+      ...claudeCloudProcess,
+      help: () => Effect.succeed("Usage: claude [options]"),
+    });
+    expect(await Effect.runPromise(host.supported())).toEqual({
+      supported: false,
+      reason: "this version has no --cloud option",
+    });
+  });
+
+  it("refuses a clone of another repository and launches the right one", async () => {
+    const launched: string[] = [];
+    const host = cloudSessionHost({
+      help: () => Effect.succeed("--cloud"),
+      originRemote: () => Effect.succeed("git@github.com:henlyfilms/site.git\n"),
+      launch: (folder) => {
+        launched.push(folder);
+        return Effect.succeed("https://claude.ai/code/session_42");
+      },
+    });
+    const wrong = await Effect.runPromise(
+      Effect.result(host.launch({ folder: "/repo", goal: "Fix", repo: "henlyfilms/other" })),
+    );
+    expect(wrong._tag).toBe("Failure");
+    expect(launched).toEqual([]);
+    expect(await Effect.runPromise(host.launch({ folder: "/repo", goal: "Fix", repo: "henlyfilms/site" }))).toEqual({
+      url: "https://claude.ai/code/session_42",
+    });
+  });
+});

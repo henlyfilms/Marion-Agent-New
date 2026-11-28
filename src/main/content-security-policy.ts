@@ -1,57 +1,17 @@
-import { isMobileConnectDevelopmentHost } from "@openbot/contracts/mobile-connect";
-
-export function buildContentSecurityPolicy(
-  packaged: boolean,
-  developmentSignalUrl?: string,
-  selfHostedSignalOrigin?: string | null,
-): string {
-  const selfHostedSignalSource = selfHostedSignalOrigin ? ` ${selfHostedSignalOrigin}` : "";
-  const developmentSources = packaged
-    ? ""
-    : ` http://localhost:* ws://localhost:*${developmentSignalSource(developmentSignalUrl)}`;
+export function buildContentSecurityPolicy(packaged: boolean): string {
+  const developmentSources = packaged ? "" : " http://localhost:* ws://localhost:*";
   const developmentImageSources = packaged ? "" : " http://127.0.0.1:* http://localhost:*";
 
   return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: openbot-attachment: openbot-remote-attachment: openbot-avatar: openbot-remote-avatar: openbot-server-logo: openbot-remote-server-logo: https:${developmentImageSources}`,
+    `img-src 'self' data: marion-attachment: marion-remote-attachment: marion-avatar: marion-remote-avatar: marion-server-logo: marion-remote-server-logo: https:${developmentImageSources}`,
     "font-src 'self' data:",
-    "media-src 'self' blob: openbot-attachment: openbot-remote-attachment:",
-    `connect-src 'self' openbot-attachment: openbot-remote-attachment: https://analytics.openbot.run ws://127.0.0.1:* wss://*.openbot.run${selfHostedSignalSource}${developmentSources}`,
+    "media-src 'self' blob: marion-attachment: marion-remote-attachment:",
+    `connect-src 'self' marion-attachment: marion-remote-attachment: ws://127.0.0.1:*${developmentSources}`,
     "object-src 'none'",
-    "frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: https://*.openbot.run http://127.0.0.1:* http://localhost:*",
+    "frame-src 'self' marion-attachment: marion-remote-attachment: marion-visual: marion-remote-visual: http://127.0.0.1:* http://localhost:*",
     "base-uri 'none'",
   ].join("; ");
-}
-
-export function readSelfHostedSignalOrigin(
-  authApiUrl: string | undefined,
-  signalUrl: string | undefined,
-): string | null {
-  if (!signalUrl) return null;
-  if (!authApiUrl) throw new Error("OPENBOT_REMOTE_SIGNAL_URL needs OPENBOT_AUTH_API_URL.");
-  const url = new URL(signalUrl);
-  if (url.protocol !== "wss:" || url.username !== "" || url.password !== "") {
-    throw new Error("OPENBOT_REMOTE_SIGNAL_URL must be a wss: URL without credentials.");
-  }
-  return url.origin;
-}
-
-function developmentSignalSource(value: string | undefined): string {
-  if (!value) return "";
-  try {
-    const url = new URL(value);
-    if (
-      url.protocol !== "ws:" ||
-      !isMobileConnectDevelopmentHost(url.hostname) ||
-      url.username !== "" ||
-      url.password !== ""
-    ) {
-      return "";
-    }
-    return ` ${url.origin}`;
-  } catch {
-    return "";
-  }
 }

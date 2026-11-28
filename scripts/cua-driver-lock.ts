@@ -5,7 +5,7 @@ import { z } from "zod";
 export const cuaDriverTargets = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"] as const;
 export type CuaDriverTarget = (typeof cuaDriverTargets)[number];
 
-export interface CuaDriverShippedFile {
+interface CuaDriverShippedFile {
   readonly path: string;
   readonly executable: boolean;
 }
@@ -98,7 +98,6 @@ const cuaDriverLockSchema = z.object({
 });
 
 export type CuaDriverLock = z.infer<typeof cuaDriverLockSchema>["cuaDriver"];
-export type CuaDriverArtifact = z.infer<typeof cuaDriverArtifactSchema>;
 
 export async function loadCuaDriverLock(sourceRoot = process.cwd()): Promise<CuaDriverLock> {
   const path = resolve(sourceRoot, "native-runtime.lock.json");
@@ -120,13 +119,13 @@ export function parseCuaDriverLock(value: unknown): CuaDriverLock {
     const pinned = Object.keys(artifact.files).sort();
     const shipped = descriptor.files.map((file) => file.path).sort();
     if (pinned.length !== shipped.length || pinned.some((path, index) => path !== shipped[index])) {
-      throw new Error(`The ${target} cua-driver pin does not list the files OpenBot ships.`);
+      throw new Error(`The ${target} cua-driver pin does not list the files Marion Agent ships.`);
     }
   }
   return lock;
 }
 
-export function cuaDriverAssetName(version: string, target: CuaDriverTarget): string {
+function cuaDriverAssetName(version: string, target: CuaDriverTarget): string {
   return `cua-driver-rs-${version}-${CUA_DRIVER_TARGETS[target].assetSuffix}`;
 }
 

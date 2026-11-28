@@ -3,18 +3,17 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
+import { CLAUDE_API_KEY_ACCOUNT_ID } from "@marion/contracts/team-protocol/claude-api-key-v1";
 import { Effect } from "effect";
 import { ProviderAccountStore } from "../src/backend/agent/provider-account-store";
 import { ProviderAccounts, type ProviderAccountsHost } from "../src/backend/agent/provider-accounts";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CLAUDE_API_KEY_ACCOUNT_TYPE } from "../src/backend/protocol";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { ProviderAccountsHost as PeerAccountsHost } from "../src/main/provider-accounts-host";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-api-key-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/claude-api-key-e2e");
 const KEY = "sk-ant-e2e-0f3c9a71";
-const root = await mkdtemp(join(tmpdir(), "openbot-claude-api-key-"));
+const root = await mkdtemp(join(tmpdir(), "marion-claude-api-key-"));
 const executable = join(root, "claude.cjs");
 const logPath = join(root, "claude.jsonl");
 delete process.env.ANTHROPIC_API_KEY;
@@ -223,36 +222,6 @@ try {
   assert.ok(store.get("claude", CLAUDE_API_KEY_ACCOUNT_ID), "a refused sign-in removed the key account");
   report.keyAccountSignIn = "refused";
 
-  const peerAccounts = new PeerAccountsHost({
-    service: {
-      getStatus: unused("getStatus"),
-      getProviderAccountUsage: unused("getProviderAccountUsage"),
-      listAgents: unused("listAgents"),
-      updateAgent: unused("updateAgent"),
-      signInProviderAccountOnHost: unused("signInProviderAccountOnHost"),
-      connectProviderAccountKey: unused("connectProviderAccountKey"),
-      startProviderAccountCodeLogin: unused("startProviderAccountCodeLogin"),
-      submitProviderAccountCodeLogin: unused("submitProviderAccountCodeLogin"),
-      providerAccountCodeLoginStatus: unused("providerAccountCodeLoginStatus"),
-      cancelProviderAccountSignIn: unused("cancelProviderAccountSignIn"),
-      renameProviderAccount: unused("renameProviderAccount"),
-      removeProviderAccount: unused("removeProviderAccount"),
-      setProviderAccountPool: unused("setProviderAccountPool"),
-      setLiveVoiceAccount: unused("setLiveVoiceAccount"),
-      liveVoiceAccount: () => null,
-    },
-    browser: { openPrivate: unused("openPrivate"), privateTab: unused("privateTab"), close: unused("close") },
-  });
-  const removal = await runCauseEffect(
-    peerAccounts
-      .remove("claude", CLAUDE_API_KEY_ACCOUNT_ID)
-      .pipe(Effect.match({ onFailure: (failure) => failure.cause, onSuccess: () => null })),
-  );
-  assert.ok(
-    removal instanceof Error && removal.message.includes("saved API key"),
-    "a peer removal of the key account was not refused",
-  );
-  report.keyAccountRemoval = "refused";
   report.result = "pass";
 } catch (error) {
   report.result = "fail";

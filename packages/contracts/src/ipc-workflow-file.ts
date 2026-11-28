@@ -19,9 +19,9 @@ import {
 } from "./ipc-workflows";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-export const WORKFLOW_FILE_FORMAT = "openbot.workflow";
+export const WORKFLOW_FILE_FORMAT = "marion.workflow";
 export const WORKFLOW_FILE_VERSION = 1;
-export const WORKFLOW_FILE_EXTENSION = "openbot-workflow.json";
+const WORKFLOW_FILE_EXTENSION = "marion-workflow.json";
 export const WORKFLOW_FILE_MAX_BYTES =
   2 * INPUT_LIMITS.workflowGraphBytes + Math.ceil((ATTACHMENT_LIMITS.totalBytes * 4) / 3) + 64 * 1024;
 
@@ -32,13 +32,13 @@ const NAME_LIMIT = 255;
 const VERSION_LIMIT = 32;
 const SECRET_FIELD_LIMIT = INPUT_LIMITS.workflowNodes * 32;
 
-export interface WorkflowFileReference {
+interface WorkflowFileReference {
   kind: WorkflowFileReferenceKind;
   name: string;
   title?: string;
 }
 
-export interface WorkflowFileLink {
+interface WorkflowFileLink {
   node: string;
   app: string;
 }
@@ -102,7 +102,7 @@ export interface WorkflowFileSource {
   hasSecret: (text: string) => boolean;
 }
 
-export interface WorkflowFileField {
+interface WorkflowFileField {
   node: string;
   step: string;
   field: string;
@@ -403,7 +403,7 @@ function isFileField(value: unknown): value is WorkflowFileField {
   );
 }
 
-export function isWorkflowFileExportProblem(value: unknown): value is WorkflowFileExportProblem {
+function isWorkflowFileExportProblem(value: unknown): value is WorkflowFileExportProblem {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "too-large") return true;
   if (value.kind === "secret")
@@ -412,27 +412,6 @@ export function isWorkflowFileExportProblem(value: unknown): value is WorkflowFi
     (value.kind === "asset-missing" || value.kind === "asset-too-large") &&
     isBoundedString(value.node, NAME_LIMIT) &&
     isBoundedString(value.step, NAME_LIMIT)
-  );
-}
-
-function isAssetSource(value: unknown): value is WorkflowFileAssetSource {
-  return (
-    isDynamicRecord(value) &&
-    isIdentifier(value.key) &&
-    isIdentifier(value.fileId) &&
-    isBoundedString(value.node, NAME_LIMIT) &&
-    isBoundedString(value.step, NAME_LIMIT)
-  );
-}
-
-export function isWorkflowFileHostExport(value: unknown): value is WorkflowFileHostExport {
-  return (
-    isDynamicRecord(value) &&
-    (value.text === null || isBoundedString(value.text, 2 * INPUT_LIMITS.workflowGraphBytes)) &&
-    Array.isArray(value.assets) &&
-    value.assets.length <= INPUT_LIMITS.workflowNodes &&
-    value.assets.every(isAssetSource) &&
-    (value.problem === null || isWorkflowFileExportProblem(value.problem))
   );
 }
 
@@ -628,7 +607,7 @@ export function workflowFromFile(
 const FILE_NAME_LIMIT = 80;
 const UNSAFE_NAME_CHARACTERS = '\\/:*?"<>|';
 
-export function workflowFileName(title: string): string {
+function workflowFileName(title: string): string {
   const safe = Array.from(title, (character) =>
     character < " " || UNSAFE_NAME_CHARACTERS.includes(character) ? "-" : character,
   )

@@ -11,7 +11,7 @@ import type {
   VaultSecretRequest,
   VaultState,
   VaultTwoStepCodes,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   API_KEY_NAME_PATTERN,
   cardBrand,
@@ -21,9 +21,9 @@ import {
   VAULT_PASSWORD_LIMIT,
   VAULT_TEXT_LIMIT,
   vaultExpiryText,
-} from "@openbot/contracts/ipc";
-import { normalizeTwoStepKey } from "@openbot/contracts/two-step-code";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import { normalizeTwoStepKey } from "@marion/contracts/two-step-code";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertActions,
@@ -69,20 +69,14 @@ import {
   UserRound,
   userInitials,
   X,
-} from "@openbot/ui";
-import type { UserErrorDetails } from "@openbot/user-errors";
+} from "@marion/ui";
+import type { UserErrorDetails } from "@marion/user-errors";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, For, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, createStore, For, Match, Show, Switch, untrack } from "solid-js";
 import { useText } from "../../text";
 import type { SettingsCrumb } from "../settings/SettingsDialogShell";
 import { type VaultAgentChoice, type VaultAgentScope, VaultAgentsButton } from "./VaultAgents";
 import { VaultLinkAccount, type VaultLinkAccountProps } from "./VaultLinkAccount";
-import {
-  nearWalletConnected,
-  VaultNearWalletPage,
-  type VaultNearWalletProps,
-  VaultNearWalletRow,
-} from "./VaultNearWallet";
 import {
   createDraftTwoStepCode,
   createSavedTwoStepCodes,
@@ -106,7 +100,6 @@ export interface VaultPanelProps {
   onReset: () => Promise<void>;
   menuMount?: HTMLElement | undefined;
   link?: Omit<VaultLinkAccountProps, "menuMount"> | undefined;
-  near?: VaultNearWalletProps | undefined;
   onDetailChange?: ((detail: SettingsCrumb | null) => void) | undefined;
   agents?: readonly VaultAgentChoice[] | undefined;
 }
@@ -114,7 +107,7 @@ export interface VaultPanelProps {
 export type { VaultAgentChoice };
 
 type Filter = VaultItemKind | "all";
-type Tab = Filter | "crypto";
+type Tab = Filter;
 
 const FILTERS = [
   { value: "all", label: "vault.filter.all", empty: "vault.empty" },
@@ -125,7 +118,6 @@ const FILTERS = [
 ] as const satisfies readonly { value: Filter; label: AppTextKey; empty: AppTextKey }[];
 
 const isFilter = (value: string): value is Filter => FILTERS.some((item) => item.value === value);
-const isCrypto = (value: string): value is "crypto" => value === "crypto";
 
 const KIND_LABEL = {
   login: "vault.kind.login",
@@ -378,7 +370,6 @@ export function VaultPanel(props: VaultPanelProps) {
   const { t, errorDetails } = useText();
   const [filter, setFilter] = createSignal<Tab>("all");
   const [query, setQuery] = createSignal("");
-  const [nearPage, setNearPage] = createSignal(false);
   const [ui, setUi] = createStore<{
     editing: { kind: VaultItemKind; item: VaultItemSummary | null } | null;
     deleting: VaultItemSummary | null;
@@ -426,19 +417,9 @@ export function VaultPanel(props: VaultPanelProps) {
   const visible = (kind: Filter) =>
     props.state.items.filter((item) => (kind === "all" || item.kind === kind) && itemMatches(item, query()));
   const empty = () => props.state.items.length === 0;
-  const nearConnected = () => (props.near ? nearWalletConnected(props.near.status) : false);
-  const nearOpen = () => nearPage() && nearConnected();
   const selectTab = (value: string) => {
-    if (isFilter(value) || (isCrypto(value) && props.near)) setFilter(value);
+    if (isFilter(value)) setFilter(value);
   };
-  createEffect(nearConnected, (connected) => {
-    if (!connected) setNearPage(false);
-  });
-  createEffect(nearOpen, (open) => {
-    if (!open) return;
-    props.onDetailChange?.({ title: t("vault.near.name"), back: () => setNearPage(false) });
-    return () => props.onDetailChange?.(null);
-  });
   const agentChoices = () => (props.state.agentScope && props.agents?.length ? props.agents : undefined);
   const saveAgents = (item: VaultItemSummary, agents: VaultAgentScope) =>
     run(() => props.onSave(saveInput(draftOf(item.kind, item), item.id, agents)));
@@ -496,7 +477,7 @@ export function VaultPanel(props: VaultPanelProps) {
     <div class="vault-panel">
       <Switch>
         <Match when={props.state.status === "unavailable"}>
-          <Alert tone="warning" report={false}>
+          <Alert tone="warning">
             <AlertIcon>
               <ShieldCheck />
             </AlertIcon>
@@ -507,7 +488,7 @@ export function VaultPanel(props: VaultPanelProps) {
           </Alert>
         </Match>
         <Match when={props.state.status === "unreadable"}>
-          <Alert tone="warning" report={false}>
+          <Alert tone="warning">
             <AlertIcon>
               <ShieldCheck />
             </AlertIcon>
@@ -533,17 +514,7 @@ export function VaultPanel(props: VaultPanelProps) {
           </Alert>
         </Match>
       </Switch>
-      <Show when={nearOpen() && props.near}>
-        {(near) => (
-          <VaultNearWalletPage
-            status={near().status}
-            agents={near().agents}
-            actions={near().actions}
-            menuMount={props.menuMount}
-          />
-        )}
-      </Show>
-      <Show when={ready() && !nearOpen()}>
+      <Show when={ready()}>
         <SlidingTabs.Root value={filter()} onChange={selectTab}>
           <SettingsSection
             title={t("vault.items.title")}
@@ -575,13 +546,8 @@ export function VaultPanel(props: VaultPanelProps) {
                     </SlidingTabs.Trigger>
                   )}
                 </For>
-                <Show when={props.near}>
-                  <SlidingTabs.Trigger value="crypto">
-                    {t("vault.near.tab")} <span class="vault-count">{nearConnected() ? 1 : 0}</span>
-                  </SlidingTabs.Trigger>
-                </Show>
               </SlidingTabs.List>
-              <Show when={!empty() && filter() !== "crypto"}>
+              <Show when={!empty()}>
                 <label class="server-settings-search">
                   <Search aria-hidden="true" />
                   <span class="sr-only">{t("vault.search")}</span>
@@ -709,20 +675,6 @@ export function VaultPanel(props: VaultPanelProps) {
                   </SlidingTabs.Content>
                 )}
               </For>
-              <Show when={props.near}>
-                {(near) => (
-                  <SlidingTabs.Content value="crypto">
-                    <ItemGroup class="settings-modal-card" surface="subtle" aria-label={t("vault.near.tab")}>
-                      <VaultNearWalletRow
-                        status={near().status}
-                        agents={near().agents}
-                        actions={near().actions}
-                        onOpen={() => setNearPage(true)}
-                      />
-                    </ItemGroup>
-                  </SlidingTabs.Content>
-                )}
-              </Show>
             </SlidingTabs.ContentSlot>
           </SettingsSection>
         </SlidingTabs.Root>
@@ -889,7 +841,7 @@ function CardLogo(props: { brand: VaultCardBrand | null }) {
 }
 
 function ContactLogo(props: { name: string }) {
-  const initials = () => (props.name.trim() ? userInitials({ name: props.name.trim(), email: "" }) : "");
+  const initials = () => (props.name.trim() ? userInitials({ name: props.name.trim() }) : "");
   return (
     <span class="vault-logo vault-avatar" aria-hidden="true">
       <Show when={initials()} fallback={<UserRound />}>

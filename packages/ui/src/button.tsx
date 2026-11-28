@@ -37,7 +37,7 @@ export const buttonVariants = cva("ui-button", {
   },
 });
 
-export type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
+type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
 
 const OTHER_CUE_MARKERS = [
   "data-cuelume-select",
@@ -47,7 +47,7 @@ const OTHER_CUE_MARKERS = [
   "data-cuelume-navigate",
 ] as const;
 
-type OpenBotButtonProps = VariantProps<typeof buttonVariants> & {
+type MarionButtonProps = VariantProps<typeof buttonVariants> & {
   class?: JSX.HTMLAttributes<HTMLElement>["class"];
   children?: JSX.Element;
   loading?: boolean | undefined;
@@ -56,7 +56,7 @@ type OpenBotButtonProps = VariantProps<typeof buttonVariants> & {
 } & { [Marker in (typeof OTHER_CUE_MARKERS)[number]]?: string | undefined };
 
 export type ButtonProps<T extends ValidComponent = "button"> = PolymorphicProps<T, ButtonRootProps<T>> &
-  OpenBotButtonProps &
+  MarionButtonProps &
   Partial<Pick<ComponentProps<T>, "class">>;
 
 const quietVariants = new Set<string>(["outline", "secondary", "ghost", "destructive-ghost", "link"]);
@@ -132,7 +132,7 @@ export function Button<T extends ValidComponent = "button">(props: ButtonProps<T
   );
 }
 
-export type IconButtonSize = Extract<ButtonSize, "icon" | "icon-xs" | "icon-sm" | "icon-lg">;
+type IconButtonSize = Extract<ButtonSize, "icon" | "icon-xs" | "icon-sm" | "icon-lg">;
 
 interface TooltipTriggerHandlers {
   onPointerEnter?: JSX.EventHandlerUnion<HTMLButtonElement, PointerEvent>;
@@ -259,7 +259,7 @@ export function CopyButton(props: CopyButtonProps): JSX.Element {
   );
 }
 
-export function StableLabel(props: { labels: readonly string[]; active: number; live?: boolean }): JSX.Element {
+function StableLabel(props: { labels: readonly string[]; active: number; live?: boolean }): JSX.Element {
   return (
     <span class="ui-stable-label">
       <span class="ui-stable-label-text" aria-live={props.live ? "polite" : undefined}>

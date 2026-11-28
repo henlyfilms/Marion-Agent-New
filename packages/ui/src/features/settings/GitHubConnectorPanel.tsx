@@ -1,5 +1,5 @@
-import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertActions,
@@ -26,7 +26,7 @@ import {
   Text,
   TriangleAlert,
   UserAvatar,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { GitHubTile } from "./brand-marks";
@@ -203,11 +203,7 @@ export function GitHubConnectorPanel(props: GitHubConnectorPanelProps) {
 
 function GitHubAvatar(props: { login: string; avatarUrl: string | null }) {
   return (
-    <UserAvatar
-      user={{ name: props.login, email: `${props.login}@users.noreply.github.com`, avatarUrl: props.avatarUrl }}
-      class="github-connector-avatar"
-      decorative
-    />
+    <UserAvatar user={{ name: props.login, avatarUrl: props.avatarUrl }} class="github-connector-avatar" decorative />
   );
 }
 

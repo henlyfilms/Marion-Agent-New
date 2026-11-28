@@ -1,9 +1,9 @@
-import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
-import AgentSettingsPanel from "@openbot/ui/features/conversation/AgentSettingsPanel";
-import { AgentFilesView, agentFilesLinkValue } from "@openbot/ui/features/files/AgentFilesView";
-import { ConversationFilesPanel } from "@openbot/ui/features/files/ConversationFilesPanel";
-import { FileList } from "@openbot/ui/features/files/FileList";
-import { StorageOverview } from "@openbot/ui/features/files/StorageOverview";
+import { SettingsLinkGroup, SettingsLinkRow } from "@marion/ui/components/SettingsPanel";
+import AgentSettingsPanel from "@marion/ui/features/conversation/AgentSettingsPanel";
+import { AgentFilesView, agentFilesLinkValue } from "@marion/ui/features/files/AgentFilesView";
+import { ConversationFilesPanel } from "@marion/ui/features/files/ConversationFilesPanel";
+import { FileList } from "@marion/ui/features/files/FileList";
+import { StorageOverview } from "@marion/ui/features/files/StorageOverview";
 import { createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -24,7 +24,7 @@ import {
   FILES_STATUS_ROWS,
 } from "./files-fixtures";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
-import { ServerSettingsStory, STORY_REMOTE_SERVER, serverSettingsArgs } from "./server-settings-story";
+import { ServerSettingsStory, serverSettingsArgs } from "./server-settings-story";
 
 const meta = {
   title: "Files/Storage",
@@ -118,7 +118,7 @@ export const StorageError: Story = {
       args={{
         ...overviewArgs(),
         state: "error",
-        error: "OpenBot could not read ~/OpenBot/Agents. Check the folder permissions and try again.",
+        error: "Marion Agent could not read ~/Marion/Agents. Check the folder permissions and try again.",
         scannedAt: null,
         breakdown: [],
         agentUsage: [],
@@ -166,21 +166,6 @@ export const StorageInServerSettings: Story = {
   render: () => (
     <ServerSettingsStory
       settings={{ ...serverSettingsArgs(), storage: storageArgs("This Mac"), initialSection: "storage" }}
-    />
-  ),
-};
-
-export const StorageInRemoteServerSettings: Story = {
-  name: "Storage: Server settings, remote server",
-  render: () => (
-    <ServerSettingsStory
-      settings={{
-        ...serverSettingsArgs(),
-        server: { ...STORY_REMOTE_SERVER, role: "admin" },
-        hostStatus: null,
-        storage: storageArgs(STORY_REMOTE_SERVER.name),
-        initialSection: "storage",
-      }}
     />
   ),
 };
@@ -348,6 +333,6 @@ export const ListLoading: Story = {
 export const ListError: Story = {
   name: "File list: Error",
   render: () => (
-    <ListStage error="The attachment index is not available. Restart OpenBot and try again." onRetry={fn()} />
+    <ListStage error="The attachment index is not available. Restart Marion Agent and try again." onRetry={fn()} />
   ),
 };

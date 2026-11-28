@@ -1,6 +1,5 @@
-import { SERVER_NOTIFICATION_LEVELS, type ServerNotificationLevel } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { classifyFailure } from "@openbot/telemetry";
+import { SERVER_NOTIFICATION_LEVELS, type ServerNotificationLevel } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Badge,
   Bell,
@@ -19,7 +18,7 @@ import {
   SlidingTabs,
   toast,
   X,
-} from "@openbot/ui";
+} from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -49,17 +48,15 @@ export interface NotificationMatrixServer {
   muted: boolean;
   mutedUntil: number | null;
   offline: boolean;
-  deviceOnly: boolean;
   agents: NotificationMatrixAgents;
 }
 
 export interface NotificationMatrixProps {
   servers: readonly NotificationMatrixServer[];
-  device: "computer" | "browser";
   onSetServerLevel: (serverId: string, level: ServerNotificationLevel) => Promise<void>;
   onSetAgentLevel: (serverId: string, agentId: string, level: ServerNotificationLevel | null) => Promise<void>;
-  onMute: (serverId: string, durationMs: number | null) => Promise<void>;
-  onUnmute: (serverId: string) => Promise<void>;
+  onMute?: ((serverId: string, durationMs: number | null) => Promise<void>) | undefined;
+  onUnmute?: ((serverId: string) => Promise<void>) | undefined;
   onRetry?: ((serverId: string) => void) | undefined;
   focusRequest?: { serverId: string; nonce: number } | null | undefined;
   menuMount?: HTMLElement | undefined;
@@ -105,7 +102,6 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
     toast.error(t("server.notifications.changeFailedTitle"), {
       error,
       fallback: t("server.notifications.changeFailedDescription"),
-      report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
     });
   }
 
@@ -202,7 +198,7 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{server().name}</ItemTitle>
-                  <ServerNotes server={server()} device={props.device} />
+                  <ServerNotes server={server()} />
                 </ItemContent>
                 <ItemActions>
                   <Show when={!server().offline && server().agents.status === "failed" && props.onRetry}>
@@ -212,13 +208,17 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
                       </Button>
                     )}
                   </Show>
-                  <MuteMenu
-                    name={server().name}
-                    muted={server().muted}
-                    menuMount={props.menuMount}
-                    onMute={(durationMs) => runMute(() => props.onMute(server().id, durationMs))}
-                    onUnmute={() => runMute(() => props.onUnmute(server().id))}
-                  />
+                  <Show when={props.onMute && props.onUnmute ? { mute: props.onMute, unmute: props.onUnmute } : null}>
+                    {(actions) => (
+                      <MuteMenu
+                        name={server().name}
+                        muted={server().muted}
+                        menuMount={props.menuMount}
+                        onMute={(durationMs) => runMute(() => actions().mute(server().id, durationMs))}
+                        onUnmute={() => runMute(() => actions().unmute(server().id))}
+                      />
+                    )}
+                  </Show>
                   <LevelSegments
                     name={server().name}
                     value={serverLevel(server())}
@@ -295,19 +295,12 @@ function isLevel(value: string): value is ServerNotificationLevel {
   return SERVER_NOTIFICATION_LEVELS.some((level) => level === value);
 }
 
-function ServerNotes(props: { server: NotificationMatrixServer; device: NotificationMatrixProps["device"] }) {
+function ServerNotes(props: { server: NotificationMatrixServer }) {
   const { t, format } = useText();
   const notes = (): string[] => {
     const server = props.server;
     const keys: AppTextKey[] = [];
     if (server.offline) keys.push("settings.notificationMatrix.offline");
-    if (server.deviceOnly) {
-      keys.push(
-        props.device === "browser"
-          ? "settings.notificationMatrix.thisBrowserOnly"
-          : "settings.notificationMatrix.thisComputerOnly",
-      );
-    }
     if (!server.offline) {
       if (server.agents.status === "loading") keys.push("settings.notificationMatrix.loading");
       if (server.agents.status === "failed") keys.push("settings.notificationMatrix.loadFailed");

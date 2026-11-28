@@ -1,4 +1,4 @@
-import { Webhook } from "@openbot/ui";
+import { Webhook } from "@marion/ui";
 import { useText } from "../../text";
 import { ChatActionCard, type ChatActionCardStatus } from "./ChatActionCard";
 import { RoutineWebhookEndpoint, type RoutineWebhookEndpointProps } from "./RoutineWebhookEndpoint";
@@ -55,6 +55,7 @@ export function RoutineWebhookCard(props: RoutineWebhookCardProps) {
         <RoutineWebhookEndpoint
           url={props.url}
           connected={props.connected}
+          relayMissing={props.relayMissing}
           secret={props.secret}
           onSecretDismiss={props.onSecretDismiss}
           onRegenerateSecret={props.onRegenerateSecret}

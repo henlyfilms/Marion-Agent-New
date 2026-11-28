@@ -2,7 +2,7 @@ import { INPUT_LIMITS } from "./input-limits";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord } from "./runtime-values";
 
-export interface SideQuestionTurn {
+interface SideQuestionTurn {
   question: string;
   answer: string;
 }

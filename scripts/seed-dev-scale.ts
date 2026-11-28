@@ -5,8 +5,8 @@ import {
   type ChannelMessage,
   type ChannelTask,
   type ConversationMessage,
-} from "@openbot/contracts/ipc";
-import { isOneOf } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isOneOf } from "@marion/contracts/runtime-values";
 import { strToU8, zlibSync } from "fflate";
 import type { AgentStore } from "../src/backend/agent-store";
 import { ChannelStore } from "../src/backend/channel-store";
@@ -55,11 +55,11 @@ export function parseSeedScale(raw: string): SeedScale {
   return scale;
 }
 
-export function scaleAgentId(index: number): string {
+function scaleAgentId(index: number): string {
   return `scale-${String(index + 1).padStart(3, "0")}`;
 }
 
-export function scaleChannelId(index: number): string {
+function scaleChannelId(index: number): string {
   return `scale-channel-${String(index + 1).padStart(3, "0")}`;
 }
 
@@ -74,7 +74,7 @@ const TOPICS = [
   "the pricing test",
 ];
 
-export function scaledReply(index: number): string {
+function scaledReply(index: number): string {
   const topic = TOPICS[index % TOPICS.length] ?? "the plan";
   const paragraphs = [
     `## Notes on ${topic} (${index})`,
@@ -161,7 +161,7 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return chunk;
 }
 
-export function largePng(width: number, height: number, seed: number): Uint8Array {
+function largePng(width: number, height: number, seed: number): Uint8Array {
   const raw = new Uint8Array(height * (1 + width * 3));
   let state = seed || 1;
   for (let y = 0; y < height; y += 1) {

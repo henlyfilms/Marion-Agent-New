@@ -1,4 +1,4 @@
-import { limitedQuoteText } from "@openbot/contracts/chat-tag-references";
+import { limitedQuoteText } from "@marion/contracts/chat-tag-references";
 import type {
   AgentApproval,
   AgentTask,
@@ -8,11 +8,11 @@ import type {
   InstalledSkill,
   QueueDelivery,
   ResponseStyle,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
-import { Button, CopyButton, toast } from "@openbot/ui";
-import { createScrollFades } from "@openbot/ui/components/createScrollFades";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { isAgentTaskActive } from "@marion/team-client/agent-tasks";
+import { Button, CopyButton, toast } from "@marion/ui";
+import { createScrollFades } from "@marion/ui/components/createScrollFades";
 import type {
   AgentMessage,
   AgentProfile,
@@ -20,70 +20,66 @@ import type {
   ComposerBrowserTab,
   ComposerMcpServer,
   ComposerThread,
-} from "@openbot/ui/data";
+} from "@marion/ui/data";
 import {
   AgentActivityIndicator,
   type AgentActivityLabel,
   nextAgentActivityLabel,
-} from "@openbot/ui/features/conversation/AgentActivity";
+} from "@marion/ui/features/conversation/AgentActivity";
 import {
   type AgentStep,
   AgentStepsDisclosure,
   type AgentStepsFacts,
   type AgentStepsTrace,
-} from "@openbot/ui/features/conversation/AgentSteps";
+} from "@marion/ui/features/conversation/AgentSteps";
 import {
   AttachmentCards,
   type AttachmentDownloads,
   type AttachmentMediaSource,
-} from "@openbot/ui/features/conversation/AttachmentCards";
-import { AwaitingReplies, type AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
-import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
-import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
-import { type ChangeMarkerActions, ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
-import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
-import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
+} from "@marion/ui/features/conversation/AttachmentCards";
+import { AwaitingReplies, type AwaitingReplyItem } from "@marion/ui/features/conversation/AwaitingReplies";
+import { agentActivityExitDuration } from "@marion/ui/features/conversation/activity-timing";
+import { branchPointIds } from "@marion/ui/features/conversation/branch-points";
+import { type ChangeMarkerActions, ChatActionMarker } from "@marion/ui/features/conversation/ChatActionMarker";
+import { type ChatMessageAuthor, ChatMessageRow } from "@marion/ui/features/conversation/ChatMessageRow";
+import { ComposerAddMenu } from "@marion/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
   type ComposerPendingImage,
-} from "@openbot/ui/features/conversation/ComposerAttachmentRow";
+} from "@marion/ui/features/conversation/ComposerAttachmentRow";
 import {
   ComposerEditor,
   type ComposerPasteResult,
   type ComposerSelection,
   type QuoteRequest,
-} from "@openbot/ui/features/conversation/ComposerEditor";
-import { ComposerNotice } from "@openbot/ui/features/conversation/ComposerNotice";
-import { ComposerReplyPreview } from "@openbot/ui/features/conversation/ComposerReplyPreview";
-import { ComposerSendControl } from "@openbot/ui/features/conversation/ComposerSendControl";
-import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
-import { ContextUsageMeter, type ContextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
-import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
-import { dayMarkerLabel } from "@openbot/ui/features/conversation/chat-day-markers";
-import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@openbot/ui/features/conversation/chat-grouping";
-import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
-import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
+} from "@marion/ui/features/conversation/ComposerEditor";
+import { ComposerNotice } from "@marion/ui/features/conversation/ComposerNotice";
+import { ComposerReplyPreview } from "@marion/ui/features/conversation/ComposerReplyPreview";
+import { ComposerSendControl } from "@marion/ui/features/conversation/ComposerSendControl";
+import { ComposerStackCard } from "@marion/ui/features/conversation/ComposerStackCard";
+import { ContextUsageMeter, type ContextUsageView } from "@marion/ui/features/conversation/ContextUsage";
+import { ApprovalCard } from "@marion/ui/features/conversation/ConversationPrompts";
+import { dayMarkerLabel } from "@marion/ui/features/conversation/chat-day-markers";
+import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@marion/ui/features/conversation/chat-grouping";
+import type { ImageCopies } from "@marion/ui/features/conversation/ImageLightbox";
 import {
   preferredMessageScrollBehavior,
   ScrollToLatestButton,
-} from "@openbot/ui/features/conversation/MessageNavigation";
+} from "@marion/ui/features/conversation/MessageNavigation";
 import {
   DeleteMessageDialog,
   MessageActions,
   MessageMenu,
   MessageMenuItems,
   type MessageMenuItemsProps,
-} from "@openbot/ui/features/conversation/MessageRendering";
-import { type ChatBubbleStyle, ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
-import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
-import {
-  MessageSelectionActions,
-  type QuoteShortcutModifier,
-} from "@openbot/ui/features/conversation/SelectionActions";
-import { SubagentGroup } from "@openbot/ui/features/conversation/Subagents";
-import type { SendShortcut } from "@openbot/ui/features/conversation/send-shortcut";
-import { ComposerVoiceControls, type VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
-import { type TextValue, useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/MessageRendering";
+import { type ChatBubbleStyle, ownMessageAuthor } from "@marion/ui/features/conversation/own-bubble";
+import { QueuePanel } from "@marion/ui/features/conversation/QueuePanel";
+import { MessageSelectionActions, type QuoteShortcutModifier } from "@marion/ui/features/conversation/SelectionActions";
+import { SubagentGroup } from "@marion/ui/features/conversation/Subagents";
+import type { SendShortcut } from "@marion/ui/features/conversation/send-shortcut";
+import { ComposerVoiceControls, type VoicePhase } from "@marion/ui/features/conversation/VoiceRecordingMorph";
+import { type TextValue, useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import {
   children,
@@ -142,7 +138,7 @@ function shownInThread(message: AgentMessage): boolean {
   );
 }
 
-export function agentThreadHoldText(task: AgentTask, limit: number, t: TextValue["t"]): string | null {
+function agentThreadHoldText(task: AgentTask, limit: number, t: TextValue["t"]): string | null {
   if (task.state !== "queued" || task.hold === null) return null;
   if (task.hold === "task-limit") return t("conversation.threads.hold.threadLimit", { count: limit });
   return t(HOLD_TEXT[task.hold]);
@@ -224,7 +220,6 @@ export interface AgentThreadViewProps {
   remoteContent?: boolean | undefined;
   approval?: AgentApproval | undefined;
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
-  media?: MediaApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
@@ -269,12 +264,12 @@ export interface AgentThreadViewProps {
   subagents?: AgentThreadSubagents | undefined;
 }
 
-export interface AgentThreadSubagents {
+interface AgentThreadSubagents {
   selectedId: string | null;
   onOpen: (subagentId: string) => void;
 }
 
-export interface AgentThreadSelectionActions {
+interface AgentThreadSelectionActions {
   onSend: (messageId: string, body: string) => Promise<boolean>;
   quoteShortcut: QuoteShortcutModifier;
 }
@@ -635,7 +630,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     message.kind !== "plan" &&
     message.kind !== "subagents" &&
     message.kind !== "memory-changes" &&
-    message.kind !== "near-payment" &&
     message.questionPrompt === undefined &&
     !agentMessageMarker(message) &&
     !changeMarker(message);
@@ -1011,7 +1005,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     agentName={props.agent.name}
                     onApprove={() => props.onRespondApproval("accept")}
                     onReject={() => props.onRespondApproval("decline")}
-                    media={props.media}
                   />
                 )}
               </div>

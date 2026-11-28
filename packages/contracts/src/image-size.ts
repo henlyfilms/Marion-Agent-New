@@ -3,7 +3,7 @@ export interface ImageSize {
   height: number;
 }
 
-export const IMAGE_SIZE_MAXIMUM = 100_000;
+const IMAGE_SIZE_MAXIMUM = 100_000;
 
 export const IMAGE_SIZE_HEADER_BYTES = 256 * 1024;
 

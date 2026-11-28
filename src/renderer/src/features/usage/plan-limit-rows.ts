@@ -1,20 +1,19 @@
-import { DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
-import { spentUsageWindow, usageTone } from "@openbot/team-client/plan-limits";
-import { accountUsageProviderRows, formatUsageReset } from "@openbot/ui/features/account/account-usage-view";
-import { useText } from "@openbot/ui/text";
+import { DEFAULT_PROVIDER_ACCOUNT_ID } from "@marion/contracts/ipc";
+import { spentUsageWindow, usageTone } from "@marion/team-client/plan-limits";
+import { accountUsageProviderRows, formatUsageReset } from "@marion/ui/features/account/account-usage-view";
+import { useText } from "@marion/ui/text";
 import { createMemo } from "solid-js";
 import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
-import { withHostAccountUsage } from "../agents/host-provider-accounts";
 
 export function usePlanLimitRows() {
   const text = useText();
   const auth = useAuth();
-  const { agentStatus, hostAccountLimits, agentList, modelOptions } = useAgents();
+  const { agentStatus, agentList, modelOptions } = useAgents();
   const { usageLimits, usageLimitedModels } = useTurns();
   return createMemo(() => {
-    const usage = withHostAccountUsage(auth.accountUsage(), hostAccountLimits());
+    const usage = auth.accountUsage();
     const rows = accountUsageProviderRows(usage, agentStatus().providers, text);
     const now = Date.now();
     const held = usageLimitedModels().filter((limit) => {

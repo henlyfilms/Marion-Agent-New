@@ -1,9 +1,4 @@
-import type {
-  BrowserBounds,
-  BrowserWindowAction,
-  BrowserWindowEvent,
-  BrowserWindowModel,
-} from "@openbot/contracts/ipc";
+import type { BrowserBounds, BrowserWindowAction, BrowserWindowEvent, BrowserWindowModel } from "@marion/contracts/ipc";
 import { Effect, Schema } from "effect";
 import { BrowserWindow, screen } from "electron";
 import type { BrowserHost } from "../backend/browser-host";
@@ -105,7 +100,7 @@ export class DetachedBrowserWindow {
     const developmentUrl = this.#options.developmentUrl;
     const pageUrl = developmentUrl
       ? new URL("browser-window.html", `${developmentUrl}/`)
-      : new URL("openbot-app://app/browser-window.html");
+      : new URL("marion-app://app/browser-window.html");
     yield* windowCall(() => window.loadURL(pageUrl.toString()));
     if (window.isDestroyed()) return bounds;
     window.show();

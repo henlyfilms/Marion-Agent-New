@@ -1,6 +1,6 @@
-import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@openbot/contracts/agent-providers";
-import { isNarrationItemId } from "@openbot/contracts/conversation-narration";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { type AgentProviderId, agentProviderName, KEY_ONLY_PROVIDERS } from "@marion/contracts/agent-providers";
+import { isNarrationItemId } from "@marion/contracts/conversation-narration";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentEvent,
   type AgentStepActivity,
@@ -26,12 +26,12 @@ import {
   PLAN_CONTINUATION_ITEM_TYPE,
   type QueueDelivery,
   SIGN_IN_FAILURE_ITEM_TYPE_PREFIX,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { type CauseCode, classifyFailure, isCauseCode } from "@openbot/telemetry";
-import { userErrorMessage } from "@openbot/user-errors";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, redactText } from "@marion/logging";
+import { userErrorMessage } from "@marion/user-errors";
+import { type CauseCode, classifyFailure, isCauseCode } from "@marion/user-errors/failure-cause";
 import { Cause, Deferred, Effect, Exit, Schedule, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -61,6 +61,7 @@ import {
   type ThreadItem,
 } from "../protocol";
 import type { AgentMemories } from "./agent-memories";
+import { AgentMessageLimits } from "./agent-message-limits";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
@@ -121,7 +122,7 @@ import { shellReadPaths, shellWorkFolders, ThreadFileHistory } from "./thread-fi
 import {
   isNonActionableCodexWarning,
   isToolItem,
-  openBotTool,
+  marionTool,
   refusedSessionFailure,
   type ToolUsageSignal,
   toolActivity,
@@ -139,7 +140,7 @@ import { collectProviderUsage } from "./usage-collection";
 import { USAGE_LIMIT_METHOD, type UsageLimitGate } from "./usage-limit-gate";
 import { codexSandboxMode } from "./workspace-sandbox";
 
-const logger = createOpenBotLogger("turn-lifecycle");
+const logger = createMarionLogger("turn-lifecycle");
 const RETRY_NOTICE_ATTEMPTS = 3;
 const CAPACITY_CAUSE: CauseCode = "provider_unavailable";
 const MODEL_AT_CAPACITY = /\bmodel is at capacity\b/iu;
@@ -278,13 +279,13 @@ export interface TurnHooks {
   mayFailOver(agentId: string): boolean;
   backupReadyAt(agentId: string): number | null;
   backupsAtLimit(agentId: string): boolean;
+  quotaChainExhausted?(agentId: string): string | null;
   poolHasOtherAccount(agentId: string): boolean;
   mayContinueOnBackup(agentId: string): boolean;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean): Effect.Effect<boolean>;
   keepChannelDelivery(deliveryId: string): Effect.Effect<boolean>;
   quietRoutineDelivery(deliveryId: string): boolean;
   taskForThread(threadId: string): string | null;
-  inMessagingLane(agentId: string, threadId: string): boolean;
   isRoutineThread(threadId: string): boolean;
   taskOpen(taskId: string): boolean;
   taskBackgroundLost(taskId: string): void;
@@ -343,6 +344,7 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
 }
 
 export interface TurnLifecycleOptions {
+  messageLimits?: AgentMessageLimits;
   store: AgentStore;
   mailbox: MailboxStore;
   mailboxSync: MailboxSync;
@@ -363,6 +365,7 @@ export interface TurnLifecycleOptions {
 export class TurnLifecycle {
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
+  readonly #messageLimits: AgentMessageLimits;
   readonly #mailboxSync: MailboxSync;
   readonly #conversation: ConversationRuntime;
   readonly #providers: ProviderRuntime;
@@ -456,6 +459,7 @@ export class TurnLifecycle {
   constructor(options: TurnLifecycleOptions) {
     this.#store = options.store;
     this.#mailbox = options.mailbox;
+    this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#providers = options.providers;
@@ -758,7 +762,7 @@ export class TurnLifecycle {
     const threadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     const channelId = this.#conversation.channelForThread(threadId);
     if (channelId !== null) return channelLane(channelId);
-    return this.#hooks.inMessagingLane(agentId, threadId) ? MESSAGING_LANE : null;
+    return null;
   }
 
   #planContinues(
@@ -891,7 +895,10 @@ export class TurnLifecycle {
     const timer = setTimeout(() => {
       this.#compactionDeadlines.delete(threadId);
       if (this.#observedCompactions.get(threadId) !== turnId || !this.#runningTurns.has(turnId)) return;
-      logger.warn("A provider compaction did not end; OpenBot stops its turn.", { provider: client.provider, runMs });
+      logger.warn("A provider compaction did not end; Marion Agent stops its turn.", {
+        provider: client.provider,
+        runMs,
+      });
       this.#holdCompactionFailure(
         turnId,
         {
@@ -913,7 +920,7 @@ export class TurnLifecycle {
   #stopCompactionLoop(agentId: string, threadId: string, turnId: string, client: AgentClient): void {
     this.#clearCompactionDeadline(threadId);
     if (this.#compactionFailures.get(turnId)?.loop) return;
-    logger.warn("A provider compacted again and again; OpenBot stops its turn.", { provider: client.provider });
+    logger.warn("A provider compacted again and again; Marion Agent stops its turn.", { provider: client.provider });
     this.#holdCompactionFailure(
       turnId,
       {
@@ -1328,7 +1335,7 @@ export class TurnLifecycle {
     if (
       threadId &&
       agentId &&
-      ["turn/started", "thread/tokenUsage/updated", "openbot/usage", "model/rerouted"].includes(notification.method)
+      ["turn/started", "thread/tokenUsage/updated", "marion/usage", "model/rerouted"].includes(notification.method)
     ) {
       const usage = this.#usageSession(agentId, threadId, source);
       if (usage) {
@@ -1629,7 +1636,7 @@ export class TurnLifecycle {
           );
         return;
       }
-      case "openbot/turn-continues": {
+      case "marion/turn-continues": {
         const turnId = getString(params, "turnId") ?? "";
         const running = this.#runningTurns.get(turnId);
         if (!running) return;
@@ -1639,14 +1646,14 @@ export class TurnLifecycle {
           this.#noteSelfStartedOrigins(turnId, [...(this.#selfStartedOrigins.get(turnId) ?? []), origin]);
         return;
       }
-      case "openbot/unread-steers": {
+      case "marion/unread-steers": {
         const turnId = getString(params, "turnId");
         if (!threadId || !agentId || !turnId) return;
         yield* this.#requeueUnreadSteers(agentId, threadId, turnId, getArray(params, "unreadSteers").filter(isString));
         this.#hooks.scheduleDrain(agentId);
         return;
       }
-      case "openbot/background-work": {
+      case "marion/background-work": {
         if (!threadId || !agentId) return;
         const runs = isRecord(params) && params.running === true;
         if (runs)
@@ -1661,7 +1668,7 @@ export class TurnLifecycle {
         this.#hooks.emitRuntimeSnapshot();
         return;
       }
-      case "openbot/context-compaction": {
+      case "marion/context-compaction": {
         if (!threadId || !agentId || this.#conversation.openClientFor(threadId) !== source) return;
         const status = getString(params, "status");
         if (status !== "running" && status !== "completed" && status !== "failed") return;
@@ -1669,7 +1676,7 @@ export class TurnLifecycle {
         this.#compaction.observeCompaction(threadId, status, "none");
         return;
       }
-      case "openbot/turn-progress": {
+      case "marion/turn-progress": {
         const turnId = getString(params, "turnId");
         const detail = getString(params, "detail");
         if (!threadId || !agentId || !turnId || !detail || !this.#runningTurns.has(turnId)) return;
@@ -1919,7 +1926,11 @@ export class TurnLifecycle {
             model: context.model,
             message: this.#hooks.redactMcp(message),
           });
-        const shown = backupsAtLimit ? sourceText("error.agent.backupModelsAtLimit") : shownMessage;
+        const chainExhausted =
+          notification.method === "error" && context.causeCode === "usage_limit" && agentId !== undefined
+            ? (this.#hooks.quotaChainExhausted?.(agentId) ?? null)
+            : null;
+        const shown = chainExhausted ?? (backupsAtLimit ? sourceText("error.agent.backupModelsAtLimit") : shownMessage);
         if (taskId !== null) {
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId ? { agentId } : {}), ...context });
           this.#hooks.taskFailed(taskId, shown);
@@ -2003,7 +2014,7 @@ export class TurnLifecycle {
       !this.#hooks.mayFailOver(agentId)
     )
       return false;
-    logger.info("A model is at capacity, so OpenBot moves the turn to a backup model.", { provider, model });
+    logger.info("A model is at capacity, so Marion Agent moves the turn to a backup model.", { provider, model });
     this.#turnErrors.set(turnId, message);
     this.#turnCauses.set(turnId, CAPACITY_CAUSE);
     this.#failoverTurns.set(turnId, {
@@ -2016,7 +2027,10 @@ export class TurnLifecycle {
         Effect.catch((error) =>
           Effect.sync(() => {
             if (!this.#dropCapacityHandOff(turnId) || !this.#runningTurns.has(turnId)) return;
-            logger.warn("OpenBot could not stop a turn at capacity, so the provider tries again.", { provider, error });
+            logger.warn("Marion Agent could not stop a turn at capacity, so the provider tries again.", {
+              provider,
+              error,
+            });
             this.#hooks.emitError("agent_warning", sourceText("error.backend.providerModelAtCapacity"), agentId, {
               provider,
               model,
@@ -2133,10 +2147,10 @@ export class TurnLifecycle {
       this.#quietStops.add(turnId);
       logger.info(
         repeated
-          ? "A quiet turn called the no-update tool again; OpenBot ends it."
+          ? "A quiet turn called the no-update tool again; Marion Agent ends it."
           : silentFor < quietFor
-            ? "A quiet turn did not end in time after its no-update call; OpenBot ends it."
-            : "A quiet turn sent nothing after its no-update call; OpenBot ends it.",
+            ? "A quiet turn did not end in time after its no-update call; Marion Agent ends it."
+            : "A quiet turn sent nothing after its no-update call; Marion Agent ends it.",
         { agentId, turnId, provider: client.provider },
       );
       Effect.runFork(client.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(Effect.ignore));
@@ -2826,7 +2840,6 @@ export class TurnLifecycle {
       if (
         ownLane &&
         outcome === "failed" &&
-        !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
         provider !== undefined &&
         failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) })
       )
@@ -3038,7 +3051,7 @@ export class TurnLifecycle {
     threadId: string,
     provider: AgentClient["provider"],
   ) {
-    logger.warn("A provider session failed turns in a row; OpenBot opens a new one.", {
+    logger.warn("A provider session failed turns in a row; Marion Agent opens a new one.", {
       provider,
       failures: SESSION_FAILURE_LIMIT,
     });
@@ -3316,6 +3329,7 @@ export class TurnLifecycle {
     text: string,
   ) {
     if (delivery.sender.kind !== "agent" || !this.#store.has(delivery.sender.agentId)) return false;
+    if (!this.#mailbox.expectsReply(delivery.messageId)) return false;
     if (this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, delivery.sender.agentId, new Set())) return false;
     yield* this.#sendResult(agentId, turnId, delivery.messageId, delivery.sender.agentId, text);
     return true;
@@ -3376,6 +3390,12 @@ export class TurnLifecycle {
         idempotencyKey: `${AUTO_RESULT_KEY_PREFIX}${turnId}:${messageId}`,
       })
       .pipe(toTurnOperationFailed);
+    this.#messageLimits.record(
+      agentId,
+      [recipientAgentId],
+      receipt.messageId,
+      this.#messageLimits.nextHop([{ messageId, fromAgent: true }]),
+    );
     const senderSnapshot = this.#conversation.snapshotToUpdate(agentId);
     if (senderSnapshot) {
       this.#mailboxSync.syncMailboxMessages(senderSnapshot);
@@ -3843,7 +3863,7 @@ function noResultNote(
         : "Check what is done, then finish the rest yourself or send the teammate a narrower request.";
   return [
     "Status: blocked",
-    "Result: OpenBot note, not written by this teammate: the teammate's turn ended with no written result and no error. The requested work can be unfinished.",
+    "Result: Marion Agent note, not written by this teammate: the teammate's turn ended with no written result and no error. The requested work can be unfinished.",
     `Evidence: ${evidence.length > 0 ? evidence.join(" ") : "none"}`,
     `Unblock: ${unblock}`,
   ].join("\n");
@@ -3879,22 +3899,22 @@ const NARRATION_KEEPING_TOOLS = new Set([
 function keepsNarration(item: DynamicRecord, completed: boolean): boolean {
   const threadItem = toThreadItem(item);
   if (threadItem === null) return false;
-  const tool = openBotTool(threadItem);
+  const tool = marionTool(threadItem);
   if (tool !== null) return NARRATION_KEEPING_TOOLS.has(tool);
   if (threadItem.type !== "toolCall" || getString(threadItem, "name") !== "execute") return false;
   if (!completed) return true;
   const calls = getArray(getRecord(getRecord(threadItem, "result"), "metadata"), "toolCalls");
-  return calls.length > 0 && calls.every((call) => NARRATION_KEEPING_TOOLS.has(codeModeOpenBotTool(call) ?? ""));
+  return calls.length > 0 && calls.every((call) => NARRATION_KEEPING_TOOLS.has(codeModeMarionTool(call) ?? ""));
 }
 
 const CHANNEL_RESULT_NAME = /(?:^|[._])channel_result$/u;
 const BRIDGE_TOOL = /(?:^|[._])(?:tool_call|use_tool)$/u;
-const CODE_CHANNEL_RESULT_CALL = /\bchannel_result\s*\(|["'`]openbot\.channel_result["'`]/u;
+const CODE_CHANNEL_RESULT_CALL = /\bchannel_result\s*\(|["'`]marion\.channel_result["'`]/u;
 
 function channelNoteStep(item: DynamicRecord): "result" | "other" | null {
   const threadItem = toThreadItem(item);
   if (threadItem === null || !isToolItem(threadItem)) return null;
-  if (openBotTool(threadItem) === "channel_result") return "result";
+  if (marionTool(threadItem) === "channel_result") return "result";
   if (threadItem.type !== "toolCall") return "other";
   const name = getString(threadItem, "name") ?? "";
   if (name === "execute") {
@@ -3909,15 +3929,15 @@ function channelNoteStep(item: DynamicRecord): "result" | "other" | null {
   return CHANNEL_RESULT_NAME.test(called) ? "result" : "other";
 }
 
-function codeModeOpenBotTool(call: unknown): string | null {
+function codeModeMarionTool(call: unknown): string | null {
   const tool = getString(call, "tool");
-  const name = tool === "openbot.tool_call" ? getString(getRecord(call, "input"), "name") : tool;
-  return name?.startsWith("openbot.") ? name.slice("openbot.".length) : null;
+  const name = tool === "marion.tool_call" ? getString(getRecord(call, "input"), "name") : tool;
+  return name?.startsWith("marion.") ? name.slice("marion.".length) : null;
 }
 
 function isUserReactionCall(item: DynamicRecord): boolean {
   const threadItem = toThreadItem(item);
-  return threadItem !== null && openBotTool(threadItem) === "react_to_user_message";
+  return threadItem !== null && marionTool(threadItem) === "react_to_user_message";
 }
 
 function isEmptyAnswer(item: { type?: unknown; phase?: unknown; text?: unknown }): boolean {
@@ -3954,7 +3974,7 @@ const ENDED_TASK_REPORT_REASON_LIMIT = 2_000;
 function endedTaskReportNote(reason: string | null, fallback: string): string {
   return [
     "Status: blocked",
-    `Result: OpenBot note, not written by this teammate: the task for this request ended, but the teammate's turn that read its result ended before the teammate answered. ${(reason ?? fallback).slice(0, ENDED_TASK_REPORT_REASON_LIMIT)}`,
+    `Result: Marion Agent note, not written by this teammate: the task for this request ended, but the teammate's turn that read its result ended before the teammate answered. ${(reason ?? fallback).slice(0, ENDED_TASK_REPORT_REASON_LIMIT)}`,
     "Evidence: none",
     "Unblock: The teammate's chat has the task result. Send the request again if you still need the answer.",
   ].join("\n");

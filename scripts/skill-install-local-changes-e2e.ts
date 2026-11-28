@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { AgentSummary } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { AgentSummary } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Result } from "effect";
 import { zipSync } from "fflate";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { localSkillTools } from "../src/main/local-skill-tools";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
@@ -52,7 +51,7 @@ async function reviseFrom(context: Context, expectedRevision: number, sourcePath
 const report: Array<{ name: string; passed: boolean; result?: Record<string, string | null>; error?: string }> = [];
 
 async function scenario(name: string, run: (context: Context) => Promise<Record<string, string | null>>) {
-  const root = await mkdtemp(join(tmpdir(), "openbot-skill-7072-"));
+  const root = await mkdtemp(join(tmpdir(), "marion-skill-7072-"));
   try {
     const workspace = join(root, "workspace");
     await mkdir(join(workspace, "source"), { recursive: true });
@@ -75,14 +74,7 @@ async function scenario(name: string, run: (context: Context) => Promise<Record<
     };
     const agents = () => [agent];
     const library = new LocalSkillLibrary(join(root, "library"), agents);
-    const auth = new CentralAuthManager({
-      apiUrl: "https://example.invalid",
-      storagePath: join(root, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    });
-    const service = new SkillMarketplaceService(auth, agents, () => Effect.void, library);
+    const service = new SkillMarketplaceService(agents, () => Effect.void, library);
     const tools = localSkillTools(service);
     await writeFile(join(workspace, "source/SKILL.md"), skillMarkdown("First.", "Revision 1."));
     const created = await Effect.runPromise(tools.create({ agentId: AGENT_ID, sourcePath: "source" }));
@@ -290,6 +282,6 @@ await scenario("N An own skill with the same name and other files stays and name
   return { install, kept: kept === ownText ? "unchanged" : "changed" };
 });
 
-await mkdir(".openbot-build", { recursive: true });
-await writeFile(".openbot-build/skill-install-local-changes-e2e.json", `${JSON.stringify(report, null, 2)}\n`);
+await mkdir(".marion-build", { recursive: true });
+await writeFile(".marion-build/skill-install-local-changes-e2e.json", `${JSON.stringify(report, null, 2)}\n`);
 if (report.some((entry) => !entry.passed)) process.exitCode = 1;

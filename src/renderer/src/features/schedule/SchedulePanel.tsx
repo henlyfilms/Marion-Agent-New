@@ -2,14 +2,14 @@ import type {
   RoutineCalendar as HostCalendar,
   RoutineCalendarInput,
   RoutineCalendarRunStatus,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   RoutineCalendar,
   type RoutineCalendarAgent,
   type RoutineCalendarRoutine,
   type RoutineCalendarStatus,
-} from "@openbot/ui/features/conversation/RoutineCalendar";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/RoutineCalendar";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useNavigation } from "../../navigation";
@@ -36,7 +36,6 @@ interface ScheduleViewProps extends SchedulePanelProps {
   source: ScheduleSource;
   agents: RoutineCalendarAgent[];
   channels: readonly { id: string; members: readonly { agentId: string }[] }[];
-  channelsSupported: boolean;
   onOpenAgent: (agentId: string) => void;
   onOpenRoutine: (routine: ScheduleRoutine) => void;
   onCreateRoutine: (agentId: string) => void;
@@ -70,12 +69,7 @@ export function SchedulePanel(props: SchedulePanelProps) {
   const channels = useChannels();
   const windowPage = useWindowPage();
   const { servers } = useServers();
-  const routinePorts = createMemo(() =>
-    scheduleRoutinePorts(
-      servers().find((server) => server.id === props.serverId),
-      undefined,
-    ),
-  );
+  const routinePorts = createMemo(() => scheduleRoutinePorts(servers().find((server) => server.id === props.serverId)));
 
   function openRoutine(routine: ScheduleRoutine): void {
     if (routine.owner.kind === "channel") {
@@ -101,7 +95,6 @@ export function SchedulePanel(props: SchedulePanelProps) {
       source={desktopScheduleSource()}
       agents={agentList()}
       channels={channels.state.channels}
-      channelsSupported={channels.supported()}
       onOpenAgent={selectAgent}
       onOpenRoutine={openRoutine}
       onCreateRoutine={createRoutine}
@@ -110,7 +103,7 @@ export function SchedulePanel(props: SchedulePanelProps) {
   );
 }
 
-export function ScheduleView(props: ScheduleViewProps) {
+function ScheduleView(props: ScheduleViewProps) {
   const { t } = useText();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [now, setNow] = createSignal(new Date());
@@ -144,9 +137,7 @@ export function ScheduleView(props: ScheduleViewProps) {
     }
   }
 
-  const visibleRoutines = createMemo(() =>
-    (state.calendar?.routines ?? []).filter((routine) => props.channelsSupported || routine.owner.kind !== "channel"),
-  );
+  const visibleRoutines = createMemo(() => state.calendar?.routines ?? []);
 
   const routines = createMemo<RoutineCalendarRoutine[]>(() => {
     const members = new Map(

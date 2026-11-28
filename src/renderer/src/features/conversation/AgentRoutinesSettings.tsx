@@ -3,22 +3,19 @@ import {
   eventFilterDraft,
   eventFilterDraftsValid,
   eventFiltersFromDrafts,
-} from "@openbot/contracts/event-filter-value";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+} from "@marion/contracts/event-filter-value";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   ROUTINE_LIMIT_POLICIES,
   ROUTINE_MISSED_POLICIES,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
-  type RoutineResultConnectionOption,
-  type RoutineResultDelivery,
-  type RoutineResultDestination,
   type RoutineRunFields,
   type RoutineRunPlace,
   type RoutineSchedule,
-} from "@openbot/contracts/ipc";
-import type { RoutineWebhookTriggerInput, WebhookTestResult } from "@openbot/contracts/ipc-events";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { RoutineWebhookTriggerInput, WebhookTestResult } from "@marion/contracts/ipc-events";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
   CircleCheck,
@@ -39,25 +36,21 @@ import {
   Textarea,
   toast,
   Webhook,
-} from "@openbot/ui";
-import { createScrollFades } from "@openbot/ui/components/createScrollFades";
-import { SettingsBackIcon, SettingsForwardIcon } from "@openbot/ui/components/SettingsPanel";
-import {
-  type RoutineResultChoice,
-  RoutineResultDestinationField,
-} from "@openbot/ui/features/conversation/RoutineResultDestinationField";
-import { RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
-import { RoutineSchedulePicker } from "@openbot/ui/features/conversation/RoutineSchedulePicker";
-import { RoutineTriggerMenu } from "@openbot/ui/features/conversation/RoutineTriggerMenu";
+} from "@marion/ui";
+import { createScrollFades } from "@marion/ui/components/createScrollFades";
+import { SettingsBackIcon, SettingsForwardIcon } from "@marion/ui/components/SettingsPanel";
+import { RoutineRunHistory } from "@marion/ui/features/conversation/RoutineRunHistory";
+import { RoutineSchedulePicker } from "@marion/ui/features/conversation/RoutineSchedulePicker";
+import { RoutineTriggerMenu } from "@marion/ui/features/conversation/RoutineTriggerMenu";
 import {
   RoutineWebhookTrigger,
   type RoutineWebhookTriggerProps,
-} from "@openbot/ui/features/conversation/RoutineWebhookTrigger";
+} from "@marion/ui/features/conversation/RoutineWebhookTrigger";
 import {
   ROUTINE_EVERY_DAY,
   type RoutineScheduleDraft,
   switchDraftKind,
-} from "@openbot/ui/features/conversation/routine-schedule-draft";
+} from "@marion/ui/features/conversation/routine-schedule-draft";
 import {
   ROUTINE_LOCAL_DRAFT_KINDS,
   ROUTINE_SAVED_DRAFT_KINDS,
@@ -66,15 +59,12 @@ import {
   routineOncePassed,
   routineScheduleFromDraft,
   routineScheduleToDraft,
-} from "@openbot/ui/features/conversation/routine-schedule-saved";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/routine-schedule-saved";
+import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { desktopAnalytics } from "../../analytics";
 import { writeClipboardText } from "../../clipboard";
-import { HostedUpsellRoutinesNotice, hostedUpsellRoutineCreated } from "../servers/hosted-server-upsell-controller";
-import { trackRoutineAction } from "./routine-analytics";
 import { isEventRoutine, routineListSummary, routinePausedByRunLabel, routineScheduleOf } from "./routine-summary";
 import type { RoutineEditorRecord, RoutinesPort } from "./routines-port";
 
@@ -108,12 +98,12 @@ interface RoutineDraft {
   triggerKind: "schedule" | "webhook";
   eventType: string;
   eventFilters: EventFilterDraft[];
-  destination: RoutineResultChoice | null | undefined;
 }
 
 interface WebhookEditorState {
   secret: string | null;
   connected: boolean | null;
+  relayMissing: boolean;
 }
 
 const LIMIT_POLICY_LABELS = {
@@ -155,12 +145,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   );
   const [draft, setDraft] = createSignal<RoutineDraft | null>(null);
   const [runs, setRuns] = createSignal<RoutineRunFields[]>([]);
-  const [resultOptions, setResultOptions] = createSignal<RoutineResultConnectionOption[]>([]);
-  const [savedDestination, setSavedDestination] = createSignal<RoutineResultDestination | null>(null);
-  const [deliveries, setDeliveries] = createSignal<RoutineResultDelivery[]>([]);
   const [webhook, setWebhook] = createStore<WebhookEditorState>({
     secret: null,
     connected: null,
+    relayMissing: false,
   });
   const [loading, setLoading] = createSignal(true);
   const [routinesLoaded, setRoutinesLoaded] = createSignal(false);
@@ -228,43 +216,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     }
   }
 
-  async function loadResults(routineId: string): Promise<void> {
-    const results = props.port.results;
-    if (!results) return;
-    try {
-      const [destination, items] = await Promise.all([
-        results.destination(routineId),
-        results.deliveries?.(routineId) ?? Promise.resolve([]),
-      ]);
-      if (draft()?.id !== routineId) return;
-      setSavedDestination(destination);
-      setDeliveries(items);
-    } catch (caught) {
-      if (draft()?.id === routineId) setError(errorMessage(caught, t("routine.settings.resultDestination.loadFailed")));
-    }
-  }
-
-  async function loadResultOptions(): Promise<void> {
-    const results = props.port.results;
-    if (!results) return;
-    try {
-      setResultOptions(await results.options());
-    } catch (caught) {
-      setError(errorMessage(caught, t("routine.settings.resultDestination.loadFailed")));
-    }
-  }
-
-  function resetResults(): void {
-    setSavedDestination(null);
-    setDeliveries([]);
-  }
-
   function reloadRoutines(): void {
     void loadRoutines();
     const routineId = draft()?.id;
     if (routineId) {
       void loadRuns(routineId);
-      void loadResults(routineId);
     }
   }
 
@@ -301,10 +257,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         (status) =>
           setWebhook((state) => {
             state.connected = status.connected;
+            state.relayMissing = !status.supported;
           }),
         () =>
           setWebhook((state) => {
             state.connected = null;
+            state.relayMissing = false;
           }),
       );
     },
@@ -406,14 +364,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       missedPolicy: routine.missedPolicy ?? "skip",
       runIn: routine.runIn ?? "chat",
       ...triggerDraftOf(routine),
-      destination: undefined,
     });
     resetWebhookState();
     setShowErrors(false);
-    resetResults();
     void loadRuns(routine.id);
-    void loadResults(routine.id);
-    void loadResultOptions();
   }
 
   function createDraft(): void {
@@ -436,12 +390,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       triggerKind: "schedule",
       eventType: "",
       eventFilters: [],
-      destination: undefined,
     });
     resetWebhookState();
     setShowErrors(false);
-    resetResults();
-    void loadResultOptions();
   }
 
   function resetWebhookState(): void {
@@ -461,7 +412,6 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     setPendingExit(null);
     resetWebhookState();
     setShowErrors(false);
-    resetResults();
   }
 
   function requestRoutineSelection(request: RoutineSelectionRequest, routine: RoutineEditorRecord | null): void {
@@ -558,9 +508,6 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const savingRevision = draftRevision;
     setSaving(true);
     setError(null);
-    const startedAt = performance.now();
-    const action = current.id ? "update" : "create";
-    const analytics = desktopAnalytics.scope();
     try {
       const result = await props.port.save({
         routineId: current.id,
@@ -590,10 +537,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       });
       setDraft((latest) => (latest && latest.id === current.id ? { ...latest, id: saved.id } : latest));
       if (draft()?.id === current.id) draftBase = saved;
-      const destinationSaved = await saveDestination(saved.id, current.destination);
       const placeSaved = !props.port.runIn || saved.runIn === current.runIn;
       if (!placeSaved) setError(t("routine.settings.runInSaveFailed"));
-      if (draftRevision === savingRevision && destinationSaved && placeSaved) setDirty(false);
+      if (draftRevision === savingRevision && placeSaved) setDirty(false);
       if (!current.id) void loadRuns(saved.id);
       if (result.secret && draft()?.id === saved.id) {
         const secret = result.secret;
@@ -601,49 +547,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
           state.secret = secret;
         });
       }
-      trackRoutineAction(analytics, action, current, startedAt, "succeeded");
-      if (action === "create" && saved.active) {
-        hostedUpsellRoutineCreated({ id: saved.id, name: saved.name, agentId: null });
-      }
     } catch (caught) {
-      trackRoutineAction(analytics, action, current, startedAt, "failed", caught);
       setError(errorMessage(caught, t("routine.settings.saveFailed")));
     } finally {
       setSaving(false);
     }
-  }
-
-  async function saveDestination(
-    routineId: string,
-    destination: RoutineResultChoice | null | undefined,
-  ): Promise<boolean> {
-    const results = props.port.results;
-    if (!results || destination === undefined) return true;
-    try {
-      const saved = await results.setDestination(routineId, destination);
-      if (draft()?.id !== routineId) return true;
-      setSavedDestination(saved);
-      setDraft((latest) => {
-        if (!latest || latest.id !== routineId || latest.destination !== destination) return latest;
-        return { ...latest, destination: undefined };
-      });
-      return true;
-    } catch (caught) {
-      setError(errorMessage(caught, t("routine.settings.resultDestination.saveFailed")));
-      return false;
-    }
-  }
-
-  function deliveryHistory() {
-    return props.port.results?.deliveries ? { items: deliveries(), onResend: resendDelivery } : undefined;
-  }
-
-  async function resendDelivery(runId: string): Promise<void> {
-    const resend = props.port.results?.resend;
-    const routineId = draft()?.id;
-    if (!resend || !routineId) return;
-    await resend(runId);
-    await loadResults(routineId);
   }
 
   async function deleteRoutine(): Promise<void> {
@@ -653,8 +561,6 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       closeEditor();
       return;
     }
-    const startedAt = performance.now();
-    const analytics = desktopAnalytics.scope();
     setDeleting(true);
     setError(null);
     try {
@@ -665,9 +571,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         return next;
       });
       closeEditor();
-      trackRoutineAction(analytics, "delete", current, startedAt, "succeeded");
     } catch (caught) {
-      trackRoutineAction(analytics, "delete", current, startedAt, "failed", caught);
       setError(errorMessage(caught, t("routine.settings.deleteFailed")));
     } finally {
       setDeleting(false);
@@ -685,27 +589,18 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
 
   async function saveRoutineActive(routine: RoutineEditorRecord, active: boolean): Promise<RoutineEditorRecord> {
     const schedule = routineScheduleOf(routine);
-    const tracked = { triggerKind: routineTriggerKind(routine), schedule };
-    const startedAt = performance.now();
-    const analytics = desktopAnalytics.scope();
-    try {
-      const { routine: saved } = await props.port.save({
-        routineId: routine.id,
-        name: routine.name,
-        instruction: routine.instruction,
-        active,
-        timezone: routine.timezone,
-        schedule,
-        trigger: webhookTriggerOf(routine) ?? { kind: "schedule", schedule },
-        ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
-        ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
-      });
-      trackRoutineAction(analytics, "update", tracked, startedAt, "succeeded");
-      return saved.runIn === undefined && routine.runIn !== undefined ? { ...saved, runIn: routine.runIn } : saved;
-    } catch (caught) {
-      trackRoutineAction(analytics, "update", tracked, startedAt, "failed", caught);
-      throw caught;
-    }
+    const { routine: saved } = await props.port.save({
+      routineId: routine.id,
+      name: routine.name,
+      instruction: routine.instruction,
+      active,
+      timezone: routine.timezone,
+      schedule,
+      trigger: webhookTriggerOf(routine) ?? { kind: "schedule", schedule },
+      ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
+      ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
+    });
+    return saved.runIn === undefined && routine.runIn !== undefined ? { ...saved, runIn: routine.runIn } : saved;
   }
 
   async function setRoutineActive(routine: RoutineEditorRecord, active: boolean): Promise<void> {
@@ -744,16 +639,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     if (!current?.id || testing()) return;
     setTesting(true);
     setError(null);
-    const startedAt = performance.now();
-    const analytics = desktopAnalytics.scope();
     try {
       await props.port.test(current.id);
-      trackRoutineAction(analytics, "test", current, startedAt, "succeeded");
       await loadRuns(current.id);
       if (props.onOpenThread && draftBase?.runIn === "thread")
         requestExit({ kind: "routine-thread", routineId: current.id });
     } catch (caught) {
-      trackRoutineAction(analytics, "test", current, startedAt, "failed");
       setError(errorMessage(caught, t("routine.settings.testFailed")));
     } finally {
       setTesting(false);
@@ -1109,6 +1000,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                       url={savedWebhook()?.url ?? null}
                       saved={savedWebhook() !== null}
                       connected={webhook.connected}
+                      relayMissing={webhook.relayMissing}
                       eventType={current().eventType}
                       filters={current().eventFilters}
                       onEventTypeChange={(eventType) => changeDraft((value) => ({ ...value, eventType }))}
@@ -1231,20 +1123,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                 </div>
               </Show>
 
-              <Show when={props.port.results && (resultOptions().length > 0 || savedDestination())}>
-                <RoutineResultDestinationField
-                  options={resultOptions()}
-                  saved={savedDestination()}
-                  value={current().destination === undefined ? savedDestination() : (current().destination ?? null)}
-                  onChange={(destination) => changeDraft((value) => ({ ...value, destination }))}
-                />
-              </Show>
-
               <RoutineRunHistory
                 runs={runs()}
                 onOpenRun={props.onOpenRun ? requestOpenRun : undefined}
                 activity={webhookActivity()}
-                deliveries={deliveryHistory()}
               />
             </div>
           )}
@@ -1257,11 +1139,6 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
           )}
         </Show>
       </div>
-      <Show when={!draft() && !loading()}>
-        <div class="agent-routines-footer">
-          <HostedUpsellRoutinesNotice count={routines().filter((routine) => routine.active).length} />
-        </div>
-      </Show>
       <ConfirmDialog
         open={pendingExit() !== null}
         onCancel={() => setPendingExit(null)}

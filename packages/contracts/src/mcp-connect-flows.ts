@@ -17,7 +17,7 @@ interface McpConnectFlowBase {
   label: string;
 }
 
-export interface McpLinkFlow extends McpConnectFlowBase {
+interface McpLinkFlow extends McpConnectFlowBase {
   kind: "link";
 }
 

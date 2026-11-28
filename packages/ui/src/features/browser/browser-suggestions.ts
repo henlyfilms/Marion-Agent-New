@@ -1,4 +1,4 @@
-import type { BrowserTab } from "@openbot/contracts/ipc";
+import type { BrowserTab } from "@marion/contracts/ipc";
 
 export interface BrowserHistoryEntry {
   url: string;
@@ -6,7 +6,7 @@ export interface BrowserHistoryEntry {
   visits: number;
 }
 
-export type BrowserSuggestionKind = "tab" | "history" | "search" | "url";
+type BrowserSuggestionKind = "tab" | "history" | "search" | "url";
 
 export interface BrowserSuggestion {
   id: string;
@@ -22,11 +22,11 @@ const SEARCH_URL = "https://www.google.com/search?q=";
 
 export const BROWSER_NEW_TAB_URL = "https://www.google.com";
 
-export function browserSearchUrl(query: string): string {
+function browserSearchUrl(query: string): string {
   return `${SEARCH_URL}${encodeURIComponent(query)}`;
 }
 
-export function browserSearchQuery(url: string): string | undefined {
+function browserSearchQuery(url: string): string | undefined {
   if (!url.startsWith(SEARCH_URL)) return undefined;
   try {
     return decodeURIComponent((url.slice(SEARCH_URL.length).split("&")[0] ?? "").replaceAll("+", " "));

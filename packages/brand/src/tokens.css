@@ -1,71 +1,47 @@
 :root {
-  --openbot-provider-current: currentcolor;
+  --marion-provider-current: currentcolor;
 
-  --openbot-bg-native-canvas: #141414;
-  --openbot-bg-native-sidebar: #141414;
-  --openbot-bg-sheet: #141414;
-  --openbot-bg-grouped: #212121;
-  --openbot-text-grouped-secondary: #96969b;
-  --openbot-border-grouped: #333335;
-  --openbot-radius-grouped: 16px;
-  --openbot-bg-chrome-glass: rgba(38, 38, 40, 0.96);
-  --openbot-border-chrome-glass: rgba(255, 255, 255, 0.08);
+  --marion-bg-native-canvas: #141414;
+  --marion-bg-native-sidebar: #141414;
+  --marion-bg-sheet: #141414;
+  --marion-bg-grouped: #212121;
+  --marion-text-grouped-secondary: #96969b;
+  --marion-border-grouped: #333335;
+  --marion-radius-grouped: 10px;
+  --marion-bg-chrome-glass: rgba(38, 38, 40, 0.96);
+  --marion-border-chrome-glass: rgba(255, 255, 255, 0.08);
 
-  --openbot-bg-canvas: #1a1a1a;
-  --openbot-bg-frame: #0d0d0d;
-  --openbot-bg-sheet-inset: #101010;
-  --openbot-bg-canvas-clear: rgba(26, 26, 26, 0);
-  --openbot-bg-sidebar: #1a1a1a;
-  --openbot-marketplace-detail-bg: #111111;
-  --openbot-bg-surface: #212121;
-  --openbot-bg-surface-raised: #242424;
-  --openbot-bg-control: #212121;
-  --openbot-bg-control-hover: #242424;
-  --openbot-bg-control-active: #2a2a2a;
-  --openbot-tabs-bar-bg: #212121;
-  --openbot-tabs-pill-bg: #2a2a2a;
-  --openbot-bg-overlay: rgba(26, 26, 26, 0.92);
-  --openbot-dialog-overlay: rgba(0, 0, 0, 0.1);
-  --openbot-dialog-ring: rgba(255, 255, 255, 0.1);
-  --openbot-bg-glass: rgba(33, 33, 33, 0.76);
+  --marion-bg-canvas: #1a1a1a;
+  --marion-bg-frame: #0d0d0d;
+  --marion-bg-sheet-inset: #101010;
+  --marion-bg-canvas-clear: rgba(26, 26, 26, 0);
+  --marion-bg-sidebar: #1a1a1a;
+  --marion-marketplace-detail-bg: #111111;
+  --marion-bg-surface: #212121;
+  --marion-bg-surface-raised: #242424;
+  --marion-bg-control: #212121;
+  --marion-bg-control-hover: #242424;
+  --marion-bg-control-active: #2a2a2a;
+  --marion-tabs-bar-bg: #212121;
+  --marion-tabs-pill-bg: #2a2a2a;
+  --marion-bg-overlay: rgba(26, 26, 26, 0.92);
+  --marion-dialog-overlay: rgba(0, 0, 0, 0.1);
+  --marion-dialog-ring: rgba(255, 255, 255, 0.1);
+  --marion-bg-glass: rgba(33, 33, 33, 0.76);
 
-  --openbot-glass-surface: rgba(255, 255, 255, 0.07);
-  --openbot-glass-surface-hover: rgba(255, 255, 255, 0.11);
-  --openbot-glass-border: rgba(255, 255, 255, 0.18);
-  --openbot-glass-highlight: rgba(255, 255, 255, 0.12);
-  --openbot-glass-shadow: rgba(0, 0, 0, 0.28);
-  --openbot-hero-grid-line: rgba(214, 173, 242, 0.09);
+  --marion-glass-surface: rgba(255, 255, 255, 0.07);
+  --marion-glass-surface-hover: rgba(255, 255, 255, 0.11);
+  --marion-glass-border: rgba(255, 255, 255, 0.18);
+  --marion-glass-highlight: rgba(255, 255, 255, 0.12);
+  --marion-glass-shadow: transparent;
 
-  --openbot-price-metal-high: #4c4c4c;
-  --openbot-price-metal-core: #1f1f1f;
-  --openbot-price-metal-low: #343434;
-  --openbot-price-sheen-cool: rgba(150, 196, 255, 0.92);
-  --openbot-price-sheen-light: rgba(240, 244, 250, 0.98);
-  --openbot-price-sheen-warm: rgba(255, 184, 132, 0.94);
+  --marion-credit-star-fill: #d0afed;
+  --marion-bg-host-inset: #101216;
+  --marion-bg-notch: #000000;
+  --marion-mask-solid: #000000;
+  --marion-transparent: rgba(0, 0, 0, 0);
 
-  --openbot-price-sheen-cool-soft: rgba(150, 196, 255, 0.26);
-  --openbot-price-sheen-warm-soft: rgba(255, 184, 132, 0.28);
-  --openbot-price-sheen-cool-clear: rgba(150, 196, 255, 0);
-  --openbot-price-sheen-warm-clear: rgba(255, 184, 132, 0);
-  --openbot-price-rim: rgba(255, 255, 255, 0.28);
-  --openbot-price-rim-under: rgba(255, 255, 255, 0.1);
-
-  --openbot-price-accent: #ec4899;
-  --openbot-credit-basic: #38a8ff;
-  --openbot-credit-plus: #a46cf5;
-  --openbot-credit-max: #ec4899;
-  --openbot-credit-star: #d0afed;
-  --openbot-credit-star-fill: #d0afed;
-  --openbot-credit-tile-ink: #1c1524;
-  --openbot-credit-card-light: #ffffff;
-  --openbot-credit-card-ink: #0a0a0a;
-  --openbot-price-glow: rgba(180, 200, 255, 0.22);
-  --openbot-bg-host-inset: #101216;
-  --openbot-bg-notch: #000000;
-  --openbot-mask-solid: #000000;
-  --openbot-transparent: rgba(0, 0, 0, 0);
-
-  --openbot-wash-front: linear-gradient(
+  --marion-wash-front: linear-gradient(
     to top,
     rgba(111, 255, 196, 0),
     #6fffc4 20%,
@@ -76,9 +52,9 @@
     rgba(255, 184, 117, 0)
   );
 
-  --openbot-color-picker-light: #ffffff;
-  --openbot-color-picker-dark: #000000;
-  --openbot-color-picker-spectrum: linear-gradient(
+  --marion-color-picker-light: #ffffff;
+  --marion-color-picker-dark: #000000;
+  --marion-color-picker-spectrum: linear-gradient(
     to right,
     #ff0000,
     #ffff00,
@@ -88,332 +64,342 @@
     #ff00ff,
     #ff0000
   );
-  --openbot-drawer-scrim: #000000;
-  --openbot-scroll-edge-overlay: rgba(0, 0, 0, 0.72);
-  --openbot-queue-surface: var(--openbot-bg-surface);
-  --openbot-queue-border: var(--openbot-border-strong);
-  --openbot-queue-text: var(--openbot-text-primary);
-  --openbot-queue-action: var(--openbot-text-muted);
-  --openbot-border: rgba(255, 255, 255, 0.035);
-  --openbot-border-strong: rgba(255, 255, 255, 0.045);
-  --openbot-image-outline: rgba(255, 255, 255, 0.1);
-  --openbot-border-focus: var(--openbot-text-muted);
-  --openbot-text-primary: #ffffff;
-  --openbot-text-on-light: #141414;
-  --openbot-surface-light: #f0f0f0;
+  --marion-drawer-scrim: #000000;
+  --marion-scroll-edge-overlay: rgba(0, 0, 0, 0.72);
+  --marion-queue-surface: var(--marion-bg-surface);
+  --marion-queue-border: var(--marion-border-strong);
+  --marion-queue-text: var(--marion-text-primary);
+  --marion-queue-action: var(--marion-text-muted);
+  --marion-border: rgba(255, 255, 255, 0.06);
+  --marion-border-strong: rgba(255, 255, 255, 0.09);
+  --marion-image-outline: rgba(255, 255, 255, 0.1);
+  --marion-border-focus: var(--marion-accent);
+  --marion-text-primary: #ffffff;
+  --marion-text-on-light: #141414;
+  --marion-surface-light: #f0f0f0;
 
-  --openbot-action: #f0f0f0;
-  --openbot-action-foreground: #141414;
-  --openbot-qr-background: #ffffff;
+  --marion-action: #f0f0f0;
+  --marion-action-foreground: #141414;
+  --marion-qr-background: #ffffff;
 
-  --openbot-paper: #f0f0f0;
-  --openbot-paper-text: #141414;
-  --openbot-paper-text-muted: rgba(20, 20, 20, 0.52);
-  --openbot-paper-text-dim: rgba(20, 20, 20, 0.36);
-  --openbot-paper-border: rgba(20, 20, 20, 0.14);
-  --openbot-onboarding-desktop-mist: #dbe9ff;
-  --openbot-onboarding-desktop-blue: #7eb4f2;
-  --openbot-onboarding-desktop-indigo: #6f7de8;
-  --openbot-onboarding-window: #f3f5f8;
-  --openbot-text-secondary: #dcdcdc;
-  --openbot-text-muted: #979797;
-  --openbot-text-dim: #6a6a6a;
-  --openbot-text-readable: rgba(255, 255, 255, 0.52);
-  --openbot-text-muted-on-light: rgba(20, 20, 20, 0.52);
-  --openbot-text-dim-on-light: rgba(20, 20, 20, 0.36);
-  --openbot-download-card-muted: rgba(20, 20, 20, 0.68);
-  --openbot-download-card-chip: rgba(20, 20, 20, 0.1);
-  --openbot-download-card-border: rgba(20, 20, 20, 0.16);
-  --openbot-download-card-focus: rgba(242, 242, 242, 0.86);
-  --openbot-text-placeholder: #bfbfbf;
-  --openbot-text-on-accent: #ffffff;
-  --openbot-text-on-status: #07130c;
+  --marion-paper: #f0f0f0;
+  --marion-paper-text: #141414;
+  --marion-paper-text-muted: rgba(20, 20, 20, 0.52);
+  --marion-paper-text-dim: rgba(20, 20, 20, 0.36);
+  --marion-paper-border: rgba(20, 20, 20, 0.14);
+  --marion-onboarding-desktop-mist: #dbe9ff;
+  --marion-onboarding-desktop-blue: #7eb4f2;
+  --marion-onboarding-desktop-indigo: #6f7de8;
+  --marion-onboarding-window: #f3f5f8;
+  --marion-text-secondary: #dcdcdc;
+  --marion-text-muted: #979797;
+  --marion-text-dim: #6a6a6a;
+  --marion-text-readable: rgba(255, 255, 255, 0.52);
+  --marion-text-muted-on-light: rgba(20, 20, 20, 0.52);
+  --marion-text-dim-on-light: rgba(20, 20, 20, 0.36);
+  --marion-text-placeholder: #bfbfbf;
+  --marion-text-on-accent: #0b1730;
+  --marion-text-on-status: #07130c;
 
-  --openbot-accent: #007cf7;
-  --openbot-accent-hover: #1f8fff;
-  --openbot-accent-text: #42a0ff;
-  --openbot-accent-soft: rgba(0, 124, 247, 0.16);
-  --openbot-accent-strong: rgba(0, 124, 247, 0.34);
-  --openbot-settings-text-muted: rgba(255, 255, 255, 0.59);
-  --openbot-provider-codex: var(--openbot-text-primary);
-  --openbot-provider-claude: #d97757;
-  --openbot-provider-grok: var(--openbot-text-primary);
-  --openbot-provider-antigravity: #8e75b2;
+  --marion-accent: #6ea1ff;
+  --marion-accent-hover: #8bb4ff;
+  --marion-accent-text: #8bb4ff;
+  --marion-accent-soft: rgba(110, 161, 255, 0.16);
+  --marion-accent-strong: rgba(110, 161, 255, 0.34);
+  --marion-agent-message: #2dd4bf;
+  --marion-agent-message-soft: rgba(45, 212, 191, 0.16);
+  --marion-settings-text-muted: rgba(255, 255, 255, 0.59);
+  --marion-provider-codex: var(--marion-text-primary);
+  --marion-provider-claude: #d97757;
+  --marion-provider-grok: var(--marion-text-primary);
+  --marion-provider-antigravity: #8e75b2;
 
-  --openbot-chart-series-codex: #d6adf2;
-  --openbot-chart-series-claude: var(--openbot-provider-claude);
-  --openbot-chart-series-grok: #6bc7d9;
-  --openbot-chart-series-extra-1: #d55181;
-  --openbot-chart-series-extra-2: #199e70;
-  --openbot-chart-series-extra-3: #c98500;
-  --openbot-chart-series-extra-4: #3987e5;
-  --openbot-chart-series-other: var(--openbot-text-muted);
+  --marion-chart-series-codex: #d6adf2;
+  --marion-chart-series-claude: var(--marion-provider-claude);
+  --marion-chart-series-grok: #6bc7d9;
+  --marion-chart-series-extra-1: #d55181;
+  --marion-chart-series-extra-2: #199e70;
+  --marion-chart-series-extra-3: #c98500;
+  --marion-chart-series-extra-4: #3987e5;
+  --marion-chart-series-other: var(--marion-text-muted);
 
-  --openbot-chart-storage-workspaces: #3987e5;
-  --openbot-chart-storage-files: #d95926;
-  --openbot-chart-storage-chats: #199e70;
-  --openbot-chart-storage-downloads: #9085e9;
-  --openbot-chart-storage-runtimes: #c98500;
-  --openbot-chart-storage-app: var(--openbot-text-dim);
+  --marion-chart-storage-workspaces: #3987e5;
+  --marion-chart-storage-files: #d95926;
+  --marion-chart-storage-chats: #199e70;
+  --marion-chart-storage-downloads: #9085e9;
+  --marion-chart-storage-runtimes: #c98500;
+  --marion-chart-storage-app: var(--marion-text-dim);
 
-  --openbot-felt-plum-top: rgb(112 80 131);
-  --openbot-felt-plum-bottom: rgb(74 40 92);
-  --openbot-felt-raspberry-top: rgb(245 32 112);
-  --openbot-felt-raspberry-bottom: rgb(180 6 65);
-  --openbot-felt-amber-top: rgb(255 149 17);
-  --openbot-felt-amber-bottom: rgb(203 104 12);
-  --openbot-felt-cream: #f6efe2;
-  --openbot-felt-cream-stroke: #efe4d2;
-  --openbot-logo-production: #d6adf2;
-  --openbot-logo-eye: #040007;
+  --marion-felt-plum-top: rgb(112 80 131);
+  --marion-felt-plum-bottom: rgb(74 40 92);
+  --marion-felt-raspberry-top: rgb(245 32 112);
+  --marion-felt-raspberry-bottom: rgb(180 6 65);
+  --marion-felt-amber-top: rgb(255 149 17);
+  --marion-felt-amber-bottom: rgb(203 104 12);
+  --marion-felt-cream: #f6efe2;
+  --marion-felt-cream-stroke: #efe4d2;
+  --marion-logo-production: #6233d9;
+  --marion-logo-eye: #040007;
 
-  --openbot-logo-production-eye: var(--openbot-logo-eye);
+  --marion-logo-production-eye: #fff9fc;
 
-  --openbot-logo-dev: #e3b866;
-  --openbot-logo-preview: #61c985;
-  --openbot-unread-surface: #74b9ff;
-  --openbot-unread-text: #07131f;
+  --marion-logo-dev: #5eead4;
+  --marion-berry-eye: #fff9fc;
+  --marion-berry-plum-light: #8f66ee;
+  --marion-berry-plum: #6233d9;
+  --marion-berry-plum-shade: #43209f;
+  --marion-berry-blue-light: #7fa2ff;
+  --marion-berry-blue: #3d63e0;
+  --marion-berry-blue-shade: #26389a;
+  --marion-berry-raspberry-light: #ff86a8;
+  --marion-berry-raspberry: #e0436f;
+  --marion-berry-raspberry-shade: #9c1f45;
+  --marion-work-fx-spark: #ffffff;
+  --marion-mask-opaque: #000000;
+  --marion-logo-preview: #fbbf24;
+  --marion-unread-surface: #74b9ff;
+  --marion-unread-text: #07131f;
 
-  --openbot-success: #31cf76;
-  --openbot-success-text: #31cf76;
-  --openbot-warning-text: #ff9412;
-  --openbot-danger-text: #ff6069;
-  --openbot-success-soft: rgba(49, 207, 118, 0.12);
-  --openbot-success-wash: rgba(49, 207, 118, 0.045);
+  --marion-success: #31cf76;
+  --marion-success-text: #31cf76;
+  --marion-warning-text: #ff9412;
+  --marion-danger-text: #ff6069;
+  --marion-success-soft: rgba(49, 207, 118, 0.12);
+  --marion-success-wash: rgba(49, 207, 118, 0.045);
 
-  --openbot-warning: #ff9412;
-  --openbot-warning-soft: rgba(255, 148, 18, 0.12);
-  --openbot-question-option: #6bc7d9;
-  --openbot-question-option-soft: rgba(107, 199, 217, 0.14);
-  --openbot-question-option-hover: rgba(107, 199, 217, 0.2);
-  --openbot-question-option-pressed: rgba(107, 199, 217, 0.26);
-  --openbot-island-identity-name: var(--openbot-text-primary);
-  --openbot-question-badge-text: #8bdee8;
-  --openbot-question-badge-soft: rgba(107, 199, 217, 0.16);
-  --openbot-message-badge-text: #91c8ff;
-  --openbot-message-badge-soft: rgba(116, 185, 255, 0.16);
+  --marion-warning: #ff9412;
+  --marion-warning-soft: rgba(255, 148, 18, 0.12);
+  --marion-question-option: #6bc7d9;
+  --marion-question-option-soft: rgba(107, 199, 217, 0.14);
+  --marion-question-option-hover: rgba(107, 199, 217, 0.2);
+  --marion-question-option-pressed: rgba(107, 199, 217, 0.26);
+  --marion-island-identity-name: var(--marion-text-primary);
+  --marion-question-badge-text: #8bdee8;
+  --marion-question-badge-soft: rgba(107, 199, 217, 0.16);
+  --marion-message-badge-text: var(--marion-agent-message);
+  --marion-message-badge-soft: var(--marion-agent-message-soft);
 
-  --openbot-badge-new: #ff1e5e;
-  --openbot-badge-new-soft: rgba(255, 30, 94, 0.16);
+  --marion-badge-new: #ff1e5e;
+  --marion-badge-new-soft: rgba(255, 30, 94, 0.16);
 
-  --openbot-star: #facc15;
-  --openbot-star-edge: #ca8a04;
+  --marion-star: #facc15;
+  --marion-star-edge: #ca8a04;
 
-  --openbot-media-control-text: #ffffff;
-  --openbot-media-control-muted: rgba(255, 255, 255, 0.78);
-  --openbot-media-control-track: rgba(255, 255, 255, 0.3);
-  --openbot-media-control-hover: rgba(255, 255, 255, 0.16);
-  --openbot-media-control-surface: rgba(0, 0, 0, 0.5);
-  --openbot-media-control-surface-hover: rgba(0, 0, 0, 0.64);
-  --openbot-media-control-scrim: rgba(0, 0, 0, 0.55);
-  --openbot-beam-teal: var(--openbot-file-teal);
-  --openbot-beam-blue: var(--openbot-accent-text);
-  --openbot-beam-pink: var(--openbot-file-pink);
-  --openbot-approval-badge-soft: rgba(255, 148, 18, 0.18);
+  --marion-media-control-text: #ffffff;
+  --marion-media-control-muted: rgba(255, 255, 255, 0.78);
+  --marion-media-control-track: rgba(255, 255, 255, 0.3);
+  --marion-media-control-hover: rgba(255, 255, 255, 0.16);
+  --marion-media-control-surface: rgba(0, 0, 0, 0.5);
+  --marion-media-control-surface-hover: rgba(0, 0, 0, 0.64);
+  --marion-media-control-scrim: rgba(0, 0, 0, 0.55);
+  --marion-beam-teal: var(--marion-file-teal);
+  --marion-beam-blue: var(--marion-accent-text);
+  --marion-beam-pink: var(--marion-file-pink);
+  --marion-approval-badge-soft: rgba(255, 148, 18, 0.18);
 
-  --openbot-danger: #fd2f3b;
-  --openbot-danger-hover: #fd5d67;
-  --openbot-danger-soft: rgba(253, 47, 59, 0.16);
-  --openbot-danger-soft-hover: rgba(253, 47, 59, 0.28);
-  --openbot-danger-focus: rgba(253, 47, 59, 0.4);
-  --openbot-danger-border: rgba(253, 47, 59, 0.5);
+  --marion-danger: #fd2f3b;
+  --marion-danger-hover: #fd5d67;
+  --marion-danger-soft: rgba(253, 47, 59, 0.16);
+  --marion-danger-soft-hover: rgba(253, 47, 59, 0.28);
+  --marion-danger-focus: rgba(253, 47, 59, 0.4);
+  --marion-danger-border: rgba(253, 47, 59, 0.5);
 
-  --openbot-file-blue: #74b9ff;
-  --openbot-file-blue-soft: rgba(116, 185, 255, 0.14);
-  --openbot-file-yellow: #ff9412;
-  --openbot-file-yellow-soft: rgba(255, 148, 18, 0.12);
-  --openbot-file-orange: #f0a06a;
-  --openbot-file-orange-soft: rgba(240, 160, 106, 0.14);
-  --openbot-file-teal: #6bc7d9;
-  --openbot-file-teal-soft: rgba(107, 199, 217, 0.14);
-  --openbot-file-green: #31cf76;
-  --openbot-file-green-soft: rgba(49, 207, 118, 0.12);
-  --openbot-file-red: #fd2f3b;
-  --openbot-file-red-soft: rgba(253, 47, 59, 0.16);
-  --openbot-file-pink: #d98ac9;
-  --openbot-file-pink-soft: rgba(217, 138, 201, 0.14);
-  --openbot-file-default: #42a0ff;
-  --openbot-file-default-soft: rgba(0, 124, 247, 0.14);
-  --openbot-data-table-border: #303030;
-  --openbot-data-table-header-text: #a1a1a1;
-  --openbot-data-table-text: #f5f5f5;
-  --openbot-data-table-outer-border: rgba(255, 255, 255, 0);
-  --openbot-data-table-ring: rgba(255, 255, 255, 0.12);
-  --openbot-shadow-popover-ambient: rgba(0, 0, 0, 0.1);
-  --openbot-shadow-dialog: rgba(0, 0, 0, 0.48);
-  --openbot-shadow-menu: rgba(0, 0, 0, 0.45);
-  --openbot-shadow-dynamic-island: rgba(0, 0, 0, 0.6);
-  --openbot-shadow-ring: rgba(228, 228, 228, 0.04);
-  --openbot-border-on-light: rgba(20, 20, 20, 0.14);
-  --openbot-hover: rgba(255, 255, 255, 0.06);
+  --marion-file-blue: #74b9ff;
+  --marion-file-blue-soft: rgba(116, 185, 255, 0.14);
+  --marion-file-yellow: #ff9412;
+  --marion-file-yellow-soft: rgba(255, 148, 18, 0.12);
+  --marion-file-orange: #f0a06a;
+  --marion-file-orange-soft: rgba(240, 160, 106, 0.14);
+  --marion-file-teal: #6bc7d9;
+  --marion-file-teal-soft: rgba(107, 199, 217, 0.14);
+  --marion-file-green: #31cf76;
+  --marion-file-green-soft: rgba(49, 207, 118, 0.12);
+  --marion-file-red: #fd2f3b;
+  --marion-file-red-soft: rgba(253, 47, 59, 0.16);
+  --marion-file-pink: #d98ac9;
+  --marion-file-pink-soft: rgba(217, 138, 201, 0.14);
+  --marion-file-default: #42a0ff;
+  --marion-file-default-soft: rgba(0, 124, 247, 0.14);
+  --marion-data-table-border: #303030;
+  --marion-data-table-header-text: #a1a1a1;
+  --marion-data-table-text: #f5f5f5;
+  --marion-data-table-outer-border: rgba(255, 255, 255, 0);
+  --marion-data-table-ring: rgba(255, 255, 255, 0.12);
+  --marion-shadow-popover-ambient: rgba(0, 0, 0, 0.1);
+  --marion-shadow-dialog: rgba(0, 0, 0, 0.48);
+  --marion-shadow-menu: rgba(0, 0, 0, 0.45);
+  --marion-shadow-dynamic-island: rgba(0, 0, 0, 0.6);
+  --marion-shadow-ring: rgba(228, 228, 228, 0.04);
+  --marion-border-on-light: rgba(20, 20, 20, 0.14);
+  --marion-hover: rgba(255, 255, 255, 0.06);
 
-  --openbot-font-sans-default:
+  --marion-font-sans-default:
     -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", "Noto Sans Arabic", sans-serif;
-  --openbot-font-mono-default: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
-  --openbot-font-sans: var(--openbot-font-sans-default);
-  --openbot-font-mono: var(--openbot-font-mono-default);
+  --marion-font-mono-default: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --marion-font-sans: var(--marion-font-sans-default);
+  --marion-font-mono: var(--marion-font-mono-default);
 
-  --openbot-text-sm: 13px;
-  --openbot-text-md: 14px;
-  --openbot-text-lg: 15px;
-  --openbot-text-xl: 16px;
-  --openbot-text-2xl: 18px;
-  --openbot-text-3xl: 24px;
-  --openbot-leading-sm: 18px;
-  --openbot-leading-md: 20px;
-  --openbot-leading-lg: 22px;
-  --openbot-leading-xl: 22px;
-  --openbot-leading-2xl: 24px;
-  --openbot-leading-3xl: 30px;
+  --marion-text-sm: 13px;
+  --marion-text-md: 14px;
+  --marion-text-lg: 15px;
+  --marion-text-xl: 16px;
+  --marion-text-2xl: 18px;
+  --marion-text-3xl: 24px;
+  --marion-leading-sm: 18px;
+  --marion-leading-md: 20px;
+  --marion-leading-lg: 22px;
+  --marion-leading-xl: 22px;
+  --marion-leading-2xl: 24px;
+  --marion-leading-3xl: 30px;
 
-  --openbot-text-display: 32px;
-  --openbot-text-usage-total: clamp(2rem, 3.5cqi, 2.75rem);
-  --openbot-leading-display: 38px;
-  --openbot-text-hero: clamp(3rem, 8vw, 6.5rem);
+  --marion-text-display: 32px;
+  --marion-text-usage-total: clamp(2rem, 3.5cqi, 2.75rem);
+  --marion-leading-display: 38px;
+  --marion-text-hero: clamp(3rem, 8vw, 6.5rem);
 
-  --openbot-glyph-xs: 7px;
-  --openbot-glyph-sm: 8px;
+  --marion-glyph-xs: 7px;
+  --marion-glyph-sm: 8px;
 
-  --openbot-weight-regular: 400;
-  --openbot-weight-medium: 500;
-  --openbot-weight-semibold: 600;
-  --openbot-weight-bold: 700;
-  --openbot-tracking-tight: -0.1px;
-  --openbot-tracking-normal: 0;
-  --openbot-tracking-wide: 0.02em;
-  --openbot-space-0-5: 2px;
-  --openbot-space-1: 4px;
-  --openbot-space-1-5: 6px;
-  --openbot-space-2: 8px;
-  --openbot-space-3: 12px;
-  --openbot-space-4: 16px;
-  --openbot-space-6: 24px;
-  --openbot-space-8: 32px;
-  --openbot-scrollbar-size: 8px;
-  --openbot-radius-xs: 4px;
-  --openbot-radius-sm: 6px;
-  --openbot-radius-md: 8px;
-  --openbot-radius-lg: 12px;
-  --openbot-radius-card: 14px;
-  --openbot-radius-xl: 20px;
-  --openbot-radius-bubble: 22px;
-  --openbot-radius-bubble-inset: calc(var(--openbot-radius-bubble) - var(--openbot-space-3) - 1px);
-  --openbot-radius-modal: 30px;
-  --openbot-radius-media-preview: calc(var(--openbot-radius-lg) - 1px);
-  --openbot-radius-pill: 999px;
-  --openbot-radius-logo: 20%;
-  --openbot-control-xs: 24px;
-  --openbot-control-sm: 28px;
-  --openbot-control-md: 32px;
-  --openbot-control-lg: 36px;
-  --openbot-control-xl: 40px;
+  --marion-weight-regular: 400;
+  --marion-weight-medium: 500;
+  --marion-weight-semibold: 600;
+  --marion-weight-bold: 700;
+  --marion-tracking-tight: -0.1px;
+  --marion-tracking-normal: 0;
+  --marion-tracking-wide: 0.02em;
+  --marion-space-0-5: 2px;
+  --marion-space-1: 4px;
+  --marion-space-1-5: 6px;
+  --marion-space-2: 8px;
+  --marion-space-3: 12px;
+  --marion-space-4: 16px;
+  --marion-space-6: 24px;
+  --marion-space-8: 32px;
+  --marion-scrollbar-size: 8px;
+  --marion-radius-xs: 4px;
+  --marion-radius-sm: 6px;
+  --marion-radius-md: 8px;
+  --marion-radius-lg: 12px;
+  --marion-radius-card: 10px;
+  --marion-radius-xl: 20px;
+  --marion-radius-bubble: 22px;
+  --marion-radius-bubble-inset: calc(var(--marion-radius-bubble) - var(--marion-space-3) - 1px);
+  --marion-radius-modal: 30px;
+  --marion-radius-media-preview: calc(var(--marion-radius-lg) - 1px);
+  --marion-radius-pill: 999px;
+  --marion-radius-logo: 20%;
+  --marion-control-xs: 24px;
+  --marion-control-sm: 28px;
+  --marion-control-md: 32px;
+  --marion-control-lg: 36px;
+  --marion-control-xl: 40px;
 
-  --openbot-switch-width: 36px;
-  --openbot-switch-height: 20px;
-  --openbot-switch-thumb: 16px;
-  --openbot-switch-inset: 2px;
-  --openbot-switch-sm-width: 24px;
-  --openbot-switch-sm-height: 14px;
-  --openbot-switch-sm-thumb: 12px;
-  --openbot-switch-sm-inset: 1px;
+  --marion-switch-width: 36px;
+  --marion-switch-height: 20px;
+  --marion-switch-thumb: 16px;
+  --marion-switch-inset: 2px;
+  --marion-switch-sm-width: 24px;
+  --marion-switch-sm-height: 14px;
+  --marion-switch-sm-thumb: 12px;
+  --marion-switch-sm-inset: 1px;
 
-  --openbot-icon-stroke: 2;
-  --openbot-icon-stroke-lg: 1.5;
-  --openbot-icon-xs: 12px;
-  --openbot-icon-sm: 14px;
-  --openbot-icon-md: 16px;
-  --openbot-icon-lg: 20px;
-  --openbot-chat-entry-gap: var(--openbot-space-3);
-  --openbot-chat-marker-gap: var(--openbot-space-1);
-  --openbot-chat-marker-height: var(--openbot-control-xs);
-  --openbot-chat-marker-avatar: var(--openbot-icon-md);
-  --openbot-chat-marker-width: 680px;
-  --openbot-duration-fast: 120ms;
-  --openbot-duration-hover: 0ms;
-  --openbot-duration-dialog: 100ms;
-  --openbot-duration-normal: 160ms;
-  --openbot-duration-slow: 200ms;
-  --openbot-duration-overlay: 240ms;
-  --openbot-duration-toast-enter: 340ms;
-  --openbot-duration-toast-exit: 220ms;
-  --openbot-duration-island-content: 340ms;
-  --openbot-duration-island-content-exit: 220ms;
+  --marion-icon-stroke: 2;
+  --marion-icon-stroke-lg: 1.5;
+  --marion-icon-xs: 12px;
+  --marion-icon-sm: 14px;
+  --marion-icon-md: 16px;
+  --marion-icon-lg: 20px;
+  --marion-chat-entry-gap: var(--marion-space-3);
+  --marion-chat-marker-gap: var(--marion-space-1);
+  --marion-chat-marker-height: var(--marion-control-xs);
+  --marion-chat-marker-avatar: var(--marion-icon-md);
+  --marion-chat-marker-width: 680px;
+  --marion-duration-fast: 120ms;
+  --marion-duration-hover: 0ms;
+  --marion-duration-dialog: 100ms;
+  --marion-duration-normal: 160ms;
+  --marion-duration-slow: 200ms;
+  --marion-duration-overlay: 240ms;
+  --marion-duration-toast-enter: 340ms;
+  --marion-duration-toast-exit: 220ms;
+  --marion-duration-island-content: 340ms;
+  --marion-duration-island-content-exit: 220ms;
 
-  --openbot-agent-activity-show-delay: 750ms;
-  --openbot-agent-activity-exit-delay: 500ms;
-  --openbot-loading-indicator-delay: 400ms;
-  --openbot-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --openbot-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --openbot-shadow-raised: 0 12px 32px var(--openbot-shadow-popover-ambient);
-  --openbot-shadow-card: 0 0 0 transparent;
-  --openbot-shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.48);
-  --openbot-focus-ring: 0 0 0 1px var(--openbot-border-focus);
-  --openbot-layer-dropdown: 40;
-  --openbot-layer-popover: 60;
-  --openbot-layer-dialog: 100;
+  --marion-agent-activity-show-delay: 750ms;
+  --marion-agent-activity-exit-delay: 500ms;
+  --marion-loading-indicator-delay: 400ms;
+  --marion-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --marion-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --marion-shadow-raised: 0 12px 32px var(--marion-shadow-popover-ambient);
+  --marion-shadow-card: 0 0 0 transparent;
+  --marion-shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.48);
+  --marion-focus-ring: 0 0 0 1px var(--marion-border-focus);
+  --marion-layer-dropdown: 40;
+  --marion-layer-popover: 60;
+  --marion-layer-dialog: 100;
 
-  --openbot-layer-dialog-host: calc(var(--openbot-layer-dialog) + var(--openbot-layer-popover));
-  --openbot-layer-toast: 120;
+  --marion-layer-dialog-host: calc(var(--marion-layer-dialog) + var(--marion-layer-popover));
+  --marion-layer-toast: 120;
 
-  --openbot-layer-tooltip: 240;
+  --marion-layer-tooltip: 240;
 }
 
 [data-provider] {
-  --openbot-provider-current: currentcolor;
+  --marion-provider-current: currentcolor;
 }
 
 [data-provider="codex"] {
-  --openbot-provider-current: var(--openbot-provider-codex);
+  --marion-provider-current: var(--marion-provider-codex);
 }
 
 [data-provider="claude"] {
-  --openbot-provider-current: var(--openbot-provider-claude);
+  --marion-provider-current: var(--marion-provider-claude);
 }
 
 [data-provider="grok"] {
-  --openbot-provider-current: var(--openbot-provider-grok);
+  --marion-provider-current: var(--marion-provider-grok);
 }
 
 [data-provider="opencode"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="antigravity"] {
-  --openbot-provider-current: var(--openbot-provider-antigravity);
+  --marion-provider-current: var(--marion-provider-antigravity);
 }
 
 [data-provider="cursor"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="cline"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="kimi"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="devin"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="copilot"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="mistral"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="acp"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="sunra"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }
 
 [data-provider="higgsfield"] {
-  --openbot-provider-current: var(--openbot-text-primary);
+  --marion-provider-current: var(--marion-text-primary);
 }

@@ -2,74 +2,57 @@
 
 ## Browser client
 
-`apps/auth-api` serves `/app`. Its lazy route mounts the interactive client after browser startup.
+Its lazy route mounts the interactive client after browser startup.
 `src/renderer/src/features/web-client` owns the browser composition and its typed
 `WebWorkspaceRuntime` interface. It mounts the existing account login, page rail, server rail,
-sidebar, and full conversation view. `ConversationRuntime` routes host actions through
-the browser connection; its desktop default is the preload API. The desktop `WorkspaceShell` and the
-web client draw the same `WorkspaceFrame` under `LayoutProvider`, so the rail geometry, the sidebar
-resizer and compact modes, the compatibility screen, and the usage report slot are the same on both.
-The overlays that both clients raise - join, marketplace, shared agent, server settings, global
-search and channel creation - are prop-driven views in `WorkspaceOverlayViews.tsx`.
-`WorkspaceOverlays` fills them from the desktop contexts, and the web client fills them from its
-host connection, so what an overlay decides from its server is decided in one place.
-An open overlay hides the page of a local tab, because that page is a native view above the window.
-A toast does not hide the page. While the full view shows the page of a local tab, the toasts are
-hidden (`native-browser-page.ts`), so the page does not cut them. A toast that stays until the user
-closes it shows again when the page is hidden; a toast with a timer can end while it is hidden, and
-it is then not reported as shown. A host's tab shows in the window, under the toasts.
-The web client gives `PlatformProvider` a fixed `appInfo` in place of the main-process answer.
-There is no separate web dashboard.
-On a phone, `WebPhoneAppScreen` first points to the phone app. After "Continue in browser", small
-screens switch between the same conversation and workspace components. The shared browser
-panel receives the web live-view runtime and hides unsupported native controls. `BrowserLiveView`
-accepts an explicit runtime; desktop and the existing preview still default to the preload-compatible
-API. The web Storybook runtime uses
-`preview/mock-openbot.ts` through `preview/mock-web-runtime.ts`.
+sidebar, and full conversation view. `ConversationRuntime` routes host actions through the browser
+connection; its desktop default is the preload API. The overlays that both clients raise - join,
+marketplace, shared agent, server settings, global search and channel creation - are prop-driven
+views in `WorkspaceOverlayViews.tsx`. An open overlay hides the page of a local tab, because that
+page is a native view above the window. A toast does not hide the page. While the full view shows
+the page of a local tab, the toasts are hidden (`native-browser-page.ts`), so the page does not cut
+them. A toast that stays until the user closes it shows again when the page is hidden; a toast with
+a timer can end while it is hidden, and it is then not reported as shown. A host's tab shows in the
+window, under the toasts. There is no separate web dashboard. After "Continue in browser", small
+screens switch between the same conversation and workspace components. The shared browser panel
+receives the web live-view runtime and hides unsupported native controls. `BrowserLiveView` accepts
+an explicit runtime; desktop and the existing preview still default to the preload-compatible API.
+The web Storybook runtime uses `preview/mock-marion.ts` through `preview/mock-web-runtime.ts`.
 
-The browser runtime uses `packages/team-client` for the directory, authenticated WebRTC peer,
-Signal recovery, file transfers, and browser-view streams. The stream codec lives in contracts;
-the old main-process import re-exports that codec without changing its wire format. Account
-requests use a closed list of `/api/browser/*` operations. They cannot carry chat requests.
-Browser tickets and session termination require the same account-session hash that created the
-remote session. Existing bearer-token endpoints retain their behavior. The browser edits the
-account's name, avatar, and sessions through `v1/me/profile`, `v1/me/avatar`, and `v1/me/sessions`,
-which call the same `AuthService` methods and avatar storage (`avatar-storage.ts`) as the bearer
-routes. The avatar upload is the one write that is not JSON; the origin and `X-OpenBot-Browser`
-checks still apply. `web-account.ts` makes these calls, and the Profile tab of the web Settings dialog
-(`WebAccountSettings.tsx`) shows them.
+The stream codec lives in contracts; the old main-process import re-exports that codec without
+changing its wire format. Account requests use a closed list of `/api/browser/*` operations. They
+cannot carry chat requests. Browser tickets and session termination require the same account-session
+hash that created the remote session. Existing bearer-token endpoints retain their behavior. The
+browser edits the account's name, avatar, and sessions through `v1/me/profile`, `v1/me/avatar`, and
+`v1/me/sessions`, which call the same `AuthService` methods and avatar storage (`avatar-storage.ts`)
+as the bearer routes. The avatar upload is the one write that is not JSON; the origin and
+`X-Marion-Browser` checks still apply. `web-account.ts` makes these calls, and the Profile tab of
+the web Settings dialog (`WebAccountSettings.tsx`) shows them.
 
 An owner or admin gets the host controls of a desktop remote admin. Shared components keep their
 desktop port as the default and take injected calls: `web-server-settings.ts` gives
 `ServerSettingsModal` the host identity and storage routes through
-`@openbot/team-client/team-admin-requests`, and member and invitation calls through the closed
+`@marion/team-client/team-admin-requests`, and member and invitation calls through the closed
 `/api/browser/*` list. The Worker applies the same `RemoteControlPlane` role checks as the bearer
 routes. A member or role change revokes every session on the host; the browser reconnects once when
 the directory still lists the host. `ConversationRuntime.admin` carries the skills and shared-table
 calls to the agent settings panel, which shows only Skills and Tables in the browser. Memories,
-routines, and files stay on the desktop. The Permissions select writes access and auto-approve through
-the agent-admin route. `web-marketplace.ts` gives `MarketplaceModal` its calls: the public catalog routes of
-the account service that serves `/app` (`@openbot/team-client/marketplace-catalog`), and installs on
-the host over `skills-admin-v1`, `agent-install-v1`, `agent-update-v1`, and `mcp-servers-v1`. Try skill and a plugin
-prompt add a line to the agent's draft, as on desktop. A shared agent page also links
-`/app?agent=<id>`: `WebApp` reads the id once, removes the query, and keeps it through sign-in;
-`AgentTemplateInstall` then shows the preview, and the host adds the agent over `agent-install-v1`.
-A browser submits nothing to the marketplace. It can publish a host agent's share link over
-`agent-publish-v1`, in `ConversationRuntime.admin.agentTemplates`: the host builds the template,
-checks it for secrets and publishes it with the account signed in on the host; the browser draws only
-the share card from the preview. An agent that the host added from a
-listing gets Update when the host serves `agent-update-v1`; the host downloads the current version.
-`web-provider-admin.ts` answers the desktop `providerAdmin` group over the `providers-v1` routes, so
-the Providers section of `ServerSettingsModal` uses the same runtime, key, custom provider, and code
-sign-in logic (`provider-connection.ts`, `ProviderSettingsSection.tsx`) as the desktop app. On
-desktop the section shows the providers of the active server only, because provider state exists
-only for that server; for another server it offers to switch. The
-browser applies host `status` events, and reads the status every 3 seconds while a code sign-in waits.
-A provider key stays in the dialog input until it is sent to the host.
+routines, and files stay on the desktop. The Permissions select writes access and auto-approve
+through the agent-admin route. Try skill and a plugin prompt add a line to the agent's draft, as on
+desktop. A shared agent page also links `/app?agent=<id>`: `WebApp` reads the id once, removes the
+query, and keeps it through sign-in; `AgentTemplateInstall` then shows the preview, and the host
+adds the agent over `agent-install-v1`. A browser submits nothing to the marketplace. An agent that
+the host added from a listing gets Update when the host serves `agent-update-v1`; the host downloads
+the current version. `web-provider-admin.ts` answers the desktop `providerAdmin` group over the
+`providers-v1` routes, so the Providers section of `ServerSettingsModal` uses the same runtime, key,
+custom provider, and code sign-in logic (`provider-connection.ts`, `ProviderSettingsSection.tsx`) as
+the desktop app. On desktop the section shows the providers of the active server only, because
+provider state exists only for that server; for another server it offers to switch. The browser
+applies host `status` events, and reads the status every 3 seconds while a code sign-in waits. A
+provider key stays in the dialog input until it is sent to the host.
 
-Browser sign-in, account reads, and connection tickets are always available. No host or D1
-migration is needed. See [web client delivery](../web-client.md) for the seven review scopes, local
-commands, and release checks.
+Browser sign-in, account reads, and connection tickets are always available. No host or D1 migration
+is needed.
 
 Browser chat pages, drafts, file bytes, and chat visibility preferences stay in memory. A protected
 cookie holds the account credential. Local storage holds account-scoped trusted host public keys,
@@ -89,7 +72,7 @@ so a supplied image or text MIME type cannot enable a preview. Remote support is
 the `media-attachments` capability; released protocol adapters keep their existing meanings.
 
 ZIP attachments use the same contract with `application/zip` and no inline preview. Import copies
-and hashes the archive; OpenBot never extracts it. Remote support is additive through the
+and hashes the archive; Marion Agent never extracts it. Remote support is additive through the
 `zip-attachments` capability.
 
 MP4 attachments use the MP3 and MOV contract with `video/mp4`. Remote support is additive through
@@ -129,8 +112,8 @@ Enter key. A page focus or input handler that moves focus stops it with an error
 text is already in the field. The check also reads each frame element that holds the target,
 because a frame in another process can keep its active element after the page takes focus.
 `bun run test:browser --scenario=typing-focus` covers it and writes
-`.openbot-build/browser-typing-focus.json`.
-The browser session and service-worker fallback remove the `OpenBot/` and `Electron/` user-agent
+`.marion-build/browser-typing-focus.json`.
+The browser session and service-worker fallback remove the `Marion/` and `Electron/` user-agent
 tokens. They keep the installed Chromium major version and host platform, and give the other version
 parts as `0.0.0` (`Chrome/156.0.0.0`), as Chrome does: some bot checks refuse the full version that
 Electron sends. The `Accept-Language` header adds the base language of each regional language
@@ -155,7 +138,7 @@ value is the one that `getHighEntropyValues()` gives the page. The record is in 
 load after a restart is as a first visit. Windows sends no platform version: the page reads a
 contract version that the host cannot compute. The focused check is
 `bun run test:browser --scenario=identity`; add `--google-live` for the Google identifier check.
-The local identity report is `.openbot-build/browser-identity.json`.
+The local identity report is `.marion-build/browser-identity.json`.
 The tab preload (`src/preload/browser-page.ts`) makes page values agree with Chrome: the outer size,
 the screen position, `window.chrome` and the passkey dialog. It also makes `window.print()` do
 nothing in each window that it installs in: the page, a frame that loads, and a blank frame that the
@@ -172,7 +155,7 @@ rendering, the limits and the extensions stay those of SwiftShader. The preload 
 worker, so WebGL on an `OffscreenCanvas` in a worker still names SwiftShader. A computer with a GPU
 keeps its real names. The check is `bun scripts/browser-fingerprint-e2e.ts`; on Linux it uses the server GPU
 switches, so CI checks the SwiftShader case. Its report is
-`.openbot-build/browser-fingerprint-e2e/report.json`.
+`.marion-build/browser-fingerprint-e2e/report.json`.
 Website popups are adopted into managed `WebContentsView` tabs through Electron's window creation
 hook. Native guests retain their opener, request body, and the browser session of the opener. Local tab and
 agent tool results expose `openerTabId` while that relationship is live. Independent `noopener`
@@ -209,7 +192,7 @@ person opened keeps its banner, and so does a secret tab. A takeover, user contr
 stops the script of the current page. The site stores the refusal in the profile of the tab, so a
 later tab on that site in the same profile shows no banner either. Banners in frames (for example
 Sourcepoint) are not handled. `bun run test:browser --scenario=cookie-banner` covers it and writes
-`.openbot-build/browser-cookie-banner.json`.
+`.marion-build/browser-cookie-banner.json`.
 
 Each snapshot also looks for a bot check (`browser-challenge.ts`). It reads the DOM of the main frame
 in an isolated world: vendor markers of the interstitial page (Cloudflare, DataDome, PerimeterX,
@@ -254,16 +237,15 @@ after 4 seconds, the agent opens the page with `navigate`. Before, it waited and
 and 75k tokens.
 
 A memory can name a site (`site`, migration 60): a lowercase host without `www.`. The agent sets it
-with `openbot.remember` (a host or a URL), for example how to work a site. A snapshot of a page then
+with `marion.remember` (a host or a URL), for example how to work a site. A snapshot of a page then
 has `siteMemories`, up to 5 of the agent's memories for the page's host and its parent domains
 (`app.example.com` also shows `example.com`), newest first. A tab shows them one time per host and
-turn, so the next pages of the same site in that turn do not show them again. A secret tab shows none.
-An essential memory is already in the agent's instructions with its site, so a snapshot leaves it out.
-Only a snapshot that reached the agent counts as shown. The host reads them from SQLite
+turn, so the next pages of the same site in that turn do not show them again. A secret tab shows
+none. An essential memory is already in the agent's instructions with its site, so a snapshot leaves
+it out. Only a snapshot that reached the agent counts as shown. The host reads them from SQLite
 (`AgentMemoryStore.forHost`); nothing leaves the computer except the snapshot that goes to the
-provider, as for every other snapshot field. The Team API leaves out `site`, so the released memory
-shape stays the same. An instance transfer does not carry the site.
-The background memory review can add or update a memory with a `site` too. Its prompt asks it to keep
+provider, as for every other snapshot field. An instance transfer does not carry the site. The
+background memory review can add or update a memory with a `site` too. Its prompt asks it to keep
 how one site works, as the agent found it in the chat (where a control is, a step that worked after
 one failed), as a site memory, and a class of task as a skill. The review drops a site that is not a
 host and keeps the fact. The browser guidance has no site memory text: the agent context budget
@@ -283,7 +265,7 @@ view's press does not move `:hover`; the engine gives its point in the page's pi
 outside a control, on a password field, or on a field whose
 `autocomplete` is a password, a one-time code or a card value, gives no step. A field gives its label,
 never its value; key presses are never read. `UserBrowsingLog` keeps the steps in
-`openbot-browsing-steps-v1.json` (no migration), the newest 80 per agent. The next memory review of the
+`marion-browsing-steps-v1.json` (no migration), the newest 80 per agent. The next memory review of the
 agent reads all of them in a `<user_browsing>` block, with secrets redacted, and deletes the steps
 that it read after its result decodes. A step that no review read goes after 30 days (at start and at
 each change). Turning the setting off deletes the file, and deleting an agent deletes its steps. Only
@@ -294,20 +276,17 @@ covers the capture rules in Electron, and `bun run test:memory-review` covers th
 "Teach a task" (composer `+` menu, `browser-teach-v1`) uses the same step recorder for a task that a
 person shows on purpose. It does not depend on the setting above. The menu item opens the full view
 with a teach bar above the page (`BrowserTeachBar`) and no dock; "Start recording" in the bar calls
-`startTeach`. `BrowserHost.startTeach` gives the
-agent's tab to the person and keeps the steps in memory for that tab, not in `UserBrowsingLog`: at
-most 200 steps and 10 minutes, with the same rules for a page and a press. The bar then shows the
-time on a button that saves the recording, a discard button, and a frame around the page. `stopTeach` gives the tab back; only the
-holder that started the recording can end it, and it gets the steps only with `save`. The recording
-also ends, with no steps, when the control of the tab ends. On Save the client sends a short
-user message that asks for a skill and a plain answer, with the numbered steps in an attached text
-file `recorded-task.txt` (`browser-teach-message.ts`, `sendCardFile`), and closes the full view so that
-the chat shows. The request is in the message, not in the file: an agent does not obey a file. A
-recording with no step after its first page sends nothing and shows a toast. When the chat cannot
-send, the steps go to the draft as text. The host stores no step. The
-menu item is not in a channel and not on mobile: a task of many steps on a web page does not fit a
-phone. `bun scripts/browser-user-control-e2e.ts` covers the recording, and
-`bun run test:team-api-routes` covers the routes.
+`startTeach`. `BrowserHost.startTeach` gives the agent's tab to the person and keeps the steps in
+memory for that tab, not in `UserBrowsingLog`: at most 200 steps and 10 minutes, with the same rules
+for a page and a press. The bar then shows the time on a button that saves the recording, a discard
+button, and a frame around the page. `stopTeach` gives the tab back; only the holder that started
+the recording can end it, and it gets the steps only with `save`. The recording also ends, with no
+steps, when the control of the tab ends. On Save the client sends a short user message that asks for
+a skill and a plain answer, with the numbered steps in an attached text file `recorded-task.txt`
+(`browser-teach-message.ts`, `sendCardFile`), and closes the full view so that the chat shows. The
+request is in the message, not in the file: an agent does not obey a file. A recording with no step
+after its first page sends nothing and shows a toast. When the chat cannot send, the steps go to the
+draft as text. The host stores no step.
 
 When the first read of a snapshot finds a loading marker that a person can see (`aria-busy="true"`,
 or a class that contains `skeleton` or `shimmer`), the snapshot waits in the page until the markers
@@ -380,7 +359,7 @@ things stays a refusal:
 - `fill_fields` takes `value` as `text`, and takes `revision` from the refs when they all have the
   same one.
 - `open` drops a `tabId` and opens a new tab, so the page in that tab stays. A call written as
-  `{ name: "openbot_browser.<tool>", arguments }` is unwrapped, and a snake_case field such as
+  `{ name: "marion_browser.<tool>", arguments }` is unwrapped, and a snake_case field such as
   `tab_id` takes its camelCase name when the call does not also give that name. The user-control
   check reads the same repaired `tabId`.
 - The Vault, secret and payment tools (`submit_secret`, `fill_card`, `list_logins`,
@@ -411,7 +390,7 @@ target, which the tools refuse on purpose, `document` read in the sandbox, and t
 
 ### Fill inspected ordinary fields
 
-`openbot_browser.fill_fields` is a deferred tool in the original browser catalog. It replaces
+`marion_browser.fill_fields` is a deferred tool in the original browser catalog. It replaces
 1 to 16 main-frame native text inputs or textareas from one fresh snapshot revision. The combined
 literal text has a 16 KiB UTF-8 limit. The total operation deadline, including its final capture,
 is at most 30 seconds. It performs no submit, Enter, click, navigation, target search, or caller
@@ -450,7 +429,7 @@ codes; page exceptions do not enter the new progress result or diagnostic action
 `bun scripts/browser-fill-fields-e2e.ts` compiles only its native fixture and uses an owned hidden
 Electron process with a temporary profile and synthetic loopback forms. It must not make a window
 visible or request native focus to obtain a passing result. It is a local check, not a CI step; on
-Linux, run it under `xvfb-run -a`. The report is `.openbot-build/browser-fill-fields-e2e/report.json`.
+Linux, run it under `xvfb-run -a`. The report is `.marion-build/browser-fill-fields-e2e/report.json`.
 It includes actual runtime versions, completed cases, three warm-up pairs and twenty measured pairs,
 serialized result bytes, and observed snapshot counts. Measurements include tool execution and loopback fixture
 confirmation. They do not measure provider tokens, model speed, or billable cost.
@@ -458,7 +437,7 @@ confirmation. They do not measure provider tokens, model speed, or billable cost
 ### Run many steps in one call
 
 Each single action tool takes one model turn, and the model reads the page with a separate snapshot.
-`openbot_browser.run_script` does many actions in one call and returns one final snapshot, so a long
+`marion_browser.run_script` does many actions in one call and returns one final snapshot, so a long
 task takes fewer turns.
 
 `run_script` takes JavaScript that awaits helpers named after the action tools (`navigate`, `click`,
@@ -479,10 +458,9 @@ in place of a snapshot, so the token counts can be different now.
 
 The script runs each step through the same code as the single tool, with its own tab queue slot.
 Before each step, the host checks the tab again: ownership, secret protection, takeover, and user
-control. The action steps read no result. `evaluate` keeps the scripted-origin
-record and the secret-document check. When a person takes control of the tab, the call stops and
-returns its partial results with status `user_control`. It does not wait for the release. The
-control event uses the released `click` action, so the Team API wire values do not change.
+control. The action steps read no result. `evaluate` keeps the scripted-origin record and the
+secret-document check. When a person takes control of the tab, the call stops and returns its
+partial results with status `user_control`. It does not wait for the release.
 
 An `evaluate` step returns `null` when the expression gives `undefined`, such as a click statement.
 The single `evaluate` tool still refuses that value. If the step failed after the click, the agent
@@ -503,7 +481,7 @@ backend bundle keeps the QuickJS packages external, so the WebAssembly file load
 
 `bun run test:browser-steps` compiles its native fixture and drives a hidden Electron process with
 loopback pages, like the fill fields check. CI runs it in the `browser` job under `xvfb-run -a`.
-The report is `.openbot-build/browser-steps-e2e/report.json`.
+The report is `.marion-build/browser-steps-e2e/report.json`.
 
 ### Browser sessions
 
@@ -512,9 +490,9 @@ fields `ownBrowserSession` and `browserProfileId` (`agent_json`) select it:
 
 | Choice | Partition |
 | --- | --- |
-| Shared (default) | `persist:openbot-browser` |
-| Only this agent | `persist:openbot-browser-agent-<key>`. The key is the first 32 hex characters of the SHA-256 of the agent id. |
-| Named profile | `persist:openbot-browser-profile-<id>`. The id is 32 random hex characters. |
+| Shared (default) | `persist:marion-browser` |
+| Only this agent | `persist:marion-browser-agent-<key>`. The key is the first 32 hex characters of the SHA-256 of the agent id. |
+| Named profile | `persist:marion-browser-profile-<id>`. The id is 32 random hex characters. |
 
 Named profiles are rows of the `browser_profiles` table (migration 45). Many agents can use one
 profile, so they share its sign-ins; a profile has no owner agent, and the tab rules below do not
@@ -542,82 +520,78 @@ A reload, by the person or by an agent, uses `reloadIgnoringCache`: it gets the 
 from the site again. A site can send a bad file that the browser keeps for hours, and a normal
 reload used that file again (#7772). Opening an address keeps the saved files.
 
-`src/main/browser-profile-service.ts` owns the operations: list, create (name of 1 to 60
-characters, unique, at most 100 profiles), update (name or color), clear data, delete, and assign.
-Clear and delete close the tabs in the partition before they clear its storage and cache. Delete also
-moves the profile's agents to Shared. Each named profile has a color (`hue`), one of the agent avatar
-hues. Create gives the color that the fewest profiles use (`nextBrowserProfileHue`); Server settings >
-Browser profiles changes it. The browser view shows a profile label with its color on the toolbar, a line in
-that color under the tab, and the name in the tab tooltip of a tab outside the shared profile
-(`agent:admin:list-browser-tab-profiles`). The select marks Shared with a gray dot, a color that no
-named profile has. "Only this agent" has no color, and the select offers it only to an agent that
-already uses it, so the agent keeps its sign-ins. An owner or admin of a joined server uses the same
-operations through `browser-profiles-v1` (`route-browser-profiles.ts`); each member reads the labels of
-the tabs that they can see, and a private tab is hidden from a member. A host without the capability
-answers `agentSettingsUnsupported`, and the client shows no select, section or label for it. A host
-with `browser-profiles-events-v1` sends `browser-profiles-changed` after each change, so every open
-list and agent setting reads the profiles again. The phone shows the same operations in Server
-settings > Browser profiles and in Agent info > Advanced > Browser profile.
+`src/main/browser-profile-service.ts` owns the operations: list, create (name of 1 to 60 characters,
+unique, at most 100 profiles), update (name or color), clear data, delete, and assign. Clear and
+delete close the tabs in the partition before they clear its storage and cache. Delete also moves
+the profile's agents to Shared. Each named profile has a color (`hue`), one of the agent avatar
+hues. Create gives the color that the fewest profiles use (`nextBrowserProfileHue`); Server settings
+> Browser profiles changes it. The browser view shows a profile label with its color on the toolbar,
+a line in that color under the tab, and the name in the tab tooltip of a tab outside the shared
+profile (`agent:admin:list-browser-tab-profiles`). The select marks Shared with a gray dot, a color
+that no named profile has. "Only this agent" has no color, and the select offers it only to an agent
+that already uses it, so the agent keeps its sign-ins. A host without the capability answers
+`agentSettingsUnsupported`, and the client shows no select, section or label for it. A host with
+`browser-profiles-events-v1` sends `browser-profiles-changed` after each change, so every open list
+and agent setting reads the profiles again.
 
-A named profile can use a saved proxy (migration 56: `browser_proxies` and `browser_profile_proxies`).
-Without one it is "Automatic": `{ mode: "system" }`, the proxy settings of the computer that runs
-OpenBot. The shared profile and "Only this agent" are always Automatic. A proxy is one address,
-`scheme://[user[:password]@]host[:port]` with socks5, http or https (`parseBrowserProxyAddress`).
-Without a scheme it is http and needs a port: `user:password@host:port` or the
-`host:port:user:password` form of proxy sellers. The password can contain a raw `/`, `#` or `@`.
-Chromium does not sign in to SOCKS5, so a SOCKS5 proxy with a sign-in goes through a relay in main
-(`browser-proxy-relay.ts`): an HTTP proxy on a random port of 127.0.0.1 with a random sign-in, which
-the `login` handler gives. The relay signs in to the SOCKS5 proxy (RFC 1929), sends the site name
-for the proxy to resolve, and opens one SOCKS5 connection for each browser connection. A plain http
-request closes its connection after the answer. When the SOCKS5 proxy refuses or does not answer,
-the relay answers 502. A proxy change, a session clear and the host shutdown stop the relay and its
-connections, also when the new proxy fails to apply. The password goes to
-`SecretStorageCipher` before it is saved, is decrypted only in main when a tab needs it, and never
-goes back to a client or a log. The Edit dialog shows a saved password as a mask; a save that keeps
-the mask sends `keepPassword`, and the host keeps the password. Without it, an address with no
-password removes the password. A save that does not change the address sends nothing, so it closes
-no tabs. At most 50 proxies. The clients name a proxy by its host; when two saved proxies have the
-same host, the name adds the port, then the user name, then the scheme (`browserProxyName`). The
-page error of the host names the host only. Chromium's implicit bypass rules stay: `localhost` and
-loopback addresses go direct on the host, not through the proxy. Before a tab opens, `BrowserHost.#applyProfileProxy` sets the proxy on the partition, closes
-its open connections and clears its auth cache. When that fails the tab does not open: there is no
-direct fallback. A tab with a proxy uses the WebRTC policy `disable_non_proxied_udp`, so WebRTC does
-not show the real address. The `login` handler answers a proxy sign-in at most 8 times for each page.
-A main-frame connection error marks the proxy `unreachable`. A 407, a SOCKS5 refusal of the
-sign-in that the relay records, or an HTTP proxy sign-in that the `login` handler stops answering,
-marks it `signIn`; Chromium reports that last one as a failed tunnel. The next page that loads
-clears the mark. The page error takes the mark that the network error recorded, and it reads the
-Chromium code when a failed load gives no error name. A page error names the proxy (`browserProxyUnreachable`, `browserProxySignInRefused`,
-`browserProxyComputerUnreachable`); each change sends `browser-profiles-changed`. `ERR_EMPTY_RESPONSE` (-324) is not a proxy
-error: a site that sends nothing gives it too, with or without a proxy. When `resolveProxy` gives a proxy for the page, the
+A named profile can use a saved proxy (migration 56: `browser_proxies` and
+`browser_profile_proxies`). Without one it is "Automatic": `{ mode: "system" }`, the proxy settings
+of the computer that runs Marion Agent. The shared profile and "Only this agent" are always
+Automatic. A proxy is one address, `scheme://[user[:password]@]host[:port]` with socks5, http or
+https (`parseBrowserProxyAddress`). Without a scheme it is http and needs a port:
+`user:password@host:port` or the `host:port:user:password` form of proxy sellers. The password can
+contain a raw `/`, `#` or `@`. Chromium does not sign in to SOCKS5, so a SOCKS5 proxy with a sign-in
+goes through a relay in main (`browser-proxy-relay.ts`): an HTTP proxy on a random port of 127.0.0.1
+with a random sign-in, which the `login` handler gives. The relay signs in to the SOCKS5 proxy (RFC
+1929), sends the site name for the proxy to resolve, and opens one SOCKS5 connection for each
+browser connection. A plain http request closes its connection after the answer. When the SOCKS5
+proxy refuses or does not answer, the relay answers 502. A proxy change, a session clear and the
+host shutdown stop the relay and its connections, also when the new proxy fails to apply. The
+password goes to `SecretStorageCipher` before it is saved, is decrypted only in main when a tab
+needs it, and never goes back to a client or a log. The Edit dialog shows a saved password as a
+mask; a save that keeps the mask sends `keepPassword`, and the host keeps the password. Without it,
+an address with no password removes the password. A save that does not change the address sends
+nothing, so it closes no tabs. At most 50 proxies. The clients name a proxy by its host; when two
+saved proxies have the same host, the name adds the port, then the user name, then the scheme
+(`browserProxyName`). The page error of the host names the host only. Chromium's implicit bypass
+rules stay: `localhost` and loopback addresses go direct on the host, not through the proxy. Before
+a tab opens, `BrowserHost.#applyProfileProxy` sets the proxy on the partition, closes its open
+connections and clears its auth cache. When that fails the tab does not open: there is no direct
+fallback. The `login` handler answers a proxy sign-in at most 8 times for each page. A main-frame
+connection error marks the proxy `unreachable`. A 407, a SOCKS5 refusal of the sign-in that the
+relay records, or an HTTP proxy sign-in that the `login` handler stops answering, marks it `signIn`;
+Chromium reports that last one as a failed tunnel. The next page that loads clears the mark. The
+page error takes the mark that the network error recorded, and it reads the Chromium code when a
+failed load gives no error name. A page error names the proxy (`browserProxyUnreachable`,
+`browserProxySignInRefused`, `browserProxyComputerUnreachable`); each change sends
+`browser-profiles-changed`. `ERR_EMPTY_RESPONSE` (-324) is not a proxy error: a site that sends
+nothing gives it too, with or without a proxy. When `resolveProxy` gives a proxy for the page, the
 page error says that the site or the proxy closed the connection (`browserSystemProxyOrSiteClosed`,
-`browserProfileProxyOrSiteClosed`) and does not mark the proxy. A page with no proxy keeps the Chromium error. The check
-uses the address that the load asked for, not the address of a redirect. A change of a profile's proxy, or of a
-proxy that profiles use, closes their tabs; the settings ask first when tabs are open. A delete moves the profiles to Automatic (foreign key
-`ON DELETE CASCADE`). Changes run one at a time. Two admins can still change one proxy: a save sends
-the address that the dialog opened with, and a delete sends the profiles that the question showed.
-The host refuses either one when the proxy is different now (`browserProxyChanged`), so a profile
-never changes to Automatic without an admin seeing it. Server settings > Browser profiles shows a
-Proxies section and a Proxy submenu in each named profile's menu when the host has
-`browser-proxies-v1`. The phone shows the same proxy list, Edit page and Proxy choice (`server-browser-proxy-screen.tsx`), with the same checks of `previousAddress`, `keepPassword` and the profiles that a delete saw; it cannot share its own connection, because the phone app has no TCP sockets. For an owner or an admin, the agent's
-profile select and the toolbar label of a tab also show the proxy. The renderer matches the tab
-profile to the proxy list by name, so `BrowserTabProfile` of `browser-profiles-v1` does not change.
+`browserProfileProxyOrSiteClosed`) and does not mark the proxy. A page with no proxy keeps the
+Chromium error. The check uses the address that the load asked for, not the address of a redirect. A
+change of a profile's proxy, or of a proxy that profiles use, closes their tabs; the settings ask
+first when tabs are open. A delete moves the profiles to Automatic (foreign key `ON DELETE
+CASCADE`). Changes run one at a time. Two admins can still change one proxy: a save sends the
+address that the dialog opened with, and a delete sends the profiles that the question showed. The
+host refuses either one when the proxy is different now (`browserProxyChanged`), so a profile never
+changes to Automatic without an admin seeing it. Server settings > Browser profiles shows a Proxies
+section and a Proxy submenu in each named profile's menu when the host has `browser-proxies-v1`. For
+an owner or an admin, the agent's profile select and the toolbar label of a tab also show the proxy.
+The renderer matches the tab profile to the proxy list by name, so `BrowserTabProfile` of
+`browser-profiles-v1` does not change.
 
 A proxy can also be the computer of a member (`kind = 'computer'`, one row for each `member_id`).
-The member selects "Use your computer…" in the Proxy submenu, or Share in the Proxies section, of a
-joined server. The desktop app then stores the server id in `browserEgressServerIds`
-(`remote-server-store.ts`), calls `/v1/admin/browser-proxies/computer`, and opens the
-`openbot.browser-egress.v1` data channel while it is connected (`BrowserEgressClient`). The host binds
-the channel to the membership that signed in on that peer (`BrowserEgressHost.peerMemberChanged`);
-the newest open peer of a member carries its connections. A tab of a profile with a computer proxy
-uses the same loopback relay, with `BrowserEgressHost.exit` as its exit: each browser connection
-becomes one stream of the channel (`browser-egress-mux.ts`). The client resolves the name itself
-and connects only to a public address (`isPublicAddress`), on any port; it refuses loopback,
-private, link-local, carrier-grade NAT, multicast and reserved addresses, so the server cannot reach
-the member's network. When the member's app is closed or stops sharing, the computer is offline:
-its connections fail with 502, there is no direct fallback, and the list shows it offline. Stop
-sharing closes the channel; the row stays until an admin deletes it. Neither end logs a target or
-a byte. Only an owner or an admin can share, because the routes are `browser-proxies-v1` admin routes.
+The host binds the channel to the membership that signed in on that peer
+(`BrowserEgressHost.peerMemberChanged`); the newest open peer of a member carries its connections. A
+tab of a profile with a computer proxy uses the same loopback relay, with `BrowserEgressHost.exit`
+as its exit: each browser connection becomes one stream of the channel (`browser-egress-mux.ts`).
+The client resolves the name itself and connects only to a public address (`isPublicAddress`), on
+any port; it refuses loopback, private, link-local, carrier-grade NAT, multicast and reserved
+addresses, so the server cannot reach the member's network. When the member's app is closed or stops
+sharing, the computer is offline: its connections fail with 502, there is no direct fallback, and
+the list shows it offline. Stop sharing closes the channel; the row stays until an admin deletes it.
+Neither end logs a target or a byte. Only an owner or an admin can share, because the routes are
+`browser-proxies-v1` admin routes.
 
 ### Tab lifetime
 
@@ -663,21 +637,17 @@ stops at once with `page_crashed`, and its final snapshot loads the page again. 
 waited for its timeout. A tab with a secret, a typed card, a takeover or user control is not loaded
 again, because a reload could send a form again or lose the work of the person.
 `bun run test:browser-steps` covers the crash, the settle wait and the bot check, and writes
-`.openbot-build/browser-steps-e2e/report.json`.
+`.marion-build/browser-steps-e2e/report.json`.
 
 ### Location requests
 
 A page that asks for the location (`geolocation`) waits for a person. `BrowserLocationRequests`
-(`src/backend/browser-location.ts`) keeps one pending request for each tab, and `BrowserTab`
-carries it as `permissionRequest` (`{ id, origin, permission: "geolocation" }`). The chat of the
-agent that owns the tab, and the phone (browser screen and chat), show "<site> wants to know your
-location" with Block, Allow always and Allow. The browser panel and the detached browser window do not show it, and
-the web client does not show it. A tab that no agent or thread owns gets Block at once, because no
-chat can show its request. The answer holds for the tab while it stays on the same origin. A load of another origin, a
-close or a sleep of the tab blocks the pending request and forgets the answer. A secret tab, a
-private session tab, a closing tab and a page that is not `http` or `https` get Block at once. A tab
-with a pending request does not sleep. A request with no answer after 10 minutes gets Block, so a
-client that does not show the question (the web client or an older client) does not keep the tab awake.
+(`src/backend/browser-location.ts`) keeps one pending request for each tab, and `BrowserTab` carries
+it as `permissionRequest` (`{ id, origin, permission: "geolocation" }`). A tab that no agent or
+thread owns gets Block at once, because no chat can show its request. The answer holds for the tab
+while it stays on the same origin. A load of another origin, a close or a sleep of the tab blocks
+the pending request and forgets the answer. A secret tab, a private session tab, a closing tab and a
+page that is not `http` or `https` get Block at once. A tab with a pending request does not sleep.
 
 Allow always from the computer that runs the browser grants the origin in every tab that an agent or
 thread owns, and answers the pending requests of that origin in those tabs. An answer for a tab clears
@@ -688,12 +658,11 @@ memory only, so a restart of the app or the server forgets them. When the client
 location of its device, it sends no answer, and the request stays open.
 
 An answer from the computer that runs the browser lets Chromium read the location of that computer.
-An answer from a joined server (desktop or phone) sends the location of the member's
-device. The host sets it on the tab with `Emulation.setGeolocationOverride` before it grants the
-request, and keeps the debugger attached while the override is set. If the debugger detaches, the
-host attaches again and sets the override again. A load of another origin clears the override. A
-remote Allow without a location gets HTTP 400, so a page on a server never gets the location of the
-server. If the host cannot set the override, the request gets Block.
+The host sets it on the tab with `Emulation.setGeolocationOverride` before it grants the request,
+and keeps the debugger attached while the override is set. If the debugger detaches, the host
+attaches again and sets the override again. A load of another origin clears the override. A remote
+Allow without a location gets HTTP 400, so a page on a server never gets the location of the server.
+If the host cannot set the override, the request gets Block.
 
 ### Page dialogs
 
@@ -734,90 +703,67 @@ The agent never gets a dialog id for a dialog that an `evaluate`, `wait_for`, or
 or one in a cross-origin frame. A `confirm` there stays native. An `alert` there in an agent tab gets
 OK at once, as above, and the agent gets its text in the next snapshot.
 
-A member on a joined server cannot see the native box: it opens on the host's screen. While a dialog
-is open, the page answers no CDP command that needs its renderer, so a live view that starts then
-waits in the lease before `Page.startScreencast`, and the client showed "Connecting" with no end
-(#12651). A host with `browser-view-dialog-v1` sends the open dialog (id, type, message, the same
-redacted text that the agent gets) as a `dialog` message to a socket opened with `dialog=1`, and
-`dialog: null` when it closes. `startView` sends it before the screencast starts, so the member sees
-it while the start waits. The member answers with a `dialog` input. The gateway handles that input
-when it arrives, not in the input queue, because queued input waits behind the dialog too. The answer
-uses the same CDP answer and `-cancel-dialogs` as `handle_dialog`, with no turn check: a person can
-answer every dialog. Then the waiting start continues. While a view runs, the engine keeps `Page`
-events on, so it also sees a dialog that the member's own click opens. A pointer or key press from a
-view with `dialog=1` counts as person input, so a page `alert` that it opens in an agent tab stays for
-the member and is not answered with OK at once. A view without `dialog=1` cannot show the alert, so
-its input does not count. A dialog that opened while
-the engine did not watch stays unknown: `Page.enable` waits behind it and reports nothing. While a
-dialog is open, the gateway drops pointer and key input and answers `copy` with no text. The desktop
-and web clients show the dialog as a sheet at the top of the page area, named after the site of the
-tab ("openbot.run says"). It dims only the page: the tabs, the address and the chat box stay usable.
-A click outside it does not answer it, and OK has the focus. Escape answers Cancel only when the focus
-is on the sheet or the page, not in the chat box or the address. Before the first
-frame, the page area says that the page waits for the answer. The phone shows it in `Alert.alert`.
+While a dialog is open, the page answers no CDP command that needs its renderer, so a live view that
+starts then waits in the lease before `Page.startScreencast`, and the client showed "Connecting"
+with no end (#12651). A host with `browser-view-dialog-v1` sends the open dialog (id, type, message,
+the same redacted text that the agent gets) as a `dialog` message to a socket opened with
+`dialog=1`, and `dialog: null` when it closes. `startView` sends it before the screencast starts, so
+the member sees it while the start waits. The member answers with a `dialog` input. The gateway
+handles that input when it arrives, not in the input queue, because queued input waits behind the
+dialog too. The answer uses the same CDP answer and `-cancel-dialogs` as `handle_dialog`, with no
+turn check: a person can answer every dialog. Then the waiting start continues. While a view runs,
+the engine keeps `Page` events on, so it also sees a dialog that the member's own click opens. A
+pointer or key press from a view with `dialog=1` counts as person input, so a page `alert` that it
+opens in an agent tab stays for the member and is not answered with OK at once. A view without
+`dialog=1` cannot show the alert, so its input does not count. A dialog that opened while the engine
+did not watch stays unknown: `Page.enable` waits behind it and reports nothing. While a dialog is
+open, the gateway drops pointer and key input and answers `copy` with no text. It dims only the
+page: the tabs, the address and the chat box stay usable. A click outside it does not answer it, and
+OK has the focus. Escape answers Cancel only when the focus is on the sheet or the page, not in the
+chat box or the address. Before the first frame, the page area says that the page waits for the
+answer.
 
-A member on a remote server cannot see the host's tab, because the tab is a native view on the host's
-own screen. `browser-view-gateway.ts` answers that with a session and a websocket: `BrowserHost`
-streams the tab through CDP, and the gateway sends each frame as bytes and dispatches the pointer and
-key input that comes back, in fractions of the last frame, through the same access checks. Frames stay
-outside the per-tab operation queue, so watching never delays a tool call. `browser-view-client.ts` is
-the client half, and it reuses the Remote Desktop websocket tunnel rather than adding a WebRTC channel.
-The `browser-view` capability says whether a host has both.
+`browser-view-gateway.ts` answers that with a session and a websocket: `BrowserHost` streams the tab
+through CDP, and the gateway sends each frame as bytes and dispatches the pointer and key input that
+comes back, in fractions of the last frame, through the same access checks. Frames stay outside the
+per-tab operation queue, so watching never delays a tool call. The `browser-view` capability says
+whether a host has both.
 
-The mobile app (iOS and Android) draws the pointer itself, so it needs the page's cursor. A host with
-`browser-view-cursor` sends a `cursor` text message, from the tab's `cursor-changed` event, to a
-socket opened with `cursor=1`; desktop and web clients do not ask. The phone uses the
-`browser-view-clipboard` inputs of the desktop and web clients: `paste`, `copy` (answered with
-`copied` or `copyTooLarge`) and `cut`, and Cmd+A for Select All. A client that reads only the
-`copied` answer never asks for a cursor or a menu, so it gets no other text message. A host with
-`browser-view-context-menu` sends the menu of a
-right-click to the socket that made it (opened with `menu=1`) as a `context-menu` message, and opens
-no native menu: that menu would show on the host's screen. Only http and https addresses go in the
-message. A host with `browser-view-viewport` holds the page at the size a socket asks for with
-`viewport=WxH` while that socket is open, through the same device metrics override as an agent's
-`set_environment`, so a resize of the host's window does not change the page. A tab with a custom
-size from `set_environment` keeps it. A host with `browser-view-page-copy-v1` sends the text that the
-page itself copies (a "Copy code" button: `navigator.clipboard.writeText` or `write`, or a trusted
-`copy` event) as a `pageCopied` message to a socket opened with `pageCopy=1`. While that view runs,
-the CDP engine keeps one `Runtime.evaluate` with `awaitPromise` open in the page's main world. It hooks
+A client that reads only the `copied` answer never asks for a cursor or a menu, so it gets no other
+text message. A host with `browser-view-context-menu` sends the menu of a right-click to the socket
+that made it (opened with `menu=1`) as a `context-menu` message, and opens no native menu: that menu
+would show on the host's screen. Only http and https addresses go in the message. A host with
+`browser-view-viewport` holds the page at the size a socket asks for with `viewport=WxH` while that
+socket is open, through the same device metrics override as an agent's `set_environment`, so a
+resize of the host's window does not change the page. A tab with a custom size from
+`set_environment` keeps it. A host with `browser-view-page-copy-v1` sends the text that the page
+itself copies (a "Copy code" button: `navigator.clipboard.writeText` or `write`, or a trusted `copy`
+event) as a `pageCopied` message to a socket opened with `pageCopy=1`. While that view runs, the CDP
+engine keeps one `Runtime.evaluate` with `awaitPromise` open in the page's main world. It hooks
 those calls, and trusted `copy` events in the capture phase, once a document. It answers every open
 view with the text of the next one made during a user action. It turns on no CDP domain:
 `Runtime.enable` is a sign of automation that bot checks look for. The host sends the text only
-within 5 seconds of that socket's own click or key, and the client also drops it after that time.
-So a copy with no recent input from that member, such as one an agent makes alone, stays on the host. The desktop client writes it with Electron's clipboard, the web
-client with `navigator.clipboard` (a toast with a Copy button when the browser refuses), and the
-phone with `expo-clipboard`. The phone asks for 1280x800. On the phone, the view runs in the
-hidden page that holds the Team peer (`features/browser/model/browser-view-bridge.ts`). That page
-sends each frame to the screen as base64 and holds the newest frame until the screen has drawn the
-previous one. Back, forward, reload, new tab and close tab use the released `browser-control`
-routes. The account server's `browser` mobile feature flag turns the phone's browser off for an app
-version (`apps/auth-api/src/server/mobile-features-config.ts`).
+within 5 seconds of that socket's own click or key, and the client also drops it after that time. So
+a copy with no recent input from that member, such as one an agent makes alone, stays on the host.
+That page sends each frame to the screen as base64 and holds the newest frame until the screen has
+drawn the previous one. Back, forward, reload, new tab and close tab use the released
+`browser-control` routes.
 
 ## Secure browser authentication
 
-`openbot_browser.submit_secret` uses the existing attention/takeover lifecycle with optional public
+`marion_browser.submit_secret` uses the existing attention/takeover lifecycle with optional public
 secret-request metadata. The attention registry creates a fresh request ID and owns the pending
-response. The secret travels through a dedicated typed IPC endpoint or the optional
-`browser-secret-handoff` Team API capability, never a prompt answer or provider tool argument.
-Frozen protocol projections continue to show ordinary takeover to older clients. Current codecs
-carry validated metadata beside those projections. There is no database schema change.
+response. Frozen protocol projections continue to show ordinary takeover to older clients. Current
+codecs carry validated metadata beside those projections. There is no database schema change.
 
 A password can also go to the Vault of the server that runs the agent. The local app sends
-`saveToVault` over IPC. A remote client sends the same submit on `browser-secret-vault-v1`; the
-released route keeps its fields. A host with `vault-member-save-v1` takes the save from any member;
-an older host takes it only from an owner or admin. The card shows the save box checked on every
-password request, and for a member of an older host, or an older host without the route, it shows
-the box off with the reason.
+`saveToVault` over IPC.
 
-`openbot_browser.request_vault_item` asks the user to add a login, a card or contact info that the
+`marion_browser.request_vault_item` asks the user to add a login, a card or contact info that the
 Vault does not have. The attention registry surfaces a `form` UI block with `uiBlock.vault.kind`.
 The agent can fill in the fields that are not secret; the password, card number and security code
 are secret form fields, so the stored block never holds them. The desktop card opens the Vault
-dialog with the agent's values. The host saves the answer through `VaultItems.addEntered` (any
-member on a host with `vault-member-save-v1`, an owner or admin on an older host) and answers the tool with only the item's id, kind and name. The `ui-blocks-v1` wire
-leaves out `vault`; `ui-block-vault-v1` (protocol 9) adds it back, and the mobile app then shows the
-same card, which opens its Vault item form with the agent's values and answers the prompt with the
-form's field ids. Another remote client shows the ordinary form. Messaging threads refuse the tool.
+dialog with the agent's values. Messaging threads refuse the tool.
 
 The browser host owns the protection state and serializes entry behind existing browser work. CDP
 resolves fields before consent and checks the document and origin again before entry. The host
@@ -836,7 +782,7 @@ unclear OAuth account selection, CAPTCHA (after the one checkbox click that a sn
 passkeys, and a payment confirmation that the agent cannot complete, such as approval in a bank app,
 use takeover.
 
-A bank's payment code at checkout (3-D Secure) is not an OpenBot secret. When the code is in an email
+A bank's payment code at checkout (3-D Secure) is not a Marion Agent secret. When the code is in an email
 or SMS that the agent can read, such as a mail tab that it reloads, the agent types it into the bank's frame, so a weekly order
 does not wait for a person. The browser core guidance (`tool-guidance.ts`) limits this to a checkout
 that the user approved, and to a message that names the same merchant and amount; the agent types the

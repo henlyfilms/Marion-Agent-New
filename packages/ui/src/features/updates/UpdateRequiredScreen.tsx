@@ -1,5 +1,5 @@
-import { AppLogo, type AppLogoVariant } from "@openbot/brand";
-import type { UpdateStatus } from "@openbot/contracts/ipc";
+import { AppLogo, type AppLogoVariant } from "@marion/brand";
+import type { UpdateStatus } from "@marion/contracts/ipc";
 import { createSignal, Show } from "solid-js";
 import { Button } from "../../button";
 import { TriangleAlert } from "../../icons";
@@ -8,13 +8,12 @@ import { useText } from "../../text";
 import { restartReasonKey } from "./restart-reasons";
 import { presentUpdateStatus } from "./update-status";
 
-const PRODUCT_NAME = "OpenBot";
+const PRODUCT_NAME = "Marion Agent";
 
 export interface UpdateRequiredScreenProps {
   status: UpdateStatus;
   logoVariant: AppLogoVariant;
   onUpdate: () => Promise<void>;
-  onOpenDownloadPage: () => void;
   onDismiss?: () => void;
 }
 
@@ -78,29 +77,13 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
           <Show
             when={presentation().supported}
             fallback={
-              <>
-                <Button
-                  variant="default"
-                  type="button"
-                  class="account-login-primary"
-                  onClick={props.onOpenDownloadPage}
-                >
-                  {t("update.required.download")}
-                </Button>
-                <Show when={props.onDismiss}>
-                  {(dismiss) => (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      class="update-required-secondary"
-                      onClick={dismiss()}
-                    >
-                      {t("update.required.continue")}
-                    </Button>
-                  )}
-                </Show>
-              </>
+              <Show when={props.onDismiss}>
+                {(dismiss) => (
+                  <Button variant="ghost" size="sm" type="button" class="update-required-secondary" onClick={dismiss()}>
+                    {t("update.required.continue")}
+                  </Button>
+                )}
+              </Show>
             }
           >
             <Show
@@ -134,15 +117,6 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
                 />
               </div>
             </Show>
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              class="update-required-secondary"
-              onClick={props.onOpenDownloadPage}
-            >
-              {t("update.required.download")}
-            </Button>
             <Show when={failure() !== null && props.onDismiss}>
               {(dismiss) => (
                 <Button variant="ghost" size="sm" type="button" class="update-required-secondary" onClick={dismiss()}>

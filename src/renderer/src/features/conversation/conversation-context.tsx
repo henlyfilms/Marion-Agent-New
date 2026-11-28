@@ -7,14 +7,13 @@ import {
   type ConversationReadState,
   type ConversationSnapshot,
   openExchangesOutside,
-} from "@openbot/contracts/ipc";
-import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@openbot/contracts/team-protocol/thread-message-search-v1";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
-import type { AgentMessage, ComposerThreadMessageMatch } from "@openbot/ui/data";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@marion/contracts/team-protocol/thread-message-search-v1";
+import { cleanAgentMessageText } from "@marion/team-client/agent-message-text";
+import type { AgentMessage, ComposerThreadMessageMatch } from "@marion/ui/data";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createStore, onCleanup, untrack } from "solid-js";
 import { noteAgentRequest } from "../../agent-requests";
-import { desktopAnalytics } from "../../analytics";
 import {
   agentMessagesEqual,
   collectThreadMessageMatches,
@@ -37,9 +36,7 @@ import { appendLatestRuntimeMessages, attentionKey } from "../agents/agent-runti
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useServers } from "../servers/servers-context";
-import { notifyTeamTyping } from "../team/team-typing";
 import { useWindowPage } from "../window/window-page-context";
-import { takeAttachmentKinds } from "./attachment-analytics";
 import {
   agentConversationKey,
   agentMessageKey,
@@ -63,9 +60,6 @@ import {
   sameReadState,
 } from "./conversation-read-state";
 import type { ConversationMessagePins, SendMessageResult } from "./conversation-types";
-import { useDirectMessages } from "./direct-messages-context";
-import { noteAgentMessageSent } from "./github-star-prompt";
-import { noteSocialFollowMessageSent } from "./social-follow-prompt";
 
 type ConversationDeltaEvent = Extract<AgentEvent, { type: "conversation-delta" }>;
 
@@ -120,12 +114,11 @@ const Conversation = createSimpleContext({
   name: "Conversation",
   init: () => {
     const windowPage = useWindowPage();
-    const { appFocused, chatWindow } = usePlatform();
+    const { appFocused } = usePlatform();
     const { activeServerId, activeServer } = useServers();
     const { agentChatsToMarkRead, agentChatsToRetryRead, autoReadAgentMessages } = useAgentReadTracking();
     const scopeIsCurrent = createScopeGuard();
     const agentTasks = useAgentTasks();
-    const { activeDirectMemberId } = useDirectMessages();
     const channels = useChannels();
     const {
       activeAgent,
@@ -135,14 +128,12 @@ const Conversation = createSimpleContext({
       agentChatOpenRevision,
       setAgentChatOpenRevision,
       appendUiError,
-      analyticsAgentProperties,
       agentSetupOpen,
       explicitlyOpenedAgentChatId,
       uiErrors,
       setUiErrors,
     } = useAgents();
     const {
-      activeTurns,
       completedTurnByAgent,
       pendingPrompts,
       setPendingPrompts,
@@ -154,15 +145,10 @@ const Conversation = createSimpleContext({
       setTurnProgress,
     } = useTurns();
     const { clearUiErrors } = useUiErrors();
-    const { centralAuth } = useAuth();
-    const prefetchedConversationPages = new Map<string, ConversationPage>();
-    const signedInAccount = createMemo(() => {
-      const auth = centralAuth();
-      return auth.status === "signed_in" ? auth.user.id : null;
-    });
+    const { owner } = useAuth();
+    const signedInAccount = createMemo(() => owner()?.id ?? null);
     createEffect(signedInAccount, (account, previous) => {
       if (previous === undefined || account === previous) return;
-      prefetchedConversationPages.clear();
       if (account) clearUiErrors(currentText().t("chat.errorStatus.readState"));
     });
 
@@ -245,7 +231,6 @@ const Conversation = createSimpleContext({
         agentPhase: agentStatus().phase,
         openRevision: agentChatOpenRevision(),
         serverState: activeServer()?.state,
-        sequence: activeServer()?.connectionSequence,
       }),
       (next, previous) => {
         if (
@@ -253,8 +238,7 @@ const Conversation = createSimpleContext({
           next.agentId === previous.agentId &&
           next.agentPhase === previous.agentPhase &&
           next.openRevision === previous.openRevision &&
-          next.serverState === previous.serverState &&
-          next.sequence === previous.sequence
+          next.serverState === previous.serverState
         ) {
           return;
         }
@@ -264,14 +248,7 @@ const Conversation = createSimpleContext({
         const trackingKey = agentConversationKey(serverId, agentId);
         const pageRequest = (conversationPageRequests.get(agentId) ?? 0) + 1;
         conversationPageRequests.set(agentId, pageRequest);
-        const server = untrack(activeServer);
-        if (server?.kind === "remote" && server.state !== "online") return;
-        const prefetched = prefetchedConversationPages.get(agentId);
-        if (prefetched) {
-          prefetchedConversationPages.delete(agentId);
-          if (untrack(() => prefetchedPageIsCurrent(prefetched)))
-            applyConversationPage(prefetched, "replace", "latest");
-        }
+
         updateConversation(agentId, (conversation) => {
           conversation.loading = true;
           conversation.loadError = null;
@@ -281,7 +258,7 @@ const Conversation = createSimpleContext({
             {
               agentId,
               anchor: { type: "latest" },
-              limit: untrack(() => latestPageSize(agentId, server?.kind === "remote")),
+              limit: untrack(() => latestPageSize(agentId, false)),
             },
             serverId,
           )
@@ -329,85 +306,6 @@ const Conversation = createSimpleContext({
       },
     );
 
-    function prefetchedPageIsCurrent(page: ConversationPage): boolean {
-      const conversation = conversations[page.agentId];
-      if (conversation?.loaded) return false;
-      const pageMessageIds = new Set(page.messages.map((message) => message.id));
-      if (conversation?.messages.some((message) => !pageMessageIds.has(message.id))) return false;
-      const pageTurnId = completedTurnByAgent.get(page.agentId) === page.activeTurnId ? null : page.activeTurnId;
-      if ((activeTurns()[page.agentId] ?? null) !== pageTurnId) return false;
-      const read = conversation?.read;
-      return (
-        !read ||
-        !page.readState ||
-        (read.unreadCount === page.readState.unreadCount &&
-          read.firstUnreadMessageId === page.readState.firstUnreadMessageId)
-      );
-    }
-
-    const prefetchKey = createMemo(() => {
-      const server = activeServer();
-      const agentId = activeAgentId();
-      const account = signedInAccount();
-      if (!account || server?.kind !== "remote" || server.state !== "online" || !agentId) return "";
-      if (conversations[agentId]?.loaded !== true) return "";
-      const ids = agentList()
-        .map((agent) => agent.id)
-        .join("\0");
-      return `${account}\n${server.id}\n${agentId}\n${ids}`;
-    });
-
-    createEffect(prefetchKey, (key) => {
-      if (!key || typeof window.requestIdleCallback !== "function") return;
-      const [, serverId, agentId, ids = ""] = key.split("\n");
-      if (!serverId || !agentId || !ids) return;
-
-      const listedIds = ids.split("\0");
-      const listed = new Set(listedIds);
-      for (const cachedId of prefetchedConversationPages.keys()) {
-        if (!listed.has(cachedId) || untrack(() => conversations[cachedId]?.loaded))
-          prefetchedConversationPages.delete(cachedId);
-      }
-      const freeSlots = Math.max(0, 20 - prefetchedConversationPages.size);
-      if (freeSlots === 0) return;
-
-      const candidates = listedIds
-        .filter(
-          (id) => id !== agentId && !prefetchedConversationPages.has(id) && !untrack(() => conversations[id]?.loaded),
-        )
-        .slice(0, freeSlots);
-      let stopped = false;
-      let idle: number | undefined;
-
-      function next(): void {
-        const id = candidates.shift();
-        if (stopped || !id) return;
-        idle = window.requestIdleCallback(() => {
-          const request = conversationPageRequests.get(id);
-          void conversationPort()
-            .agent.readConversationPage({ agentId: id, anchor: { type: "latest" }, limit: 24 }, serverId)
-            .then((page) => {
-              if (
-                !stopped &&
-                scopeIsCurrent() &&
-                conversationPageRequests.get(id) === request &&
-                !untrack(() => conversations[id]?.loaded)
-              ) {
-                prefetchedConversationPages.set(id, page);
-              }
-            })
-            .catch(() => undefined)
-            .finally(next);
-        });
-      }
-
-      next();
-      return () => {
-        stopped = true;
-        if (idle !== undefined) window.cancelIdleCallback(idle);
-      };
-    });
-
     function initializeConversation(agentId: string): void {
       updateConversation(agentId, (conversation) => {
         conversation.loaded = true;
@@ -421,7 +319,6 @@ const Conversation = createSimpleContext({
       deleteAgentMessageBodies(rawAgentMessageBodies, agentId);
       pendingConversationSnapshots.delete(agentId);
       conversationPageRequests.delete(agentId);
-      prefetchedConversationPages.delete(agentId);
       agentChatsRetriedOnOpen.delete(agentId);
     }
 
@@ -520,7 +417,6 @@ const Conversation = createSimpleContext({
     function isAgentChatOpen(agentId: string): boolean {
       return (
         !agentSetupOpen() &&
-        !activeDirectMemberId() &&
         !channels.state.selectedId &&
         !windowPage.conversationCovered() &&
         activeAgent()?.id === agentId
@@ -992,15 +888,8 @@ const Conversation = createSimpleContext({
       agentId: string,
       query: string,
     ): Promise<{ messageIds: string[]; total: number }> {
-      const analytics = desktopAnalytics.scope();
-      try {
-        const page = await conversationPort().agent.searchConversationMessages({ query, agentId, limit: 100 });
-        analytics.track("search_action", { scope: "agent", result: "succeeded", result_count: page.total });
-        return { messageIds: page.results.map((result) => result.message.id), total: page.total };
-      } catch (error) {
-        analytics.track("search_action", { scope: "agent", result: "failed", failure_code: "search_failed" });
-        throw error;
-      }
+      const page = await conversationPort().agent.searchConversationMessages({ query, agentId, limit: 100 });
+      return { messageIds: page.results.map((result) => result.message.id), total: page.total };
     }
 
     function searchAgentThreadMessages(agentId: string, query: string): Promise<ComposerThreadMessageMatch[]> {
@@ -1028,7 +917,7 @@ const Conversation = createSimpleContext({
       const page = await conversationPort().agent.readConversationPage({
         agentId,
         anchor: { type: "latest" },
-        limit: latestPageSize(agentId, activeServer()?.kind === "remote"),
+        limit: latestPageSize(agentId, false),
       });
       if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) return;
       applyConversationPage(page, "replace", "latest");
@@ -1097,9 +986,6 @@ const Conversation = createSimpleContext({
       clientMessageId?: string,
       voiceRecordingDraftId?: string,
     ): Promise<SendMessageResult> {
-      const analytics = desktopAnalytics.scope();
-      const properties = analyticsAgentProperties(agentId);
-      const attachmentKinds = takeAttachmentKinds(attachmentDraftIds);
       try {
         const input = {
           agentId,
@@ -1113,32 +999,12 @@ const Conversation = createSimpleContext({
         const receipt = await conversationPort().agent.sendMessage(input, serverId);
         const errorKey = agentConversationKey(serverId, agentId);
         setUiErrors((current) => ({ ...current, [errorKey]: [] }));
-        analytics.track("message_send", {
-          ...(properties ?? {}),
-          channel: "agent",
-          attachment_count: attachmentDraftIds.length,
-          attachment_kinds: attachmentKinds,
-          is_reply: replyToMessageId !== null,
-          result: "succeeded",
-          delivery_count: receipt.deliveries.length,
-        });
-        noteAgentMessageSent();
-        noteSocialFollowMessageSent();
         const messageId = receipt.deliveries[0]?.id ?? receipt.messageId;
         markAgentMessagesRead(agentId, messageId, serverId).catch((error: unknown) => {
           reportAutomaticReadFailure(agentId, error, serverId);
         });
         return { messageId };
       } catch (error) {
-        analytics.track("message_send", {
-          ...(properties ?? {}),
-          channel: "agent",
-          attachment_count: attachmentDraftIds.length,
-          attachment_kinds: attachmentKinds,
-          is_reply: replyToMessageId !== null,
-          result: "failed",
-          failure_code: "send_failed",
-        });
         const { t, errorMessage } = currentText();
         return { error: errorMessage(error, t("chat.errorStatus.send")) };
       }
@@ -1456,7 +1322,7 @@ const Conversation = createSimpleContext({
       markAgentChatUnread,
       markAllAgentMessagesRead,
       presentPromptResolution,
-      setTeamTyping: chatWindow ? () => undefined : notifyTeamTyping,
+      setTeamTyping: () => undefined,
     };
   },
 });

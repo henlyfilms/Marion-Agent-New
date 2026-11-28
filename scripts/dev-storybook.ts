@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { cliSpawnTarget } from "../src/backend/cli";
 import { withDevPortAllocation } from "./dev-automation/port-allocation";
 import {
@@ -16,26 +16,26 @@ import {
 import { findAvailablePort, stopOwnedProcesses } from "./dev-services";
 import { resolvePackageBin } from "./package-bin";
 
-const logger = createOpenBotLogger("dev-storybook");
+const logger = createMarionLogger("dev-storybook");
 
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));
 const projectRoot = dirname(scriptsRoot);
 
-export const DEFAULT_STORYBOOK_PORT = 6_006;
+const DEFAULT_STORYBOOK_PORT = 6_006;
 
-export interface StorybookInvocation {
+interface StorybookInvocation {
   force: boolean;
   passthrough: string[];
 }
 
-export function parseStorybookInvocation(args: string[]): StorybookInvocation {
+function parseStorybookInvocation(args: string[]): StorybookInvocation {
   const conflicting = args.find(
     (argument) => argument === "-p" || argument === "--port" || argument.startsWith("--port="),
   );
   if (conflicting) {
     throw new Error(
       "Storybook's port is allocated per worktree, so --port cannot be passed through. " +
-        "Set OPENBOT_STORYBOOK_PORT to change where the search starts.",
+        "Set MARION_STORYBOOK_PORT to change where the search starts.",
     );
   }
   return {
@@ -44,11 +44,11 @@ export function parseStorybookInvocation(args: string[]): StorybookInvocation {
   };
 }
 
-export function storybookExecutable(root = projectRoot): string {
+function storybookExecutable(root = projectRoot): string {
   return resolvePackageBin(root, "storybook");
 }
 
-export function createStorybookStackRecord(port: number, supervisorPid: number, startedAt: number): DevStackRecord {
+function createStorybookStackRecord(port: number, supervisorPid: number, startedAt: number): DevStackRecord {
   return {
     services: ["storybook"],
     projectRoot,
@@ -63,7 +63,7 @@ function readPreferredPort(value: string | undefined): number {
   if (value === undefined || value.trim() === "") return DEFAULT_STORYBOOK_PORT;
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1_024 || port > 65_535) {
-    throw new Error("OPENBOT_STORYBOOK_PORT must be an integer from 1024 to 65535.");
+    throw new Error("MARION_STORYBOOK_PORT must be an integer from 1024 to 65535.");
   }
   return port;
 }
@@ -87,7 +87,7 @@ async function main(): Promise<void> {
       }
       logger.warn(`This worktree already runs Storybook:\n${detail}`);
     }
-    const preferred = readPreferredPort(process.env.OPENBOT_STORYBOOK_PORT);
+    const preferred = readPreferredPort(process.env.MARION_STORYBOOK_PORT);
     const allocated = await findAvailablePort(preferred, new Set(), heldDevStackPorts(records));
     if (allocated !== preferred) logger.info(`Storybook port ${preferred} is busy. Using ${allocated}.`);
     const record = createStorybookStackRecord(allocated, process.pid, Date.now());
@@ -102,7 +102,6 @@ async function main(): Promise<void> {
     stdio: "inherit",
     shell: false,
     detached: process.platform !== "win32",
-    windowsVerbatimArguments: target.windowsVerbatimArguments,
   });
   if (child.pid) {
     stack.processes.push({ name: "storybook", pid: child.pid, startedAt: Date.now() });

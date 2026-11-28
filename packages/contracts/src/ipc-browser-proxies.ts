@@ -13,11 +13,11 @@ const BROWSER_PROXY_ID = /^[0-9a-f]{32}$/u;
 const PROXY_HOST =
   /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*|\[[0-9A-Fa-f:.]+\])$/u;
 
-export function isBrowserProxyScheme(value: unknown): value is BrowserProxyScheme {
+function isBrowserProxyScheme(value: unknown): value is BrowserProxyScheme {
   return BROWSER_PROXY_SCHEMES.some((scheme) => scheme === value);
 }
 
-export function isBrowserProxyId(value: unknown): value is string {
+function isBrowserProxyId(value: unknown): value is string {
   return isString(value) && BROWSER_PROXY_ID.test(value);
 }
 
@@ -128,10 +128,10 @@ export function browserProxyName(proxy: BrowserProxyNameParts, proxies: readonly
   return (form ?? browserProxyAddressText)(proxy);
 }
 
-export const BROWSER_PROXY_FAILURES = ["unreachable", "signIn"] as const;
+const BROWSER_PROXY_FAILURES = ["unreachable", "signIn"] as const;
 export type BrowserProxyFailure = (typeof BROWSER_PROXY_FAILURES)[number];
 
-export function isBrowserProxyFailure(value: unknown): value is BrowserProxyFailure {
+function isBrowserProxyFailure(value: unknown): value is BrowserProxyFailure {
   return BROWSER_PROXY_FAILURES.some((failure) => failure === value);
 }
 
@@ -226,7 +226,7 @@ export function decodeBrowserProxySummary(value: unknown): BrowserProxySummary {
 const MEMBER_ID_MAX = 255;
 const MEMBER_NAME_MAX = 255;
 
-export function decodeBrowserProxyComputer(value: unknown): BrowserProxyComputer {
+function decodeBrowserProxyComputer(value: unknown): BrowserProxyComputer {
   if (
     !isDynamicRecord(value) ||
     !isBrowserProxyId(value.id) ||
@@ -252,7 +252,7 @@ export function decodeBrowserProxyComputer(value: unknown): BrowserProxyComputer
   };
 }
 
-export function decodeBrowserProxyList(value: unknown): BrowserProxyList {
+function decodeBrowserProxyList(value: unknown): BrowserProxyList {
   if (
     !isDynamicRecord(value) ||
     !Array.isArray(value.proxies) ||
@@ -271,7 +271,7 @@ export function decodeOptionalBrowserProxyList(value: unknown): BrowserProxyList
   return value === null ? null : decodeBrowserProxyList(value);
 }
 
-export function parseBrowserProxyId(value: unknown): string {
+function parseBrowserProxyId(value: unknown): string {
   if (!isBrowserProxyId(value)) throw new Error("Invalid browser proxy.");
   return value;
 }

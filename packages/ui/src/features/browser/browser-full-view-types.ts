@@ -1,12 +1,11 @@
-import type { BrowserControlSession, BrowserTab, BrowserTabAgent, BrowserTabLabel } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+import type { BrowserControlSession, BrowserTab, BrowserTabAgent, BrowserTabLabel } from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
-import type { BrowserViewRuntime } from "./BrowserLiveView";
 import type { BrowserPageMenu } from "./browser-page-cover";
 import type { BrowserHistoryEntry } from "./browser-suggestions";
 import type { BrowserShortcutPlatform } from "./browser-view-shortcuts";
 
-export type { BrowserTabLabel } from "@openbot/contracts/ipc";
+export type { BrowserTabLabel } from "@marion/contracts/ipc";
 
 export interface BrowserTeachBarProps {
   agentName: string;
@@ -41,9 +40,6 @@ export interface BrowserFullViewProps {
   onNavigate: (tabId: string, direction: "back" | "forward") => void;
   onOpenAddress: (url: string, tabId: string | undefined) => void;
   onSurface: (element: HTMLDivElement | undefined) => void;
-  liveViewTabId: string | null;
-  liveViewRuntime: BrowserViewRuntime;
-  liveViewClipboard: boolean;
   canCloseTabs?: boolean;
   canEnterPip?: boolean;
   canOpenWindow?: boolean;

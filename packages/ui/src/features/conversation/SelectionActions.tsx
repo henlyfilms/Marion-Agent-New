@@ -1,12 +1,12 @@
-import { fileQuoteId, fileQuoteTarget } from "@openbot/contracts/chat-tag-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { fileQuoteId, fileQuoteTarget } from "@marion/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   SELECTION_ACTION_INSTRUCTIONS,
   serializeFileSelectionInstruction,
   serializeSelectionInstruction,
-} from "@openbot/contracts/selection-instruction";
-import { Button, Input, TextQuote } from "@openbot/ui";
-import { clamp } from "@openbot/ui/utils";
+} from "@marion/contracts/selection-instruction";
+import { Button, Input, TextQuote } from "@marion/ui";
+import { clamp } from "@marion/ui/utils";
 import { Portal } from "@solidjs/web";
 import type { Element as SolidElement } from "solid-js";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
@@ -18,7 +18,7 @@ const SCOPE_SELECTOR = "[data-selection-scope]";
 const INTERACTIVE_SELECTOR =
   'a, button, input, textarea, select, [contenteditable="true"], [role="button"], .message-citation';
 const SELECTABLE_INLINE_SELECTOR = ".message-file-reference, .message-link";
-const HIGHLIGHT_NAME = "openbot-message-selection";
+const HIGHLIGHT_NAME = "marion-message-selection";
 const VIEWPORT_MARGIN = 12;
 const TOOLBAR_GAP = 8;
 
@@ -45,7 +45,7 @@ export interface SelectionActionsPosition {
   placement: "top" | "bottom";
 }
 
-export function messageTextSelection(selection: Selection | null): MessageTextSelection | null {
+function messageTextSelection(selection: Selection | null): MessageTextSelection | null {
   if (selection?.rangeCount !== 1 || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0);
   if (range.collapsed) return null;

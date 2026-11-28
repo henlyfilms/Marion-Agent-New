@@ -1,4 +1,4 @@
-import type { AppMessages, AppTextKey } from "@openbot/i18n";
+import type { AppMessages, AppTextKey } from "@marion/i18n";
 import {
   parseRoutineDateKey,
   ROUTINE_EVERY_DAY,
@@ -13,7 +13,7 @@ import {
   routineHourlyMinute,
   routineRunsPerDay,
   sameRoutineDays,
-} from "@openbot/team-client/routine-schedule-draft";
+} from "@marion/team-client/routine-schedule-draft";
 import { currentText } from "../../text";
 import {
   formatRoutineClock,
@@ -28,20 +28,15 @@ export {
   isRoutineDraftKind,
   parseRoutineDateKey,
   ROUTINE_EVERY_DAY,
-  ROUTINE_EVERY_HOURS,
   ROUTINE_WORKDAYS,
   type RoutineClock,
   type RoutineDraftKind,
   type RoutineHoursWindow,
   type RoutineScheduleDraft,
   routineDateKey,
-  routineHourlyCron,
-  routineHourlyMinute,
-  routineRunsPerDay,
-  routineYearlyDaysInMonth,
   switchDraftKind,
   toggleRoutineDay,
-} from "@openbot/team-client/routine-schedule-draft";
+} from "@marion/team-client/routine-schedule-draft";
 
 export interface RoutineDraftKindOption {
   value: RoutineDraftKind;

@@ -20,7 +20,7 @@ class AgentCertificatesFailed extends Schema.TaggedError<AgentCertificatesFailed
 export const agentCertificateEnvironment = Effect.fn("SystemCertificates.agentEnvironment")(function* (
   file: string,
   inherited: NodeJS.ProcessEnv = process.env,
-) {
+): Effect.fn.Return<Record<string, string>, AgentCertificatesFailed> {
   if (USER_CERTIFICATE_VARIABLES.some((name) => inherited[name])) return {};
   const roots = yield* Effect.try({
     try: () => {

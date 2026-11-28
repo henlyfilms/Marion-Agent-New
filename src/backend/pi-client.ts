@@ -4,11 +4,11 @@ import { EventEmitter } from "node:events";
 import { access, open, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { agentProviderName, type KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
-import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@openbot/logging";
-import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/telemetry";
+import { agentProviderName, type KeyOnlyProviderId } from "@marion/contracts/agent-providers";
+import { type DynamicRecord, isBoolean, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, type LogValue, redactSecrets, redactText } from "@marion/logging";
+import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@marion/user-errors/failure-cause";
 import { Cause, Effect, Exit, Option, Schema, Scope, Semaphore } from "effect";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
@@ -47,8 +47,8 @@ import { createPiKeyExtension } from "./pi-key-providers";
 import { createPiMcpExtension, type PiMcpExtension, piMcpServerKeys, piMcpStartFailures } from "./pi-mcp";
 import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
 import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
-import { piWindowsShellArguments } from "./pi-windows-shell";
 import type { SpawnTarget } from "./process-confinement";
+import { stopProcessTree } from "./process-tree";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -76,9 +76,8 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
-import { stopProcessTree } from "./windows-process-tree";
 
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createMarionLogger("provider-runtime");
 
 const extensionModels = new Set<string>();
 
@@ -583,7 +582,6 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
               stdio: "ignore",
               shell: false,
               windowsHide: process.platform === "win32",
-              windowsVerbatimArguments: target.windowsVerbatimArguments,
             }),
           ),
           (child) => stopProcessTree(child).pipe(Effect.ignore),
@@ -721,8 +719,6 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           ? ["--no-tools", ...(withExtensions ? [] : ["--no-extensions"]), "--no-mcp"]
           : ["--extension", extension.path]),
       );
-      if (!this.options.profileGeneration && process.platform === "win32")
-        args.push(...(yield* piWindowsShellArguments(cwd, this.#environment())));
       const instructions = getString(params, "developerInstructions");
       if (instructions) {
         const path = join(dirname(extension.path), "instructions.md");
@@ -1025,7 +1021,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   #notify(method: string, thread: PiThread, params: DynamicRecord): void {
     const safe =
-      method === "openbot/usage" ||
+      method === "marion/usage" ||
       method === "thread/tokenUsage/updated" ||
       method === "turn/started" ||
       method === "turn/completed"
@@ -1178,7 +1174,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         }));
       }),
       Effect.map(({ tokens, cost }) =>
-        this.#notify("openbot/usage", thread, {
+        this.#notify("marion/usage", thread, {
           usage: {
             inputTokens: tokens.input + tokens.cacheRead + tokens.cacheWrite,
             outputTokens: tokens.output,

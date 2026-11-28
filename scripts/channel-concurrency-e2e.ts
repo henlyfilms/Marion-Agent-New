@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
-import type { AgentTask, ChannelPage, ChannelTask } from "@openbot/contracts/ipc";
+import { agentProviderDescriptor } from "@marion/contracts/agent-providers";
+import type { AgentTask, ChannelPage, ChannelTask } from "@marion/contracts/ipc";
 import {
   ChannelClient,
   connectChannelE2e,
-  hostCapabilities,
   LONG_PROMPT,
   queueBusy,
   SHORT_PROMPT,
@@ -13,7 +12,6 @@ import {
 } from "./channel-e2e-support";
 
 interface Report {
-  capabilities?: string[];
   archivedAtStart?: string[];
   restore?: { archived: boolean; restored: boolean };
   parallel?: { first: { owner: string | null; state: string }; second: { owner: string | null; state: string } };
@@ -34,12 +32,6 @@ const runningTask = (channel: ChannelPage, ownerAgentId: string): ChannelTask | 
   channel.tasks.find((task) => task.ownerAgentId === ownerAgentId && task.state === "running");
 
 try {
-  report.capabilities = (await hostCapabilities(session.instance)).filter((capability) =>
-    capability.startsWith("channel-"),
-  );
-  for (const capability of ["channel-chats-v1", "channel-delete-v1", "channel-attention-v1"])
-    assert.ok(report.capabilities.includes(capability), `The host does not advertise ${capability}.`);
-
   report.archivedAtStart = (await client.list()).filter((channel) => channel.archived).map((channel) => channel.name);
   const agents = (await client.agents()).filter((agent) => agentProviderDescriptor(agent.provider).concurrentTurns);
   assert.ok(agents.length >= 4, "This check needs four visible agents whose provider runs turns at the same time.");
@@ -122,14 +114,14 @@ try {
   assert.ok(runningTask(other[1], a.id), "The channel turn ended before the check; use a longer prompt.");
 
   const task: AgentTask = await page.evaluate(
-    (input) => window.openbot.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
+    (input) => window.marion.agent.startTask({ ...input, clientMessageId: crypto.randomUUID() }),
     { agentId: a.id, text: SHORT_PROMPT },
   );
   startedTasks.push({ agentId: a.id, taskId: task.id });
   const [tasks, channel] = await waitFor(
     page,
     "the agent's task starts during its channel turn",
-    () => Promise.all([page.evaluate((id) => window.openbot.agent.listTasks(id), a.id), client.read(first.id)]),
+    () => Promise.all([page.evaluate((id) => window.marion.agent.listTasks(id), a.id), client.read(first.id)]),
     ([snapshot]) => snapshot.tasks.find((item) => item.id === task.id)?.state !== "queued",
   );
   const started = tasks.tasks.find((item) => item.id === task.id);
@@ -144,8 +136,8 @@ try {
 } finally {
   await client.cleanup();
   for (const { agentId, taskId } of startedTasks) {
-    await page.evaluate((input) => window.openbot.agent.stopTask(input), { agentId, taskId }).catch(() => undefined);
-    await page.evaluate((input) => window.openbot.agent.closeTask(input), { agentId, taskId }).catch(() => undefined);
+    await page.evaluate((input) => window.marion.agent.stopTask(input), { agentId, taskId }).catch(() => undefined);
+    await page.evaluate((input) => window.marion.agent.closeTask(input), { agentId, taskId }).catch(() => undefined);
   }
   writeReport("channel-concurrency-e2e", report);
   await session.close();

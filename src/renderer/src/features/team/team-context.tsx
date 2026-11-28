@@ -1,43 +1,31 @@
-import type { TeamPresenceSnapshot } from "@openbot/contracts/ipc";
-import { createMemo, createSignal, flush, onSettled } from "solid-js";
-import { EMPTY_TEAM_PRESENCE } from "../../app-defaults";
+import { createEffect, createSignal } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
-import { useServers } from "../servers/servers-context";
 import { teamPort } from "./team-port";
 
 const Presence = createSimpleContext({
   name: "Presence",
   init: () => {
-    const { centralAuth } = useAuth();
-    const [teamPresence, setTeamPresence] = createSignal<TeamPresenceSnapshot>(EMPTY_TEAM_PRESENCE);
+    const { owner } = useAuth();
+    const [readerMemberId, setReaderMemberId] = createSignal<string | null>(null);
+    let generation = 0;
 
-    const currentTeamMember = createMemo(() => {
-      const state = centralAuth();
-      if (state.status !== "signed_in") return undefined;
-      const email = state.user.email.trim().toLowerCase();
-      return teamPresence().members.find(
-        (member) => member.email?.trim().toLowerCase() === email || member.username.trim().toLowerCase() === email,
-      );
-    });
+    createEffect(
+      () => owner()?.id ?? null,
+      () => {
+        const current = ++generation;
+        void teamPort()
+          .getReaderMemberId()
+          .then(
+            (memberId) => {
+              if (current === generation) setReaderMemberId(memberId);
+            },
+            () => undefined,
+          );
+      },
+    );
 
-    const directPeople = createMemo(() => {
-      const currentMemberId = currentTeamMember()?.id;
-      if (!currentMemberId) return [];
-      return teamPresence().members.filter((member) => member.id !== currentMemberId && !member.disabled);
-    });
-
-    const { activeServer } = useServers();
-    const readerMemberId = createMemo((): string | null => {
-      const matched = currentTeamMember()?.id;
-      if (matched) return matched;
-      if (!activeServer()?.thisComputer) return null;
-      return teamPresence().members.find((member) => member.role === "owner")?.id ?? null;
-    });
-
-    onSettled(() => teamPort().servers.onPresence((snapshot) => flush(() => setTeamPresence(snapshot))));
-
-    return { teamPresence, setTeamPresence, currentTeamMember, readerMemberId, directPeople };
+    return { readerMemberId };
   },
 });
 

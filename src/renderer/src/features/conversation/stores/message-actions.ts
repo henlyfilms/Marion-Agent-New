@@ -2,18 +2,17 @@ import {
   attachmentReferenceIds,
   expandAttachmentReferences,
   removeAttachmentReferences,
-} from "@openbot/contracts/attachment-references";
+} from "@marion/contracts/attachment-references";
 import {
   chatTagReferences,
   expandChatTagReferences,
   limitedQuoteText,
   serializeChatTagReference,
-} from "@openbot/contracts/chat-tag-references";
-import type { ConversationReaction, InstalledSkill, MessageReaction } from "@openbot/contracts/ipc";
-import type { AgentMessage } from "@openbot/ui/data";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/chat-tag-references";
+import type { ConversationReaction, InstalledSkill, MessageReaction } from "@marion/contracts/ipc";
+import type { AgentMessage } from "@marion/ui/data";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createStore } from "solid-js";
-import { desktopAnalytics } from "../../../analytics";
 import { writeClipboardText } from "../../../clipboard";
 import { copiedFileRead, copyMessageWithAttachments } from "../composer-clipboard";
 import type { StoredQueueEdit } from "../composer-draft";
@@ -149,25 +148,18 @@ export function createMessageActions(deps: MessageActionsDeps) {
     const agentId = deps.props.agent?.id;
     if (!agentId) return;
     const target = { agentId, serverId: deps.props.server?.id ?? "local" };
-    const analytics = desktopAnalytics.scope();
     deps.setOpenReactionMessageId(null);
     deps.setExpandedEmojiMessageId(null);
     const request = holdReaction(message.id, emoji, reactionState(serverMessage(message.id) ?? message));
     try {
-      await conversationRuntime(deps.props).agent.setMessageReaction({
+      await conversationRuntime().agent.setMessageReaction({
         agentId,
         messageId: message.id,
         emoji,
       });
       settleReaction(message.id, request, false);
-      analytics.track("reaction_action", { action: emoji ? "add" : "remove", result: "succeeded" });
     } catch (error) {
       settleReaction(message.id, request, true);
-      analytics.track("reaction_action", {
-        action: emoji ? "add" : "remove",
-        result: "failed",
-        failure_code: "reaction_failed",
-      });
       deps.setComposerError(errorMessage(error, t("chat.actions.reactionFailed")), target);
     }
   }
@@ -195,13 +187,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
     const agentId = conversationOwnerId(deps.props);
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      if (message.attachments?.length)
-        await copyMessageWithAttachments(
-          message.body,
-          text,
-          message.attachments,
-          deps.props.runtime?.previewAttachment,
-        );
+      if (message.attachments?.length) await copyMessageWithAttachments(message.body, text, message.attachments);
       else await writeClipboardText(text);
       deps.setCopiedMessageId(message.id);
       window.setTimeout(() => {
@@ -227,7 +213,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
       attachments: deps.currentDraft().attachments.filter((attachment) => attachment.id !== id),
       text: removeAttachmentReferences(deps.currentDraft().text, id),
     });
-    const runtime = conversationRuntime(deps.props);
+    const runtime = conversationRuntime();
     void copiedFileRead(id).then(() => runtime.agent.discardDraftAttachment(id, serverId));
   }
 

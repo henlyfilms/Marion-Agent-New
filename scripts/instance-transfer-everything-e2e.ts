@@ -24,27 +24,26 @@ import {
   type SkillLearningMode,
   type UpdateHostIdentityInput,
   WORKFLOW_UNLINKED_CONNECTION,
-} from "@openbot/contracts/ipc";
-import { copiedTransferUpload } from "@openbot/team-client/team-api-requests";
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/instance-transfer-everything-e2e");
-const root = await mkdtemp(join(tmpdir(), "openbot-transfer-everything-"));
+const OUT = resolve(import.meta.dirname, "../.marion-build/instance-transfer-everything-e2e");
+const root = await mkdtemp(join(tmpdir(), "marion-transfer-everything-"));
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const home = join(root, "home");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
-process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.MARION_CODEX_PATH = fakeCodex;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
-const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { MarionDatabase } = await import("../src/backend/marion-database");
 const { HISTORY_IMPORTED_EVENT } = await import("../src/backend/agent-history-transfer");
 const { InstanceTransferService } = await import("../src/main/instance-transfer-service");
 type MemberPreferences<Id> = import("../src/main/instance-transfer-service").MemberPreferences<Id>;
@@ -52,7 +51,6 @@ const { INSTANCE_TRANSFER_MANIFEST } = await import("../src/main/instance-transf
 const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { WorkflowStore } = await import("../src/backend/workflows/workflow-store");
 const { workflowScheduleDueAt } = await import("../src/backend/workflows/workflow-triggers");
-const { telegramTriggerMatches } = await import("../src/backend/workflows/telegram-matching");
 const { HostEventsService } = await import("../src/main/host-events-service");
 
 const HISTORY_MARK = "the blue notebook is on the second shelf";
@@ -187,7 +185,7 @@ function profile(name: string) {
   const userData = join(root, name, "user-data");
   const profileHome = join(root, name, "home");
   mkdirSync(profileHome, { recursive: true });
-  const database = new OpenBotDatabase(userData);
+  const database = new MarionDatabase(userData);
   const store = new AgentStore(userData, profileHome, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
   const agents = new AgentService({
@@ -318,7 +316,6 @@ function profile(name: string) {
       browsingMemory: preference("browsingMemory"),
       claudeUserSetup: preference("claudeUserSetup"),
       cacheExpiryCompaction: preference("cacheExpiryCompaction"),
-      mediaApprovalCredits: preference("mediaApprovalCredits"),
       claudeCompactWindow: preference("claudeCompactWindow"),
       machineAlerts: preference("machineAlerts"),
       modelVisibility: preference("modelVisibility"),
@@ -417,12 +414,10 @@ try {
   const target = profile("target");
   const released = profile("released");
   const copied = profile("copied");
-  const copiedOnPhone = profile("copied-on-phone");
   await runCauseEffect(source.agents.initialize());
   await runCauseEffect(target.agents.initialize());
   await runCauseEffect(released.agents.initialize());
   await runCauseEffect(copied.agents.initialize());
-  await runCauseEffect(copiedOnPhone.agents.initialize());
 
   const create = (name: string) =>
     runCauseEffect(
@@ -889,11 +884,19 @@ try {
       !releasedResult.warnings.some((warning) => warning.includes("server preference")),
     JSON.stringify({ timezone: released.serverPreferences.timezone, saved: released.identity.saved.length }),
   );
-  const { promptCacheTtl: _ttl, ...movedPreferences } = {
+  const {
+    promptCacheTtl: _ttl,
+    mediaApprovalCredits: _sourceCredits,
+    ...movedPreferences
+  } = {
     ...source.serverPreferences,
     machineAlerts: { ...source.serverPreferences.machineAlerts, responsibleMemberId: null },
   };
-  const { promptCacheTtl: targetTtl, ...arrivedPreferences } = target.serverPreferences;
+  const {
+    promptCacheTtl: targetTtl,
+    mediaApprovalCredits: _targetCredits,
+    ...arrivedPreferences
+  } = target.serverPreferences;
   pass(
     "the server preferences arrive",
     JSON.stringify(arrivedPreferences) === JSON.stringify(movedPreferences),
@@ -1051,7 +1054,7 @@ try {
     JSON.stringify({ length: newLongDesk?.instructions.length, warnings: exported.warnings }),
   );
   pass(
-    "a workflow with a step that this OpenBot cannot read stays out of the file, and the user is told",
+    "a workflow with a step that this Marion Agent cannot read stays out of the file, and the user is told",
     !(manifest.settings?.workflows ?? []).some((workflow) => workflow.title === "Broken row") &&
       exported.warnings.some((warning) => warning.startsWith("Broken row is not imported.")),
     JSON.stringify(exported.warnings),
@@ -1148,25 +1151,7 @@ try {
     node("anyChat")?.connectionId === "" && node("reply")?.connectionId === "trigger",
     JSON.stringify([node("anyChat"), node("reply")]),
   );
-  const unlinkedTelegram = newWorkflow?.graph.nodes.find((item) => item.id === "telegram");
-  const mention = (connectionId: string) => ({
-    connectionId,
-    chatName: "Team chat",
-    chatId: "chat-1",
-    threadKey: "chat-1",
-    messageId: randomUUID(),
-    authorId: "author-1",
-    authorName: "Ada",
-    text: "@agent hello",
-    receivedAt: new Date().toISOString(),
-  });
-  pass(
-    "a moved Telegram trigger does not start for a chat on the new server",
-    unlinkedTelegram !== undefined &&
-      !telegramTriggerMatches(unlinkedTelegram, mention("messaging-new")) &&
-      !telegramTriggerMatches(unlinkedTelegram, mention("messaging-2")),
-  );
-  pass("a saved value that this OpenBot does not know moves as it is", node("slack")?.event === "message");
+  pass("a saved value that this Marion Agent does not know moves as it is", node("slack")?.event === "message");
   const movedWorkflows = target.workflows.listWithGraphs();
   pass(
     "every moved workflow is paused",
@@ -1180,7 +1165,7 @@ try {
   const newer = movedWorkflows.find((item) => item.summary.title === "Newer steps");
   const future = newer?.graph.nodes.find((item) => item.id === "future");
   pass(
-    "a step from a newer OpenBot is kept as a locked note with its settings",
+    "a step from a newer Marion Agent is kept as a locked note with its settings",
     future?.kind === "note" &&
       future.locked === true &&
       future.fields.text === "Hologram" &&
@@ -1189,7 +1174,7 @@ try {
     JSON.stringify({ graph: newer?.graph, warnings: result.warnings }),
   );
   pass(
-    "the user is told which workflows need a newer OpenBot, and only a workflow with locked notes is told about notes",
+    "the user is told which workflows need a newer Marion Agent, and only a workflow with locked notes is told about notes",
     result.warnings.some((warning) => warning.startsWith("Newer steps:") && warning.includes("locked notes")) &&
       result.warnings.some((warning) => warning.startsWith("Paper pipeline:") && warning.includes("newer version")) &&
       !result.warnings.some((warning) => warning.startsWith("Paper pipeline:") && warning.includes("locked notes")),
@@ -1285,17 +1270,8 @@ try {
       name.startsWith("library/"),
     ) && Object.keys(unzipSync(exportedCopy)).some((name) => name.startsWith("library/")),
   );
-  const phoneUpload = copiedTransferUpload({
-    name: "copy.zip",
-    mimeType: "application/zip",
-    base64: Buffer.from(exportedCopy).toString("base64"),
-  });
-  assert.ok(phoneUpload, "The mobile copy could not read the file.");
-  const phoneFile = join(root, "copy-on-phone.zip");
-  await writeFile(phoneFile, Buffer.from(phoneUpload.base64, "base64"));
   await runCauseEffect(source.transfer.keepCopiedSettings(copyFile));
   const copiedBytes = new Uint8Array(await readFile(copyFile));
-  pass("desktop and mobile make the same copy", sha(copiedBytes) === sha(new Uint8Array(await readFile(phoneFile))));
   pass("the copy does not copy the files again", copiedBytes.length < exportedCopy.length + 64 * 1024);
   const copyEntries = unzipSync(copiedBytes);
   const copyManifest: {
@@ -1324,10 +1300,7 @@ try {
     "the copy leaves the shared skills out",
     copyManifest.sharedSkills === undefined && !Object.keys(copyEntries).some((name) => name.startsWith("library/")),
   );
-  for (const [label, destination, path] of [
-    ["desktop", copied, copyFile],
-    ["mobile", copiedOnPhone, phoneFile],
-  ] as const) {
+  for (const [label, destination, path] of [["desktop", copied, copyFile]] as const) {
     const copyPreview = await runCauseEffect(destination.transfer.stage(path));
     await runCauseEffect(
       destination.transfer.apply({

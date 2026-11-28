@@ -12,8 +12,8 @@ import type {
   CrmSourceKind,
   CrmStatus,
   CrmTag,
-} from "@openbot/contracts/ipc";
-import { useText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createStore } from "solid-js";
 import { type CrmAgent, type CrmLayout, readCrmLayout, statusLabel, todayIso } from "./crm-model";
 
@@ -31,9 +31,9 @@ export interface CrmDrawerData {
   paid: readonly CrmPayment[] | null;
 }
 
-export type CrmApply = (change: CrmChange) => Promise<CrmApplyResult | null>;
+type CrmApply = (change: CrmChange) => Promise<CrmApplyResult | null>;
 
-export interface CrmSourceActions {
+interface CrmSourceActions {
   connect(kind: CrmSourceKind, key: string): Promise<boolean>;
   disconnect(sourceId: string): Promise<boolean>;
   sync(sourceId: string): Promise<boolean>;

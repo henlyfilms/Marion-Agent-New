@@ -1,6 +1,5 @@
-import type { ExpressionId } from "@norbert_bodziony/bloub";
-import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { agentProviderDescriptor } from "@marion/contracts/agent-providers";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   AccountUsage,
   AgentModelId,
@@ -13,9 +12,11 @@ import type {
   CustomAgentSummary,
   CustomProviderSummary,
   ProviderRuntimeStatus,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import { Button, Field, Input, Textarea } from "@openbot/ui";
+} from "@marion/contracts/ipc";
+import { BUILT_IN_REASONING_EFFORT, effortWithin } from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
+import { Button, Field, Input, Textarea } from "@marion/ui";
+import type { ExpressionId } from "@norbert_bodziony/bloub";
 import { createSignal, For, onSettled, Show } from "solid-js";
 import {
   AVATAR_COLOR_CHOICES,
@@ -92,7 +93,7 @@ const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; exp
   { shape: "cercle", expression: "curieux" },
 ];
 
-export const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
+const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
 
 const SUGGESTION_MOMENTUM_FRICTION = 0.88;
 const SUGGESTION_MOMENTUM_MINIMUM = 0.01;
@@ -352,8 +353,11 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
 
   const modelOption = (provider: AgentProviderId, model: AgentModelId) =>
     props.modelOptions?.find((option) => option.provider === provider && option.id === model);
-  const reasoningEffort = () =>
-    props.value.reasoningEffort ?? modelOption(props.value.provider, props.value.model)?.defaultReasoningEffort;
+  const reasoningEffort = () => {
+    if (props.value.reasoningEffort) return props.value.reasoningEffort;
+    const option = modelOption(props.value.provider, props.value.model);
+    return option ? effortWithin(BUILT_IN_REASONING_EFFORT, option) : undefined;
+  };
 
   function selectModel(
     model: AgentModelId,

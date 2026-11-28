@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentSummary } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import type { AgentSummary } from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import {
   agentWriteAreas,
   checkAgentFolders,
@@ -28,7 +28,7 @@ type RunResult =
 
 const outputIndex = process.argv.indexOf("--output");
 const outputRoot = resolve(
-  (outputIndex >= 0 ? process.argv[outputIndex + 1] : undefined) ?? ".openbot-build/workspace-symlink-roots",
+  (outputIndex >= 0 ? process.argv[outputIndex + 1] : undefined) ?? ".marion-build/workspace-symlink-roots",
 );
 await mkdir(outputRoot, { recursive: true });
 const runRoot = await mkdtemp(join(outputRoot, "run-"));
@@ -229,7 +229,7 @@ async function runClaude() {
     await runCauseEffect(
       client.request(
         "initialize",
-        { clientInfo: { name: "openbot_symlink_e2e", title: "OpenBot Symlink E2E", version: "0.1.0" } },
+        { clientInfo: { name: "marion_symlink_e2e", title: "Marion Agent Symlink E2E", version: "0.1.0" } },
         decodeRecordResponse,
       ),
     );

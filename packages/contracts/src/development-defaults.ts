@@ -17,10 +17,7 @@ export const DEVELOPMENT_FREE_DEFAULT: DevelopmentDefault = {
   model: OPENCODE_DEFAULT_FREE_MODEL,
   reasoningEffort: "medium",
 };
-export const DEVELOPMENT_DEFAULTS: readonly DevelopmentDefault[] = [
-  DEVELOPMENT_CLAUDE_DEFAULT,
-  DEVELOPMENT_FREE_DEFAULT,
-];
+const DEVELOPMENT_DEFAULTS: readonly DevelopmentDefault[] = [DEVELOPMENT_CLAUDE_DEFAULT, DEVELOPMENT_FREE_DEFAULT];
 
 interface DevelopmentModelOption {
   provider: string;

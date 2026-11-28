@@ -6,7 +6,7 @@ import { AlertDialog } from "./complex";
 import { ShieldCheck, Trash2, TriangleAlert } from "./icons";
 import { useText } from "./text";
 
-export type ConfirmDialogTone = "destructive" | "default";
+type ConfirmDialogTone = "destructive" | "default";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -117,7 +117,7 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
                   </div>
                 </Show>
                 <Show when={props.error}>
-                  <Alert tone="danger" report={false} role="alert" class="ui-confirm-dialog-error">
+                  <Alert tone="danger" role="alert" class="ui-confirm-dialog-error">
                     <AlertIcon>
                       <TriangleAlert />
                     </AlertIcon>

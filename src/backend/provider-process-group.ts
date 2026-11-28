@@ -1,4 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { Effect } from "effect";
+import { endProcessTree } from "./process-tree";
 
 export const PROVIDER_PROCESS_GROUP = process.platform !== "win32";
 
@@ -21,6 +23,31 @@ export function endProcessGroupOnExit(child: ChildProcess): void {
     setTimeout(() => signalProcessGroup(leader, "SIGKILL"), GROUP_KILL_GRACE_MS).unref();
   });
 }
+
+export const endProcessGroup = Effect.fn("ProviderProcessGroup.end")(function* (child: ChildProcess) {
+  const leader = child.pid;
+  if (!PROVIDER_PROCESS_GROUP || leader === undefined) return yield* endProcessTree(child).pipe(Effect.orDie);
+  if (child.exitCode !== null || child.signalCode !== null) {
+    signalProcessGroup(leader, "SIGKILL");
+    return;
+  }
+  yield* Effect.callback<void>((resume) => {
+    const forceKill = setTimeout(() => {
+      signalProcessGroup(leader, "SIGKILL");
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }, GROUP_KILL_GRACE_MS);
+    const exited = () => {
+      clearTimeout(forceKill);
+      resume(Effect.void);
+    };
+    child.once("exit", exited);
+    if (!signalProcessGroup(leader, "SIGTERM")) child.kill("SIGTERM");
+    return Effect.sync(() => {
+      clearTimeout(forceKill);
+      child.off("exit", exited);
+    });
+  });
+});
 
 const groupsToEndOnQuit = new Set<number>();
 

@@ -2,17 +2,14 @@ import type {
   ClientAgentSummary,
   GithubSkillSource,
   InstalledSkill,
-  MarketplaceAgentDetail,
-  MarketplaceAgentSummary,
   MarketplaceSkillDetail,
   MarketplaceSkillSummary,
   McpAccessChange,
   McpServerAccess,
   McpServerConfig,
   SkillCategory,
-} from "@openbot/contracts/ipc";
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
-import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
+} from "@marion/contracts/ipc";
+import type { McpConnectFlow } from "@marion/contracts/mcp-connect-flows";
 import type { JSX } from "@solidjs/web";
 import type { ConnectorDetail } from "../connectors/ConnectorDetailPanel";
 import type { ConnectorId } from "../connectors/connectors";
@@ -21,7 +18,6 @@ import type {
   MarketplacePluginDetail,
   MarketplacePluginPrompt,
 } from "../settings/marketplace-plugins";
-import type { CatalogList, MarketplaceHomeCache } from "./marketplace-listing";
 
 export type MarketplaceAgent = Pick<
   ClientAgentSummary,
@@ -34,10 +30,6 @@ export interface MarketplaceSkillChange {
   add: readonly string[];
   remove: readonly string[];
 }
-
-export type AgentListingState = "add" | "added" | "update";
-
-export const X_APP_ID = "x";
 
 export type SkillRead = "idle" | "loading" | "loaded" | "failed";
 
@@ -79,16 +71,11 @@ export type MarketplaceApp =
       connections: Readonly<Record<string, MarketplaceAppConnection>>;
     })
   | (AppBase & { kind: "connector"; connector: ConnectorId; category: SkillCategory })
-  | (AppBase & { kind: "x"; category: SkillCategory; agent: MarketplaceAgent | null; extensionUrl: string })
   | (AppBase & { kind: "custom"; server: McpServerConfig });
 
-export type AppSetup = "channel" | "vault" | "account" | "key" | "desktop" | "open" | "custom";
+export type AppSetup = "vault" | "account" | "key" | "desktop" | "open" | "custom";
 
 const CONNECTOR_SETUP = {
-  slack: "channel",
-  discord: "channel",
-  telegram: "channel",
-  whatsapp: "channel",
   onepassword: "vault",
   bitwarden: "vault",
   protonpass: "vault",
@@ -129,12 +116,10 @@ export function appSetup(app: MarketplaceApp): AppSetup {
     }
     case "custom":
       return "custom";
-    case "x":
-      return "channel";
   }
 }
 
-export interface MarketplaceConnector {
+interface MarketplaceConnector {
   readonly detail: ConnectorDetail;
   ready: () => boolean;
   readonly connect?: (() => void) | undefined;
@@ -159,24 +144,13 @@ export interface MarketplaceServerSlots {
 }
 
 export interface MarketplaceModel {
-  listAgents: CatalogList<MarketplaceAgentSummary>;
-  agentHomeCache?: MarketplaceHomeCache<MarketplaceAgentSummary> | undefined;
-  loadAgent: (id: string) => Promise<MarketplaceAgentDetail | undefined>;
-  agentState: (listing: MarketplaceAgentSummary) => AgentListingState | null;
-  agentBusy: (listingId: string) => boolean;
-  addAgent: (listing: MarketplaceAgentDetail | MarketplaceAgentSummary, update?: boolean) => Promise<boolean>;
-  openChat: (listingId: string) => void;
-
-  listSkills: CatalogList<MarketplaceSkillSummary>;
-  skillHomeCache?: MarketplaceHomeCache<MarketplaceSkillSummary> | undefined;
   loadSkill: (id: string) => Promise<MarketplaceSkillDetail | undefined>;
-  skillListing: (id: string) => Promise<MarketplaceSkillSummary | undefined>;
   agents: () => readonly MarketplaceAgent[];
   activeAgentId: () => string;
   readSkills: () => void;
   skillRead: (agentId: string) => SkillRead;
   installedSkill: (agentId: string, skillId: string) => InstalledSkill | undefined;
-  installedSkills?: ((agentId: string) => readonly InstalledSkill[]) | undefined;
+  installedSkills: (agentId: string) => readonly InstalledSkill[];
   skillBusy: (skillId: string) => boolean;
   changeSkill: (skill: MarketplaceSkillRef, change: MarketplaceSkillChange) => Promise<void>;
   setSkillEnabled: (agentId: string, skillId: string, on: boolean) => Promise<void>;
@@ -210,8 +184,6 @@ export interface MarketplaceModel {
   mcpAccess?: MarketplaceMcpAccess | undefined;
   servers?: MarketplaceServerSlots | undefined;
   runPrompt?: ((prompt: MarketplacePluginPrompt) => void) | undefined;
-  copyLink: (slug: string) => void;
-  copyListingLink: (link: MarketplaceListingLink) => void;
   openUrl: (url: string) => void;
   connector: (id: ConnectorId) => MarketplaceConnector | undefined;
 

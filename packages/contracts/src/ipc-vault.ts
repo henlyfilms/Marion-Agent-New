@@ -1,13 +1,3 @@
-import {
-  decodeList,
-  decodeRecord,
-  nullableString,
-  requiredBoolean,
-  requiredNumber,
-  requiredString,
-} from "./ipc-decoding";
-import { type DynamicRecord, isOneOf, isString } from "./runtime-values";
-
 export type VaultItemKind = "login" | "card" | "contact" | "apiKey";
 
 export interface VaultItemOrigin {
@@ -46,7 +36,7 @@ export function cardBrand(number: string): VaultCardBrand | null {
 
 export type VaultSecretField = "password" | "number" | "securityCode" | "key";
 
-export interface VaultLoginSummary extends VaultItemOrigin, VaultItemScope {
+interface VaultLoginSummary extends VaultItemOrigin, VaultItemScope {
   id: string;
   kind: "login";
   website: string;
@@ -87,7 +77,7 @@ export interface VaultContactSummary extends VaultContactFields, VaultItemOrigin
   kind: "contact";
 }
 
-export interface VaultApiKeySummary extends VaultItemOrigin, VaultItemScope {
+interface VaultApiKeySummary extends VaultItemOrigin, VaultItemScope {
   id: string;
   kind: "apiKey";
   name: string;
@@ -410,132 +400,3 @@ export const VAULT_COUNTRY_CODES = [
   "ZM",
   "ZW",
 ] as const;
-
-export type VaultCountryCode = (typeof VAULT_COUNTRY_CODES)[number];
-
-export interface VaultHostImportResult {
-  imported: number;
-  skipped: number;
-}
-
-const VAULT_STATUSES: readonly VaultStatus[] = ["ready", "unavailable", "unreadable"];
-const VAULT_SECRET_KEYS = ["password", "number", "securityCode", "key", "twoStepKey"] as const;
-
-function hostAddedBy(item: DynamicRecord): VaultItemOrigin {
-  if (item.addedBy === undefined) return {};
-  if (!isString(item.addedBy)) throw new Error("Invalid Vault response.");
-  return { addedBy: item.addedBy };
-}
-
-function hostScope(item: DynamicRecord): VaultItemScope {
-  if (item.agents === undefined) return {};
-  const { agents } = item;
-  if (!Array.isArray(agents) || agents.length > VAULT_AGENT_SCOPE_LIMIT || !agents.every(isString))
-    throw new Error("Invalid Vault response.");
-  return { agents: [...agents] };
-}
-
-function hostVaultItem(item: DynamicRecord): VaultItemSummary {
-  return { ...hostVaultItemFields(item), ...hostScope(item) };
-}
-
-function hostVaultItemFields(item: DynamicRecord): VaultItemSummary {
-  if (VAULT_SECRET_KEYS.some((key) => key in item)) throw new Error("Invalid Vault response.");
-  const id = requiredString(item, "id");
-  switch (item.kind) {
-    case "login":
-      return {
-        id,
-        ...hostAddedBy(item),
-        kind: "login",
-        website: requiredString(item, "website"),
-        username: requiredString(item, "username"),
-        notes: requiredString(item, "notes"),
-        hasPassword: requiredBoolean(item, "hasPassword"),
-        hasTwoStep: item.hasTwoStep === undefined ? false : requiredBoolean(item, "hasTwoStep"),
-      };
-    case "card": {
-      const { brand, fillSites } = item;
-      if (brand !== null && !isOneOf(VAULT_CARD_BRANDS, brand)) throw new Error("Invalid Vault response.");
-      const last4 = requiredString(item, "last4");
-      if (!/^\d{4}$/u.test(last4)) throw new Error("Invalid Vault response.");
-      if (!Array.isArray(fillSites) || !fillSites.every(isString)) throw new Error("Invalid Vault response.");
-      return {
-        id,
-        ...hostAddedBy(item),
-        kind: "card",
-        label: requiredString(item, "label"),
-        nameOnCard: requiredString(item, "nameOnCard"),
-        brand,
-        last4,
-        expMonth: requiredNumber(item, "expMonth"),
-        expYear: requiredNumber(item, "expYear"),
-        billingContactId: nullableString(item, "billingContactId"),
-        fillSites: [...fillSites],
-      };
-    }
-    case "contact":
-      return {
-        id,
-        ...hostAddedBy(item),
-        kind: "contact",
-        label: requiredString(item, "label"),
-        fullName: requiredString(item, "fullName"),
-        address: requiredString(item, "address"),
-        address2: requiredString(item, "address2"),
-        city: requiredString(item, "city"),
-        region: requiredString(item, "region"),
-        postalCode: requiredString(item, "postalCode"),
-        country: requiredString(item, "country"),
-        phone: requiredString(item, "phone"),
-        email: requiredString(item, "email"),
-      };
-    case "apiKey":
-      return {
-        id,
-        ...hostAddedBy(item),
-        kind: "apiKey",
-        name: requiredString(item, "name"),
-        notes: requiredString(item, "notes"),
-        hasKey: requiredBoolean(item, "hasKey"),
-      };
-    default:
-      throw new Error("Invalid Vault response.");
-  }
-}
-
-export function decodeHostVaultState(value: unknown, agentScope = false): VaultState {
-  const state = decodeRecord(value, "Vault response");
-  if (!isOneOf(VAULT_STATUSES, state.status)) throw new Error("Invalid Vault response.");
-  return {
-    status: state.status,
-    items: decodeList(state.items, "Vault item", hostVaultItem),
-    ...(agentScope ? { agentScope: true } : {}),
-  };
-}
-
-export function decodeHostVaultImport(value: unknown): VaultHostImportResult {
-  const answer = decodeRecord(value, "Vault import response");
-  return { imported: requiredNumber(answer, "imported"), skipped: requiredNumber(answer, "skipped") };
-}
-
-function hostTwoStepCode(item: DynamicRecord): VaultTwoStepCode {
-  const code = requiredString(item, "code");
-  if (!/^\d{6,8}$/u.test(code)) throw new Error("Invalid Vault response.");
-  return {
-    id: requiredString(item, "id"),
-    code,
-    period: requiredNumber(item, "period"),
-    remainingMs: requiredNumber(item, "remainingMs"),
-  };
-}
-
-export function decodeHostVaultCodes(value: unknown): VaultTwoStepCodes {
-  const answer = decodeRecord(value, "Vault response");
-  return { codes: decodeList(answer.codes, "Vault code", hostTwoStepCode) };
-}
-
-export function decodeHostVaultSecret(value: unknown): string {
-  const answer = decodeRecord(value, "Vault response");
-  return requiredString(answer, "value");
-}

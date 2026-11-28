@@ -1,11 +1,10 @@
-import { ProviderLogo } from "@openbot/brand";
-import { creditModelMakerNamed } from "@openbot/contracts/credits";
+import { ProviderLogo } from "@marion/brand";
 import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type WorkflowMediaKind,
   workflowMediaResolutions,
   workflowVideoDurations,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   buttonVariants,
   ChevronDown,
@@ -18,11 +17,10 @@ import {
   Popover,
   Search,
   Tabs,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { isApiKeyAccount, providerAccountName } from "../../components/provider-accounts";
 import { useText } from "../../text";
-import { MakerLogo } from "../credits/MakerLogo";
 import { createPickerFades, type PickerChip, type PickerOption, PickerRow, pickerMatches } from "./WorkflowPicker";
 import { Hint } from "./workflow-board";
 import { resolutionsBySize } from "./workflow-media-step";
@@ -41,14 +39,7 @@ const entryKey = (provider: string, accountId: string | null) => (accountId ? `$
 const rowValue = (entry: string, model: string) => `${entry}|${model}`;
 
 function ModelLogo(props: { model: WorkflowImageModel }) {
-  return (
-    <Show
-      when={props.model.provider === "openbot" && creditModelMakerNamed(props.model.maker)}
-      fallback={<ProviderLogo provider={props.model.provider} class="wfn-model-logo" />}
-    >
-      {(maker) => <MakerLogo maker={maker()} mono />}
-    </Show>
-  );
+  return <ProviderLogo provider={props.model.provider} class="wfn-model-logo" />;
 }
 
 function span(values: readonly string[]): string | undefined {

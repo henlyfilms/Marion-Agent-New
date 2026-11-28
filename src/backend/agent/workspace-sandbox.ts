@@ -1,7 +1,7 @@
 import { lstat, readlink, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
-import { type AgentSummary, workspaceAccessEnforced } from "@openbot/contracts/ipc";
+import { type AgentSummary, workspaceAccessEnforced } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { isMissingFileError } from "../file-errors";
 import { isPathInside } from "../path-containment";
@@ -14,8 +14,8 @@ export function codexSandboxMode(agent: SandboxedAgent): "workspace-write" | "da
 
 export type CodexApprovalPolicy = "untrusted" | "on-request";
 
-export function codexApprovalPolicy(agent: Pick<AgentSummary, "access">, asksFirst: boolean): CodexApprovalPolicy {
-  return asksFirst && !workspaceAccessEnforced(agent) ? "untrusted" : "on-request";
+export function codexApprovalPolicy(agent: Pick<AgentSummary, "access">): CodexApprovalPolicy {
+  return workspaceAccessEnforced(agent) ? "on-request" : "untrusted";
 }
 
 const foundFolders = new Map<string, boolean>();

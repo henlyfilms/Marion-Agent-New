@@ -1,11 +1,13 @@
-import { APP_LOGO_COLOR_HEX, APP_LOGO_COLORS, type AppLogoColor } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { Button } from "@openbot/ui";
+import { APP_LOGO_COLOR_HEX, APP_LOGO_COLORS, type AppLogoColor } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { Button } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 import { useText } from "../../text";
 
 const COLOR_LABEL_KEYS = {
+  marionberry: "settings.logoColor.marionberry",
+  cobalt: "settings.logoColor.cobalt",
   lavender: "settings.logoColor.lavender",
   green: "settings.logoColor.green",
   gold: "settings.logoColor.gold",

@@ -1,0 +1,11 @@
+name = "marion-webhook-relay"
+main = "src/worker.ts"
+compatibility_date = "2026-10-01"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "WebhookRelayObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WebhookRelayObject"]

@@ -1,31 +1,29 @@
-import { agentSteersTurns } from "@openbot/contracts/agent-providers";
-import { rasterImageMimeType } from "@openbot/contracts/attachment-files";
+import { agentSteersTurns } from "@marion/contracts/agent-providers";
+import { rasterImageMimeType } from "@marion/contracts/attachment-files";
 import {
   attachmentReferenceIds,
   expandAttachmentReferences,
   rewriteAttachmentReferences,
   serializeAttachmentReference,
-} from "@openbot/contracts/attachment-references";
-import { fileQuoteTarget } from "@openbot/contracts/chat-tag-references";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+} from "@marion/contracts/attachment-references";
+import { fileQuoteTarget } from "@marion/contracts/chat-tag-references";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AttachmentDataInput,
   type DraftAttachment,
   LOCAL_SERVER_ID,
   type QueueDelivery,
-} from "@openbot/contracts/ipc";
-import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@openbot/contracts/team-protocol/current";
-import { isQueueEditRejected, TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import type { QuestionPromptComposerAnswer } from "@openbot/ui/components/QuestionPromptBubble";
+} from "@marion/contracts/ipc";
+import { isQueueEditRejected } from "@marion/contracts/team-protocol/queue-edit-v1";
+import type { QuestionPromptComposerAnswer } from "@marion/ui/components/QuestionPromptBubble";
 import {
   type ComposerPasteResult,
   type ComposerSelection,
   expandComposerMentions,
-} from "@openbot/ui/features/conversation/ComposerEditor";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/ComposerEditor";
+import { currentText } from "@marion/ui/text";
 import { playActionSound } from "../../../action-sounds";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
-import { rememberAttachmentKinds } from "../attachment-analytics";
 import { type PastedComposerCopy, rememberComposerFile } from "../composer-clipboard";
 import {
   copyComposerDraft,
@@ -234,7 +232,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       pendingSave.editId === deps.editingEditId()
     ) {
       for (const attachment of selected)
-        void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, target.serverId);
+        void conversationRuntime().agent.discardDraftAttachment(attachment.id, target.serverId);
       deps.setComposerError(t("composer.error.saveUnconfirmed"), target);
       return [];
     }
@@ -244,7 +242,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const available = Math.max(0, INPUT_LIMITS.attachments - draft.attachments.length);
     const accepted = selected.slice(0, available);
     for (const attachment of selected.slice(available)) {
-      void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, target.serverId);
+      void conversationRuntime().agent.discardDraftAttachment(attachment.id, target.serverId);
     }
     const editId = deps.editingEditId();
     const deliveryId = deps.editingDeliveryId();
@@ -256,7 +254,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       accepted.length
     ) {
       try {
-        await conversationRuntime(deps.props).agent.editQueuedMessage(
+        await conversationRuntime().agent.editQueuedMessage(
           {
             agentId: target.agentId,
             deliveryId,
@@ -268,8 +266,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         );
         if (deps.editingEditId() !== editId) throw new Error(t("composer.error.editEnded"));
       } catch (error) {
-        for (const item of accepted)
-          void conversationRuntime(deps.props).agent.discardDraftAttachment(item.id, target.serverId);
+        for (const item of accepted) void conversationRuntime().agent.discardDraftAttachment(item.id, target.serverId);
         deps.setConversationError(target, errorMessage(error, t("composer.error.keepAttachments")));
         return [];
       }
@@ -277,7 +274,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const currentDraft = deps.drafts()[key] ?? EMPTY_DRAFT;
     const remaining = Math.max(0, INPUT_LIMITS.attachments - currentDraft.attachments.length);
     for (const item of accepted.splice(remaining))
-      void conversationRuntime(deps.props).agent.discardDraftAttachment(item.id, target.serverId);
+      void conversationRuntime().agent.discardDraftAttachment(item.id, target.serverId);
     deps.setDrafts((current) => ({
       ...current,
       [key]: {
@@ -316,7 +313,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       return result;
     };
     const requestId = crypto.randomUUID();
-    const runtime = conversationRuntime(deps.props);
+    const runtime = conversationRuntime();
     deps.attachmentImports.set(requestId, target);
     deps.syncAttachmentImports();
     deps.clearConversationError(target);
@@ -378,7 +375,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         [key]: { ...draft, attachments: draft.attachments.filter((attachment) => !released.has(attachment.id)) },
       };
     });
-    const runtime = conversationRuntime(deps.props);
+    const runtime = conversationRuntime();
     void copied.then((read) => {
       const unread = attachments.filter((attachment) => released.has(attachment.id) && !read.has(attachment.id));
       if (unread.length)
@@ -410,10 +407,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (deps.editingDeliveryId() && !(await cancelQueuedMessageEdit())) return;
     if (deps.props.agent?.id !== agentId || (deps.props.server?.id ?? "local") !== serverId) return;
     const backup = copyComposerDraft(deps.currentDraft());
-    const supportsHold =
-      deps.props.server?.kind !== "remote" ||
-      Boolean(deps.props.server.compatibility?.capabilities.includes(TEAM_QUEUE_EDIT_CAPABILITY));
-    const editId = supportsHold ? crypto.randomUUID() : null;
+    const editId = crypto.randomUUID();
     const setEditingDraft = (original: QueueDelivery) => {
       deps.setEditingAgentId(agentId);
       deps.setEditingServerId(serverId);
@@ -449,14 +443,14 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         });
       setEditingDraft(delivery);
       if (editId) {
-        const held = await conversationRuntime(deps.props).agent.editQueuedMessage(
+        const held = await conversationRuntime().agent.editQueuedMessage(
           { agentId, action: "begin", deliveryId: delivery.id, editId },
           serverId,
         );
         const original = held.deliveries.find((item) => item.id === delivery.id);
         if (!original) throw new Error(t("composer.error.queuedUnavailable"));
         if (backup.attachments.length) {
-          await conversationRuntime(deps.props).agent.editQueuedMessage(
+          await conversationRuntime().agent.editQueuedMessage(
             {
               agentId,
               action: "retain-attachments",
@@ -504,7 +498,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (target && editId && deliveryId && !unavailable) {
       deps.setSubmitting(true);
       try {
-        await conversationRuntime(deps.props).agent.editQueuedMessage(
+        await conversationRuntime().agent.editQueuedMessage(
           { agentId: target.agentId, action: "cancel", deliveryId, editId },
           serverId,
         );
@@ -525,7 +519,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     ]);
     for (const attachment of draft.attachments) {
       if (!preservedAttachmentIds.has(attachment.id)) {
-        void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, serverId);
+        void conversationRuntime().agent.discardDraftAttachment(attachment.id, serverId);
       }
     }
     if (target) {
@@ -556,8 +550,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.editingOriginalAttachmentIds(),
       changed,
     );
-    for (const attachment of dropped)
-      void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, serverId);
+    for (const attachment of dropped) void conversationRuntime().agent.discardDraftAttachment(attachment.id, serverId);
     deps.setDrafts((current) => ({ ...current, [composerDraftKey(target)]: next }));
     clearQueueEditState();
     const deleted = ended?.status === "cancelled";
@@ -639,7 +632,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     deps.setComposerError(null, { agentId, serverId });
     if (editId && !hasPending) {
       try {
-        const held = await conversationRuntime(deps.props).agent.editQueuedMessage(
+        const held = await conversationRuntime().agent.editQueuedMessage(
           { agentId, action: "begin", deliveryId, editId },
           serverId,
         );
@@ -647,7 +640,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
           throw new Error(t("composer.error.queuedUnavailable"));
         const backupAttachments = (deps.editingDraftBackup()?.attachments ?? []).map((attachment) => attachment.id);
         if (backupAttachments.length) {
-          await conversationRuntime(deps.props).agent.editQueuedMessage(
+          await conversationRuntime().agent.editQueuedMessage(
             { agentId, action: "retain-attachments", deliveryId, editId, attachmentDraftIds: backupAttachments },
             serverId,
           );
@@ -699,7 +692,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     let saved = false;
     try {
       if (editId) {
-        await conversationRuntime(deps.props).agent.editQueuedMessage(
+        await conversationRuntime().agent.editQueuedMessage(
           { agentId, action: "save", deliveryId, editId, text, keepAttachmentIds, attachmentDraftIds },
           serverId,
         );
@@ -735,7 +728,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.editingDeliveryId() === deliveryId
     ) {
       for (const attachment of deps.editingDraftBackup()?.attachments ?? []) {
-        void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, serverId);
+        void conversationRuntime().agent.discardDraftAttachment(attachment.id, serverId);
       }
       clearQueueEditState();
     }
@@ -798,7 +791,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       if (deps.submitting() || !promptAnswer.answer(text)) return false;
       if (claimDictatedSend(target)) forgetDictatedMessage(target);
       if (voice?.recordingDraftId)
-        void conversationRuntime(deps.props)
+        void conversationRuntime()
           .agent.discardDraftAttachment(voice.recordingDraftId, LOCAL_SERVER_ID)
           .catch(() => {});
       stopTeamTyping();
@@ -853,16 +846,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const queued = sendWaits(target);
     const send = deps.props.onSendMessage;
     const steerQueued = agentSteers() ? deps.props.onSteerQueuedMessage : deps.props.onSendQueuedMessageNow;
-    const server = deps.props.server;
-    const retrySafe =
-      target.serverId === LOCAL_SERVER_ID ||
-      (server?.id === target.serverId &&
-        (server.kind !== "remote" ||
-          Boolean(server.compatibility?.capabilities.includes(TEAM_MESSAGE_CLIENT_ID_CAPABILITY))));
+    const retrySafe = target.serverId === LOCAL_SERVER_ID || deps.props.server?.id === target.serverId;
     const voiceRecordingDraftId = voice?.recordingDraftId ?? null;
     const dictatedSent = claimDictatedSend(target);
     deps.pendingSends.add(target, { draft, text, retrySafe, voiceRecordingDraftId, queued }, async (pending) => {
-      rememberAttachmentKinds(pending.draft.attachments);
       const result = await send(
         pending.text,
         pending.draft.attachments.map((item) => item.id),
@@ -904,13 +891,13 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (!target) return;
     const removed = deps.pendingSends.remove(target, clientMessageId);
     for (const attachment of removed?.draft.attachments ?? [])
-      void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, target.serverId);
+      void conversationRuntime().agent.discardDraftAttachment(attachment.id, target.serverId);
     if (removed) discardVoiceRecording(removed);
   }
 
   function discardVoiceRecording(send: PendingSend): void {
     if (send.voiceRecordingDraftId)
-      void conversationRuntime(deps.props)
+      void conversationRuntime()
         .agent.discardDraftAttachment(send.voiceRecordingDraftId, LOCAL_SERVER_ID)
         .catch(() => {});
   }
@@ -990,7 +977,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   async function sendCardFile(body: string, file: File): Promise<boolean> {
     const target = deps.currentTarget();
     if (!target || deps.submitting() || !deps.agentReady()) return false;
-    const runtime = conversationRuntime(deps.props);
+    const runtime = conversationRuntime();
     const attachments = await importPastedFiles(
       [file],
       () => 0,

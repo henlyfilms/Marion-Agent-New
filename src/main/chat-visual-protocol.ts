@@ -8,7 +8,7 @@ import {
   chatVisualAppTheme,
   chatVisualDocument,
   withoutResourceHints,
-} from "@openbot/contracts/chat-visual";
+} from "@marion/contracts/chat-visual";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
 const DOCUMENT_MIME_TYPES = new Set(["text/html", "application/xhtml+xml", "image/svg+xml"]);
@@ -20,10 +20,10 @@ function baseMimeType(mimeType: string): string {
 const STATIC_PAGE_POLICY = [
   "sandbox",
   "default-src 'none'",
-  "style-src 'unsafe-inline' openbot-visual:",
-  "img-src data: blob: openbot-visual:",
-  "font-src data: openbot-visual:",
-  "media-src data: blob: openbot-visual:",
+  "style-src 'unsafe-inline' marion-visual:",
+  "img-src data: blob: marion-visual:",
+  "font-src data: marion-visual:",
+  "media-src data: blob: marion-visual:",
   "form-action 'none'",
 ].join("; ");
 

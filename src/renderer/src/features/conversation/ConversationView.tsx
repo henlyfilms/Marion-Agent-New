@@ -1,10 +1,10 @@
-import { agentProviderDescriptor, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
-import { DEFAULT_AGENT_ACCESS } from "@openbot/contracts/ipc";
-import { ConfirmDialog } from "@openbot/ui";
-import { AgentFolderDropOverlay, createAgentFolders } from "@openbot/ui/features/conversation/AgentFolders";
-import { MessageSelectionActions } from "@openbot/ui/features/conversation/SelectionActions";
-import { CoveredVoiceRecording } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
-import { useText } from "@openbot/ui/text";
+import { agentProviderDescriptor, isKnownAgentProvider } from "@marion/contracts/agent-providers";
+import { DEFAULT_AGENT_ACCESS } from "@marion/contracts/ipc";
+import { ConfirmDialog } from "@marion/ui";
+import { AgentFolderDropOverlay, createAgentFolders } from "@marion/ui/features/conversation/AgentFolders";
+import { MessageSelectionActions } from "@marion/ui/features/conversation/SelectionActions";
+import { CoveredVoiceRecording } from "@marion/ui/features/conversation/VoiceRecordingMorph";
+import { useText } from "@marion/ui/text";
 import { Portal } from "@solidjs/web";
 import { createEffect, Show } from "solid-js";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
@@ -68,7 +68,7 @@ export function ConversationView(props: ConversationProps) {
   const folderCalls = agentFolderCalls();
   function folderDropAgent() {
     const agent = props.agent;
-    if (!agent || props.server?.kind !== "local" || props.runtime) return undefined;
+    if (!agent || props.server === undefined) return undefined;
     if (isKnownAgentProvider(agent.provider) && agentProviderDescriptor(agent.provider).foldersInFullAccess)
       return agent;
     return (agent.access ?? DEFAULT_AGENT_ACCESS) === "workspace" ? agent : undefined;
@@ -112,10 +112,7 @@ export function ConversationView(props: ConversationProps) {
         onDragLeave={(event) => {
           if (isDragLeavingConversation(event.currentTarget, event.relatedTarget)) setDropActive(false);
         }}
-        onDrop={(event) => {
-          event.preventDefault();
-          if (props.runtime?.importFiles) void props.runtime.importFiles([...(event.dataTransfer?.files ?? [])]);
-        }}
+        onDrop={(event) => event.preventDefault()}
       >
         <MessageSelectionActions
           contextKey={conversationOwnerId(props)}

@@ -2,12 +2,11 @@ import {
   type AgentApproval,
   type AgentApprovalPermissions,
   type AgentEvent,
-  type AgentSyncChangedEvent,
   isAgentEvent,
   type ScopedAgentEvent,
-} from "@openbot/contracts/ipc";
-import { decodeRecord, nullableString, requiredString } from "@openbot/contracts/ipc-decoding";
-import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { decodeRecord, nullableString, requiredString } from "@marion/contracts/ipc-decoding";
+import { isBoolean, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 const APPROVAL_KINDS = ["command", "file-change", "permissions"] as const;
 
@@ -19,11 +18,6 @@ export function decodeScopedAgentEvent(value: unknown): ScopedAgentEvent {
   if (bufferedLive === undefined) return { serverId, event };
   if (!isBoolean(bufferedLive)) throw new Error("Invalid agent event.");
   return { serverId, event, bufferedLive };
-}
-
-export function decodeAgentSyncChangedEvent(value: unknown): AgentSyncChangedEvent {
-  const change = decodeRecord(value, "sync change");
-  return { serverId: requiredString(change, "serverId"), name: requiredString(change, "name") };
 }
 
 function agentEvent(value: unknown): AgentEvent {

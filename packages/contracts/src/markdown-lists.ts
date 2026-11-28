@@ -4,7 +4,7 @@ export interface MarkdownListEdit {
   replacements?: MarkdownListReplacement[];
 }
 
-export interface MarkdownListReplacement {
+interface MarkdownListReplacement {
   start: number;
   end: number;
   text: string;

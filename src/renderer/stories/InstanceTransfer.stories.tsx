@@ -1,16 +1,14 @@
-import { CopyAgentsDialog } from "@openbot/ui/features/transfer/CopyAgentsDialog";
-import { InstanceTransferView } from "@openbot/ui/features/transfer/InstanceTransferView";
+import { InstanceTransferView } from "@marion/ui/features/transfer/InstanceTransferView";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_AGENT_SUMMARIES, STORY_SERVERS } from "./fixtures";
+import { STORY_AGENT_SUMMARIES } from "./fixtures";
 import {
   INSTANCE_TRANSFER_PREVIEW,
   INSTANCE_TRANSFER_RESULT,
   INSTANCE_TRANSFER_SUMMARY,
   INSTANCE_TRANSFER_WARNINGS,
 } from "./instance-transfer-fixtures";
-import { MANY_AGENTS } from "./marketplace-story-support";
 import { ServerSettingsStory, serverSettingsArgs } from "./server-settings-story";
 
 const meta = {
@@ -91,7 +89,7 @@ export const ExportSaved: Story = {
   name: "Export: saved",
   render: () => (
     <Stage
-      args={viewArgs({ screen: "export", exportPhase: "saved", exportFileName: "openbot-transfer-2026-10-13.zip" })}
+      args={viewArgs({ screen: "export", exportPhase: "saved", exportFileName: "marion-transfer-2026-10-13.zip" })}
     />
   ),
 };
@@ -159,88 +157,6 @@ export const ImportResult: Story = {
         importPhase: "done",
         result: { ...INSTANCE_TRANSFER_RESULT, agents: STORY_AGENT_SUMMARIES.slice(0, 2) },
       })}
-    />
-  ),
-};
-
-export const CopyInServerSettings: Story = {
-  name: "Copy: server settings",
-  render: () => (
-    <ServerSettingsStory
-      settings={{
-        ...serverSettingsArgs(),
-        instanceTransfer: { onSignIn: fn(), copy: { servers: STORY_SERVERS, onOpenServer: fn() } },
-        initialSection: "transfer",
-      }}
-    />
-  ),
-};
-
-type CopyArgs = Parameters<typeof CopyAgentsDialog>[0];
-
-const [LOCAL_SERVER, TEAM_SERVER] = STORY_SERVERS;
-
-const TEAM_AGENTS = [...INSTANCE_TRANSFER_SUMMARY.agents, ...STORY_AGENT_SUMMARIES.slice(0, 2)];
-
-const copyArgs = (overrides: Partial<CopyArgs> = {}): CopyArgs => ({
-  servers: STORY_SERVERS,
-  fromId: LOCAL_SERVER?.id ?? "local",
-  toId: TEAM_SERVER?.id ?? null,
-  onFromChange: fn(),
-  onToChange: fn(),
-  fromAgents: STORY_AGENT_SUMMARIES,
-  toAgents: TEAM_AGENTS,
-  loadError: null,
-  phase: "idle",
-  result: null,
-  error: null,
-  onCopy: fn(),
-  onOpenServer: fn(),
-  onClose: fn(),
-  ...overrides,
-});
-
-export const Copy: Story = { name: "Copy", render: () => <CopyAgentsDialog {...copyArgs()} /> };
-
-export const CopyManyAgents: Story = {
-  name: "Copy: 50 agents",
-  render: () => <CopyAgentsDialog {...copyArgs({ fromAgents: MANY_AGENTS })} />,
-};
-
-export const CopyLoading: Story = {
-  name: "Copy: reading agents",
-  render: () => <CopyAgentsDialog {...copyArgs({ fromAgents: null, toAgents: null })} />,
-};
-
-export const CopyCopying: Story = {
-  name: "Copy: copying",
-  render: () => <CopyAgentsDialog {...copyArgs({ phase: "copying" })} />,
-};
-
-export const CopySending: Story = {
-  name: "Copy: sending to a joined server",
-  render: () => (
-    <CopyAgentsDialog {...copyArgs({ phase: "copying", progress: { sent: 184_549_376, total: 314_691_120 } })} />
-  ),
-};
-
-export const CopyDone: Story = {
-  name: "Copy: done",
-  render: () => (
-    <CopyAgentsDialog
-      {...copyArgs({
-        phase: "done",
-        result: { ...INSTANCE_TRANSFER_RESULT, agents: STORY_AGENT_SUMMARIES.slice(0, 3) },
-      })}
-    />
-  ),
-};
-
-export const CopyFailed: Story = {
-  name: "Copy: failed",
-  render: () => (
-    <CopyAgentsDialog
-      {...copyArgs({ error: "This transfer file is too large for the joined server. Choose fewer agents." })}
     />
   ),
 };

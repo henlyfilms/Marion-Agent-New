@@ -1,6 +1,6 @@
-import { Button } from "@openbot/ui";
-import { WhatsNewDialog } from "@openbot/ui/features/updates/WhatsNewDialog";
-import type { WhatsNewNotes, WhatsNewRelease } from "@openbot/ui/features/updates/whats-new";
+import { Button } from "@marion/ui";
+import { WhatsNewDialog } from "@marion/ui/features/updates/WhatsNewDialog";
+import type { WhatsNewNotes, WhatsNewRelease } from "@marion/ui/features/updates/whats-new";
 import { createSignal, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -50,7 +50,7 @@ const RELEASE_0_22: WhatsNewRelease = {
     {
       type: "added",
       items: [
-        "Use Gemini with a Google AI Pro or Ultra plan. OpenBot signs in through your browser.",
+        "Use Gemini with a Google AI Pro or Ultra plan. Marion Agent signs in through your browser.",
         "Turn Computer Use off for one agent in its settings.",
         "Select the interface language on mobile.",
       ],
@@ -62,7 +62,7 @@ const RELEASE_0_22: WhatsNewRelease = {
     {
       type: "fixed",
       items: [
-        "End the turns of a provider client that stopped. Before, these turns stayed in progress until OpenBot restarted.",
+        "End the turns of a provider client that stopped. Before, these turns stayed in progress until Marion Agent restarted.",
         "Keep queued messages when a file delete fails.",
       ],
     },
@@ -93,7 +93,6 @@ const args: Parameters<typeof WhatsNewDialog>[0] = {
   previousVersion: "0.22.0",
   notes: { status: "ready", releases: [RELEASE_0_23] },
   onRetry: fn(),
-  onOpenChangelog: fn(),
 };
 
 const meta = {

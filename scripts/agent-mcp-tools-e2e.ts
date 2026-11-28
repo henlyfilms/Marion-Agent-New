@@ -3,16 +3,16 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
-} from "@openbot/contracts/ipc";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { createMarionLogger } from "@marion/logging";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { Effect } from "effect";
 import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import {
@@ -27,13 +27,13 @@ import {
   mcpToolCallResponse,
 } from "../src/backend/agent/mcp-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { MarionDatabase } from "../src/backend/marion-database";
 import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-store";
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
+import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/plugin-catalog-servers";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-mcp-tools-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/agent-mcp-tools-e2e");
 const URL_SECRET = "url-secret-7f3a91";
 const HEADER_SECRET = "header-secret-2c8d40";
 
@@ -181,8 +181,8 @@ interface Call {
   removed: string[];
 }
 
-const root = await mkdtemp(join(tmpdir(), "openbot-agent-mcp-tools-"));
-const database = new OpenBotDatabase(root);
+const root = await mkdtemp(join(tmpdir(), "marion-agent-mcp-tools-"));
+const database = new MarionDatabase(root);
 const servers: Record<Mode, { url: string; close: () => Promise<void> }> = {
   open: await mcpServer("open"),
   "sign-in": await mcpServer("sign-in"),
@@ -212,7 +212,7 @@ try {
     servers: store,
     credentials: NO_PROVIDER_CREDENTIALS,
     computerUseMcpServer: () => null,
-    logger: createOpenBotLogger("agent-service", () => undefined),
+    logger: createMarionLogger("agent-service", () => undefined),
     hooks: {
       emitError: () => undefined,
       refreshAllAgentRuntimes: () =>
@@ -531,7 +531,7 @@ try {
       }),
       mcpAuthorization: () => Effect.succeed(null),
     },
-    logger: createOpenBotLogger("agent-service", () => undefined),
+    logger: createMarionLogger("agent-service", () => undefined),
     hooks: { emitError: () => undefined, refreshAllAgentRuntimes: () => Effect.void },
   });
   const githubTools = mcpServersFromGateway(githubGateway);
@@ -549,7 +549,7 @@ try {
     githubTools,
   );
   assert.equal(githubTested.success, false);
-  assert.match(githubTested.result.error ?? "", /part of OpenBot/u);
+  assert.match(githubTested.result.error ?? "", /part of Marion Agent/u);
   const githubRemoved = await call(
     "the GitHub connection is not removed",
     "remove_mcp_server",
@@ -561,7 +561,7 @@ try {
   assert.equal(githubRemoved.approvals.length, 0);
 
   const reserved = await call("a reserved name is refused", "save_mcp_server", {
-    name: "openbot",
+    name: "marion",
     url: servers.open.url,
   });
   assert.equal(reserved.success, false);

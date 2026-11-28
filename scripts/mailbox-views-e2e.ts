@@ -8,9 +8,9 @@ import { withDatabaseTransaction } from "../src/backend/agent/conversation-runti
 import type { MailboxProjectionState } from "../src/backend/database/mailbox-projection";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/mailbox-views-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/mailbox-views-e2e");
 const AGENTS = 85;
 const MESSAGES = 70_000;
 const QUEUED_PER_AGENT = 3;
@@ -174,10 +174,10 @@ function emitQueueReads(mailbox: MailboxStore, agent: string): void {
 }
 
 const report: Report = { agents: AGENTS, messages: MESSAGES, timings: {}, passed: false };
-const root = await mkdtemp(join(tmpdir(), "openbot-mailbox-views-"));
+const root = await mkdtemp(join(tmpdir(), "marion-mailbox-views-"));
 try {
   const path = join(root, "profile");
-  const database = new OpenBotDatabase(path);
+  const database = new MarionDatabase(path);
   await runCauseEffect(database.initialize());
   const seeded = seedState();
   report.seedMs = measure(() => database.replaceMailboxState("seed", seeded, "mailbox.seeded"));

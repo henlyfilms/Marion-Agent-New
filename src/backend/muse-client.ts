@@ -1,16 +1,16 @@
 import { EventEmitter } from "node:events";
 import { readFile, realpath } from "node:fs/promises";
 import { toNamespacedPath } from "node:path";
+import { attachmentMimeTypeForName } from "@marion/contracts/attachment-files";
+import { isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { redactText } from "@marion/logging";
 import {
   type Connection,
   type SendUserTurnOptions,
   type SpawnedMspConnection,
   spawnMspConnection,
 } from "@muse-code/sdk";
-import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
-import { isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { redactText } from "@openbot/logging";
 import { Effect, Exit, Fiber, Option, Schema, Scope } from "effect";
 import { shownFailureDetail } from "./acp-flavor";
 import { secretElicitationField } from "./agent/prompts";
@@ -347,7 +347,6 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
           : ["serve", "--trust-workspace", "--disable-sandbox"],
       );
       const target = this.#options.confine?.(base) ?? base;
-      if (target.windowsVerbatimArguments) throw new Error(sourceText("error.provider.museNativeWindows"));
       const environment: NodeJS.ProcessEnv = {
         ...(this.#options.env ?? process.env),
         ...cliPathEnvironment(this.#cli),
@@ -389,7 +388,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
   ): Effect.fn.Return<SpawnedMspConnection, ProviderClientOperationError> {
     const host = yield* providerCall(() =>
       handshake.initialize({
-        clientInfo: { name: "openbot", version: "1" },
+        clientInfo: { name: "marion", version: "1" },
         capabilities: { requestedCapabilities: ["sessionMcp"] },
       }),
     ).pipe(
@@ -882,7 +881,7 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     }
     if (method === "session/tokenUsage") {
       const usage = yield* this.#decode(MuseUsage, params);
-      this.#emit("openbot/usage", {
+      this.#emit("marion/usage", {
         threadId: thread.id,
         turnId: usage.turnId,
         usage: {

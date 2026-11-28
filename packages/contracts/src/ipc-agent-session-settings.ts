@@ -2,7 +2,7 @@ import { isBoundedString } from "./ipc-bounded-values";
 import { isDynamicRecord } from "./runtime-values";
 
 export type AgentSessionSettingValue = string | boolean;
-export interface AgentSessionSettingChoice {
+interface AgentSessionSettingChoice {
   value: string;
   name: string;
   description?: string;

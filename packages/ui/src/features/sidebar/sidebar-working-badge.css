@@ -1,8 +1,8 @@
 .agent-row-agent-status-working {
   width: 30px;
   height: 16px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-bg-surface);
   box-shadow: none;
 }
 
@@ -15,18 +15,33 @@
 .agent-row-agent-status-working .agent-row-thinking-dots i {
   width: 7px;
   height: 7px;
-  border-radius: var(--openbot-radius-pill);
-  background: url("../../assets/plush/ball-lilac.webp") center / contain no-repeat;
+  border-radius: var(--marion-radius-pill);
+  background: radial-gradient(
+    circle at 38% 32%,
+    var(--marion-berry-plum-light),
+    var(--marion-berry-plum) 72%,
+    var(--marion-berry-plum-shade)
+  );
   transform-origin: 50% 100%;
   animation: none;
 }
 
 .agent-row-agent-status-working .agent-row-thinking-dots i:nth-child(2) {
-  background-image: url("../../assets/plush/ball-mint.webp");
+  background: radial-gradient(
+    circle at 38% 32%,
+    var(--marion-berry-blue-light),
+    var(--marion-berry-blue) 72%,
+    var(--marion-berry-blue-shade)
+  );
 }
 
 .agent-row-agent-status-working .agent-row-thinking-dots i:nth-child(3) {
-  background-image: url("../../assets/plush/ball-pink.webp");
+  background: radial-gradient(
+    circle at 38% 32%,
+    var(--marion-berry-raspberry-light),
+    var(--marion-berry-raspberry) 72%,
+    var(--marion-berry-raspberry-shade)
+  );
 }
 
 @media (prefers-reduced-motion: no-preference) {

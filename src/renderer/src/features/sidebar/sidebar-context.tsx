@@ -1,9 +1,6 @@
-import type { ServerSummary, SidebarLayoutAction, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
-import { SIDEBAR_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
-import { currentText } from "@openbot/ui/text";
+import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@marion/contracts/ipc";
 import { createMemo, createSignal } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import {
   normalizeSidebarPeopleOrder,
@@ -18,7 +15,7 @@ import { defaultSidebarLayout } from "./sidebar-sections";
 const Sidebar = createSimpleContext({
   name: "Sidebar",
   init: () => {
-    const { servers, activeServerId, activeServerSupportsCapability } = useServers();
+    const { activeServerId } = useServers();
 
     const [sidebarLayout, setSidebarLayout] = createSignal<SidebarLayoutSnapshot>(defaultSidebarLayout());
     const [sidebarPeopleOrderByServer, setSidebarPeopleOrderByServer] = createSignal<SidebarPeopleOrderByServer>(
@@ -27,11 +24,7 @@ const Sidebar = createSimpleContext({
     const preferences = createSidebarPreferences({
       scope: activeServerId,
       sync: {
-        supports: (serverId) =>
-          serverSupportsCapability(
-            servers().find((server) => server.id === serverId),
-            SIDEBAR_PINS_CAPABILITY,
-          ),
+        supports: () => true,
         read: (serverId) => sidebarPort().agent.getSidebarPins(serverId),
         set: (serverId, items) => sidebarPort().agent.setSidebarPins({ items }, serverId),
         seed: (serverId, items) => sidebarPort().agent.seedSidebarPins({ items }, serverId),
@@ -40,17 +33,11 @@ const Sidebar = createSimpleContext({
 
     const sidebarPeopleOrder = createMemo(() => sidebarPeopleOrderByServer()[activeServerId()] ?? []);
 
-    function loadLayout(server: ServerSummary | undefined): Promise<SidebarLayoutSnapshot | null> {
-      if (server?.kind === "remote" && server.compatibility?.hostAppVersion === null) return Promise.resolve(null);
-      return serverSupportsCapability(server, "sidebar-layout")
-        ? sidebarPort().agent.getSidebarLayout()
-        : Promise.resolve(defaultSidebarLayout());
+    function loadLayout(): Promise<SidebarLayoutSnapshot | null> {
+      return sidebarPort().agent.getSidebarLayout();
     }
 
     async function applySidebarLayoutAction(action: SidebarLayoutAction): Promise<SidebarLayoutSnapshot> {
-      if (!activeServerSupportsCapability("sidebar-layout")) {
-        throw new Error(currentText().t("sidebar.section.layoutUnsupported"));
-      }
       const layout = await sidebarPort().agent.mutateSidebarLayout(action);
       setSidebarLayout(layout);
       return layout;

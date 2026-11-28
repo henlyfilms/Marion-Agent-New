@@ -1,11 +1,9 @@
-import type { BrowserControlState, BrowserDisplayState, BrowserTab, ServerSummary } from "@openbot/contracts/ipc";
+import type { BrowserControlState, BrowserDisplayState, BrowserTab } from "@marion/contracts/ipc";
 import { createSignal } from "solid-js";
-import { desktopAnalytics } from "../../analytics";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServerSwitch } from "../servers/server-switch";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
@@ -31,17 +29,17 @@ const BrowserTabs = createSimpleContext({
     const browserTabActivationOperations = new Map<string, Promise<void>>();
     let browserChangeRevision = 0;
 
-    function supportsBrowser(server: ServerSummary | undefined): boolean {
-      return !landingPreview && serverSupportsCapability(server, "browser-control");
+    function supportsBrowser(): boolean {
+      return !landingPreview;
     }
 
-    function loadDisplayState(server: ServerSummary | undefined): Promise<BrowserDisplayState> {
-      if (!supportsBrowser(server)) return Promise.resolve({ tabs: [], activeTabId: null });
+    function loadDisplayState(): Promise<BrowserDisplayState> {
+      if (!supportsBrowser()) return Promise.resolve({ tabs: [], activeTabId: null });
       return browserPort().browser.getDisplayState();
     }
 
-    function loadControlState(server: ServerSummary | undefined): Promise<BrowserControlState> {
-      if (!supportsBrowser(server)) return Promise.resolve({ sessions: [] });
+    function loadControlState(): Promise<BrowserControlState> {
+      if (!supportsBrowser()) return Promise.resolve({ sessions: [] });
       return browserPort().browser.getControlState();
     }
 
@@ -68,18 +66,10 @@ const BrowserTabs = createSimpleContext({
     }
 
     function activateBrowserTab(tabId: string) {
-      const analytics = desktopAnalytics.scope();
       const operation = browserPort().browser.activate(tabId);
       browserTabActivationOperations.set(tabId, operation);
       void operation
-        .then(() => analytics.track("browser_action", { action: "activate", result: "succeeded" }))
-        .catch(() =>
-          analytics.track("browser_action", {
-            action: "activate",
-            result: "failed",
-            failure_code: "browser_activate_failed",
-          }),
-        )
+        .catch(() => undefined)
         .finally(() => {
           if (browserTabActivationOperations.get(tabId) === operation) {
             browserTabActivationOperations.delete(tabId);
@@ -88,28 +78,17 @@ const BrowserTabs = createSimpleContext({
     }
 
     async function closeBrowserTab(tabId: string) {
-      const analytics = desktopAnalytics.scope();
       const selectionIsCurrent = currentServerSelection();
-      try {
-        await browserTabActivationOperations.get(tabId)?.catch(() => undefined);
-        if (browserTabsHidden() || !selectionIsCurrent() || !scopeIsCurrent()) {
-          return;
-        }
-        await browserPort().browser.close(tabId);
-        if (scopeIsCurrent()) {
-          browserChangeRevision += 1;
-          const next = browserTabsAfterClose(browserTabs(), tabId, activeBrowserTabId());
-          setBrowserTabs(next.tabs);
-          setActiveBrowserTabId(next.activeTabId);
-        }
-        analytics.track("browser_action", { action: "close", result: "succeeded" });
-      } catch (error) {
-        analytics.track("browser_action", {
-          action: "close",
-          result: "failed",
-          failure_code: "browser_close_failed",
-        });
-        throw error;
+      await browserTabActivationOperations.get(tabId)?.catch(() => undefined);
+      if (browserTabsHidden() || !selectionIsCurrent() || !scopeIsCurrent()) {
+        return;
+      }
+      await browserPort().browser.close(tabId);
+      if (scopeIsCurrent()) {
+        browserChangeRevision += 1;
+        const next = browserTabsAfterClose(browserTabs(), tabId, activeBrowserTabId());
+        setBrowserTabs(next.tabs);
+        setActiveBrowserTabId(next.activeTabId);
       }
     }
 

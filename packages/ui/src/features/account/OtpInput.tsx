@@ -1,12 +1,12 @@
-import { ONE_TIME_CODE_ALPHABET, ONE_TIME_CODE_LENGTH } from "@openbot/contracts/validation";
-import { Input } from "@openbot/ui";
-import { prefersReducedMotion } from "@openbot/ui/utils";
+import { ONE_TIME_CODE_ALPHABET, ONE_TIME_CODE_LENGTH } from "@marion/contracts/validation";
+import { Input } from "@marion/ui";
+import { prefersReducedMotion } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 
-export type OtpInputStatus = "idle" | "verifying" | "error" | "success";
+type OtpInputStatus = "idle" | "verifying" | "error" | "success";
 
-export type OtpInputSize = "default" | "compact";
+type OtpInputSize = "default" | "compact";
 
 interface OtpInputProps {
   value: string;
@@ -30,7 +30,7 @@ export function OtpInput(props: OtpInputProps) {
   const length = () => props.length ?? ONE_TIME_CODE_LENGTH;
   const alphabet = () => (props.numeric ? "0123456789" : ONE_TIME_CODE_ALPHABET);
   const groupAt = () => Math.ceil(length() / 2);
-  const inputId = `openbot-otp-${createUniqueId()}`;
+  const inputId = `marion-otp-${createUniqueId()}`;
   const messageId = `${inputId}-message`;
   const initialSlots = toSlots(untrack(() => props.value));
   const [slots, setSlots] = createSignal(initialSlots);

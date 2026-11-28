@@ -1,4 +1,4 @@
-import type { ServerNotificationLevel } from "@openbot/contracts/ipc";
+import type { ServerNotificationLevel } from "@marion/contracts/ipc";
 import {
   Button,
   Item,
@@ -10,14 +10,14 @@ import {
   SettingsSection,
   SwitchField,
   toast,
-} from "@openbot/ui";
+} from "@marion/ui";
 import {
   ACTION_SOUND_CHOICES,
   type GeneralSettingsValue,
   TASK_SOUND_CHOICES,
-} from "@openbot/ui/features/settings/app-settings";
-import { NotificationMatrix, NotificationScopeTitle } from "@openbot/ui/features/settings/NotificationMatrix";
-import { SoundChoiceSelect } from "@openbot/ui/features/settings/SoundChoiceSelect";
+} from "@marion/ui/features/settings/app-settings";
+import { NotificationMatrix, NotificationScopeTitle } from "@marion/ui/features/settings/NotificationMatrix";
+import { SoundChoiceSelect } from "@marion/ui/features/settings/SoundChoiceSelect";
 import { Show } from "solid-js";
 import { playSoundChoice } from "../../completion-sound";
 import { useI18n } from "../../i18n-context";
@@ -31,7 +31,6 @@ interface SettingsNotificationsTabProps {
   onOpenNotificationSettings?: (() => void | Promise<void>) | undefined;
   levels: NotificationLevelsStore;
   onSetServerLevel: (serverId: string, level: ServerNotificationLevel) => Promise<void>;
-  onSetServerMuted: (serverId: string, muted: boolean, durationMs?: number) => Promise<void>;
   focusRequest?: { serverId: string; nonce: number } | null | undefined;
   menuMount?: HTMLElement | undefined;
 }
@@ -44,32 +43,18 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
   ) => {
     void Promise.resolve()
       .then(action)
-      .catch(() =>
-        toast.error(i18n.t(failed), { report: { operation: "settings", source: "system", cause_code: "unknown" } }),
-      );
+      .catch(() => toast.error(i18n.t(failed), {}));
   };
   return (
     <>
-      <SettingsSection
-        title={
-          <NotificationScopeTitle
-            title={i18n.t("settings.notifications.whatYouHear")}
-            scope="settings.notifications.allDevices"
-          />
-        }
-      >
+      <SettingsSection title={<NotificationScopeTitle title={i18n.t("settings.notifications.whatYouHear")} />}>
         <NotificationMatrix
           data-settings-row="settings.notifications.whatYouHear"
-          servers={props.levels.matrixServers()}
-          device="computer"
+          servers={props.levels
+            .matrixServers()
+            .map((server) => ({ ...server, name: i18n.t("settings.notifications.allAgents") }))}
           onSetServerLevel={props.onSetServerLevel}
           onSetAgentLevel={props.levels.setAgentLevel}
-          onMute={(serverId, durationMs) =>
-            durationMs === null
-              ? props.onSetServerMuted(serverId, true)
-              : props.onSetServerMuted(serverId, true, durationMs)
-          }
-          onUnmute={(serverId) => props.onSetServerMuted(serverId, false)}
           onRetry={props.levels.retry}
           focusRequest={props.focusRequest}
           menuMount={props.menuMount}

@@ -1,9 +1,8 @@
-import type { GlobalSearchPage } from "@openbot/ui/components/GlobalSearch";
-import type { AgentMessage } from "@openbot/ui/data";
-import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { currentText } from "@openbot/ui/text";
+import type { GlobalSearchPage } from "@marion/ui/components/GlobalSearch";
+import type { AgentMessage } from "@marion/ui/data";
+import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, onSettled, untrack } from "solid-js";
-import { desktopAnalytics } from "./analytics";
 import { toAgentMessage } from "./app-message-projection";
 import { appPort } from "./app-port";
 import { type ChatHistoryEntry, chatHistoryShortcut, createChatHistory } from "./chat-history";
@@ -12,9 +11,7 @@ import { useAgentThreads } from "./features/agent-threads/agent-threads-context"
 import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { useConversation } from "./features/conversation/conversation-context";
-import { useDirectMessages } from "./features/conversation/direct-messages-context";
 import { useServers } from "./features/servers/servers-context";
-import { usePresence } from "./features/team/team-context";
 import { useWindowPage } from "./features/window/window-page-context";
 import { usePlatform } from "./platform";
 import { createScopeGuard } from "./scope-lifetime";
@@ -24,9 +21,7 @@ const Navigation = createSimpleContext({
   name: "Navigation",
   init: () => {
     const platform = usePlatform();
-    const { peopleEnabled } = platform;
     const { activeServerId } = useServers();
-    const { currentTeamMember, directPeople } = usePresence();
     const {
       agentList,
       activeAgent,
@@ -36,11 +31,9 @@ const Navigation = createSimpleContext({
       setAgentSetupOpen,
       setAgentSetupError,
       creatingAgent,
-      setSettingsRequest,
       setExplicitlyOpenedAgentChatId,
       appendUiError,
     } = useAgents();
-    const { activeDirectMember, setDirectTyping, clearDirectSelection, openDirectConversation } = useDirectMessages();
     const channels = useChannels();
     const agentTasks = useAgentTasks();
     const agentThreads = useAgentThreads();
@@ -83,27 +76,11 @@ const Navigation = createSimpleContext({
       if (previousAgentId && previousAgentId !== agentId) pruneInactiveAgentHistory(previousAgentId);
       setAgentSetupOpen(false);
       setAgentSetupError(null);
-      setDirectTyping(false);
-      clearDirectSelection();
       clearRecentReply(agentId);
       setExplicitlyOpenedAgentChatId(agentId);
       setActiveAgentId(agentId);
       requestConversationRead(agentId, true);
       return true;
-    }
-
-    async function selectDirectMember(memberId: string): Promise<void> {
-      if (agentSetupOpen() && creatingAgent()) return;
-      if (!peopleEnabled || !currentTeamMember() || !directPeople().some((member) => member.id === memberId)) return;
-      windowPage.showAgents();
-      channels.close();
-      const previousAgentId = activeAgentId();
-      if (previousAgentId) pruneInactiveAgentHistory(previousAgentId);
-      setExplicitlyOpenedAgentChatId(null);
-      setAgentSetupOpen(false);
-      setAgentSetupError(null);
-      setSettingsRequest(null);
-      await openDirectConversation(memberId);
     }
 
     let globalSearchOpener: HTMLElement | null = null;
@@ -122,7 +99,6 @@ const Navigation = createSimpleContext({
       query: string,
       cursor?: string,
     ): Promise<GlobalSearchPage<{ agentId: string; message: AgentMessage }>> {
-      const analytics = desktopAnalytics.scope();
       try {
         const page = await appPort().agent.searchConversationMessages({
           query,
@@ -135,7 +111,6 @@ const Navigation = createSimpleContext({
           if (result.taskId) searchHitThreads.set(searchHitKey(result.agentId, result.message.id), result.taskId);
         }
         if (cursor === undefined) {
-          analytics.track("search_action", { scope: "global", result: "succeeded", result_count: page.total });
         }
         return {
           results: page.results.map((result) => ({
@@ -147,7 +122,6 @@ const Navigation = createSimpleContext({
         };
       } catch (error) {
         if (cursor === undefined) {
-          analytics.track("search_action", { scope: "global", result: "failed", failure_code: "search_failed" });
         }
         throw error;
       }
@@ -204,13 +178,7 @@ const Navigation = createSimpleContext({
       if (entry.kind === "agent") {
         return agentList().some((agent) => agent.id === entry.id) && threadShown(entry.id, entry.thread);
       }
-      if (entry.kind === "channel") {
-        return (
-          channels.supported() &&
-          channels.state.channels.some((channel) => channel.id === entry.id && !channel.archived)
-        );
-      }
-      return peopleEnabled && directPeople().some((member) => member.id === entry.id);
+      return channels.state.channels.some((channel) => channel.id === entry.id && !channel.archived);
     });
     let historyTarget: number | null = null;
 
@@ -218,8 +186,6 @@ const Navigation = createSimpleContext({
       if (agentSetupOpen()) return null;
       const channelId = channels.state.selectedId;
       if (channelId) return { kind: "channel", id: channelId };
-      const member = activeDirectMember();
-      if (member) return { kind: "person", id: member.id };
       const agent = activeAgent();
       if (!agent) return null;
       if (!agentTasks.snapshot(agent.id)) return { kind: "agent", id: agent.id };
@@ -247,8 +213,7 @@ const Navigation = createSimpleContext({
       if (!entry) return;
       historyTarget = index;
       if (entry.kind === "agent") selectAgent(entry.id, entry.thread);
-      else if (entry.kind === "channel") void channels.open(entry.id);
-      else void selectDirectMember(entry.id);
+      else void channels.open(entry.id);
     }
     const goBack = () => {
       const pageBack = windowPage.pageBack();
@@ -288,7 +253,6 @@ const Navigation = createSimpleContext({
     return {
       selectAgent,
       openCreatedAgent,
-      selectDirectMember,
       openAgentMessage,
       messageFocusRequest,
       globalSearchOpen,

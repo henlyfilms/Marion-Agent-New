@@ -18,14 +18,6 @@ export function cx(...values: ClassValue[]): string {
     .join(" ");
 }
 
-export function truncateMiddle(value: string, maxLength: number): string {
-  if (value.length <= maxLength) return value;
-  const visibleLength = maxLength - 1;
-  const startLength = Math.ceil((visibleLength * 2) / 3);
-  const endLength = visibleLength - startLength;
-  return `${value.slice(0, startLength)}…${value.slice(-endLength)}`;
-}
-
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 export function prefersReducedMotion(): boolean {
@@ -79,4 +71,11 @@ export function createPressedPopupCue(): { ref: (element: HTMLElement) => void; 
       }),
     cue: () => (closing() ? "close" : ""),
   };
+}
+
+const REMOTE_IMAGE_SCHEME = /^(?:https?:)?\/\//iu;
+
+export function bundledImageUrl(url: string | null | undefined): string | null {
+  if (!url || REMOTE_IMAGE_SCHEME.test(url.trim())) return null;
+  return url;
 }

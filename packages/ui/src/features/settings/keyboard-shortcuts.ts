@@ -1,4 +1,4 @@
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppTextKey } from "@marion/i18n";
 import {
   isTalkKeyCode,
   sameTalkKey,
@@ -16,6 +16,7 @@ export const SHORTCUT_COMMANDS = [
   "globalSearch",
   "searchChat",
   "focusComposer",
+  "recentScreenshots",
   "back",
   "forward",
   "toggleSidebar",
@@ -64,6 +65,7 @@ const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
   globalSearch: both("KeyK", { primary: true }),
   searchChat: both("KeyF", { primary: true }),
   focusComposer: both("Escape", { shift: true }),
+  recentScreenshots: both("KeyS", { primary: true, shift: true }),
   back: { mac: chord("BracketLeft", { meta: true }, true), other: chord("ArrowLeft", { alt: true }, false) },
   forward: { mac: chord("BracketRight", { meta: true }, true), other: chord("ArrowRight", { alt: true }, false) },
   toggleSidebar: both("KeyB", { primary: true }),
@@ -78,6 +80,7 @@ export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
   globalSearch: "settings.shortcuts.command.globalSearch",
   searchChat: "settings.shortcuts.command.searchChat",
   focusComposer: "settings.shortcuts.command.focusComposer",
+  recentScreenshots: "settings.shortcuts.command.recentScreenshots",
   back: "settings.shortcuts.command.back",
   forward: "settings.shortcuts.command.forward",
   toggleSidebar: "settings.shortcuts.command.toggleSidebar",
@@ -94,7 +97,7 @@ export const FIXED_SHORTCUT_TITLES: Record<FixedShortcut, AppTextKey> = {
 };
 
 export function fixedShortcuts(environment: ShortcutEnvironment): readonly FixedShortcut[] {
-  return environment.browser ? ["openSettings"] : ["openSettings", "stopAllAgents", "switchServer", "zoom"];
+  return environment.browser ? ["openSettings"] : ["openSettings", "stopAllAgents", "zoom"];
 }
 
 export function fixedShortcutChords(fixed: FixedShortcut, environment: ShortcutEnvironment): readonly ShortcutChord[] {
@@ -121,7 +124,7 @@ export function resolveShortcut(
 
 const NAVIGATION_CODES = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab", "Escape"]);
 
-export function isShortcutCode(code: string): boolean {
+function isShortcutCode(code: string): boolean {
   return (isTalkKeyCode(code) && code !== "Space" && code !== "Enter") || NAVIGATION_CODES.has(code);
 }
 
@@ -129,7 +132,7 @@ function isFunctionKey(code: string): boolean {
   return /^F\d+$/.test(code);
 }
 
-export function isValidShortcut(key: TalkKey): key is ShortcutChord {
+function isValidShortcut(key: TalkKey): key is ShortcutChord {
   if (key.code === null || !isShortcutCode(key.code)) return false;
   return key.ctrl || key.alt || key.meta || isFunctionKey(key.code) || (key.shift && key.code === "Escape");
 }
@@ -171,7 +174,7 @@ function isBrowserReserved(key: ShortcutChord, primaryOnly: boolean): boolean {
   return primaryOnly && BROWSER_PRIMARY_RESERVED_CODES.has(key.code);
 }
 
-export function isReservedShortcut(key: ShortcutChord, environment: ShortcutEnvironment): boolean {
+function isReservedShortcut(key: ShortcutChord, environment: ShortcutEnvironment): boolean {
   const mac = environment.platform === "darwin";
   const primaryOnly = (mac ? key.meta && !key.ctrl : key.ctrl && !key.meta) && !key.alt;
   if (environment.browser && isBrowserReserved(key, primaryOnly)) return true;

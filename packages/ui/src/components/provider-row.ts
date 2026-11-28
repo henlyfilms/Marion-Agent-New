@@ -1,11 +1,11 @@
-import { agentProviderDescriptor, isInstallerProvider, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
+import { agentProviderDescriptor, isInstallerProvider, isKeyOnlyProvider } from "@marion/contracts/agent-providers";
 import type {
   AgentProviderId,
   AgentProviderState,
   ProviderRuntimePhase,
   ProviderRuntimeStatus,
-} from "@openbot/contracts/ipc";
-import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@marion/i18n";
 import { createSignal } from "solid-js";
 import { providerUpdateAvailable, providerVersionLabel } from "../features/provider-updates/provider-update";
 import { useText } from "../text";
@@ -286,7 +286,7 @@ export function showProviderInUse(translate: AppTranslate, agents: readonly stri
   toast(text, { id: "provider-in-use" });
 }
 
-export function providerVisualState(
+function providerVisualState(
   state: AgentProviderState,
   connecting: boolean,
   runtimeStatus?: ProviderRuntimeStatus,
@@ -332,7 +332,7 @@ export function runtimeStoreAction(action: ProviderAction): boolean {
   return action === "download" || action === "cancel" || action === "retry";
 }
 
-export function providerRuntimeAction(
+function providerRuntimeAction(
   state: AgentProviderState,
   connecting: boolean,
   runtimeStatus?: ProviderRuntimeStatus,

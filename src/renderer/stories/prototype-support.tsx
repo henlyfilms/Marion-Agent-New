@@ -1,18 +1,17 @@
-import { type JSX, Portal } from "@solidjs/web";
-import { createStore, onSettled, Show, untrack } from "solid-js";
+import { createStore, onSettled, untrack } from "solid-js";
 import { App } from "../src/App";
 import { skipStartupSplash } from "../src/AppView";
-import { createMockOpenBot, type MockOpenBotControls, type MockOpenBotOptions } from "../src/preview/mock-openbot";
-import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
+import { MarionPlayground } from "../src/preview/MarionPlayground";
+import { createMockMarion, type MockMarionControls, type MockMarionOptions } from "../src/preview/mock-marion";
 
-export function PrototypeApp(props: { options?: MockOpenBotOptions; setup?: (mock: MockOpenBotControls) => void }) {
+export function PrototypeApp(props: { options?: MockMarionOptions; setup?: (mock: MockMarionControls) => void }) {
   skipStartupSplash();
   return (
-    <OpenBotPlayground
+    <MarionPlayground
       options={props.options}
       dependencies={{
         createMock: (options) => {
-          const mock = createMockOpenBot(options);
+          const mock = createMockMarion(options);
           untrack(() => props.setup)?.(mock);
           return mock;
         },
@@ -70,18 +69,8 @@ export function createAppDom() {
   };
 }
 
-export type AppDom = ReturnType<typeof createAppDom>;
-
 export function openChat(root: HTMLElement, id: string): boolean {
   const row = root.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(id)}"] .agent-row`);
   row?.click();
   return row !== null;
-}
-
-export function AppSlot(props: { app: AppDom; slot: AppSlotName; children: JSX.Element }) {
-  return (
-    <Show when={props.app.dom[props.slot]} keyed>
-      {(element) => <Portal mount={element}>{props.children}</Portal>}
-    </Show>
-  );
 }

@@ -1,5 +1,6 @@
-import type { McpServerConfig, McpTestResult } from "@openbot/contracts/ipc";
-import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle, Button, OctagonX, Puzzle } from "@openbot/ui";
+import type { McpServerConfig, McpTestResult } from "@marion/contracts/ipc";
+import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle, Button, OctagonX, Puzzle } from "@marion/ui";
+import { bundledImageUrl } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createSignal, createStore, onCleanup, Show } from "solid-js";
 import { useText } from "../../text";
@@ -88,7 +89,10 @@ export interface McpConnectShellProps
 
 export function McpConnectMark(props: { iconUrl: string | null | undefined }) {
   const [failed, setFailed] = createSignal<string | null>(null);
-  const url = () => (props.iconUrl && props.iconUrl !== failed() ? props.iconUrl : null);
+  const url = () => {
+    const local = bundledImageUrl(props.iconUrl);
+    return local && local !== failed() ? local : null;
+  };
   return (
     <Show when={url()} fallback={<Puzzle aria-hidden="true" />} keyed>
       {(src) => <img src={src} alt="" onError={() => setFailed(src)} />}

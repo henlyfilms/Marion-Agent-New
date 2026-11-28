@@ -1,12 +1,12 @@
-import type { ProviderLogoVariant } from "@openbot/brand";
-import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import type { ProviderLogoVariant } from "@marion/brand";
+import { isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   isAgentProviderRef,
   parseWorkflowAnswerSpec,
   WORKFLOW_ANSWER_FIELD,
   WORKFLOW_STEP_NAME_FIELD,
-} from "@openbot/contracts/ipc";
-import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppFormat, AppTextKey, AppTranslate } from "@marion/i18n";
 import {
   Button,
   buttonVariants,
@@ -35,7 +35,7 @@ import {
   Trash2,
   TriangleAlert,
   Type,
-} from "@openbot/ui";
+} from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { children, createEffect, createSignal, createStore, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -241,7 +241,7 @@ export function ToolAction(props: {
   );
 }
 
-export function download(url: string, name: string) {
+function download(url: string, name: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -986,7 +986,7 @@ export function useStepRun(id: string) {
   };
 }
 
-export function stopOf(board: WfnBoard, id: string) {
+function stopOf(board: WfnBoard, id: string) {
   return board.status(id) === "running" && !board.running() ? board.stopStep : undefined;
 }
 
@@ -1031,7 +1031,7 @@ export const translated = <T extends string>(t: AppTranslate, choices: readonly 
   choices.map((choice) => ({ value: choice.value, label: t(choice.label) }));
 
 export const colorVar = (color: CanvasColor) =>
-  color === "ink" ? "var(--openbot-text-primary)" : `var(--openbot-file-${color})`;
+  color === "ink" ? "var(--marion-text-primary)" : `var(--marion-file-${color})`;
 
 export function Swatch(props: { color: CanvasColor }) {
   return <span class="wfn-swatch" style={{ "--wfn-swatch": colorVar(props.color) }} />;

@@ -3,7 +3,6 @@ import type { AboveAppsSupport } from "./ipc-agent-dock";
 import type { AgentModelId, AvatarColor } from "./ipc-agent-identity";
 import type { AgentProviderId } from "./ipc-agent-status";
 import { integerInRange, isFiniteNumber, isIdentifier } from "./ipc-bounded-values";
-import { decodeRecord, nullableNumber, requiredBoolean, requiredNumber, requiredString } from "./ipc-decoding";
 import { isDynamicRecord, isString } from "./runtime-values";
 
 export type DesktopPlatform = "darwin" | "win32" | "linux";
@@ -15,8 +14,6 @@ export interface AppInfo {
   version: string;
   platform: DesktopPlatform;
   variant: AppVariant;
-  analyticsCaptureUrl?: string;
-  analyticsInstallId?: string;
   softwareRendering?: boolean;
   hourCycle?: HourCycle;
   aboveAppsSupport?: AboveAppsSupport;
@@ -37,11 +34,11 @@ export const UPDATE_PHASES = [
 
 export type UpdatePhase = (typeof UPDATE_PHASES)[number];
 
-export const UPDATE_BUSY_PHASES = ["checking", "downloading", "installing"] as const satisfies readonly UpdatePhase[];
+const UPDATE_BUSY_PHASES = ["checking", "downloading", "installing"] as const satisfies readonly UpdatePhase[];
 
 export type UpdateBusyPhase = (typeof UPDATE_BUSY_PHASES)[number];
 
-export const UPDATE_ACTIVE_PHASES = [
+const UPDATE_ACTIVE_PHASES = [
   "available",
   "downloading",
   "ready",
@@ -83,7 +80,7 @@ export interface IdleRestart {
   error?: string;
 }
 
-export const UPDATE_FAILURE_CODES = ["check_failed", "download_failed", "install_failed"] as const;
+const UPDATE_FAILURE_CODES = ["check_failed", "download_failed", "install_failed"] as const;
 export type UpdateFailureCode = (typeof UPDATE_FAILURE_CODES)[number];
 
 export interface UpdatePreference {
@@ -103,8 +100,8 @@ export interface ScheduledUpdateRestart {
   waitingFor: string[];
 }
 
-export const REMOTE_UPDATES_STATES = ["allowed", "disabled", "managed"] as const;
-export type RemoteUpdatesState = (typeof REMOTE_UPDATES_STATES)[number];
+const REMOTE_UPDATES_STATES = ["allowed", "disabled", "managed"] as const;
+type RemoteUpdatesState = (typeof REMOTE_UPDATES_STATES)[number];
 
 export interface HostUpdateStatus {
   phase: UpdatePhase;
@@ -136,7 +133,7 @@ export interface ProviderRuntimeSnapshot {
   toolRuntimes: Record<ManagedToolRuntimeId, ProviderRuntimeStatus>;
 }
 
-export type InstallerRuntimeStatuses = { [Provider in InstallerProviderId]?: ProviderRuntimeStatus };
+type InstallerRuntimeStatuses = { [Provider in InstallerProviderId]?: ProviderRuntimeStatus };
 
 export interface ExportResult {
   saved: boolean;
@@ -153,12 +150,6 @@ export interface SaveSetupInput {
   preferredModel: AgentModelId | null;
 }
 
-export type HostDefaultProvider = Pick<AppSetupState, "preferredProvider" | "preferredModel">;
-
-export interface AnalyticsPreference {
-  enabled: boolean;
-}
-
 export const RENDERER_TIMING_LIMITS = {
   longTasks: 10_000,
   inputs: 100_000,
@@ -173,124 +164,13 @@ export interface RendererTimingReport {
   inputDelaysMs: number[];
 }
 
-export interface SetAnalyticsPreferenceInput {
-  enabled: boolean;
-  chosen?: boolean;
-}
+export const LOCAL_OWNER_ID = "owner";
 
-export interface CentralAuthUser {
+export interface OwnerProfile {
   id: string;
-  email: string;
   name: string | null;
   avatarUrl: string | null;
-  analyticsEnabled?: boolean | null;
-  chatColor?: AvatarColor | null;
-}
-
-export interface CentralAuthIssue {
-  code: string;
-  message: string;
-  retryAfterSeconds?: number;
-  reference?: string;
-}
-
-export type CentralAuthSignedOutReason = "keyring_changed";
-
-export type CentralAuthState =
-  | { status: "loading" }
-  | { status: "signed_out"; reason?: CentralAuthSignedOutReason }
-  | { status: "signing_in" }
-  | {
-      status: "code_sent";
-      challengeId: string;
-      email: string;
-      expiresAt: number;
-      resendAvailableAt: number;
-      developmentCode?: string;
-      issue?: CentralAuthIssue | undefined;
-    }
-  | { status: "company_sign_in"; email: string; issue?: CentralAuthIssue | undefined }
-  | { status: "signed_in"; user: CentralAuthUser }
-  | { status: "error"; issue: CentralAuthIssue };
-
-export interface CompanySignInConnection {
-  issuer: string;
-  clientId: string;
-  domains: string[];
-  enabled: boolean;
-  testedAt: number;
-  scimTokenCreatedAt: number | null;
-}
-
-export interface CompanySignInSettings {
-  redirectUri: string;
-  scimUrl: string;
-  domainRecord: { name: string; value: string };
-  domainCheck: boolean;
-  connection: CompanySignInConnection | null;
-}
-
-export interface TestCompanySignInInput {
-  serverId: string;
-  issuer: string;
-  clientId: string;
-  clientSecret: string;
-  domains: string[];
-}
-
-export interface TestCompanySignInResult {
-  email: string;
-}
-
-export interface SetCompanySignInEnabledInput {
-  serverId: string;
-  enabled: boolean;
-}
-
-export interface CompanySignInScimToken {
-  token: string;
-  createdAt: number;
-}
-
-export function decodeCompanySignInSettings(value: unknown): CompanySignInSettings {
-  const settings = decodeRecord(value, "company sign-in settings");
-  const record = decodeRecord(settings.domainRecord, "company sign-in domain record");
-  return {
-    redirectUri: requiredString(settings, "redirectUri"),
-    scimUrl: requiredString(settings, "scimUrl"),
-    domainRecord: { name: requiredString(record, "name"), value: requiredString(record, "value") },
-    domainCheck: requiredBoolean(settings, "domainCheck"),
-    connection: settings.connection === null ? null : decodeCompanySignInConnection(settings.connection),
-  };
-}
-
-function decodeCompanySignInConnection(value: unknown): CompanySignInConnection {
-  const connection = decodeRecord(value, "company sign-in connection");
-  const { domains } = connection;
-  if (!Array.isArray(domains) || !domains.every(isString)) throw new Error("Invalid company sign-in domains.");
-  return {
-    issuer: requiredString(connection, "issuer"),
-    clientId: requiredString(connection, "clientId"),
-    domains,
-    enabled: requiredBoolean(connection, "enabled"),
-    testedAt: requiredNumber(connection, "testedAt"),
-    scimTokenCreatedAt: nullableNumber(connection, "scimTokenCreatedAt"),
-  };
-}
-
-export function decodeCompanySignInScimToken(value: unknown): CompanySignInScimToken {
-  const token = decodeRecord(value, "SCIM token");
-  return { token: requiredString(token, "token"), createdAt: requiredNumber(token, "createdAt") };
-}
-
-export function decodeTestCompanySignInResult(value: unknown): TestCompanySignInResult {
-  return { email: requiredString(decodeRecord(value, "company sign-in test"), "email") };
-}
-
-export interface VerifyEmailCodeInput {
-  challengeId: string;
-  code: string;
-  referralCode?: string;
+  chatColor: AvatarColor | null;
 }
 
 export type MacPermissionId = "screen-recording" | "accessibility";
@@ -345,7 +225,7 @@ export const COMPUTER_USE_STATUSES = [
   "error",
 ] as const;
 
-export type ComputerUseStatus = (typeof COMPUTER_USE_STATUSES)[number];
+type ComputerUseStatus = (typeof COMPUTER_USE_STATUSES)[number];
 
 export interface ComputerUsePermission {
   id: MacPermissionId;
@@ -402,29 +282,7 @@ export type ExternalDestination =
   | "agent-setup"
   | "claude-install"
   | "hermes-install"
-  | "feedback"
-  | "report-problem"
-  | "message"
-  | "changelog"
-  | "guides"
-  | "discord"
-  | "github"
-  | "x"
-  | "threads"
-  | "instagram"
-  | "tiktok"
-  | "facebook"
-  | "linkedin"
-  | "reddit"
-  | "x-post"
-  | "threads-post"
-  | "linkedin-post"
-  | "reddit-post"
-  | "facebook-post"
-  | "instagram-post"
-  | "tiktok-post"
   | "grok-bot-export"
-  | "hosted-server-contact"
-  | "download"
   | "chrome-extension"
-  | "mac-screen-recording";
+  | "mac-screen-recording"
+  | "mac-microphone";

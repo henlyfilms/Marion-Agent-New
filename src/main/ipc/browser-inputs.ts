@@ -1,4 +1,4 @@
-import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   AVATAR_HUES,
   type AvatarHue,
@@ -7,10 +7,9 @@ import {
   type BrowserBounds,
   type BrowserControlSession,
   type BrowserHttpSignInInput,
-  type BrowserLocalSignInFinish,
-  type BrowserLocalSignInInput,
   type BrowserNavigateInput,
   type BrowserOpenInput,
+  type BrowserTab,
   type BrowserTabAgent,
   type BrowserTabLabel,
   type BrowserTeachStopInput,
@@ -20,14 +19,13 @@ import {
   type BrowserWindowModel,
   type BrowserWindowTabDetails,
   isAvatarColor,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 import {
   BROWSER_HTTP_SIGN_IN_PASSWORD_LIMIT,
   BROWSER_HTTP_SIGN_IN_USERNAME_LIMIT,
-} from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
-import { sourceText } from "@openbot/i18n/source";
-import { decodeBrowserTabs } from "../remote-device-decoding";
+} from "@marion/contracts/team-protocol/browser-http-sign-in-v1";
+import { sourceText } from "@marion/i18n/source";
 import { isObject, requireString } from "./validation";
 
 export function parseBrowserOpen(value: unknown): BrowserOpenInput {
@@ -107,19 +105,6 @@ function finiteBound(value: unknown, field: string): number {
   return value;
 }
 
-export function parseLocalSignIn(value: unknown): BrowserLocalSignInInput {
-  if (!isObject(value)) throw new Error("Invalid browser sign-in request.");
-  const url = requireString(value.url, "url", INPUT_LIMITS.browserUrl);
-  if (!/^https?:\/\//i.test(url)) throw new Error(sourceText("error.backend.browserUrlProtocol"));
-  return { tabId: requireString(value.tabId, "tabId"), url };
-}
-
-export function parseLocalSignInFinish(value: unknown): BrowserLocalSignInFinish {
-  if (!isObject(value) || !isBoolean(value.send)) throw new Error("Invalid browser sign-in request.");
-  if (value.check !== undefined && !isBoolean(value.check)) throw new Error("Invalid browser sign-in request.");
-  return { send: value.send, check: value.check === true };
-}
-
 export function parseHttpSignInAnswer(value: unknown): BrowserHttpSignInInput {
   if (!isObject(value)) throw new Error("Invalid browser sign-in answer.");
   const tabId = requireString(value.tabId, "tabId");
@@ -137,9 +122,28 @@ export function parseHttpSignInAnswer(value: unknown): BrowserHttpSignInInput {
 const BROWSER_WINDOW_LIST_LIMIT = 1_000;
 const BROWSER_WINDOW_AVATAR_URL_LIMIT = Math.ceil((AVATAR_IMAGE_LIMITS.storedBytes * 4) / 3) + INPUT_LIMITS.avatarUrl;
 
+function decodeBrowserTabs(value: unknown): BrowserTab[] {
+  if (!Array.isArray(value) || !value.every(isBrowserTabValue)) {
+    throw new Error("Invalid remote browser tabs.");
+  }
+  return value;
+}
+
+function isBrowserTabValue(value: unknown): value is BrowserTab {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    isString(value.url) &&
+    isBoolean(value.loading) &&
+    (value.ownerThreadId === null || isString(value.ownerThreadId)) &&
+    (value.ownerAgentId === null || isString(value.ownerAgentId))
+  );
+}
+
 export function parseBrowserWindowModel(value: unknown): BrowserWindowModel {
   if (!isObject(value)) throw new Error("Invalid browser window model.");
-  if (!isBoolean(value.canReopen) || !isBoolean(value.canCloseTabs) || !isBoolean(value.liveViewClipboard)) {
+  if (!isBoolean(value.canReopen) || !isBoolean(value.canCloseTabs)) {
     throw new Error("Invalid browser window model.");
   }
   if (value.shortcuts !== null && value.shortcuts !== "mac" && value.shortcuts !== "pc") {
@@ -152,8 +156,6 @@ export function parseBrowserWindowModel(value: unknown): BrowserWindowModel {
     history: boundedList(value.history, "history").map(parseHistoryEntry),
     canReopen: value.canReopen,
     canCloseTabs: value.canCloseTabs,
-    liveViewTabId: nullableIdentifier(value.liveViewTabId, "liveViewTabId"),
-    liveViewClipboard: value.liveViewClipboard,
     shortcuts: value.shortcuts,
   };
 }

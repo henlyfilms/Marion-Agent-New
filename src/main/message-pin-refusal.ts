@@ -1,11 +1,11 @@
-import type { PinnedMessagesSnapshot } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { PinnedMessagesSnapshot } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Result } from "effect";
 import { MessagePinRefused } from "../backend/message-pins";
 
 type MessagePinRefusal = MessagePinRefused["reason"];
 
-export class MessagePinRefusedError extends Error {
+class MessagePinRefusedError extends Error {
   readonly reason: MessagePinRefusal;
 
   constructor(reason: MessagePinRefusal) {

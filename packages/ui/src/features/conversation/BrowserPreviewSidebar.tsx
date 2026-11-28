@@ -1,9 +1,9 @@
-import type { BrowserPreview, BrowserTab } from "@openbot/contracts/ipc";
-import { Button, Maximize2, Monitor, Skeleton, X } from "@openbot/ui";
-import { PanelResizer } from "@openbot/ui/components/PanelResizer";
-import { SETTINGS_PANEL_DEFAULT } from "@openbot/ui/components/SettingsPanel";
-import { useText } from "@openbot/ui/text";
-import { holdFlag } from "@openbot/ui/utils";
+import type { BrowserPreview, BrowserTab } from "@marion/contracts/ipc";
+import { Button, Maximize2, Monitor, Skeleton, X } from "@marion/ui";
+import { PanelResizer } from "@marion/ui/components/PanelResizer";
+import { SETTINGS_PANEL_DEFAULT } from "@marion/ui/components/SettingsPanel";
+import { useText } from "@marion/ui/text";
+import { holdFlag } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show, untrack } from "solid-js";
 
@@ -113,7 +113,7 @@ export default function BrowserPreviewSidebar(props: BrowserPreviewSidebarProps)
   );
 }
 
-export function BrowserPreviewCard(props: {
+function BrowserPreviewCard(props: {
   capturePreview?: ((tabId: string) => Promise<BrowserPreview>) | undefined;
   tab: BrowserTab;
   busy?: boolean | undefined;

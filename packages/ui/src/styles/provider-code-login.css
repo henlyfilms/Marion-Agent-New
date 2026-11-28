@@ -1,59 +1,55 @@
 .provider-code-login-backdrop {
-  z-index: calc(var(--openbot-layer-dialog) + 1);
+  z-index: calc(var(--marion-layer-dialog) + 1);
 }
 
 .provider-code-login-dialog {
   position: relative;
   width: min(420px, 100%);
-  max-height: calc(100dvh - var(--openbot-space-6) * 2);
+  max-height: calc(100dvh - var(--marion-space-6) * 2);
   overflow-y: auto;
   outline: 0;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-control);
-  padding: var(--openbot-space-6);
-  color: var(--openbot-text-primary);
-  animation: provider-code-login-dialog-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
-}
-
-.provider-code-login-dialog[data-page] {
-  width: min(720px, 100%);
+  border-radius: var(--marion-radius-xl);
+  background: var(--marion-bg-control);
+  padding: var(--marion-space-6);
+  color: var(--marion-text-primary);
+  animation: provider-code-login-dialog-in var(--marion-duration-slow) var(--marion-ease-out) both;
 }
 
 .provider-code-login-header {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1);
-  padding-inline-end: var(--openbot-space-8);
+  gap: var(--marion-space-1);
+  padding-inline-end: var(--marion-space-8);
 }
 
 .provider-code-login-title {
   margin: 0;
-  font-size: var(--openbot-text-xl);
-  line-height: var(--openbot-leading-xl);
-  font-weight: var(--openbot-weight-semibold);
-  letter-spacing: var(--openbot-tracking-tight);
+  font-size: var(--marion-text-xl);
+  line-height: var(--marion-leading-xl);
+  font-weight: var(--marion-weight-semibold);
+  letter-spacing: var(--marion-tracking-tight);
 }
 
 .provider-code-login-description {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-md);
+  line-height: var(--marion-leading-md);
 }
 
 .provider-code-login-body {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
-  margin-top: var(--openbot-space-6);
+  gap: var(--marion-space-3);
+  margin-top: var(--marion-space-6);
 }
 
 .provider-code-login-pending {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-8) 0;
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-8) 0;
   text-align: center;
 }
 
@@ -61,67 +57,67 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--openbot-space-4);
+  gap: var(--marion-space-4);
 }
 
 .provider-code-login-steps {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1);
+  gap: var(--marion-space-1);
   margin: 0;
-  padding-inline-start: var(--openbot-space-4);
+  padding-inline-start: var(--marion-space-4);
   list-style: decimal;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-md);
+  line-height: var(--marion-leading-md);
   align-self: stretch;
 }
 
 .provider-code-login-url {
   display: inline-flex;
   height: auto;
-  gap: var(--openbot-space-1-5);
+  gap: var(--marion-space-1-5);
   padding: 0;
 }
 
 .provider-code-login-url > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .provider-code-login-value {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
+  gap: var(--marion-space-3);
   align-self: stretch;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-  padding: var(--openbot-space-3) var(--openbot-space-4);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-surface);
+  padding: var(--marion-space-3) var(--marion-space-4);
 }
 
 .provider-code-login-copy > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--marion-icon-stroke);
 }
 
 .provider-code-login-digits {
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-2xl);
-  line-height: var(--openbot-leading-2xl);
-  font-weight: var(--openbot-weight-semibold);
-  letter-spacing: var(--openbot-tracking-wide);
+  font-family: var(--marion-font-mono);
+  font-size: var(--marion-text-2xl);
+  line-height: var(--marion-leading-2xl);
+  font-weight: var(--marion-weight-semibold);
+  letter-spacing: var(--marion-tracking-wide);
 }
 
 .provider-code-login-paste {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--marion-space-3);
   align-self: stretch;
 }
 
@@ -133,13 +129,13 @@
 .provider-use-app-actions {
   flex-direction: row;
   justify-content: flex-end;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .provider-code-login-close {
   position: absolute;
-  top: var(--openbot-space-3);
-  inset-inline-end: var(--openbot-space-3);
+  top: var(--marion-space-3);
+  inset-inline-end: var(--marion-space-3);
 }
 
 @keyframes provider-code-login-dialog-in {

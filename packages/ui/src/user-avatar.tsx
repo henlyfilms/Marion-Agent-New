@@ -1,15 +1,15 @@
-import type { CentralAuthUser } from "@openbot/contracts/ipc";
+import type { OwnerProfile } from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 export interface UserAvatarProps {
-  user: Pick<CentralAuthUser, "name" | "email" | "avatarUrl">;
+  user: Pick<OwnerProfile, "name" | "avatarUrl">;
   class?: JSX.HTMLAttributes<HTMLSpanElement>["class"];
   decorative?: boolean;
 }
 
-export function userInitials(user: Pick<CentralAuthUser, "name" | "email">): string {
-  const accountName = user.name?.trim() || user.email.split("@")[0] || "OpenBot";
+export function userInitials(user: Pick<OwnerProfile, "name">): string {
+  const accountName = user.name?.trim() || "You";
   const parts = accountName.split(/[._\-\s]+/).filter(Boolean);
   return (parts.length > 1 ? `${parts[0]?.[0]}${parts[1]?.[0]}` : accountName.slice(0, 2)).toUpperCase();
 }

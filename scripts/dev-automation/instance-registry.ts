@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 import { devRuntimeDirectory } from "../../src/main/development-runtime-directory";
 import {
   assertRegistryDirectoryOwnership,
@@ -9,9 +9,9 @@ import {
   writeRegistryFile,
 } from "./registry-files";
 
-export type DevInstanceService = "app" | "test-client";
+export type DevInstanceService = "app";
 
-const DEV_INSTANCE_SERVICES: readonly DevInstanceService[] = ["app", "test-client"];
+const DEV_INSTANCE_SERVICES: readonly DevInstanceService[] = ["app"];
 
 export interface DevInstanceRecord {
   service: DevInstanceService;
@@ -32,7 +32,7 @@ function recordPath(directory: string, record: Pick<DevInstanceRecord, "pid" | "
   return join(directory, `${record.service}-${record.pid}.json`);
 }
 
-export function parseDevInstanceRecord(raw: unknown): DevInstanceRecord | null {
+function parseDevInstanceRecord(raw: unknown): DevInstanceRecord | null {
   if (!isDynamicRecord(raw)) return null;
   const { service, instanceId, profile, projectRoot, rendererPort, remoteDebuggingPort, pid, startedAt } = raw;
   if (!isOneOf(DEV_INSTANCE_SERVICES, service)) return null;
@@ -61,7 +61,7 @@ export function removeDevInstanceRecord(
   rmSync(recordPath(directory, record), { force: true });
 }
 
-export function dropReusedDebuggingPorts(records: DevInstanceRecord[]): DevInstanceRecord[] {
+function dropReusedDebuggingPorts(records: DevInstanceRecord[]): DevInstanceRecord[] {
   const newestByPort = new Map<number, DevInstanceRecord>();
   for (const record of records) {
     const held = newestByPort.get(record.remoteDebuggingPort);
@@ -101,7 +101,7 @@ export interface DevInstanceQuery {
   service?: DevInstanceService;
 }
 
-export type DevInstanceMatch = "instance-id" | "worktree" | "foreign";
+type DevInstanceMatch = "instance-id" | "worktree" | "foreign";
 
 export type DevInstanceSelection =
   | { kind: "selected"; record: DevInstanceRecord; match: DevInstanceMatch }

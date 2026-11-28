@@ -1,24 +1,24 @@
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { access, lstat, open, realpath, stat } from "node:fs/promises";
+import { access, open, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, extname, isAbsolute, join, posix, resolve, win32 } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
-import { olderVersion } from "@openbot/contracts/cli-version";
-import { type AgentProviderId, agentProviderName } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { olderVersion } from "@marion/contracts/cli-version";
+import { type AgentProviderId, agentProviderName } from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Deferred, Effect, Fiber, Option, Result, type Scope } from "effect";
 import { providerCheckTimeoutMs } from "./disk-restore";
 import type { SignInRegion } from "./kimi-region";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
 import { PROVIDER_PROCESS_GROUP, readProcessGroupOutput } from "./provider-process-group";
 
-export { compareReleases, isVersion, olderVersion } from "@openbot/contracts/cli-version";
+export { compareReleases, isVersion, olderVersion } from "@marion/contracts/cli-version";
 
 const execFileAsync = promisify(execFile);
-const logger = createOpenBotLogger("provider-runtime");
+const logger = createMarionLogger("provider-runtime");
 const loggedStartFailures = new Set<string>();
 const MINIMUM_CODEX_VERSION = [0, 156, 0] as const;
 const MINIMUM_CLAUDE_VERSION = [2, 1, 232] as const;
@@ -181,20 +181,14 @@ const hasCodeModeHost = Effect.fn("Cli.hasCodeModeHost")((executable: string) =>
         (info) => info.isFile(),
         () => false,
       );
-    if (process.platform === "win32") {
-      if (extname(program).toLowerCase() !== ".exe") return true;
-      const stem = program.slice(0, -".exe".length);
-      if ((await isFile(`${stem}.bunx`)) || (await isFile(`${stem}.shim`))) return true;
-    } else {
-      const file = await open(program, "r");
-      try {
-        const { buffer, bytesRead } = await file.read(Buffer.alloc(2), 0, 2, 0);
-        if (bytesRead === 2 && buffer.toString("latin1") === "#!") return true;
-      } finally {
-        await file.close();
-      }
+    const file = await open(program, "r");
+    try {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(2), 0, 2, 0);
+      if (bytesRead === 2 && buffer.toString("latin1") === "#!") return true;
+    } finally {
+      await file.close();
     }
-    const host = process.platform === "win32" ? "codex-code-mode-host.exe" : "codex-code-mode-host";
+    const host = "codex-code-mode-host";
     const folder = dirname(program);
     return (await isFile(join(folder, host))) || (await isFile(join(folder, "..", "codex-resources", host)));
   }).pipe(Effect.orElseSucceed(() => true)),
@@ -583,8 +577,6 @@ export const kimiLoginArgs = Effect.fn("Cli.kimiLoginArgs")(function* (
         signal,
         timeout: CLI_VERSION_TIMEOUT_MS,
         maxBuffer: 64 * 1024,
-        windowsHide: process.platform === "win32",
-        windowsVerbatimArguments: target.windowsVerbatimArguments,
         env: { ...process.env, ...cliPathEnvironment(cli), ...env },
       }),
     catch: (cause) => {
@@ -638,18 +630,15 @@ function bundledProviderExecutable(
       ? "mac"
       : platform === "linux" && (architecture === "x64" || architecture === "arm64")
         ? "linux"
-        : platform === "win32" && architecture === "x64"
-          ? "win"
-          : null;
+        : null;
   if (!targetPlatform) return null;
 
-  const executable = platform === "win32" ? `${provider}.exe` : provider;
+  const executable = provider;
   if (!resourcesPath) {
     return resolve("build", provider, targetPlatform, architecture, "bin", executable);
   }
 
-  const targetPath = platform === "win32" ? win32 : posix;
-  return targetPath.join(resourcesPath, provider, targetPlatform, architecture, "bin", executable);
+  return posix.join(resourcesPath, provider, targetPlatform, architecture, "bin", executable);
 }
 
 export function parseCodexVersion(output: string): string {
@@ -721,7 +710,6 @@ const resolveNativeCli = Effect.fn("Cli.resolveNativeCli")(function* (
   let outdated: CodexCliError | undefined;
   let failedSource: "system" | "managed" | undefined;
   for (const candidate of candidates) {
-    if (provider === "muse" && isWindowsLauncherScript(candidate.executable)) continue;
     if (!(yield* isExecutable(candidate.executable))) continue;
     found = true;
     const attempt = yield* Effect.result(
@@ -973,7 +961,7 @@ function cliCommandName(provider: AgentProviderId): string {
 }
 
 export function configuredCliPath(provider: AgentProviderId): string | null {
-  return process.env[`OPENBOT_${provider.toUpperCase()}_PATH`]?.trim() || null;
+  return process.env[`MARION_${provider.toUpperCase()}_PATH`]?.trim() || null;
 }
 
 const cliCandidates = Effect.fn("Cli.candidates")(function* (
@@ -1002,228 +990,12 @@ const collectCandidates = Effect.fn("Cli.collectCandidates")(function* (
   const override = configuredPath?.trim();
   if (override) return [override];
   const command = cliCommandName(provider);
-  if (process.platform === "win32") {
-    const searchPath = windowsPathWithRegistry(process.env, yield* windowsRegistryPathFolders());
-    const stdout = yield* providerCall(() => windowsWhere(command, searchPath)).pipe(
-      Effect.catch(() => Effect.succeed("")),
-    );
-    candidates.push(
-      ...stdout
-        .split(/\r?\n/u)
-        .map((path) => path.trim())
-        .filter((path) => isWindowsRunnable(path, process.env.PATHEXT)),
-    );
-    candidates.push(...windowsFallbackPaths(provider));
-  } else {
-    for (const folder of yield* loginSearchPath()) {
-      if (isAbsolute(folder)) candidates.push(join(folder, command));
-    }
-    candidates.push(...posixFallbackPaths(provider));
+  for (const folder of yield* loginSearchPath()) {
+    if (isAbsolute(folder)) candidates.push(join(folder, command));
   }
+  candidates.push(...posixFallbackPaths(provider));
   return [...new Set(candidates)];
 });
-
-const WINDOWS_PATH_KEYS = [
-  "HKCU\\Environment",
-  "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
-];
-
-const REGISTRY_PATH_REUSE_MS = 5 * 60_000;
-const WINDOWS_LOOKUP_REUSE_MS = 10 * 60_000;
-const WINDOWS_LOOKUP_MISS_REUSE_MS = 60_000;
-const WHERE_NOT_FOUND_EXIT_CODE = 1;
-
-interface WindowsLookup {
-  readonly stdout: Promise<string>;
-  settledAt: number | null;
-  found: boolean;
-}
-
-const windowsLookups = new Map<string, WindowsLookup>();
-
-function windowsLookupFresh(lookup: WindowsLookup, now: number): boolean {
-  if (lookup.settledAt === null) return true;
-  return now - lookup.settledAt < (lookup.found ? WINDOWS_LOOKUP_REUSE_MS : WINDOWS_LOOKUP_MISS_REUSE_MS);
-}
-
-export function sharedWindowsLookup(key: string, read: () => Promise<string>): Promise<string> {
-  const now = Date.now();
-  const kept = windowsLookups.get(key);
-  if (kept && windowsLookupFresh(kept, now)) return kept.stdout;
-  for (const [otherKey, other] of windowsLookups) {
-    if (!windowsLookupFresh(other, now)) windowsLookups.delete(otherKey);
-  }
-  const lookup: WindowsLookup = {
-    stdout: read().then(
-      (stdout) => {
-        lookup.settledAt = Date.now();
-        lookup.found = stdout.trim().length > 0;
-        return stdout;
-      },
-      (cause: unknown) => {
-        lookup.settledAt = Date.now();
-        const notFound = isDynamicRecord(cause) && cause.code === WHERE_NOT_FOUND_EXIT_CODE;
-        if (!notFound && windowsLookups.get(key) === lookup) windowsLookups.delete(key);
-        return "";
-      },
-    ),
-    settledAt: null,
-    found: false,
-  };
-  windowsLookups.set(key, lookup);
-  return lookup.stdout;
-}
-
-export function forgetWindowsLookups(): void {
-  windowsLookups.clear();
-  keptWindowsVersionReads.clear();
-  registryPathRead = null;
-}
-
-function windowsSystemTool(name: string): string {
-  return win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", name);
-}
-
-export function windowsWhere(command: string, path: string | null): Promise<string> {
-  const searchPath = path ?? windowsPathValue(process.env);
-  const key = ["where", command, searchPath, process.env.PATHEXT ?? "", process.cwd()].join("\u0000");
-  return sharedWindowsLookup(key, () =>
-    execFileAsync(windowsSystemTool("where.exe"), [command], {
-      timeout: 5_000,
-      maxBuffer: 64 * 1024,
-      windowsHide: true,
-      ...(path === null ? {} : { env: withWindowsPath(process.env, path) }),
-    }).then(({ stdout }) => stdout),
-  );
-}
-
-let registryPathRead: { folders: Promise<string[]>; settledAt: number | null } | null = null;
-
-async function readWindowsRegistryPathFolders(): Promise<string[]> {
-  const reg = windowsSystemTool("reg.exe");
-  const values = await Promise.all(
-    WINDOWS_PATH_KEYS.map(
-      (key) =>
-        new Promise<string>((resolve) => {
-          execFile(reg, ["query", key, "/v", "Path"], { timeout: 5_000, windowsHide: true }, (error, stdout) => {
-            resolve(error ? "" : (/^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/imu.exec(stdout)?.[1] ?? ""));
-          });
-        }),
-    ),
-  );
-  return values
-    .flatMap((value) => value.split(";"))
-    .map((folder) => folder.trim().replace(/%([^%]+)%/gu, (text, name: string) => process.env[name] ?? text))
-    .filter((folder) => folder.length > 0);
-}
-
-export const windowsRegistryPathFolders = Effect.fn("Cli.windowsRegistryPathFolders")(function* () {
-  const kept = registryPathRead;
-  if (kept && (kept.settledAt === null || Date.now() - kept.settledAt < REGISTRY_PATH_REUSE_MS)) {
-    return yield* Effect.promise(() => kept.folders);
-  }
-  const read: { folders: Promise<string[]>; settledAt: number | null } = {
-    folders: readWindowsRegistryPathFolders().finally(() => {
-      read.settledAt = Date.now();
-    }),
-    settledAt: null,
-  };
-  registryPathRead = read;
-  return yield* Effect.promise(() => read.folders);
-});
-
-function windowsPathKey(folder: string): string {
-  return folder.trim().replace(/\\+$/u, "").toLowerCase();
-}
-
-function windowsPathValue(environment: NodeJS.ProcessEnv): string {
-  return Object.entries(environment).find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
-}
-
-function windowsPathWithRegistry(environment: NodeJS.ProcessEnv, registryFolders: string[]): string | null {
-  const current = windowsPathValue(environment);
-  const known = new Set(current.split(";").map(windowsPathKey));
-  const added: string[] = [];
-  for (const folder of registryFolders) {
-    const key = windowsPathKey(folder);
-    if (!key || known.has(key)) continue;
-    known.add(key);
-    added.push(folder);
-  }
-  if (added.length === 0) return null;
-  return [current, ...added].filter((part) => part.length > 0).join(";");
-}
-
-function withWindowsPath(environment: NodeJS.ProcessEnv, path: string): NodeJS.ProcessEnv {
-  const rest = Object.fromEntries(Object.entries(environment).filter(([key]) => key.toUpperCase() !== "PATH"));
-  return { ...rest, Path: path };
-}
-
-const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
-
-export function windowsPathExtensions(pathext: string | undefined): string[] {
-  return (pathext?.trim() || DEFAULT_PATHEXT)
-    .split(";")
-    .map((entry) => entry.trim().toLowerCase())
-    .filter((entry) => entry.length > 0);
-}
-
-export function isWindowsRunnable(path: string, pathext: string | undefined): boolean {
-  const dot = path.lastIndexOf(".");
-  if (dot <= Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"))) return false;
-  return windowsPathExtensions(pathext).includes(path.slice(dot).toLowerCase());
-}
-
-function windowsFallbackPaths(
-  provider: AgentProviderId,
-  userHome = homedir(),
-  environment: NodeJS.ProcessEnv = process.env,
-): string[] {
-  const command = cliCommandName(provider);
-  const paths: string[] = [];
-  const appData = environment.APPDATA?.trim();
-  const localAppData = environment.LOCALAPPDATA?.trim();
-
-  if (command === "codex" && localAppData) {
-    paths.push(win32.join(localAppData, "Programs", "OpenAI", "Codex", "bin", "codex.exe"));
-  }
-  if (command === "claude" && localAppData) {
-    paths.push(win32.join(localAppData, "Microsoft", "WinGet", "Links", "claude.exe"));
-  }
-  if (command === "cursor-agent" && localAppData) {
-    paths.push(win32.join(localAppData, "cursor-agent", "cursor-agent.cmd"));
-  }
-  if (command === "grok") {
-    paths.push(win32.join(userHome, ".grok", "bin", "grok.exe"));
-    if (localAppData) paths.push(win32.join(localAppData, "Microsoft", "WinGet", "Links", "grok.exe"));
-  }
-  if (command === "opencode") {
-    paths.push(win32.join(userHome, ".opencode", "bin", "opencode.exe"));
-    if (localAppData) paths.push(win32.join(localAppData, "Microsoft", "WinGet", "Links", "opencode.exe"));
-  }
-  if (command === "kimi") paths.push(win32.join(userHome, ".kimi-code", "bin", "kimi.exe"));
-  if (command === "hermes") {
-    const configuredRoot = environment.HERMES_HOME?.trim();
-    const hermesRoots = [
-      ...(configuredRoot ? [configuredRoot] : []),
-      ...(localAppData ? [win32.join(localAppData, "hermes")] : []),
-    ];
-    for (const hermesRoot of hermesRoots) {
-      paths.push(win32.join(hermesRoot, "bin", "hermes.exe"), win32.join(hermesRoot, "bin", "hermes.cmd"));
-    }
-  }
-  if (appData) paths.push(win32.join(appData, "npm", `${command}.cmd`));
-  paths.push(
-    win32.join(userHome, ".local", "bin", `${command}.exe`),
-    win32.join(userHome, ".bun", "bin", `${command}.exe`),
-    win32.join(userHome, ".bun", "bin", `${command}.cmd`),
-  );
-  if (localAppData) {
-    paths.push(win32.join(localAppData, "pnpm", `${command}.exe`), win32.join(localAppData, "pnpm", `${command}.cmd`));
-  }
-
-  return paths;
-}
 
 const MAC_LOGIN_SHELLS = new Set(["bash", "fish", "ksh", "sh", "zsh"]);
 
@@ -1319,10 +1091,7 @@ export const loginSearchPath = Effect.fn("Cli.loginSearchPath")(function* () {
   return yield* exit;
 }, Effect.uninterruptible);
 
-export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* (
-  platform: NodeJS.Platform = process.platform,
-) {
-  if (platform === "win32") return null;
+export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* () {
   const folders = (yield* loginSearchPath()).filter((folder) => isAbsolute(folder));
   return folders.length > 0 ? folders.join(delimiter) : null;
 });
@@ -1330,10 +1099,8 @@ export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* (
 export const cliLaunchPath = Effect.fn("Cli.launchPath")(function* (
   executable: string,
   source: "system" | "managed" | undefined,
-  platform: NodeJS.Platform = process.platform,
 ) {
-  if (platform === "win32") return null;
-  const folders = (yield* agentLaunchPath(platform))?.split(delimiter) ?? [];
+  const folders = (yield* agentLaunchPath())?.split(delimiter) ?? [];
   const own = dirname(executable);
   if (source === "system" && !folders.includes(own)) folders.push(own);
   return folders.length > 0 ? folders.join(delimiter) : null;
@@ -1368,70 +1135,17 @@ function posixFallbackPaths(
   return paths;
 }
 
-function batchArgument(argument: string): string {
-  if (/^[\w\-.,/:=@+\\]+$/.test(argument)) return argument;
-  let quoted = '"';
-  let backslashes = 0;
-  for (const character of argument) {
-    if (character === "\\") {
-      backslashes += 1;
-    } else {
-      if (character === '"') quoted += `${"\\".repeat(backslashes)}"`;
-      backslashes = 0;
-    }
-    quoted += character === "%" ? "%%cd:~,%" : character;
-  }
-  return `${quoted}${"\\".repeat(backslashes)}"`;
-}
-
-function isWindowsLauncherScript(executable: string, platform: NodeJS.Platform = process.platform): boolean {
-  return platform === "win32" && [".bat", ".cmd"].includes(extname(executable).toLowerCase());
-}
-
-export function cliSpawnTarget(
-  executable: string,
-  argv: readonly string[],
-  platform: NodeJS.Platform = process.platform,
-): { command: string; args: string[]; windowsVerbatimArguments: boolean } {
-  if (!isWindowsLauncherScript(executable, platform)) {
-    return { command: executable, args: [...argv], windowsVerbatimArguments: false };
-  }
-
-  const commandLine = [`"${executable.replaceAll("%", "%%")}"`, ...argv.map(batchArgument)].join(" ");
-  return {
-    command: process.env.ComSpec?.trim() || "cmd.exe",
-    args: ["/d", "/s", "/c", `"${commandLine}"`],
-    windowsVerbatimArguments: true,
-  };
+export function cliSpawnTarget(executable: string, argv: readonly string[]): { command: string; args: string[] } {
+  return { command: executable, args: [...argv] };
 }
 
 const CLI_VERSION_TIMEOUT_MS = 10_000;
 const ANTIGRAVITY_VERSION_TIMEOUT_MS = 90_000;
 const SLOW_CLI_VERSION_TIMEOUT_MS = 120_000;
 const slowVersionReads = new Set<string>();
-const keptWindowsVersionReads = new Map<string, { stdout: string; readAt: number }>();
 
 function isCliTimeout(error: unknown): error is CodexCliError {
   return error instanceof CodexCliError && error.code === "timeout";
-}
-
-const windowsVersionReadKey = (candidate: string, provider: AgentProviderId, args: readonly string[]) =>
-  Effect.promise(() =>
-    process.platform === "win32"
-      ? stat(candidate).then(
-          (info) =>
-            [provider, candidate, ...args, info.size, info.mtimeMs, info.ctimeMs, info.ino, info.dev].join("\u0000"),
-          () => null,
-        )
-      : Promise.resolve(null),
-  );
-
-function keepWindowsVersionRead(key: string, stdout: string): void {
-  const now = Date.now();
-  for (const [otherKey, other] of keptWindowsVersionReads) {
-    if (now - other.readAt >= WINDOWS_LOOKUP_REUSE_MS) keptWindowsVersionReads.delete(otherKey);
-  }
-  keptWindowsVersionReads.set(key, { stdout, readAt: now });
 }
 
 const readCliVersion = Effect.fn("Cli.readVersion")(function* (
@@ -1441,43 +1155,25 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
 ) {
   const launchPath = yield* cliLaunchPath(candidate, source);
   const launch = launchPath ? { launchPath } : {};
-  const keptKey = yield* windowsVersionReadKey(candidate, provider, args);
-  const kept = keptKey === null ? undefined : keptWindowsVersionReads.get(keptKey);
-  if (kept && Date.now() - kept.readAt < WINDOWS_LOOKUP_REUSE_MS) return { stdout: kept.stdout, launch };
-  const target = isWindowsLauncherScript(candidate);
   const slow = slowVersionReads.has(candidate);
   const firstTimeout = provider === "antigravity" ? ANTIGRAVITY_VERSION_TIMEOUT_MS : CLI_VERSION_TIMEOUT_MS;
   const timeout = providerCheckTimeoutMs(slow ? SLOW_CLI_VERSION_TIMEOUT_MS : firstTimeout);
   const providerEnv = VERSION_READ_ENV[provider] ?? {};
   const output = yield* Effect.tryPromise({
     try: (signal) =>
-      target
-        ? execFileAsync(
-            process.env.ComSpec?.trim() || "cmd.exe",
-            ["/d", "/s", "/c", `""${candidate.replaceAll("%", "%%")}" ${args.join(" ")}"`],
-            {
-              signal,
-              timeout,
-              maxBuffer: 64 * 1024,
-              env: { ...process.env, ...providerEnv },
-              windowsHide: true,
-              windowsVerbatimArguments: true,
-            },
-          )
-        : PROVIDER_PROCESS_GROUP
-          ? readProcessGroupOutput(candidate, args, {
-              signal,
-              timeout,
-              maxBuffer: 64 * 1024,
-              env: { ...process.env, ...providerEnv, ...cliPathEnvironment(launch) },
-            })
-          : execFileAsync(candidate, [...args], {
-              signal,
-              timeout,
-              maxBuffer: 64 * 1024,
-              windowsHide: true,
-              env: { ...process.env, ...providerEnv, ...cliPathEnvironment(launch) },
-            }),
+      PROVIDER_PROCESS_GROUP
+        ? readProcessGroupOutput(candidate, args, {
+            signal,
+            timeout,
+            maxBuffer: 64 * 1024,
+            env: { ...process.env, ...providerEnv, ...cliPathEnvironment(launch) },
+          })
+        : execFileAsync(candidate, [...args], {
+            signal,
+            timeout,
+            maxBuffer: 64 * 1024,
+            env: { ...process.env, ...providerEnv, ...cliPathEnvironment(launch) },
+          }),
     catch: providerFailure,
   }).pipe(
     Effect.mapError((failure) => {
@@ -1492,19 +1188,12 @@ const readCliVersion = Effect.fn("Cli.readVersion")(function* (
       );
     }),
   );
-  if (keptKey !== null) keepWindowsVersionRead(keptKey, output.stdout);
   return { stdout: output.stdout, launch };
 });
 
 export const isExecutable = Effect.fn("Cli.isExecutable")((path: string) =>
   providerCall(async () => {
-    await access(path, process.platform === "win32" ? constants.F_OK : constants.X_OK);
-    return await stat(path).then(
-      (info) => info.isFile(),
-      async (error: unknown) => {
-        if (process.platform !== "win32" || !isDynamicRecord(error) || error.code !== "EACCES") throw error;
-        return (await lstat(path)).isSymbolicLink();
-      },
-    );
+    await access(path, constants.X_OK);
+    return (await stat(path)).isFile();
   }).pipe(Effect.match({ onSuccess: (file) => file, onFailure: () => false })),
 );

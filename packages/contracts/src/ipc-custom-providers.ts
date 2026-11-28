@@ -17,7 +17,7 @@ export const CUSTOM_PROVIDER_LIMITS = {
 
 export const CUSTOM_PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
-export const CUSTOM_PROVIDER_HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
+const CUSTOM_PROVIDER_HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 
 export const CUSTOM_PROVIDER_HARNESSES = ["opencode", "pi"] as const satisfies readonly AgentProviderId[];
 export type CustomProviderHarness = (typeof CUSTOM_PROVIDER_HARNESSES)[number];
@@ -251,11 +251,6 @@ export function savedCustomModelId(
   return (harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) === "pi"
     ? encodedModelId(`${endpointId}/`, modelId)
     : composedCustomModelId(endpointId, modelId);
-}
-
-export function isCustomProviderModelId(modelId: string, providerIds: ReadonlySet<string>): boolean {
-  const separator = modelId.indexOf("/");
-  return separator > 0 && providerIds.has(modelId.slice(0, separator));
 }
 
 export function customProviderOfModel<T extends { readonly id: string }>(

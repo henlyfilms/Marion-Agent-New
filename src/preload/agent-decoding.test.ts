@@ -1,10 +1,6 @@
-import type { AgentModelOption } from "@openbot/contracts/ipc";
+import type { AgentModelOption } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
-import {
-  decodeAgentStatusFromMain,
-  decodeHostProviderAccountsFromMain,
-  decodeQuitShortcutHint,
-} from "./agent-decoding";
+import { decodeAgent, decodeAgentStatusFromMain, decodeQuitShortcutHint } from "./agent-decoding";
 
 const proModel = {
   provider: "antigravity",
@@ -67,34 +63,44 @@ describe("decodeQuitShortcutHint", () => {
   });
 });
 
-describe("decodeHostProviderAccountsFromMain", () => {
-  const accounts = (pools?: unknown) => ({
-    providers: [],
-    agents: [],
-    ...(pools === undefined ? {} : { pools }),
+const followingAgent = {
+  id: "agent-0f8fad5b-d9cb-469f-a165-70867728950e",
+  name: "Scout",
+  title: "",
+  description: "",
+  notifications: true,
+  provider: "codex",
+  model: "gpt-6.2-sol",
+  reasoningEffort: "medium",
+  followsDefaultModel: true,
+  followsDefaultEffort: true,
+  threadId: null,
+  workspacePath: "/Users/owner/Marion/Agents/scout",
+  preview: "No messages yet",
+  updatedAt: null,
+  avatarSeed: "scout",
+  avatarHue: null,
+  avatarUrl: null,
+};
+
+describe("decodeAgent", () => {
+  it("keeps the default model and effort choices", () => {
+    expect(decodeAgent(followingAgent)).toEqual(followingAgent);
   });
 
-  it("keeps the pools of the host", () => {
-    const pools = [{ provider: "codex", pool: { leftOut: ["a0123456789abcdef"], inUse: "default" } }];
-
-    expect(decodeHostProviderAccountsFromMain(accounts(pools)).pools).toEqual(pools);
-    expect(decodeHostProviderAccountsFromMain(accounts([])).pools).toEqual([]);
+  it("rejects a default model choice that is not a boolean", () => {
+    expect(() => decodeAgent({ ...followingAgent, followsDefaultModel: "yes" })).toThrow("Invalid agent response.");
   });
 
-  it("gives no pools for a host that does not have them", () => {
-    expect(decodeHostProviderAccountsFromMain(accounts())).not.toHaveProperty("pools");
+  it("rejects a default effort choice that is not a boolean", () => {
+    expect(() => decodeAgent({ ...followingAgent, followsDefaultEffort: 1 })).toThrow("Invalid agent response.");
   });
 
-  it("refuses pools that are not valid", () => {
-    for (const pools of [
-      null,
-      { provider: "codex" },
-      [{ provider: "unknown", pool: { leftOut: [], inUse: null } }],
-      [{ provider: "codex", pool: { leftOut: "second", inUse: null } }],
-      [{ provider: "codex", pool: { leftOut: [], inUse: 1 } }],
-      [{ provider: "codex" }],
-    ]) {
-      expect(() => decodeHostProviderAccountsFromMain(accounts(pools))).toThrow("Invalid provider accounts response.");
-    }
+  it("keeps the executive flag", () => {
+    expect(decodeAgent({ ...followingAgent, executive: true })).toEqual({ ...followingAgent, executive: true });
+  });
+
+  it("rejects an executive flag that is not a boolean", () => {
+    expect(() => decodeAgent({ ...followingAgent, executive: "yes" })).toThrow("Invalid agent response.");
   });
 });

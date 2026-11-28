@@ -1,14 +1,12 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
-export const MCP_SERVERS_CAPABILITY = "mcp-servers-v1";
-
-export const RESERVED_MCP_SERVER_NAMES = ["openbot", "openbot_browser"] as const;
+const RESERVED_MCP_SERVER_NAMES = ["marion", "marion_browser"] as const;
 
 export const COMPUTER_USE_MCP_SERVER_NAME = "computer_use";
-export const COMPUTER_USE_MCP_SERVER_ID = "openbot-computer-use";
+export const COMPUTER_USE_MCP_SERVER_ID = "marion-computer-use";
 
-export const GITHUB_CONNECTOR_MCP_SERVER_ID = "openbot-github";
+export const GITHUB_CONNECTOR_MCP_SERVER_ID = "marion-github";
 export const GITHUB_CONNECTOR_MCP_SERVER_NAME = "github";
 export const GITHUB_CONNECTOR_MCP_SERVER_URL = "https://api.githubcopilot.com/mcp/";
 
@@ -131,7 +129,7 @@ export function mcpConfigErrors(config: McpServerConfig): McpConfigErrors {
   else if (name.length > INPUT_LIMITS.mcpServerName)
     errors.name = `Use ${INPUT_LIMITS.mcpServerName} characters or fewer for the name.`;
   else if (isReservedMcpServerName(name) || name.toLowerCase() === COMPUTER_USE_MCP_SERVER_NAME)
-    errors.name = `OpenBot already uses the name ${name}.`;
+    errors.name = `Marion Agent already uses the name ${name}.`;
   if (config.transport === "stdio") {
     if (!config.command.trim()) errors.command = "Enter the command that launches this server.";
     return errors;
@@ -192,7 +190,7 @@ export function isMcpServerConfig(value: unknown): value is McpServerConfig {
   );
 }
 
-export function isMcpTestResult(value: unknown): value is McpTestResult {
+function isMcpTestResult(value: unknown): value is McpTestResult {
   return isDynamicRecord(value) && isToolCount(value.toolCount) && isErrorText(value.error);
 }
 
@@ -211,21 +209,6 @@ export function decodeMcpSignInStates(value: unknown): McpSignInState[] {
   if (!Array.isArray(value) || value.length > INPUT_LIMITS.mcpServers || !value.every(isMcpSignInState))
     throw new Error("Invalid MCP server response.");
   return value;
-}
-
-export interface McpSignInStatus {
-  tabId: string | null;
-  result: McpTestResult | null;
-}
-
-export function decodeMcpSignInStatus(value: unknown): McpSignInStatus {
-  if (
-    !isDynamicRecord(value) ||
-    (value.tabId !== null && !isBounded(value.tabId, INPUT_LIMITS.identifier)) ||
-    (value.result !== null && !isMcpTestResult(value.result))
-  )
-    throw new Error("Invalid MCP server response.");
-  return { tabId: value.tabId, result: value.result };
 }
 
 export function relayCallbackQuery(address: string, state: string | null): string | null {
@@ -255,44 +238,10 @@ export function loopbackCallback(pageUrl: string): NonNullable<SignInRelayStatus
   }
 }
 
-export function hostOnlySignInPage(address: string): boolean {
-  const page = URL.parse(address);
-  return page?.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(page.hostname);
-}
-
 export function relayableSignInLink(address: string): string | null {
   const page = URL.parse(address);
   if (page?.protocol !== "https:" || !page.searchParams.get("state")) return null;
   return loopbackCallback(page.toString()) ? page.toString() : null;
-}
-
-export function decodeSignInRelayFlow(value: unknown): { flowId: string } {
-  if (!isDynamicRecord(value) || !isBounded(value.flowId, INPUT_LIMITS.identifier) || value.flowId.length === 0)
-    throw new Error("Invalid sign-in relay response.");
-  return { flowId: value.flowId };
-}
-
-export function decodeSignInRelayStatus(value: unknown): SignInRelayStatus {
-  if (
-    !isDynamicRecord(value) ||
-    (value.authorizeUrl !== null && !isBounded(value.authorizeUrl, INPUT_LIMITS.signInRelayAddress)) ||
-    (value.callback !== null && !isSignInRelayCallback(value.callback)) ||
-    (value.result !== null && !isMcpTestResult(value.result))
-  )
-    throw new Error("Invalid sign-in relay response.");
-  return { authorizeUrl: value.authorizeUrl, callback: value.callback, result: value.result };
-}
-
-function isSignInRelayCallback(value: unknown): value is NonNullable<SignInRelayStatus["callback"]> {
-  return (
-    isDynamicRecord(value) &&
-    isNumber(value.port) &&
-    Number.isInteger(value.port) &&
-    value.port > 0 &&
-    value.port < 65_536 &&
-    isBounded(value.path, INPUT_LIMITS.mcpUrl) &&
-    (value.state === null || isBounded(value.state, INPUT_LIMITS.mcpClientId))
-  );
 }
 
 export function decodeMcpSignInRelayPage(value: unknown): McpSignInRelayPage | null {
@@ -311,16 +260,6 @@ export function decodeMcpSignInRelayPage(value: unknown): McpSignInRelayPage | n
     listening: value.listening,
     pasteable: value.pasteable,
   };
-}
-
-export function relayPageUrl(page: URL): string | null {
-  const address = page.toString();
-  return address.length <= INPUT_LIMITS.signInRelayAddress ? address : null;
-}
-
-export function decodeMcpSignInPage(value: unknown): string | null {
-  if (value !== null && !isBounded(value, INPUT_LIMITS.identifier)) throw new Error("Invalid MCP server response.");
-  return value;
 }
 
 export function decodeMcpSignInAppState(value: unknown): McpSignInAppState {

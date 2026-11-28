@@ -1,26 +1,31 @@
-import type { AppInfo } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppInfo } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Bell,
+  Brain,
   CircleArrowDown,
-  CreditCard,
-  Gift,
+  Cpu,
+  FileInput,
   Keyboard,
   Mic,
+  Monitor,
   MousePointer2,
   Palette,
   PanelRight,
   PanelTop,
+  Plug,
   Power,
-  Server,
   Settings,
-  Smartphone,
+  Sparkles,
   UserRound,
-} from "@openbot/ui";
-import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/settings/keyboard-shortcuts";
+} from "@marion/ui";
+import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@marion/ui/features/settings/keyboard-shortcuts";
 
 export type SettingsTab =
   | "general"
+  | "models"
+  | "team"
+  | "connections"
   | "appearance"
   | "app-behavior"
   | "notifications"
@@ -29,12 +34,11 @@ export type SettingsTab =
   | "dynamic-island"
   | "agent-dock"
   | "computer-use"
+  | "linux-computer"
+  | "import"
+  | "learning"
   | "profile"
-  | "billing"
-  | "referral"
-  | "mobile-connect"
-  | "updates"
-  | "hosted-servers";
+  | "updates";
 
 type SettingsRow = {
   titleKey: AppTextKey;
@@ -70,8 +74,75 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.compactMessageActions.description",
       },
       { titleKey: "settings.externalLinks.title", descriptionKey: "settings.externalLinks.description" },
-      { titleKey: "settings.analytics.title", descriptionKey: "settings.analytics.description" },
     ],
+  },
+  {
+    value: "models",
+    titleKey: "settings.tab.models.title",
+    descriptionKey: "settings.tab.models.description",
+    icon: Cpu,
+    rows: [
+      {
+        titleKey: "settings.models.defaultProvider.title",
+        descriptionKey: "settings.models.defaultProvider.description",
+      },
+      { titleKey: "settings.models.quotaFallback.title", descriptionKey: "settings.models.quotaFallback.description" },
+    ],
+  },
+  {
+    value: "team",
+    titleKey: "settings.tab.team.title",
+    descriptionKey: "settings.tab.team.description",
+    icon: Brain,
+    rows: [
+      { titleKey: "settings.team.memories.title", descriptionKey: "settings.team.memories.rowDescription" },
+      { titleKey: "settings.team.skills.title", descriptionKey: "settings.team.skills.rowDescription" },
+    ],
+  },
+  {
+    value: "connections",
+    titleKey: "settings.tab.connections.title",
+    descriptionKey: "settings.tab.connections.description",
+    icon: Plug,
+    rows: [
+      {
+        titleKey: "settings.connections.marionLife.key.title",
+        descriptionKey: "settings.connections.marionLife.key.description",
+      },
+      {
+        titleKey: "settings.connections.marionLife.enabled.title",
+        descriptionKey: "settings.connections.marionLife.enabled.description",
+      },
+      {
+        titleKey: "settings.connections.marionLife.outbox.title",
+        descriptionKey: "settings.connections.marionLife.outbox.description",
+      },
+      { titleKey: "settings.connections.composio.title", descriptionKey: "settings.connections.composio.description" },
+      {
+        titleKey: "settings.connections.webhookRelay.title",
+        descriptionKey: "settings.connections.webhookRelay.description",
+      },
+    ],
+  },
+  {
+    value: "learning",
+    titleKey: "settings.tab.learning.title",
+    descriptionKey: "settings.tab.learning.description",
+    icon: Sparkles,
+    rows: [
+      { titleKey: "settings.learning.enabled.title", descriptionKey: "settings.learning.enabled.description" },
+      {
+        titleKey: "settings.learning.consolidation.title",
+        descriptionKey: "settings.learning.consolidation.description",
+      },
+    ],
+  },
+  {
+    value: "import",
+    titleKey: "settings.tab.import.title",
+    descriptionKey: "settings.tab.import.description",
+    icon: FileInput,
+    rows: [{ titleKey: "settings.import.marion.title", descriptionKey: "settings.import.marion.description" }],
   },
   {
     value: "appearance",
@@ -90,7 +161,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.bubbleStyle.title", descriptionKey: "settings.bubbleStyle.description" },
       { titleKey: "settings.chatBackground.title", descriptionKey: "settings.chatBackground.description" },
       { titleKey: "settings.chatBackdrop.title", descriptionKey: "settings.chatBackdrop.description" },
-      { titleKey: "settings.language.title", descriptionKey: "settings.language.description" },
       { titleKey: "settings.interfaceSize.title", descriptionKey: "settings.interfaceSize.description" },
       { titleKey: "settings.interfaceFont.title", descriptionKey: "settings.interfaceFont.description" },
       { titleKey: "settings.codeFont.title", descriptionKey: "settings.codeFont.description" },
@@ -154,41 +224,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     ],
   },
   {
-    value: "billing",
-    titleKey: "settings.tab.billing.title",
-    descriptionKey: "settings.tab.billing.description",
-    icon: CreditCard,
-    group: "settings.sections.group.account",
-    rows: [],
-  },
-  {
-    value: "referral",
-    titleKey: "settings.tab.referral.title",
-    descriptionKey: "settings.tab.referral.description",
-    icon: Gift,
-    group: "settings.sections.group.account",
-    rows: [],
-  },
-  {
-    value: "mobile-connect",
-    titleKey: "settings.tab.mobileConnect.title",
-    descriptionKey: "settings.tab.mobileConnect.description",
-    icon: Smartphone,
-    group: "settings.sections.group.account",
-    rows: [
-      {
-        titleKey: "settings.mobileConnect.phones.title",
-        descriptionKey: "settings.mobileConnect.phones.description",
-      },
-      { titleKey: "settings.mobileConnect.phones.add", descriptionKey: "settings.mobileConnect.add.question" },
-      { titleKey: "settings.mobileConnect.link.title", descriptionKey: "settings.mobileConnect.link.cardHint" },
-      {
-        titleKey: "settings.mobileConnect.route.title",
-        descriptionKey: "settings.mobileConnect.route.description",
-      },
-    ],
-  },
-  {
     value: "app-behavior",
     titleKey: "settings.appBehavior.title",
     descriptionKey: "settings.tab.appBehavior.description",
@@ -197,7 +232,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     rows: [
       { titleKey: "settings.launchAtLogin.title", descriptionKey: "settings.launchAtLogin.description" },
       { titleKey: "settings.restoreWorkspace.title", descriptionKey: "settings.restoreWorkspace.description" },
-      { titleKey: "settings.keepRemoteSessions.title", descriptionKey: "settings.keepRemoteSessions.description" },
       { titleKey: "settings.quitGuard.title", descriptionKey: "settings.quitGuard.description", macOS: true },
       { titleKey: "settings.keepRunning.title", descriptionKey: "settings.keepRunning.description", macOS: false },
       { titleKey: "settings.menuBar.title", descriptionKey: "settings.menuBar.description", macOS: true },
@@ -221,7 +255,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.notch.idle.title", descriptionKey: "settings.notch.idle.description" },
       { titleKey: "settings.notch.displays.title", descriptionKey: "settings.notch.displays.description" },
       { titleKey: "settings.notch.haptics.title", descriptionKey: "settings.notch.haptics.description", macOS: true },
-      { titleKey: "settings.notch.servers.title", descriptionKey: "settings.notch.servers.description" },
       { titleKey: "settings.notch.size.title", descriptionKey: "settings.notch.size.description" },
     ],
   },
@@ -248,6 +281,18 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     rows: [{ titleKey: "computerUse.permissions.title", descriptionKey: "computerUse.permissions.description" }],
   },
   {
+    value: "linux-computer",
+    titleKey: "settings.tab.linuxComputer.title",
+    descriptionKey: "settings.tab.linuxComputer.description",
+    icon: Monitor,
+    group: "settings.sections.group.thisComputer",
+    rows: [
+      { titleKey: "settings.linuxComputer.docker.title" },
+      { titleKey: "settings.linuxComputer.image.title" },
+      { titleKey: "settings.linuxComputer.about.title", descriptionKey: "settings.linuxComputer.about.description" },
+    ],
+  },
+  {
     value: "updates",
     titleKey: "settings.tab.updates.title",
     descriptionKey: "settings.tab.updates.description",
@@ -258,16 +303,8 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.updates.idleRestart.title" },
       { titleKey: "settings.updates.autoDownload.title", descriptionKey: "settings.updates.autoDownload.description" },
       { titleKey: "settings.updates.autoInstall.title", descriptionKey: "settings.updates.autoInstall.description" },
-      { titleKey: "settings.updates.allowRemote.title", descriptionKey: "settings.updates.allowRemote.description" },
       { titleKey: "settings.updates.managed.title", descriptionKey: "settings.updates.managed.description" },
     ],
-  },
-  {
-    value: "hosted-servers",
-    titleKey: "settings.tab.hostedServers.title",
-    descriptionKey: "settings.tab.hostedServers.description",
-    icon: Server,
-    rows: [],
   },
 ];
 
@@ -281,7 +318,6 @@ export function settingsTabShown(
   tab: SettingsTab,
   window: { platform: AppInfo["platform"] | undefined; chatWindow: boolean },
 ): boolean {
-  if (tab === "hosted-servers") return false;
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
   return true;

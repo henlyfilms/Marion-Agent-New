@@ -1,11 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { pasteCodeSignInSupported } from "@openbot/contracts/agent-providers";
-import { sourceText } from "@openbot/i18n/source";
-import { registerSecretValue } from "@openbot/logging";
+import { pasteCodeSignInSupported } from "@marion/contracts/agent-providers";
+import { sourceText } from "@marion/i18n/source";
+import { registerSecretValue } from "@marion/logging";
 import { Deferred, Effect, Fiber, Option, Schema } from "effect";
 import { shellQuote } from "../automation-command";
 import { cliSpawnTarget } from "../cli";
-import { stopProcessTree } from "../windows-process-tree";
+import { stopProcessTree } from "../process-tree";
 import { orNewSavedSignIn, waitForSuccessfulProcess, watchSavedSignIn } from "./provider-status";
 
 export type CliCodePrompt =
@@ -45,12 +45,11 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
     Effect.try({
       try: () => {
         const target = command
-          ? { command: command.file, args: command.args, windowsVerbatimArguments: false }
-          : cliSpawnTarget(options.executable, options.argv, platform);
+          ? { command: command.file, args: command.args }
+          : cliSpawnTarget(options.executable, options.argv);
         return spawn(target.command, target.args, {
           cwd: process.cwd(),
-          env: { ...process.env, ...options.env, ...(command ? { OPENBOT_LOGIN_EXECUTABLE: options.executable } : {}) },
-          windowsVerbatimArguments: target.windowsVerbatimArguments,
+          env: { ...process.env, ...options.env, ...(command ? { MARION_LOGIN_EXECUTABLE: options.executable } : {}) },
           stdio: ["pipe", "pipe", "pipe"],
           shell: false,
           windowsHide: platform === "win32",
@@ -173,7 +172,7 @@ export function pasteCodeLoginSupported(platform: NodeJS.Platform = process.plat
 
 function terminalCommand(platform: NodeJS.Platform, argv: readonly string[]): { file: string; args: string[] } {
   if (pasteCodeLoginSupported(platform)) {
-    const line = ['exec "$OPENBOT_LOGIN_EXECUTABLE"', ...argv.map(shellQuote)].join(" ");
+    const line = ['exec "$MARION_LOGIN_EXECUTABLE"', ...argv.map(shellQuote)].join(" ");
     return { file: "script", args: ["-q", "-e", "-f", "-c", line, "/dev/null"] };
   }
   throw new Error(sourceText("error.provider.codeLoginUnsupported"));

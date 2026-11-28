@@ -1,4 +1,4 @@
-import { installPointerFocusGuard } from "@openbot/ui/pointer-focus";
+import { installPointerFocusGuard } from "@marion/ui/pointer-focus";
 import { render } from "@solidjs/web";
 import { syncAppearance } from "./appearance-choice";
 import "./dev-worktree";
@@ -52,10 +52,7 @@ render(() => {
   if (surface === "computer-use-permission-help")
     return (
       <I18nProvider waitForLanguage>
-        <ComputerUsePermissionHelp
-          permission={permissionFromQuery(window.location.search)}
-          sunshine={query.get("application") === "sunshine"}
-        />
+        <ComputerUsePermissionHelp permission={permissionFromQuery(window.location.search)} />
       </I18nProvider>
     );
   throw new Error(`Unknown helper surface: ${String(surface)}.`);

@@ -107,7 +107,7 @@ export interface SearchConversationMessagesInput {
   includeSideThreads?: boolean;
 }
 
-export interface ConversationSearchResult {
+interface ConversationSearchResult {
   agentId: string;
   message: ConversationMessage;
   taskId?: string;

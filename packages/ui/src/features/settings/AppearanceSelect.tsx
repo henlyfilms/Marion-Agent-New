@@ -1,6 +1,6 @@
-import { APP_APPEARANCES, type AppAppearance, isAppAppearance } from "@openbot/contracts/app-appearance";
-import type { AppTextKey } from "@openbot/i18n";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@openbot/ui";
+import { APP_APPEARANCES, type AppAppearance, isAppAppearance } from "@marion/contracts/app-appearance";
+import type { AppTextKey } from "@marion/i18n";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo } from "solid-js";
 import { useText } from "../../text";
@@ -31,6 +31,7 @@ export function appearanceChangeOfSelectValue(
 const APPEARANCE_KEYS = {
   system: "settings.appearance.theme.system",
   light: "settings.appearance.theme.light",
+  soft: "settings.appearance.theme.soft",
   dark: "settings.appearance.theme.dark",
 } as const satisfies Record<AppAppearance, AppTextKey>;
 
@@ -38,7 +39,7 @@ function sameValues(before: readonly AppearanceSelectValue[], after: readonly Ap
   return before.length === after.length && before.every((value, index) => value === after[index]);
 }
 
-export interface AppearanceSelectPalette {
+interface AppearanceSelectPalette {
   id: string;
   name: string;
 }

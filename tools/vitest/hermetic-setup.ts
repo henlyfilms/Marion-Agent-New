@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll } from "vitest";
 import { isolateTestEnvironment } from "./hermetic-environment";
 
-const home = mkdtempSync(join(tmpdir(), "openbot-test-home-"));
+const home = mkdtempSync(join(tmpdir(), "marion-test-home-"));
 isolateTestEnvironment(process.env, home);
 
 afterAll(() => {

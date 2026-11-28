@@ -66,7 +66,7 @@ export interface DeleteAgentMemoryInput {
   memoryId: string;
 }
 
-export const AGENT_MEMORY_LIMITS = [INPUT_LIMITS.agentMemories, 128, 256, 512] as const;
+const AGENT_MEMORY_LIMITS = [INPUT_LIMITS.agentMemories, 128, 256, 512] as const;
 export type AgentMemoryLimit = (typeof AGENT_MEMORY_LIMITS)[number];
 export const DEFAULT_AGENT_MEMORY_LIMIT: AgentMemoryLimit = 256;
 
@@ -78,7 +78,7 @@ export interface AgentMemoryLimitPreference {
   limit: AgentMemoryLimit;
 }
 
-export const MEMORY_REVIEW_INTERVALS = [0, 10, 20, 40] as const;
+const MEMORY_REVIEW_INTERVALS = [0, 10, 20, 40] as const;
 export type MemoryReviewInterval = (typeof MEMORY_REVIEW_INTERVALS)[number];
 export const DEFAULT_MEMORY_REVIEW_INTERVAL: MemoryReviewInterval = 20;
 
@@ -146,7 +146,7 @@ export interface SetAgentMemoryInclusionInput {
   changes: AgentMemorySelectionChange[];
 }
 
-export function isAgentMemorySelection(value: unknown): value is AgentMemorySelection {
+function isAgentMemorySelection(value: unknown): value is AgentMemorySelection {
   return (
     isDynamicRecord(value) &&
     isString(value.memoryId) &&

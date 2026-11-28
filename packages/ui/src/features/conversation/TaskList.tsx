@@ -1,10 +1,10 @@
-import { Button, ChevronDown } from "@openbot/ui";
+import { Button, ChevronDown } from "@marion/ui";
 import { createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { createDigitRoll } from "../../digit-roll";
 import { DigitRuns } from "../../digit-runs";
 import { useText } from "../../text";
 
-export type TaskListItemState = "pending" | "active" | "done";
+type TaskListItemState = "pending" | "active" | "done";
 export type TaskMarkState = TaskListItemState | "failed";
 
 export interface TaskListItem {

@@ -1,9 +1,9 @@
-import type { ProviderLogoVariant } from "@openbot/brand";
+import type { ProviderLogoVariant } from "@marion/brand";
 import {
   isFreeOpencodeModel,
   isKnownAgentProvider,
   OPENCODE_DEFAULT_FREE_MODEL,
-} from "@openbot/contracts/agent-providers";
+} from "@marion/contracts/agent-providers";
 import {
   type AgentProviderRef,
   type AgentStatus,
@@ -27,7 +27,7 @@ import {
   type WorkflowOutputTarget,
   type WorkflowStepSettings,
   type WorkflowTriggerType,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { providerOffersModels } from "../../components/provider-model-options";
 import type { AgentProfile } from "../../data";
 import type { CreationPreference } from "../agents/agent-creation-model";
@@ -38,7 +38,6 @@ export interface WorkflowFeatures {
   outputs: readonly WorkflowOutputTarget[];
   uploads: boolean;
   clips?: boolean | undefined;
-  presence: boolean;
   format: number;
 }
 
@@ -51,7 +50,6 @@ export const WORKFLOW_FEATURES_V1: WorkflowFeatures = {
   triggers: ["manual", "schedule", "webhook"],
   outputs: ["notify", "channel"],
   uploads: false,
-  presence: false,
   format: 1,
 };
 
@@ -62,24 +60,6 @@ export interface WorkflowPlace {
   platform: MessagingPlatform;
   connection: string;
   name: string;
-}
-
-export interface WorkflowDiscordServer {
-  connectionId: string;
-  name: string;
-  channels: readonly { id: string; name: string }[];
-  roles: readonly { id: string; name: string }[];
-}
-
-export interface WorkflowTelegramChat {
-  connectionId: string;
-  name: string;
-}
-
-export interface WorkflowSlackWorkspace {
-  connectionId: string;
-  name: string;
-  channels: readonly { id: string; name: string }[];
 }
 
 export interface WorkflowChannel {
@@ -114,9 +94,6 @@ export interface WorkflowCatalogs {
   models: readonly ClientAgentModelOption[];
   status: AgentStatus;
   places: readonly WorkflowPlace[];
-  discord?: readonly WorkflowDiscordServer[] | undefined;
-  telegram?: readonly WorkflowTelegramChat[] | undefined;
-  slack?: readonly WorkflowSlackWorkspace[] | undefined;
   channels?: readonly WorkflowChannel[] | undefined;
   imageModels: readonly WorkflowImageModel[];
   imageModelsReady?: boolean | undefined;
@@ -132,7 +109,6 @@ export interface WorkflowCatalogs {
   media?: ((attachmentId: string, kind: WorkflowFileMediaKind) => string | null | undefined) | undefined;
   mediaPreview?: ((attachmentId: string) => string | null | undefined) | undefined;
   upload?: ((file: File) => Promise<StoredFileRow>) | undefined;
-  previewWhileUploading?: boolean | undefined;
   download?: ((attachmentId: string) => Promise<void>) | undefined;
   self?: string | undefined;
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
-import { isAgentProvider } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import type { ConversationMessage, ConversationSnapshot } from "@marion/contracts/ipc";
+import { isAgentProvider } from "@marion/contracts/ipc";
+import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import type { ConversationQueries } from "./conversation-queries";
 import { activityTurnId } from "./conversation-writer";
 import { type DatabaseCore, deleteThreadAttachments } from "./database-core";
@@ -42,7 +42,7 @@ export class ThreadReplay {
     const thread = decodeThreadAgentRow(
       db.prepare("SELECT agent_id FROM projection_threads WHERE thread_id = ?").get(threadId),
     );
-    if (!thread) throw new Error(`Unknown OpenBot thread: ${threadId}`);
+    if (!thread) throw new Error(`Unknown Marion Agent thread: ${threadId}`);
 
     const fold = new ThreadMessageFold(thread.agent_id, threadId);
     const sessions = new Map<string, ProviderSession & { sequence: number }>();

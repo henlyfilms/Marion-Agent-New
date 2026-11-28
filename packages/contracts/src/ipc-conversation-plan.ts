@@ -4,7 +4,7 @@ import { isDynamicRecord, isOneOf } from "./runtime-values";
 
 export const CONVERSATION_PLAN_ITEM_TYPE = "plan";
 
-export const CONVERSATION_PLAN_STEP_STATUSES = ["pending", "inProgress", "completed"] as const;
+const CONVERSATION_PLAN_STEP_STATUSES = ["pending", "inProgress", "completed"] as const;
 export type ConversationPlanStepStatus = (typeof CONVERSATION_PLAN_STEP_STATUSES)[number];
 
 export interface ConversationPlanStep {
@@ -19,7 +19,7 @@ export interface ConversationPlan {
   steps: ConversationPlanStep[];
 }
 
-export const CONVERSATION_PLAN_STEP_LIMIT = 100;
+const CONVERSATION_PLAN_STEP_LIMIT = 100;
 const STEP_TEXT_LIMIT = INPUT_LIMITS.promptQuestion;
 const EXPLANATION_LIMIT = INPUT_LIMITS.promptQuestion;
 

@@ -1,31 +1,10 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface AccountPort {
-  agent: Pick<OpenBotDesktopApi["agent"], "getUsage">;
-  auth: Pick<
-    OpenBotDesktopApi["auth"],
-    | "cancelMobileConnect"
-    | "createMobileConnect"
-    | "createMobileConnectLink"
-    | "getMobileConnectLink"
-    | "getState"
-    | "listAccountSessions"
-    | "listMobileConnectedDevices"
-    | "logout"
-    | "onEvent"
-    | "openCompanySignIn"
-    | "requestEmailCode"
-    | "retry"
-    | "revokeAccountSession"
-    | "revokeMobileConnectedDevice"
-    | "revokeMobileConnectLink"
-    | "updateAvatar"
-    | "updateChatColor"
-    | "updateName"
-    | "verifyEmailCode"
-  >;
+  agent: Pick<MarionDesktopApi["agent"], "getUsage">;
+  profile: Pick<MarionDesktopApi["profile"], "get" | "onChanged" | "updateAvatar" | "updateChatColor" | "updateName">;
 }
 
 export function accountPort(): AccountPort {
-  return window.openbot;
+  return window.marion;
 }

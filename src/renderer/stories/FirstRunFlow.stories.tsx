@@ -1,4 +1,4 @@
-import type { AgentProviderId, AppSetupState } from "@openbot/contracts/ipc";
+import type { AgentProviderId, AppSetupState } from "@marion/contracts/ipc";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { FirstRunFlow, type FirstRunFlowProps } from "../src/features/onboarding/FirstRunFlow";
@@ -25,7 +25,6 @@ const args: FirstRunFlowProps = {
   agentStatus: lazyProviderAgentStatus,
   platform: "darwin",
   onSave: fn(async (_provider: AgentProviderId) => undefined),
-  onAnalyticsChoice: fn(),
   onAddCustomProvider: fn(async () => "restarted" as const),
   customProviders: [],
 };

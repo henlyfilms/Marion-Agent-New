@@ -16,9 +16,9 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const TICKET_KEY_ID = "openbot-remote-1";
+const TICKET_KEY_ID = "marion-remote-1";
 const DEVELOPMENT_STATE_VERSION = 1 as const;
-const DEVELOPMENT_STATE_DIRECTORY = ".openbot";
+const DEVELOPMENT_STATE_DIRECTORY = ".marion";
 const DEVELOPMENT_STATE_FILE = "dev-state.json";
 const DEVELOPMENT_STATE_LOCK = "dev-state.json.lock";
 
@@ -30,12 +30,12 @@ export interface DevelopmentState {
 
 const REQUIRED_DEFAULT_NAMES = ["REMOTE_TICKET_PRIVATE_JWK", "REMOTE_TICKET_PUBLIC_JWKS"] as const;
 
-export interface DevelopmentTicketKeyPair {
+interface DevelopmentTicketKeyPair {
   privateJwk: string;
   publicJwks: string;
 }
 
-export function createDevelopmentTicketKeyPair(keyId: string = TICKET_KEY_ID): DevelopmentTicketKeyPair {
+function createDevelopmentTicketKeyPair(keyId: string = TICKET_KEY_ID): DevelopmentTicketKeyPair {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const privateJwk = { ...privateKey.export({ format: "jwk" }), kid: keyId, alg: "ES256", use: "sig" };
   const publicJwk = { ...publicKey.export({ format: "jwk" }), kid: keyId, alg: "ES256", use: "sig" };
@@ -49,7 +49,7 @@ function developmentSecret(): string {
   return randomBytes(32).toString("hex");
 }
 
-export function createDevelopmentDefaults(): Record<string, string> {
+function createDevelopmentDefaults(): Record<string, string> {
   const tickets = createDevelopmentTicketKeyPair();
   return {
     AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
@@ -94,30 +94,6 @@ export function readDevelopmentState(projectRoot: string): DevelopmentState {
     const state = createInitialState();
     publishInitialState(paths.state, state);
     return readStateIfPresent(paths.state) ?? state;
-  } finally {
-    releaseStateLock(paths.lock, lock);
-  }
-}
-
-export function setDevelopmentOverrides(
-  projectRoot: string,
-  updates: Record<string, string | null | undefined>,
-): DevelopmentState {
-  const paths = developmentStatePaths(projectRoot);
-  ensurePrivateDirectory(paths.directory);
-  readDevelopmentState(projectRoot);
-  const lock = acquireStateLock(paths.lock);
-  try {
-    const current = readStateIfPresent(paths.state);
-    if (!current) throw new Error("The development state disappeared during update. Retry the operation.");
-    const overrides = { ...current.overrides };
-    for (const [name, value] of Object.entries(updates)) {
-      if (value === undefined || value === null) delete overrides[name];
-      else overrides[name] = value;
-    }
-    const next: DevelopmentState = { ...current, overrides };
-    publishState(paths.state, next);
-    return next;
   } finally {
     releaseStateLock(paths.lock, lock);
   }
@@ -176,11 +152,11 @@ function readStateIfPresent(path: string): DevelopmentState | undefined {
   try {
     parsed = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    throw new Error("The development state file is invalid or unreadable. Restore .openbot/dev-state.json.");
+    throw new Error("The development state file is invalid or unreadable. Restore .marion/dev-state.json.");
   }
   if (!isDevelopmentState(parsed)) {
     throw new Error(
-      "The development state file has an invalid format. Restore .openbot/dev-state.json before continuing.",
+      "The development state file has an invalid format. Restore .marion/dev-state.json before continuing.",
     );
   }
   chmodSync(path, 0o600);
@@ -263,7 +239,7 @@ function releaseStateLock(path: string, lock: string): void {
 
 function ensurePrivateDirectory(path: string): void {
   if (existsSync(path)) {
-    if (!lstatSync(path).isDirectory()) throw new Error("The .openbot development state path is not a directory.");
+    if (!lstatSync(path).isDirectory()) throw new Error("The .marion development state path is not a directory.");
   } else {
     mkdirSync(path, { recursive: true, mode: 0o700 });
   }
@@ -294,7 +270,7 @@ if (import.meta.main) {
   const outcome = ensureDevelopmentState(projectRoot);
   process.stdout.write(
     outcome === "created"
-      ? "Generated .openbot/dev-state.json for local development.\n"
-      : "Kept the existing .openbot/dev-state.json.\n",
+      ? "Generated .marion/dev-state.json for local development.\n"
+      : "Kept the existing .marion/dev-state.json.\n",
   );
 }

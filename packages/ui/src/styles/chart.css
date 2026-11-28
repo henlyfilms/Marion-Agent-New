@@ -2,34 +2,34 @@
   width: 100%;
   height: 300px;
   min-width: 0;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--marion-text-sm);
 }
 .ui-chart-empty {
   display: grid;
   place-items: center;
   height: 300px;
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
 }
 .ui-chart-tooltip {
   background: var(--ui-popover-frost-bg);
   -webkit-backdrop-filter: var(--ui-popover-frost-filter);
   backdrop-filter: var(--ui-popover-frost-filter);
-  color: var(--openbot-text-primary);
-  padding: var(--openbot-space-3);
+  color: var(--marion-text-primary);
+  padding: var(--marion-space-3);
   border: 1px solid var(--ui-menu-edge);
-  border-radius: var(--openbot-radius-md);
-  font-size: var(--openbot-text-sm);
+  border-radius: var(--marion-radius-md);
+  font-size: var(--marion-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .ui-chart-tooltip-row {
   display: grid;
-  grid-template-columns: var(--openbot-space-4) auto 1fr;
+  grid-template-columns: var(--marion-space-4) auto 1fr;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin-top: var(--openbot-space-2);
+  gap: var(--marion-space-2);
+  margin-top: var(--marion-space-2);
 }
 .ui-chart-tooltip-value {
   text-align: end;
@@ -39,10 +39,10 @@
   align-items: center;
 }
 .ui-chart-tooltip-total {
-  border-top: 1px solid var(--openbot-border-strong);
-  padding-top: var(--openbot-space-2);
-  color: var(--openbot-text-muted);
+  border-top: 1px solid var(--marion-border-strong);
+  padding-top: var(--marion-space-2);
+  color: var(--marion-text-muted);
 }
 .ui-chart-cursor {
-  fill: var(--openbot-bg-control-hover);
+  fill: var(--marion-bg-control-hover);
 }

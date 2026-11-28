@@ -1,6 +1,6 @@
 import type { ExpressionId, StateId } from "@norbert_bodziony/bloub";
 
-export const SHAPE_SAFE_STATES = ["idle", "wink", "wide", "notify", "swirl"] as const satisfies readonly StateId[];
+const SHAPE_SAFE_STATES = ["idle", "wink", "wide", "notify", "swirl"] as const satisfies readonly StateId[];
 
 export type ShapeSafeStateId = (typeof SHAPE_SAFE_STATES)[number];
 
@@ -25,9 +25,4 @@ const MOOD_PRESENTATIONS: Readonly<Record<AvatarMood, AvatarMoodPresentation>> =
 
 export function avatarMoodPresentation(mood: AvatarMood): AvatarMoodPresentation {
   return MOOD_PRESENTATIONS[mood];
-}
-
-export function avatarMoodIsBusy(mood: AvatarMood): boolean {
-  const presentation = MOOD_PRESENTATIONS[mood];
-  return presentation.rings || presentation.breathe > 0;
 }

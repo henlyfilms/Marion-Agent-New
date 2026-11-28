@@ -3,11 +3,11 @@ import {
   agentProviderDescriptor,
   isKnownAgentProvider,
   MANAGED_SKILL_FOLDERS,
-} from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { FilePreview, InstalledSkill, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
-import { assignedSkillCount, isFolderSkill, isSkillEnabled, userAssignedSkills } from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/agent-providers";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { FilePreview, InstalledSkill, MarketplaceSkillDetail } from "@marion/contracts/ipc";
+import { assignedSkillCount, isFolderSkill, isSkillEnabled, userAssignedSkills } from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
 import {
   Button,
   ChevronRight,
@@ -21,13 +21,12 @@ import {
   Switch,
   Trash2,
   X,
-} from "@openbot/ui";
-import { createScrollFades } from "@openbot/ui/components/createScrollFades";
-import { SkillGlyph } from "@openbot/ui/features/conversation/SkillGlyph";
-import { SkillLibraryToolbar } from "@openbot/ui/features/conversation/SkillLibraryToolbar";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { createScrollFades } from "@marion/ui/components/createScrollFades";
+import { SkillGlyph } from "@marion/ui/features/conversation/SkillGlyph";
+import { SkillLibraryToolbar } from "@marion/ui/features/conversation/SkillLibraryToolbar";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
-import { desktopAnalytics } from "../../analytics";
 import { SkillPreview } from "../../components/SkillPreview";
 import { type AgentSkillCalls, agentSkillCalls, type SkillCatalogCalls, skillsPort } from "../../skills-port";
 import { LocalSkillsLibrary } from "./LocalSkillsLibrary";
@@ -165,18 +164,9 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       return;
     }
     try {
-      const [marketplace, local] = await Promise.allSettled([
-        catalogPort.list({ limit: 50 }),
-        localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]),
-      ]);
-      const page = {
-        skills: [
-          ...(marketplace.status === "fulfilled" ? marketplace.value.skills : []),
-          ...(local.status === "fulfilled" ? local.value : []),
-        ],
-      };
+      const local = localLibrary() ? await skillsPort().skills.localList() : [];
       const hints: Record<string, { description: string; iconUrl: string | null }> = {};
-      for (const skill of page.skills) {
+      for (const skill of local) {
         hints[skill.id] = { description: skill.description, iconUrl: skill.iconUrl };
       }
       setCatalog(hints);
@@ -243,25 +233,16 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   }
 
   async function setEnabled(skill: InstalledSkill, enabled: boolean): Promise<boolean> {
-    const analytics = desktopAnalytics.scope();
-    const action = enabled ? "enable" : "disable";
     let operationSucceeded = false;
     setSavingId(skill.skillId);
     setError(null);
     try {
       await calls().setEnabled({ agentId: props.agentId, skillId: skill.skillId, enabled });
-      analytics.track("marketplace_action", { entity: "skill", action, result: "succeeded" });
       operationSucceeded = true;
       await loadSkills(false);
       return true;
     } catch (caught) {
       if (!operationSucceeded) {
-        analytics.track("marketplace_action", {
-          entity: "skill",
-          action,
-          result: "failed",
-          failure_code: `${action}_failed`,
-        });
       }
       setError(errorMessage(caught, enabled ? t("skill.enableFailed") : t("skill.disableFailed")));
       return false;
@@ -271,7 +252,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   }
 
   async function uninstall(skill: InstalledSkill, removeModified: boolean): Promise<void> {
-    const analytics = desktopAnalytics.scope();
     let operationSucceeded = false;
     setSavingId(skill.skillId);
     setError(null);
@@ -281,19 +261,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
         skillId: skill.skillId,
         ...(removeModified ? { removeModified: true } : {}),
       });
-      analytics.track("marketplace_action", { entity: "skill", action: "uninstall", result: "succeeded" });
       operationSucceeded = true;
       setConfirm(null);
       if (selectedId() === skill.skillId) closeDetail();
       await loadSkills(false);
     } catch (caught) {
       if (!operationSucceeded) {
-        analytics.track("marketplace_action", {
-          entity: "skill",
-          action: "uninstall",
-          result: "failed",
-          failure_code: "uninstall_failed",
-        });
       }
       setError(errorMessage(caught, t("skill.removeFailed")));
     } finally {
@@ -302,7 +275,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   }
 
   async function install(skill: InstalledSkill, replaceModified: boolean): Promise<void> {
-    const analytics = desktopAnalytics.scope();
     let operationSucceeded = false;
     setSavingId(skill.skillId);
     setError(null);
@@ -312,7 +284,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
         skillId: skill.skillId,
         ...(replaceModified ? { replaceModified: true } : {}),
       });
-      analytics.track("marketplace_action", { entity: "skill", action: "update", result: "succeeded" });
       operationSucceeded = true;
       setConfirm(null);
       await loadSkills(false);
@@ -320,12 +291,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       if (selectedId() === skill.skillId && updated) await openDetail(updated);
     } catch (caught) {
       if (!operationSucceeded) {
-        analytics.track("marketplace_action", {
-          entity: "skill",
-          action: "update",
-          result: "failed",
-          failure_code: "update_failed",
-        });
       }
       setError(errorMessage(caught, t("skill.updateFailed")));
     } finally {
@@ -714,7 +679,7 @@ function SkillMoreMenu(props: {
 
 function hostSkillPaths(skill: InstalledSkill, provider: AgentProviderRef): string[] {
   if (isFolderSkill(skill)) return [`${skill.location}/SKILL.md`];
-  if (!isSkillEnabled(skill)) return [`.openbot/skills-disabled/${skill.slug}/SKILL.md`];
+  if (!isSkillEnabled(skill)) return [`.marion/skills-disabled/${skill.slug}/SKILL.md`];
   return installedSkillFolders(provider).map((folder) => `${folder}/${skill.slug}/SKILL.md`);
 }
 

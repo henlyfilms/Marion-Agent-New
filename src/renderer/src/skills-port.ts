@@ -3,15 +3,14 @@ import {
   type InstalledSkill,
   type InstallSkillInput,
   LOCAL_SERVER_ID,
-  type OpenBotDesktopApi,
+  type MarionDesktopApi,
   type SetEnabledSkillInput,
   type UninstallSkillInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 
 export interface SkillsPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
-    | "addMarketplaceAgent"
+    MarionDesktopApi["agent"],
     | "cancelMcpSignIn"
     | "completeMcpSignInRelay"
     | "copyMcpSignInLink"
@@ -22,9 +21,6 @@ export interface SkillsPort {
     | "listMcpServers"
     | "listMcpSignIns"
     | "mcpSignInApp"
-    | "mcpSignInPage"
-    | "mcpSignInRelay"
-    | "openMcpSignInRelay"
     | "onEvent"
     | "readGithubSkills"
     | "removeMcpServer"
@@ -39,15 +35,11 @@ export interface SkillsPort {
     | "testMcpServer"
     | "uninstallAgentSkill"
   >;
-  hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getAgentAccess">;
-  marketplaceAgents: Pick<OpenBotDesktopApi["marketplaceAgents"], "get" | "getListing" | "install" | "list">;
-  macAutomation: Pick<OpenBotDesktopApi["macAutomation"], "request">;
+  macAutomation: Pick<MarionDesktopApi["macAutomation"], "request">;
   skills: Pick<
-    OpenBotDesktopApi["skills"],
+    MarionDesktopApi["skills"],
     | "get"
-    | "getBySlug"
     | "install"
-    | "list"
     | "listInstalled"
     | "localGet"
     | "localInstall"
@@ -59,10 +51,10 @@ export interface SkillsPort {
 }
 
 export function skillsPort(): SkillsPort {
-  return window.openbot;
+  return window.marion;
 }
 
-export type SkillCatalogCalls = Pick<SkillsPort["skills"], "get" | "list">;
+export type SkillCatalogCalls = Pick<SkillsPort["skills"], "get">;
 
 export interface AgentSkillCalls {
   listInstalled(agentId: string): Promise<InstalledSkill[]>;

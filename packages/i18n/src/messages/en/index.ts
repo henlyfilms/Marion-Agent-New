@@ -2,7 +2,6 @@ import type { MessageCatalog } from "../../message";
 import { messages as account } from "./account";
 import { messages as agent } from "./agent";
 import { messages as agentSettings } from "./agentSettings";
-import { messages as agentTemplate } from "./agentTemplate";
 import { messages as app } from "./app";
 import { messages as attachment } from "./attachment";
 import { messages as billing } from "./billing";
@@ -16,7 +15,6 @@ import { messages as conversation } from "./conversation";
 import { messages as crm } from "./crm";
 import { messages as customProvider } from "./customProvider";
 import { messages as dialog } from "./dialog";
-import { messages as extension } from "./extension";
 import { messages as files } from "./files";
 import { messages as importAgent } from "./import";
 import { messages as island } from "./island";
@@ -87,7 +85,6 @@ export const en = {
   ...mcp,
   ...messaging,
   ...webClient,
-  ...extension,
   ...account,
   ...onboarding,
   ...usage,
@@ -95,7 +92,6 @@ export const en = {
   ...channel,
   ...workflow,
   ...agent,
-  ...agentTemplate,
   ...importAgent,
   ...files,
   ...island,

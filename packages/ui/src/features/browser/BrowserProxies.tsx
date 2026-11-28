@@ -8,7 +8,7 @@ import {
   browserProxySaveAddress,
   editableBrowserProxyAddress,
   parseBrowserProxyAddress,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   Badge,
   Button,
@@ -34,7 +34,7 @@ import {
   Text,
   Trash2,
   Waypoints,
-} from "@openbot/ui";
+} from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createStore, For, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -65,7 +65,7 @@ export interface BrowserProxyChoice {
   profileIds: readonly string[];
 }
 
-export function browserComputerName(
+function browserComputerName(
   computer: Pick<BrowserProxyComputer, "mine" | "name">,
   t: ReturnType<typeof useText>["t"],
 ): string {

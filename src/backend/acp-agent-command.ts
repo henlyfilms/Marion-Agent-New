@@ -2,11 +2,10 @@ import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join } from "node:path";
-import { CUSTOM_AGENT_LIMITS } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import { CUSTOM_AGENT_LIMITS } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
-import { loginSearchPath, windowsWhere } from "./cli";
-import { pickWindowsExecutable } from "./mcp-provider-shapes";
+import { loginSearchPath } from "./cli";
 import { providerCall, providerFailure } from "./provider-client-effects";
 
 const AGENT_COMMAND_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
@@ -64,7 +63,6 @@ export const resolveAgentCommand = Effect.fn("AcpAgentCommand.resolve")(function
     const path = join(options.home ?? homedir(), command.slice(2));
     return (yield* isExecutableFile(path, platform)) ? path : null;
   }
-  if (platform === "win32" && !options.searchPath) return yield* whereExe(command);
   const folders = options.searchPath ?? (yield* loginSearchPath());
   for (const folder of folders) {
     if (!isAbsolute(folder)) continue;
@@ -73,13 +71,6 @@ export const resolveAgentCommand = Effect.fn("AcpAgentCommand.resolve")(function
   }
   return null;
 });
-
-const whereExe = Effect.fn("AcpAgentCommand.whereExe")((command: string) =>
-  providerCall(() => windowsWhere(command, null)).pipe(
-    Effect.map((stdout) => pickWindowsExecutable(stdout, process.env.PATHEXT)),
-    Effect.catch(() => Effect.succeed(null)),
-  ),
-);
 
 const isExecutableFile = Effect.fn("AcpAgentCommand.isExecutableFile")(
   function* (path: string, platform: NodeJS.Platform) {

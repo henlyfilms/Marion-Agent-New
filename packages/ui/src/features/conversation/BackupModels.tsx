@@ -1,5 +1,5 @@
-import { ProviderLogo } from "@openbot/brand";
-import { agentProviderName, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { ProviderLogo } from "@marion/brand";
+import { agentProviderName, isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   AGENT_BACKUP_MODEL_LIMIT,
   type AgentBackupModels,
@@ -8,8 +8,9 @@ import {
   type AgentStatus,
   type ClientAgentModelOption,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  modelLabelOrId,
   sameAgentModelChoice,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   ArrowLeftRight,
   Button,
@@ -28,16 +29,16 @@ import {
   Switch,
   Text,
   Trash2,
-} from "@openbot/ui";
-import { SettingsLinkGroup } from "@openbot/ui/components/SettingsPanel";
-import { errorReference } from "@openbot/user-errors";
+} from "@marion/ui";
+import { SettingsLinkGroup } from "@marion/ui/components/SettingsPanel";
+import { errorReference } from "@marion/user-errors";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { providerAccountName } from "../../components/provider-accounts";
 import { currentText, useText } from "../../text";
 import { formatUsageReset } from "./ComposerNotice";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
-export type BackupModelState = "ready" | "limit" | "unavailable";
+type BackupModelState = "ready" | "limit" | "unavailable";
 
 export interface BackupModelOption {
   key: string;
@@ -54,7 +55,7 @@ export interface BackupModelSource {
   failed?: ((choice: AgentModelChoice) => boolean) | undefined;
 }
 
-export function backupModelOption(choice: AgentModelChoice, source: BackupModelSource): BackupModelOption {
+function backupModelOption(choice: AgentModelChoice, source: BackupModelSource): BackupModelOption {
   const accountId = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const provider = source.providers?.find((status) => status.id === choice.provider);
   const accounts = provider?.accounts;
@@ -71,16 +72,13 @@ export function backupModelOption(choice: AgentModelChoice, source: BackupModelS
   return {
     key: `${choice.provider}\u0000${accountId}\u0000${choice.model}`,
     choice,
-    model: model?.name ?? choice.model,
+    model: modelLabelOrId(choice.model, model?.name),
     account: accounts && accounts.length > 1 ? providerAccountName(currentText().t, accounts, accountId) : null,
     state: !usable ? "unavailable" : source.limited?.(choice) ? "limit" : "ready",
   };
 }
 
-export function backupModelOptions(
-  source: BackupModelSource,
-  exclude: readonly AgentModelChoice[],
-): BackupModelOption[] {
+function backupModelOptions(source: BackupModelSource, exclude: readonly AgentModelChoice[]): BackupModelOption[] {
   const option = (choice: AgentModelChoice) =>
     exclude.some((other) => sameAgentModelChoice(other, choice)) ? [] : [backupModelOption(choice, source)];
   const shared = source.modelOptions.flatMap((model) => {

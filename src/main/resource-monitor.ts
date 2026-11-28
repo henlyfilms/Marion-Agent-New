@@ -3,7 +3,7 @@ import { cpus, totalmem } from "node:os";
 import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { getHeapStatistics } from "node:v8";
-import type { AgentEvent } from "@openbot/contracts/ipc";
+import type { AgentEvent } from "@marion/contracts/ipc";
 import { Effect, Exit, Option, Schema, Scope, Semaphore } from "effect";
 import {
   app,
@@ -16,8 +16,7 @@ import {
   type WebContents,
 } from "electron";
 import { providerProcessIds } from "../backend/provider-processes";
-import type { AnalyticsResourceSource } from "./analytics";
-import { AnalyticsOperationFailure, toAnalyticsOperationFailure } from "./analytics-effects";
+import { DiagnosticsOperationFailure, toDiagnosticsOperationFailure } from "./diagnostics-effects";
 import {
   MainLoopProfiler,
   type MainLoopProfileSummary,
@@ -57,7 +56,7 @@ import { appendRotatingLines, type TraceFile } from "./trace-file";
 
 const SAMPLE_INTERVAL_MS = 60_000;
 const PERSIST_INTERVAL_MS = 15 * 60_000;
-const RESOURCE_SUMMARY_FILE = "openbot-resource-summary-v1.json";
+const RESOURCE_SUMMARY_FILE = "marion-resource-summary-v1.json";
 const SAMPLES_FILE = "resources.ndjson";
 const MAX_SAMPLES_BYTES = 1024 * 1024;
 const STALL_PROFILES_FILE = "stall-profiles.ndjson";
@@ -76,9 +75,9 @@ const MAX_WINDOW_HEAP_BYTES = 1024 ** 4;
 const MAX_WINDOW_DOM_NODES = 1_000_000_000;
 const LOOP_RESOLUTION_MS = 20;
 const UTILITY_GROUPS = new Map<string, ProcessGroup & ChildType>([
-  ["OpenBot databases", "database_host"],
-  ["OpenBot voice transcription", "voice_host"],
-  ["OpenBot speech", "voice_host"],
+  ["Marion Agent databases", "database_host"],
+  ["Marion Agent voice transcription", "voice_host"],
+  ["Marion Agent speech", "voice_host"],
 ]);
 
 export interface ResourceMonitorOptions {
@@ -114,7 +113,7 @@ interface ResourceSample {
   providerTreeSupported: boolean;
 }
 
-export class ResourceMonitor implements AnalyticsResourceSource {
+export class ResourceMonitor {
   readonly #options: ResourceMonitorOptions;
   readonly #summaryPath: string;
   readonly #samplesFile: { directory: string; path: string; maxBytes: number };
@@ -222,11 +221,11 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     return { day: previous.day, properties: resourceEventProperties(previous, this.#device) };
   }
 
-  clearPreviousDay(day: string): Effect.Effect<void, AnalyticsOperationFailure> {
+  clearPreviousDay(day: string): Effect.Effect<void, DiagnosticsOperationFailure> {
     return Effect.suspend(() => {
       if (this.#previous?.day !== day || this.#previousHandled) return Effect.void;
       this.#previousHandled = true;
-      return this.#persist().pipe(toAnalyticsOperationFailure);
+      return this.#persist().pipe(toDiagnosticsOperationFailure);
     });
   }
 
@@ -363,7 +362,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     this.#previousHandled = previousHandled;
   });
 
-  #persist(): Effect.Effect<void, AnalyticsOperationFailure> {
+  #persist(): Effect.Effect<void, DiagnosticsOperationFailure> {
     return this.#writes
       .withPermit(
         Effect.suspend(() => {
@@ -376,7 +375,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
           });
         }),
       )
-      .pipe(toAnalyticsOperationFailure, Effect.uninterruptible);
+      .pipe(toDiagnosticsOperationFailure, Effect.uninterruptible);
   }
 
   readonly #profileStalls = Effect.fn("ResourceMonitor.profileStalls")(function* (
@@ -714,7 +713,7 @@ const readWindowHeap = (page: WebContents) =>
             page.debugger.attach("1.3");
             return page.debugger;
           },
-          catch: (cause) => new AnalyticsOperationFailure({ cause }),
+          catch: (cause) => new DiagnosticsOperationFailure({ cause }),
         }),
         (session) =>
           Effect.sync(() => {
@@ -724,7 +723,7 @@ const readWindowHeap = (page: WebContents) =>
       const command = (method: string) =>
         Effect.tryPromise({
           try: (): Promise<unknown> => session.sendCommand(method),
-          catch: (cause) => new AnalyticsOperationFailure({ cause }),
+          catch: (cause) => new DiagnosticsOperationFailure({ cause }),
         });
       const usage = decodeHeapUsage(yield* command("Runtime.getHeapUsage"));
       if (Option.isNone(usage)) return Option.none();
@@ -740,7 +739,7 @@ function loopDelayMs(nanoseconds: number): number {
   return Math.max(0, nanoseconds / 1e6 - LOOP_RESOLUTION_MS);
 }
 
-const listProcesses = Effect.callback<{ text: string; pid: number | undefined }, AnalyticsOperationFailure>(
+const listProcesses = Effect.callback<{ text: string; pid: number | undefined }, DiagnosticsOperationFailure>(
   (resume) => {
     const child = execFile(
       "ps",
@@ -749,7 +748,7 @@ const listProcesses = Effect.callback<{ text: string; pid: number | undefined },
       (error, stdout) => {
         resume(
           error
-            ? Effect.fail(new AnalyticsOperationFailure({ cause: error }))
+            ? Effect.fail(new DiagnosticsOperationFailure({ cause: error }))
             : Effect.succeed({ text: stdout, pid: child.pid }),
         );
       },

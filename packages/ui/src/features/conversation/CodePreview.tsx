@@ -2,9 +2,9 @@ import {
   type ChatPreviewKind,
   chatHtmlPreviewDocument,
   mermaidMayLoadRemoteContent,
-} from "@openbot/contracts/chat-preview";
-import { Button, Dialog, Maximize2, SlidingTabs } from "@openbot/ui";
-import { prefersReducedMotion } from "@openbot/ui/utils";
+} from "@marion/contracts/chat-preview";
+import { Button, Dialog, Maximize2, SlidingTabs } from "@marion/ui";
+import { prefersReducedMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";

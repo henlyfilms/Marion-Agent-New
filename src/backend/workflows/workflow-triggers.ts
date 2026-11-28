@@ -1,13 +1,13 @@
-import type { RoutineSchedule, WorkflowGraph } from "@openbot/contracts/ipc";
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger } from "@openbot/logging";
+import type { RoutineSchedule, WorkflowGraph } from "@marion/contracts/ipc";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import {
   collapseMissedOccurrences,
   nextValidRoutineOccurrence,
   normalizeRoutineSchedule,
   RoutineInputError,
   validateRoutineSchedule,
-} from "@openbot/team-client/routine-schedule";
+} from "@marion/team-client/routine-schedule";
 import { Effect } from "effect";
 import { routineLocalTime } from "../agent/delivery-content";
 import type { ReceivedWebhookEvent } from "../routine-store";
@@ -16,7 +16,7 @@ import { EXTERNAL_EVENT_END, EXTERNAL_EVENT_START } from "../webhook-trigger";
 import { nodeTimezone } from "./workflow-graph";
 import type { DueWorkflowTrigger, WorkflowStore } from "./workflow-store";
 
-const logger = createOpenBotLogger("workflow-triggers");
+const logger = createMarionLogger("workflow-triggers");
 
 export interface ScheduledWorkflowStart {
   workflowId: string;

@@ -10,7 +10,7 @@ import {
 import { isIdentifier, isRequestId } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-export const MEDIA_APPROVAL_MODEL_LIMIT = 200;
+const MEDIA_APPROVAL_MODEL_LIMIT = 200;
 
 export interface MediaApprovalChoice {
   model: string;
@@ -31,7 +31,7 @@ export interface MediaApprovalOffer {
   balance?: MediaApprovalBalance;
 }
 
-export interface MediaApprovalBalance {
+interface MediaApprovalBalance {
   available: number;
   welcome: number;
 }
@@ -57,7 +57,7 @@ function nullableDuration(value: unknown): number | null | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 600 ? value : undefined;
 }
 
-export function parseMediaApprovalChoice(value: unknown): MediaApprovalChoice | null {
+function parseMediaApprovalChoice(value: unknown): MediaApprovalChoice | null {
   if (!isDynamicRecord(value) || !isCreditMediaModelId(value.model) || !isBoolean(value.audio)) return null;
   const aspect = nullableSpec(value.aspect);
   const resolution = nullableSpec(value.resolution);
@@ -66,7 +66,7 @@ export function parseMediaApprovalChoice(value: unknown): MediaApprovalChoice | 
   return { model: value.model, aspect, resolution, duration, audio: value.audio };
 }
 
-export function parseMediaApprovalOffer(value: unknown): MediaApprovalOffer | null {
+function parseMediaApprovalOffer(value: unknown): MediaApprovalOffer | null {
   if (!isDynamicRecord(value) || !isOneOf(CREDIT_MEDIA_KINDS, value.kind)) return null;
   if (!isCreditMediaModelId(value.agentModel) || !isBoolean(value.canSetDefault)) return null;
   if (!isString(value.prompt) || value.prompt.length > CREDIT_MEDIA_PROMPT_LIMIT) return null;
@@ -110,21 +110,21 @@ export function parseRespondToMediaApprovalInput(value: unknown): RespondToMedia
   return { agentId, requestId, choice };
 }
 
-export function decodeMediaApprovalOfferResult(value: unknown): MediaApprovalOffer | null {
+function decodeMediaApprovalOfferResult(value: unknown): MediaApprovalOffer | null {
   if (value === null) return null;
   const offer = parseMediaApprovalOffer(value);
   if (!offer) throw new Error("Invalid media approval.");
   return offer;
 }
 
-export const CREDITS_HOLD_REASONS = ["balance", "agentsOff"] as const;
-export type CreditsHoldReason = (typeof CREDITS_HOLD_REASONS)[number];
+const CREDITS_HOLD_REASONS = ["balance", "agentsOff"] as const;
+type CreditsHoldReason = (typeof CREDITS_HOLD_REASONS)[number];
 
-export const CREDITS_HOLD_ACTIONS = ["continue", "enable", "skip", "mute"] as const;
-export type CreditsHoldAction = (typeof CREDITS_HOLD_ACTIONS)[number];
+const CREDITS_HOLD_ACTIONS = ["continue", "enable", "skip", "mute"] as const;
+type CreditsHoldAction = (typeof CREDITS_HOLD_ACTIONS)[number];
 
-export const CREDITS_HOLD_CALL_LIMIT = 1_000;
-export const CREDITS_HOLD_AMOUNT_LIMIT = 1_000_000_000;
+const CREDITS_HOLD_CALL_LIMIT = 1_000;
+const CREDITS_HOLD_AMOUNT_LIMIT = 1_000_000_000;
 
 export interface CreditsHold {
   reason: CreditsHoldReason;
@@ -146,15 +146,15 @@ export interface RespondToCreditsHoldInput {
   action: CreditsHoldAction;
 }
 
-export function isCreditsHoldAmount(value: unknown): value is number {
+function isCreditsHoldAmount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= CREDITS_HOLD_AMOUNT_LIMIT;
 }
 
-export function isCreditsHoldCalls(value: unknown): value is number {
+function isCreditsHoldCalls(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= CREDITS_HOLD_CALL_LIMIT;
 }
 
-export function parseCreditsHold(value: unknown): CreditsHold | null {
+function parseCreditsHold(value: unknown): CreditsHold | null {
   if (!isDynamicRecord(value) || !isOneOf(CREDITS_HOLD_REASONS, value.reason)) return null;
   if (!isCreditsHoldCalls(value.images) || !isCreditsHoldCalls(value.videos) || value.images + value.videos === 0)
     return null;
@@ -170,7 +170,7 @@ export function parseCreditsHold(value: unknown): CreditsHold | null {
   };
 }
 
-export function decodeCreditsHoldResult(value: unknown): CreditsHold | null {
+function decodeCreditsHoldResult(value: unknown): CreditsHold | null {
   if (value === null) return null;
   const hold = parseCreditsHold(value);
   if (!hold) throw new Error("Invalid credits hold.");
@@ -183,20 +183,4 @@ export function decodeMediaApprovalRead(value: unknown): MediaApprovalRead {
     media: decodeMediaApprovalOfferResult(value.media ?? null),
     hold: decodeCreditsHoldResult(value.hold ?? null),
   };
-}
-
-export function parseRespondToCreditsHoldInput(value: unknown): RespondToCreditsHoldInput {
-  const { agentId, requestId } = parseReadMediaApprovalInput(value);
-  const action = isDynamicRecord(value) ? value.action : undefined;
-  if (!isOneOf(CREDITS_HOLD_ACTIONS, action)) throw new Error("Invalid credits hold action.");
-  return { agentId, requestId, action };
-}
-
-export function decodeCreditsAskMuted(value: unknown): { muted: boolean } {
-  return parseCreditsAskMutedInput(value);
-}
-
-export function parseCreditsAskMutedInput(value: unknown): { muted: boolean } {
-  if (!isDynamicRecord(value) || !isBoolean(value.muted)) throw new Error("Invalid credits ask setting.");
-  return { muted: value.muted };
 }

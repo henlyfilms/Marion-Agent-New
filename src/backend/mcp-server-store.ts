@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   createMcpServerId,
   isMcpKeyValue,
@@ -8,14 +8,14 @@ import {
   type McpServerConfig,
   mcpConfigErrors,
   normalizeMcpConfig,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type Logger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, type Logger } from "@marion/logging";
 import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
 import { withTransaction } from "./database/sqlite-transaction";
+import type { MarionDatabase } from "./marion-database";
 import { registerMcpSecretValues } from "./mcp-redaction";
-import type { OpenBotDatabase } from "./openbot-database";
 
 export class McpServerError extends Error {}
 
@@ -44,8 +44,8 @@ export class McpServerStore {
   private readonly reported = new Set<string>();
 
   constructor(
-    private readonly database: OpenBotDatabase,
-    private readonly logger: Pick<Logger, "warn"> = createOpenBotLogger("mcp-server-store"),
+    private readonly database: MarionDatabase,
+    private readonly logger: Pick<Logger, "warn"> = createMarionLogger("mcp-server-store"),
   ) {}
 
   list(): McpServerConfig[] {
@@ -62,7 +62,7 @@ export class McpServerStore {
     return this.read(mcpServerId)?.config ?? null;
   }
 
-  save(config: McpServerConfig, now = new Date().toISOString()): McpServerConfig {
+  save(config: McpServerConfig, now = new Date().toISOString(), options: { keepId?: boolean } = {}): McpServerConfig {
     const normalized = normalizeMcpConfig(config);
     const errors = mcpConfigErrors(normalized);
     const firstError = errors.name ?? errors.command ?? errors.url ?? errors.headers;
@@ -72,13 +72,17 @@ export class McpServerStore {
     const db = this.database.connection;
     return withTransaction(db, () => {
       const existing = normalized.id ? this.get(normalized.id) : null;
-      if (normalized.id && !existing) throw new McpServerError(sourceText("error.backend.mcpServerGone"));
+      if (normalized.id && !existing && !options.keepId)
+        throw new McpServerError(sourceText("error.backend.mcpServerGone"));
       if (!existing && this.count() >= INPUT_LIMITS.mcpServers)
         throw new McpServerError(sourceText("error.backend.mcpServerLimit", { limit: INPUT_LIMITS.mcpServers }));
       if (this.nameTaken(normalized.name, existing?.id ?? null))
         throw new McpServerError(sourceText("error.backend.mcpServerNameTaken", { name: normalized.name }));
 
-      const stored: McpServerConfig = { ...normalized, id: existing?.id || createMcpServerId() };
+      const stored: McpServerConfig = {
+        ...normalized,
+        id: existing?.id || (options.keepId && normalized.id ? normalized.id : createMcpServerId()),
+      };
       db.prepare(
         `INSERT INTO projection_mcp_servers (
            mcp_server_id, name, transport, enabled, command, args_json, env_json, env_passthrough_json,

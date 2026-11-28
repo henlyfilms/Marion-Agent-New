@@ -1,12 +1,12 @@
-import type { HostPersonality, OpenBotDesktopApi, ResponseStyle, ServerSummary } from "@openbot/contracts/ipc";
+import type { HostPersonality, MarionDesktopApi, ResponseStyle, ServerSummary } from "@marion/contracts/ipc";
 import { createEffect, createSignal } from "solid-js";
 
-export type HostPersonalityCalls = Pick<OpenBotDesktopApi["hostAdmin"], "getPersonality" | "setPersonality">;
+export type HostPersonalityCalls = Pick<MarionDesktopApi["hostAdmin"], "getPersonality" | "setPersonality">;
 
 const [styles, setStyles] = createSignal<ReadonlyMap<string, ResponseStyle>>(new Map());
 const reading = new Set<string>();
 
-export function serverResponseStyle(serverId: string): ResponseStyle | undefined {
+function serverResponseStyle(serverId: string): ResponseStyle | undefined {
   return styles().get(serverId);
 }
 
@@ -15,7 +15,7 @@ export function rememberServerPersonality(serverId: string, personality: HostPer
   setStyles((current) => new Map(current).set(serverId, personality.responseStyle));
 }
 
-export function loadServerPersonality(serverId: string, calls: HostPersonalityCalls): void {
+function loadServerPersonality(serverId: string, calls: HostPersonalityCalls): void {
   if (reading.has(serverId)) return;
   reading.add(serverId);
   calls.getPersonality(serverId).then(
@@ -33,12 +33,7 @@ export function createServerResponseStyle(
   server: () => ServerSummary | undefined,
   calls: HostPersonalityCalls,
 ): () => ResponseStyle | undefined {
-  const readableServerId = () => {
-    const current = server();
-    return current && (current.kind === "local" || current.compatibility?.negotiatedProtocol != null)
-      ? current.id
-      : undefined;
-  };
+  const readableServerId = () => server()?.id;
   createEffect(readableServerId, (serverId) => {
     if (serverId) loadServerPersonality(serverId, calls);
   });

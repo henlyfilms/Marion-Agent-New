@@ -1,6 +1,6 @@
-import type { AppInfo, SettingLinkId } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import type { AgentSettingLinkId } from "@openbot/ui/features/conversation/agent-setting-links";
+import type { AppInfo, SettingLinkId } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import type { AgentSettingLinkId } from "@marion/ui/features/conversation/agent-setting-links";
 import { type SettingsTab, settingsTabShown } from "./settings-tabs";
 
 type CreditsSettingLinkId = "credits.explainer";
@@ -38,10 +38,8 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "voice.speech-speed": { tab: "voice", row: "settings.voice.speech.speed.title" },
   "voice.codex-live": { tab: "voice", row: "settings.voice.speech.codexLive.title" },
   "voice.server": { tab: "voice", row: "settings.voice.server.section" },
-  "phones.devices": { tab: "mobile-connect", row: "settings.mobileConnect.phones.title" },
   "app.launch-at-login": { tab: "app-behavior", row: "settings.launchAtLogin.title" },
   "app.restore-workspace": { tab: "app-behavior", row: "settings.restoreWorkspace.title" },
-  "app.fast-server-connection": { tab: "app-behavior", row: "settings.keepRemoteSessions.title" },
   "app.keep-awake": { tab: "app-behavior", row: "settings.keepAwake.title" },
   "app.keep-awake-on-battery": { tab: "app-behavior", row: "settings.keepAwakeOnBattery.title" },
   "dock.show": { tab: "agent-dock", row: "settings.agentDock.show.title" },
@@ -49,6 +47,8 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "computer-use.permissions": { tab: "computer-use", row: "computerUse.permissions.title" },
   "updates.track": { tab: "updates", row: "settings.updates.track.title" },
   "updates.auto-install": { tab: "updates", row: "settings.updates.autoInstall.title" },
+  "connections.marion-life": { tab: "connections", row: "settings.connections.marionLife.key.title" },
+  "connections.composio": { tab: "connections", row: "settings.connections.composio.title" },
 };
 
 export function appSettingLinkTarget(

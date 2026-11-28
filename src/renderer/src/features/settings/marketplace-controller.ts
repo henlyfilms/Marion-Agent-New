@@ -1,55 +1,40 @@
-import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@openbot/contracts/browser-extension-x";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
-  AddedAgent,
   ClientAgentSummary,
   GithubSkillSource,
   InstalledSkill,
   MacAutomationResult,
   MacAutomationTarget,
-  MarketplaceAgentDetail,
-  MarketplaceAgentQuery,
-  MarketplaceAgentSkill,
-  MarketplaceAgentSummary,
   MarketplaceSkillDetail,
-  MarketplaceSkillQuery,
-  MarketplaceSkillSummary,
   McpServerAccess,
   McpServerConfig,
   McpSignInAppState,
-  McpSignInRelayPage,
   McpSignInState,
   SaveMcpSignInAppInput,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import {
   assignedSkillCount,
   DEFAULT_MCP_SERVER_ACCESS,
   githubSkillDetail,
-  isGithubSkillId,
   isOtherGithubCommit,
   isRemovableSkill,
   isSkillEnabled,
   mcpConfigErrors,
-} from "@openbot/contracts/ipc";
-import { createMarketplaceShareUrl, type MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
+} from "@marion/contracts/ipc";
 import {
   mcpAccountFragment,
   mcpAccountUrl,
   sameSignInAddress,
   withOwnMcpAccount,
-} from "@openbot/contracts/mcp-accounts";
-import { type McpConnectFlow, mcpFlowFields, savedKeyFlow } from "@openbot/contracts/mcp-connect-flows";
-import { createPluginShareUrl } from "@openbot/contracts/plugin-links";
-import { TOAST_DURATION, toast } from "@openbot/ui";
-import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
-import { connectorSummary } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
-import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import { isConnectorId } from "@openbot/ui/features/connectors/connectors";
-import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
+} from "@marion/contracts/mcp-accounts";
+import { type McpConnectFlow, mcpFlowFields, savedKeyFlow } from "@marion/contracts/mcp-connect-flows";
+import { TOAST_DURATION, toast } from "@marion/ui";
+import { connectorSummary } from "@marion/ui/features/connectors/ConnectorDetailPanel";
+import { CONNECTOR_LISTINGS } from "@marion/ui/features/connectors/connector-catalog";
+import { isConnectorId } from "@marion/ui/features/connectors/connectors";
+import { safeBrowserUrl } from "@marion/ui/features/conversation/RichMessageText";
 import type {
-  AgentListingState,
   GithubSkillRead,
-  MarketplaceAgent,
   MarketplaceApp,
   MarketplaceAppConnection,
   MarketplaceAppStatus,
@@ -61,32 +46,30 @@ import type {
   MarketplaceSkillChange,
   MarketplaceSkillRef,
   SkillRead,
-} from "@openbot/ui/features/marketplace/marketplace-model";
-import { pluginNeedsMac, X_APP_ID } from "@openbot/ui/features/marketplace/marketplace-model";
-import { serverAddress } from "@openbot/ui/features/marketplace/marketplace-view";
-import type { McpConnectSubject } from "@openbot/ui/features/settings/McpConnectShell";
+} from "@marion/ui/features/marketplace/marketplace-model";
+import { pluginNeedsMac } from "@marion/ui/features/marketplace/marketplace-model";
+import { serverAddress } from "@marion/ui/features/marketplace/marketplace-view";
+import type { McpConnectSubject } from "@marion/ui/features/settings/McpConnectShell";
 import {
   currentPluginAppConfig,
   isPluginAppConfig,
   type MarketplacePluginApp,
   type MarketplacePluginDetail,
   type MarketplacePluginPrompt,
-} from "@openbot/ui/features/settings/marketplace-plugins";
-import type { PluginUninstallPlan } from "@openbot/ui/features/settings/PluginUninstallDialog";
-import { currentText, useText } from "@openbot/ui/text";
-import { errorReference } from "@openbot/user-errors";
+} from "@marion/ui/features/settings/marketplace-plugins";
+import type { PluginUninstallPlan } from "@marion/ui/features/settings/PluginUninstallDialog";
+import { currentText, useText } from "@marion/ui/text";
+import { errorReference } from "@marion/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { desktopAnalytics } from "../../analytics";
-import { writeClipboardText } from "../../clipboard";
 import type { AgentSkillCalls } from "../../skills-port";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { McpServerSignIn, McpServerTools } from "../servers/mcp-server-tools";
 import { mcpSignInRecord } from "../servers/mcp-servers";
-import { desktopMarketplaceCalls, type MarketplaceCalls, type MarketplaceSignInRelay } from "./marketplace-calls";
+import { desktopMarketplaceCalls, type MarketplaceCalls } from "./marketplace-calls";
 import { createPluginAppConfig } from "./marketplace-plugin-catalog";
 import { localizedPlugin } from "./marketplace-plugin-text";
-import { agentHomeCache, marketplaceErrorMessage, skillHomeCache } from "./marketplace-shared";
+import { marketplaceErrorMessage } from "./marketplace-shared";
 import {
   cancelRemoval,
   type HeldRemoval,
@@ -101,13 +84,7 @@ import {
 export type MarketplaceAgentRow = Pick<
   ClientAgentSummary,
   "id" | "name" | "title" | "avatarSeed" | "avatarHue" | "avatarUrl"
-> & {
-  marketplaceSource?: ClientAgentSummary["marketplaceSource"];
-};
-
-export type LinkedListing =
-  | { kind: "agent"; detail: MarketplaceAgentDetail }
-  | { kind: "skill"; skill: MarketplaceSkillSummary };
+>;
 
 export interface MarketplaceControllerProps {
   open: boolean;
@@ -116,19 +93,12 @@ export interface MarketplaceControllerProps {
   onOpenChange: (open: boolean) => void;
   onTrySkill?: ((agentId: string, skill: MarketplaceSkillDetail) => void) | undefined;
   onCreateSkill?: ((agentId: string) => void) | undefined;
-  onAgentInstalled?: ((agent: AddedAgent, serverId?: string) => void | Promise<void>) | undefined;
   plugins?: readonly MarketplacePluginDetail[] | undefined;
   pluginServerId?: string | undefined;
   pluginsBlocked?: MarketplaceAppsBlock | undefined;
-  pluginHostName?: string | undefined;
-  pluginSignInRelay?: boolean | undefined;
-  pluginHostView?: { runtime: BrowserViewRuntime; clipboard: boolean } | undefined;
   pluginAccounts?: boolean | undefined;
   pluginAccess?: boolean | undefined;
   hostServerId?: string | undefined;
-  agentServerId?: string | undefined;
-  agentUpdateServerId?: string | undefined;
-  xApp?: boolean | undefined;
   githubSkills?: boolean | undefined;
   onRunPluginPrompt?: ((agentId: string, prompt: MarketplacePluginPrompt) => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
@@ -160,13 +130,6 @@ export interface PendingServerReplace {
   settle: (confirmed: boolean) => void;
 }
 
-export interface PendingAgentUpdate {
-  agentName: string;
-  changed: readonly { skillId: string; name: string }[];
-  othersCount: number;
-  settle: (replaceSkillIds: string[] | null) => void;
-}
-
 interface ChangeRemoval {
   agentId: string;
   modified: boolean;
@@ -181,26 +144,6 @@ function takesUpdate(skill: InstalledSkill): boolean {
   );
 }
 
-function agentQuery({
-  query,
-  category,
-  featured,
-  verified,
-  sort,
-  cursor,
-  limit,
-}: MarketplaceSkillQuery): MarketplaceAgentQuery {
-  return {
-    query,
-    cursor,
-    ...(category ? { category } : {}),
-    ...(featured === undefined ? {} : { featured }),
-    ...(verified === undefined ? {} : { verified }),
-    ...(sort === "installs" ? { sort } : {}),
-    ...(limit === undefined ? {} : { limit }),
-  };
-}
-
 const MAC_AUTOMATION_APP_NAME = {
   calendar: "marketplace.app.automation.app.calendar",
   contacts: "marketplace.app.automation.app.contacts",
@@ -211,20 +154,7 @@ const MAC_AUTOMATION_APP_NAME = {
   safari: "marketplace.app.automation.app.safari",
 } as const satisfies Record<MacAutomationTarget, string>;
 
-const SIGN_IN_RELAY_POLL_MS = 1_000;
 const GITHUB_READ_KEPT_MS = 5 * 60_000;
-
-export interface MarketplaceSignInRelayState {
-  url: string;
-  page: McpSignInRelayPage;
-}
-
-interface AddedRecord {
-  agent: AddedAgent;
-  serverId: string | undefined;
-}
-
-const skillSlug = (id: string) => (isGithubSkillId(id) ? "github" : id);
 
 export function createMarketplaceController(
   props: MarketplaceControllerProps,
@@ -259,120 +189,6 @@ export function createMarketplaceController(
       setError(marketplaceErrorMessage(cause), cause);
       return undefined;
     }
-  }
-
-  const [added, setAdded] = createStore<Record<string, AddedRecord>>({});
-  function installation(listing: MarketplaceAgentSummary) {
-    const copies = agents().filter((agent) => agent.marketplaceSource?.listingId === listing.id);
-    return copies.find((agent) => (agent.marketplaceSource?.version ?? 0) < listing.version) ?? copies[0];
-  }
-  const canUpdate = () => !props.hostServerId || props.agentUpdateServerId === props.hostServerId;
-  function agentState(listing: MarketplaceAgentSummary): AgentListingState {
-    if (added[listing.id]) return "added";
-    const copy = installation(listing);
-    if (!copy) return "add";
-    return canUpdate() && (copy.marketplaceSource?.version ?? 0) < listing.version ? "update" : "added";
-  }
-
-  const [agentUpdate, setAgentUpdate] = createSignal<PendingAgentUpdate | null>(null);
-  async function askChangedSkills(
-    listing: MarketplaceAgentDetail | MarketplaceAgentSummary,
-    copy: MarketplaceAgentRow,
-  ): Promise<MarketplaceAgentSkill[] | null> {
-    const detail = "skills" in listing ? listing : await calls().agents.getListing(listing.id);
-    const installed = new Map((await skillCalls().listInstalled(copy.id)).map((skill) => [skill.skillId, skill]));
-    const updates = detail.skills.filter((skill) => installed.get(skill.skillId)?.installedVersion !== skill.version);
-    const changed = updates.filter((skill) => installed.get(skill.skillId)?.state === "modified");
-    if (changed.length === 0) return [];
-    untrack(agentUpdate)?.settle(null);
-    const replaceIds = await new Promise<string[] | null>((resolve) =>
-      setAgentUpdate({
-        agentName: copy.name,
-        changed: changed.map(({ skillId, name }) => ({ skillId, name })),
-        othersCount: updates.length - changed.length,
-        settle: (ids) => {
-          setAgentUpdate(null);
-          resolve(ids);
-        },
-      }),
-    );
-    return replaceIds && changed.filter((skill) => replaceIds.includes(skill.skillId));
-  }
-
-  async function addAgent(listing: MarketplaceAgentDetail | MarketplaceAgentSummary, update = false) {
-    const copy = update ? installation(listing) : undefined;
-    if (copy && "versionId" in listing && copy.marketplaceSource?.versionId === listing.versionId) return true;
-    const key = `agent:${listing.id}`;
-    if (busy[key]) return false;
-    const serverId = copy ? (props.hostServerId ? props.agentUpdateServerId : undefined) : props.agentServerId;
-    const analytics = desktopAnalytics.scope();
-    mark(key, true);
-    const replace = copy ? await run(() => askChangedSkills(listing, copy)) : [];
-    if (replace === null) {
-      mark(key, false);
-      return false;
-    }
-    const agent =
-      replace &&
-      (await run(() =>
-        calls().addAgent(
-          {
-            listingId: listing.id,
-            ...(copy ? { agentId: copy.id } : {}),
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-            receiptId: crypto.randomUUID(),
-          },
-          serverId,
-        ),
-      ));
-    analytics.track("marketplace_action", {
-      entity: "agent",
-      action: copy ? "update" : "install",
-      listing_slug: listing.id,
-      result: agent ? "succeeded" : "failed",
-      ...(agent ? {} : { failure_code: copy ? "update_failed" : "install_failed" }),
-    });
-    if (agent && copy && replace?.length) {
-      await run(async () => {
-        for (const skill of replace)
-          await skillCalls().install({
-            agentId: copy.id,
-            skillId: skill.skillId,
-            versionId: skill.versionId,
-            replaceModified: true,
-          });
-      });
-      await readInstalled(copy.id);
-    }
-    mark(key, false);
-    if (!agent) return false;
-    setAdded((draft) => {
-      draft[listing.id] = { agent, serverId };
-    });
-    setNotice(t(copy ? "marketplace.notice.agentUpdated" : "marketplace.notice.agentAdded", { name: agent.name }));
-    return true;
-  }
-
-  function openChat(listingId: string) {
-    const record = added[listingId];
-    const copy = agents().find((agent) => agent.marketplaceSource?.listingId === listingId);
-    const target: AddedRecord | undefined =
-      record ?? (copy ? { agent: { id: copy.id, name: copy.name }, serverId: props.hostServerId } : undefined);
-    props.onOpenChange(false);
-    if (target) void props.onAgentInstalled?.(target.agent, target.serverId);
-  }
-
-  async function loadAgent(id: string) {
-    const analytics = desktopAnalytics.scope();
-    const value = await run(() => calls().agents.get(id));
-    analytics.track("marketplace_action", {
-      entity: "agent",
-      action: "view",
-      listing_slug: id,
-      result: value ? "succeeded" : "failed",
-      ...(value ? {} : { failure_code: "load_failed" }),
-    });
-    return value;
   }
 
   const [skills, setSkills] = createStore<{
@@ -562,27 +378,13 @@ export function createMarketplaceController(
     const hostCalls = skillCalls();
     const added: string[] = [];
     for (const agentId of installs) {
-      const analytics = desktopAnalytics.scope();
       try {
         await hostCalls.install({ agentId, skillId: skill.id, replaceModified: false });
         added.push(agentId);
-        analytics.track("marketplace_action", {
-          entity: "skill",
-          action: "install",
-          listing_slug: skillSlug(skill.id),
-          result: "succeeded",
-        });
       } catch (cause) {
         failed.push(nameOf(agentId));
         reasons.add(marketplaceErrorMessage(cause));
         lastCause = cause;
-        analytics.track("marketplace_action", {
-          entity: "skill",
-          action: "install",
-          listing_slug: skillSlug(skill.id),
-          result: "failed",
-          failure_code: "install_failed",
-        });
       }
     }
     if (alive && host === skillHost) {
@@ -621,7 +423,6 @@ export function createMarketplaceController(
       const counted = alive;
       if (counted) countSettling(skill.id, 1);
       for (const entry of entries) {
-        const analytics = desktopAnalytics.scope();
         let removed = false;
         try {
           await hostCalls.uninstall({
@@ -630,23 +431,10 @@ export function createMarketplaceController(
             ...(entry.modified ? { removeModified: true } : {}),
           });
           removed = true;
-          analytics.track("marketplace_action", {
-            entity: "skill",
-            action: "uninstall",
-            listing_slug: skillSlug(skill.id),
-            result: "succeeded",
-          });
         } catch (cause) {
           failed.push(nameOf(entry.agentId));
           reasons.add(marketplaceErrorMessage(cause));
           lastCause = cause;
-          analytics.track("marketplace_action", {
-            entity: "skill",
-            action: "uninstall",
-            listing_slug: skillSlug(skill.id),
-            result: "failed",
-            failure_code: "uninstall_failed",
-          });
         }
         heldChangeSettled({ host, agentId: entry.agentId, skillId: skill.id, removed });
         afterEach(entry.agentId, removed);
@@ -701,26 +489,12 @@ export function createMarketplaceController(
     const reasons = new Set<string>();
     let lastCause: unknown;
     for (const { agentId, modified: replaceModified } of targets) {
-      const analytics = desktopAnalytics.scope();
       try {
         await skillCalls().install({ agentId, skillId: skill.id, replaceModified });
-        analytics.track("marketplace_action", {
-          entity: "skill",
-          action: "update",
-          listing_slug: skillSlug(skill.id),
-          result: "succeeded",
-        });
       } catch (cause) {
         failed.push(agentName(agentId));
         reasons.add(marketplaceErrorMessage(cause));
         lastCause = cause;
-        analytics.track("marketplace_action", {
-          entity: "skill",
-          action: "update",
-          listing_slug: skillSlug(skill.id),
-          result: "failed",
-          failure_code: "update_failed",
-        });
       }
       await readInstalled(agentId);
     }
@@ -734,8 +508,6 @@ export function createMarketplaceController(
     const key = `skill:${skillId}`;
     const copy = installedSkill(agentId, skillId);
     if (!copy || isSkillEnabled(copy) === on || skillBusy(skillId)) return;
-    const action = on ? "enable" : "disable";
-    const analytics = desktopAnalytics.scope();
     mark(key, true);
     setError(null);
     try {
@@ -744,21 +516,8 @@ export function createMarketplaceController(
         const list = draft.installed[agentId];
         if (list) draft.installed[agentId] = list.map((item) => (item.skillId === skillId ? next : item));
       });
-      analytics.track("marketplace_action", {
-        entity: "skill",
-        action,
-        listing_slug: skillSlug(skillId),
-        result: "succeeded",
-      });
     } catch (cause) {
       setError(marketplaceErrorMessage(cause), cause);
-      analytics.track("marketplace_action", {
-        entity: "skill",
-        action,
-        listing_slug: skillSlug(skillId),
-        result: "failed",
-        failure_code: `${action}_failed`,
-      });
     }
     mark(key, false);
   }
@@ -783,15 +542,7 @@ export function createMarketplaceController(
   }
 
   async function loadSkill(id: string) {
-    const analytics = desktopAnalytics.scope();
     const value = githubDetails.get(id) ?? (await run(() => calls().skills.get(id)));
-    analytics.track("marketplace_action", {
-      entity: "skill",
-      action: "view",
-      listing_slug: skillSlug(id),
-      result: value ? "succeeded" : "failed",
-      ...(value ? {} : { failure_code: "load_failed" }),
-    });
     return value;
   }
 
@@ -856,20 +607,6 @@ export function createMarketplaceController(
     return entry?.access === "available" ? entry.controller : undefined;
   };
 
-  const xAgent = createMemo((): MarketplaceAgent | null => {
-    const copy = agents().find((agent) => agent.marketplaceSource?.listingId === X_AGENT_LISTING_ID);
-    return copy
-      ? {
-          id: copy.id,
-          name: copy.name,
-          title: copy.title,
-          avatarSeed: copy.avatarSeed,
-          avatarHue: copy.avatarHue,
-          avatarUrl: copy.avatarUrl,
-        }
-      : null;
-  });
-
   const apps = createMemo((): MarketplaceApp[] => {
     const plugins = localPlugins();
     return [
@@ -886,20 +623,6 @@ export function createMarketplaceController(
           status: status === "unavailable" ? "idle" : status,
         };
       }),
-      ...(props.xApp
-        ? [
-            {
-              kind: "x",
-              id: X_APP_ID,
-              name: t("marketplace.xApp.title"),
-              tagline: t("marketplace.xApp.tagline"),
-              category: "productivity",
-              status: xAgent() ? "connected" : "idle",
-              agent: xAgent(),
-              extensionUrl: X_EXTENSION_URL,
-            } satisfies MarketplaceApp,
-          ]
-        : []),
       ...plugins.map(
         (plugin): MarketplaceApp => ({
           kind: "plugin",
@@ -1070,9 +793,6 @@ export function createMarketplaceController(
     return null;
   }
 
-  const signInRelay = () => (props.pluginSignInRelay ? calls().signInRelay : undefined);
-  const [relayed, setRelayed] = createSignal<MarketplaceSignInRelayState | null>(null);
-  const [hostTabbed, setHostTabbed] = createSignal<{ url: string; tabId: string } | null>(null);
   let stopSignIn: (() => void) | undefined;
   let copySignIn: (() => Promise<void>) | undefined;
   let pasteSignIn: ((address: string) => Promise<void>) | undefined;
@@ -1080,86 +800,21 @@ export function createMarketplaceController(
   async function signInPluginApp(config: McpServerConfig) {
     const serverId = props.pluginServerId;
     if (!serverId) throw new Error(t("marketplace.error.connectNoServer"));
-    const relay = signInRelay();
-    let waiting = true;
     const { mcp } = calls();
     const signIn = mcp.signInMcpServer({ config }, serverId);
     const stop = () => void mcp.cancelMcpSignIn({ url: config.url }, serverId).catch(() => undefined);
     const copyLink = calls().copySignInLink;
     const copy = copyLink ? () => copyLink(config.url, serverId) : undefined;
-    const pasteAddress = calls().signInRelay?.paste;
+    const pasteAddress = calls().pasteSignInAddress;
     const paste = pasteAddress ? (address: string) => pasteAddress(config.url, address, serverId) : undefined;
     stopSignIn = stop;
     copySignIn = copy;
     pasteSignIn = paste;
-    if (relay) void followSignInRelay(relay, config.url, serverId, () => waiting);
-    if (relay?.hostTab && props.pluginHostView)
-      void followSignInHostTab(relay.hostTab, config.url, serverId, () => waiting);
     return signIn.finally(() => {
-      waiting = false;
       if (stopSignIn === stop) stopSignIn = undefined;
       if (copy && copySignIn === copy) copySignIn = undefined;
       if (paste && pasteSignIn === paste) pasteSignIn = undefined;
     });
-  }
-
-  async function followSignInRelay(
-    relay: MarketplaceSignInRelay,
-    url: string,
-    serverId: string,
-    waiting: () => boolean,
-  ): Promise<void> {
-    try {
-      while (waiting()) {
-        const page = await relay.page(url, serverId).catch(() => null);
-        if (!waiting()) return;
-        const current = relayed();
-        if (
-          current?.page.authorizeHost !== page?.authorizeHost ||
-          current?.page.url !== page?.url ||
-          current?.page.listening !== page?.listening
-        )
-          setRelayed(page ? { url, page } : null);
-        await new Promise((resolve) => setTimeout(resolve, SIGN_IN_RELAY_POLL_MS));
-      }
-    } finally {
-      setRelayed(null);
-    }
-  }
-
-  async function followSignInHostTab(
-    hostTab: NonNullable<MarketplaceSignInRelay["hostTab"]>,
-    url: string,
-    serverId: string,
-    waiting: () => boolean,
-  ): Promise<void> {
-    try {
-      while (waiting()) {
-        const tabId = await hostTab(url, serverId).catch(() => null);
-        if (!waiting()) return;
-        const current = hostTabbed();
-        if (current?.url !== url || current.tabId !== tabId) setHostTabbed(tabId ? { url, tabId } : null);
-        await new Promise((resolve) => setTimeout(resolve, SIGN_IN_RELAY_POLL_MS));
-      }
-    } finally {
-      setHostTabbed(null);
-    }
-  }
-
-  async function openSignInRelay(): Promise<void> {
-    const relay = signInRelay();
-    const current = relayed();
-    const serverId = props.pluginServerId;
-    if (!relay || !current || !serverId) throw new Error(t("error.mcp.relayEnded"));
-    await relay.open(current.url, serverId);
-  }
-
-  async function pasteSignInRelay(address: string): Promise<void> {
-    const relay = signInRelay();
-    const current = relayed();
-    const serverId = props.pluginServerId;
-    if (!relay || !current || !serverId) throw new Error(t("error.mcp.relayEnded"));
-    await relay.paste(current.url, address, serverId);
   }
 
   async function copySignInLink(): Promise<void> {
@@ -1183,28 +838,12 @@ export function createMarketplaceController(
     if (!serverId) throw new Error(t("marketplace.error.connectNoServer"));
     return serverId;
   }
-  const mcpServerKind = () => (props.pluginHostName ? "remote" : "local");
 
   async function changeMcpServers(
-    action: "mcp_server_saved" | "mcp_server_removed" | "mcp_server_toggled",
-    failureCode: string,
     change: (serverId: string) => Promise<McpServerConfig[]>,
   ): Promise<McpServerConfig[]> {
     const serverId = mcpServerId();
-    const analytics = desktopAnalytics.scope();
-    let next: McpServerConfig[];
-    try {
-      next = await change(serverId);
-    } catch (cause) {
-      analytics.track("team_action", {
-        action,
-        result: "failed",
-        server_kind: mcpServerKind(),
-        failure_code: failureCode,
-      });
-      throw cause;
-    }
-    analytics.track("team_action", { action, result: "succeeded", server_kind: mcpServerKind() });
+    const next = await change(serverId);
     if (props.pluginServerId !== serverId) return next;
     serversRead += 1;
     setServers(next);
@@ -1224,33 +863,22 @@ export function createMarketplaceController(
     servers,
     signIns,
     save: async (config) => {
-      const next = await changeMcpServers("mcp_server_saved", "mcp_server_save_failed", (serverId) =>
-        calls().mcp.saveMcpServer({ config }, serverId),
-      );
+      const next = await changeMcpServers((serverId) => calls().mcp.saveMcpServer({ config }, serverId));
       const saved = next.find((row) => (config.id ? row.id === config.id : row.name === config.name));
       if (!saved) throw new Error(t("mcp.panel.saveFailed"));
       return saved;
     },
     test: async (config) => {
       const serverId = mcpServerId();
-      const analytics = desktopAnalytics.scope();
       const result = await calls().mcp.testMcpServer({ config }, serverId);
-      analytics.track("team_action", {
-        action: "mcp_server_tested",
-        result: result.error ? "failed" : "succeeded",
-        server_kind: mcpServerKind(),
-        ...(result.error ? { failure_code: "mcp_server_test_failed" } : {}),
-      });
       return result;
     },
     setEnabled: async (id, enabled) => {
-      await changeMcpServers("mcp_server_toggled", "mcp_server_toggle_failed", (serverId) =>
-        calls().mcp.setMcpServerEnabled({ mcpServerId: id, enabled }, serverId),
-      );
+      await changeMcpServers((serverId) => calls().mcp.setMcpServerEnabled({ mcpServerId: id, enabled }, serverId));
     },
     toolRuntimeNote: () => props.mcpToolRuntimeNote ?? null,
     signIn: () => {
-      if (!props.pluginServerId || (props.pluginHostName && !signInRelay())) return undefined;
+      if (!props.pluginServerId) return undefined;
       return mcpSignIn;
     },
     signInRequest: mcpSignInRequest,
@@ -1274,36 +902,10 @@ export function createMarketplaceController(
       }
     },
     get copyLink() {
-      return props.pluginHostName || !calls().copySignInLink ? undefined : copySignInLink;
+      return calls().copySignInLink ? copySignInLink : undefined;
     },
     get pasteAddress() {
-      return props.pluginHostName || !calls().signInRelay ? undefined : pasteSignInAddress;
-    },
-    get relay() {
-      const relay = signInRelay();
-      if (!relay) return undefined;
-      return {
-        hostName: props.pluginHostName ?? "",
-        page: (url: string) => {
-          const current = relayed();
-          return current?.url === url ? current.page : undefined;
-        },
-        open: (url: string) => relay.open(url, mcpServerId()),
-        paste: (url: string, address: string) => relay.paste(url, address, mcpServerId()),
-      };
-    },
-    get hostTab() {
-      const view = props.pluginHostView;
-      if (!signInRelay()?.hostTab || !view) return undefined;
-      return {
-        hostName: props.pluginHostName ?? "",
-        page: (url: string) => {
-          const current = hostTabbed();
-          return current?.url === url
-            ? { runtime: view.runtime, tabId: current.tabId, clipboard: view.clipboard }
-            : undefined;
-        },
-      };
+      return calls().pasteSignInAddress ? pasteSignInAddress : undefined;
     },
     get app() {
       const serverId = props.pluginServerId;
@@ -1352,9 +954,7 @@ export function createMarketplaceController(
   );
 
   function flowsHere(app: MarketplacePluginApp): McpConnectFlow[] {
-    const flows = app.server.auth ?? [];
-    if (!props.pluginHostName) return flows;
-    return flows.filter((flow) => flow.kind === "key" || (flow.kind === "link" && Boolean(signInRelay())));
+    return app.server.auth ?? [];
   }
 
   function canConnectHere(plugin: MarketplacePluginDetail, apps: readonly MarketplacePluginApp[]): boolean {
@@ -1401,7 +1001,6 @@ export function createMarketplaceController(
     const key = `app:${plugin.slug}`;
     if (busy[key]) return false;
     mark(key, true);
-    const analytics = desktopAnalytics.scope();
     const installed = await run(async () => {
       const replacing = new Map<string, McpServerConfig>();
       for (const app of plugin.apps) {
@@ -1447,13 +1046,6 @@ export function createMarketplaceController(
       return true;
     });
     if (installed !== false) {
-      analytics.track("marketplace_action", {
-        entity: "plugin",
-        action: "install",
-        result: installed ? "succeeded" : "failed",
-        listing_slug: plugin.slug,
-        ...(installed ? {} : { failure_code: "install_failed" }),
-      });
     }
     if (installed && plugin.skills.length > 0) await readInstalled(agentId);
     if (installed) await readSignIns(serverId);
@@ -1464,7 +1056,7 @@ export function createMarketplaceController(
   }
 
   const [askAccessOnInstall, setAskAccessOnInstall] = createSignal(true);
-  const requestMacAutomation = () => (props.macOS && !props.pluginHostName ? calls().macAutomation : undefined);
+  const requestMacAutomation = () => (props.macOS ? calls().macAutomation : undefined);
 
   async function requestPluginAccess(plugin: MarketplacePluginDetail) {
     const request = requestMacAutomation();
@@ -1518,7 +1110,6 @@ export function createMarketplaceController(
     const key = `app:${plugin.slug}`;
     if (busy[key]) return false;
     mark(key, true);
-    const analytics = desktopAnalytics.scope();
     const saved = await run(async () => {
       const connected = await connectStep(app, currentPluginAppConfig(row, app), row);
       if (!connected) return false;
@@ -1526,13 +1117,6 @@ export function createMarketplaceController(
       return true;
     });
     if (saved !== false) {
-      analytics.track("marketplace_action", {
-        entity: "plugin",
-        action: "update",
-        result: saved ? "succeeded" : "failed",
-        listing_slug: plugin.slug,
-        ...(saved ? {} : { failure_code: "update_failed" }),
-      });
     }
     if (saved) await readSignIns(serverId);
     mark(key, false);
@@ -1621,7 +1205,6 @@ export function createMarketplaceController(
     const key = `app:${plugin.slug}`;
     mark(key, true);
     setError(null);
-    const analytics = desktopAnalytics.scope();
     const failures: string[] = [];
     let lastCause: unknown;
     for (const [app, config] of plugin.apps.flatMap((app) => heldApps(app).map((row) => [app, row] as const))) {
@@ -1644,13 +1227,6 @@ export function createMarketplaceController(
       }
     }
     setUninstalling(null);
-    analytics.track("marketplace_action", {
-      entity: "plugin",
-      action: "uninstall",
-      result: failures.length > 0 ? "failed" : "succeeded",
-      listing_slug: plugin.slug,
-      ...(failures.length > 0 ? { failure_code: "uninstall_failed" } : {}),
-    });
     await readServers(serverId);
     if (agentId && plugin.skills.length > 0) await readInstalled(agentId);
     mark(key, false);
@@ -1667,9 +1243,7 @@ export function createMarketplaceController(
     }
     const name = servers().find((server) => server.id === id)?.name ?? "";
     const next = await run(() =>
-      changeMcpServers("mcp_server_removed", "mcp_server_remove_failed", (target) =>
-        calls().mcp.removeMcpServer({ mcpServerId: id }, target),
-      ),
+      changeMcpServers((target) => calls().mcp.removeMcpServer({ mcpServerId: id }, target)),
     );
     if (!next) return false;
     setNotice(t("marketplace.notice.serverRemoved", { name }));
@@ -1684,42 +1258,10 @@ export function createMarketplaceController(
       .catch((cause) => setError(t("marketplace.error.openLink"), cause));
   }
 
-  function copyLink(slug: string) {
-    void Promise.resolve()
-      .then(() => writeClipboardText(createPluginShareUrl(slug)))
-      .catch((cause) => setError(t("marketplace.error.copyLink"), cause));
-  }
-
-  function copyListingLink(link: MarketplaceListingLink) {
-    void Promise.resolve()
-      .then(() => writeClipboardText(createMarketplaceShareUrl(link, calls().shareOrigin)))
-      .catch((cause) => setError(t("marketplace.error.copyLink"), cause));
-  }
-
-  async function readListing(link: MarketplaceListingLink): Promise<LinkedListing | undefined> {
-    const analytics = desktopAnalytics.scope();
-    const listing: LinkedListing | undefined = await (link.kind === "agent"
-      ? calls()
-          .agents.getListing(link.id)
-          .then((detail) => ({ kind: "agent" as const, detail }))
-      : calls()
-          .skills.getBySlug(link.id)
-          .then((skill) => ({ kind: "skill" as const, skill }))
-    ).catch(() => undefined);
-    analytics.track("marketplace_action", {
-      entity: link.kind,
-      action: "view",
-      result: listing ? "succeeded" : "failed",
-      ...(listing ? {} : { failure_code: "load_failed" }),
-    });
-    return listing;
-  }
-
   const stopDialogs = () => {
     untrack(connecting)?.settle(null);
     untrack(skillConfirm)?.settle(false);
     untrack(serverReplace)?.settle(false);
-    untrack(agentUpdate)?.settle(null);
     setUninstalling(null);
   };
   createEffect(
@@ -1732,39 +1274,10 @@ export function createMarketplaceController(
     untrack(connecting)?.settle(null);
     untrack(skillConfirm)?.settle(false);
     untrack(serverReplace)?.settle(false);
-    untrack(agentUpdate)?.settle(null);
   });
 
   const model: MarketplaceModel = {
-    listAgents: async (query) => {
-      const page = await calls().agents.list(agentQuery(query));
-      return { items: page.agents.filter((agent) => agent.id !== X_AGENT_LISTING_ID), nextCursor: page.nextCursor };
-    },
-    get agentHomeCache() {
-      return agentHomeCache(calls());
-    },
-    loadAgent,
-    agentState,
-    agentBusy: (listingId) => Boolean(busy[`agent:${listingId}`]),
-    addAgent,
-    openChat,
-
-    listSkills: async (query) => {
-      const page = await calls().skills.list(query);
-      return { items: page.skills, nextCursor: page.nextCursor };
-    },
-    get skillHomeCache() {
-      return skillHomeCache(calls());
-    },
     loadSkill,
-    skillListing: (id) => {
-      const github = githubDetails.get(id);
-      if (github) return Promise.resolve(github);
-      if (isGithubSkillId(id)) return Promise.resolve(undefined);
-      return calls()
-        .skills.get(id)
-        .catch(() => undefined);
-    },
     agents,
     activeAgentId,
     readSkills,
@@ -1803,9 +1316,6 @@ export function createMarketplaceController(
       const entry = app.plugin.apps.find((candidate) => heldApps(candidate).some((row) => row.id === accountId));
       return entry ? removePluginAccount(app.plugin, entry, accountId) : Promise.resolve(false);
     },
-    get appHostName() {
-      return props.pluginHostName;
-    },
     get macAutomation() {
       return requestMacAutomation() ? macAutomation : undefined;
     },
@@ -1825,8 +1335,6 @@ export function createMarketplaceController(
       const agentId = pluginAgentId();
       return run && agentId ? (prompt: MarketplacePluginPrompt) => run(agentId, prompt) : undefined;
     },
-    copyLink,
-    copyListingLink,
     openUrl: openPluginUrl,
     connector,
 
@@ -1838,30 +1346,20 @@ export function createMarketplaceController(
 
   return {
     model,
-    readListing,
     appStatesRead,
     connecting,
     uninstalling,
     skillConfirm,
     serverReplace,
-    agentUpdate,
     uninstallPlan,
     uninstallPlugin,
     uninstallBusy: (plugin: MarketplacePluginDetail) => Boolean(busy[`app:${plugin.slug}`]),
     cancelUninstall: () => setUninstalling(null),
     testPluginApp,
     signInPluginApp,
-    signInRelayed: relayed,
-    signInHostPage: () => {
-      const current = hostTabbed();
-      const view = props.pluginHostView;
-      return current && view ? { runtime: view.runtime, tabId: current.tabId, clipboard: view.clipboard } : null;
-    },
-    openSignInRelay,
-    pasteSignInRelay,
     cancelSignIn,
     copySignInLink: () => (calls().copySignInLink ? copySignInLink : undefined),
-    pasteSignInAddress: () => (calls().signInRelay ? pasteSignInAddress : undefined),
+    pasteSignInAddress: () => (calls().pasteSignInAddress ? pasteSignInAddress : undefined),
     openPluginUrl,
     mcpServerApp,
     signInPluginServer,

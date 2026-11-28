@@ -4,11 +4,11 @@ import { omit, onCleanup } from "solid-js";
 import { Tabs } from "./complex";
 import { cx } from "./utils";
 
-export type SlidingTabsRootProps = ComponentProps<typeof Tabs.Root>;
-export type SlidingTabsListProps = ComponentProps<typeof Tabs.List>;
-export type SlidingTabsTriggerProps = ComponentProps<typeof Tabs.Trigger>;
-export type SlidingTabsContentProps = ComponentProps<typeof Tabs.Content>;
-export type SlidingTabsContentSlotProps = JSX.HTMLAttributes<HTMLDivElement>;
+type SlidingTabsRootProps = ComponentProps<typeof Tabs.Root>;
+type SlidingTabsListProps = ComponentProps<typeof Tabs.List>;
+type SlidingTabsTriggerProps = ComponentProps<typeof Tabs.Trigger>;
+type SlidingTabsContentProps = ComponentProps<typeof Tabs.Content>;
+type SlidingTabsContentSlotProps = JSX.HTMLAttributes<HTMLDivElement>;
 
 function SlidingTabsRoot(props: SlidingTabsRootProps) {
   const others = omit(props, "activationMode", "orientation");

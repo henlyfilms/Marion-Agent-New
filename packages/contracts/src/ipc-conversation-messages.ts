@@ -12,7 +12,6 @@ import {
   isConversationSubagents,
 } from "./ipc-conversation-subagents";
 import { type ConversationTurnTrace, isConversationTurnTrace } from "./ipc-conversation-trace";
-import { type ConversationNearPayment, isConversationNearPayment } from "./ipc-near-wallet";
 import { QUEUE_DELIVERY_STATUSES, type QueueDelivery } from "./ipc-queue";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { type ConversationSkillSuggestion, isConversationSkillSuggestion } from "./skill-suggestion-events";
@@ -20,7 +19,7 @@ import { type ConversationUiBlock, isConversationUiBlock } from "./ui-blocks";
 
 export type ConversationMessageAuthor = "user" | "assistant" | "agent" | "system";
 
-export const IMAGE_GENERATION_ASPECT_RATIOS = ["square", "portrait", "landscape"] as const;
+const IMAGE_GENERATION_ASPECT_RATIOS = ["square", "portrait", "landscape"] as const;
 export type ImageGenerationAspectRatio = (typeof IMAGE_GENERATION_ASPECT_RATIOS)[number];
 
 export interface ImageGenerationInfo {
@@ -70,7 +69,7 @@ export function mergeImageGenerationInfo(
   };
 }
 
-export function isImageGenerationInfo(value: unknown): value is ImageGenerationInfo {
+function isImageGenerationInfo(value: unknown): value is ImageGenerationInfo {
   return (
     isDynamicRecord(value) &&
     (value.prompt === undefined || isString(value.prompt)) &&
@@ -88,7 +87,7 @@ export interface VideoGenerationInfo {
   error?: string | undefined;
 }
 
-export function isVideoGenerationInfo(value: unknown): value is VideoGenerationInfo {
+function isVideoGenerationInfo(value: unknown): value is VideoGenerationInfo {
   return (
     isDynamicRecord(value) &&
     (value.prompt === undefined || isString(value.prompt)) &&
@@ -133,7 +132,7 @@ export function isAgentPromptQuestion(value: unknown): value is AgentPromptQuest
   );
 }
 
-export type AgentPromptQuestionResolution = { status: "answered"; answers?: string[] } | { status: "skipped" };
+type AgentPromptQuestionResolution = { status: "answered"; answers?: string[] } | { status: "skipped" };
 
 export type AgentPromptResolution =
   | { status: "answered"; responses: Record<string, AgentPromptQuestionResolution> }
@@ -189,7 +188,7 @@ export function isMessageReaction(value: unknown): value is MessageReaction {
   return matches?.length === 1 && matches[0] === value;
 }
 
-export function isConversationReaction(value: unknown): value is ConversationReaction {
+function isConversationReaction(value: unknown): value is ConversationReaction {
   if (!isDynamicRecord(value) || !isMessageReaction(value.emoji) || !isDynamicRecord(value.actor)) return false;
   return (
     value.actor.kind === "user" ||
@@ -299,7 +298,6 @@ export interface ConversationMessage {
   instructionsChange?: AgentInstructionsChange | undefined;
   skillSuggestion?: ConversationSkillSuggestion | undefined;
   uiBlock?: ConversationUiBlock | undefined;
-  nearPayment?: ConversationNearPayment | undefined;
   trace?: ConversationTurnTrace | undefined;
 }
 
@@ -352,7 +350,6 @@ export function isConversationMessage(value: unknown): value is ConversationMess
     (value.instructionsChange === undefined || isAgentInstructionsChange(value.instructionsChange)) &&
     (value.skillSuggestion === undefined || isConversationSkillSuggestion(value.skillSuggestion)) &&
     (value.uiBlock === undefined || isConversationUiBlock(value.uiBlock)) &&
-    (value.nearPayment === undefined || isConversationNearPayment(value.nearPayment)) &&
     (value.trace === undefined || isConversationTurnTrace(value.trace))
   );
 }

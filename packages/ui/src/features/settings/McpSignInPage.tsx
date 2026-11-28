@@ -1,30 +1,8 @@
-import { Alert, AlertDescription, Button, CopyButton, Field, Input, ShieldCheck, Text } from "@openbot/ui";
+import { Alert, AlertDescription, Button, CopyButton, Field, Input, ShieldCheck, Text } from "@marion/ui";
 import { createSignal, Show } from "solid-js";
 import { useText } from "../../text";
-import BrowserLiveView, { type BrowserViewRuntime } from "../browser/BrowserLiveView";
 import { WizardDialog } from "./IntegrationLayout";
 import { McpConnectMark } from "./McpConnectShell";
-
-export interface McpSignInPageSource {
-  runtime: BrowserViewRuntime;
-  tabId: string;
-  clipboard: boolean;
-}
-
-export function McpSignInPage(props: { page: McpSignInPageSource }) {
-  const [shape, setShape] = createSignal("4 / 3");
-  return (
-    <div class="mcp-sign-in-page" style={{ "aspect-ratio": shape() }}>
-      <BrowserLiveView
-        runtime={props.page.runtime}
-        tabId={props.page.tabId}
-        active
-        clipboard={props.page.clipboard}
-        onFrameSize={(size) => setShape(`${size.width} / ${size.height}`)}
-      />
-    </div>
-  );
-}
 
 export function McpSignInPageNote(props: { hostName: string }) {
   const { t } = useText();
@@ -35,40 +13,6 @@ export function McpSignInPageNote(props: { hostName: string }) {
         {t("mcp.connect.keptOn", { host: props.hostName })}
       </Text>
     </p>
-  );
-}
-
-export interface McpSignInPageDialogProps {
-  name: string;
-  iconUrl?: string | null | undefined;
-  hostName: string;
-  page: McpSignInPageSource;
-  onCancel: () => void;
-}
-
-export function McpSignInPageDialog(props: McpSignInPageDialogProps) {
-  const { t } = useText();
-  const [cancelling, setCancelling] = createSignal(false);
-  const cancel = () => {
-    if (cancelling()) return;
-    setCancelling(true);
-    props.onCancel();
-  };
-  return (
-    <WizardDialog
-      open
-      nested
-      wide
-      closeLabel={t("mcp.panel.cancelSignIn")}
-      onClose={cancel}
-      logo={<McpConnectMark iconUrl={props.iconUrl} />}
-      title={t("mcp.panel.signInTo", { name: props.name })}
-      description={t("mcp.signIn.pageDescription", { host: props.hostName })}
-      footer={<CancelSignIn cancelling={cancelling()} onCancel={cancel} />}
-    >
-      <McpSignInPage page={props.page} />
-      <McpSignInPageNote hostName={props.hostName} />
-    </WizardDialog>
   );
 }
 
@@ -137,7 +81,7 @@ export function McpSignInRelayControls(
         fallback={
           <Show when={error()}>
             {(message) => (
-              <Alert tone="danger" report={false} role="alert">
+              <Alert tone="danger" role="alert">
                 <AlertDescription>{message()}</AlertDescription>
               </Alert>
             )}

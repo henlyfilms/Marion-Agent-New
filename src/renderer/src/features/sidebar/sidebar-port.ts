@@ -1,16 +1,16 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface SidebarPort {
   agent: Pick<
-    OpenBotDesktopApi["agent"],
+    MarionDesktopApi["agent"],
     "getSidebarLayout" | "mutateSidebarLayout" | "getSidebarPins" | "setSidebarPins" | "seedSidebarPins"
   >;
-  storage: Pick<OpenBotDesktopApi["storage"], "getDisk" | "getMachineMetrics">;
-  hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getMachineAlerts">;
+  storage: Pick<MarionDesktopApi["storage"], "getDisk" | "getMachineMetrics">;
+  hostAdmin: Pick<MarionDesktopApi["hostAdmin"], "getMachineAlerts">;
 }
 
 export type SidebarCardsPort = Pick<SidebarPort, "storage" | "hostAdmin">;
 
 export function sidebarPort(): SidebarPort {
-  return window.openbot;
+  return window.marion;
 }

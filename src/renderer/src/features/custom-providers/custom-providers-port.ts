@@ -1,34 +1,22 @@
-import type { CustomProvidersDesktopApi, OpenBotDesktopApi, ProviderAdminDesktopApi } from "@openbot/contracts/ipc";
+import type { CustomProvidersDesktopApi, MarionDesktopApi } from "@marion/contracts/ipc";
 import type { ProviderDetectionCalls } from "./stores/provider-detection-store";
 
 export interface CustomProvidersPort {
-  customProviders: OpenBotDesktopApi["customProviders"];
+  customProviders: MarionDesktopApi["customProviders"];
 }
 
 export type CustomProvidersEndpointApi = CustomProvidersDesktopApi;
 
 export function customProvidersPort(): CustomProvidersPort {
-  return window.openbot;
-}
-
-export function hostCustomProvidersApi(
-  admin: () => ProviderAdminDesktopApi,
-  serverId: string,
-): CustomProvidersEndpointApi {
-  return {
-    list: () => admin().listCustomProviders(serverId),
-    save: (input) => admin().saveCustomProvider(input, serverId),
-    update: (input) => admin().updateCustomProvider(input, serverId),
-    delete: (input) => admin().deleteCustomProvider(input, serverId),
-  };
+  return window.marion;
 }
 
 interface ProviderDetectionPort {
-  providerDetection: OpenBotDesktopApi["providerDetection"];
+  providerDetection: MarionDesktopApi["providerDetection"];
 }
 
 function providerDetectionPort(): ProviderDetectionPort {
-  return window.openbot;
+  return window.marion;
 }
 
 export function desktopProviderDetectionCalls(serverId: string): ProviderDetectionCalls {

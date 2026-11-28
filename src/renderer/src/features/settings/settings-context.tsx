@@ -1,4 +1,3 @@
-import type { MobilePlatformLogoVariant } from "@openbot/brand";
 import {
   type ApprovalAutomationPreference,
   agentAutoApprovalEnabled,
@@ -7,17 +6,14 @@ import {
   type ExternalLinkTarget,
   LOCAL_SERVER_ID,
   type McpSignInState,
-} from "@openbot/contracts/ipc";
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
-import type { AppTextKey } from "@openbot/i18n";
-import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
-import type { MobileInstallRequest } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { isActionSoundEnabled, readActionSoundTheme, setActionSoundChoice } from "../../action-sounds";
 import { actionToast } from "../../action-toast";
 import { readShowAgentSteps, setShowAgentSteps, useShowAgentSteps } from "../../agent-steps-preference";
-import { desktopAnalytics } from "../../analytics";
 import {
   readCompactMessageActions,
   setCompactMessageActions,
@@ -28,8 +24,6 @@ import { usePlatform } from "../../platform";
 import { readRestoreLastWorkspace, writeRestoreLastWorkspace } from "../../restore-workspace-preference";
 import { readSendShortcutMode, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
 import { createSimpleContext } from "../../simple-context";
-import { useAuth } from "../account/account-context";
-import { useSetup } from "../onboarding/onboarding-context";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { desktopMarketplaceCalls } from "./marketplace-calls";
 import { settingsPort } from "./settings-port";
@@ -41,8 +35,6 @@ interface AppSettingRowRequest {
   anchor: AppTextKey;
   nonce: number;
 }
-
-const ANALYTICS_APP_VERSION_STORAGE_KEY = "openbot:analytics-app-version";
 
 function islandSettings(preference: DynamicIslandPreference) {
   return {
@@ -77,7 +69,6 @@ function showSaveFailure(error: unknown): void {
   const { t, errorMessage } = currentText();
   actionToast.error(errorMessage(error, t("settings.preferences.saveFailed")), {
     id: "settings-preference-save-failed",
-    report: { operation: "settings", source: "action", cause_code: "unknown" },
   });
 }
 
@@ -85,11 +76,7 @@ const Settings = createSimpleContext({
   name: "Settings",
   init: () => {
     const platform = usePlatform();
-    const { appInfo, landingPreview } = platform;
-    const { centralAuth } = useAuth();
-    const { setupState } = useSetup();
 
-    const [analyticsPreferenceLoaded, setAnalyticsPreferenceLoaded] = createSignal<boolean | null>(null);
     const [preferencesLoad, setPreferencesLoad] = createSignal<"loading" | "loaded" | "failed">("loading");
     const [skillsMarketplaceOpen, setSkillsMarketplaceOpen] = createSignal(false);
     const [builtInDisplayGeometry, setBuiltInDisplayGeometry] = createSignal<DynamicIslandGeometry | undefined>();
@@ -109,8 +96,6 @@ const Settings = createSimpleContext({
           if (states && mcpSignIns()?.serverId === serverId) setMcpSignIns({ serverId, states });
         });
     }
-    const [pendingMarketplaceListing, setPendingMarketplaceListing] = createSignal<MarketplaceListingLink | null>(null);
-    const [pendingAgentTemplateId, setPendingAgentTemplateId] = createSignal<string | null>(null);
     const [appSettingsOpen, setAppSettingsOpen] = createSignal(false);
     const [appSettingsOpenRequest, setAppSettingsOpenRequest] = createSignal(0);
     const [appSettingsTab, setAppSettingsTab] = createSignal<SettingsTab | undefined>();
@@ -121,19 +106,11 @@ const Settings = createSimpleContext({
     let notificationFocusNonce = 0;
     const [appSettingRowRequest, setAppSettingRowRequest] = createSignal<AppSettingRowRequest | null>(null);
     let appSettingRowNonce = 0;
-    const [mobileInstallRequest, setMobileInstallRequest] = createSignal<MobileInstallRequest | null>(null);
-    let mobileInstallNonce = 0;
     createEffect(appSettingsOpen, (open) => {
       if (open) return;
       setNotificationFocusRequest(null);
       setAppSettingRowRequest(null);
-      setMobileInstallRequest(null);
     });
-    const [hostedServerDeleteRequest, setHostedServerDeleteRequest] = createSignal<{
-      serverId: string;
-      nonce: number;
-    } | null>(null);
-    let hostedServerDeleteNonce = 0;
     const [generalSettings, setGeneralSettings] = createSignal<GeneralSettingsValue>(
       {
         ...DEFAULT_GENERAL_SETTINGS,
@@ -177,8 +154,6 @@ const Settings = createSimpleContext({
       autoApproveOverrides: {},
     });
     let appSettingsRestoreTarget: HTMLElement | null = null;
-    let analyticsOpened = false;
-    let analyticsVersionRecorded = false;
     let autoDownloadUpdatesChanged = false;
     let allowRemoteUpdatesChanged = false;
     let autoInstallUpdatesChanged = false;
@@ -186,7 +161,6 @@ const Settings = createSimpleContext({
     let busyMessageModeChanged = false;
     let agentDefaultsChanged = false;
     let agentMemoryLimitChanged = false;
-    let keepRemoteSessionsChanged = false;
     let externalLinkTargetChanged = false;
     let launchAtLoginChanged = false;
     let keepRunningInBackgroundChanged = false;
@@ -194,42 +168,9 @@ const Settings = createSimpleContext({
     let keepAwakeOnBatteryChanged = false;
     let quitGuardChanged = false;
 
-    createEffect(
-      () => ({
-        info: appInfo(),
-        setup: setupState(),
-        auth: centralAuth(),
-        analyticsEnabled: analyticsPreferenceLoaded(),
-      }),
-      ({ info, setup, auth, analyticsEnabled }) => {
-        if (analyticsEnabled === null) return;
-        if (landingPreview) return;
-        desktopAnalytics.setTrackingEnabled(analyticsEnabled);
-        desktopAnalytics.setUser(auth.status === "signed_in" ? auth.user : null);
-        if (!platform.appInfoLoadedFromHost() || !info || !setup || auth.status === "loading") return;
-        if (!desktopAnalytics.configure(info)) return;
-        if (!analyticsVersionRecorded) {
-          analyticsVersionRecorded = true;
-          try {
-            const previousVersion = window.localStorage.getItem(ANALYTICS_APP_VERSION_STORAGE_KEY);
-            if (previousVersion && previousVersion !== info.version) {
-              desktopAnalytics.track("app_updated", { from_version: previousVersion, to_version: info.version });
-            }
-            window.localStorage.setItem(ANALYTICS_APP_VERSION_STORAGE_KEY, info.version);
-          } catch {}
-        }
-        if (analyticsOpened || platform.chatWindow) return;
-        analyticsOpened = true;
-        desktopAnalytics.track("desktop_app_opened", {
-          setup_completed: setup.completed,
-          signed_in: auth.status === "signed_in",
-        });
-      },
-    );
-
     let dynamicIslandSaveCount = 0;
 
-    function updateGeneralSettings(value: GeneralSettingsValue, options: { analyticsChosen?: boolean } = {}): void {
+    function updateGeneralSettings(value: GeneralSettingsValue): void {
       const previous = generalSettings();
       function persistField<Key extends keyof GeneralSettingsValue, Response>(
         key: Key,
@@ -263,26 +204,6 @@ const Settings = createSimpleContext({
       }
       if (previous.soundFeedback !== value.soundFeedback || previous.soundTheme !== value.soundTheme) {
         setActionSoundChoice(value.soundFeedback ? value.soundTheme : "off");
-      }
-      if (previous.productAnalytics !== value.productAnalytics || options.analyticsChosen === true) {
-        desktopAnalytics.setTrackingEnabled(value.productAnalytics, { recordOptOut: true });
-        setAnalyticsPreferenceLoaded(value.productAnalytics);
-        void settingsPort()
-          .setAnalyticsPreference({
-            enabled: value.productAnalytics,
-            ...(options.analyticsChosen === false ? {} : { chosen: true }),
-          })
-          .then((preference) => {
-            desktopAnalytics.setTrackingEnabled(preference.enabled);
-            setAnalyticsPreferenceLoaded(preference.enabled);
-            setGeneralSettings((current) => ({ ...current, productAnalytics: preference.enabled }));
-          })
-          .catch((error: unknown) => {
-            desktopAnalytics.setTrackingEnabled(previous.productAnalytics);
-            setAnalyticsPreferenceLoaded(previous.productAnalytics);
-            setGeneralSettings((current) => ({ ...current, productAnalytics: previous.productAnalytics }));
-            showSaveFailure(error);
-          });
       }
       if (previous.autoDownloadUpdates !== value.autoDownloadUpdates) {
         autoDownloadUpdatesChanged = true;
@@ -373,14 +294,6 @@ const Settings = createSimpleContext({
           (preference) => preference.target,
         );
       }
-      if (previous.keepRemoteSessions !== value.keepRemoteSessions) {
-        keepRemoteSessionsChanged = true;
-        persistField(
-          "keepRemoteSessions",
-          settingsPort().setRemoteSessionReusePreference({ keepBetweenRuns: value.keepRemoteSessions }),
-          (preference) => preference.keepBetweenRuns,
-        );
-      }
       if (
         previous.macBookNotch !== value.macBookNotch ||
         previous.macBookNotchHaptics !== value.macBookNotchHaptics ||
@@ -454,20 +367,6 @@ const Settings = createSimpleContext({
       openAppSettings(trigger, tab);
     }
 
-    function openHostedServerDelete(serverId: string, trigger?: HTMLElement | null): void {
-      setHostedServerDeleteRequest({ serverId, nonce: ++hostedServerDeleteNonce });
-      openAppSettings(trigger, "hosted-servers");
-    }
-
-    function openMobileInstall(platform: MobilePlatformLogoVariant, trigger?: HTMLElement | null): void {
-      setMobileInstallRequest({ platform, nonce: ++mobileInstallNonce });
-      openAppSettings(trigger, "mobile-connect");
-    }
-
-    function clearMobileInstallRequest(): void {
-      setMobileInstallRequest(null);
-    }
-
     onSettled(() => {
       const handleSettingsShortcut = (event: KeyboardEvent) => {
         if (!isOpenSettingsShortcut(event)) return;
@@ -480,10 +379,6 @@ const Settings = createSimpleContext({
         openAppSettings(undefined, "updates"),
       );
       const unsubscribeApprovals = settingsPort().onApprovalAutomation(setApprovalAutomation);
-      const unsubscribeAnalytics = settingsPort().onAnalyticsPreference(({ enabled }) => {
-        setAnalyticsPreferenceLoaded(enabled);
-        setGeneralSettings((current) => ({ ...current, productAnalytics: enabled }));
-      });
       const unsubscribeMemoryLimit = settingsPort().onAgentMemoryLimitPreference(({ limit }) => {
         agentMemoryLimitChanged = true;
         setGeneralSettings((current) => ({ ...current, agentMemoryLimit: limit }));
@@ -546,13 +441,30 @@ const Settings = createSimpleContext({
           description: t("settings.externalLinks.fallback.description"),
         });
       });
+      const unsubscribeConnectivity = settingsPort().marionLife.onConnectivity((notice) => {
+        const { t } = currentText();
+        const id = `connectivity-${notice.outageId}`;
+        if (notice.kind === "recovered") {
+          actionToast.success(t("settings.connectivity.recovered.title"), {
+            id,
+            description: t("settings.connectivity.recovered.description", {
+              minutes: Math.max(1, Math.round((notice.downForMs ?? 0) / 60_000)),
+            }),
+          });
+          return;
+        }
+        actionToast.warning(
+          t(notice.kind === "woke" ? "settings.connectivity.woke.title" : "settings.connectivity.offline.title"),
+          { id, description: t("settings.connectivity.offline.description") },
+        );
+      });
       return () => {
         window.removeEventListener("keydown", handleSettingsShortcut);
+        unsubscribeConnectivity();
         unsubscribeLinkFallback();
         unsubscribe();
         unsubscribeUpdateSettings();
         unsubscribeApprovals();
-        unsubscribeAnalytics();
         unsubscribeMemoryLimit();
         unsubscribeUpdates();
         unsubscribeIsland();
@@ -563,21 +475,6 @@ const Settings = createSimpleContext({
     function loadPreferences(): void {
       setPreferencesLoad("loading");
       void Promise.allSettled([
-        settingsPort()
-          .getAnalyticsPreference()
-          .then(
-            (preference) => {
-              setAnalyticsPreferenceLoaded(preference.enabled);
-              setGeneralSettings((current) => ({ ...current, productAnalytics: preference.enabled }));
-            },
-            (error: unknown) => {
-              if (analyticsPreferenceLoaded() === null) {
-                setAnalyticsPreferenceLoaded(false);
-                setGeneralSettings((current) => ({ ...current, productAnalytics: false }));
-              }
-              throw error;
-            },
-          ),
         settingsPort()
           .update.getPreference()
           .then((preference) => {
@@ -631,12 +528,6 @@ const Settings = createSimpleContext({
             setGeneralSettings((current) => ({ ...current, externalLinkTarget: preference.target }));
           }),
         settingsPort()
-          .getRemoteSessionReusePreference()
-          .then((preference) => {
-            if (keepRemoteSessionsChanged) return;
-            setGeneralSettings((current) => ({ ...current, keepRemoteSessions: preference.keepBetweenRuns }));
-          }),
-        settingsPort()
           .notifications.getPreference()
           .then((preference) => {
             if (notificationPreferenceChanged) return;
@@ -678,7 +569,6 @@ const Settings = createSimpleContext({
     const openNotificationSettings = () => settingsPort().notifications.openSettings();
 
     return {
-      analyticsPreferenceLoaded,
       preferencesLoadFailed: () => preferencesLoad() === "failed",
       reloadPreferences: loadPreferences,
       generalSettings,
@@ -697,11 +587,6 @@ const Settings = createSimpleContext({
       openNotificationLevels,
       appSettingRowRequest,
       openAppSettingRow,
-      hostedServerDeleteRequest,
-      openHostedServerDelete,
-      mobileInstallRequest,
-      openMobileInstall,
-      clearMobileInstallRequest,
       skillsMarketplaceOpen,
       setSkillsMarketplaceOpen,
       pendingPluginSlug,
@@ -713,10 +598,6 @@ const Settings = createSimpleContext({
       mcpSignIns,
       setMcpSignIns,
       refreshMcpSignIns,
-      pendingMarketplaceListing,
-      setPendingMarketplaceListing,
-      pendingAgentTemplateId,
-      setPendingAgentTemplateId,
     };
   },
 });

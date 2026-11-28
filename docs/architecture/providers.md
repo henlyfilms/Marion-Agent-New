@@ -1,8 +1,5 @@
 # Providers
 
-To add a provider, or to see how a provider signs in on a joined server, read
-[Integrations and sign-in](integrations.md#add-a-provider).
-
 ## Built-in tool discovery
 
 `agent/tool-catalog.ts` exposes eleven direct tools and three discovery tools to every adapter.
@@ -13,7 +10,7 @@ Claude uses its native question tool instead of `ask_user`. The direct tools are
 deferred tool behind `tool_call`, Claude did not find `generate_video` and made a video with ffmpeg.
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
-OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
+Marion Agent credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
 
 A Claude session of a channel thread also gets `channel_result` and `channel_reply` as direct tools,
 and names them in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. Their accepted call tells the agent to end the
@@ -38,13 +35,13 @@ queries that contain each word of the tool name without its namespace, include t
 without a describe step. Each model step sends the full context again, so one step less saves more
 input than the added schema costs. A query word that is only in the namespace, or one shared verb
 such as "read", does not make a result strong. The other results have a short description only. When a
-strong result is an `openbot_browser` tool, the results also include `openbot_browser.run_script` with its
+strong result is an `marion_browser` tool, the results also include `marion_browser.run_script` with its
 schema. Agents search for the single actions that they know, such as click, and otherwise do not find the
 multi-step tool (see [Browser](browser.md)). The instructions
 tell the agent to describe a tool only when no search result gave its schema. A search with ready schemas, and each
 `tool_describe` result, starts with a `call` note: the tools are not direct tools, so run them with `tool_call`.
 Claude loads its own deferred tools with a search and then calls them directly, and it called a found
-`openbot.list_workflows` as `mcp__openbot__list_workflows`. A search that names a workflow does not get the
+`marion.list_workflows` as `mcp__marion__list_workflows`. A search that names a workflow does not get the
 browser note. `tool_describe` accepts `names`, or
 one `name` string, and returns the original schemas for up to ten qualified names, plus guidance from
 `agent/tool-guidance.ts`. Identical guidance appears once per response. The initial catalog lists
@@ -77,49 +74,49 @@ later add context and can add model steps. Provider prompts, external plugins, c
 native model serialization are outside this measurement.
 
 Claude Code adds its own system prompt, tools, and skill listing to each Claude request.
-`claude-client.ts` turns off the bundled skills that cannot work in an OpenBot agent, lists the
+`claude-client.ts` turns off the bundled skills that cannot work in a Marion Agent agent, lists the
 bundled coding skills by name only, and turns off Remote Control, commit attribution, and the tools and
 agent types made for a Claude Code host (`CLAUDE_HOST_TOOLS`). These flag settings come before the
 user, project and local settings, so the client leaves out a skill override for a user or project skill
 of the same name, and each key that a settings file that the query loads sets. Git instructions and the built-in
 `general-purpose`, `Explore`, `Plan` and `web-fetch` agents stay. `bun run bench:claude-prompt-settings`
 runs real Haiku turns and reports the prompt tokens, tools, and skills of each settings variant in
-`.openbot-build/claude-prompt-settings-bench/report.json`. `bun run smoke:claude-agent` runs one agent
+`.marion-build/claude-prompt-settings-bench/report.json`. `bun run smoke:claude-agent` runs one agent
 session through the core tools, a subagent, a skill, a deferred tool, and a commit, and writes
-`.openbot-build/claude-agent-smoke/report-setup-<on|off>.json`.
+`.marion-build/claude-agent-smoke/report-setup-<on|off>.json`.
 
 Pi adds its own system prompt, tools, and skill listing to each request of the Pi-based providers
 (`pi`, `inception`, `deepseek`, `openrouter`). The MCP extension of `pi-mcp.ts` removes Pi's `<docs>`
 section, which gives the paths of Pi's own documentation, from the copy of the messages that each
 request gets (`context_with_system`). A prompt returned from `before_agent_start` would also drop the
-`<mcp_servers>` section that names the user's deferred servers. The OpenBot bridge hides
-`request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_OPENBOT_TOOLS`). The agent
-finds and runs these two tools through OpenBot's `tool_search` and `tool_call`. They are `hidden`, not
+`<mcp_servers>` section that names the user's deferred servers. The Marion Agent bridge hides
+`request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_MARION_TOOLS`). The agent
+finds and runs these two tools through Marion Agent's `tool_search` and `tool_call`. They are `hidden`, not
 `deferred`: a deferred tool adds Pi's own `tool_search` and an `<mcp_servers>` line. `ask_ui` stays
 declared for its confirm card. The user's Pi settings, extensions, and skills stay, and a user extension
 can still change the prompt. `bun run bench:pi-prompt-settings`
 runs real Mercury turns and reports the system prompt sections, tools, and prompt tokens of each
-variant in `.openbot-build/pi-prompt-settings-bench/report.json`. `bun run smoke:pi-agent` runs one
+variant in `.marion-build/pi-prompt-settings-bench/report.json`. `bun run smoke:pi-agent` runs one
 agent session through the core tools, a commit, and a hidden tool, checks each request, and writes
-`.openbot-build/pi-agent-smoke/report.json`.
+`.marion-build/pi-agent-smoke/report.json`.
 
 Codex adds its own base prompt, tools, and skill listing to each Codex request.
 `agent/codex-prompt-settings.ts` turns off `features.tool_suggest` and `features.recommended_plugins`,
 also when the user's `config.toml` turns them on: their `list_available_plugins_to_install` and
-`request_plugin_install` offer Codex plugins and ChatGPT apps that OpenBot cannot install, and the agent
+`request_plugin_install` offer Codex plugins and ChatGPT apps that Marion Agent cannot install, and the agent
 then tells the user about a prompt that never shows (#8515). It also turns off the skills about the Codex
 app (`CODEX_UNFIT_SKILLS`). The thread value of `skills.config` replaces the whole list, so the user's own
-entries go first and OpenBot adds only the skills that no entry names. On Codex 0.166 and GPT-6
+entries go first and Marion Agent adds only the skills that no entry names. On Codex 0.166 and GPT-6
 Luna these settings remove about 1,050 input tokens from each request: `request_plugin_install` about 430
 and the five skills about 620. Skill descriptions (about 2,950 tokens) and image generation (about 600)
 stay, as agent capabilities. `bun run bench:codex-prompt-settings` runs real turns and writes
-`.openbot-build/codex-prompt-settings-bench/report.json`. `bun run smoke:codex-agent` runs one thread
-through `update_plan`, the shell, `apply_patch`, a subagent, a skill, a deferred OpenBot tool, Codex's
-own web search, and a commit, and writes `.openbot-build/codex-agent-smoke/report.json`.
+`.marion-build/codex-prompt-settings-bench/report.json`. `bun run smoke:codex-agent` runs one thread
+through `update_plan`, the shell, `apply_patch`, a subagent, a skill, a deferred Marion Agent tool, Codex's
+own web search, and a commit, and writes `.marion-build/codex-agent-smoke/report.json`.
 
 Codex keeps its own inline web search (`web__run`, about 2,450 tokens in each request). Agents on a
 provider with no web search of its own (the Pi-based providers and custom ACP agents) get the deferred
-`openbot.web_search` instead (`AgentService.searchWeb`; `OWN_WEB_SEARCH_PROVIDERS` in
+`marion.web_search` instead (`AgentService.searchWeb`; `OWN_WEB_SEARCH_PROVIDERS` in
 `agent/tool-catalog.ts` lists the providers whose CLI searches). It
 runs one side Codex thread that can only search the web (`generateTextWithoutTools` in `webSearch` mode)
 on the Codex sign-in of this computer, and returns a short answer with source URLs. A search has two
@@ -127,11 +124,11 @@ requests, about 13,500 input tokens on GPT-6 Luna. The side thread turns off the
 environment, collaboration and skill texts (about 2,060 tokens in each request), and all toolless
 threads set `agents.enabled = false`: the model catalog turns on the multi-agent tools for each GPT-6
 model, and only this key turns them off (about 1,560 tokens). `bun run bench:codex-web-search` (writes
-`.openbot-build/codex-web-search-bench/report.json`) compares both on a Codex agent, in a chat of seven
-turns with three searches: `openbot.web_search` used 7% fewer input tokens but 8% more uncached tokens,
+`.marion-build/codex-web-search-bench/report.json`) compares both on a Codex agent, in a chat of seven
+turns with three searches: `marion.web_search` used 7% fewer input tokens but 8% more uncached tokens,
 because the first request of each side thread misses the prompt cache, and each search turn took 9.5 to
 12 seconds against 4 to 6 seconds inline. Both gave the same answers. For that reason a Codex agent does
-not get `openbot.web_search`.
+not get `marion.web_search`.
 
 ## History retrieval and replacement sessions
 
@@ -198,13 +195,11 @@ measured the correction turn at about 20,000 input tokens in one request, agains
 five requests when the agent saved the memory itself.
 
 The number of turns is a setting of the server that runs the agents: Server settings > Memory >
-Memory review, with 10, 20 (the default) or 40 turns, or Off. An owner or admin of a joined server sets
-it through `memory-review-v1` (see [servers.md](servers.md)). Main owns
-`openbot-memory-review-v1.json` (`MemoryReviewPreferenceStore`) and passes
-`memoryReviewInterval()` to the agent service, which reads it at each use, so a change applies from
-the next turn. Off starts no review of any kind: not after turns, a pause, a clear or a closed side
-thread. The counts continue while it is off, so the first turn after it is on again can start a
-review.
+Memory review, with 10, 20 (the default) or 40 turns, or Off. Main owns
+`marion-memory-review-v1.json` (`MemoryReviewPreferenceStore`) and passes `memoryReviewInterval()`
+to the agent service, which reads it at each use, so a change applies from the next turn. Off starts
+no review of any kind: not after turns, a pause, a clear or a closed side thread. The counts
+continue while it is off, so the first turn after it is on again can start a review.
 
 The review is one profile-client generation without tools, on the agent's own provider. It uses
 the provider's default model (`defaultProviderModel`) when that model is listed and its standard
@@ -250,13 +245,11 @@ would fail. Then the prompt forbids `create` and the review drops a `create` ans
 from the OpenClaw skill workshop (MIT) suggested: check a limit when the review proposes, not when
 the save fails. Update suggestions stay. When the read fails, the review can still suggest `create`.
 
-Skill learning is a setting of the server that runs the agents: Server settings > Memory >
-Skill learning, with Automatic (the default), Ask first, or Off. An owner or admin of a joined server
-sets it through `skill-learning-v1` (see [servers.md](servers.md)). Main owns
-`openbot-skill-learning-v1.json` (`SkillLearningPreferenceStore`) and passes `skillLearning()` to
-the agent service, which reads it at each review. Off sends no skill rules, skills or work steps to
-the review. Ask first shows the suggestion as a question, as below. Automatic saves the skill
-without a question, as Hermes does.
+Skill learning is a setting of the server that runs the agents: Server settings > Memory > Skill
+learning, with Automatic (the default), Ask first, or Off. Main owns `marion-skill-learning-v1.json`
+(`SkillLearningPreferenceStore`) and passes `skillLearning()` to the agent service, which reads it
+at each review. Off sends no skill rules, skills or work steps to the review. Ask first shows the
+suggestion as a question, as below. Automatic saves the skill without a question, as Hermes does.
 
 In the Automatic mode, the review's message is the lesson in one to three sentences, not a question.
 After the review commits its memory changes, a second profile-client generation without tools
@@ -291,26 +284,21 @@ the reviewed chat and the user's answer, as when the clear started the review, t
 longer has that chat. Then the note also repeats it: the transcript of the cleared chat, newest
 part first within 24,000 characters, and its tool steps.
 
-The message also carries `skillSuggestion: { name }`: the skill name, redacted, and for an update the
-name from the agent's skill list, not the model's. The field is in the stored message JSON, so it
-needs no migration. The frozen Team API projections drop it; under `skill-learning-v1` the host adds
-it back after the projection, and the team client copies it back after the decode (see
-[servers.md](servers.md)). The mobile app and older clients show the text. The renderer draws a message with the name as the skill variant of the Marketplace suggestion
-card (`SkillSuggestionChatCard`). Save, or Update, calls `agent.saveSkillSuggestion` with the agent
-and the message id. `MemoryReview.saveSuggestion` reads the question and the chat that its review
-read (`reviewedChat`), and runs the Automatic writer and save above, not a turn of the agent: about
-7,500 tokens instead of a full turn with the agent's tools and history. The skill line then comes
-with a `memory-review-` turn id; during a turn it waits, as a review's lines do. A second press, as
-from another window, returns at once; a press after the skill line saves nothing again. The note
-above is not added after a suggestion that a later skill line already saved. When the host saves
-nothing (the message is gone, no model, the writer or the save fails, or a joined host does not serve
-`skill-learning-v1`), the call returns `saved: false`, and the card sends a short yes as the user's
-message, which the note turns into the save. The yes goes to the chat of the press, also when the
-user opened another chat while the host wrote. On a joined server and in the web client, Save sends
-`POST /v1/skill-suggestions/save` to the host, which runs the same save. The card is busy from the press, and done
-when a skill line for the same skill follows (created for a new skill; revised or installed with the
-same id for an update). After a user message that saved nothing, the card has no action, because a
-later message gets no note. Dismiss and undo use the local dismissals of Marketplace suggestions.
+The message also carries `skillSuggestion: { name }`: the skill name, redacted, and for an update
+the name from the agent's skill list, not the model's. The field is in the stored message JSON, so
+it needs no migration. The renderer draws a message with the name as the skill variant of the
+Marketplace suggestion card (`SkillSuggestionChatCard`). Save, or Update, calls
+`agent.saveSkillSuggestion` with the agent and the message id. `MemoryReview.saveSuggestion` reads
+the question and the chat that its review read (`reviewedChat`), and runs the Automatic writer and
+save above, not a turn of the agent: about 7,500 tokens instead of a full turn with the agent's
+tools and history. The skill line then comes with a `memory-review-` turn id; during a turn it
+waits, as a review's lines do. A second press, as from another window, returns at once; a press
+after the skill line saves nothing again. The note above is not added after a suggestion that a
+later skill line already saved. The yes goes to the chat of the press, also when the user opened
+another chat while the host wrote. The card is busy from the press, and done when a skill line for
+the same skill follows (created for a new skill; revised or installed with the same id for an
+update). After a user message that saved nothing, the card has no action, because a later message
+gets no note. Dismiss and undo use the local dismissals of Marketplace suggestions.
 
 ### Skill fixes while the agent works
 
@@ -335,7 +323,7 @@ before with `read_local_skill` and publish its files with `revise_skill`.
 ## Idle provider sessions
 
 A loaded provider session holds processes: the CLI, its MCP servers and its background terminals.
-OpenBot unloads a session that has no turn, keeps its identity, and resumes it at the next turn.
+Marion Agent unloads a session that has no turn, keeps its identity, and resumes it at the next turn.
 
 - Claude closes the `claude` process of an idle thread, and each ACP client closes an idle session
   (`IdleThreadPool` in `src/backend/idle-thread-pool.ts`). The client opens it again from the session.
@@ -344,9 +332,9 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   process stays, until the session does not change for 30 minutes, or for 4 hours at most. When memory
   is low, `releaseQuietBackgroundThreads` closes a held session that did not change for 10 minutes.
   When Antigravity loads a session again, it can tell the agent that a server restart stopped its
-  subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session
+  subagents and background tasks, also when nothing ran (#15853). So when Marion Agent stops a session
   with no turn and no held work, the next prompt to that session starts with a note
-  (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and OpenBot tasks still run.
+  (`SESSION_RELOAD_NOTE`): no server restarted, and the agent's teammates and Marion Agent tasks still run.
 - One Codex app server holds every thread of its account, and stops the MCP servers of a thread only
   when it unloads that thread. `CodexIdleSessions` (`src/backend/agent/codex-idle-sessions.ts`)
   releases an agent session 5 minutes after its last turn ends. When a turn ends, it releases at once
@@ -366,7 +354,7 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
 - When the memory of a server is critical, `MemoryHold` releases every idle session of each kind at once.
 - A routine session is ephemeral and is not released.
 - Outside Windows, the Claude, Codex and Pi CLIs start as the leaders of their own process groups
-  (`src/backend/provider-process-group.ts`). When the CLI exits, OpenBot sends SIGTERM to what is
+  (`src/backend/provider-process-group.ts`). When the CLI exits, Marion Agent sends SIGTERM to what is
   left of the group, then SIGKILL after 2 seconds. A child of an MCP server outlived the Claude CLI
   without this. Shell commands run in groups of their own, so a server that the agent started keeps
   running. Windows stops the tree with `taskkill /T`.
@@ -380,7 +368,7 @@ would end a server that the user started from the agent.
 
 Codex and Muse complete explicit compaction through turn events. Pi completes it through the request
 response. Claude manages compaction natively. ACP and custom ACP expose no explicit compaction
-operation to the OpenBot scheduler. Unsupported or native-managed clients cannot reserve its queue
+operation to the Marion Agent scheduler. Unsupported or native-managed clients cannot reserve its queue
 for a no-op request. Request completion clears the hold and keeps the minimum-growth guard.
 
 Antigravity reports its context fill but has no compact operation, so its flavor sets the `handoff`
@@ -395,7 +383,7 @@ Cumulative account usage is not context occupancy. A missing report is not zero 
 200,000-token context window, per-turn model summary, or new automatic model call is added.
 
 The design uses Hermes's on-demand discovery, stable instruction ordering, and bounded local
-history recall as references. OpenBot retains each native provider's session and compaction rules.
+history recall as references. Marion Agent retains each native provider's session and compaction rules.
 
 ## Model catalog
 
@@ -421,15 +409,15 @@ Every upstream download is checked against its source's own hash: the GitHub ass
 Codex, Pi, Kimi, GitHub Copilot, Mistral and Gemini, the manifest `checksum` for Muse, the manifest `sha256` for Devin, and npm `dist.integrity` for Claude, OpenCode and Cline. x.ai and the ACP registry publish no hash,
 so a Grok or Cursor release is trusted on TLS alone. A Cursor release must use
 the pinned `downloads.cursor.com/lab` path for its target, with a build that starts with the
-registry date, and keep the pinned command. An upstream install writes `openbot-install.json` with the SHA-256 of each
+registry date, and keep the pinned command. An upstream install writes `marion-install.json` with the SHA-256 of each
 file it installed, and every start verifies that record and the binary's `--version` before the
 install is used. The newest version in the store that verifies is the one that runs.
 
-`provider-runtime-blocklist.json` on `main` names versions no installation may offer. It stops a
-broken upstream release without an OpenBot release. When the OpenBot copy of a provider runs a blocked
+`BUNDLED_BLOCKED_VERSIONS` in `src/main/provider-runtime-releases.ts` names versions no installation
+may offer. The list ships with the app; the app does not download it. When the Marion Agent copy of a provider runs a blocked
 version, the automatic update installs the version that the check offers, also when it is older, and then
 removes the blocked copy. Each update check also removes a blocked copy that is not active. A copy that
-another OpenBot process stamped in the retention time stays. A CLI that the user installed or configured stays. A list
+another Marion Agent process stamped in the retention time stays. A CLI that the user installed or configured stays. A list
 that cannot be read blocks nothing.
 
 The `Provider CLI canary` workflow (`.github/workflows/provider-cli-canary.yml`) finds a broken
@@ -449,7 +437,7 @@ keeps the previous client until the candidate is ready; activation failure remov
 artifact and preserves the old runtime, so a release that does not start leaves the last working CLI
 in use. Download status stays `finishing` until activation succeeds.
 
-CLI resolution prefers an explicit `OPENBOT_*_PATH`, then the installed managed copy, then an
+CLI resolution prefers an explicit `MARION_*_PATH`, then the installed managed copy, then an
 automatically discovered system CLI. When the managed copy wins, `resolveInstalledFirst` in
 `src/backend/cli.ts` also resolves with no managed copy, at the same time, and a system CLI of the same or a newer
 version runs instead: the user's CLI on `PATH` replaces a copy that is not newer. A version that
@@ -461,28 +449,24 @@ On macOS and Linux, discovery looks in the folders of the login-shell `PATH` (`l
 folders: `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.bun/bin`, the pnpm home, Homebrew
 and the system folders. nvm folders are not searched, because only nvm's shell setup selects a
 version. The login shell is `$SHELL` when it is a known POSIX shell or fish; otherwise macOS uses
-`/bin/zsh`. The version probe and each process that OpenBot starts for the CLI (app server, ACP,
+`/bin/zsh`. The version probe and each process that Marion Agent starts for the CLI (app server, ACP,
 Claude sessions, sign-in and sign-out) start with the resolved `launchPath`: the login-shell
-folders, then OpenBot's own, then the CLI's folder for a system copy. An app that Finder starts can
+folders, then Marion Agent's own, then the CLI's folder for a system copy. An app that Finder starts can
 then run a `#!/usr/bin/env node` CLI. A CLI that exists but does not start reports whether the
 managed copy or the user's copy failed.
 
 A native system Codex with no `codex-code-mode-host` beside it, or in `codex-resources`, is
 `incomplete`: GPT-6 and other code-mode models cannot run tools with it. It runs only when no
 complete Codex starts, and Settings > Providers offers the managed copy. A desktop window waits for
-the user to click Download. A server (hosted, server mode, or a local server child) runs agents in
-the background, often for routines that nobody watches, so `createSystemCliTracker` in `src/main/system-cli-tracker.ts`
-downloads the managed copy once per process when an agent uses ChatGPT, the provider is on, the
-managed copy is not downloaded, and the user did not choose "Use installed version". It checks
-again at each provider status and each change to the agent list, so a server's first ChatGPT agent
-starts the download without a restart. An explicit
-`OPENBOT_CODEX_PATH` is never `incomplete`. The download replaces the CLI as Download in Settings
+the user to click Download. It checks again at each provider status and each change to the agent
+list, so a server's first ChatGPT agent starts the download without a restart. An explicit
+`MARION_CODEX_PATH` is never `incomplete`. The download replaces the CLI as Download in Settings
 does. `bun run test:server-incomplete-codex` (CI runs it in `test:provider-update-busy`) checks
 these decisions with the real runtime manager and resolver. It calls the tracker directly, so it
 does not cover the agent-list event or the server kinds.
 
-Installed runtimes live in one store per computer, `appData/OpenBot/provider-runtimes`, which is the
-path the packaged app always used: its `userData` is `appData/OpenBot`. Development profiles differ
+Installed runtimes live in one store per computer, `appData/Marion/provider-runtimes`, which is the
+path the packaged app always used: its `userData` is `appData/Marion`. Development profiles differ
 per renderer port and per worktree, so a store inside `userData` started empty in each
 one, fell back to the user's own CLI, and offered and downloaded the managed copy again. An explicit
 `--user-data-dir` still keeps its own store, so automation and packaged smoke checks stay
@@ -543,7 +527,7 @@ A provider that is off in this profile runs no CLI, so the manager does not stam
 counts as in use while a key-only provider that runs on it is on. Its
 provider page in Settings offers Delete (#3321), which removes every version of that CLI and
 this profile's partial downloads of it, and leaves accounts and sign-ins alone. On a provider that
-is on and runs the CLI that OpenBot downloaded, Delete first turns the provider off. An agent that
+is on and runs the CLI that Marion Agent downloaded, Delete first turns the provider off. An agent that
 uses the provider stops it, as it stops the switch. It is refused while
 the provider is on, while its download runs, and for a provider with an explicit CLI path. The same
 age rule keeps a version another instance stamped, with one change: the manager remembers its own
@@ -587,9 +571,7 @@ download waits for idle agents through `updateRuntime`. The renderer shows a not
 update only when it fails, with a Retry.
 
 Provider settings show "Update all" in the Connected header when one or more providers that are on
-have an offer. It calls `onUpdateProvider` for each of them, so it uses the same local or Team API path
-as the Update button of one provider. The mobile server providers screen has the same action. Both leave out installer providers
-such as Hermes.
+have an offer. Both leave out installer providers such as Hermes.
 
 `ProvidersProvider` starts the shared renderer runtime store for the active server. The store
 announces each provider that gains an offer as one notification, from an effect over both the
@@ -603,47 +585,42 @@ notification with a Retry, because the user pressed a button and the outcome bel
 Fresh provider downloads retain their existing flow. These actions apply only to the local desktop
 host.
 
-A CLI the user installed themselves is not managed, but it still gets the update offer.
-Each provider status row reports `cliSource`, and main passes the version of a `system` row to
+A CLI the user installed themselves is not managed, but it still gets the update offer. Each
+provider status row reports `cliSource`, and main passes the version of a `system` row to
 `ProviderRuntimeManager.setSystemVersion`, which compares it against the offered version exactly as
 it compares a managed installation. The row and the notification therefore use the one update offer,
 the one Update button, and one entry point in the runtime store, `startProviderUpdate`. One path
-runs behind it, whoever owns the CLI: the download installs the managed copy and
-`updateProviderCli` activates it with `preferInstalled: false`, so it starts the copy it downloaded.
-Later resolutions keep that copy while it is newer than the system install, which is left where it
-is; when the user's CLI catches up, the user's CLI runs again. The user's CLI can be a launcher that
-sets up its own environment, such as a `pi` script that picks `PI_CODING_AGENT_DIR` (#6327). The
-status row therefore names the other CLI in `otherCliVersion`, and the Runtime section offers "Use
-installed version". `chooseInstalledCli` saves the choice in the `installed` list of
-`openbot-provider-use-v1.json`, and `chooseInstalledFirst` then runs the user's CLI also when the copy
-is newer. The row then offers "Use OpenBot's version", and an update clears the choice. The offer
-compares the release with the newer of the two CLIs, so a copy that is already the newest offers no
-update. When the user's CLI goes away, main calls
-`providerUseChanged`, which stamps the copy again, or reads the store when a sibling collected it. OpenBot never runs the CLI's own updater, so no version it offers depends
-on another release channel. An explicit `OPENBOT_*_PATH` suppresses the offer, because that path
-names the binary to run and the managed copy is not it. The owner comes from the last resolution of
-the binary, not from the client that runs it, so a provider that is signed out still reports its own
-install rather than reading as the managed copy. A failure keeps the reason the CLI gave, redacted,
-in one error that goes to the provider row and to the caller - and on, through the Team API, to the
-team's connected clients.
+runs behind it, whoever owns the CLI: the download installs the managed copy and `updateProviderCli`
+activates it with `preferInstalled: false`, so it starts the copy it downloaded. Later resolutions
+keep that copy while it is newer than the system install, which is left where it is; when the user's
+CLI catches up, the user's CLI runs again. The user's CLI can be a launcher that sets up its own
+environment, such as a `pi` script that picks `PI_CODING_AGENT_DIR` (#6327). The status row
+therefore names the other CLI in `otherCliVersion`, and the Runtime section offers "Use installed
+version". `chooseInstalledCli` saves the choice in the `installed` list of
+`marion-provider-use-v1.json`, and `chooseInstalledFirst` then runs the user's CLI also when the
+copy is newer. The row then offers "Use Marion Agent's version", and an update clears the choice.
+The offer compares the release with the newer of the two CLIs, so a copy that is already the newest
+offers no update. When the user's CLI goes away, main calls `providerUseChanged`, which stamps the
+copy again, or reads the store when a sibling collected it. Marion Agent never runs the CLI's own
+updater, so no version it offers depends on another release channel. An explicit `MARION_*_PATH`
+suppresses the offer, because that path names the binary to run and the managed copy is not it. The
+owner comes from the last resolution of the binary, not from the client that runs it, so a provider
+that is signed out still reports its own install rather than reading as the managed copy.
 
-A hosted server (`OPENBOT_HOSTED_SERVER=1`, packaged Linux) has system Claude and Codex CLIs from its image, and the
-image updates them at boot. That update can fail with no error, and the user cannot install a CLI
-there. When a row is `outdated`, main calls `download` for the provider once per start, so the
-managed copy replaces the old CLI with no offer (#4995). The row has no `cliSource`, because the
-resolution failed. An off provider is left alone.
+That update can fail with no error, and the user cannot install a CLI there. When a row is
+`outdated`, main calls `download` for the provider once per start, so the managed copy replaces the
+old CLI with no offer (#4995). The row has no `cliSource`, because the resolution failed. An off
+provider is left alone.
 
 Codex keeps a lease on its state database backfill for 15 minutes, and a process that stops during
 the backfill keeps it. Each Codex start in that time exits with "timed out waiting for state db
 backfill", for any version. `ProviderRuntime` replaces that exit text with
 `error.provider.codexStateBusy`, and an update whose new copy fails this way keeps the copy. Codex
 gets `LONG_START_TIMEOUT_MS` on each start that has no wait of its own: at launch, also when the
-launch starts all providers, and for an agent's own process. A stop in the request timeout during a
-slow backfill (the first start after a hosted server's restore) starts the lease. At launch this
-default is not a learned wait: a timeout after it gives the next start `LONG_START_TIMEOUT_MS` again,
-not twice that time.
+launch starts all providers, and for an agent's own process. At launch this default is not a learned
+wait: a timeout after it gives the next start `LONG_START_TIMEOUT_MS` again, not twice that time.
 
-Every runtime the store reaches is on this computer: `window.openbot.providerRuntimes` addresses no
+Every runtime the store reaches is on this computer: `window.marion.providerRuntimes` addresses no
 other one, while the agent status beside it describes whichever server is open. The store therefore
 takes `isLocalServer`, and a workspace on another computer announces no offer and starts no update -
 the same rule the provider row and the picker already follow. A server switch rebuilds that store,
@@ -675,19 +652,19 @@ failure as well as after a success.
 `src/backend/acp-connection.ts` owns ACP process transport. `acp-configuration.ts` owns
 configuration and model discovery. `src/backend/acp-client.ts` owns session start/load,
 streamed messages, permissions, tool bridging, and cancellation. `grok-client.ts` supplies xAI
-login and billing hooks. The OpenCode driver starts `opencode acp` on the runtime OpenBot pins and
+login and billing hooks. The OpenCode driver starts `opencode acp` on the runtime Marion Agent pins and
 downloads, or on a CLI the user installed. Profile clients deny tool permissions.
 
 OpenCode 2.x keeps the MCP servers of a session for its directory after `session/close`, so the
-stdio servers that each chat and subagent started stayed until OpenCode stopped (#9254). OpenBot
+stdio servers that each chat and subagent started stayed until OpenCode stopped (#9254). Marion Agent
 starts each stdio server itself (`mcp-stdio-relay.ts`) and gives OpenCode a Streamable HTTP URL on
 127.0.0.1 with a bearer token. The sessions of one directory share the relay of each server, and the
 last of them to close stops it and its process group.
 
-OpenCode also keeps one `openbot` server for each directory, so the sessions of one directory share
+OpenCode also keeps one `marion` server for each directory, so the sessions of one directory share
 its token in the local MCP bridge. OpenCode gives a server 30 s to connect, then continues without it
 and does not connect again while the settings stay the same (#10749). When the bridge did not list
-its tools within that time after the session request, OpenBot gives the directory a new token and
+its tools within that time after the session request, Marion Agent gives the directory a new token and
 resumes the session once. The earlier tokens stay valid until the last session of the directory closes.
 
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
@@ -700,31 +677,31 @@ stdio MCP servers of these agents also see this `SHELL`; GNU make on Windows rea
 when an OpenCode release ships anomalyco/opencode#64901.
 
 OpenCode adds its own system prompt, tools, skill listing and Code Mode catalog to each request of an
-agent. `opencode-agent-defaults.ts` denies the parts that an OpenBot agent does not use: the
-`question` tool (OpenBot has `ask_user`), the `opencode_list_mcp_resources` and
-`opencode_read_mcp_resource` tools (OpenBot's MCP servers serve no resources), and the `report` and
+agent. `opencode-agent-defaults.ts` denies the parts that a Marion Agent agent does not use: the
+`question` tool (Marion Agent has `ask_user`), the `opencode_list_mcp_resources` and
+`opencode_read_mcp_resource` tools (Marion Agent's MCP servers serve no resources), and the `report` and
 `opencode` skills. These rules go in an `OPENCODE_CONFIG` file in the provider state folder, not in
 `OPENCODE_CONFIG_CONTENT`, so a rule in the project's `opencode.json` comes after them and wins. The
 global config (the XDG folder and `OPENCODE_CONFIG_DIR`) comes before that file, so the driver leaves
 out each rule that a global name or pattern matches, also in an agent's rules. The global catch-all `"*"` only sets how OpenCode asks for tools and does not count.
-When the user sets `OPENCODE_CONFIG`, or a global config file cannot be decoded, OpenBot adds no rule.
-The `models` tool, the `explore` agent and all OpenBot tools stay; with two tools gone, the Code Mode
-catalog shows 14 of 16 OpenBot tools, not 13, and `search` still finds the others. On OpenCode 2.2.6
+When the user sets `OPENCODE_CONFIG`, or a global config file cannot be decoded, Marion Agent adds no rule.
+The `models` tool, the `explore` agent and all Marion Agent tools stay; with two tools gone, the Code Mode
+catalog shows 14 of 16 Marion Agent tools, not 13, and `search` still finds the others. On OpenCode 2.2.6
 a one-reply request goes from 5,987 to 5,288 o200k tokens (−11.7%), and a read-then-reply task from
 12,130 to 10,732. `bun run bench:opencode-prompt-settings` runs the real driver and CLI against a fake
 model on loopback in temporary XDG folders and reports the tokens, tools, skills and catalog of each
-variant in `.openbot-build/opencode-prompt-settings-bench/report.json`. `bun run smoke:opencode-agent`
-runs one agent turn with the core tools, a subagent and an OpenBot tool through `execute`, then checks
-that global and project rules of the user win, in `.openbot-build/opencode-agent-smoke/report.json`.
+variant in `.marion-build/opencode-prompt-settings-bench/report.json`. `bun run smoke:opencode-agent`
+runs one agent turn with the core tools, a subagent and a Marion Agent tool through `execute`, then checks
+that global and project rules of the user win, in `.marion-build/opencode-agent-smoke/report.json`.
 
 Grok `agent stdio` ignores `--tools` and `--disallowed-tools`, so only environment and `config.toml`
 switches remove a Grok feature. At each spawn, `grok-client.ts` turns off four features that an
-OpenBot agent does not use: feedback (`GROK_FEEDBACK_ENABLED`), workflows (`GROK_WORKFLOWS`), the
+Marion Agent agent does not use: feedback (`GROK_FEEDBACK_ENABLED`), workflows (`GROK_WORKFLOWS`), the
 turn summary (`GROK_TURN_SUMMARY`) and the skills of `~/.claude/skills` (`GROK_CLAUDE_SKILLS_ENABLED`).
-An environment value wins over every Grok config layer, so OpenBot sets a switch only when the
+An environment value wins over every Grok config layer, so Marion Agent sets a switch only when the
 user's environment and the layers below it (`$GROK_HOME/managed_config.toml`, `$GROK_HOME/config.toml`,
 `GROK_CONFIG_PATH` and `GROK_CONFIG`) all leave its key unset. When a layer does not read or parse,
-OpenBot sets no switch. A user can turn each feature back on in `config.toml`. On Grok CLI 1.0.70
+Marion Agent sets no switch. A user can turn each feature back on in `config.toml`. On Grok CLI 1.0.70
 and Grok Build Fast, feedback and workflows cost 1,707 prompt tokens in each request, the turn summary
 is one more request of about 1,600 after each turn, and one developer's Claude skills cost 2,811 in
 each request. The image, video, search, subagent and question tools stay: together they cost about
@@ -740,7 +717,7 @@ the stage step copies `LICENSE` from the `opencode-ai` tarball that `licensePack
 `session_v2` and keeps `session`, so OpenCode 1 can still open it. A database that OpenCode 2
 creates has no `session` table, and OpenCode 1 then refuses to start with "Database is not empty and
 has no session table" (OpenCode issue #53221); `ProviderRuntime` replaces that exit text with
-`error.provider.opencodeDatabaseNewer`. OpenBot does
+`error.provider.opencodeDatabaseNewer`. Marion Agent does
 not move OpenCode to a separate database, because the threads would lose their sessions. OpenCode 2
 differs from OpenCode 1 on the wire in three places that `acp-client.ts` handles: a missing session
 is `-32602` "session not found: <id>" instead of an `-32603` service failure; `session/resume` can
@@ -748,8 +725,8 @@ fail with `ServiceUnavailableError` while the CLI starts (OpenCode issue #57204)
 more after two seconds; and a model name starts with the provider id, not its name, so
 `openCodeModelName` restores the group name.
 
-OpenCode has no login step OpenBot can drive, because the account is one key: a spawn without it
-lists the free models, and a spawn with it lists the paid Go catalog. OpenBot sends the stored key
+OpenCode has no login step Marion Agent can drive, because the account is one key: a spawn without it
+lists the free models, and a spawn with it lists the paid Go catalog. Marion Agent sends the stored key
 only as `options.apiKey` of the `opencode-go` provider in `OPENCODE_CONFIG_CONTENT`, never as
 `OPENCODE_API_KEY` or on the free `opencode` provider. OpenCode gives the free tier its anonymous key
 only while that provider has no key, so a refused key there failed every free model with
@@ -776,7 +753,7 @@ the provider's serialized connection command. It refuses a provider that is runn
 deliveries while it writes, and reports success only after a new process runs with the new key.
 
 OpenCode reports OpenCode Zen and OpenCode Go as a single catalog, on the separate endpoints
-`opencode.ai/zen/v1` and `opencode.ai/zen/go/v1`, and OpenBot supports only Go. The saved key goes
+`opencode.ai/zen/v1` and `opencode.ai/zen/go/v1`, and Marion Agent supports only Go. The saved key goes
 only to the `opencode-go` provider, so OpenCode lists a paid Zen model only when the user signed in
 to Zen in OpenCode itself (`opencode auth login`). That sign-in buys the model, so the catalog shows
 each model that OpenCode lists. Checked in OpenCode 2.2.5 and 2.3.0: a key on `opencode-go` lists
@@ -789,14 +766,14 @@ above 0. A Zen image or video model has its price under `cost.image`, so OpenCod
 credential" or "Missing API key" (#15281, #6432). OpenCode Go has no image or video model, so the
 Go key does not help. When `hasOpenCodeMediaSignIn` finds no sign-in that can pay for these models,
 `openCodeAgentConfig` sends `experimental.image_generate` and `experimental.video_generate` as
-`false`, which removes both tools. OpenBot's own `generate_image` and `generate_video` (OpenBot
+`false`, which removes both tools. Marion Agent's own `generate_image` and `generate_video` (Marion Agent
 credits) stay, and their guidance sends an agent to them when it has no media tool of its own. The check counts a non-empty environment variable whose name ends in
 `_API_KEY` (`OPENCODE_API_KEY` after `clearedInheritedOpenCodeKeyEnv`, or a provider key such as
 `OPENAI_API_KEY`: 291 of the 326 key variables in the OpenCode 2.4.2 catalog end so), and an
 `auth.json` entry or an active `credential` row for any provider except `opencode-go`. It also counts
 a custom endpoint with a key or headers (`hasCustomProviderCredentials`), and a user OpenCode config
 (the global config files or `OPENCODE_CONFIG`) that sets a provider `apiKey` or
-`experimental.image_generate`/`video_generate`, or that OpenBot cannot decode. A key for another
+`experimental.image_generate`/`video_generate`, or that Marion Agent cannot decode. A key for another
 provider keeps the tools, because that provider can have its own image models: a custom endpoint
 with the id `openai` and a key gets the OpenAI image models of the catalog in OpenCode 2.4.2. Checked with the real OpenCode 2.4.0 and 2.4.2 on a free
 model; 2.2.5 and 2.3.2 have the same switch. `test:opencode-expired-key` checks the config.
@@ -808,7 +785,7 @@ do not leave a model that only the first list lacks. When the catalog fetch take
 right after the computer wakes, also the second list lacks new models (#16212). So for a provider with
 `catalog.partialListAtStart`, an agent leaves its model only when two starts in a row do not list it
 (`moveAgentsOffModelsUnlistedTwice`). The count is kept in memory, so the first start after an
-OpenBot restart never moves an agent. A model that is really gone moves at the next provider start,
+Marion Agent restart never moves an agent. A model that is really gone moves at the next provider start,
 for example after the idle release.
 
 The same partial list is the session's model list right after a start. Before a turn, `applyConfig`
@@ -816,7 +793,7 @@ fails a model that the session does not list (#11964), so a queued message faile
 offer" although OpenCode offered the model a moment later (#15963). OpenCode reloads its catalog when
 it gets a model that it does not list, and refuses a model that is still missing with -32602 and
 `data.modelId` (OpenCode 1.19 and 2). The OpenCode flavor sets `modelNotOffered` to match that
-error, so OpenBot sends the model and lets OpenCode decide. That refusal fails the turn with
+error, so Marion Agent sends the model and lets OpenCode decide. That refusal fails the turn with
 `ProviderModelNotOfferedError`, and so does a reply whose model list still does not have the model:
 OpenCode 1.15 sets any model with no check. Other ACP agents keep the check before the send, because Antigravity
 kept its own model and gave no error for a model that it did not list (#11797).
@@ -837,7 +814,7 @@ SQLite call. `scripts/opencode-go-usage-e2e.ts` covers it.
 `PREFERRED_MODEL_ORDER` (in the same file) reorders that catalog, because a provider with no
 `defaultProviderModel` runs the first model of its list and OpenCode reports the third-party
 services the user signed in to before its own — so the fallback used to pick a model behind a token
-OpenBot can neither see nor refresh. `opencodeModelRank` sorts free models first, with
+Marion Agent can neither see nor refresh. `opencodeModelRank` sorts free models first, with
 `OPENCODE_RECOMMENDED_FREE_MODELS` (`packages/contracts/src/agent-providers.ts`, chosen by
 `bun run bench:opencode-free-models`) ahead of the rest in their order, then OpenCode's own paid models, then everything behind a separate sign-in. Inside one
 tier the newest version comes first. The sort is stable, so the CLI's order stays between models of
@@ -864,7 +841,7 @@ one with `-32000` "provider authentication required" and no provider ID. `OPENCO
 maps that code to `error.provider.opencodeAuthRequired`, which names the provider from the model ID
 before its first `/` and lists the fixes: a Free model, a Go key, or `opencode auth login`.
 OpenCode 2.2.5 sends the same error, with no reason, when OpenCode Go refuses a key, such as an
-expired one (#9095). OpenBot sends its saved key only to OpenCode Go, so with a saved key and an
+expired one (#9095). Marion Agent sends its saved key only to OpenCode Go, so with a saved key and an
 `opencode-go/` model the client's `savedKey` option makes the flavor show
 `error.provider.opencodeKeyRefused`. With no saved key, a refused key and a missing key look the
 same, and the text stays `error.provider.opencodeAuthRequired`.
@@ -884,9 +861,9 @@ of OpenCode 2, an `auth.json` entry, or `OPENCODE_AUTH_CONTENT`. With a key for 
 flavor shows `error.provider.opencodeProviderRefused`: the provider refused the request, and a VPN,
 a proxy or a blocked country can be the cause. A key in an environment variable or a config file is
 not found, so the text stays `error.provider.opencodeAuthRequired`. An `opencode-go/` model keeps
-that text too, because it names the fix in OpenBot's settings for an expired Go key.
+that text too, because it names the fix in Marion Agent's settings for an expired Go key.
 
-A `credential` row for `opencode-go` wins over OpenBot's saved key, and OpenBot cannot override it
+A `credential` row for `opencode-go` wins over Marion Agent's saved key, and Marion Agent cannot override it
 (OpenCode issue anomalyco/opencode#58394). With a saved key, the client's `savedKeyShadowed` option
 reads the newest active row read-only (`readOpenCodeStoredKey` in `opencode-usage.ts`). When that key
 differs from the saved key, a refused turn shows `error.provider.opencodeOwnGoKeyRefused`: OpenCode
@@ -903,9 +880,9 @@ command that runs in the background does the same when it ends (#7713). The flag
 `unsentBackgroundTurns` of `OPENCODE_ACP_FLAVOR` turns on the recovery in `acp-client.ts`:
 
 - A tool call that ends with `rawOutput.metadata.status` "running" and a `sessionID` (a subagent)
-  or a `shellID` (a shell command, OpenCode 2.2.7) started a background task. OpenBot then watches the session for 30 minutes, and longer while it changes.
+  or a `shellID` (a shell command, OpenCode 2.2.7) started a background task. Marion Agent then watches the session for 30 minutes, and longer while it changes.
   The idle pool does not close a watched session, because a closed one never reports the result.
-- Every 2 seconds, when no prompt runs or opens, OpenBot reads `session/list`. When the session's
+- Every 2 seconds, when no prompt runs or opens, Marion Agent reads `session/list`. When the session's
   `updatedAt` changes, it sends `session/load` with the session's own MCP servers, and collects the
   replay apart from live updates until the load answers, also after the request time limit. A
   prompt waits for the load meanwhile. A failed load is tried again at the next poll.
@@ -916,23 +893,23 @@ command that runs in the background does the same when it ends (#7713). The flag
   its text when the step ends, so a replay can find it empty first. As for Claude
   (#1904), no delivery attaches to that turn, and a message sent meanwhile fails with
   `ProviderTurnActiveError` and waits in the queue.
-- OpenBot ends that turn when the session sends nothing new for 15 seconds and no tool call is open,
+- Marion Agent ends that turn when the session sends nothing new for 15 seconds and no tool call is open,
   or after the stall limit while one is. A step that writes for longer can split one turn in two;
   nothing is lost. A stop cancels the turn and marks its open tool calls as stopped. For 30 seconds
   after any turn that does not complete, a replay marks new entries as shown and does not show
   them, because OpenCode can go on with a stopped turn (#2858).
 
-The watch is in memory. A background task that ends while OpenBot is closed, or after OpenBot
+The watch is in memory. A background task that ends while Marion Agent is closed, or after Marion Agent
 loaded the session again, shows only in OpenCode's own store.
 
 #### Model retries and the stall limit
 
 OpenCode 2.2.7 waits 300 s for a model's response headers (`headerTimeout`; 30 minutes for a custom
-endpoint), the same time as OpenBot's stall limit, and then sends the request again, up to three
+endpoint), the same time as Marion Agent's stall limit, and then sends the request again, up to three
 times for a timeout. It reports each retry as a `session_info_update` with
-`_meta["opencode/retry"]`, and a failed retried attempt as the same key with null. OpenBot ended
+`_meta["opencode/retry"]`, and a failed retried attempt as the same key with null. Marion Agent ended
 the turn as stalled at the moment when the retry started (#9941). `modelRetryUpdate` of
-`OPENCODE_ACP_FLAVOR` makes OpenBot wait 1.2 times the limit, so the retry notice comes first. Only
+`OPENCODE_ACP_FLAVOR` makes Marion Agent wait 1.2 times the limit, so the retry notice comes first. Only
 the first timeout retry notice after other output or a steer counts as activity: a model that also
 does not answer the retry fails the turn after about 11 minutes, with the stall message, and not
 after all four attempts with OpenCode's raw error text. A retry after a rate limit, a provider
@@ -964,12 +941,12 @@ The Gemini provider (id `antigravity`) starts the `acp` command of Google's Anti
 (`antigravity`, from GitHub `google-antigravity/antigravity-cli`). Google's license does not allow
 redistribution, so the runtime manager downloads the archive on the user's computer. Each archive
 holds only the program, which `nativeProviderRuntime` stages as `bin/antigravity`. The CLI prints its
-version with `--version`. OpenBot never searches `PATH`, because the Antigravity editor installs an
+version with `--version`. Marion Agent never searches `PATH`, because the Antigravity editor installs an
 `antigravity` command that is not this CLI. Up to 1.4.5 the provider ran the ACP server
 `agy_acp_server` from the ACP registry; an install of it is not used (`legacyExecutableNames`), and
 `antigravityTakesStateFolders` (1.5.3 and later) gates the accounts after the first.
 
-The 1.5 CLI offers its Claude and GPT models to every client, so the flavor sends OpenBot's own
+The 1.5 CLI offers its Claude and GPT models to every client, so the flavor sends Marion Agent's own
 `clientInfo`. (1.4 offered them only to a client named `zed`.)
 
 The CLI lists the plan's models best first, and the catalog keeps that order (`ownOrder`): an Ultra
@@ -978,7 +955,7 @@ plan on 1.5.5 lists Gemini 4 Argon, Gemini 3.8 Flash, Claude Opus 5.5, Claude So
 runs the first one. A version sort puts Claude Opus 5.5 ahead of Gemini 4 Argon, and before
 `modelVersion` skipped parameter counts, "GPT-OSS 120B" read as version 120 and came first. Google
 lists Gemini 4 Carbon for a Google sign-in on a plan that has it (seen in #7913); CLI 1.5.5 also
-added it for an Application Default Credentials sign-in (`AGY_ADC_AUTH`), which OpenBot does not use.
+added it for an Application Default Credentials sign-in (`AGY_ADC_AUTH`), which Marion Agent does not use.
 A saved Gemini API key lists the key's models: Gemini 4 Argon, the Flash models and Gemini 3.1 Pro,
 with no Carbon, Claude or GPT. The key comes before the own Google sign-in, so an agent on Carbon
 moves to another model (`moveAgentsOffUnlistedModels`), and the own account's row says that the key
@@ -988,120 +965,113 @@ the turns.
 The CLI ignores `GEMINI_HOME`. It takes its folders as flags: `--gemini-dir` as an absolute path
 and `--app-data-dir` relative to the Gemini home (`antigravityArgv`). A relative `--gemini-dir` logs
 `Failed to resolve GeminiDir ... must be an absolute path ... falling back to default`, and on
-Windows no relative path reaches another drive. OpenBot passes the account's `GEMINI_HOME` (default `~/.gemini`) and
+Windows no relative path reaches another drive. Marion Agent passes the account's `GEMINI_HOME` (default `~/.gemini`) and
 `antigravity-acp`, the folder that 1.4 used. On macOS the CLI keeps the Google token in one Keychain
 item (`gemini`/`antigravity`) that every account would share. With `WSL_DISTRO_NAME` set it keeps the
 token in the file `antigravity-oauth-token` in the app data folder, so every Antigravity process gets
-`WSL_DISTRO_NAME=OpenBot` (`ANTIGRAVITY_ENV`). The CLI gives the variable to its tools and MCP
+`WSL_DISTRO_NAME=Marion Agent` (`ANTIGRAVITY_ENV`). The CLI gives the variable to its tools and MCP
 servers too. On Linux the CLI still opens the sign-in page with `xdg-open` (checked in Docker with
 1.5.4). `SSH_CONNECTION` also selects the file, but then the CLI refuses a browser sign-in. A confined process also cannot write the Keychain (#2988).
 
 1.4 kept the token in `acp_token.json`, which 1.5 does not read. Before each start,
 `importAntigravityToken` (`src/backend/antigravity-token-import.ts`) copies the old refresh token into
 a new `antigravity-oauth-token` once, with an expired access token that the CLI refreshes, and writes
-the marker `openbot-token-imported`. An account whose `settings.json` names another sign-in method gets
+the marker `marion-token-imported`. An account whose `settings.json` names another sign-in method gets
 no copy. The old file stays, and after a sign-out the marker stops a second copy.
 
 When the CLI cannot open `settings.json`, it has no sign-in method and answers `authRequired`. A sign-in
 succeeds but cannot save the method, so the next process is refused again (#6200). On that answer
-OpenBot reads the file itself (`antigravitySettingsUnreadable`). Any failure except a missing file fails
+Marion Agent reads the file itself (`antigravitySettingsUnreadable`). Any failure except a missing file fails
 the start with a message that names the action: remove and add the account again, or, for the own
-sign-in, quit the other apps that use Gemini and open OpenBot again. The row is in error, not signed out,
+sign-in, quit the other apps that use Gemini and open Marion Agent again. The row is in error, not signed out,
 and keeps that message after the start limit, because a refresh cannot repair it (`#startStoppedMessage`).
 
 Sign in is an ACP `authenticate` call with `oauth-personal`, in a separate process
 (`src/backend/acp-sign-in.ts`). The CLI writes no sign-in link; it runs `open` (macOS) or `xdg-open`
-(Linux) from `PATH`. So the sign-in process gets a private folder first on `PATH` with an `open` and an
-`xdg-open` script that write the link to a file. OpenBot accepts only an `accounts.google.com` OAuth
-page, registers it as a secret, and opens it in the desktop browser or in the host's private tab. A
-failed browser launch gives an actionable error; the OAuth link and browser error details are not
-logged. On Windows the CLI runs `C:\Windows\System32\rundll32.exe url.dll,FileProtocolHandler` by its
-absolute path, so a folder on `PATH` cannot catch the link. There OpenBot makes no opener folder
-(`googleSignInByOpenBot`): the page opens from the CLI itself. A remote host cannot relay it, as
-with 1.4.5 (#4521), so OpenBot refuses a sign-in from another device before the process starts, and
-a Reconnect does not sign the account out. A relayed sign-in from the desktop app that runs a server
-on this computer is not from another device: its Team API session is a password session of the
-owner, which only that app can open. The owner's other devices connect through Signal and stay
-refused. The sign-in runs as a Connect on this computer, the CLI opens the page here, and the relay
-ends with no page (#11677). The Windows test of 1.5.4 confirmed this. A valid saved Google token answers `authenticate` with no browser page.
-So a Reconnect of a connected Google sign-in, with no saved key, first calls ACP `logout`, which
-`initialize` advertises in `agentCapabilities.auth.logout`. `logout` deletes `antigravity-oauth-token`
-and `cache/acp-auth-state.json` only: it does not revoke the token at Google, and a copy of the old
-refresh token still gets new access tokens. The Google page then opens. A Reconnect is
-refused while a Gemini turn runs. When the sign-in stops after the logout answered, OpenBot stops the
-old client and reports Gemini signed out; a failure keeps its own reason. A status probe must never
-call `authenticate`. The serving client does not call it. OpenBot checks authentication through model
-discovery (`session/new`), not the auth methods advertised by `initialize`. A session process
-refreshes the token when its session opens. When Google refuses it, 1.5.4 answers `session/new` with
-ACP's `authRequired` error and opens no browser; the flavor's `authRequiredSignsOut` then reports the
-sign-out. Runtime installation alone does not confirm authentication.
-On Ubuntu 24.04, install a desktop browser and `xdg-utils` before sign-in. The Google
-callback uses `127.0.0.1` on the host, so complete sign-in in a desktop session on that same
-VM. A browser on another computer cannot complete this loopback callback. A server with no
+(Linux) from `PATH`. So the sign-in process gets a private folder first on `PATH` with an `open` and
+an `xdg-open` script that write the link to a file. Marion Agent accepts only an
+`accounts.google.com` OAuth page, registers it as a secret, and opens it in the desktop browser or
+in the host's private tab. A failed browser launch gives an actionable error; the OAuth link and
+browser error details are not logged. On Windows the CLI runs `C:\Windows\System32\rundll32.exe
+url.dll,FileProtocolHandler` by its absolute path, so a folder on `PATH` cannot catch the link.
+There Marion Agent makes no opener folder (`googleSignInByMarion`): the page opens from the CLI
+itself. A remote host cannot relay it, as with 1.4.5 (#4521), so Marion Agent refuses a sign-in from
+another device before the process starts, and a Reconnect does not sign the account out. The owner's
+other devices connect through Signal and stay refused. The sign-in runs as a Connect on this
+computer, the CLI opens the page here, and the relay ends with no page (#11677). The Windows test of
+1.5.4 confirmed this. A valid saved Google token answers `authenticate` with no browser page.
+`logout` deletes `antigravity-oauth-token` and `cache/acp-auth-state.json` only: it does not revoke
+the token at Google, and a copy of the old refresh token still gets new access tokens. The Google
+page then opens. A Reconnect is refused while a Gemini turn runs. When the sign-in stops after the
+logout answered, Marion Agent stops the old client and reports Gemini signed out; a failure keeps
+its own reason. A status probe must never call `authenticate`. The serving client does not call it.
+Marion Agent checks authentication through model discovery (`session/new`), not the auth methods
+advertised by `initialize`. A session process refreshes the token when its session opens. When
+Google refuses it, 1.5.4 answers `session/new` with ACP's `authRequired` error and opens no browser;
+the flavor's `authRequiredSignsOut` then reports the sign-out. Runtime installation alone does not
+confirm authentication. On Ubuntu 24.04, install a desktop browser and `xdg-utils` before sign-in.
+The Google callback uses `127.0.0.1` on the host, so complete sign-in in a desktop session on that
+same VM. A browser on another computer cannot complete this loopback callback. A server with no
 desktop signs Gemini in with the code sign-in below.
 
 The local Server settings > Providers screen offers Connect for both a managed runtime and an
-external runtime. Gemini has no device-code flow, so a remote host signs it in on a page in its
-own browser. A Linux host advertises `provider-host-sign-in-v1` (Team API v7 only). Connect sends
-`start` to the host. The host runs the same sign-in as its own Connect, and opens the Google link
-from the CLI in a private tab of its browser. The client polls `status`, shows that tab through
-the live view (`browser-view`), and closes the dialog on the `result`. The Google callback goes to
-`127.0.0.1` on the host, so the host's browser completes it. No route carries the link or a
-credential, and every route requires an owner or admin. A host on another platform does not
-advertise the capability; open OpenBot in the host's desktop session to connect it there.
+external runtime. Gemini has no device-code flow, so a remote host signs it in on a page in its own
+browser. Connect sends `start` to the host. The host runs the same sign-in as its own Connect, and
+opens the Google link from the CLI in a private tab of its browser. The client polls `status`, shows
+that tab through the live view (`browser-view`), and closes the dialog on the `result`. The Google
+callback goes to `127.0.0.1` on the host, so the host's browser completes it. No route carries the
+link or a credential, and every route requires an owner or admin. A host on another platform does
+not advertise the capability; open Marion Agent in the host's desktop session to connect it there.
 
-A host on any platform also advertises the `antigravity-code-sign-in-v1` marker (Team API v10). It
-adds nothing to the wire: it tells a client that the released providers-v8 `codeLoginStart` route
+It adds nothing to the wire: it tells a client that the released providers-v8 `codeLoginStart` route
 signs Gemini in with `agy acp --login` (`ANTIGRAVITY_CODE_SIGN_IN` in `provider-drivers.ts`) and
-answers with the `paste` shape. The CLI prints the Google link and also runs `open` or `xdg-open` with
-it, so each start would open a Google tab on the host (#16705). The code sign-in, also of an added
-account, therefore gets `SSH_CONNECTION` (`ANTIGRAVITY_LINK_ONLY_ENV`): then 1.5.4 prints the link
-only. The ACP `authenticate` sign-in does not get it, because the CLI then refuses a browser sign-in.
-The user opens the link on any device and
-pastes the code, or the URL of the page they land on, with the released `codeLoginSubmit`. This
-works on a server with no desktop and on a Windows host. A host before this marker refuses Gemini on
-that route, so the desktop with a joined server, the web client and mobile offer the code sign-in
-only when the host advertises it. It signs in the default Gemini account of the host. A runtime status of "Runtime installed" means only that the files are
-available; "Connected" requires a successful provider check. A known authentication or launch
-error takes priority over runtime readiness.
+answers with the `paste` shape. The CLI prints the Google link and also runs `open` or `xdg-open`
+with it, so each start would open a Google tab on the host (#16705). The code sign-in, also of an
+added account, therefore gets `SSH_CONNECTION` (`ANTIGRAVITY_LINK_ONLY_ENV`): then 1.5.4 prints the
+link only. The ACP `authenticate` sign-in does not get it, because the CLI then refuses a browser
+sign-in. The user opens the link on any device and pastes the code, or the URL of the page they land
+on, with the released `codeLoginSubmit`. This works on a server with no desktop and on a Windows
+host. It signs in the default Gemini account of the host. A runtime status of "Runtime installed"
+means only that the files are available; "Connected" requires a successful provider check. A known
+authentication or launch error takes priority over runtime readiness.
 
 #### External runtime
 
-Set `OPENBOT_ANTIGRAVITY_PATH` to an Antigravity CLI executable, 1.5.3 or later, that the OpenBot host
-user can run, and restart OpenBot. The variable names the executable, not the directory. OpenBot reads
-the version with `--version`. An invalid override remains an error: OpenBot does not replace it with
+Set `MARION_ANTIGRAVITY_PATH` to an Antigravity CLI executable, 1.5.3 or later, that the Marion Agent host
+user can run, and restart Marion Agent. The variable names the executable, not the directory. Marion Agent reads
+the version with `--version`. An invalid override remains an error: Marion Agent does not replace it with
 the managed runtime. Managed updates do not change the explicit override.
 
 The CLI runs confined; `antigravityStatePaths` gives it the app data folder, `artifacts` and
 `config/projects` in the Gemini home, and protects its settings files. Migration 22 adds `antigravity`
 to `projection_provider_sessions`.
 
-The CLI keeps the token, `settings.json` (which names the sign-in method) and its conversations in the
-app data folder. Its own log there (`log/`) contains the Google account email (`applyAuthResult`).
-OpenBot does not read that folder into its log or a diagnostics export. In the 1.5.4 tests the CLI wrote
-nothing to stderr. So Gemini can hold more than one account: each account after the first gets
-`GEMINI_HOME` set to its own folder, which `antigravityArgv` passes as `--gemini-dir`, and
-`antigravityStatePaths` confines its process to that folder. The sandbox cannot
-create folders in a new account's home, so OpenBot makes them.
-A plan can serve models that the first account's does not, so the account check also reads the account's own
-`model/list` (`ModelCatalog.read`) after it marks the account connected (#5217). The account row carries as
-`models` only the ones that the provider's catalogue does not list: the picker shows the catalogue on the
-account's entry, with the models an admin turned off left out, and then these. `updateAgent` accepts a model
-of the agent's account. A failed list keeps the last one. `provider-accounts-v1` does not carry it;
-`provider-account-models-v1` does, so the web client, a joined desktop and mobile show these models for the account.
-The account sign-in is the same ACP `authenticate` call as the first account's; a Reconnect calls
-`logout` first. So a Reconnect refuses while an agent on the account runs a turn, and it stops the
-account's idle agent processes, which keep the old token. A saved Gemini API key belongs to the
-first account: an account process never gets `GEMINI_API_KEY`. The ACP server reports no email. The driver's `readAccount`
-(`readAntigravityEmail`) reads `id_token_email` from the account's token file instead, so each row names its Google
-account, and a second account with the same email is refused as already added. A token that OpenBot copied from the
-1.4 server has an empty email, and the row then shows its label. With a saved key, the first account names no email. A joined server relays the account's sign-in to the
-client's browser with `provider-account-relay-v2`. A host with only `provider-account-relay-v1`, which
-names Codex and Claude only, signs the account in through the live view.
+The CLI keeps the token, `settings.json` (which names the sign-in method) and its conversations in
+the app data folder. Its own log there (`log/`) contains the Google account email
+(`applyAuthResult`). Marion Agent does not read that folder into its log or a diagnostics export. In
+the 1.5.4 tests the CLI wrote nothing to stderr. So Gemini can hold more than one account: each
+account after the first gets `GEMINI_HOME` set to its own folder, which `antigravityArgv` passes as
+`--gemini-dir`, and `antigravityStatePaths` confines its process to that folder. The sandbox cannot
+create folders in a new account's home, so Marion Agent makes them. A plan can serve models that the
+first account's does not, so the account check also reads the account's own `model/list`
+(`ModelCatalog.read`) after it marks the account connected (#5217). The account row carries as
+`models` only the ones that the provider's catalogue does not list: the picker shows the catalogue
+on the account's entry, with the models an admin turned off left out, and then these. `updateAgent`
+accepts a model of the agent's account. A failed list keeps the last one. The account sign-in is the
+same ACP `authenticate` call as the first account's; a Reconnect calls `logout` first. So a
+Reconnect refuses while an agent on the account runs a turn, and it stops the account's idle agent
+processes, which keep the old token. A saved Gemini API key belongs to the first account: an account
+process never gets `GEMINI_API_KEY`. The ACP server reports no email. The driver's `readAccount`
+(`readAntigravityEmail`) reads `id_token_email` from the account's token file instead, so each row
+names its Google account, and a second account with the same email is refused as already added. A
+token that Marion Agent copied from the 1.4 server has an empty email, and the row then shows its
+label. With a saved key, the first account names no email. A host with only
+`provider-account-relay-v1`, which names Codex and Claude only, signs the account in through the
+live view.
 
 Antigravity 1.5 has no `/usage` command, and its ACP server reports no plan usage. The descriptor
 sets `reportsUsage: false`, and the driver has no `readRateLimits`, so Gemini shows no plan usage.
-OpenBot does not call Google's internal Code Assist API (`cloudcode-pa`, `daily-cloudcode-pa`,
+Marion Agent does not call Google's internal Code Assist API (`cloudcode-pa`, `daily-cloudcode-pa`,
 `v1internal`) for the quota or for an account verification link: Antigravity supports only ACP for
 other clients, and Google can flag an account that calls its internal API. The verification link comes
 only from the answer text or the CLI's own log (`antigravityAccountLink`). The token file is read only
@@ -1125,7 +1095,7 @@ limit can be for one model and that the plan's usage page can still show room.
 
 Antigravity 1.3.0 to 1.4.5 send ACP `usage_update` after each model step: `used` is the size of
 the last model call, and `size` is the model's context window. The adapter turns it into
-`thread/tokenUsage/updated`, also after a turn that OpenBot already ended. The update has no
+`thread/tokenUsage/updated`, also after a turn that Marion Agent already ended. The update has no
 category breakdown. The 1.5.4 CLI sends no `usage_update` (checked on macOS and Windows), so a
 Gemini agent shows no context reading until the CLI sends it again.
 
@@ -1146,11 +1116,10 @@ with the same session ID and saved history. A failed restore keeps that session
 available for another attempt. This does not change Antigravity's task database
 or provide early turn completion while its background tasks continue to run.
 
-Team API v1–v4 do not know `antigravity`. The host hides Gemini agents, models, status, and
-sign-in state from peers on those versions, and the `providers-v1` routes omit it. Team API v5
-carries Gemini, and the `providers-v2` runtime routes let an owner or admin download or cancel the
-host's Gemini runtime. Gemini signs in through a browser on the host. The `provider-host-sign-in-v1`
-routes let an owner or admin start that sign-in and see the page through the live view.
+The host hides Gemini agents, models, status, and sign-in state from peers on those versions, and
+the `providers-v1` routes omit it. Gemini signs in through a browser on the host. The
+`provider-host-sign-in-v1` routes let an owner or admin start that sign-in and see the page through
+the live view.
 
 ### Cursor
 
@@ -1165,7 +1134,7 @@ never `cursor`, which starts the Cursor editor.
 
 Sign in is an ACP `authenticate` call with `cursor_login`, in a separate process, as for Gemini.
 `CURSOR_API_KEY` in the environment also signs the CLI in. A confined Cursor process gets
-`CURSOR_CONFIG_DIR=~/.cursor/openbot-confined` (`cursorConfinedEnv`): the CLI writes
+`CURSOR_CONFIG_DIR=~/.cursor/marion-confined` (`cursorConfinedEnv`): the CLI writes
 `cli-config.json` when a session starts and fails when it cannot, and that file also holds the
 user's permissions. `cursorStatePaths` lets it write `~/.cursor` and protects the user's settings,
 hooks, rules, MCP and permission files there and in the CLI config folder, and the
@@ -1175,61 +1144,57 @@ hooks, rules, MCP and permission files there and in the CLI config folder, and t
 The CLI holds one sign-in for each computer user: `auth.json` in a fixed folder, or the login
 Keychain on macOS, and `CURSOR_CONFIG_DIR` moves only its settings. So a Cursor account after the
 first is not a home folder but one Cursor API key (`ProviderKeyAccountSupport` in
-`provider-drivers.ts`, `accountSignIn: "key"` in the descriptor). `ProviderCredentialStore` keeps the
-key encrypted under `cursor:<account id>`. `ProviderAccounts.connectKey` first asks Cursor whether it
-accepts the key (`checkCursorApiKey`, the CLI's own `POST /auth/exchange_user_api_key`), because the
-CLI answers a refused key and a failed connection with the same internal error. A process of the
-account gets `CURSOR_API_KEY`, an empty `CURSOR_AUTH_TOKEN` and `AGENT_CLI_CREDENTIAL_STORE=memory`.
-With the memory store the CLI (checked on 2026.10.01) does not read the sign-in of the computer user
-and does not replace it with the tokens of the key; without it, the key's tokens overwrite that
-sign-in. The variable is not in Cursor's documentation. So a CLI before 2026.10.01 offers no account
-after the first (`supports` of the driver). A key account has no browser sign-in, no CLI
-sign-out and no usage reading, and it is not in an account pool. A joined server adds one through
-`provider-account-keys-v1`; the released sign-in routes of `provider-accounts-v1` refuse it.
+`provider-drivers.ts`, `accountSignIn: "key"` in the descriptor). `ProviderCredentialStore` keeps
+the key encrypted under `cursor:<account id>`. `ProviderAccounts.connectKey` first asks Cursor
+whether it accepts the key (`checkCursorApiKey`, the CLI's own `POST /auth/exchange_user_api_key`),
+because the CLI answers a refused key and a failed connection with the same internal error. A
+process of the account gets `CURSOR_API_KEY`, an empty `CURSOR_AUTH_TOKEN` and
+`AGENT_CLI_CREDENTIAL_STORE=memory`. With the memory store the CLI (checked on 2026.10.01) does not
+read the sign-in of the computer user and does not replace it with the tokens of the key; without
+it, the key's tokens overwrite that sign-in. The variable is not in Cursor's documentation. So a CLI
+before 2026.10.01 offers no account after the first (`supports` of the driver). A key account has no
+browser sign-in, no CLI sign-out and no usage reading, and it is not in an account pool.
 
 The CLI reports no usage over ACP. The driver's `readRateLimits` (`src/backend/cursor-usage.ts`)
-sends the request that the CLI sends itself, `aiserver.v1.DashboardService/GetCurrentPeriodUsage`
-as Connect JSON to `https://api2.cursor.sh` or `CURSOR_API_ENDPOINT`, with the CLI's access token.
-The token comes from where the CLI keeps it: on macOS the login Keychain item `cursor-access-token`
+sends the request that the CLI sends itself, `aiserver.v1.DashboardService/GetCurrentPeriodUsage` as
+Connect JSON to `https://api2.cursor.sh` or `CURSOR_API_ENDPOINT`, with the CLI's access token. The
+token comes from where the CLI keeps it: on macOS the login Keychain item `cursor-access-token`
 (account `cursor-user`), read with `/usr/bin/security` because the CLI writes it with that tool,
 then `~/.cursor/auth.json`; on Linux `$XDG_CONFIG_HOME/cursor/auth.json` or
-`~/.config/cursor/auth.json`; on Windows `%APPDATA%\Cursor\auth.json`. A Linux CLI from 2026.11.22 with
-a desktop keyring keeps its sign-in in the Secret Service (service `cursor-credentials`, account
-`cursor-user`) and leaves only `{"storedIn":"os-secret-store"}` in `auth.json`. With that marker the
-reader runs `secret-tool search`, not `lookup`, so a locked keyring gives no reading and no unlock
-prompt at each poll. It keeps a token until the CLI rewrites `auth.json`, which the CLI does after
-each keyring write, and a read with no token (locked keyring, no session bus, no `secret-tool`) for 30
-minutes. A Windows CLI from 2026.11.22 leaves the same marker and keeps its sign-in in `auth.dpapi`
-next to `auth.json`: `{"version":1,"dpapi":"<base64>"}`, encrypted with DPAPI for the current user.
-With that marker the reader decrypts the blob with `ProtectedData.Unprotect` in the system Windows
-PowerShell, as the CLI does, and sends the blob on standard input. It keeps the result by the
-modification time of `auth.dpapi`, with the same 30 minute reuse for a read with no token. The CLI
-uses the Windows Credential Manager only when `CURSOR_CLI_WINDOWS_CREDENTIAL_MANAGER=1`; the reader
-does not read it. Cursor does not document
-this API. `autoPercentUsed` (Cursor's own models) fills the primary window and `apiPercentUsed`
-(all other models) the secondary one, both for the billing cycle; the dock names them by slot for a
+`~/.config/cursor/auth.json`; on Windows `%APPDATA%\Cursor\auth.json`. A Linux CLI from 2026.11.22
+with a desktop keyring keeps its sign-in in the Secret Service (service `cursor-credentials`,
+account `cursor-user`) and leaves only `{"storedIn":"os-secret-store"}` in `auth.json`. With that
+marker the reader runs `secret-tool search`, not `lookup`, so a locked keyring gives no reading and
+no unlock prompt at each poll. It keeps a token until the CLI rewrites `auth.json`, which the CLI
+does after each keyring write, and a read with no token (locked keyring, no session bus, no
+`secret-tool`) for 30 minutes. A Windows CLI from 2026.11.22 leaves the same marker and keeps its
+sign-in in `auth.dpapi` next to `auth.json`: `{"version":1,"dpapi":"<base64>"}`, encrypted with
+DPAPI for the current user. With that marker the reader decrypts the blob with
+`ProtectedData.Unprotect` in the system Windows PowerShell, as the CLI does, and sends the blob on
+standard input. It keeps the result by the modification time of `auth.dpapi`, with the same 30
+minute reuse for a read with no token. The CLI uses the Windows Credential Manager only when
+`CURSOR_CLI_WINDOWS_CREDENTIAL_MANAGER=1`; the reader does not read it. Cursor does not document
+this API. `autoPercentUsed` (Cursor's own models) fills the primary window and `apiPercentUsed` (all
+other models) the secondary one, both for the billing cycle; the dock names them by slot for a
 `cursor` row, because both windows have the same length. The total of that split plan
 (`totalPercentUsed`), which the Cursor CLI shows first as "Included", goes to `tertiary`: the dock
 lists it first as "Total", and the rail ring shows it, or a window that is used up, because the
-models of that window then stop. Only the usage list and the ring read `tertiary`; the usage limit
-check reads the two windows, and the Team API does not send it, so a peer shows the two windows. A
-plan with only `totalPercentUsed` fills the primary window. The reader also sends `GetPlanInfo`: on a merged plan (`isMerged`), such as an X
-subscription, the included usage covers Grok and Composer only, so `totalPercentUsed` alone fills the
-primary window and the dock shows no other models window, as the Cursor app does. The Cursor app
-keeps the split for a merged Enterprise team plan; the reader cannot see the membership type, so it
-does not. That merged total is the Grok plan quota, so the reading sets `sharedQuotaWith: "grok"`
-(not sent on the Team API): the page rail then shows the Grok ring alone when Grok has one. Its
-hover card lists the Cursor reading too, and the ring draws the reading with the least left. A failed `GetPlanInfo` keeps the split. No token, a 401 or 403, or no percentage gives no reading. The dock poll calls
-`readCursorUsage` directly, as it does for OpenCode, so it does not start the CLI for a reading.
-`scripts/cursor-usage-e2e.ts` covers it.
+models of that window then stop. A plan with only `totalPercentUsed` fills the primary window. The
+reader also sends `GetPlanInfo`: on a merged plan (`isMerged`), such as an X subscription, the
+included usage covers Grok and Composer only, so `totalPercentUsed` alone fills the primary window
+and the dock shows no other models window, as the Cursor app does. The Cursor app keeps the split
+for a merged Enterprise team plan; the reader cannot see the membership type, so it does not. Its
+hover card lists the Cursor reading too, and the ring draws the reading with the least left. A
+failed `GetPlanInfo` keeps the split. No token, a 401 or 403, or no percentage gives no reading. The
+dock poll calls `readCursorUsage` directly, as it does for OpenCode, so it does not start the CLI
+for a reading. `scripts/cursor-usage-e2e.ts` covers it.
 
-Team API v1–v5 do not know `cursor`. The host hides Cursor agents, models, status, and sign-in
-state from peers on those versions, and the `providers-v1` to `providers-v3` routes omit it. A route
-that reads an agent ID from the body answers 404 for a hidden agent (`requireVisibleBodyAgent`). A
-peer cannot create an agent, or add one from a template, the marketplace or an import, when the host
-would start it on a hidden provider (`newAgentProvider`). A custom endpoint saved with the id
-`cursor` before the provider existed stays visible. Team API v6 carries Cursor, and `providers-v4`
-lets an owner or admin download the host's Cursor runtime and sign it in from another device.
+The host hides Cursor agents, models, status, and sign-in state from peers on those versions, and
+the `providers-v1` to `providers-v3` routes omit it. A route that reads an agent ID from the body
+answers 404 for a hidden agent (`requireVisibleBodyAgent`). A peer cannot create an agent, or add
+one from a template, the marketplace or an import, when the host would start it on a hidden provider
+(`newAgentProvider`). A custom endpoint saved with the id `cursor` before the provider existed stays
+visible.
 
 ### Cline
 
@@ -1240,7 +1205,7 @@ npm packages have no license file, so staging downloads `LICENSE` from the `cli-
 checks the pinned hash. `resolveClineCli` refuses a CLI older than 3.0.68.
 
 By default the CLI runs its sessions in a hub process that it detaches and that other Cline
-processes share. That process outlives OpenBot and is outside a Workspace only sandbox, so every
+processes share. That process outlives Marion Agent and is outside a Workspace only sandbox, so every
 Cline process, the sign-in included, gets `CLINE_SESSION_BACKEND_MODE=local` and
 `CLINE_NO_AUTO_UPDATE=1` (`CLINE_ENV` in `provider-drivers.ts`). Sign in is an ACP `authenticate`
 call with `cline`, as for Gemini. `CLINE_API_KEY` in the environment also signs the CLI in.
@@ -1254,8 +1219,8 @@ skills, hooks and plugins in `~/.cline` and `~/Documents/Cline` stay read-only. 
 session with the ACP error `-32002`, which `AcpAgentClient` reads as a missing session. Migration 26
 adds `cline` to `projection_provider_sessions`.
 
-Team API v1–v5 do not know `cline`. The host hides Cline agents, models, status, and sign-in state
-from peers on those versions, as for Cursor. Team API v6 and `providers-v4` carry it, as for Cursor.
+The host hides Cline agents, models, status, and sign-in state from peers on those versions, as for
+Cursor.
 
 ### Devin
 
@@ -1265,17 +1230,15 @@ reads `static.devin.ai/cli/current/manifest.json` and downloads
 archives hold only `bin/` and `share/`. Staging keeps both, because Devin CLI 3000.11.234 has a
 skill that reads its documentation in `share/devin/docs`, and refuses links and other special files.
 The manifest gives a SHA-256 for each target and no size, so a `GET` with `Range: bytes=0-0` gives
-the download size. `OPENBOT_DEVIN_PATH` selects another executable.
+the download size. `MARION_DEVIN_PATH` selects another executable.
 
 Sign in calls the ACP `authenticate` method `devin-browser`, which opens Devin's page in the system
 browser. Devin CLI 3000.11.234 keeps the sign-in in `credentials.toml` of its XDG data folder
 (`~/.local/share/devin`). It has no device-code sign-in. For a user at another device, the CLI gives
-its page (`https://app.devin.ai/auth/cli/continue`, with a loopback `redirect_uri`) to OpenBot's
-`open` command, and `provider-sign-in-relay-v2` relays it to the client's browser (#9561). Only a Linux host
-advertises it: on macOS the CLI runs `/usr/bin/open` by its absolute path, and on Windows OpenBot has
-no `open` command that the CLI uses, so OpenBot cannot take the page there. Sign out
-runs `devin auth logout`. A signed-out Devin process answers `session/new` with an empty model list
-and no error. `noModelsWhenSignedOut` reads that list as "sign-in required".
+its page (`https://app.devin.ai/auth/cli/continue`, with a loopback `redirect_uri`) to Marion
+Agent's `open` command, and `provider-sign-in-relay-v2` relays it to the client's browser (#9561).
+Sign out runs `devin auth logout`. A signed-out Devin process answers `session/new` with an empty
+model list and no error. `noModelsWhenSignedOut` reads that list as "sign-in required".
 
 `devinStatePaths` lets a confined process write `devin/cli` and `devin/mcp` in the XDG data folder,
 `devin` in the XDG cache folder and `~/.devin/plans`. Its config folder, `credentials.toml` and
@@ -1285,22 +1248,21 @@ change with `session/set_model` does not write a file. Devin answers a lost sess
 and `{ "cognition.ai/errorKind": "session_not_found" }`, which `DEVIN_ACP_FLAVOR` reads as a missing
 session.
 
-Devin CLI 3000.14.30821 keeps a session after a plain `session/close`, also in the background process
-that outlives OpenBot for about 10 minutes, and a later `session/load` keeps the MCP servers that the
-session got first. It advertises `sessionCapabilities.close._meta["cognition.ai/force"]`, so the ACP
-client sends that `_meta` with each `session/close`, and a forced close before it loads a session that
-it does not hold. The session then gets the new token of the OpenBot bridge (#12082).
+Devin CLI 3000.14.30821 keeps a session after a plain `session/close`, also in the background
+process that outlives Marion Agent for about 10 minutes, and a later `session/load` keeps the MCP
+servers that the session got first. The session then gets the new token of the Marion Agent bridge
+(#12082).
 
-No frozen Team API protocol knows `devin`. The host hides Devin agents, models, status, and sign-in
-state from peers below protocol 8, and `providers-v8` carries it.
+The host hides Devin agents, models, status, and sign-in state from peers below protocol 8, and
+`providers-v8` carries it.
 
 ### GitHub Copilot
 
 The GitHub Copilot provider (id `copilot`, issue #4637) starts GitHub's Copilot CLI with
 `copilot --acp --no-auto-update`. The runtime manager reads `releases/latest` of
 `github/copilot-cli` and downloads `copilot-<target>.tar.gz` (`.zip` on Windows). Each archive holds
-only `copilot` (`copilot.exe`). The licence lets an app include the CLI only unchanged, so OpenBot
-downloads it and does not ship it. `OPENBOT_COPILOT_PATH` selects another executable. Every Copilot
+only `copilot` (`copilot.exe`). The licence lets an app include the CLI only unchanged, so Marion Agent
+downloads it and does not ship it. `MARION_COPILOT_PATH` selects another executable. Every Copilot
 process gets `COPILOT_AUTO_UPDATE=false`, because `copilot login` refuses `--no-auto-update`. The
 install check runs `copilot --version` with it too: without it, the CLI runs the newest package in its
 cache and reports that version, so a newer cached package failed the check (#9888).
@@ -1311,14 +1273,13 @@ when that folder is missing. A confined process gets `COPILOT_CACHE_HOME` and
 package that an unconfined process runs.
 
 Sign in runs `copilot login`, which opens GitHub's page in the system browser and takes the result
-on a `127.0.0.1` callback. A joined computer signs in the host with `copilot login --device-code`,
-which prints "visit PAGE and enter code CODE". Copilot CLI 1.0.105 keeps the token in the system
-keychain. It prefers `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` and `GITHUB_TOKEN`, in that order, to the
-keychain sign-in, so one of them in OpenBot's environment selects the account. The CLI has no
-sign-out command: Sign out starts its ACP server and calls the ACP `logout` method
-(`acpLogout`). It cannot sign out a token from the environment. A signed-out process answers
-`session/new` with `-32000`. Not confirmed: a Linux server with no keychain service, and the form
-of Copilot's error for a lost session, which `DEFAULT_ACP_FLAVOR` reads with the `-32002` rule.
+on a `127.0.0.1` callback. Copilot CLI 1.0.105 keeps the token in the system keychain. It prefers
+`COPILOT_GITHUB_TOKEN`, `GH_TOKEN` and `GITHUB_TOKEN`, in that order, to the keychain sign-in, so
+one of them in Marion Agent's environment selects the account. The CLI has no sign-out command: Sign
+out starts its ACP server and calls the ACP `logout` method (`acpLogout`). It cannot sign out a
+token from the environment. A signed-out process answers `session/new` with `-32000`. Not confirmed:
+a Linux server with no keychain service, and the form of Copilot's error for a lost session, which
+`DEFAULT_ACP_FLAVOR` reads with the `-32002` rule.
 
 `copilotStatePaths` lets a confined process write `~/.copilot` (or `$COPILOT_HOME`), with its
 settings, instructions, hooks, skills, agents, plugins, MCP configuration and `pkg` read-only,
@@ -1329,8 +1290,8 @@ renamed or removed, so the rules stay on those paths. The CLI reads `.github/ins
 `.github/copilot-instructions.md` as well; a confined process can write them, as it can write
 `AGENTS.md`.
 
-No frozen Team API protocol knows `copilot`. The host hides Copilot agents, models, status, and
-sign-in state from peers below protocol 8, as for Devin.
+The host hides Copilot agents, models, status, and sign-in state from peers below protocol 8, as for
+Devin.
 
 ### Mistral
 
@@ -1340,7 +1301,7 @@ manager reads `releases/latest` of `mistralai/mistral-vibe` and downloads
 `vibe-acp` and its `_internal` folder both go to `bin/`, and the macOS and Linux links stay links, as
 for Kimi. The licence is Apache-2.0. The archive holds it in
 `_internal/mistral_vibe-<version>.dist-info/licenses/LICENSE`, so the lock pins its hash in `files`.
-`OPENBOT_MISTRAL_PATH` selects another executable. The `vibe` command is the terminal app, not the
+`MARION_MISTRAL_PATH` selects another executable. The `vibe` command is the terminal app, not the
 ACP server, so the system search looks for `vibe-acp`.
 
 Every Mistral process gets `VIBE_ENABLE_TELEMETRY=false` (`MISTRAL_ENV` in `provider-drivers.ts`).
@@ -1351,8 +1312,8 @@ not confirmed in a run).
 
 Each Mistral session runs in a `vibe-acp` process of its own (`sessionProcesses`). Vibe 3.1.2 keeps
 one MCP server of each name for the whole process, and its server fingerprint holds the header names
-but not their values. In one shared process, each session's `openbot` call went out with the bearer
-token of the session that opened last, so OpenBot ran it in that session's chat (#9805). Vibe loads
+but not their values. In one shared process, each session's `marion` call went out with the bearer
+token of the session that opened last, so Marion Agent ran it in that session's chat (#9805). Vibe loads
 a session that another process created (`session/load`), so an idle session closes with its
 process and opens again in a new one. A process with one session uses about 150 MB on Linux.
 
@@ -1361,14 +1322,11 @@ opens Mistral's sign-in page in the browser of the host and polls Mistral until 
 has no `127.0.0.1` callback and no device code (`localCodeSignIn: null`). A client that sets
 `_meta["browser-auth-delegated"]` at `initialize` also gets `browser-auth-delegated`: its `start`
 gives the page and opens no browser, and its `complete` polls Mistral until the user finishes there.
-That is the code sign-in of a joined server (`acp-delegated` in `provider-drivers.ts`): the host gives
-the page as a `link` on the released providers-v8 `codeLoginStart`, and a client offers it only on a
-host with `mistral-code-sign-in-v1`. The
-sign-in saves an API key in the system keychain (`ai.mistral.vibe`, `MISTRAL_API_KEY`), or in
+The sign-in saves an API key in the system keychain (`ai.mistral.vibe`, `MISTRAL_API_KEY`), or in
 `$VIBE_HOME/.env` when there is no keychain, and can write the provider and console address to
-`config.toml`. `MISTRAL_API_KEY` in OpenBot's environment also signs in. A signed-out process answers
-`session/new` with `-32000` and "Missing API key for mistral provider.". Sign out starts the ACP
-server and calls `_auth/signOut` (`acpLogout`). It cannot sign out a key from the environment:
+`config.toml`. `MISTRAL_API_KEY` in Marion Agent's environment also signs in. A signed-out process
+answers `session/new` with `-32000` and "Missing API key for mistral provider.". Sign out starts the
+ACP server and calls `_auth/signOut` (`acpLogout`). It cannot sign out a key from the environment:
 Vibe refuses with `-32602`. The keychain item is global, so Mistral has no added accounts.
 
 `mistralStatePaths` lets a confined process write `$VIBE_HOME` (`~/.vibe`) for its logs, locks,
@@ -1376,12 +1334,12 @@ history and caches. Its settings stay read-only, because every other Vibe proces
 `config.toml`, `.env`, `trusted_folders.toml`, `hooks.toml`, `AGENTS.md`, `tools`, `skills`,
 `skills.toml`, `skills-registry-cache`, `agents`, `prompts`, `plugins`, `projects.toml`,
 `local_projects.toml`, `managed_config_cache.json` and `connector_bootstrap_cache.json`. Vibe writes
-`trusted_folders.toml` at startup when it is missing, and stops when it cannot. So OpenBot makes an
+`trusted_folders.toml` at startup when it is missing, and stops when it cannot. So Marion Agent makes an
 empty file first (`makeMistralTrustedFolders`), and never changes one that exists. `.vibe` in a
 workspace is project settings, so a confined process cannot write it.
 
 Vibe 3.1.0 reads `AGENTS.md`, `.vibe` and `.agents/skills` only in a trusted folder. Its ACP trust
-decision writes `trusted_folders.toml`, so OpenBot sends the workspace in the session's
+decision writes `trusted_folders.toml`, so Marion Agent sends the workspace in the session's
 `additionalDirectories` instead (`workspaceAsAdditionalDirectory` in `MISTRAL_ACP_FLAVOR`). A folder
 there is trusted for that session only.
 
@@ -1392,8 +1350,8 @@ reads that failure as a change that applied. A Full access Mistral agent saves t
 becomes the default of each new Vibe session, also in a terminal. Vibe answers a lost session with
 `-32602` and `{ session_id: <id> }`, which `MISTRAL_ACP_FLAVOR` reads as a missing session.
 
-No frozen Team API protocol knows `mistral`. The host hides Mistral agents, models, status, and
-sign-in state from peers below protocol 8, and `providers-v8` carries it.
+The host hides Mistral agents, models, status, and sign-in state from peers below protocol 8, and
+`providers-v8` carries it.
 
 ### Kimi
 
@@ -1417,7 +1375,7 @@ open a browser on the host. On Windows the page can open on the host. Sign out r
 with `-32602` and `{ session_id: "Session not found" }`, which `KIMI_ACP_FLAVOR` reads as a missing
 session.
 
-Kimi CLI 1.52.0 has no ACP configuration options, so OpenBot changes the model with
+Kimi CLI 1.52.0 has no ACP configuration options, so Marion Agent changes the model with
 `session/set_model`. Kimi moves the session to the model, and then saves the model as its default in
 `config.toml`. A Workspace only Kimi process cannot write that file, and the save fails with `-32603`
 and the path in `data.details`. `AcpFlavor.modelSetUnsaved` reads that failure as a model change
@@ -1440,84 +1398,69 @@ has no reading, so a Kimi limit failure stays a turn error. The dock poll calls 
 directly, with the CLI that the last Kimi client ran on, so it does not start or wake the CLI for a
 reading. Before a Kimi client runs, the poll has no reading.
 
-No frozen Team API protocol knows `kimi`. The host hides Kimi agents, models, status, and sign-in
-state from peers below protocol 8, and `providers-v8` carries it.
+The host hides Kimi agents, models, status, and sign-in state from peers below protocol 8, and
+`providers-v8` carries it.
 
-Team API v4 has its own frozen provider-aware schema and adapters. Versions 1–3 remain registered
-with their released provider vocabulary. The host filters OpenCode agents, models, status,
-sidebar references, and runtime events before encoding an older client's response. Requests for
-an OpenCode agent from those clients return 404. WebRTC keeps its v2 frame transport and selects
-the v4 application codec when the peer advertises the `opencode` capability.
+Versions 1–3 remain registered with their released provider vocabulary. The host filters OpenCode
+agents, models, status, sidebar references, and runtime events before encoding an older client's
+response. Requests for an OpenCode agent from those clients return 404.
 
-Team API v5 is the v4 schema with `antigravity` and `acp` added to the providers and auth kinds
-(`v5-base.ts`). WebRTC selects it when the peer advertises `local-providers`, and HTTPS negotiates
-it from the protocol range. A v4 peer still gets the filtered view. A peer counts the host's
-custom agents from the `acp` models; the host never sends an agent's command, arguments or
-environment.
+A v4 peer still gets the filtered view. A peer counts the host's custom agents from the `acp`
+models; the host never sends an agent's command, arguments or environment.
 
-Team API v6 is the v5 schema with `cursor` and `cline` added to the providers and auth kinds, and
-`=` and `,` added to the agent model charset for Cursor model ids (`v6-base.ts`). WebRTC and the
-event stream select it when the peer advertises `local-providers-v2`, and HTTPS negotiates it from
-the protocol range. `GET /v1/agents/models` sends a v1–v5 peer only the ids its charset accepts. A
-v5 peer still gets the filtered view.
+`GET /v1/agents/models` sends a v1–v5 peer only the ids its charset accepts. A v5 peer still gets
+the filtered view.
 
 The v4, v5, v6 and v7 base schemas are one codec, `provider-aware-codec.ts`. Each `v<N>-base.ts` passes
 `createProviderAwareCodec` a frozen profile: the providers, the signed-in auth kinds and the agent
 model charset. The v7 profile also raises the capability limit from 64 to 128 (`v7-base.ts`).
 Nothing else differs between these versions. Do not edit a released profile.
 
-Team API v8 opens the profile: `providers` and `authKinds` are `"open"`, so any id that matches
-`OPEN_PROVIDER_ID` (`^[a-z][a-z0-9-]{0,63}$`) passes, and each provider status row can carry a
-`displayName` of up to 80 characters (`v8-base.ts`). The codec still rejects a malformed row. A
-provider added after v8 needs no new protocol version. The `providers-v8` routes
-(`/v1/admin/providers/v8/*`) carry the runtimes as a keyed list, not as one fixed object.
+The codec still rejects a malformed row. A provider added after v8 needs no new protocol version.
 
-The host hides a provider from a peer below v8 when that protocol's frozen list does not have it
-(`FROZEN_PROVIDERS` in `src/main/team-api/provider-visibility.ts`). So a new provider is hidden
-from old peers with no change there. Do not edit those lists. A key-only provider
-(`KEY_ONLY_PROVIDERS`, now Inception, DeepSeek and OpenRouter) is not in any frozen list, so a v8
-peer is the first to see it. The `providers-v8` key routes read, set and clear its key. A key set
-there starts the host's Pi download when Pi cannot start, and does not wait for it. Until Pi is
-ready no process uses the key, so the route saves only the key; the provider is checked again when Pi
-is ready. The `providers-v5` and `providers-v1` key routes refuse its key.
+So a new provider is hidden from old peers with no change there. Do not edit those lists. A key-only
+provider (`KEY_ONLY_PROVIDERS`, now Inception, DeepSeek and OpenRouter) is not in any frozen list,
+so a v8 peer is the first to see it. The `providers-v8` key routes read, set and clear its key. A
+key set there starts the host's Pi download when Pi cannot start, and does not wait for it. Until Pi
+is ready no process uses the key, so the route saves only the key; the provider is checked again
+when Pi is ready. The `providers-v5` and `providers-v1` key routes refuse its key.
 
 A v8 client keeps the agents of a provider that its build does not know (`ForeignProviderId`,
 `AgentProviderRef`). The agent stays in the list and chat works, because the host runs it. The
-provider and model pickers show the agent disabled, with "Update OpenBot to use {name}" and the
+provider and model pickers show the agent disabled, with "Update Marion Agent to use {name}" and the
 neutral `unknown` logo. They do not reset the agent. The model picker and the backup models leave
 out the models of that provider. Host types (`AgentProviderId`, the database, the drivers) stay
 closed.
 
 ### Hermes
 
-The Hermes provider (id `hermes`) starts the user's own Hermes Agent with `hermes acp`. OpenBot has
+The Hermes provider (id `hermes`) starts the user's own Hermes Agent with `hermes acp`. Marion Agent has
 no managed runtime for it: a newer Hermes moves `state.db` and `config.yaml` in `~/.hermes` forward,
 and the user's own older Hermes then cannot read them. `resolveHermesCli` looks for `hermes` on
 `PATH` and in `~/.local/bin`, and on Windows also in `bin` of `HERMES_HOME` and of
 `%LOCALAPPDATA%\hermes`, where the Hermes Windows installer puts it. It reads the version from
 `hermes acp --version`, or from `Hermes Agent vX.Y.Z` in `hermes --version` before Hermes 0.14.
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry
-holds now, after the `PATH` that OpenBot got at start, so a check finds a CLI that was installed or
-repaired while OpenBot was open.
+holds now, after the `PATH` that Marion Agent got at start, so a check finds a CLI that was installed or
+repaired while Marion Agent was open.
 
-A missing CLI is `not-installed`. On macOS and Linux, with no `OPENBOT_HERMES_PATH`, its row has a
+A missing CLI is `not-installed`. On macOS and Linux, with no `MARION_HERMES_PATH`, its row has a
 Download: `HermesInstaller` (`src/main/hermes-installer.ts`) runs the official installer as the
-OpenBot user. The script is pinned to the commit of one release (`HERMES_INSTALLER`), and OpenBot
-checks its SHA-256 before it runs. It runs one `--stage <name> --json` at a time, with no browser,
-computer-use or setup stage, so each stage moves the progress bar and Cancel stops its process
-group. Hermes goes to `~/.hermes` and `~/.local/bin/hermes`, as a terminal install puts it, and
-OpenBot does not update or remove it. The installer status is an optional `providers.hermes` in the
-runtime snapshot: `not-downloaded`, `downloading`, `finishing`, `download-error`, and `ready` when
-Hermes is installed, so that a server's row offers its Connect. Team API protocols below 8 never
-carry it; `providers-v8` adds the row, and an older client drops it. On Windows and with
-`OPENBOT_HERMES_PATH`, the row opens the `hermes-install` guide. The process keeps
-the user's `HERMES_HOME` (or `~/.hermes`, `%LOCALAPPDATA%\hermes` on Windows), so the user's memories,
-skills, sign-ins and `SOUL.md` apply. `hermesStatePaths` lets a confined process write that folder
-and protects the Hermes code, `config.yaml`, `.env`, `SOUL.md`, skills, hooks, cron, plugins and
-profiles in it. On a server, that is the Hermes of the service user (`/var/lib/openbot`, or `/data` in
-Docker); the server packages include `libatomic1`, which the Node.js of the Hermes installer needs.
-`scripts/hermes-server-e2e.ts` installs Hermes in the release image with `HermesInstaller` and runs a
-turn on a mock model.
+Marion Agent user. The script is pinned to the commit of one release (`HERMES_INSTALLER`), and
+Marion Agent checks its SHA-256 before it runs. It runs one `--stage <name> --json` at a time, with
+no browser, computer-use or setup stage, so each stage moves the progress bar and Cancel stops its
+process group. Hermes goes to `~/.hermes` and `~/.local/bin/hermes`, as a terminal install puts it,
+and Marion Agent does not update or remove it. The installer status is an optional
+`providers.hermes` in the runtime snapshot: `not-downloaded`, `downloading`, `finishing`,
+`download-error`, and `ready` when Hermes is installed, so that a server's row offers its Connect.
+On Windows and with `MARION_HERMES_PATH`, the row opens the `hermes-install` guide. The process
+keeps the user's `HERMES_HOME` (or `~/.hermes`, `%LOCALAPPDATA%\hermes` on Windows), so the user's
+memories, skills, sign-ins and `SOUL.md` apply. `hermesStatePaths` lets a confined process write
+that folder and protects the Hermes code, `config.yaml`, `.env`, `SOUL.md`, skills, hooks, cron,
+plugins and profiles in it. On a server, that is the Hermes of the service user (`/var/lib/marion`,
+or `/data` in Docker); the server packages include `libatomic1`, which the Node.js of the Hermes
+installer needs. `scripts/hermes-server-e2e.ts` installs Hermes in the release image with
+`HermesInstaller` and runs a turn on a mock model.
 
 Sign in runs `hermes auth add nous --type oauth`, the Nous Portal device-code login. Its first
 question imports shared Nous credentials, and EOF answers yes, so the code sign-in closes the CLI's
@@ -1527,61 +1470,58 @@ auth` in a terminal ends a `sign-in-required` state. Models are `provider:model`
 `<Provider> · <model>`; the picker groups them by provider. A `nous:` model counts as a
 subscription in analytics.
 
-Hermes 0.21.5 advertises `session/resume`, but a resume of a missing session makes a new session
-and the reply does not carry its id: each later prompt to the saved id would end as "refusal".
 `HERMES_ACP_FLAVOR.loadInsteadOfResume` restores with `session/load`, whose reply for a missing
-session is null, which the SDK gives as `{}`; a reply with no `modes` is a missing session.
-Hermes before 0.22.1, and Hermes 0.22.2, keep one MCP server of each name for the whole process,
-so in one shared process each session's `openbot` call went out with the bearer token of the first
-session. OpenBot then ran it as that session's agent, and a message to that agent was refused as a message to
-itself (#13120). Hermes 0.22.3 gives each session its own servers (`GatewayACPAgent`,
+session is null, which the SDK gives as `{}`; a reply with no `modes` is a missing session. Hermes
+before 0.22.1, and Hermes 0.22.2, keep one MCP server of each name for the whole process, so in one
+shared process each session's `marion` call went out with the bearer token of the first session.
+Marion Agent then ran it as that session's agent, and a message to that agent was refused as a
+message to itself (#13120). Hermes 0.22.3 gives each session its own servers (`GatewayACPAgent`,
 `gateway/session_local_mcp.py`). Hermes 0.22.1 had them too, but Hermes 0.22.2 is a rebuild of the
 older line without them, and shares the servers again (#15923). Both Hermes flavors set
-`sessionProcessesBefore: "0.22.3"`: when `initialize` reports an older `agentInfo.version`,
-each session runs in a Hermes process of its own, as for Mistral. Hermes keeps its sessions in
+`sessionProcessesBefore: "0.22.3"`: when `initialize` reports an older `agentInfo.version`, each
+session runs in a Hermes process of its own, as for Mistral. Hermes keeps its sessions in
 `state.db`, so an idle session closes with its process and loads again in a new one. A version that
 `isVersion` does not read keeps the shared process. `bun run test:hermes-session-processes` checks
-0.21.3, 0.22.2 and 0.22.3 with a fake `hermes` agent.
-Hermes reads only one project context file: `.hermes.md` or `HERMES.md` before `AGENTS.md`. It
-reads project skills only in a git root that `skills.trusted_project_dirs` names. A turn that fails
-with an exception in Hermes ends as answer text `Error: …`, not as a failed turn. Team API
-protocols below 8 hide Hermes; protocol 8 and newer carry it as any other provider id.
+0.21.3, 0.22.2 and 0.22.3 with a fake `hermes` agent. Hermes reads only one project context file:
+`.hermes.md` or `HERMES.md` before `AGENTS.md`. It reads project skills only in a git root that
+`skills.trusted_project_dirs` names. A turn that fails with an exception in Hermes ends as answer
+text `Error: …`, not as a failed turn.
 
-OpenBot gives its Hermes agents two `agent` settings, `HERMES_AGENT_SETTINGS` in
+Marion Agent gives its Hermes agents two `agent` settings, `HERMES_AGENT_SETTINGS` in
 `src/backend/hermes-settings.ts`: `coding_context: focus` shows the skills of non-coding categories
 by name only, and `disabled_toolsets: [browser]` removes the Hermes browser tools, because each agent
-has `openbot_browser`. `hermesSettingsEnvironment` writes them to a `config.yaml` in
+has `marion_browser`. `hermesSettingsEnvironment` writes them to a `config.yaml` in
 `<provider state>/hermes-settings/<hash>/` and sets `HERMES_MANAGED_DIR` to that folder. Hermes
 merges a managed `config.yaml` over the user's, and a Hermes process that saves its settings removes
-the managed keys from the user's file. So OpenBot sets only the keys that the user's `config.yaml`
+the managed keys from the user's file. So Marion Agent sets only the keys that the user's `config.yaml`
 does not have, and sets nothing when `HERMES_MANAGED_DIR` is set, when `/etc/hermes` exists, or when
 it cannot read the user's file. The chat client and the profile client both get the folder. This has
 two limits. Commands that the agent runs keep `HERMES_MANAGED_DIR`, so in them
-`hermes config set` refuses the two keys as "managed by your administrator". OpenBot reads the
+`hermes config set` refuses the two keys as "managed by your administrator". Marion Agent reads the
 user's file when the Hermes process starts, so a key that the user adds while an agent runs applies
 only after the next start, and a settings save of that process can remove it from the user's file.
 `bun run bench:hermes-prompt-settings` measures each setting with real
 turns on a free Nous Portal model in a temporary Hermes profile, and writes
-`.openbot-build/hermes-prompt-settings-bench/report.json`. On Hermes 0.21.5 the two settings take a
+`.marion-build/hermes-prompt-settings-bench/report.json`. On Hermes 0.21.5 the two settings take a
 reply from 14,524 to 12,159 prompt tokens (−16%). A Hermes home outside `~/.hermes` installs its
 own runtime and rewrites the shared `hermes` launchers, so the bench uses a profile, which shares the
 user's runtime, and stops when the launchers change.
 
 Hermes hides all MCP tools behind its own `tool_search`, `tool_describe` and `tool_call`. In Hermes
 0.23.1, the default `tools.tool_search.enabled: auto` is the same as `on`, and a session cannot turn it
-off. Behind OpenBot's own search, the model had to find OpenBot's `tool_call` with the Hermes search,
-and the Hermes `tool_call` refused `openbot.channel_result` (#9312). So the Hermes flavors, also that of
+off. Behind Marion Agent's own search, the model had to find Marion Agent's `tool_call` with the Hermes search,
+and the Hermes `tool_call` refused `marion.channel_result` (#9312). So the Hermes flavors, also that of
 a custom `hermes` agent, set `catalogAsMcpTools`: `AcpClient` gives the bridge `withCatalogTools`,
-which adds each catalog tool to its namespace and removes OpenBot's `tool_search` and `tool_describe`.
-OpenBot's `tool_call` stays for the instructions that name it. Hermes names a tool
-`mcp__editor_openbot_<tag>__<tool>`, and the developer instructions give that form. A tool's guidance
+which adds each catalog tool to its namespace and removes Marion Agent's `tool_search` and `tool_describe`.
+Marion Agent's `tool_call` stays for the instructions that name it. Hermes names a tool
+`mcp__editor_marion_<tag>__<tool>`, and the developer instructions give that form. A tool's guidance
 goes in the root `description` of its schema, which the Hermes `tool_describe` shows and its search
 does not read; in the tool description it moved results down. The tools that every agent has directly
-get it too, because OpenBot's `tool_describe` is not listed. The browser core guidance comes with the
+get it too, because Marion Agent's `tool_describe` is not listed. The browser core guidance comes with the
 first browser result (`browserToolsPrimer`), as for the other providers. With the Hermes search off,
 the model gets all tools: about 230 KB of schemas with 142 catalog tools. `bun run test:hermes-catalog-tools`
 (`HERMES_REPO`, `HERMES_PYTHON`) gives the tools of the real bridge to the tool search of a Hermes
-checkout and writes `.openbot-build/hermes-catalog-tools-e2e/report.json`.
+checkout and writes `.marion-build/hermes-catalog-tools-e2e/report.json`.
 
 ### Custom agents
 
@@ -1609,7 +1549,7 @@ failed `session/new` (an agent that needs sign-in first) gives no models and doe
 check. The registry install check (`acp-registry-install.ts`) sends `initialize` only. The scan (`src/backend/acp-agent-scan.ts`) looks up the preset names on the
 login-shell `PATH` and in the user's folders, and never starts a file. An agent and its check start
 with the `PATH` that its command was looked up in (`agentLaunchPath`): the absolute folders of the
-login-shell `PATH`, then those of OpenBot's own, so an app that Finder starts can still run a
+login-shell `PATH`, then those of Marion Agent's own, so an app that Finder starts can still run a
 `#!/usr/bin/env node` agent. A `PATH` saved on the agent wins. Claude agent sessions start with the
 same `PATH`, so their Bash tool and hooks find the user's tools; an `env.PATH` in the Claude settings
 wins. The agents run confined with no state paths. Migration 23 adds `acp` to
@@ -1620,7 +1560,7 @@ A custom agent can have a usage prompt (`usagePrompt`, "Usage command" in the fo
 as `/usage`. `customAgents.usage` asks each agent that has one: `ProviderRuntime.customAgentUsage`
 sends it through `readUsageText` on the agent's model list process, in the session that no thread
 owns (`privatePrompt`). The answer is redacted and kept to `CUSTOM_AGENT_LIMITS.usageAnswer`
-characters. OpenBot does not read a percent from it, so `acp` keeps `reportsUsage: false`: the rail
+characters. Marion Agent does not read a percent from it, so `acp` keeps `reportsUsage: false`: the rail
 shows the agent's logo with no ring, and its hover card shows the text. The renderer polls with the
 plan usage interval, only while the local server is active. One read runs at a time, and a read from
 the last minute answers the next request. While `acp` is released, the read returns the last answers
@@ -1637,37 +1577,32 @@ The `providerDetection` IPC group scans local model servers and custom agents, l
 an address, and reads and writes the Local detection settings
 (`src/main/provider-detection-settings-store.ts`). `customProviders.update` edits a saved endpoint:
 a key or headers that the renderer does not send stay as stored, and a new origin with a kept key is
-refused. Both are local only: `providerAdmin` and the Team API take `PeerCustomProviderChanges`
-(`list`, `save` and `remove`), so a peer cannot reach them. The renderer
-store (`features/custom-providers/stores/provider-detection-store.ts`) marks the found rows that are
-saved, and a joined host gets no detection and no Edit.
+refused.
 
 ### Local provider switches
 
 The Providers section can turn each built-in provider off on this computer.
-`ProviderUseSettingsStore` saves the choices in `openbot-provider-use-v1.json`.
+`ProviderUseSettingsStore` saves the choices in `marion-provider-use-v1.json`.
 A missing file leaves all providers on. An unreadable or newer file stays unchanged.
 
 `ProviderRuntime` filters off providers before CLI checks and model discovery. It also
 refuses explicit connection and sign-in requests for them. The managed runtime loader
 skips their executable version checks. Turning a provider on checks it again.
 
-`AgentService` uses the model-assignment lock when it turns a provider off. It refuses
-the change while an agent uses the provider. New model assignments use the same lock.
-The switch is local IPC only; released Team API adapters stay unchanged. Remote
-clients receive the host's filtered model list.
+`AgentService` uses the model-assignment lock when it turns a provider off. It refuses the change
+while an agent uses the provider. New model assignments use the same lock.
 
 ### Provider variables
 
 Each provider page in Settings → Providers has an Environment section: variables that each process of
 the provider starts with, such as API keys and base URLs (`provider-environment-v1`,
 `src/main/provider-environment-store.ts`). Claude, Codex and Gemini take them. Names and plain values
-are in `openbot-provider-environment-v1.json`. A sensitive value is in the encrypted provider key file
-under `openbot:provider-env:<provider>:<NAME>`; a read gives `stored: true` and never the value. The
-host refuses an invalid or repeated name, and a name that OpenBot sets for each process
+are in `marion-provider-environment-v1.json`. A sensitive value is in the encrypted provider key file
+under `marion:provider-env:<provider>:<NAME>`; a read gives `stored: true` and never the value. The
+host refuses an invalid or repeated name, and a name that Marion Agent sets for each process
 (`PROVIDER_ENVIRONMENT_RESERVED_NAMES`: `PATH`, `HOME`, `NODE_OPTIONS`, the process marker and the
 account folder variable). `ProviderClientContext.providerEnvironment` gives each spawn the values, after
-OpenBot's own, so they replace a saved key or an inherited value of the same name. A change restarts
+Marion Agent's own, so they replace a saved key or an inherited value of the same name. A change restarts
 the provider when its turns end (`ProviderRuntime.spawnSettingsChanged`), and an agent's own process,
 such as one of an account after the first, before the agent's next turn.
 
@@ -1678,14 +1613,13 @@ accounts and shares the requests between them, is one use:
 | --- | --- | --- |
 | Claude | `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, and an empty `ANTHROPIC_API_KEY` | `POST /v1/messages` |
 | Codex | `OPENAI_BASE_URL` (with `/v1`) and `OPENAI_API_KEY` | `POST /v1/responses` |
-| Gemini | `AGY_LLM_GATEWAY_URL` and `AGY_LLM_GATEWAY_API_KEY` | `/v1beta/models/...`, and the model list from `/v1/models` and `/v1beta/models` |
 
 Each sends the key as `Authorization: Bearer`. The token of Claude Code comes before a claude.ai
 sign-in, and Claude Code then reports itself signed in, also on a server with no Claude login. With
-`ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the variables, OpenBot does not give the saved
+`ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the variables, Marion Agent does not give the saved
 Anthropic key, which Claude Code would send as `x-api-key` next to the token. With
 `AGY_LLM_GATEWAY_URL` or `GEMINI_API_KEY`, it does not give the saved Gemini key. Without "Use my
-Claude Code setup", OpenBot copies the `env` of the user's Claude settings into the flag settings,
+Claude Code setup", Marion Agent copies the `env` of the user's Claude settings into the flag settings,
 which come before the process environment; when the variables name a gateway (`ANTHROPIC_BASE_URL`
 and `ANTHROPIC_AUTH_TOKEN`), the copy leaves out the variables that choose the API and its credential
 (`withoutReplacedGateway` in `claude-client.ts`). With the setup on, the user's settings file loads as
@@ -1693,18 +1627,18 @@ it is and its values still win.
 
 Codex does not read a base URL from its environment while it has a ChatGPT sign-in, so
 `codexVariableOverrides` turns `OPENAI_BASE_URL` into `-c` overrides of the app-server: a model provider
-`openbot_environment` with `wire_api=responses` and, when the variable is there, `env_key=OPENAI_API_KEY`.
+`marion_environment` with `wire_api=responses` and, when the variable is there, `env_key=OPENAI_API_KEY`.
 Checked with Claude Code 2.1.325, Codex 0.167.2 and Antigravity CLI 1.5.9 against a local server that
 logged each request. Grok is not in the list: with a Grok sign-in, Grok CLI 1.0.52 sends the Grok token
 to `GROK_XAI_API_BASE_URL` and ignores `XAI_API_KEY`.
 
 The user's own Codex settings can also give Codex another model provider (`model_provider`, such as
-Ollama) or a model list file (`model_catalog_json`). Codex then lists those models in `model/list`, and
-OpenBot shows them on the ChatGPT tab (#9956). With each good model list, `readCodexModelSource` reads
-`config/read` and the Codex status row gets `modelSource`. The model picker shows it on the ChatGPT tab
-in place of the pool and version line, so the user sees why the list is not OpenAI's. The
-`openbot_environment` provider above is not a source: the user set it on this page, and Codex keeps
-OpenAI's list with it. A joined server gives the source on `provider-model-source-v1`.
+Ollama) or a model list file (`model_catalog_json`). Codex then lists those models in `model/list`,
+and Marion Agent shows them on the ChatGPT tab (#9956). With each good model list,
+`readCodexModelSource` reads `config/read` and the Codex status row gets `modelSource`. The model
+picker shows it on the ChatGPT tab in place of the pool and version line, so the user sees why the
+list is not OpenAI's. The `marion_environment` provider above is not a source: the user set it on
+this page, and Codex keeps OpenAI's list with it.
 
 The commands that agents run can read the variables: Claude Code and the Antigravity CLI pass their
 environment on, and Codex leaves out the names with `KEY`, `SECRET` or `TOKEN`. With a proxy, the proxy
@@ -1725,7 +1659,7 @@ that it had before the move.
 Two holds move an agent:
 
 - A plan usage limit holds the queue of every agent on that provider account and model until the
-  reset. A usage reset that the user starts also ends it (see [Usage reset credits](#usage-reset-credits)).
+  reset. A usage reset that the user starts also ends it.
 - A provider error holds nothing. `TurnLifecycle` checks the turn's error with `classifyFailure`.
   The causes are `billing`, `provider_unavailable`, `rate_limit`, `authentication`, `network` and
   `timeout`. When the turn did no work yet (`!acted`) and the agent has a ready backup, the turn's
@@ -1765,70 +1699,22 @@ account after the first also counts as a read.
 
 The values follow t3code (one refresh in five minutes for each host, one at a time) and openusage (5
 minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-After`; the Claude Agent
-SDK and the Codex app-server do not give OpenBot that header, so the gate uses only the doubling.
+SDK and the Codex app-server do not give Marion Agent that header, so the gate uses only the doubling.
 `scripts/usage-read-pacing-e2e.ts` checks the gate with a fake Codex.
-
-### Usage reset credits
-
-Codex can give an account usage reset credits: one restores the spent usage limits of the account at
-once (issue #2859). `account/rateLimits/read` counts them in `rateLimitResetCredits.availableCount`,
-and `account/rateLimitResetCredit/consume` spends one; both are stable Codex app-server methods since
-0.156.0. `ProviderRuntime.#refreshUsage` keeps the count of each client with its usage reading.
-`usageResets` reads the provider's own sign-in again while its process runs, and keeps the last count
-while it is released; an account after the first uses the reading that the dock keeps (see
-[Usage read pacing](#usage-read-pacing)). An account whose reading has no count is left out. `resetUsage` sends the consume with a new
-`idempotencyKey` for each reset the user asks for, through the running client, an agent's process or a
-short one in the account's folder. Then it reads the account's usage again and sends `usage-changed`.
-After the answer `reset`, or `nothingToReset` (no limit of the account is spent), `AgentService` calls
-`UsageLimitGate.accountReset`, which ends each limit of that account, so its held agents start again. Other providers have no credits: `resetUsage` refuses them.
-
-Settings > Providers shows **Reset usage** in the ⋯ menu of a connected account that has a credit.
-The confirmation names the credits left, and the answer shows under the accounts. A joined server
-uses the optional `provider-usage-reset-v1` routes (see [Admin capabilities](servers.md#admin-capabilities)).
-
-### Work on credits
-
-A ChatGPT plan can have credits: when a plan window is spent, Codex keeps taking turns and spends
-them (issues #4013 and #6046). The `rateLimits` snapshot of `account/rateLimits/read` holds
-`credits: { hasCredits, unlimited, balance }` for the `codex` bucket; a model's own bucket has `null`.
-`decodeRateLimitCredits` (`src/backend/protocol.ts`) keeps only whether credits remain
-(`hasCredits || unlimited`), and `normalizeAccountUsage` puts it in `AccountUsageLimit.creditsAvailable`.
-A full reading with `null` sets `false`. An `account/rateLimits/updated` push with `null` keeps the
-last value, as Codex's own view does. OpenBot does not show the balance, and it does not read
-`ordinaryUsageAllowed`: a turn still goes to Codex, and Codex decides if it uses credits.
-
-`spentUsageWindow` (`packages/team-client/src/plan-limits.ts`) gives `onCredits` for such an account.
-Then the composer shows **Using credits** in place of **Usage limit reached**, with the plan reset
-time, and the model picker and the iPhone agent screen do not mark the model as stopped. A notice
-closed while on credits shows again when the credits run out.
-
-The released usage routes and the `usage-changed` event of the Team API send only `id`, `primary` and
-`secondary`. A joined server reads the flag with the optional `usage-credits-v1` route (see
-[Admin capabilities](servers.md#admin-capabilities)) each time it reads usage, and `withUsageCredits`
-adds it. A limit from an event has no flag, so `keepUsageCredits` keeps the last one. When the flag of
-a client's own quota changes, `ProviderRuntime.#noteCredits` sends `usage-credits-changed`, an event
-with no data that only `usage-credits-v1` peers get, and the client reads the usage again. A host
-without the capability gives no flag, and the client shows **Usage limit reached** as before.
 
 ### How many accounts a provider keeps
 
 A provider keeps up to 20 accounts, the default account included (`MAX_PROVIDER_ACCOUNTS`).
 `ProviderAccountStore` refuses the next account with `error.provider.accountLimit`. The released
 codecs of `provider-accounts-v1`, `provider-account-models-v1`, `provider-account-pool-v1` and
-`provider-usage-reset-v1` read at most 10 accounts of one provider, and they are frozen. The protocol 10
-capability `provider-many-accounts-v1`
-([`provider-many-accounts-v1.ts`](../../packages/contracts/src/team-protocol/provider-many-accounts-v1.ts))
-lets these lists, and the `leftOut` list of a pool update, hold 20 accounts when both peers send it. The rows
+`provider-usage-reset-v1` read at most 10 accounts of one provider, and they are frozen. The rows
 keep their frozen shapes.
 
 | Peer | Rule |
 | --- | --- |
 | Client with the capability | Reads and sends lists of up to 20 accounts of one provider. Settings allows 20 accounts. |
-| Client without it | Works while each provider has 10 accounts or fewer. When a list would hold more, or a sign-in, a code sign-in, a key, a saved Claude API key or a relay sign-in would add the 11th account, the host refuses it with 409 `error.team.providerAccountListNeedsUpdate` before it changes anything (`requireProviderAccountsFit` in [`route-provider-accounts.ts`](../../src/main/team-api/route-provider-accounts.ts)). |
 | Current client, host without it | Settings allows 10 accounts, and the host keeps its own limit of 10. |
 | Older app on the same computer | Does not delete or change an account file with more than 10 accounts: its store reads the `accounts` list without a limit, and opens the file read-only if a pool leaves out more than 10 accounts. But its preload decoder refuses an agent status with more than 10 accounts of one provider ("Invalid agent status response."), so that app cannot show agent status until it is updated again. |
-
-Run `bun run test:provider-many-accounts` to check the limits through the Team API and the account store.
 
 ### How the account pool picks an account
 
@@ -1850,67 +1736,58 @@ when an update gives none, so a pool change from a client without the strategy k
 the pool off deletes the entry and its strategy. An older app on the same computer ignores the
 `strategy` key and uses Fill first; its next pool write drops the key.
 
-A joined server reads and sets the strategy through the protocol 10 capability
-`provider-account-pool-strategy-v1`
-([`provider-account-pool-strategy-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-pool-strategy-v1.ts)).
 The frozen `provider-account-pool-v1` rows keep their shape, and the client merges the strategy list
-into them (`withProviderAccountPoolStrategies`). An update when the pool is off does nothing. A client
-sends the strategy only after the v1 pool update, and only to a host with the capability; Settings
-hides the choice for a host without it.
+into them (`withProviderAccountPoolStrategies`). An update when the pool is off does nothing. A
+client sends the strategy only after the v1 pool update, and only to a host with the capability;
+Settings hides the choice for a host without it.
 
 When an admin removes an account that a running turn uses, the account stays until the turn ends
-(`status.provider.accountRemovesAfterTurn`). Then OpenBot moves its agents to other accounts and
+(`status.provider.accountRemovesAfterTurn`). Then Marion Agent moves its agents to other accounts and
 removes it. A restart before the turn ends cancels the removal.
 
 ### Account code sign-in
 
-An account after the first of Codex, Grok or Claude can also sign in with a code (`accountCodeSignIn` in the
-descriptor, `accounts.codeSignIn` in `provider-drivers.ts`). The browser sign-in of a second account
-is not always possible, for example when the browser stays signed in to the first account.
-`ProviderAccounts.connectWithCode` runs the CLI's device sign-in
-(`codex login --device-auth`, `grok login --device-auth`) in the home folder of the account and gives
-the page and the code; the person types the code on any device. The client reads
-`codeSignInStatus` until the sign-in ends. A new account whose sign-in fails, expires or is
-cancelled is removed. This computer always has it. A joined server offers it with
-`provider-account-code-v1` (start, submit, status, cancel; owner or admin), and the desktop and the web
-client hide "Add account with code" and "Log in with code" on a host that does not have it.
+An account after the first of Codex, Grok or Claude can also sign in with a code
+(`accountCodeSignIn` in the descriptor, `accounts.codeSignIn` in `provider-drivers.ts`). The browser
+sign-in of a second account is not always possible, for example when the browser stays signed in to
+the first account. `ProviderAccounts.connectWithCode` runs the CLI's device sign-in (`codex login
+--device-auth`, `grok login --device-auth`) in the home folder of the account and gives the page and
+the code; the person types the code on any device. The client reads `codeSignInStatus` until the
+sign-in ends. A new account whose sign-in fails, expires or is cancelled is removed. This computer
+always has it.
 
 Claude has a `paste` sign-in (`claude auth login --claudeai`): the page shows a code after the
 sign-in, the person pastes it into the dialog, and `ProviderAccounts.submitCode` types it into the
-CLI. The code is a credential: it goes to the CLI's stdin only, and no reply or log line has it. As
-for Claude's own sign-in, only a Linux computer can run it (`pasteCodeSignInSupported`), so the
-clients offer it for Claude only there: on this computer by its platform, and on a joined server by
-`providers-v3`, which only a host that can run a pasted code advertises. Mobile
-does not offer it yet: the phone signs an account in on the page that the host relays.
+CLI. The code is a credential: it goes to the CLI's stdin only, and no reply or log line has it.
 
 ### Disconnect the own sign-in
 
 Settings > Providers shows **Disconnect** in the ⋯ menu of the connected own sign-in of Claude,
-Codex, Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini (issue #3487). Claude and Codex have an `accounts.signOut` command
-(`claude auth logout`, `codex logout`), which also signs out an account folder before its removal.
-Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini have a driver `signOut` (`grok logout`, `muse logout`,
-`cursor-agent logout`, `devin auth logout`, the ACP `logout` method of `copilot --acp` and of
-`antigravity acp`, and the `_auth/signOut` extension method of `vibe-acp`)
-for the own sign-in only. Gemini's `logout` deletes the token file of the default Gemini home, as a
-Reconnect does; it does not revoke the token at Google. A Gemini account after the first has no
-sign-out: **Remove account** deletes its folder. Muse offers it only on this computer with no OpenBot key saved
-(`apiKeyInUse`): the key keeps Muse connected, and the key dialog removes it. Cline and Pi have no sign-out command.
-`ProviderRuntime.signOutProvider` refuses while the provider runs a turn, cancels a
-sign-in, and runs that command with no home variable, so it signs out the user's own home folder.
-On this computer a terminal CLI shares that folder and the macOS keychain item, so it signs out too;
-the confirmation says so. Gemini is the exception: OpenBot keeps its sign-in in a token file of
-its own (`ANTIGRAVITY_ENV`), so a terminal Gemini CLI keeps its sign-in, and the confirmation says so. Then OpenBot stops the client and reports the provider signed out, as a
-Gemini Reconnect does. A failed sign-out keeps the client and shows its reason. Agents keep the own
-sign-in and wait for a Reconnect. The accounts after the first and their folders stay, but they
-need the connected CLI, so they wait too. A joined server uses the optional `provider-sign-out-v1`
-route.
+Codex, Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini (issue #3487). Claude and Codex
+have an `accounts.signOut` command (`claude auth logout`, `codex logout`), which also signs out an
+account folder before its removal. Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini
+have a driver `signOut` (`grok logout`, `muse logout`, `cursor-agent logout`, `devin auth logout`,
+the ACP `logout` method of `copilot --acp` and of `antigravity acp`, and the `_auth/signOut`
+extension method of `vibe-acp`) for the own sign-in only. Gemini's `logout` deletes the token file
+of the default Gemini home, as a Reconnect does; it does not revoke the token at Google. A Gemini
+account after the first has no sign-out: **Remove account** deletes its folder. Muse offers it only
+on this computer with no Marion Agent key saved (`apiKeyInUse`): the key keeps Muse connected, and
+the key dialog removes it. Cline and Pi have no sign-out command. `ProviderRuntime.signOutProvider`
+refuses while the provider runs a turn, cancels a sign-in, and runs that command with no home
+variable, so it signs out the user's own home folder. On this computer a terminal CLI shares that
+folder and the macOS keychain item, so it signs out too; the confirmation says so. Gemini is the
+exception: Marion Agent keeps its sign-in in a token file of its own (`ANTIGRAVITY_ENV`), so a
+terminal Gemini CLI keeps its sign-in, and the confirmation says so. Then Marion Agent stops the
+client and reports the provider signed out, as a Gemini Reconnect does. A failed sign-out keeps the
+client and shows its reason. Agents keep the own sign-in and wait for a Reconnect. The accounts
+after the first and their folders stay, but they need the connected CLI, so they wait too.
 
 ## Provider settings and the ACP registry
 
 `AgentClient` remains the provider boundary. ACP session ownership, history replay, and turn
 completion stay together. Boolean and select settings can include grouped choices. The client
 processes configuration notifications while idle. Model and reasoning continue to use their
-existing fields. Permission, access, and approval settings remain under OpenBot controls: the agent's
+existing fields. Permission, access, and approval settings remain under Marion Agent controls: the agent's
 Permissions level decides them, not an ACP setting.
 
 Additional overrides are stored in validated agent JSON, by provider identity. A custom ACP
@@ -1933,29 +1810,29 @@ Pi uses its native `--mode rpc` interface. It does not use an ACP wrapper. Reque
 `agent_settled` completes a turn. A successful `prompt` response only accepts the prompt. Cancellation
 clears queued work before abort. Session paths and the active conversation branch are preserved.
 Models come from the running CLI. A small extension uses Pi's `registerMcpServer` interface to
-register configured MCP servers and OpenBot tools. Secrets are supplied through process state,
+register configured MCP servers and Marion Agent tools. Secrets are supplied through process state,
 not copied into the extension source. A Workspace only Pi runs in a sandbox that its MCP servers
-would inherit, so OpenBot starts each stdio server itself (`mcp-stdio-relay.ts`) and registers it
+would inherit, so Marion Agent starts each stdio server itself (`mcp-stdio-relay.ts`) and registers it
 in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi session of the server
 starts its own process, and the process stops with that session or with the thread. The Access
 setting does not limit MCP servers, as for Claude and Codex (#6191).
 
-Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
-Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.
-Remote clients must complete sign-in on the host. There is no separate Pi account screen.
+Managed Pi archives come from official GitHub releases and use the published SHA-256 digest. Sign-in
+opens Pi in a host terminal. Close Pi after sign-in to refresh models in Marion Agent. There is no
+separate Pi account screen.
 
 ## Inception
 
-Inception is a provider of its own that runs on Pi's managed CLI. Its driver sets `cliProvider: "pi"`,
-so it resolves Pi's downloaded binary and has no runtime or download of its own. After a Pi update, a
-running Inception process restarts on the new binary when its turns end. Connect and Reconnect on the
-row open the key dialog, and the composer's sign-in opens the Providers settings, because a key is the
-only sign-in. The key is stored as the `inception` API key. `pi-key-providers.ts` writes a key-free extension that
-calls `pi.registerProvider("inception", …)` with the Mercury models; the key is in the process
-environment and a `globalThis` slot, because Pi runs extensions again on `switch_session`. The
-Inception client lists only the `inception` models, with bare ids such as `mercury-3`. The Pi client
-does not load this extension, so it keeps only the user's own `inception` models. Without a key the provider has no models and asks for a key. Team API v8 carries Inception; peers
-below v8 do not see it.
+Inception is a provider of its own that runs on Pi's managed CLI. Its driver sets `cliProvider:
+"pi"`, so it resolves Pi's downloaded binary and has no runtime or download of its own. After a Pi
+update, a running Inception process restarts on the new binary when its turns end. Connect and
+Reconnect on the row open the key dialog, and the composer's sign-in opens the Providers settings,
+because a key is the only sign-in. The key is stored as the `inception` API key.
+`pi-key-providers.ts` writes a key-free extension that calls `pi.registerProvider("inception", …)`
+with the Mercury models; the key is in the process environment and a `globalThis` slot, because Pi
+runs extensions again on `switch_session`. The Inception client lists only the `inception` models,
+with bare ids such as `mercury-3`. The Pi client does not load this extension, so it keeps only the
+user's own `inception` models. Without a key the provider has no models and asks for a key.
 
 ## DeepSeek
 
@@ -1964,7 +1841,7 @@ with a key as its only sign-in (`KEY_ONLY_PROVIDERS` in contracts). The key is s
 `deepseek` API key. Pi has a built-in `deepseek` provider, so the extension from
 `pi-key-providers.ts` calls `pi.registerProvider("deepseek", ...)` with the key and no models. A
 registration with only the key keeps Pi's DeepSeek models, endpoint and thinking levels (checked in
-Pi 1.4.0), so OpenBot keeps no DeepSeek model list. Pi prefers a `deepseek` key in its own
+Pi 1.4.0), so Marion Agent keeps no DeepSeek model list. Pi prefers a `deepseek` key in its own
 `auth.json` to the registered `apiKey`, so the extension also sets the `Authorization` header,
 which replaces either key. A 401 or a 402 from a key provider shows a text about the saved key or
 the account balance (`#failureText` in `pi-client.ts`). The DeepSeek client lists only the `deepseek`
@@ -1977,10 +1854,10 @@ Peers see DeepSeek from v8, as Inception.
 OpenRouter works as DeepSeek does: a key-only provider on Pi's managed CLI. The key is stored as the
 `openrouter` API key. Pi has a built-in `openrouter` provider with OpenRouter's model list (401 models
 in Pi 1.1.0 and 1.4.0), so the extension registers only the key and the `Authorization` header, and
-OpenBot keeps no OpenRouter model list. Pi sends some models to OpenRouter's Anthropic Messages
+Marion Agent keeps no OpenRouter model list. Pi sends some models to OpenRouter's Anthropic Messages
 endpoint and the others to its chat completions endpoint; both read the header. On the Anthropic
 Messages endpoint Pi also sends the key from its own `auth.json` as `x-api-key`, so the extension sets
-that header to the OpenBot key too (checked in Pi 1.4.0 with a local server). Pi's own
+that header to the Marion Agent key too (checked in Pi 1.4.0 with a local server). Pi's own
 `/api/models/user` request still uses a key from `auth.json` when the user saved one there; it reads
 the model list and sends no turn content. Model ids keep
 OpenRouter's `<lab>/<model>` form, such as `anthropic/claude-opus-5.5`, and the client passes them to
@@ -1997,7 +1874,7 @@ newer SDK versions must meet the three-day dependency rule before adoption. The 
 supplies `sessionMcp`, preserves native session identity, and reads durable items to recover missed
 events before completion. A cached model list does not prove authentication. Connect starts the
 `muse serve` device sign-in and opens its page, because `muse login` with no terminal never opens
-it; an explicit Meta API key uses OpenBot's encrypted credential store. The account check asks a
+it; an explicit Meta API key uses Marion Agent's encrypted credential store. The account check asks a
 short-lived `muse serve` host, which gets the same key, for the experimental `account/read`. The
 session host does not opt in to experimental MSP, so its strict event decoders see no experimental
 variants. A Muse CLI without `account/read` stays "not verified" and keeps running.
@@ -2006,22 +1883,21 @@ Muse profile generation fails before the CLI starts. The pinned native host stil
 MCP servers with `--disable-shell`, `--disable-write`, empty hooks, and session `mcpServers: {}`.
 It cannot meet the tool-free profile requirement. Generate the profile with another provider,
 then select Muse for the agent. The local echo test and synthetic MCP marker record this limit in
-`.openbot-build/muse-check/profile-mcp.mjs` and `profile-mcp-report.json`; this is not a live model
+`.marion-build/muse-check/profile-mcp.mjs` and `profile-mcp-report.json`; this is not a live model
 authentication test.
 
 Managed Muse downloads use the official stable-channel manifest and artifact SHA-256 values.
-The CLI remains an optional download, outside the OpenBot package. OpenBot does not overwrite
+The CLI remains an optional download, outside the Marion Agent package. Marion Agent does not overwrite
 provider account files or run upstream self-updaters against managed installations. Both Pi and
 Muse use the existing process confinement boundary. Workspace-only mode fails closed on hosts
 without confinement support.
 
 ## Protocol compatibility
 
-Team API v7 adds Pi and Muse provider values. Released v1–v6 adapters remain unchanged. Older
-clients do not receive providers they cannot decode. Custom agents already named `pi` or `muse`
-remain valid; the names are reserved only for new custom-agent creation.
+Released v1–v6 adapters remain unchanged. Older clients do not receive providers they cannot decode.
+Custom agents already named `pi` or `muse` remain valid; the names are reserved only for new
+custom-agent creation.
 
-Optional `providers-v5` routes include the new runtimes and write-only provider keys.
 `agent-session-settings-v1` adds read, set, reset, and an agent-ID-only invalidation event.
 `acp-registry-v1` adds registry administration. `custom-agents-v1` lists, adds, replaces and removes
 the host's custom agents with the parsers and change service of the local Settings; the trial start
@@ -2031,8 +1907,8 @@ unsupported controls. MCP-over-ACP transport is outside this change.
 ## Local context indication
 
 The desktop uses the shared context design from PR #1786. Optional `contextStates` on the local
-runtime snapshot carries numeric context use and the latest compaction state. Released Team
-adapters omit this field. Remote web and mobile clients retain their current contracts.
+runtime snapshot carries numeric context use and the latest compaction state. Released Team adapters
+omit this field.
 
 The snapshot includes only active personal provider sessions. Reset, session replacement and
 provider changes remove the old indication. A provider change publishes a runtime snapshot before
@@ -2063,8 +1939,7 @@ The latest marker and timing are runtime state, not new saved conversation messa
 summary is not copied into this state.
 
 `agent:compact-context` asks for a compaction now, below the threshold too. The popover offers it
-when `autoCompactAt` is set, which means that OpenBot compacts the thread (`events`, `request` or
-`handoff`). It refuses while a turn, a queued message or a session start needs the session. It is
-local only: the Team API has no route, and a joined server's agent shows no ring.
+when `autoCompactAt` is set, which means that Marion Agent compacts the thread (`events`, `request`
+or `handoff`). It refuses while a turn, a queued message or a session start needs the session.
 `agent:tasks:compact-context` does the same for one open side thread. It refuses while the thread
 has an active turn or delivery, or while its session compacts or waits after a refused start.

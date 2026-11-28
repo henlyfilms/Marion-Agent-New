@@ -1,19 +1,14 @@
 import {
   EMPTY_VAULT,
-  type OpenBotDesktopApi,
+  type MarionDesktopApi,
   type VaultItemSummary,
   type VaultSaveInput,
   type VaultSecretField,
   type VaultState,
   type VaultTwoStepCode,
-} from "@openbot/contracts/ipc";
-import {
-  normalizeTwoStepKey,
-  parseTwoStepKey,
-  twoStepCode,
-  twoStepRemainingMs,
-} from "@openbot/contracts/two-step-code";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { normalizeTwoStepKey, parseTwoStepKey, twoStepCode, twoStepRemainingMs } from "@marion/contracts/two-step-code";
+import { sourceText } from "@marion/i18n/source";
 
 function brandOf(number: string): "visa" | "mastercard" | "amex" | "discover" | null {
   if (number.startsWith("4")) return "visa";
@@ -23,7 +18,7 @@ function brandOf(number: string): "visa" | "mastercard" | "amex" | "discover" | 
   return null;
 }
 
-export function createMockVault(): OpenBotDesktopApi["vault"] {
+export function createMockVault(): MarionDesktopApi["vault"] {
   let state: VaultState = { ...EMPTY_VAULT, agentScope: true };
   const secrets = new Map<string, Partial<Record<VaultSecretField, string>>>();
   const twoStepKeys = new Map<string, string>();

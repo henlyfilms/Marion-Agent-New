@@ -1,6 +1,5 @@
-import { type McpServerConfig, mcpSignInEvent } from "@openbot/contracts/ipc";
+import { type McpServerConfig, mcpSignInEvent } from "@marion/contracts/ipc";
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { serverCanManageMcp } from "../../servers/server-capabilities";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps } from "../conversation-types";
 
@@ -39,18 +38,16 @@ export function createMcpServersStore(deps: McpServersStoreDeps) {
     },
   );
   const source = createMemo(() => {
-    const server = deps.props.server;
-    const supported = server?.kind !== "remote" || serverCanManageMcp(server);
-    return `${server?.id ?? ""}\0${server?.connectionSequence ?? 0}\0${supported ? "supported" : "unsupported"}\0${deps.props.mcpSettingsOpen === true}\0${signInCardMessages()}`;
+    return `${deps.props.server?.id ?? ""}\0${deps.props.mcpSettingsOpen === true}\0${signInCardMessages()}`;
   });
   createEffect(source, (key) => {
     const current = ++request;
-    const [serverId, , support] = key.split("\0");
-    if (!serverId || support === "unsupported") {
+    const [serverId] = key.split("\0");
+    if (!serverId) {
       setMcpServers([]);
       return;
     }
-    void conversationRuntime(deps.props)
+    void conversationRuntime()
       .agent.listMcpServers(serverId)
       .then((servers) => {
         if (current === request) setMcpServers(servers);

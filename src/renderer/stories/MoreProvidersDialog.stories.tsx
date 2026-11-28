@@ -1,8 +1,8 @@
-import { agentProviderName, PICKER_PROVIDERS } from "@openbot/contracts/agent-providers";
-import type { AgentProviderId } from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
-import { MoreProvidersDialog } from "@openbot/ui/components/MoreProvidersDialog";
-import { useText } from "@openbot/ui/text";
+import { agentProviderName, PICKER_PROVIDERS } from "@marion/contracts/agent-providers";
+import type { AgentProviderId } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
+import { MoreProvidersDialog } from "@marion/ui/components/MoreProvidersDialog";
+import { useText } from "@marion/ui/text";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 

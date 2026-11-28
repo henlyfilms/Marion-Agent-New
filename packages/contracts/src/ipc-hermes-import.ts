@@ -20,7 +20,7 @@ export const HERMES_IMPORT_LIMITS = {
 
 export const HERMES_PROFILE_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/u;
 
-export const HERMES_IMPORT_ITEM_KINDS = [
+const HERMES_IMPORT_ITEM_KINDS = [
   "instructions",
   "memories",
   "skills",
@@ -36,10 +36,10 @@ export const HERMES_IMPORT_ITEM_KINDS = [
 ] as const;
 export type HermesImportItemKind = (typeof HERMES_IMPORT_ITEM_KINDS)[number];
 
-export const HERMES_IMPORT_ITEM_STATUSES = ["ready", "approve", "skipped"] as const;
-export type HermesImportItemStatus = (typeof HERMES_IMPORT_ITEM_STATUSES)[number];
+const HERMES_IMPORT_ITEM_STATUSES = ["ready", "approve", "skipped"] as const;
+type HermesImportItemStatus = (typeof HERMES_IMPORT_ITEM_STATUSES)[number];
 
-export const HERMES_IMPORT_REASONS = [
+const HERMES_IMPORT_REASONS = [
   "defaultSoul",
   "scripts",
   "unsafeFile",
@@ -95,7 +95,7 @@ function record(value: unknown, label: string) {
   return value;
 }
 
-export function isHermesProfileKey(value: unknown): value is string {
+function isHermesProfileKey(value: unknown): value is string {
   return isString(value) && HERMES_PROFILE_KEY.test(value);
 }
 

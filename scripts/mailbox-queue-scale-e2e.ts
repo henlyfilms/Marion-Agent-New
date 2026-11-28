@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
-import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { MarionDatabase } from "../src/backend/marion-database";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/mailbox-queue-scale-e2e");
+const OUT = resolve(import.meta.dirname, "../.marion-build/mailbox-queue-scale-e2e");
 const AGENT = "agent-a";
 const OTHER_AGENT = "agent-b";
 const SENDERS = ["sender-0", "sender-1", "sender-2", "sender-3"];
@@ -250,9 +250,9 @@ function timeQueueChanges(mailbox: MailboxStore): NonNullable<Report["timing"]> 
   };
 }
 
-const root = await mkdtemp(join(tmpdir(), "openbot-mailbox-queue-scale-"));
+const root = await mkdtemp(join(tmpdir(), "marion-mailbox-queue-scale-"));
 const path = join(root, "profile");
-const database = new OpenBotDatabase(path);
+const database = new MarionDatabase(path);
 try {
   const mailbox = new MailboxStore(path, join(root, "shared"), database);
   await runCauseEffect(mailbox.initialize());

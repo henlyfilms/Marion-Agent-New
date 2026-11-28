@@ -1,4 +1,4 @@
-import type { WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
+import type { WorkflowGraph, WorkflowNode } from "@marion/contracts/ipc";
 import { stableJson } from "./workflow-history";
 
 export interface WorkflowBuild {
@@ -8,7 +8,7 @@ export interface WorkflowBuild {
   before: WorkflowGraph | null;
 }
 
-export interface WorkflowBuildStep {
+interface WorkflowBuildStep {
   node: string;
   added: boolean;
   edges: string[];

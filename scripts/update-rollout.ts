@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 import { parse } from "yaml";
 import { z } from "zod";
 import { readScriptArguments } from "./script-arguments";
@@ -19,7 +19,7 @@ export const UPDATE_MANIFESTS = ["latest.yml", "latest-mac.yml", "latest-linux.y
 
 const STAGING_LINE = /^stagingPercentage\s*:/u;
 
-export function parseStagingPercentage(value: string): number {
+function parseStagingPercentage(value: string): number {
   if (!/^(?:0|[1-9]\d?|100)$/u.test(value)) {
     throw new Error(`The rollout percentage must be a whole number from 0 to 100, not "${value}".`);
   }
@@ -101,7 +101,7 @@ function assertReleaseManifests(paths: readonly string[]): void {
 }
 
 if (import.meta.main) {
-  const logger = createOpenBotLogger("update-rollout");
+  const logger = createMarionLogger("update-rollout");
   const parsed = readScriptArguments({
     usage: USAGE,
     options: {

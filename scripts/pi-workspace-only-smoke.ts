@@ -11,7 +11,7 @@ import { getArray, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-workspace-only-smoke");
+const OUT = resolve(import.meta.dirname, "../.marion-build/pi-workspace-only-smoke");
 const SANDBOX_FAILURE = /Credential store read failed|EPERM|Operation not permitted|\.lock/u;
 
 interface TurnCase {
@@ -55,7 +55,7 @@ async function runPi(turn: TurnCase): Promise<void> {
   const client = requireProviderDriver("deepseek").createClient(
     cli,
     60_000,
-    { apiKey: () => "sk-openbot-smoke-not-valid", customProviders: () => [], mcpServers: () => [] },
+    { apiKey: () => "sk-marion-smoke-not-valid", customProviders: () => [], mcpServers: () => [] },
     confinement,
   );
   clients.push(client);
@@ -111,7 +111,7 @@ try {
     [["/bin/sh", "-c", `printf x > ${JSON.stringify(join(agentDirectory, "models-store.json"))}`], "denied"],
   ];
   report.probes = checks.map(([[command = "", ...args], expected]) => {
-    const target = confineSpawnTarget({ command, args, windowsVerbatimArguments: false }, confinement, state);
+    const target = confineSpawnTarget({ command, args }, confinement, state);
     const { status } = spawnSync(target.command, target.args, { stdio: "ignore" });
     return { command: [command, ...args].join(" "), expected, status };
   });

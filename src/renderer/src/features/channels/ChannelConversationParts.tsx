@@ -1,15 +1,15 @@
-import type { ChannelPage } from "@openbot/contracts/ipc";
-import { Button, ErrorReference } from "@openbot/ui";
-import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@openbot/ui/components/SettingsPanel";
-import { ChannelAvatar } from "@openbot/ui/features/channels/ChannelAvatar";
+import type { ChannelPage } from "@marion/contracts/ipc";
+import { Button, ErrorReference } from "@marion/ui";
+import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@marion/ui/components/SettingsPanel";
+import { ChannelAvatar } from "@marion/ui/features/channels/ChannelAvatar";
 import {
   type ChannelFolderCalls,
   ChannelFoldersPage,
   createChannelFolders,
-} from "@openbot/ui/features/channels/ChannelFolders";
-import { ChannelStoppedTasks } from "@openbot/ui/features/channels/ChannelStoppedTasks";
-import { type HostFolderPick, HostFolderPicker } from "@openbot/ui/features/conversation/HostFolderPicker";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/channels/ChannelFolders";
+import { ChannelStoppedTasks } from "@marion/ui/features/channels/ChannelStoppedTasks";
+import { type HostFolderPick, HostFolderPicker } from "@marion/ui/features/conversation/HostFolderPicker";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, createStore, For, Show, untrack } from "solid-js";
 import { createSidePanelWidth, readSidePanelWidth, saveSidePanelWidth } from "../../components/side-panel-width";
 import { AgentMemoriesSettings } from "../conversation/AgentMemoriesSettings";
@@ -27,7 +27,6 @@ export interface ChannelRoutineHost {
   localHost: () => boolean;
   onceSchedule: () => boolean;
   eventsServerId: () => string | undefined;
-  routineRecovery: () => boolean;
   webhookTests: () => boolean;
   webhookSenderSecret: () => boolean;
 }
@@ -139,7 +138,7 @@ export function ChannelAboveComposer(props: { channelId: string }) {
       taskId,
       recipientAgentId: null,
     });
-  const onCancel = () => (channels.taskCancelSupported() ? cancelTask : undefined);
+  const onCancel = () => cancelTask;
   const waitNotes = (current: ChannelPage) => [
     ...new Set(
       (current.waits ?? []).flatMap((wait) => {
@@ -264,12 +263,7 @@ export function ChannelSettingsPane(
     const eventApi =
       runtime().eventRoutines ??
       (serverId
-        ? desktopEventRoutinesApi(
-            serverId,
-            props.routines.routineRecovery(),
-            props.routines.webhookTests(),
-            props.routines.webhookSenderSecret(),
-          )
+        ? desktopEventRoutinesApi(serverId, props.routines.webhookTests(), props.routines.webhookSenderSecret())
         : undefined);
     return eventApi ? eventRoutinesPort({ kind: "channel", id: props.channelId }, eventApi, legacy) : legacy;
   });

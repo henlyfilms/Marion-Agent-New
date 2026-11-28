@@ -1,12 +1,12 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot } from "@marion/contracts/ipc";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
 
-export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
+export const USAGE_LIMIT_METHOD = "marion/usageLimit";
 
 const USAGE_LIMIT_RECHECK_MS = 15 * 60_000;
 
@@ -129,6 +129,10 @@ export class UsageLimitGate {
   isLimited(limit: UsageLimitKey): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     return this.#limits.has(key) || this.#returnHolds.get(key)?.spent === true;
+  }
+
+  resetsAt(limit: UsageLimitKey): number | null {
+    return this.#limits.get(limitKey(limit.provider, limit.accountId, limit.model))?.resetsAt ?? null;
   }
 
   returnPending(limit: UsageLimitKey): boolean {

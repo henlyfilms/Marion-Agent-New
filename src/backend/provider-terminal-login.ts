@@ -1,12 +1,12 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, type Scope } from "effect";
 import type { CliLoginProcess } from "./agent/cli-login-flow";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { type AgentCliInfo, cliPathEnvironment } from "./cli";
+import { stopProcessTree } from "./process-tree";
 import { type ProviderClientOperationError, providerCall, providerSync } from "./provider-client-effects";
-import { stopProcessTree } from "./windows-process-tree";
 
 const execute = promisify(execFile);
 const OPEN_MAC = `on run argv
@@ -85,9 +85,9 @@ export const startProviderTerminalLogin = Effect.fn("ProviderTerminalLogin.start
               "-NoProfile",
               "-NonInteractive",
               "-Command",
-              "$p = Start-Process -FilePath $env:OPENBOT_LOGIN_EXECUTABLE -Wait -PassThru; exit $p.ExitCode",
+              "$p = Start-Process -FilePath $env:MARION_LOGIN_EXECUTABLE -Wait -PassThru; exit $p.ExitCode",
             ],
-            { stdio: "ignore", windowsHide: true, env: { ...process.env, OPENBOT_LOGIN_EXECUTABLE: cli.executable } },
+            { stdio: "ignore", windowsHide: true, env: { ...process.env, MARION_LOGIN_EXECUTABLE: cli.executable } },
           )
         : spawn("xterm", ["-e", cli.executable], {
             stdio: "ignore",

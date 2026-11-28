@@ -4,29 +4,28 @@ import {
   type AgentDefaultsAgentValues,
   type AgentDefaultsOverview,
   agentDefaultChoiceValues,
-  type OpenBotDesktopApi,
+  type MarionDesktopApi,
   type UpdateAgentDefaultsInput,
-} from "@openbot/contracts/ipc";
-import { Alert, AlertContent, AlertDescription, ItemGroup, SettingsSection } from "@openbot/ui";
-import type { RoleAgent } from "@openbot/ui/features/servers/ServerRoles";
+} from "@marion/contracts/ipc";
+import { Alert, AlertContent, AlertDescription, ItemGroup, SettingsSection } from "@marion/ui";
+import type { AgentProfile } from "@marion/ui/data";
 import {
   type AgentDefaultsAgent,
   agentDefaultSettingTitle,
   SettingsAgentsTab,
-} from "@openbot/ui/features/settings/SettingsAgentsTab";
-import { currentText, useText } from "@openbot/ui/text";
+} from "@marion/ui/features/settings/SettingsAgentsTab";
+import { currentText, useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createStore, onSettled, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { ServerMediaApprovalSetting } from "./ServerMediaApprovalSetting";
 import { ServerTimezoneSetting } from "./ServerTimezoneSetting";
 import { ServerTurnLimitsSetting } from "./ServerTurnLimitsSetting";
-import { ServerVoiceModelSetting } from "./ServerVoiceModelSetting";
-import { serverCanAdminister, serverHasAgentDefaults } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
-export type HostAgentDefaultsCalls = Pick<
-  OpenBotDesktopApi["agent"],
+type RoleAgent = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
+
+type HostAgentDefaultsCalls = Pick<
+  MarionDesktopApi["agent"],
   "getAgentDefaultsOverview" | "updateAgentDefaultsOverview" | "setAgentDefaultChoice"
 >;
 
@@ -63,7 +62,6 @@ function showSaveFailure(error: unknown): void {
   const { t, errorMessage } = currentText();
   actionToast.error(errorMessage(error, t("agent.error.settingsFailed")), {
     id: "server-settings-agent-defaults-save-failed",
-    report: { operation: "settings", source: "action", cause_code: "unknown" },
   });
 }
 
@@ -73,7 +71,7 @@ export function createServerAgentsSection(
 ): ServerAgentsSection {
   const { t } = useText();
   const { props, local, actionsAvailable, busy, run } = host;
-  const calls = (): HostAgentDefaultsCalls => props.agentDefaults?.calls ?? window.openbot.agent;
+  const calls = (): HostAgentDefaultsCalls => props.agentDefaults?.calls ?? window.marion.agent;
   const [state, setState] = createStore<AgentsState>({
     overview: null,
     profiles: [],
@@ -85,21 +83,10 @@ export function createServerAgentsSection(
   let writes = 0;
   let reloadAfterWrites = false;
 
-  const defaultsAvailable = () => Boolean(props.agentDefaults) && serverHasAgentDefaults(props.server);
-  const timezone = () =>
-    serverCanAdminister(props.server, "host-timezone-v1") && actionsAvailable() ? props.hostTimezone : undefined;
-  const turnLimits = () =>
-    serverCanAdminister(props.server, "host-turn-limits-v1") && actionsAvailable() ? props.hostTurnLimits : undefined;
-  const voiceModel = () =>
-    !local() && serverCanAdminister(props.server, "host-voice-model-v1") && actionsAvailable()
-      ? props.hostVoiceModel
-      : undefined;
-  const mediaApprovalCredits = () =>
-    serverCanAdminister(props.server, "media-approval-credits-v1") && actionsAvailable()
-      ? props.mediaApprovalCredits
-      : undefined;
-  const available = () =>
-    defaultsAvailable() || Boolean(timezone() || turnLimits() || voiceModel() || mediaApprovalCredits());
+  const defaultsAvailable = () => Boolean(props.agentDefaults);
+  const timezone = () => (props.server !== undefined && actionsAvailable() ? props.hostTimezone : undefined);
+  const turnLimits = () => (props.server !== undefined && actionsAvailable() ? props.hostTurnLimits : undefined);
+  const available = () => defaultsAvailable() || Boolean(timezone() || turnLimits());
 
   function load(serverId: string): void {
     const options = props.agentDefaults;
@@ -138,7 +125,7 @@ export function createServerAgentsSection(
     const options = props.agentDefaults;
     if (!options) return;
     if (options.onAgentsChanged) return options.onAgentsChanged(listener);
-    return window.openbot.agent.onScopedEvent(({ serverId, event }) => {
+    return window.marion.agent.onScopedEvent(({ serverId, event }) => {
       if (event.type === "agents-changed") listener(serverId);
     });
   });
@@ -249,31 +236,6 @@ export function createServerAgentsSection(
               </Show>
             </ItemGroup>
           </SettingsSection>
-        </Show>
-        <Show when={!state.setting && mediaApprovalCredits()}>
-          {(options) => (
-            <SettingsSection title={t("server.settings.creditsCard")}>
-              <ItemGroup class="settings-modal-card">
-                <ServerMediaApprovalSetting
-                  {...options()}
-                  serverId={props.server.id}
-                  disabled={Boolean(busy())}
-                  run={run}
-                />
-              </ItemGroup>
-            </SettingsSection>
-          )}
-        </Show>
-        <Show when={!state.setting && voiceModel()}>
-          {(options) => (
-            <ServerVoiceModelSetting
-              {...options()}
-              serverId={props.server.id}
-              disabled={Boolean(busy())}
-              menuMount={host.menuMount()}
-              run={run}
-            />
-          )}
         </Show>
         <Show when={defaultsAvailable()}>
           <AgentDefaults />

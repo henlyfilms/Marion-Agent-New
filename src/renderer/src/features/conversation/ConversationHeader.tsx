@@ -1,4 +1,4 @@
-import { foreignProvider, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { foreignProvider, isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AgentModelId,
   type AgentProviderRef,
@@ -7,12 +7,12 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   providerDisplayName,
   workspaceAccessEnforced,
-} from "@openbot/contracts/ipc";
-import { reasoningLabel } from "@openbot/ui/components/ProviderModelPicker";
-import { findModelOption, providerAccountName } from "@openbot/ui/components/provider-accounts";
-import { ConversationHeader as SharedConversationHeader } from "@openbot/ui/features/conversation/ConversationHeader";
-import { ThreadHeader } from "@openbot/ui/features/conversation/threads/ThreadHeader";
-import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+} from "@marion/contracts/ipc";
+import { reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
+import { findModelOption, providerAccountName } from "@marion/ui/components/provider-accounts";
+import { ConversationHeader as SharedConversationHeader } from "@marion/ui/features/conversation/ConversationHeader";
+import { ThreadHeader } from "@marion/ui/features/conversation/threads/ThreadHeader";
+import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useConversationViewScope } from "./conversation-scope";
@@ -26,7 +26,7 @@ interface BadgeRuntime {
   providerAccountId?: string | undefined;
 }
 
-import { useText } from "@openbot/ui/text";
+import { useText } from "@marion/ui/text";
 
 export function ConversationHeader() {
   const { t } = useText();
@@ -160,18 +160,6 @@ export function ConversationHeader() {
         ultrafast: ultrafast(),
         onFastModeChange: fastModeChange(),
       }}
-      remoteControl={
-        props.remoteDesktopEnabled !== false && props.server?.kind === "remote"
-          ? {
-              enabled: Boolean(props.remoteDesktopSessionActive || props.server.state === "online"),
-              active: Boolean(props.remoteDesktopSessionActive),
-              visible: Boolean(props.remoteDesktopVisible),
-              onOpen: (trigger) => {
-                if (props.server) void props.onOpenRemoteDesktop(props.server.id, trigger);
-              },
-            }
-          : undefined
-      }
       threads={
         <Show when={props.threads}>
           {(threads) => <ThreadHeader {...threads().header} onNew={startNewThread} onMoveToSide={moveThreadToPanel} />}

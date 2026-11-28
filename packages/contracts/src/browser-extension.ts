@@ -1,1 +1,1 @@
-export const CHROME_EXTENSION_URL = "https://chromewebstore.google.com/detail/openbot/eggdpikcggoicfcfdpdihfkinajchpfj";
+export const CHROME_EXTENSION_URL = "https://chromewebstore.google.com/detail/marion/eggdpikcggoicfcfdpdihfkinajchpfj";

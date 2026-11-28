@@ -1,4 +1,4 @@
-import { SIDEBAR_PEOPLE_SECTION_ID } from "@openbot/contracts/ipc";
+import { SIDEBAR_PEOPLE_SECTION_ID } from "@marion/contracts/ipc";
 
 export interface DragSlot {
   bottom: number;
@@ -172,7 +172,7 @@ export function pointInRect(point: SidebarDragPoint, rect: DOMRect | null, scrol
   );
 }
 
-export function closestVerticalSlot<T extends { bottom: number; top: number }>(
+function closestVerticalSlot<T extends { bottom: number; top: number }>(
   slots: Iterable<T>,
   clientY: number,
   scrollDelta: number,

@@ -4,18 +4,13 @@ import type {
   AgentEvent,
   AgentModelChoice,
   AgentWaitsSnapshot,
-  CreditsHold,
-  CreditsHoldAction,
-  MediaApprovalChoice,
-  MediaApprovalRead,
   QueueSnapshot,
   RoutineFields,
-} from "@openbot/contracts/ipc";
-import type { AgentActiveQueues } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-import { approvalIsCut, withWholeApproval } from "@openbot/team-client/runtime-attention";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import type { AgentActiveQueues } from "@marion/contracts/team-protocol/agent-active-queues-v1";
+import { approvalIsCut, withWholeApproval } from "@marion/team-client/runtime-attention";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
-import { desktopAnalytics } from "./analytics";
 import { useAnsweredPrompts } from "./answered-prompts";
 import {
   attentionKey,
@@ -41,12 +36,11 @@ type RoutineSnapshot = { routines: RoutineFields[]; current: boolean };
 const Turns = createSimpleContext({
   name: "Turns",
   init: () => {
-    const { activeServerId, activeServer } = useServers();
+    const { activeServerId } = useServers();
     const { dynamicIslandCoordinator } = useDynamicIsland();
     const { activeAgent, activeAgentId, agentList, agentListSettled, agentStatus, appendUiError } = useAgents();
     const scopeIsCurrent = createScopeGuard();
     const agentPhase = createMemo(() => agentStatus().phase);
-    const connectionSequence = createMemo(() => activeServer()?.connectionSequence);
 
     const scopeServerId = untrack(activeServerId);
     const seed = dynamicIslandCoordinator.serverState(scopeServerId);
@@ -177,7 +171,6 @@ const Turns = createSimpleContext({
         agentId: activeAgentId(),
         agentPhase: agentPhase(),
         serverId: activeServerId(),
-        connectionSequence: connectionSequence(),
       }),
       ({ agentId, serverId }) => {
         if (!agentId) return;
@@ -287,7 +280,6 @@ const Turns = createSimpleContext({
       options?: PromptAnswerOptions,
     ): Promise<boolean> {
       const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
       setSubmittedPromptRequests((current) => ({
         ...current,
         [mark]: promptRequestKey(prompt.turnId, prompt.requestId) ?? undefined,
@@ -297,20 +289,9 @@ const Turns = createSimpleContext({
           requestId: prompt.requestId,
           answers,
         });
-        analytics.track("agent_input_action", {
-          kind: "prompt",
-          decision: "answered",
-          result: "succeeded",
-        });
         return true;
       } catch (error) {
         setSubmittedPromptRequests((current) => ({ ...current, [mark]: undefined }));
-        analytics.track("agent_input_action", {
-          kind: "prompt",
-          decision: "answered",
-          result: "failed",
-          failure_code: "response_failed",
-        });
         if (options?.onError) options.onError(error);
         else appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
         return false;
@@ -328,69 +309,16 @@ const Turns = createSimpleContext({
         (item) => item.agentId === agentId && String(item.requestId) === String(requestId),
       );
       if (!approval) return false;
-      const analytics = desktopAnalytics.scope();
       try {
         await turnsPort().agent.respondToApproval({
           requestId: approval.requestId,
           decision,
         });
         forgetApproval(agentId, approval.requestId);
-        analytics.track("agent_input_action", { kind: "approval", decision, result: "succeeded" });
         return true;
       } catch (error) {
-        analytics.track("agent_input_action", {
-          kind: "approval",
-          decision,
-          result: "failed",
-          failure_code: "response_failed",
-        });
         if (options?.onError) options.onError(error);
         else appendUiError(agentId, error, currentText().t("app.errorStatus.approval"), serverId);
-        return false;
-      }
-    }
-
-    function readMediaApproval(approval: AgentApproval): Promise<MediaApprovalRead> {
-      return turnsPort().agent.readMediaApproval({ agentId: approval.agentId, requestId: approval.requestId });
-    }
-
-    async function respondToCreditsHold(
-      approval: AgentApproval,
-      action: CreditsHoldAction,
-    ): Promise<CreditsHold | null> {
-      const hold = await turnsPort().agent.respondToCreditsHold({
-        agentId: approval.agentId,
-        requestId: approval.requestId,
-        action,
-      });
-      if (!hold) forgetApproval(approval.agentId, approval.requestId);
-      return hold;
-    }
-
-    function setCreditsAskMuted(muted: boolean): Promise<void> {
-      return turnsPort().agent.setCreditsAskMuted({ muted });
-    }
-
-    async function respondToMediaApproval(approval: AgentApproval, choice: MediaApprovalChoice): Promise<boolean> {
-      const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
-      try {
-        await turnsPort().agent.respondToMediaApproval({
-          agentId: approval.agentId,
-          requestId: approval.requestId,
-          choice,
-        });
-        forgetApproval(approval.agentId, approval.requestId);
-        analytics.track("agent_input_action", { kind: "approval", decision: "accept", result: "succeeded" });
-        return true;
-      } catch (error) {
-        analytics.track("agent_input_action", {
-          kind: "approval",
-          decision: "accept",
-          result: "failed",
-          failure_code: "response_failed",
-        });
-        appendUiError(approval.agentId, error, currentText().t("app.errorStatus.approval"), serverId);
         return false;
       }
     }
@@ -484,15 +412,12 @@ const Turns = createSimpleContext({
       const agent = activeAgent();
       if (!agent) return;
       const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
       const queueAgentId = recipientAgentId ?? agent.id;
       const shown = showCancelEdit([queueAgentId, agent.id], deliveryId);
       void turnsPort()
         .agent.cancelQueuedMessage({ agentId: queueAgentId, deliveryId })
-        .then(() => analytics.track("queue_action", { action: "cancel", result: "succeeded" }))
         .catch((error) => {
           rollBackQueueEdit(shown);
-          analytics.track("queue_action", { action: "cancel", result: "failed", failure_code: "cancel_failed" });
           appendUiError(agent.id, error, currentText().t("app.errorStatus.cancel"), serverId);
         });
     }
@@ -512,13 +437,10 @@ const Turns = createSimpleContext({
       const turnId = agent ? activeTurns()[agent.id] : null;
       if (!agent || !turnId) return;
       const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
       const shown = showQueueEdit(agent.id, steerQueueEdit(queues()[agent.id], deliveryId, turnId));
       void turnsPort()
         .agent.steerQueuedMessage({ agentId: agent.id, deliveryId, expectedTurnId: turnId })
-        .then(() => analytics.track("queue_action", { action: "steer", result: "succeeded" }))
         .catch((error) => {
-          analytics.track("queue_action", { action: "steer", result: "failed", failure_code: "steer_failed" });
           rollBackQueueEdit(shown);
           if (activeTurns()[agent.id] !== turnId) return;
           const delivery = queues()[agent.id]?.deliveries.find((item) => item.id === deliveryId);
@@ -536,11 +458,9 @@ const Turns = createSimpleContext({
       const head = queued[0];
       if (head?.editing && head.id !== deliveryId) return;
       const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
       const ids = queued.map((delivery) => delivery.id);
       const port = turnsPort().agent;
       const failed = (error: unknown, status: string) => {
-        analytics.track("queue_action", { action: "send_now", result: "failed", failure_code: "send_now_failed" });
         appendUiError(agent.id, error, status, serverId);
       };
       const moveToHead = (deliveryIds: string[]) => {
@@ -562,7 +482,6 @@ const Turns = createSimpleContext({
         if (!moved || activeTurns()[agent.id] !== turnId) return;
         return port
           .interrupt({ agentId: agent.id, turnId })
-          .then(() => analytics.track("queue_action", { action: "send_now", result: "succeeded" }))
           .catch((error: unknown) => failed(error, currentText().t("app.errorStatus.stop")));
       });
     }
@@ -577,7 +496,6 @@ const Turns = createSimpleContext({
       const agentId = target?.agentId ?? activeAgent()?.id;
       const serverId = target?.serverId ?? activeServerId();
       if (!agentId) return false;
-      const analytics = desktopAnalytics.scope();
       try {
         const input = {
           agentId,
@@ -587,10 +505,8 @@ const Turns = createSimpleContext({
           attachmentDraftIds,
         };
         await turnsPort().agent.updateQueuedMessage(input, serverId);
-        analytics.track("queue_action", { action: "edit", result: "succeeded" });
         return true;
       } catch (error) {
-        analytics.track("queue_action", { action: "edit", result: "failed", failure_code: "edit_failed" });
         appendUiError(agentId, error, currentText().t("app.errorStatus.edit"), serverId);
         return false;
       }
@@ -600,14 +516,11 @@ const Turns = createSimpleContext({
       const agent = activeAgent();
       if (!agent) return;
       const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
       const shown = showQueueEdit(agent.id, reorderQueueEdit(queues()[agent.id], deliveryIds));
       void turnsPort()
         .agent.reorderQueue({ agentId: agent.id, deliveryIds })
-        .then(() => analytics.track("queue_action", { action: "reorder", result: "succeeded" }))
         .catch((error) => {
           rollBackQueueEdit(shown);
-          analytics.track("queue_action", { action: "reorder", result: "failed", failure_code: "reorder_failed" });
           appendUiError(agent.id, error, currentText().t("app.errorStatus.reorder"), serverId);
         });
     }
@@ -621,16 +534,9 @@ const Turns = createSimpleContext({
       const turnId = agent ? (activeTurns()[agent.id] ?? stoppableSubagentTurn(agent)) : null;
       if (!agent || !turnId) return;
       const serverId = activeServerId();
-      const analytics = desktopAnalytics.scope();
       void turnsPort()
         .agent.interrupt({ agentId: agent.id, turnId })
-        .then(() => analytics.track("queue_action", { action: "interrupt", result: "succeeded" }))
         .catch((error) => {
-          analytics.track("queue_action", {
-            action: "interrupt",
-            result: "failed",
-            failure_code: "interrupt_failed",
-          });
           appendUiError(agent.id, error, currentText().t("app.errorStatus.stop"), serverId);
         });
     }
@@ -705,10 +611,6 @@ const Turns = createSimpleContext({
       answerPromptRequest,
       respondToApproval,
       respondToApprovalRequest,
-      readMediaApproval,
-      respondToMediaApproval,
-      respondToCreditsHold,
-      setCreditsAskMuted,
       respondToBrowserTakeover,
       respondToBrowserTakeoverRequest,
       cancelQueuedMessage,

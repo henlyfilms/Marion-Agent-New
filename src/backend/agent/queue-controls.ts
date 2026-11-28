@@ -1,4 +1,4 @@
-import { agentSteersTurns } from "@openbot/contracts/agent-providers";
+import { agentSteersTurns } from "@marion/contracts/agent-providers";
 import type {
   ConversationMessageSender,
   QueueDelivery,
@@ -6,9 +6,9 @@ import type {
   ReorderQueueInput,
   SteerQueuedMessageInput,
   UpdateQueuedMessageInput,
-} from "@openbot/contracts/ipc";
-import { QueueEditRejectedError, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { QueueEditRejectedError, type QueueEditRequest } from "@marion/contracts/team-protocol/queue-edit-v1";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -394,7 +394,7 @@ export function steerNoteFor(provider: AgentProvider, sender: QueueDelivery["sen
   return sender.kind === "agent" ? steerNote("teammate") : null;
 }
 
-export class SteerUnsupportedError extends Error {
+class SteerUnsupportedError extends Error {
   constructor(message = sourceText("error.backend.steerUnsupported")) {
     super(message);
   }

@@ -1,4 +1,4 @@
-export const APP_LANGUAGES = [
+const APP_LANGUAGES = [
   "system",
   "en",
   "ar",

@@ -8,9 +8,9 @@ import type {
   BrowserTab,
   BrowserWindowEvent,
   BrowserWindowModel,
-  OpenBotDesktopApi,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+  MarionDesktopApi,
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import browserTakeoverPreviewUrl from "../../stories/assets/browser-takeover-preview.svg";
 import { STORY_BROWSER_CONTROL, STORY_BROWSER_TABS } from "./fixtures";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
@@ -51,7 +51,7 @@ export function createMockBrowser(
     emitAgentEvent({ type: "browser-changed", tabs: browserTabs, activeTabId: activeBrowserTabId });
   };
 
-  const browser: OpenBotDesktopApi["browser"] = {
+  const browser: MarionDesktopApi["browser"] = {
     open: async (input: BrowserOpenInput) => {
       const tab: BrowserTab = {
         id: `browser-tab-${browserTabs.length + 1}`,
@@ -138,23 +138,12 @@ export function createMockBrowser(
       return clone(preview);
     },
     setVisible: async () => undefined,
-    startLiveView: async (tabId) => {
-      emit(browserLiveViewListeners, { type: "stopped", tabId, reason: "The preview has no host to watch." });
-    },
-    stopLiveView: async () => undefined,
-    sendLiveViewInput: async () => undefined,
-    onLiveViewEvent: (listener) => {
-      browserLiveViewListeners.add(listener);
-      return () => browserLiveViewListeners.delete(listener);
-    },
     onDisplayState: (listener) => {
       browserDisplayListeners.add(listener);
       return () => browserDisplayListeners.delete(listener);
     },
     openPictureInPicture: async (bounds) => bounds ?? { x: 16, y: 16, width: 420, height: 300 },
     closePictureInPicture: async () => undefined,
-    openLocalSignIn: async () => ({ signedIn: false }),
-    finishLocalSignIn: async ({ send }) => (send ? { cookies: 12, signedIn: true } : null),
     answerHttpSignIn: async ({ tabId }) => {
       if (!browserTabs.some((tab) => tab.id === tabId && tab.httpSignIn))
         throw new Error(sourceText("error.backend.browserHttpSignInInactive"));

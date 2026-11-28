@@ -1,5 +1,5 @@
-import type { ComputerUseCoveredArea } from "@openbot/contracts/ipc";
-import { useText } from "@openbot/ui/text";
+import type { ComputerUseCoveredArea } from "@marion/contracts/ipc";
+import { useText } from "@marion/ui/text";
 
 export interface ComputerUseWindowHighlightProps {
   windowTitle: string;

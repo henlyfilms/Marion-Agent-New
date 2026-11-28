@@ -1,4 +1,4 @@
-import { APP_LANGUAGES, type AppLanguage } from "@openbot/contracts/app-language";
+import type { AppLanguage } from "@marion/contracts/app-language";
 
 export interface AppLanguageOption {
   readonly id: AppLanguage;
@@ -24,8 +24,6 @@ const LABELS: Record<AppLanguage, AppLanguageOption> = {
   tr: { id: "tr", label: "Türkçe", lang: "tr" },
   zh: { id: "zh", label: "简体中文", lang: "zh-CN" },
 };
-
-export const APP_LANGUAGE_OPTIONS: readonly AppLanguageOption[] = APP_LANGUAGES.map((id) => LABELS[id]);
 
 export function appLanguageOption(id: AppLanguage): AppLanguageOption {
   return LABELS[id] ?? LABELS.system;

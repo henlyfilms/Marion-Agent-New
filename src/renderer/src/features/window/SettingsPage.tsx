@@ -1,21 +1,15 @@
-import type { AppTextKey } from "@openbot/i18n";
-import { Button, Server, Store } from "@openbot/ui";
-import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import type { ConnectorId } from "@openbot/ui/features/connectors/connectors";
-import { waitForSettingRow } from "@openbot/ui/features/conversation/agent-setting-links";
+import type { AppTextKey } from "@marion/i18n";
+import { Button, Server, Store } from "@marion/ui";
+import { CONNECTOR_LISTINGS } from "@marion/ui/features/connectors/connector-catalog";
+import type { ConnectorId } from "@marion/ui/features/connectors/connectors";
+import { waitForSettingRow } from "@marion/ui/features/conversation/agent-setting-links";
 import { createEffect, createSignal, For, flush, onCleanup, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
 import { useConnectors } from "../connectors/connectors-context";
-import { canManageStorage, serverHasBackgroundProcesses } from "../files/storage-usage";
 import type { ServerSettingsSection } from "../servers/ServerSettingsModal";
-import {
-  activeServerHasProviderSettings,
-  PROVIDER_SEARCH_NAMES,
-  serverHasAgentDefaults,
-  serverSupportsCapability,
-} from "../servers/server-capabilities";
+import { PROVIDER_SEARCH_NAMES } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -23,8 +17,6 @@ import { navItem, navItems, type SettingsTab, settingsRowShown, settingsTabShown
 import {
   openFirstSettingsSection,
   PersonalSettingsLink,
-  ServerSettingsLink,
-  ServerSettingsPageTitle,
   SettingsPageFrame,
   SettingsSearchField,
 } from "./SettingsPageFrame";
@@ -119,7 +111,7 @@ export function SettingsPage(props: { kind: SettingsKind }) {
   const platform = usePlatform();
   const connectors = useConnectors();
   const { activeServer } = useServers();
-  const { signedInAccount } = useAuth();
+  const { owner } = useAuth();
   const [personalQuery, setPersonalQuery] = createSignal("");
   const query = () => (props.kind === "personal" ? personalQuery() : windowPage.serverSettingsQuery());
   const setQuery = (value: string) =>
@@ -135,14 +127,10 @@ export function SettingsPage(props: { kind: SettingsKind }) {
     if (!server) return personal;
     return [
       ...personal,
-      ...(activeServerHasProviderSettings(server) ? [PROVIDERS_ROW] : []),
-      ...(serverSupportsCapability(server, "agent-import-v1") ? [IMPORT_ROW] : []),
-      ...(serverHasAgentDefaults(server) ? AGENTS_ROWS : []),
-      ...(serverHasBackgroundProcesses(server) &&
-      canManageStorage(server) &&
-      (server.kind === "local" || server.state === "online")
-        ? [BACKGROUND_PROCESSES_ROW]
-        : []),
+      PROVIDERS_ROW,
+      IMPORT_ROW,
+      ...AGENTS_ROWS,
+      BACKGROUND_PROCESSES_ROW,
       MARKETPLACE_APPS_ROW,
       ...connectors.active.available().map(
         ({ id }): MarketplaceRow => ({
@@ -214,38 +202,17 @@ export function SettingsPage(props: { kind: SettingsKind }) {
   return (
     <SettingsPageFrame
       heading={
-        <Show
-          when={props.kind === "personal"}
-          fallback={
-            <Show when={serverSettings.serverSettingsTarget()}>
-              {(server) => <ServerSettingsPageTitle server={server()} />}
-            </Show>
-          }
-        >
-          <h1 class="settings-page-title" tabindex={-1}>
-            {i18n.t("app.settingsPage.title")}
-          </h1>
-        </Show>
+        <h1 class="settings-page-title" tabindex={-1}>
+          {i18n.t(props.kind === "personal" ? "app.settingsPage.title" : "settings.tab.agentsAndData.title")}
+        </h1>
       }
       sectionsHidden={results() !== null}
       footer={
-        <Show
-          when={props.kind === "personal"}
-          fallback={
-            <PersonalSettingsLink
-              account={signedInAccount()}
-              onOpen={() => settings.openAppSettings(serverSettings.serverSettingsRestoreTarget())}
-            />
-          }
-        >
-          <Show when={activeServer()}>
-            {(server) => (
-              <ServerSettingsLink
-                server={server()}
-                onOpen={() => serverSettings.openServerSettings(server().id, settings.appSettingsRestoreTarget())}
-              />
-            )}
-          </Show>
+        <Show when={props.kind === "server"}>
+          <PersonalSettingsLink
+            account={owner()}
+            onOpen={() => settings.openAppSettings(serverSettings.serverSettingsRestoreTarget())}
+          />
         </Show>
       }
       onMounts={(mounts) => {
@@ -293,7 +260,7 @@ export function SettingsPage(props: { kind: SettingsKind }) {
                         ? i18n.t(tab.titleKey)
                         : marketplace
                           ? i18n.t("marketplace.title")
-                          : (activeServer()?.name ?? "");
+                          : i18n.t("settings.tab.agentsAndData.title");
                     const titleKey =
                       "section" in row || "app" in row || row.anchor ? row.titleKey : navItem(row.tab).descriptionKey;
                     return (

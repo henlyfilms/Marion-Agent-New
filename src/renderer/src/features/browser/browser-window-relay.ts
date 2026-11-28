@@ -1,14 +1,13 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
   BrowserTab,
   BrowserWindowAction,
   BrowserWindowModel,
   BrowserWindowTabDetails,
   ServerSummary,
-} from "@openbot/contracts/ipc";
-import type { BrowserHistoryEntry } from "@openbot/ui/features/browser/browser-suggestions";
+} from "@marion/contracts/ipc";
+import type { BrowserHistoryEntry } from "@marion/ui/features/browser/browser-suggestions";
 import { createEffect, onCleanup, snapshot } from "solid-js";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import type { BrowserPort } from "./browser-port";
 import { browserSessionHistory, canReopenBrowserTab } from "./browser-tab-session";
 
@@ -40,10 +39,8 @@ function fitsWindowModel(entry: BrowserHistoryEntry): boolean {
 }
 
 function browserWindowModel(source: BrowserWindowSource): BrowserWindowModel {
-  const server = source.server();
   const tabs = source.tabs();
   const activeTabId = source.activeTabId() ?? null;
-  const remoteView = server?.kind === "remote" && serverSupportsCapability(server, "browser-view");
   return {
     tabs,
     activeTabId,
@@ -51,8 +48,6 @@ function browserWindowModel(source: BrowserWindowSource): BrowserWindowModel {
     history: browserSessionHistory(source.serverId()).filter(fitsWindowModel),
     canReopen: canReopenBrowserTab(source.serverId()),
     canCloseTabs: true,
-    liveViewTabId: remoteView ? activeTabId : null,
-    liveViewClipboard: serverSupportsCapability(server, "browser-view-clipboard"),
     shortcuts: source.macShortcuts() ? "mac" : "pc",
   };
 }

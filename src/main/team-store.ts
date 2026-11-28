@@ -11,24 +11,22 @@ import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
-import { type HostKeyHandover, hostKeyHandoverStatement } from "@openbot/contracts/host-key-handover";
-import { DEFAULT_TEAM_MEMBER_LIMIT, INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { permanentInviteExpiresAt } from "@openbot/contracts/invite-links";
+import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@marion/contracts/avatar-images";
+import { type HostKeyHandover, hostKeyHandoverStatement } from "@marion/contracts/host-key-handover";
+import { DEFAULT_TEAM_MEMBER_LIMIT, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AvatarColor,
   type AvatarImageInput,
-  type CentralAuthUser,
   isAvatarColor,
   type TeamInviteSummary,
   type TeamMemberSummary,
   type TeamRole,
   type TeamSessionSummary,
-} from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { normalizeEmailAddress, slugifyTeamServerName } from "@openbot/contracts/validation";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { type ServerAppearance, serverAppearanceOrNull } from "@marion/contracts/team-protocol/host-appearance-v1";
+import { normalizeEmailAddress, slugifyTeamServerName } from "@marion/contracts/validation";
+import { sourceText } from "@marion/i18n/source";
 import { Context, Deferred, Effect, Layer, Result, Schema } from "effect";
 import {
   isEmptyStoredFile,
@@ -38,6 +36,14 @@ import {
   writeFileAtomically,
 } from "../backend/atomic-json-file";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+
+interface TeamAccount {
+  id: string;
+  email: string;
+  name: string | null;
+  avatarUrl: string | null;
+  chatColor?: AvatarColor | null;
+}
 
 class TeamStoreFiles extends Context.Service<
   TeamStoreFiles,
@@ -53,7 +59,7 @@ class TeamStoreFiles extends Context.Service<
       options?: WriteJsonFileOptions,
     ): Effect.Effect<void, RemoteWorkflowError>;
   }
->()("openbot/main/TeamStoreFiles") {
+>()("marion/main/TeamStoreFiles") {
   static readonly layer = Layer.succeed(
     TeamStoreFiles,
     TeamStoreFiles.of({
@@ -70,13 +76,14 @@ class TeamStoreFiles extends Context.Service<
   );
 }
 
+const PERMANENT_INVITE_EXPIRES_AT = new Date(8_640_000_000_000_000).toISOString();
 const scrypt = promisify(scryptCallback);
-export const TEAM_STORE_FILE = "openbot-team-server-v2.json";
-export const LEGACY_TEAM_STORE_FILE = "openbot-team-server-v1.json";
+export const TEAM_STORE_FILE = "marion-team-server-v2.json";
+export const LEGACY_TEAM_STORE_FILE = "marion-team-server-v1.json";
 const INVITE_TTL_MS = 24 * 60 * 60 * 1_000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 
-export class TeamStoreError extends Schema.TaggedError<TeamStoreError>()("TeamStoreError", { message: Schema.String }) {
+class TeamStoreError extends Schema.TaggedError<TeamStoreError>()("TeamStoreError", { message: Schema.String }) {
   constructor(message = "") {
     super({ message });
   }
@@ -297,7 +304,7 @@ export class TeamStore {
   ).bind(this);
 
   readonly activateAccount = Effect.fn("TeamStore.activateAccount")(
-    function* (this: TeamStore, user: CentralAuthUser): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+    function* (this: TeamStore, user: TeamAccount): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
       const hosts = this.#file.hosts;
       const unbound = hosts.find((host) => {
@@ -391,7 +398,7 @@ export class TeamStore {
     return this.#state?.members.find((member) => member.role === "owner")?.id ?? null;
   }
 
-  getOwnerAnalyticsIdentity(): Pick<CentralAuthUser, "id" | "email"> | null {
+  getOwnerAnalyticsIdentity(): Pick<TeamAccount, "id" | "email"> | null {
     const owner = this.#state?.members.find((member) => member.role === "owner");
     return owner?.accountId && owner.email ? { id: owner.accountId, email: owner.email } : null;
   }
@@ -400,7 +407,7 @@ export class TeamStore {
     return this.#state?.members.find((member) => member.id === memberId)?.accountId ?? null;
   }
 
-  assertOwnerAccount(user: CentralAuthUser): void {
+  assertOwnerAccount(user: TeamAccount): void {
     const owner = this.#state?.members.find((member) => member.role === "owner");
     if (!owner?.email) {
       throw new TeamStoreError(sourceText("error.team.ownerNotLinked"));
@@ -496,7 +503,7 @@ export class TeamStore {
     function* (
       this: TeamStore,
       serverName: string,
-      user: CentralAuthUser,
+      user: TeamAccount,
       logo?: AvatarImageInput | null,
       options: { serverId?: string } = {},
     ): Effect.fn.Return<TeamIdentity, RemoteWorkflowError, TeamStoreFiles> {
@@ -920,7 +927,7 @@ export class TeamStore {
     function* (
       this: TeamStore,
       serverId: string,
-      user: CentralAuthUser,
+      user: TeamAccount,
     ): Effect.fn.Return<string[], RemoteWorkflowError, TeamStoreFiles> {
       const host = this.#file.hosts.find((candidate) => candidate.serverId === serverId);
       const owner = host ? hostOwner(host) : undefined;
@@ -1102,7 +1109,7 @@ export class TeamStore {
         id: randomUUID(),
         tokenHash: hashToken(token),
         role,
-        expiresAt: permanent ? permanentInviteExpiresAt() : new Date(Date.now() + INVITE_TTL_MS).toISOString(),
+        expiresAt: permanent ? PERMANENT_INVITE_EXPIRES_AT : new Date(Date.now() + INVITE_TTL_MS).toISOString(),
         usedAt: null,
         email,
         permanent,
@@ -1131,7 +1138,7 @@ export class TeamStore {
     function* (
       this: TeamStore,
       token: string,
-      user: CentralAuthUser,
+      user: TeamAccount,
     ): Effect.fn.Return<AuthenticatedMember, RemoteWorkflowError, TeamStoreFiles> {
       const state = yield* remoteDecode(() => this.#requireState());
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
@@ -1184,7 +1191,7 @@ export class TeamStore {
   readonly loginWithAccount = Effect.fn("TeamStore.loginWithAccount")(
     function* (
       this: TeamStore,
-      user: CentralAuthUser,
+      user: TeamAccount,
     ): Effect.fn.Return<AuthenticatedMember, RemoteWorkflowError, TeamStoreFiles> {
       const state = yield* remoteDecode(() => this.#requireState());
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
@@ -1399,7 +1406,7 @@ export class TeamStore {
   ).bind(this);
 
   readonly syncAccount = Effect.fn("TeamStore.syncAccount")(
-    function* (this: TeamStore, user: CentralAuthUser): Effect.fn.Return<boolean, RemoteWorkflowError, TeamStoreFiles> {
+    function* (this: TeamStore, user: TeamAccount): Effect.fn.Return<boolean, RemoteWorkflowError, TeamStoreFiles> {
       yield* remoteDecode(() => this.#requireState());
       if (!(yield* remoteDecode(() => this.#applyAccount(user)))) return false;
       yield* this.#persistEffect();
@@ -1409,7 +1416,7 @@ export class TeamStore {
     Effect.uninterruptible,
   ).bind(this);
 
-  #applyAccount(user: CentralAuthUser): boolean {
+  #applyAccount(user: TeamAccount): boolean {
     const state = this.#requireState();
     const email = normalizeEmail(user.email);
     const member =
@@ -1555,7 +1562,7 @@ export class TeamStore {
   });
 }
 
-export function fingerprint(publicKey: string): string {
+function fingerprint(publicKey: string): string {
   return createHash("sha256").update(publicKey).digest("base64url");
 }
 
@@ -1634,7 +1641,7 @@ function normalizeAvatarUrl(value: string | null): string | null {
   return url.toString();
 }
 
-export function validateServerName(value: string): void {
+function validateServerName(value: string): void {
   const normalized = value.trim();
   if (normalized.length < INPUT_LIMITS.serverNameMin || normalized.length > INPUT_LIMITS.serverName) {
     throw new TeamStoreError(

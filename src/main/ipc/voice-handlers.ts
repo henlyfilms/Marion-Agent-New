@@ -3,7 +3,6 @@ import type {
   SpeechAudio,
   SpeechModelStatus,
   SpeechSettings,
-  VoiceLiveEvent,
   VoiceLiveSession,
   VoiceModelStatus,
   VoiceServerProbe,
@@ -12,21 +11,12 @@ import type {
   VoiceSettingsState,
   VoiceStream,
   VoiceTranscriptionResult,
-} from "@openbot/contracts/ipc";
-import {
-  decodeLiveVoiceSessionResponse,
-  isLiveVoiceName,
-  LIVE_VOICE_CAPABILITY,
-  LIVE_VOICE_ROUTES,
-} from "@openbot/contracts/team-protocol/live-voice-v1";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import type { WebContents } from "electron";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { liveVoiceOf } from "../live-voice-choice";
-import { acceptEmpty } from "../remote-host-decoding";
-import type { RemoteServerManager } from "../remote-server-manager";
-import { voiceLiveEventFromWire } from "../team-api/route-live-voice";
 import type { VoiceServerService } from "../voice-server-service";
 import type { VoiceSpeechService } from "../voice-speech-service";
 import type { VoiceTranscriptionService } from "../voice-transcription-service";
@@ -55,45 +45,16 @@ export interface VoiceIpcDependencies {
   speech: VoiceSpeechService;
   server: VoiceServerService;
   service: Pick<AgentService, "prepareVoiceRecording" | "startLiveVoice" | "stopLiveVoice">;
-  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability" | "on">;
-  forwardLiveEvent(event: VoiceLiveEvent): void;
 }
-
-const REMOTE_LIVE_START_TIMEOUT_MS = 60_000;
 
 export function voiceIpcHandlers({
   voice,
   speech,
   server,
   service,
-  remoteServers,
-  forwardLiveEvent,
 }: VoiceIpcDependencies): Pick<IpcGroupHandlers, "voice"> {
   const liveSessions = new WeakMap<WebContents, Set<string>>();
-  const remoteSessions = new Map<string, string>();
-  const stopLive = (sessionId: string): Promise<void> => {
-    const serverId = remoteSessions.get(sessionId);
-    if (serverId === undefined) return runCauseEffect(service.stopLiveVoice(sessionId));
-    remoteSessions.delete(sessionId);
-    return runCauseEffect(
-      remoteServers.request(serverId, LIVE_VOICE_ROUTES.stop, acceptEmpty, {
-        method: "POST",
-        body: { sessionId },
-      }),
-    );
-  };
-  remoteServers.on("liveVoice", (_serverId, event) => {
-    if (event.kind === "ended") remoteSessions.delete(event.sessionId);
-    forwardLiveEvent(voiceLiveEventFromWire(event));
-  });
-  remoteServers.on("changed", (servers) => {
-    const online = new Set(servers.filter((summary) => summary.state === "online").map(({ id }) => id));
-    for (const [sessionId, serverId] of remoteSessions)
-      if (!online.has(serverId)) {
-        void stopLive(sessionId).catch(() => undefined);
-        forwardLiveEvent({ type: "ended", sessionId, error: null });
-      }
-  });
+  const stopLive = (sessionId: string): Promise<void> => runCauseEffect(service.stopLiveVoice(sessionId));
   const stopLiveSessions = (owner: WebContents) => {
     const sessions = liveSessions.get(owner);
     if (!sessions) return;
@@ -204,26 +165,9 @@ export function voiceIpcHandlers({
           const settings = speech.getSettings();
           if (!settings.codexLive) throw new Error(sourceText("error.voice.live.off"));
           const codexLiveVoice = liveVoiceOf(settings);
-          const session = await routeToServer(serverId, {
-            local: () => runCauseEffect(service.startLiveVoice(input, codexLiveVoice)),
-            remote: async (target) => {
-              if (!remoteServers.supportsCapability(target, LIVE_VOICE_CAPABILITY))
-                throw new Error(sourceText("error.team.liveVoiceUnsupported"));
-              const started = await runCauseEffect(
-                remoteServers.request(target, LIVE_VOICE_ROUTES.start, decodeLiveVoiceSessionResponse, {
-                  method: "POST",
-                  body: {
-                    agentId: input.agentId,
-                    sdp: input.sdp,
-                    ...(isLiveVoiceName(codexLiveVoice) ? { voice: codexLiveVoice } : {}),
-                  },
-                  timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
-                }),
-              );
-              remoteSessions.set(started.sessionId, target);
-              return started;
-            },
-          });
+          const session = await routeToServer(serverId, () =>
+            runCauseEffect(service.startLiveVoice(input, codexLiveVoice)),
+          );
           if (event.sender.isDestroyed()) {
             await stopLive(session.sessionId);
             throw new Error(sourceText("error.voice.live.disconnected"));

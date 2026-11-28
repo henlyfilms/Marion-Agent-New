@@ -10,7 +10,7 @@ import {
 import { isQueueDelivery, type QueueDelivery } from "./ipc-queue";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
-export const AGENT_TASK_LIMIT_MAX = 4;
+const AGENT_TASK_LIMIT_MAX = 4;
 export const HOST_AGENT_TASK_LIMIT_MAX = 64;
 export const AGENT_TASK_LIMIT_DEFAULT = 4;
 
@@ -30,10 +30,10 @@ export function agentTaskLimit(
   return agent.taskLimit ?? hostDefault;
 }
 
-export const AGENT_TASK_STATES = ["running", "queued", "idle", "closed"] as const;
-export type AgentTaskState = (typeof AGENT_TASK_STATES)[number];
+const AGENT_TASK_STATES = ["running", "queued", "idle", "closed"] as const;
+type AgentTaskState = (typeof AGENT_TASK_STATES)[number];
 
-export const AGENT_TASK_HOLDS = [
+const AGENT_TASK_HOLDS = [
   "task-limit",
   "agent-restarting",
   "usage-limit",
@@ -57,7 +57,7 @@ export interface AgentTaskAwaitedReply {
   status: (typeof AGENT_TASK_AWAITED_STATES)[number];
 }
 
-export function isAgentTaskAwaitedReply(value: unknown): value is AgentTaskAwaitedReply {
+function isAgentTaskAwaitedReply(value: unknown): value is AgentTaskAwaitedReply {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.messageId) &&
@@ -66,7 +66,7 @@ export function isAgentTaskAwaitedReply(value: unknown): value is AgentTaskAwait
   );
 }
 
-export interface AgentTaskQueuedMessage {
+interface AgentTaskQueuedMessage {
   deliveryId: string;
   text: string;
   createdAt: string;
@@ -236,7 +236,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
   );
 }
 
-export function isAgentTaskBranch(value: unknown): value is AgentTaskBranch {
+function isAgentTaskBranch(value: unknown): value is AgentTaskBranch {
   return (
     isDynamicRecord(value) &&
     (value.sourceTaskId === null || isIdentifier(value.sourceTaskId)) &&

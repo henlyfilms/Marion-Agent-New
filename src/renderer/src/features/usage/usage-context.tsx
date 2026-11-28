@@ -1,9 +1,7 @@
-import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { createCrmEnabled } from "../crm/crm-enabled";
 import { desktopCrmHost } from "../crm/crm-port";
-import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
 type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm";
@@ -24,7 +22,7 @@ const context = createSimpleContext({
     const { activeServer, activeServerId } = useServers();
     const crmServerId = createMemo(() => {
       const server = activeServer();
-      return serverCanAdminister(server, CRM_CAPABILITY) ? server.id : undefined;
+      return server !== undefined ? server.id : undefined;
     });
     const crm = createCrmEnabled(
       createMemo(() => {

@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
 
-export type PlatformLogoVariant = "linux" | "macos" | "windows";
-export type MobilePlatformLogoVariant = "android" | "ios";
-export type BrowserLogoVariant = "chrome";
+type PlatformLogoVariant = "linux" | "macos" | "windows";
+type MobilePlatformLogoVariant = "android" | "ios";
+type BrowserLogoVariant = "chrome";
 
 export interface PlatformLogoProps {
   platform: PlatformLogoVariant | MobilePlatformLogoVariant | BrowserLogoVariant;

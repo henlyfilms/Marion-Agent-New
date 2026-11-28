@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { AgentEvent, AgentSummary, SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
+import type { AgentEvent, AgentSummary, SidebarLayoutSnapshot } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { Deferred, Effect, Result, Schema } from "effect";
 import type { AgentService } from "../agent-service";
 import { type AgentStore, duplicationProfileSignature } from "../agent-store";
@@ -249,7 +249,7 @@ type DuplicatingAgents = Pick<
 >;
 type DuplicateSidebar = Pick<SidebarLayoutStore, "placeDuplicateAfter" | "removeAgent">;
 
-export class AgentDuplicationFailed extends Schema.TaggedError<AgentDuplicationFailed>()("AgentDuplicationFailed", {
+class AgentDuplicationFailed extends Schema.TaggedError<AgentDuplicationFailed>()("AgentDuplicationFailed", {
   cause: Schema.Defect(),
 }) {}
 

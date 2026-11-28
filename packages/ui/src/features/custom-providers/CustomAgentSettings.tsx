@@ -5,8 +5,8 @@ import {
   type CustomAgentSummary,
   type CustomProviderRestart,
   type SaveCustomAgentInput,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
   ConfirmDialog,
@@ -24,7 +24,7 @@ import {
   Text,
   Trash2,
   X,
-} from "@openbot/ui";
+} from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { CustomAcpAgentDialog } from "./CustomAcpAgentDialog";

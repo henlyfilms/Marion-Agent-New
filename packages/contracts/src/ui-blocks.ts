@@ -29,21 +29,21 @@ export const UI_BLOCK_LIMITS = {
   timestamp: 160,
 } as const;
 
-export const UI_BLOCK_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/u;
+const UI_BLOCK_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/u;
 
 export const UI_BLOCK_SUBMIT_ACTION_ID = "submit";
 export const UI_BLOCK_TEXT_ACTION_ID = "_text";
 export const UI_CHOICE_VALUES_KEY = "selected";
 export const UI_CONFIRM_ACTION_QUESTION_ID = "action";
-export const UI_QUICK_REPLIES_QUESTION_ID = "reply";
-export const UI_CHOICE_QUESTION_ID = "choice";
+const UI_QUICK_REPLIES_QUESTION_ID = "reply";
+const UI_CHOICE_QUESTION_ID = "choice";
 export const UI_CONFIRM_EDIT_ACTION_ID = "edit_preview";
 export const UI_CONFIRM_PREVIEW_ANSWER_ID = "_preview";
 
 const LEGACY_KEY_IDS: ReadonlySet<string> = new Set(["botId", "recipientBotId", "recipientBotIds", "senderBotId"]);
 
 export type UiActionStyle = "primary" | "secondary" | "ghost" | "danger";
-export const UI_ACTION_STYLES = ["primary", "secondary", "ghost", "danger"] as const satisfies readonly UiActionStyle[];
+const UI_ACTION_STYLES = ["primary", "secondary", "ghost", "danger"] as const satisfies readonly UiActionStyle[];
 
 export interface UiAction {
   id: string;
@@ -52,18 +52,18 @@ export interface UiAction {
   confirm?: boolean;
 }
 
-export interface UiConfirmValueField {
+interface UiConfirmValueField {
   label: string;
   value: string;
 }
 
-export interface UiConfirmSelectField {
+interface UiConfirmSelectField {
   label: string;
   select: string;
   options: string[];
 }
 
-export type UiConfirmField = UiConfirmValueField | UiConfirmSelectField;
+type UiConfirmField = UiConfirmValueField | UiConfirmSelectField;
 
 export interface UiConfirmBlock {
   type: "confirm";
@@ -75,7 +75,7 @@ export interface UiConfirmBlock {
   actions: UiAction[];
 }
 
-export interface UiOption {
+interface UiOption {
   id: string;
   label: string;
 }
@@ -87,7 +87,7 @@ export interface UiQuickRepliesBlock {
   allowText?: boolean;
 }
 
-export interface UiChoiceOption extends UiOption {
+interface UiChoiceOption extends UiOption {
   meta?: string;
   selected?: boolean;
 }
@@ -100,7 +100,7 @@ export interface UiChoiceBlock {
   submit?: string;
 }
 
-export interface UiFormTextField {
+interface UiFormTextField {
   id: string;
   kind: "text" | "textarea";
   label: string;
@@ -110,7 +110,7 @@ export interface UiFormTextField {
   secret?: boolean;
 }
 
-export interface UiFormOptionsField {
+interface UiFormOptionsField {
   id: string;
   kind: "select" | "segmented";
   label?: string;
@@ -119,7 +119,7 @@ export interface UiFormOptionsField {
   value?: string;
 }
 
-export interface UiFormDateField {
+interface UiFormDateField {
   id: string;
   kind: "date";
   label: string;
@@ -128,7 +128,6 @@ export interface UiFormDateField {
 }
 
 export type UiFormField = UiFormTextField | UiFormOptionsField | UiFormDateField;
-export type UiFormFieldKind = UiFormField["kind"];
 
 export interface UiFormBlock {
   type: "form";
@@ -138,9 +137,9 @@ export interface UiFormBlock {
 }
 
 export type UiBlockSpec = UiConfirmBlock | UiQuickRepliesBlock | UiChoiceBlock | UiFormBlock;
-export type UiBlockType = UiBlockSpec["type"];
+type UiBlockType = UiBlockSpec["type"];
 
-export const UI_BLOCK_TYPES = ["confirm", "quick_replies", "choice", "form"] as const satisfies readonly UiBlockType[];
+const UI_BLOCK_TYPES = ["confirm", "quick_replies", "choice", "form"] as const satisfies readonly UiBlockType[];
 
 export type UiBlockValue = string | string[];
 
@@ -151,12 +150,7 @@ export interface UiBlockResponse {
 }
 
 export type UiBlockStatus = "pending" | "answered" | "expired" | "closed";
-export const UI_BLOCK_STATUSES = [
-  "pending",
-  "answered",
-  "expired",
-  "closed",
-] as const satisfies readonly UiBlockStatus[];
+const UI_BLOCK_STATUSES = ["pending", "answered", "expired", "closed"] as const satisfies readonly UiBlockStatus[];
 
 export interface UiBlockAutoAnswer {
   actionId: string;
@@ -194,7 +188,7 @@ export interface UiVaultSavedItem {
   last4?: string;
 }
 
-export interface UiBlockVaultRequest {
+interface UiBlockVaultRequest {
   kind: UiVaultRequestKind;
   saved?: UiVaultSavedItem;
 }
@@ -212,10 +206,6 @@ export interface ConversationUiBlock {
 export const UI_API_KEY_SCOPE_FIELD_ID = "scope";
 
 export const UI_LOCATION_FIELD_ID = "location";
-
-export function isUiBlockType(value: unknown): value is UiBlockType {
-  return isOneOf(UI_BLOCK_TYPES, value);
-}
 
 export function isUiBlockId(value: unknown): value is string {
   return isString(value) && UI_BLOCK_ID_PATTERN.test(value) && !value.startsWith("_") && !LEGACY_KEY_IDS.has(value);
@@ -479,10 +469,6 @@ export function normalizeUiBlockSpec(value: unknown): UiBlockSpec | null {
   return attempt(() => readSpec(value));
 }
 
-export function isUiBlockSpec(value: unknown): value is UiBlockSpec {
-  return normalizeUiBlockSpec(value) !== null;
-}
-
 function actionsOf(spec: UiBlockSpec): readonly UiAction[] {
   return spec.type === "confirm" ? spec.actions : [];
 }
@@ -590,10 +576,6 @@ function readResponse(spec: UiBlockSpec, value: unknown, stored = false): UiBloc
 
 export function validateUiBlockResponse(spec: UiBlockSpec, value: unknown): UiBlockResponse | null {
   return attempt(() => readResponse(spec, value));
-}
-
-export function isUiBlockResponseFor(spec: UiBlockSpec, value: unknown): value is UiBlockResponse {
-  return validateUiBlockResponse(spec, value) !== null;
 }
 
 export function uiBlockActionIsPrivileged(spec: UiBlockSpec, actionId: string): boolean {

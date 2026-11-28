@@ -9,11 +9,11 @@ import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
 class FixtureProcessTimeout extends Error {}
 
-const DIALOG_CASES = 32;
+const DIALOG_CASES = 28;
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const buildRoot = await mkdtemp(join(tmpdir(), "openbot-dialogs-"));
-const reportPath = join(projectRoot, ".openbot-build/browser-dialogs-e2e/report.json");
+const buildRoot = await mkdtemp(join(tmpdir(), "marion-dialogs-"));
+const reportPath = join(projectRoot, ".marion-build/browser-dialogs-e2e/report.json");
 const runId = randomUUID();
 let sourceSha: string | undefined;
 try {

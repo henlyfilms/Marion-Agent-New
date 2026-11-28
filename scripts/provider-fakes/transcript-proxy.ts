@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
-import { isSecretName } from "@openbot/logging";
+import { isSecretName } from "@marion/logging";
 import { assertRedacted, createTranscriptRedactor, type TranscriptJson } from "./transcript-redaction";
 
 export interface TranscriptLine {

@@ -5,9 +5,9 @@ import {
   type ExportInstanceInput,
   INSTANCE_TRANSFER_LIMITS,
   type InstanceTransferPreview,
-} from "@openbot/contracts/ipc";
-import { INSTANCE_TRANSFER_CHUNK_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { INSTANCE_TRANSFER_CHUNK_BYTES } from "@marion/contracts/team-protocol/instance-transfer-chunks-v1";
+import { sourceText } from "@marion/i18n/source";
 import { Deferred, Effect, Exit } from "effect";
 import { diskSpace } from "../backend/storage-usage";
 import { type ArchiveOperationError, archiveCall, archiveFailure } from "./archive-effects";
@@ -86,11 +86,11 @@ function partLength(size: number, index: number): number {
   return Math.min(INSTANCE_TRANSFER_CHUNK_BYTES, size - index * INSTANCE_TRANSFER_CHUNK_BYTES);
 }
 
-export function sha256Hex(bytes: Uint8Array): string {
+function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-export async function readFully(handle: FileHandle, buffer: Buffer, position: number, length: number): Promise<Buffer> {
+async function readFully(handle: FileHandle, buffer: Buffer, position: number, length: number): Promise<Buffer> {
   let read = 0;
   while (read < length) {
     const { bytesRead } = await handle.read(buffer, read, length - read, position + read);
@@ -117,7 +117,7 @@ async function hashParts(path: string, size: number): Promise<{ sha256: string; 
   }
 }
 
-export async function writeFully(handle: FileHandle, bytes: Uint8Array, position: number): Promise<void> {
+async function writeFully(handle: FileHandle, bytes: Uint8Array, position: number): Promise<void> {
   let written = 0;
   while (written < bytes.length) {
     const { bytesWritten } = await handle.write(bytes, written, bytes.length - written, position + written);

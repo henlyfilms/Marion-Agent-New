@@ -1,7 +1,6 @@
 import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type ProviderAccountStatus,
-  type TeamPresenceMember,
   WORKFLOW_MEDIA_MODELS,
   type WorkflowCatalogProvider,
   type WorkflowMediaCatalogModel,
@@ -11,20 +10,18 @@ import {
   workflowAssetClipMedia,
   workflowCatalogMediaModel,
   workflowCatalogSource,
-} from "@openbot/contracts/ipc";
-import { Spinner } from "@openbot/ui";
-import { providerAvailability, providerTurnedOff } from "@openbot/ui/components/provider-model-options";
-import { WorkflowCanvas } from "@openbot/ui/features/workflows/WorkflowCanvas";
-import type { WorkflowAgentProgress } from "@openbot/ui/features/workflows/workflow-board";
+} from "@marion/contracts/ipc";
+import { Spinner } from "@marion/ui";
+import { providerAvailability, providerTurnedOff } from "@marion/ui/components/provider-model-options";
+import { WorkflowCanvas } from "@marion/ui/features/workflows/WorkflowCanvas";
+import type { WorkflowAgentProgress } from "@marion/ui/features/workflows/workflow-board";
 import {
   WORKFLOW_FEATURES_V1,
   type WorkflowCatalogs,
   type WorkflowFeatures,
-} from "@openbot/ui/features/workflows/workflow-model";
-import type { WorkflowPresence } from "@openbot/ui/features/workflows/workflow-presence";
-import { currentText, useText } from "@openbot/ui/text";
+} from "@marion/ui/features/workflows/workflow-model";
+import { currentText, useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
-import { desktopAnalytics } from "../../analytics";
 import { mediaServiceAccountName, noteMediaStepEnded } from "./workflow-media-credits";
 import { createWorkflowsController, type WorkflowRequest } from "./workflows-controller";
 import type { WorkflowHost } from "./workflows-port";
@@ -40,19 +37,16 @@ export function WorkflowsCanvas(props: {
   request?: WorkflowRequest | undefined;
   serverId?: string | undefined;
   agentProgress?: ((agentId: string) => WorkflowAgentProgress | undefined) | undefined;
-  members?: readonly TeamPresenceMember[] | undefined;
-  selfMemberId?: string | null | undefined;
 }) {
   const { t } = useText();
   const workflows = createWorkflowsController(
     untrack(() => props.host),
-    () => desktopAnalytics.scope(),
     untrack(() => props.request),
     untrack(() => props.serverId),
   );
   const [sunra, setSunra] = createSignal(false);
   const [higgsfield, setHiggsfield] = createSignal(false);
-  const [openbot, setOpenbot] = createSignal(false);
+  const [marion, setMarion] = createSignal(false);
   const [serviceAccounts, setServiceAccounts] = createSignal<readonly WorkflowMediaServiceAccount[] | null>(null);
   const [catalog, setCatalog] = createSignal<readonly WorkflowMediaCatalogModel[]>([]);
   const [providersRead, setProvidersRead] = createSignal(false);
@@ -62,28 +56,26 @@ export function WorkflowsCanvas(props: {
   let disposed = false;
   let balanceRequest = 0;
   const readCreditBalance = () => {
-    if (!props.host.mediaSupported()) return;
     balanceRequest += 1;
     const sent = balanceRequest;
     void props.host.workflows
       .mediaCredits()
       .then((answer) => {
-        if (!disposed && sent === balanceRequest) setCreditBalance(answer.openbot?.available ?? null);
+        if (!disposed && sent === balanceRequest) setCreditBalance(answer.marion?.available ?? null);
       })
       .catch(() => undefined);
   };
   const readMediaProviders = () => {
-    if (!props.host.mediaSupported()) return;
     void props.host.workflows
       .mediaProviders()
       .then((providers) => {
         if (disposed) return;
         setSunra(providers.sunra);
         setHiggsfield(providers.higgsfield);
-        setOpenbot(providers.openbot === true);
+        setMarion(providers.marion === true);
         setServiceAccounts(providers.accounts);
         setProvidersRead(true);
-        if (providers.openbot === true) readCreditBalance();
+        if (providers.marion === true) readCreditBalance();
       })
       .catch(() => undefined);
     void props.host.workflows
@@ -143,7 +135,7 @@ export function WorkflowsCanvas(props: {
       }
       if (!ended) return;
       noteMediaStepEnded();
-      if (openbot()) readCreditBalance();
+      if (marion()) readCreditBalance();
     },
   );
   window.addEventListener("focus", readMediaProviders);
@@ -164,33 +156,21 @@ export function WorkflowsCanvas(props: {
     get places() {
       return workflows.places();
     },
-    get discord() {
-      return workflows.discord();
-    },
-    get telegram() {
-      return workflows.telegram();
-    },
-    get slack() {
-      return workflows.slack();
-    },
     get channels() {
       return workflows.channels();
     },
     get imageModels() {
-      if (!props.host.mediaSupported()) return [];
       const fixed = WORKFLOW_MEDIA_MODELS.flatMap((model) => {
-        if (model.provider === "sunra" || model.provider === "higgsfield" || model.provider === "openbot") return [];
+        if (model.provider === "sunra" || model.provider === "higgsfield" || model.provider === "marion") return [];
         if (providerTurnedOff(props.status, model.provider)) return [];
         const status = providerAvailability(props.status, props.models, model.provider, currentText().t);
         if (status.state !== "available") return [];
-        const accounts = props.host.mediaAccountSupported()
-          ? props.status.providers?.find((row) => row.id === model.provider)?.accounts
-          : undefined;
+        const accounts = props.status.providers?.find((row) => row.id === model.provider)?.accounts;
         const { transparent, ...rest } = model;
         return [
           {
             ...rest,
-            ...(transparent && props.host.mediaTransparentSupported() ? { transparent } : {}),
+            ...(transparent ? { transparent } : {}),
             ...(status.apiKeyInUse ? { apiKey: true } : {}),
             ...(accounts && accounts.length > 1 ? { accounts } : {}),
           },
@@ -201,55 +181,54 @@ export function WorkflowsCanvas(props: {
         const accounts = serviceAccountRows(provider);
         return serviceModels(provider).map(({ transparent, ...rest }) => ({
           ...rest,
-          ...(transparent && props.host.mediaTransparentSupported() ? { transparent } : {}),
+          ...(transparent ? { transparent } : {}),
           ...(accounts ? { accounts } : {}),
         }));
       };
-      const credit = openbot()
+      const credit = marion()
         ? catalog()
-            .filter((entry) => entry.provider === "openbot")
+            .filter((entry) => entry.provider === "marion")
             .flatMap((entry) => workflowCatalogMediaModel(entry) ?? [])
         : [];
       return [...credit, ...fixed, ...service("sunra", sunra()), ...service("higgsfield", higgsfield())];
     },
     get imageModelsReady() {
-      return !props.host.mediaSupported() || (providersRead() && catalogRead());
+      return providersRead() && catalogRead();
     },
     get unavailableModels() {
-      if (!props.host.mediaSupported()) return [];
-      const hidden = openbot()
+      const hidden = marion()
         ? []
         : catalog()
-            .filter((entry) => entry.provider === "openbot")
+            .filter((entry) => entry.provider === "marion")
             .map(({ id, name, kinds }) => ({ id, name, kinds }));
       return [...unavailable(), ...hidden];
     },
     get mediaPrice() {
-      return props.host.mediaSupported() ? props.host.workflows.mediaPrice : undefined;
+      return props.host.workflows.mediaPrice;
     },
     get creditBalance() {
-      return openbot() ? creditBalance() : null;
+      return marion() ? creditBalance() : null;
     },
     get mediaSize() {
-      return props.host.mediaSizeSupported();
+      return true;
     },
     get agentFiles() {
-      return props.host.agentFilesSupported();
+      return true;
     },
     get preference() {
       return props.preference;
     },
     get answers() {
-      return props.host.answersSupported();
+      return true;
     },
     get stepSettings() {
-      return props.host.stepSettingsSupported() ? props.host.workflows.stepSettings : undefined;
+      return props.host.workflows.stepSettings;
     },
     get media() {
-      return props.host.mediaSupported() ? props.host.mediaUrl : undefined;
+      return props.host.mediaUrl;
     },
     get mediaPreview() {
-      return props.host.mediaSupported() ? props.host.mediaPreviewUrl : undefined;
+      return props.host.mediaPreviewUrl;
     },
     get files() {
       return workflows.pictures().map((file) =>
@@ -264,59 +243,30 @@ export function WorkflowsCanvas(props: {
       );
     },
     get upload() {
-      return props.host.mediaSupported() ? workflows.uploadPicture : undefined;
-    },
-    get previewWhileUploading() {
-      return props.host.remote();
+      return workflows.uploadPicture;
     },
     get download() {
-      return props.host.mediaSupported() ? workflows.downloadMedia : undefined;
+      return workflows.downloadMedia;
     },
     get self() {
       return props.self;
     },
   };
-  const presenceShown = () => props.host.presenceSupported();
-  const presence = createMemo((): WorkflowPresence | undefined => {
-    if (!presenceShown()) return undefined;
-    const self = props.selfMemberId ?? null;
-    const spots = workflows.spots();
-    return {
-      self,
-      members: (props.members ?? []).filter((member) => member.id === self || spots[member.id] !== undefined),
-      spots: Object.fromEntries(
-        Object.entries(spots).map(([memberId, spot]) => [
-          memberId,
-          { at: spot.at ?? undefined, selected: spot.selected ?? undefined },
-        ]),
-      ),
-    };
-  });
   const features = createMemo<WorkflowFeatures>(() => {
-    const github = props.admin && props.host.githubSupported();
-    const discord = props.admin && workflows.discord().length > 0;
-    const telegram = props.admin && workflows.telegram().length > 0;
-    const slack = props.admin && workflows.slack().length > 0;
+    const github = props.admin;
     const outputs = [
       ...WORKFLOW_FEATURES_V1.outputs.filter((output) => output !== "channel" || workflows.places().length > 0),
       ...(props.admin && workflows.channels().length > 0 ? (["chat-channel"] as const) : []),
     ];
-    const added = [
-      ...(github ? (["github"] as const) : []),
-      ...(discord ? (["discord"] as const) : []),
-      ...(telegram ? (["telegram"] as const) : []),
-      ...(slack ? (["slack"] as const) : []),
-    ];
-    const media = props.host.mediaSupported();
+    const added = [...(github ? (["github"] as const) : [])];
     return {
       ...WORKFLOW_FEATURES_V1,
-      kinds: media ? [...WORKFLOW_FEATURES_V1.kinds, "image", "asset"] : WORKFLOW_FEATURES_V1.kinds,
-      uploads: media,
-      clips: props.host.clipsSupported(),
+      kinds: [...WORKFLOW_FEATURES_V1.kinds, "image", "asset"],
+      uploads: true,
+      clips: true,
       triggers: [...WORKFLOW_FEATURES_V1.triggers, ...added],
       outputs: [...outputs, ...added],
       format: workflows.detail()?.hostFormat ?? WORKFLOW_FEATURES_V1.format,
-      presence: presenceShown(),
     };
   });
   return (
@@ -340,7 +290,6 @@ export function WorkflowsCanvas(props: {
           server={props.serverId}
           readOnly={workflows.readOnly()}
           agentProgress={props.agentProgress}
-          presence={presence()}
           {...workflows.props}
           onRotateWebhookSecret={props.admin ? workflows.props.onRotateWebhookSecret : undefined}
         />

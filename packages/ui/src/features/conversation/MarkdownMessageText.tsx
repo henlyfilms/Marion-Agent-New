@@ -1,16 +1,16 @@
-import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
-import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
+import { fileReferenceName, isFileReference } from "@marion/brand/file-reference";
+import { attachmentReferenceAt } from "@marion/contracts/attachment-references";
 import {
   blockChatMath,
   chatMathBlockInterrupts,
   chatMathBlockStart,
   chatMathStart,
   inlineChatMath,
-} from "@openbot/contracts/chat-math";
-import { chatPreviewKind } from "@openbot/contracts/chat-preview";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
-import { Button, Checkbox, Image as ImageIcon } from "@openbot/ui";
+} from "@marion/contracts/chat-math";
+import { chatPreviewKind } from "@marion/contracts/chat-preview";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import { markdownImageName } from "@marion/contracts/markdown-preview-text";
+import { Button, Checkbox, Image as ImageIcon } from "@marion/ui";
 import { Dynamic } from "@solidjs/web";
 import { Marked, type Token, type Tokens, type TokensList } from "marked";
 import markedCjkFriendly from "marked-cjk-friendly";
@@ -1205,9 +1205,9 @@ function sharedFileTarget(value: string): string | null {
   const path = value.trim();
   if (!path || /[\0\r\n]/u.test(path)) return null;
   const normalized = path.replaceAll("\\", "/");
-  return normalized.startsWith("~/OpenBot/Shared/") ||
-    normalized.startsWith("OpenBot/Shared/") ||
-    normalized.includes("/OpenBot/Shared/")
+  return normalized.startsWith("~/Marion/Shared/") ||
+    normalized.startsWith("Marion/Shared/") ||
+    normalized.includes("/Marion/Shared/")
     ? path
     : null;
 }

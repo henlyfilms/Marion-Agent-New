@@ -25,7 +25,7 @@ function useQuestionnaireContext(component: string): QuestionnaireContextValue {
   return context;
 }
 
-export interface QuestionnaireRootProps extends ComponentProps<"form"> {
+interface QuestionnaireRootProps extends ComponentProps<"form"> {
   current: number;
   disabled?: boolean;
   total: number;
@@ -74,7 +74,7 @@ function QuestionnaireRoot(props: QuestionnaireRootProps): JSX.Element {
   );
 }
 
-export interface QuestionnaireProgressProps extends Omit<ComponentProps<"div">, "children"> {
+interface QuestionnaireProgressProps extends Omit<ComponentProps<"div">, "children"> {
   children?: JSX.Element;
 }
 
@@ -105,7 +105,7 @@ function QuestionnaireProgress(props: QuestionnaireProgressProps): JSX.Element {
   );
 }
 
-export interface QuestionnaireItemProps extends ComponentProps<"section"> {
+interface QuestionnaireItemProps extends ComponentProps<"section"> {
   active: boolean;
 }
 
@@ -139,7 +139,7 @@ function QuestionnaireChoices(props: ComponentProps<"div">): JSX.Element {
   return <div data-slot="questionnaire-choices" class={cx("ui-questionnaire-choices", props.class)} {...others} />;
 }
 
-export interface QuestionnaireChoiceProps extends Omit<ComponentProps<"label">, "onChange"> {
+interface QuestionnaireChoiceProps extends Omit<ComponentProps<"label">, "onChange"> {
   checked: boolean;
   disabled?: boolean;
   multiple?: boolean;
@@ -181,7 +181,7 @@ function QuestionnaireInput(props: InputProps): JSX.Element {
   return <Input data-slot="questionnaire-input" class={cx("ui-questionnaire-input", props.class)} {...others} />;
 }
 
-export interface QuestionnaireErrorProps extends ComponentProps<"p"> {
+interface QuestionnaireErrorProps extends ComponentProps<"p"> {
   visible?: boolean;
 }
 

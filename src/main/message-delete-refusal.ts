@@ -1,10 +1,10 @@
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Result } from "effect";
 import { MessageDeleteRefused } from "../backend/message-delete";
 
 type MessageDeleteRefusal = MessageDeleteRefused["reason"];
 
-export class MessageDeleteRefusedError extends Error {
+class MessageDeleteRefusedError extends Error {
   readonly reason: MessageDeleteRefusal;
 
   constructor(reason: MessageDeleteRefusal) {

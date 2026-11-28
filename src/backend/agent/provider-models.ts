@@ -1,6 +1,6 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentModelOption } from "@openbot/contracts/ipc";
-import { isFreeOpencodeModel, OPENCODE_RECOMMENDED_FREE_MODELS } from "@openbot/contracts/ipc";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { AgentModelOption } from "@marion/contracts/ipc";
+import { isFreeOpencodeModel, OPENCODE_RECOMMENDED_FREE_MODELS } from "@marion/contracts/ipc";
 import type { AgentProvider } from "./../agent-client";
 import type { ModelListResponse } from "./../protocol";
 
@@ -204,6 +204,14 @@ export const OPENCODE_FREE_MODEL_FALLBACKS: AgentModelOption[] = [
 export const FALLBACK_MODELS: AgentModelOption[] = [
   {
     provider: "codex",
+    id: "gpt-6.2-sol",
+    name: "GPT-6.2 Sol",
+    description: "Most capable for complex, long-running work.",
+    defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+  },
+  {
+    provider: "codex",
     id: "gpt-6-luna",
     name: "GPT-6 Luna",
     description: "Fast and efficient for everyday agent work.",
@@ -247,6 +255,14 @@ export const FALLBACK_MODELS: AgentModelOption[] = [
     id: "claude-opus-5-5",
     name: "Claude Opus 5.5",
     description: "Most capable Claude model for complex work.",
+    defaultReasoningEffort: "high",
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+  },
+  {
+    provider: "claude",
+    id: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
+    description: "Balanced Claude model for general agent work.",
     defaultReasoningEffort: "high",
     supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   },

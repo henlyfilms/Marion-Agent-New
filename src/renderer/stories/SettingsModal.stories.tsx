@@ -1,13 +1,7 @@
-import type {
-  AvatarImageInput,
-  CentralAuthUser,
-  MobileConnectedDevice,
-  ServerSummary,
-  UpdateStatus,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { Button, Toaster, toast } from "@openbot/ui";
-import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
+import type { AvatarImageInput, OwnerProfile, ServerSummary, UpdateStatus } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { Button, Toaster, toast } from "@marion/ui";
+import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
 import { createSignal, onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -17,9 +11,8 @@ import type { CodexLiveAccess } from "../src/features/speech/codex-live-access";
 import { LayoutProvider } from "../src/layout";
 import { PlatformProvider } from "../src/platform";
 import { STORY_AGENTS, STORY_SERVERS } from "../src/preview/fixtures";
-import { createMockBilling } from "../src/preview/mock-billing";
 import type { MockVoiceOptions } from "../src/preview/mock-voice";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 import { SettingsPageStory } from "./settings-page-story";
 import { previewStorySoundSettings } from "./sound-feedback-fixture";
 
@@ -32,12 +25,12 @@ const storyGeneralSettings: GeneralSettingsValue = {
   quitGuard: "working",
 };
 
-const storyAppInfo = { name: "OpenBot", version: "0.2.1", platform: "darwin", variant: "dev" } as const;
-const storyAccount: CentralAuthUser = {
-  id: "user-1",
-  email: "person@example.com",
+const storyAppInfo = { name: "Marion Agent", version: "0.2.1", platform: "darwin", variant: "dev" } as const;
+const storyAccount: OwnerProfile = {
+  id: "owner",
   name: "Norbert",
   avatarUrl: null,
+  chatColor: null,
 };
 const storyUpdateStatus: UpdateStatus = {
   phase: "idle",
@@ -87,8 +80,6 @@ const storyAgentDock = {
 
 function SettingsModalStory(props: {
   initialOpen: boolean;
-  hostedServers?: boolean;
-  hostedServersDelayMs?: number;
   initialTab?: SettingsTab;
   openTab?: SettingsTab;
   scheduledRestart?: UpdateStatus["scheduledRestart"];
@@ -98,49 +89,22 @@ function SettingsModalStory(props: {
   codexLiveAccess?: CodexLiveAccess;
   agentDock?: boolean;
 }) {
-  const previousApi = window.openbot;
-  const billingApi = createMockBilling();
-  const mock = createMockOpenBot(props.voice);
-  window.openbot = mock.api;
+  const previousApi = window.marion;
+  const mock = createMockMarion(props.voice);
+  window.marion = mock.api;
   onCleanup(() => {
     mock.dispose();
     toast.dismiss();
-    if (window.openbot === mock.api) window.openbot = previousApi;
+    if (window.marion === mock.api) window.marion = previousApi;
   });
-  const hostedServersApi = {
-    ...mock.api.hostedServers,
-    list: async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, props.hostedServersDelayMs ?? 0));
-      return mock.api.hostedServers.list();
-    },
-  };
   const [open, setOpen] = createSignal(props.initialOpen);
   const [value, setValue] = createSignal({ ...storyGeneralSettings });
   const [updateStatus, setUpdateStatus] = createSignal<UpdateStatus>(storyInitialUpdateStatus(props));
-  const [account, setAccount] = createSignal<CentralAuthUser>({ ...storyAccount });
+  const [account, setAccount] = createSignal<OwnerProfile>({ ...storyAccount });
   const [servers, setServers] = createSignal<readonly ServerSummary[]>(STORY_SERVERS);
   const updateServer = (serverId: string, change: Partial<ServerSummary>): void => {
     setServers((list) => list.map((server) => (server.id === serverId ? { ...server, ...change } : server)));
   };
-  const [mobileDevices, setMobileDevices] = createSignal<MobileConnectedDevice[]>([
-    {
-      sessionId: "11111111-1111-4111-8111-111111111111",
-      name: "Norbert’s iPhone",
-      platform: "ios",
-      connectedAt: Date.now() - 86_400_000,
-      lastActiveAt: Date.now() - 45_000,
-      via: "code",
-    },
-    {
-      sessionId: "22222222-2222-4222-8222-222222222222",
-      name: "Pixel 9",
-      platform: "android",
-      connectedAt: Date.now() - 3_600_000,
-      lastActiveAt: Date.now() - 600_000,
-      via: "link",
-    },
-  ]);
-
   async function updateAccountAvatar(image: AvatarImageInput | null): Promise<void> {
     const avatarUrl = image
       ? `data:${image.mimeType};base64,${btoa(Array.from(image.bytes, (byte) => String.fromCharCode(byte)).join(""))}`
@@ -159,30 +123,6 @@ function SettingsModalStory(props: {
         ? { ...storyUpdateStatus, phase: "available", availableVersion: props.stagedVersion, checkedAt }
         : { ...storyUpdateStatus, phase: "up-to-date", checkedAt },
     );
-  }
-
-  let scanTimer: number | undefined;
-  onCleanup(() => window.clearTimeout(scanTimer));
-  async function createMobileConnect(): Promise<{ qrData: string; expiresAt: number }> {
-    window.clearTimeout(scanTimer);
-    scanTimer = window.setTimeout(() => {
-      setMobileDevices((current) => [
-        ...current,
-        {
-          sessionId: crypto.randomUUID(),
-          name: "Work iPhone",
-          platform: "ios",
-          connectedAt: Date.now(),
-          lastActiveAt: Date.now(),
-          via: "code",
-        },
-      ]);
-    }, 6_000);
-    return {
-      qrData:
-        "openbot://mobile-connect?api=https%3A%2F%2Fapi.openbot.run&ticket=storybook-mobile-ticket_1234567890abcdef",
-      expiresAt: Date.now() + 120_000,
-    };
   }
 
   return (
@@ -215,12 +155,6 @@ function SettingsModalStory(props: {
               onSetServerNotificationLevel={async (serverId, level) =>
                 updateServer(serverId, { notificationLevel: level })
               }
-              onSetServerMuted={async (serverId, muted, durationMs) =>
-                updateServer(serverId, {
-                  notificationsMuted: muted,
-                  notificationsMutedUntil: muted && durationMs !== undefined ? Date.now() + durationMs : null,
-                })
-              }
               updateStatus={updateStatus()}
               onCancelScheduledRestart={async () => {
                 const { scheduledRestart: _cancelled, ...rest } = updateStatus();
@@ -232,27 +166,7 @@ function SettingsModalStory(props: {
               onSetChatColor={async (chatColor) => {
                 setAccount((current) => ({ ...current, chatColor }));
               }}
-              onCreateMobileConnect={createMobileConnect}
-              onCancelMobileConnect={async () => {
-                window.clearTimeout(scanTimer);
-                await mock.api.auth.cancelMobileConnect();
-              }}
-              onGetMobileConnectLink={mock.api.auth.getMobileConnectLink}
-              onCreateMobileConnectLink={mock.api.auth.createMobileConnectLink}
-              onRevokeMobileConnectLink={mock.api.auth.revokeMobileConnectLink}
-              onListMobileConnectedDevices={async () => mobileDevices()}
-              onListAccountSessions={mock.api.auth.listAccountSessions}
-              onRevokeAccountSession={mock.api.auth.revokeAccountSession}
-              onRevokeMobileConnectedDevice={async (sessionId) => {
-                setMobileDevices((current) => current.filter((device) => device.sessionId !== sessionId));
-              }}
-              onGetRemoteNetworkRoute={mock.api.getRemoteNetworkRoute}
-              onSetRemoteNetworkRoute={(route) => mock.api.setRemoteNetworkRoute({ route })}
               onUpdateAction={runUpdateAction}
-              billingApi={billingApi}
-              referralApi={mock.api.referral}
-              hostedServersApi={props.hostedServers ? hostedServersApi : undefined}
-              onAddHostedServer={props.hostedServers ? fn() : undefined}
               agentDock={props.agentDock ? storyAgentDock : undefined}
             />
           )}
@@ -277,11 +191,6 @@ const meta = {
     onUpdateAccountName: fn(async () => undefined),
     onUpdateAccountAvatar: fn(async () => undefined),
     onSetChatColor: fn(async () => undefined),
-    onCreateMobileConnect: fn(async () => ({
-      qrData:
-        "openbot://mobile-connect?api=https%3A%2F%2Fapi.openbot.run&ticket=storybook-mobile-ticket_1234567890abcdef",
-      expiresAt: Date.now() + 120_000,
-    })),
   },
   parameters: {
     layout: "fullscreen",
@@ -386,32 +295,8 @@ export const VoiceCodexSignIn: Story = {
   render: () => <SettingsModalStory initialOpen initialTab="voice" codexLiveAccess="signIn" />,
 };
 
-export const MobileConnect: Story = {
-  render: () => <SettingsModalStory initialOpen initialTab="mobile-connect" />,
-};
-
 export const AgentDock: Story = {
   render: () => <SettingsModalStory initialOpen agentDock initialTab="agent-dock" />,
-};
-
-export const Billing: Story = {
-  render: () => <SettingsModalStory initialOpen initialTab="billing" />,
-};
-
-export const InviteFriends: Story = {
-  render: () => <SettingsModalStory initialOpen initialTab="referral" />,
-};
-
-export const HostedServers: Story = {
-  render: () => <SettingsModalStory initialOpen hostedServers initialTab="hosted-servers" />,
-};
-
-export const HostedServersFastList: Story = {
-  render: () => <SettingsModalStory initialOpen hostedServers hostedServersDelayMs={300} openTab="hosted-servers" />,
-};
-
-export const HostedServersSlowList: Story = {
-  render: () => <SettingsModalStory initialOpen hostedServers hostedServersDelayMs={3_000} openTab="hosted-servers" />,
 };
 
 export const ScheduledRemoteUpdate: Story = {

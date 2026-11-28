@@ -1,4 +1,4 @@
-import { agentProviderDescriptor, isAgentProvider } from "@openbot/contracts/agent-providers";
+import { agentProviderDescriptor, isAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AgentProviderId,
   type ClientAgentModelOption,
@@ -7,9 +7,9 @@ import {
   type ProviderAccountStatus,
   type ProviderUsageResetOutcome,
   type ProviderUsageResets,
-} from "@openbot/contracts/ipc";
-import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
-import type { AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import { CLAUDE_API_KEY_ACCOUNT_ID } from "@marion/contracts/team-protocol/claude-api-key-v1";
+import type { AppTranslate } from "@marion/i18n";
 
 export interface ProviderPickerAccount extends ProviderAccountStatus {
   usedBy?: readonly string[] | undefined;
@@ -20,7 +20,6 @@ export interface ProviderAccountActions {
   connectKey?: ((provider: AgentProviderId, accountId: string | null, key: string) => Promise<void>) | undefined;
   connectWithCode?: ((provider: AgentProviderId, accountId: string | null) => Promise<void>) | undefined;
   pasteCodeSignIn?: boolean | undefined;
-  windowsCodeSignIn?: boolean | undefined;
   cancel: (provider: AgentProviderId, accountId: string) => Promise<void>;
   rename: (provider: AgentProviderId, accountId: string, label: string | null) => Promise<void>;
   remove: (provider: AgentProviderId, accountId: string) => Promise<void>;
@@ -92,11 +91,7 @@ export function accountCodeSignInOffered(provider: string, actions: ProviderAcco
   if (!actions?.connectWithCode || !isAgentProvider(provider)) return false;
   const descriptor = agentProviderDescriptor(provider);
   const codeSignIn = descriptor.accountCodeSignIn;
-  return (
-    codeSignIn === "device" ||
-    (codeSignIn === "paste" && actions.pasteCodeSignIn === true) ||
-    (descriptor.windowsCodeSignIn === "paste" && actions.windowsCodeSignIn === true)
-  );
+  return codeSignIn === "device" || (codeSignIn === "paste" && actions.pasteCodeSignIn === true);
 }
 
 export function isProviderKeyAccount(provider: string, accountId: string): boolean {

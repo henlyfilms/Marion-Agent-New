@@ -1,11 +1,11 @@
-import { Button, Check, Lock, Spinner } from "@openbot/ui";
+import { Button, Check, Lock, Spinner } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, createStore, createUniqueId, onCleanup, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 import { PluginIcon } from "../marketplace/PluginIcon";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
 
-export type MarketplaceSuggestionKind = "app" | "skill";
+type MarketplaceSuggestionKind = "app" | "skill";
 
 export type MarketplaceSuggestionSkillAction = "install" | "save" | "update";
 

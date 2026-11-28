@@ -1,5 +1,5 @@
-import type { WorkflowNodeKind } from "@openbot/contracts/ipc";
-import type { AppTextKey, AppTranslate } from "@openbot/i18n";
+import type { WorkflowNodeKind } from "@marion/contracts/ipc";
+import type { AppTextKey, AppTranslate } from "@marion/i18n";
 import {
   Bot,
   Button,
@@ -21,7 +21,7 @@ import {
   Type,
   UserCheck,
   Zap,
-} from "@openbot/ui";
+} from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
@@ -94,7 +94,7 @@ export const addGroups = (allowed: readonly WorkflowNodeKind[]) =>
     items: group.items.filter((item) => allowed.includes(item.kind)),
   })).filter((group) => group.items.length > 0);
 
-export const addOption = (t: AppTranslate, item: AddItem): PickerOption<AddKey> => ({
+const addOption = (t: AppTranslate, item: AddItem): PickerOption<AddKey> => ({
   value: item.key,
   label: t(item.label),
   tile: item.icon,

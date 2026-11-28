@@ -4,18 +4,18 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
+  gap: var(--marion-space-3);
 }
 
 .page-header-identity {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--marion-space-2);
 }
 
 .page-header-back {
-  margin-inline-start: calc(-1 * var(--openbot-space-2));
+  margin-inline-start: calc(-1 * var(--marion-space-2));
 }
 
 .page-header-back > svg:dir(rtl),
@@ -27,15 +27,15 @@
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-lg);
+  font-weight: var(--marion-weight-semibold);
   text-overflow: ellipsis;
 }
 
 .page-header-host {
-  color: var(--openbot-text-muted);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--marion-text-muted);
+  font-weight: var(--marion-weight-regular);
 }
 
 .page-header-title:focus {
@@ -43,41 +43,41 @@
 }
 
 .page-header-identity[data-path] {
-  gap: var(--openbot-space-1-5);
+  gap: var(--marion-space-1-5);
   white-space: nowrap;
 }
 
 .page-header .page-header-parent {
   flex: 0 1 auto;
   min-width: 0;
-  margin-inline: calc(-1 * var(--openbot-space-2) - 1px) calc(-1 * var(--openbot-space-1));
+  margin-inline: calc(-1 * var(--marion-space-2) - 1px) calc(-1 * var(--marion-space-1));
   overflow: hidden;
   border-color: transparent;
   background: transparent;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .page-header .page-header-parent:focus-visible {
-  border-color: var(--openbot-border);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-primary);
+  border-color: var(--marion-border);
+  background: var(--marion-bg-control);
+  color: var(--marion-text-primary);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .page-header .page-header-parent:hover:not(:disabled) {
-    border-color: var(--openbot-border);
-    background: var(--openbot-bg-control);
-    color: var(--openbot-text-primary);
+    border-color: var(--marion-border);
+    background: var(--marion-bg-control);
+    color: var(--marion-text-primary);
   }
 }
 
 .page-header-separator {
   flex: 0 0 auto;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  color: var(--marion-text-muted);
 }

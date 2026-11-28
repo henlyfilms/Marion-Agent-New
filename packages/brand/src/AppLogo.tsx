@@ -1,5 +1,17 @@
-import { createEffect, createSignal, flush, onCleanup } from "solid-js";
-import { APP_LOGO_CORNER, APP_LOGO_EYE_POINTS, APP_LOGO_SIZE } from "./app-logo-shape";
+import { createEffect, createSignal, createUniqueId, For, flush, onCleanup } from "solid-js";
+import {
+  APP_LOGO_CORNER,
+  APP_LOGO_EYES,
+  APP_LOGO_LOBES,
+  APP_LOGO_SHEEN,
+  APP_LOGO_SIZE,
+  APP_LOGO_STEM,
+  APP_LOGO_STEM_LEAF,
+  APP_LOGO_STEM_STALK,
+  APP_LOGO_STEM_TRANSFORM,
+  APP_LOGO_TILE_BOTTOM,
+  APP_LOGO_TILE_TOP,
+} from "./app-logo-shape";
 
 export type AppLogoAnimation = "none" | "blink" | "look-around" | "surprised";
 export type AppLogoVariant = "production" | "dev" | "preview";
@@ -13,6 +25,7 @@ export interface AppLogoProps {
 }
 
 const EYE_RANGE = { x: 2.4, y: 1.8 };
+const EYE_SIDES = ["left", "right"] as const;
 const AREA_EYE_RANGE = { x: 9, y: 7 };
 const BLINK_PERIOD = 4_800;
 const BLINK_DURATION = 192;
@@ -22,6 +35,8 @@ export function AppLogo(props: AppLogoProps) {
   const [clickReaction, setClickReaction] = createSignal(false);
   const [easterEgg, setEasterEgg] = createSignal(false);
   const [blinking, setBlinking] = createSignal(false);
+  const tileId = `app-logo-tile-${createUniqueId()}`;
+  const sheenId = `app-logo-berry-${createUniqueId()}`;
   const className = () => ["app-logo", props.class].filter(Boolean).join(" ");
   const animation = () => props.animation ?? "none";
   let clickReactionTimer: number | undefined;
@@ -161,7 +176,7 @@ export function AppLogo(props: AppLogoProps) {
       data-variant={props.variant}
       viewBox={`0 0 ${APP_LOGO_SIZE} ${APP_LOGO_SIZE}`}
       aria-hidden={props.interactive ? undefined : "true"}
-      aria-label={props.interactive ? "Animate OpenBot logo" : undefined}
+      aria-label={props.interactive ? "Animate Marion Agent logo" : undefined}
       role={props.interactive ? "button" : undefined}
       tabindex={props.interactive ? 0 : undefined}
       onClick={handleClick}
@@ -169,19 +184,57 @@ export function AppLogo(props: AppLogoProps) {
       onPointerLeave={handlePointerLeave}
       onPointerMove={handlePointerMove}
     >
+      <defs>
+        <linearGradient id={tileId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color={APP_LOGO_TILE_TOP} />
+          <stop offset="1" stop-color={APP_LOGO_TILE_BOTTOM} />
+        </linearGradient>
+        <radialGradient
+          id={sheenId}
+          gradientUnits="userSpaceOnUse"
+          cx={APP_LOGO_SHEEN.cx}
+          cy={APP_LOGO_SHEEN.cy}
+          r={APP_LOGO_SHEEN.r}
+        >
+          <stop class="app-logo-berry-light" offset="0" />
+          <stop class="app-logo-berry-base" offset="0.72" />
+          <stop class="app-logo-berry-shade" offset="1" />
+        </radialGradient>
+      </defs>
       <rect
-        class="app-logo-background"
+        class="app-logo-tile"
         width={APP_LOGO_SIZE}
         height={APP_LOGO_SIZE}
         rx={APP_LOGO_CORNER}
         ry={APP_LOGO_CORNER}
+        fill={`url(#${tileId})`}
       />
-      <g class="app-logo-eye-motion">
-        <polyline class="app-logo-eye app-logo-eye-left" points={APP_LOGO_EYE_POINTS.left} />
+      <g class="app-logo-mark">
+        <g transform={APP_LOGO_STEM_TRANSFORM}>
+          <path d={APP_LOGO_STEM_STALK} fill="none" stroke={APP_LOGO_STEM} stroke-width="4" stroke-linecap="round" />
+          <path d={APP_LOGO_STEM_LEAF} fill={APP_LOGO_STEM} />
+        </g>
+        <g class="app-logo-background" fill={`url(#${sheenId})`}>
+          <For each={APP_LOGO_LOBES}>{(lobe) => <circle cx={lobe[0]} cy={lobe[1]} r={lobe[2]} />}</For>
+        </g>
       </g>
-      <g class="app-logo-eye-motion">
-        <polyline class="app-logo-eye app-logo-eye-right" points={APP_LOGO_EYE_POINTS.right} />
-      </g>
+      <For each={EYE_SIDES}>
+        {(side) => {
+          const eye = APP_LOGO_EYES[side];
+          return (
+            <g class="app-logo-eye-motion">
+              <ellipse
+                class={`app-logo-eye app-logo-eye-${side}`}
+                cx={eye.cx}
+                cy={eye.cy}
+                rx={APP_LOGO_EYES.rx}
+                ry={APP_LOGO_EYES.ry}
+                transform={`rotate(${APP_LOGO_EYES.tilt} ${eye.cx} ${eye.cy})`}
+              />
+            </g>
+          );
+        }}
+      </For>
     </svg>
   );
 }

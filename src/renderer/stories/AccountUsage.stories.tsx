@@ -1,8 +1,5 @@
-import { AccountUsageDetails } from "@openbot/ui/features/account/AccountUsageDetails";
-import {
-  type AccountUsageProviderRow,
-  accountUsageProviderRows,
-} from "@openbot/ui/features/account/account-usage-view";
+import { AccountUsageDetails } from "@marion/ui/features/account/AccountUsageDetails";
+import { type AccountUsageProviderRow, accountUsageProviderRows } from "@marion/ui/features/account/account-usage-view";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 

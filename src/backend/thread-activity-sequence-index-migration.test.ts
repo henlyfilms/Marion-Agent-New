@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { migrateMarionDatabase } from "./marion-database-schema";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -14,14 +14,14 @@ function databaseAt(version: number): DatabaseSync {
   db.exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
     CREATE TEMP TRIGGER stop_at_version BEFORE INSERT ON schema_migrations WHEN new.version > ${version}
     BEGIN SELECT RAISE(ABORT, 'fixture stop'); END;`);
-  expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
+  expect(() => migrateMarionDatabase(db)).toThrow(`migration to version ${version + 1} failed`);
   db.exec("DROP TRIGGER stop_at_version");
   return db;
 }
 
 const THREADS = [
-  ["openbot-thread-agent-chief", "agent-chief", 3],
-  ["openbot-thread-agent-helper", "agent-helper", 2],
+  ["marion-thread-agent-chief", "agent-chief", 3],
+  ["marion-thread-agent-helper", "agent-helper", 2],
 ] as const;
 
 function seedActivities(db: DatabaseSync): void {
@@ -64,7 +64,7 @@ function supersededActivityPlan(db: DatabaseSync) {
     .prepare(
       "EXPLAIN QUERY PLAN DELETE FROM projection_thread_activities WHERE thread_id = ? AND last_event_sequence = ?",
     )
-    .all("openbot-thread-agent-chief", 2)
+    .all("marion-thread-agent-chief", 2)
     .map((step) => String(step.detail));
 }
 
@@ -80,10 +80,10 @@ function expectUpgraded(db: DatabaseSync, before: ReturnType<typeof contents>): 
   expect(contents(db)).toEqual(before);
   expect(sequenceIndexColumns(db)).toEqual(["thread_id", "last_event_sequence"]);
   expect(supersededActivityPlan(db).some((detail) => detail.includes("thread_activities_sequence"))).toBe(true);
-  expect(activitiesAt(db, "openbot-thread-agent-chief", 2)).toEqual([
+  expect(activitiesAt(db, "marion-thread-agent-chief", 2)).toEqual([
     { activity_id: "conversation.snapshot-updated:2" },
   ]);
-  expect(activitiesAt(db, "openbot-thread-agent-helper", 6)).toEqual([{ activity_id: "agent-helper-activity-1" }]);
+  expect(activitiesAt(db, "marion-thread-agent-helper", 6)).toEqual([{ activity_id: "agent-helper-activity-1" }]);
   expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 71 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -95,7 +95,7 @@ describe("thread activity sequence index migration", () => {
     const db = databaseAt(version);
     seedActivities(db);
     const before = contents(db);
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     expectUpgraded(db, before);
   });
 
@@ -105,12 +105,12 @@ describe("thread activity sequence index migration", () => {
     const before = contents(db);
     db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version = 70
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 70 failed");
+    expect(() => migrateMarionDatabase(db)).toThrow("migration to version 70 failed");
     expect(sequenceIndexColumns(db)).toEqual([]);
     expect(contents(db)).toEqual(before);
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 70").all()).toEqual([]);
     db.exec("DROP TRIGGER fail_marker");
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     expectUpgraded(db, before);
   });
 
@@ -119,11 +119,11 @@ describe("thread activity sequence index migration", () => {
     seedActivities(db);
     const before = contents(db);
     db.exec("CREATE TABLE thread_activities_sequence (conflict TEXT)");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 70 failed");
+    expect(() => migrateMarionDatabase(db)).toThrow("migration to version 70 failed");
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 70").all()).toEqual([]);
     expect(contents(db)).toEqual(before);
     db.exec("DROP TABLE thread_activities_sequence");
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     expectUpgraded(db, before);
   });
 
@@ -132,9 +132,9 @@ describe("thread activity sequence index migration", () => {
     seedActivities(db);
     const before = contents(db);
     db.exec("INSERT INTO schema_migrations VALUES(72, 'now')");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
     db.exec("DELETE FROM schema_migrations WHERE version = 72; DELETE FROM schema_migrations WHERE version = 20");
-    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
+    expect(() => migrateMarionDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(sequenceIndexColumns(db)).toEqual([]);
   });
@@ -142,9 +142,9 @@ describe("thread activity sequence index migration", () => {
   it("starts a second time with no change", () => {
     const db = databaseAt(69);
     seedActivities(db);
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     const after = contents(db);
-    migrateOpenBotDatabase(db);
+    migrateMarionDatabase(db);
     expectUpgraded(db, after);
   });
 });

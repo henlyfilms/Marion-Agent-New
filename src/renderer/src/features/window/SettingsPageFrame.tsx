@@ -1,8 +1,7 @@
-import type { CentralAuthUser, ServerSummary } from "@openbot/contracts/ipc";
-import { Button, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@openbot/ui";
-import { ServerMark } from "@openbot/ui/features/servers/ServerRail";
-import type { SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
-import { useText } from "@openbot/ui/text";
+import type { OwnerProfile } from "@marion/contracts/ipc";
+import { Button, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@marion/ui";
+import type { SettingsPagePlacement } from "@marion/ui/features/settings/SettingsDialogShell";
+import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { flush, onSettled, Show } from "solid-js";
 
@@ -94,39 +93,8 @@ export function openFirstSettingsSection(nav: HTMLElement | undefined, request: 
   nav?.querySelector<HTMLElement>(".settings-modal-nav-item[data-selected]")?.focus();
 }
 
-export function ServerSettingsPageTitle(props: { server: ServerSummary }) {
-  return (
-    <h1 class="settings-page-title settings-page-server" tabindex={-1}>
-      <span class="server-menu-mark" aria-hidden="true">
-        <ServerMark server={props.server} />
-      </span>
-      <span class="server-menu-name">{props.server.name}</span>
-    </h1>
-  );
-}
-
-export function ServerSettingsLink(props: { server: ServerSummary; onOpen: () => void }) {
-  const { t } = useText();
-  return (
-    <Button
-      variant="ghost"
-      type="button"
-      class="settings-modal-nav-item settings-page-switch"
-      onClick={() => props.onOpen()}
-    >
-      <span class="server-menu-mark" aria-hidden="true">
-        <ServerMark server={props.server} />
-      </span>
-      <span class="settings-page-switch-label">
-        {t("app.settingsPage.serverSettings", { server: props.server.name })}
-      </span>
-      <ChevronRight class="settings-page-switch-chevron" aria-hidden="true" />
-    </Button>
-  );
-}
-
 export function PersonalSettingsLink(props: {
-  account: Pick<CentralAuthUser, "name" | "email" | "avatarUrl"> | null;
+  account: Pick<OwnerProfile, "name" | "avatarUrl"> | null;
   onOpen: () => void;
 }) {
   const { t } = useText();

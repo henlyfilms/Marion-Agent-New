@@ -6,16 +6,13 @@ import {
   machineAlertLevel,
   machineMetricRatio,
   type ServerSummary,
-} from "@openbot/contracts/ipc";
-import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
+} from "@marion/contracts/ipc";
 import { createMemo, createSignal, untrack } from "solid-js";
 import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import { MACHINE_RESOURCES_SHOWN } from "../files/machine-resources";
-import { canManageStorage } from "../files/storage-usage";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { type SidebarCardsPort, sidebarPort } from "./sidebar-port";
 
-const DISMISSED_KEY_PREFIX = "openbot:machine-card-dismissed:";
+const DISMISSED_KEY_PREFIX = "marion:machine-card-dismissed:";
 
 interface MachineCardState {
   metric: MachineMetric;
@@ -70,12 +67,7 @@ export function createMachineCard(server: () => ServerSummary | undefined, port:
   const [dismissals, setDismissals] = createSignal(0);
   const target = createMemo(() => {
     const current = server();
-    return MACHINE_RESOURCES_SHOWN &&
-      current &&
-      serverSupportsCapability(current, MACHINE_RESOURCES_CAPABILITY) &&
-      canManageStorage(current)
-      ? current.id
-      : null;
+    return MACHINE_RESOURCES_SHOWN && current ? current.id : null;
   });
 
   function refresh(serverId: string): void {

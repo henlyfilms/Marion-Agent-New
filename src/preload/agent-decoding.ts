@@ -3,7 +3,6 @@ import {
   type AgentMemory,
   type AgentMemorySelectionState,
   type AgentNotificationLevelsSnapshot,
-  type AgentProviderId,
   type AgentRuntimeSnapshot,
   type AgentSessionSettings,
   type AgentStatus,
@@ -15,13 +14,10 @@ import {
   decodeProviderUsageResetOutcome,
   decodeProviderUsageResets,
   type HiddenAgentsSnapshot,
-  type HostDefaultProvider,
-  type HostProviderAccounts,
   isAccountUsage,
   isAgentHostSettings,
   isAgentMemory,
   isAgentMemorySelectionState,
-  isAgentModel,
   isAgentNotificationLevelsSnapshot,
   isAgentProvider,
   isAgentRuntimeSnapshot,
@@ -30,9 +26,6 @@ import {
   isClientAgentModelOption,
   isClientAgentSummary,
   isHiddenAgentsSnapshot,
-  isProviderAccountId,
-  isProviderAccountPool,
-  isProviderAccountStatus,
   isRoutine,
   isRoutineCalendar,
   isRoutineFeed,
@@ -41,7 +34,6 @@ import {
   isSharedTable,
   isSidebarLayoutSnapshot,
   isSidebarPinsSnapshot,
-  MAX_PROVIDER_ACCOUNTS,
   type ProviderApiKeyState,
   type ProviderCodeLoginStart,
   type ProviderUsageResetOutcome,
@@ -49,9 +41,9 @@ import {
   type SharedTable,
   type SidebarLayoutSnapshot,
   type SidebarPinsSnapshot,
-} from "@openbot/contracts/ipc";
-import { decodeRecord, guardedDecoder, guardedListDecoder } from "@openbot/contracts/ipc-decoding";
-import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import { decodeRecord, guardedDecoder, guardedListDecoder } from "@marion/contracts/ipc-decoding";
+import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 export const decodeRoutine = guardedDecoder(isRoutine, "routine response");
 export const decodeAgentHostSettingsFromMain = guardedDecoder(isAgentHostSettings, "agent host settings response");
@@ -124,46 +116,6 @@ export function decodeProviderUsageResetsFromMain(value: unknown): ProviderUsage
 
 export function decodeProviderUsageResetOutcomeFromMain(value: unknown): ProviderUsageResetOutcome {
   return decodeProviderUsageResetOutcome(value);
-}
-
-export function decodeHostDefaultProviderFromMain(value: unknown): HostDefaultProvider {
-  const { preferredProvider, preferredModel } = decodeRecord(value, "default provider");
-  if (preferredProvider !== null && !isAgentProvider(preferredProvider)) throw new Error("Invalid default provider.");
-  if (preferredModel !== null && !isAgentModel(preferredModel)) throw new Error("Invalid default model.");
-  return { preferredProvider, preferredModel };
-}
-
-export function decodeProviderUseFromMain(value: unknown): AgentProviderId[] {
-  if (!Array.isArray(value) || !value.every(isAgentProvider)) throw new Error("Invalid provider use.");
-  return value;
-}
-
-export function decodeHostProviderAccountsFromMain(value: unknown): HostProviderAccounts {
-  const invalid = () => new Error("Invalid provider accounts response.");
-  if (!isDynamicRecord(value) || !Array.isArray(value.providers) || !Array.isArray(value.agents)) throw invalid();
-  const providers = value.providers.map((row: unknown) => {
-    if (
-      !isDynamicRecord(row) ||
-      !isAgentProvider(row.provider) ||
-      !Array.isArray(row.accounts) ||
-      row.accounts.length > MAX_PROVIDER_ACCOUNTS ||
-      !row.accounts.every(isProviderAccountStatus)
-    )
-      throw invalid();
-    return { provider: row.provider, accounts: row.accounts };
-  });
-  const agents = value.agents.map((row: unknown) => {
-    if (!isDynamicRecord(row) || !isString(row.agentId) || !row.agentId || !isProviderAccountId(row.accountId))
-      throw invalid();
-    return { agentId: row.agentId, accountId: row.accountId };
-  });
-  if (value.pools === undefined) return { providers, agents };
-  if (!Array.isArray(value.pools)) throw invalid();
-  const pools = value.pools.map((row: unknown) => {
-    if (!isDynamicRecord(row) || !isAgentProvider(row.provider) || !isProviderAccountPool(row.pool)) throw invalid();
-    return { provider: row.provider, pool: { leftOut: row.pool.leftOut, inUse: row.pool.inUse } };
-  });
-  return { providers, pools, agents };
 }
 
 export function decodeAgentModels(value: unknown): ClientAgentModelOption[] {

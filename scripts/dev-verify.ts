@@ -4,9 +4,9 @@ import { extname, resolve } from "node:path";
 import { supportedBunVersion } from "./prepare-dev-environment";
 import { readScriptArguments } from "./script-arguments";
 
-export type VerificationSurface = "desktop" | "renderer" | "mobile" | "api" | "remote" | "contracts" | "docs";
+type VerificationSurface = "desktop" | "renderer" | "contracts" | "docs";
 
-export interface DevVerificationReport {
+interface DevVerificationReport {
   ready: boolean;
   reasons: string[];
   setup: {
@@ -40,16 +40,13 @@ const rendererQaLoop = [
   "bun run dev:automation screenshot --wait-for=<role>,<name>",
 ];
 
-export function surfacesForFiles(files: string[]): VerificationSurface[] {
+function surfacesForFiles(files: string[]): VerificationSurface[] {
   const surfaces = new Set<VerificationSurface>();
   for (const file of files) {
     if (file.startsWith("src/renderer/")) surfaces.add("renderer");
     if (file.startsWith("src/main/") || file.startsWith("src/backend/") || file.startsWith("scripts/")) {
       surfaces.add("desktop");
     }
-    if (file.startsWith("apps/mobile/")) surfaces.add("mobile");
-    if (file.startsWith("apps/auth-api/") || file.startsWith("apps/site-router/")) surfaces.add("api");
-    if (file.startsWith("remote/")) surfaces.add("remote");
     if (file.startsWith("packages/contracts/")) surfaces.add("contracts");
     if (file.startsWith("docs/") || file === "README.md") surfaces.add("docs");
   }
@@ -62,26 +59,16 @@ function isTestFile(file: string): boolean {
 
 function isDesktopTest(file: string): boolean {
   if (!isTestFile(file)) return false;
-  return [
-    "src/backend/",
-    "src/main/",
-    "src/preload/",
-    "src/renderer/",
-    "scripts/",
-    "packages/logging/",
-    "apps/mobile/src/",
-  ].some((prefix) => file.startsWith(prefix));
-}
-
-function isDelegatedTest(file: string): boolean {
-  return file.startsWith("apps/auth-api/test/") && isTestFile(file);
+  return ["src/backend/", "src/main/", "src/preload/", "src/renderer/", "scripts/", "packages/logging/"].some(
+    (prefix) => file.startsWith(prefix),
+  );
 }
 
 function isSupportedTest(file: string): boolean {
-  return isDesktopTest(file) || isDelegatedTest(file);
+  return isDesktopTest(file);
 }
 
-export function suggestedTestsForFiles(files: string[], projectRoot = process.cwd()): string[] {
+function suggestedTestsForFiles(files: string[], projectRoot = process.cwd()): string[] {
   const tests = new Set(files.filter((file) => isSupportedTest(file) && existsSync(resolve(projectRoot, file))));
   for (const file of files) {
     if (isTestFile(file)) continue;
@@ -110,47 +97,9 @@ function formatBunCommand(args: string[]): string {
 
 function testCommandArgs(tests: string[]): string[][] {
   const desktop = tests.filter(isDesktopTest);
-  const auth = tests.filter((file) => file.startsWith("apps/auth-api/test/"));
   const commands: string[][] = [];
   if (desktop.length > 0) commands.push(["run", "test:desktop", "--", ...desktop]);
-  if (auth.length > 0) {
-    commands.push([
-      "run",
-      "--cwd",
-      "apps/auth-api",
-      "test",
-      "--",
-      ...auth.map((file) => file.slice("apps/auth-api/".length)),
-    ]);
-  }
   return commands;
-}
-
-function workspaceTestCommandArgs(files: string[], suggestedTests: string[]): string[][] {
-  const commands: string[][] = [];
-  if (
-    files.some((file) => file.startsWith("apps/auth-api/")) &&
-    !suggestedTests.some((file) => file.startsWith("apps/auth-api/"))
-  ) {
-    commands.push(["run", "test:api"]);
-  }
-  return commands;
-}
-
-export function verificationCommands(
-  files: string[],
-  surfaces: VerificationSurface[],
-  setupReady: boolean,
-  isolatedApp: boolean,
-  projectRoot = process.cwd(),
-): Omit<VerificationCommandPlan, "runnableCommandArgs"> {
-  const plan = createVerificationCommandPlan(files, surfaces, setupReady, isolatedApp, projectRoot);
-  return {
-    commands: plan.commands,
-    runnableCommands: plan.runnableCommands,
-    qaCommands: plan.qaCommands,
-    suggestedTests: plan.suggestedTests,
-  };
 }
 
 function createVerificationCommandPlan(
@@ -171,13 +120,15 @@ function createVerificationCommandPlan(
     runnableCommandArgs.push(args);
   }
 
-  for (const args of [["run", "lint"], ["run", "typecheck"], ...workspaceTestCommandArgs(files, suggestedTests)]) {
+  for (const args of [
+    ["run", "lint"],
+    ["run", "typecheck"],
+  ]) {
     const command = formatBunCommand(args);
     if (!commands.includes(command)) commands.push(command);
     if (!runnableCommandArgs.some((candidate) => formatBunCommand(candidate) === command))
       runnableCommandArgs.push(args);
   }
-  if (surfaces.includes("api")) commands.push("bun run check:api");
   if (surfaces.includes("renderer")) {
     commands.push("bun run check:ui");
     runnableCommandArgs.push(["run", "check:ui"]);
@@ -216,13 +167,13 @@ function readinessReasons(setup: DevVerificationReport["setup"], runtime: DevVer
   const reasons: string[] = [];
   if (!setup.bun.ready) reasons.push(`Bun ${setup.bun.expected} is required; current version is ${setup.bun.current}.`);
   if (!setup.dependencies) reasons.push("node_modules is missing. Run bun run dev:prepare.");
-  if (!setup.developmentEnv) reasons.push(".openbot/dev-state.json is missing. Run bun run dev:prepare.");
+  if (!setup.developmentEnv) reasons.push(".marion/dev-state.json is missing. Run bun run dev:prepare.");
   if (runtime.orphanedStack) reasons.push("This worktree has an orphaned dev stack. Inspect bun run dev:status.");
   if (runtime.ambiguousApp) reasons.push("More than one app instance matches this worktree.");
   return reasons;
 }
 
-export function qaReadinessReasons(
+function qaReadinessReasons(
   surfaces: VerificationSurface[],
   setupReady: boolean,
   runtime: DevVerificationReport["runtime"],
@@ -251,7 +202,7 @@ async function createDevVerificationState(
   const setup = {
     bun: { ready: bunCurrent === supportedBunVersion, current: bunCurrent, expected: supportedBunVersion },
     dependencies: existsSync(resolve(projectRoot, "node_modules")),
-    developmentEnv: existsSync(resolve(projectRoot, ".openbot/dev-state.json")),
+    developmentEnv: existsSync(resolve(projectRoot, ".marion/dev-state.json")),
   };
   const setupReady = setup.bun.ready && setup.dependencies && setup.developmentEnv;
 
@@ -303,10 +254,6 @@ async function createDevVerificationState(
     qaCommands: plan.qaCommands,
   };
   return { report, runnableCommandArgs: plan.runnableCommandArgs, setupReady };
-}
-
-export async function createDevVerificationReport(projectRoot = process.cwd()): Promise<DevVerificationReport> {
-  return (await createDevVerificationState(projectRoot)).report;
 }
 
 function runBun(projectRoot: string, args: string[]): void {

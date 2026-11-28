@@ -9,20 +9,12 @@ import {
   isOpenableAttachmentName,
   isSupportedAttachmentNameFor,
   supportedAttachmentExtensions,
-} from "@openbot/contracts/attachment-files";
-import {
-  legacyTeamCapabilities,
-  TEAM_CURRENT_CAPABILITIES,
-  TEAM_PROTOCOL_V9_ONLY_CAPABILITIES,
-  TEAM_SVG_ATTACHMENTS_CAPABILITY,
-  teamCapabilitiesForProtocol,
-} from "@openbot/contracts/team-protocol/current";
-import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@openbot/contracts/team-protocol/v9";
+} from "@marion/contracts/attachment-files";
 import { Effect } from "effect";
 import { AttachmentFiles } from "../src/backend/attachment-files";
 
 const workspace = dirname(dirname(import.meta.filename));
-const artifactPath = join(workspace, ".openbot-build", "svg-attachment-e2e", "report.json");
+const artifactPath = join(workspace, ".marion-build", "svg-attachment-e2e", "report.json");
 
 function digest(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -33,7 +25,7 @@ const drawing = new TextEncoder().encode(
 );
 
 async function run() {
-  const root = await mkdtemp(join(tmpdir(), "openbot-svg-attachment-"));
+  const root = await mkdtemp(join(tmpdir(), "marion-svg-attachment-"));
   try {
     const sharedRoot = join(root, "shared");
     const files = new AttachmentFiles({ userDataPath: join(root, "user-data"), sharedRoot });
@@ -94,12 +86,6 @@ async function run() {
     assert.equal(supportedAttachmentExtensions(oldHost).includes("png"), true);
     assert.equal(isSupportedAttachmentNameFor("logo.svg", oldHost), false);
     assert.equal(isSupportedAttachmentNameFor("logo.svg", { ...oldHost, svg: true }), true);
-    assert.equal(legacyTeamCapabilities(TEAM_CURRENT_CAPABILITIES).includes(TEAM_SVG_ATTACHMENTS_CAPABILITY), false);
-    assert.equal(TEAM_PROTOCOL_V9_ONLY_CAPABILITIES.has(TEAM_SVG_ATTACHMENTS_CAPABILITY), true);
-    assert.equal(teamCapabilitiesForProtocol(8).includes(TEAM_SVG_ATTACHMENTS_CAPABILITY), false);
-    assert.equal(teamCapabilitiesForProtocol(9).includes(TEAM_SVG_ATTACHMENTS_CAPABILITY), true);
-    assert.ok(teamCapabilitiesForProtocol(8).length <= 128);
-    assert.ok(teamCapabilitiesForProtocol(9).length <= TEAM_PROTOCOL_V9_CAPABILITY_LIMIT);
 
     return {
       status: "pass",

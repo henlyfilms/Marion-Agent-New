@@ -5,15 +5,14 @@ import type {
   RoutineCalendarOwner,
   RoutineCalendarRoutine,
   ServerSummary,
-} from "@openbot/contracts/ipc";
-import { routineOnceInstant } from "@openbot/team-client/routine-schedule";
-import { toast } from "@openbot/ui";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/ipc";
+import { routineOnceInstant } from "@marion/team-client/routine-schedule";
+import { toast } from "@marion/ui";
+import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopEventRoutinesApi, type EventRoutinesApi } from "../conversation/routine-webhooks-api";
 import type { HostTimezoneCalls } from "../servers/ServerTimezoneSetting";
-import { serverCanAdminister } from "../servers/server-capabilities";
 
 export interface RoutineZoneTarget {
   id: string;
@@ -25,19 +24,19 @@ export interface RoutineZoneTarget {
 
 export function desktopRoutineZoneTargets(servers: readonly ServerSummary[]): RoutineZoneTarget[] {
   return servers
-    .filter((server) => server.state === "online" && serverCanAdminister(server, "events-v1"))
+    .filter((server) => server.state === "online" && server !== undefined)
     .map((server) => ({
       id: server.id,
       name: server.name,
-      calendar: (input) => window.openbot.agent.routineCalendar(input, server.id),
+      calendar: (input) => window.marion.agent.routineCalendar(input, server.id),
       events: desktopEventRoutinesApi(server.id),
-      timezone: serverCanAdminister(server, "host-timezone-v1") ? window.openbot.hostAdmin : undefined,
+      timezone: server !== undefined ? window.marion.hostAdmin : undefined,
     }));
 }
 
 const toastId = (serverId: string) => `routine-timezone-move:${serverId}`;
-const storageKey = (serverId: string) => `openbot:routine-timezone-answers:${serverId}`;
-const checkedKey = (serverId: string) => `openbot:routine-timezone-checked:${serverId}`;
+const storageKey = (serverId: string) => `marion:routine-timezone-answers:${serverId}`;
+const checkedKey = (serverId: string) => `marion:routine-timezone-checked:${serverId}`;
 
 function deviceZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";

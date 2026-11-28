@@ -1,10 +1,10 @@
 import { appendFile, mkdir, readFile, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { AgentEvent } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { redactValue } from "@openbot/logging";
+import type { AgentEvent } from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { redactValue } from "@marion/logging";
 import { Effect, Exit, Scope, Semaphore } from "effect";
-import { analyticsIO } from "./analytics-effects";
+import { diagnosticsIO } from "./diagnostics-effects";
 
 export interface TraceSpan {
   kind: "ipc" | "turn" | "crash" | "connect" | "exit" | "stall";
@@ -145,18 +145,18 @@ export const appendRotatingLines = Effect.fn("TraceFile.appendRotatingLines")(fu
   file: { directory: string; path: string; maxBytes: number },
   lines: readonly string[],
 ) {
-  yield* analyticsIO(() => mkdir(file.directory, { recursive: true }));
-  yield* analyticsIO(() => stat(file.path)).pipe(
+  yield* diagnosticsIO(() => mkdir(file.directory, { recursive: true }));
+  yield* diagnosticsIO(() => stat(file.path)).pipe(
     Effect.flatMap((stats) =>
-      stats.size >= file.maxBytes ? analyticsIO(() => rename(file.path, `${file.path}.1`)) : Effect.void,
+      stats.size >= file.maxBytes ? diagnosticsIO(() => rename(file.path, `${file.path}.1`)) : Effect.void,
     ),
     Effect.catch(() => Effect.void),
   );
-  yield* analyticsIO(() => appendFile(file.path, `${lines.join("\n")}\n`, { encoding: "utf8", mode: 0o600 }));
+  yield* diagnosticsIO(() => appendFile(file.path, `${lines.join("\n")}\n`, { encoding: "utf8", mode: 0o600 }));
 });
 
 const readOptional = Effect.fn("TraceFile.readOptional")((path: string) =>
-  analyticsIO(() => readFile(path, "utf8")).pipe(Effect.catch(() => Effect.succeed(""))),
+  diagnosticsIO(() => readFile(path, "utf8")).pipe(Effect.catch(() => Effect.succeed(""))),
 );
 
 function parseLine(line: string): TraceSpan | null {

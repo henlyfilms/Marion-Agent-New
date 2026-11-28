@@ -7,7 +7,7 @@ export function useCustomAgentUsagePolling() {
   const { customAgents, refreshCustomAgentUsage } = useCustomAgents();
   const { activeServer } = useServers();
   const target = createMemo(() => {
-    if (activeServer()?.kind !== "local") return null;
+    if (activeServer() === undefined) return null;
     const prompts = customAgents()
       .flatMap((agent) => (agent.usagePrompt ? [`${agent.id}=${agent.usagePrompt}`] : []))
       .join("\n");

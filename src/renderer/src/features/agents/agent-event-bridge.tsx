@@ -1,29 +1,18 @@
-import { providerDisplayName } from "@openbot/contracts/agent-providers";
+import { providerDisplayName } from "@marion/contracts/agent-providers";
 import {
   type AgentEvent,
   type AgentRuntimeSnapshot,
   type AttachmentSummary,
   type ConversationMessage,
   LOCAL_SERVER_ID,
-} from "@openbot/contracts/ipc";
-import {
-  AGENTS_SYNC_COLLECTION,
-  CONVERSATION_READS_SYNC_COLLECTION,
-  HIDDEN_AGENTS_SYNC_COLLECTION,
-  NOTIFICATION_LEVELS_SYNC_COLLECTION,
-  ROUTINES_SYNC_COLLECTION,
-  SIDEBAR_LAYOUT_SYNC_COLLECTION,
-  SIDEBAR_PINS_SYNC_COLLECTION,
-} from "@openbot/contracts/team-protocol/sync-collections";
-import { parseSyncName } from "@openbot/contracts/team-protocol/sync-v1";
-import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
-import { agentNotificationLevel } from "@openbot/team-client/agent-notifications";
-import { reconcileQueuesWithRuntimeWork } from "@openbot/team-client/dynamic-island-coordinator";
-import { approvalIsCut } from "@openbot/team-client/runtime-attention";
-import { classifyFailure } from "@openbot/telemetry";
-import { toast } from "@openbot/ui";
-import { currentText } from "@openbot/ui/text";
-import { classifyUserError } from "@openbot/user-errors";
+} from "@marion/contracts/ipc";
+import { cleanAgentMessageText } from "@marion/team-client/agent-message-text";
+import { agentNotificationLevel } from "@marion/team-client/agent-notifications";
+import { reconcileQueuesWithRuntimeWork } from "@marion/team-client/dynamic-island-coordinator";
+import { approvalIsCut } from "@marion/team-client/runtime-attention";
+import { toast } from "@marion/ui";
+import { currentText } from "@marion/ui/text";
+import { classifyUserError } from "@marion/user-errors";
 import { flush, onSettled } from "solid-js";
 import { showNewAgentBackdrop } from "../../agent-backdrops";
 import { withoutAgent } from "../../app-message-projection";
@@ -43,9 +32,7 @@ import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "../conversation/conversation-keys";
 import { latestIncomingConversationMessage } from "../conversation/conversation-read-state";
-import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-prompt";
 import { appendTurnStepLine } from "../conversation/turn-step-lines";
-import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
@@ -59,7 +46,6 @@ import {
   isRetryNotice,
   providerErrorTitle,
   readableAgentError,
-  remoteAgentError,
 } from "./agent-error-text";
 import { createAgentEventSounds } from "./agent-event-sounds";
 import {
@@ -92,14 +78,13 @@ export function AgentEventBridge() {
   const platform = usePlatform();
   const { activeServer, activeServerId } = useServers();
   const { setSkillsMarketplaceOpen } = useSettings();
-  const { applyAccountUsage, accountUsageTargetKey, refreshAccountUsage, centralAuth } = useAuth();
+  const { applyAccountUsage, accountUsageTargetKey, refreshAccountUsage, owner } = useAuth();
   const { readerMemberId } = usePresence();
   const isReader = (senderId: string) => {
-    const state = centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
-      accountUserId: state.status === "signed_in" ? state.user.id : null,
-      onOwnComputer: activeServer()?.kind === "local",
+      accountUserId: owner()?.id ?? null,
+      onOwnComputer: activeServer() !== undefined,
     });
   };
   const backdropPage = { ...agentBackdropPage, isReader };
@@ -407,7 +392,6 @@ export function AgentEventBridge() {
           markReplyCompleted(event.agentId);
           if (soundLevel(event.agentId) === "all" && !platform.chatWindow)
             playCompletionSoundForAgentEvent(event, agentList());
-          if (!platform.chatWindow && !event.quiet && !event.continues) noteSocialFollowReplyCompleted();
         }
         return;
       }
@@ -485,8 +469,7 @@ export function AgentEventBridge() {
         );
         return;
       case "error": {
-        const server = activeServer();
-        const shownError = !server || server.kind === "local" ? event.message : remoteAgentError(event.message);
+        const shownError = event.message;
         const authFailure = classifyUserError(event.message) === "auth";
         if (authFailure) void refreshAgentProviders({ automatic: true }).catch(() => undefined);
         const agentId = event.agentId;
@@ -525,7 +508,7 @@ export function AgentEventBridge() {
           const mcp = event.code === "mcp_server_not_started";
           toast.error(mcp ? t("agent.error.mcpNotStarted") : providerErrorTitle(event.code), {
             ...{ description: toastKey },
-            ...(mcp && serverCanManageMcp(activeServer())
+            ...(mcp
               ? {
                   action: {
                     label: t("agent.error.openMarketplace"),
@@ -533,7 +516,6 @@ export function AgentEventBridge() {
                   },
                 }
               : {}),
-            report: { operation: "provider", source: "provider", cause_code: classifyFailure(event.message) },
           });
         }
       }
@@ -634,35 +616,6 @@ export function AgentEventBridge() {
     applyRuntimeMessages(snapshot.latestMessages);
   }
 
-  function applySynced<Value>(serverId: string, read: Promise<Value>, apply: (value: Value) => void): void {
-    void read
-      .then((value) => {
-        if (serverId === activeServerId()) flush(() => apply(value));
-      })
-      .catch(() => undefined);
-  }
-
-  function reloadSyncedCollection(serverId: string, name: string): void {
-    const agent = agentsPort().agent;
-    const synced = parseSyncName(name);
-    if (synced?.base === ROUTINES_SYNC_COLLECTION.name && synced.param !== null)
-      refreshRoutineIds(synced.param, serverId);
-    else if (name === AGENTS_SYNC_COLLECTION.name) applySynced(serverId, agent.listAgents(serverId), applyStoredAgents);
-    else if (name === CONVERSATION_READS_SYNC_COLLECTION.name) {
-      const request = ++readRefresh;
-      applySynced(serverId, agent.listConversationReads(serverId), (reads) => {
-        if (request === readRefresh) applyConversationReads(reads);
-      });
-    } else if (name === SIDEBAR_LAYOUT_SYNC_COLLECTION.name)
-      applySynced(serverId, agent.getSidebarLayout(serverId), setSidebarLayout);
-    else if (name === SIDEBAR_PINS_SYNC_COLLECTION.name)
-      applySynced(serverId, agent.getSidebarPins(serverId), (pins) => receiveServerPins(serverId, pins));
-    else if (name === HIDDEN_AGENTS_SYNC_COLLECTION.name)
-      applySynced(serverId, agent.listHiddenAgents(serverId), (hidden) => applyUserHiddenAgents(hidden.agents));
-    else if (name === NOTIFICATION_LEVELS_SYNC_COLLECTION.name)
-      applySynced(serverId, agent.listAgentNotificationLevels(serverId), applyOwnAgentLevels);
-  }
-
   onSettled(() => {
     if (soundLevel(null) === "all" && !platform.chatWindow) prepareCompletionSound();
     const unsubscribe = agentsPort().agent.onEvent((event) => {
@@ -677,9 +630,6 @@ export function AgentEventBridge() {
       if (platform.chatWindow) return;
       playAgentEventSound(event);
     });
-    const stopSync = agentsPort().agent.onSyncChanged((change) => {
-      if (change.serverId === activeServerId()) reloadSyncedCollection(change.serverId, change.name);
-    });
     void agentsPort()
       .agent.getRuntimeSnapshot()
       .then((snapshot) => {
@@ -690,7 +640,6 @@ export function AgentEventBridge() {
       readRefresh += 1;
       promptListScope += 1;
       unsubscribe();
-      stopSync();
       completedTurnByAgent.clear();
     };
   });

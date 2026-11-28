@@ -16,22 +16,16 @@ Agents › Local scripts.
 
 A script answers as a person who is not the owner (`respondToLocalAttention`): it cannot press a
 privileged UI block action or accept an owner-only approval, so a frozen block with a privileged
-answer always comes from the owner or an admin. A click in the desktop app or the Dynamic Island
-answers as the owner and saves `HostService.conversationSender()` as `respondedBy`, the same as a
-Team API click saves the member. Signed out, there is no sender to save. `history_read` and
-`channel_history` give it to agents as `answeredBy` on the answered card message.
+answer always comes from the owner or an admin. Signed out, there is no sender to save.
+`history_read` and `channel_history` give it to agents as `answeredBy` on the answered card message.
 
-A run is a manual routine run with the payload after the instruction, so no Team API protocol, run
-kind or sender changes. The payload is in the run row, and `resumePendingRuns` sends it again after a
-crash. The flag is in `agent_json` and needs no migration; a profile without it is off. Only the user
-changes it: the general Team API agent parser and the agent profile tools do not accept it, the
-general remote IPC update refuses it, and duplication does not copy it. When the flag is
-on, the developer instructions name the two file paths, never the token.
+The payload is in the run row, and `resumePendingRuns` sends it again after a crash. The flag is in
+`agent_json` and needs no migration; a profile without it is off. When the flag is on, the developer
+instructions name the two file paths, never the token.
 
 An owner or administrator can also change the flag through the existing `agent-host-settings-v1`
-routes. Desktop, web and mobile clients use these routes. The general agent update route keeps
-refusing it, and hosts without this capability keep the remote control hidden. Remote clients read
-the flag from the host settings response because the released agent summary does not carry it.
+routes. The general agent update route keeps refusing it, and hosts without this capability keep the
+remote control hidden.
 
 Permission decision for #1720: the developer explicitly approved extending the existing Local
 scripts grant to messages and question/approval responses, including agents that already have it
@@ -43,7 +37,7 @@ Messages use `AgentService.sendMessage` and its persisted retry keys. The attent
 each pending object an opaque local handle. Responses match that handle and agent together; an
 expired handle cannot answer a later provider request. Pending details are not trimmed to the UI
 snapshot budget. The HTTP boundary redacts outgoing values. Browser takeovers and secret questions
-are notices only and direct the person to OpenBot. Messages and routine runs share the rate limit.
+are notices only and direct the person to Marion Agent. Messages and routine runs share the rate limit.
 
 ## Scheduled routine changes
 
@@ -58,26 +52,21 @@ the trigger advances or completes, so restart recovery keeps the same run and ma
 A scheduled, script or webhook run of an agent routine can end without news, in two ways. No person
 waits for the answer of such a run (`quietRoutineRun`). The run history stores what started a manual
 run in `run_source` (`test`, `script` or `webhook`); a manual run from before migration 35 has none
-and is read as a Test run. The agent calls the
-`routine_no_update` tool, which the run prompt names, or the user asks in the routine task
-for an answer of only `[[no-update]]`. An answer of only `[SILENT]`, the Hermes Agent cron token
-that the Hermes import copies, is also the marker. Models often write a short sentence instead of an exact
-token, so the tool is the main path. There is no setting. The tool and the marker do not
-depend on the language of the answer (`src/backend/agent/routine-quiet-runs.ts`). The tool call is
-held in memory until the turn completes; the history import finds it again by the tool name, as
-it finds the marker by its text. When a turn that ran only quiet routine runs completes and every
-answer is the marker, or the agent called the tool and the turn gave no file, image or question, the
-turn drops its markers, thinking and plan from the conversation. Each other text answer stays with the
-item type `routine_quiet_answer`. A quiet answer does not count as unread, does not change the agent
-preview, and only a Team API client with `routine-quiet-answers-v1` gets it; the desktop chat and the web
-client show it under its run, which starts closed. `history_read` marks it `quiet`, so the agent does not
-say that the user saw it.
-The turn puts back the agent preview from
-before the run (the run start shows the task there; memory only, so after a restart the task stays),
-and its `turn-completed`
-event has `quiet: true`, which stops the desktop notification and the completion sound. The run
-marker and the run history stay. A marker inside a longer answer is a report and is shown. A Test run
-is never quiet.
+and is read as a Test run. The agent calls the `routine_no_update` tool, which the run prompt names,
+or the user asks in the routine task for an answer of only `[[no-update]]`. An answer of only
+`[SILENT]`, the Hermes Agent cron token that the Hermes import copies, is also the marker. Models
+often write a short sentence instead of an exact token, so the tool is the main path. There is no
+setting. The tool and the marker do not depend on the language of the answer
+(`src/backend/agent/routine-quiet-runs.ts`). The tool call is held in memory until the turn
+completes; the history import finds it again by the tool name, as it finds the marker by its text.
+When a turn that ran only quiet routine runs completes and every answer is the marker, or the agent
+called the tool and the turn gave no file, image or question, the turn drops its markers, thinking
+and plan from the conversation. Each other text answer stays with the item type
+`routine_quiet_answer`. `history_read` marks it `quiet`, so the agent does not say that the user saw
+it. The turn puts back the agent preview from before the run (the run start shows the task there;
+memory only, so after a restart the task stays), and its `turn-completed` event has `quiet: true`,
+which stops the desktop notification and the completion sound. The run marker and the run history
+stay. A marker inside a longer answer is a report and is shown. A Test run is never quiet.
 
 A teammate update ends quiet in the same way. It is a teammate's message with `expectsReply` false
 that does not reply to a message of the agent (`quietTeammateDelivery`), so nobody waits for the
@@ -102,7 +91,7 @@ call. A file, an image or a question keeps the whole turn in the chat. So the re
 agent that the user does not see its written answer, and to ask the user with `ask_user`, whose
 question card keeps the turn shown (#11012). The tool still accepts a
 request: before the reply it answers that the agent must send the result first, but only when the
-missing reply is all that keeps the turn from a quiet end. When the agent sends no reply, OpenBot
+missing reply is all that keeps the turn from a quiet end. When the agent sends no reply, Marion Agent
 sends the turn's answer to the teammate as its result when the turn ends (`#relayAgentResult`). The
 teammate then has the answer, so the turn ends quiet too (#8021). The turn completion makes this
 decision with the same check as the relay (`#sendsResult`), and reads the answer before the quiet end
@@ -121,7 +110,7 @@ answers it names those turns (`continues` on `turn/started`). A task that a suba
 its own subagent (`parent_task_id`) counts for the turn that started that subagent. When each of them ended quiet, the
 turn can end quiet in the same way: the no-update tool accepts the call, and its text answers become
 quiet answers (#10847). Work that ends while that turn runs goes to it too
-(`openbot/turn-continues`). Work of a person's request, or of an unknown turn, keeps the answer in
+(`marion/turn-continues`). Work of a person's request, or of an unknown turn, keeps the answer in
 the chat. That answer is the first one after the request. Work that a turn of the provider's own
 started can end quiet too, so a watcher that a person started and that wakes again does not post each
 time; a result that the agent writes without the no-update call still shows (#11090). On the first
@@ -137,23 +126,14 @@ keeps the newest quiet turns and the newest such turns in memory only, so after 
 shows.
 
 A completed turn that a teammate's message started (`origin: "agent"`: a request from another agent,
-or its answer) is work between agents. Its answer shows in the chat and counts as unread, but the
-desktop, the web client and the phone show no notification for it and play no completion sound
-(`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
-approval, a browser step and a failed turn still notify. So does the result of a task: its turn has
-the same origin, because the agent sends the brief to itself, but it arrives as
-`thread-turn-completed`. The clients decide this from the released
-`origin` field, so it needs no capability and also applies with an older host. The host decides it
-for the phone push.
+or its answer) is work between agents. A prompt, an approval, a browser step and a failed turn still
+notify. So does the result of a task: its turn has the same origin, because the agent sends the
+brief to itself, but it arrives as `thread-turn-completed`.
 
-`quiet` reaches remote clients too, through the optional `quiet-turn-v1` capability
-(`packages/contracts/src/team-protocol/quiet-turn-v1.ts`). The host sends a client with the
-capability a `quiet-turn-completed` event in place of `turn-completed`. The client transport changes
-it back to `turn-completed` with `quiet: true` (`optional-events.ts`). The browser client, the phone,
-and a desktop connected to a remote server then show no notification, play no completion sound, and
-the Dynamic Island shows no new reply. A client without the capability gets the released
-`turn-completed` event and shows the run as finished, as before. A malformed
-`quiet-turn-completed` event is an error.
+The host sends a client with the capability a `quiet-turn-completed` event in place of
+`turn-completed`. The client transport changes it back to `turn-completed` with `quiet: true`
+(`optional-events.ts`). A client without the capability gets the released `turn-completed` event and
+shows the run as finished, as before. A malformed `quiet-turn-completed` event is an error.
 
 ## Failed routine runs
 
@@ -180,61 +160,50 @@ the marker it skips the turn's thinking too, so a later import does not bring a 
 
 ## Routine sessions
 
-An agent routine runs in the agent's own chat, unless its `runIn` is `thread` (migration 57; existing
-routines got `chat`, the place of runs before 0.61). Then it runs in its own side thread, the routine
-thread. The routine settings show a switch for it on this computer's host, and on a joined host with
-the optional `routine-run-place-v1` capability (`packages/contracts/src/team-protocol/routine-run-place-v1.ts`,
-host route `routeRoutineRunPlace` in `src/main/team-api/route-routine-run-place.ts`). The released
-routine routes and the `events-v1` and `routine-recovery-v1` routes do not carry `runIn`, so the remote
-adapters (main IPC for desktop, `@openbot/team-client` for `/app`) read the places on their own list
-route and send a change to the set route after the save. Any member reads the places of an agent that
-they can see; a change needs manage access. The host saves the stored record again with only the new
-place, for schedule and webhook routines. A save without `runIn`, or to a host without the capability,
-keeps the saved place. The `create_routine`,
-`update_routine`, `create_webhook_routine` and `update_webhook_routine` tools take `runIn` too. A routine set back to `chat` keeps its thread, but new runs,
-the run marker's "Open thread" link, a test run and the routine's reply digest do not use it.
+An agent routine runs in the agent's own chat, unless its `runIn` is `thread` (migration 57;
+existing routines got `chat`, the place of runs before 0.61). Then it runs in its own side thread,
+the routine thread. The released routine routes and the `events-v1` and `routine-recovery-v1` routes
+do not carry `runIn`, so the remote adapters (main IPC for desktop, `@marion/team-client` for
+`/app`) read the places on their own list route and send a change to the set route after the save.
+Any member reads the places of an agent that they can see; a change needs manage access. The host
+saves the stored record again with only the new place, for schedule and webhook routines. A save
+without `runIn`, or to a host without the capability, keeps the saved place. The `create_routine`,
+`update_routine`, `create_webhook_routine` and `update_webhook_routine` tools take `runIn` too. A
+routine set back to `chat` keeps its thread, but new runs, the run marker's "Open thread" link, a
+test run and the routine's reply digest do not use it.
 
 A scheduled run may pause its own routine when its task says to stop (#8963). The tool router then
 records a `routine.paused-by-run` event with the run's `scheduledFor` and makes it the routine's
 `last_event_sequence` (`RoutineStore.markPausedByRun`). The routine lists read that event back as
-`pausedByRun` while the routine stays paused and nothing changes it, so no migration is necessary. The
-Routines list and the routine chat card show "Paused by its 8:00 AM run" (#10048). A run
-that pauses its routine and then reports a failure turns it on again, and that change clears the reason.
-A joined host serves the reasons on the optional `routine-pause-reasons-v1` capability
-(`packages/contracts/src/team-protocol/routine-pause-reasons-v1.ts`, host route `routeRoutinePauseReasons`
-in `src/main/team-api/route-routine-pause-reasons.ts`), which the remote adapters merge into their lists
-as they merge the run places. A client of an older host shows only "Paused".
-`AgentTasks.routineThread` makes the thread on the first run in a thread, with the routine's name as its title and `routine_id` set
-(migration 54; a unique index keeps one thread for each routine of an agent, also when it is
-archived). A later run uses the same thread, and a run reopens an archived one. A run also gives the
-thread the routine's current name, unless a person renamed the thread. `RoutineScheduler`
-enqueues the run with the thread's task id, so the run is a task lane in `DrainScheduler`: it counts
-against the agent's task limit (the host default, 4 unless an admin changes it) and does not wait for the
-agent's own chat or for other routines. When the agent has `INPUT_LIMITS.agentTasks` open threads, a
-new routine gets no thread and its run goes to the agent's own chat, as before. Routine threads do not
-count against the limits of tasks that the agent starts, and that cleanup does not archive them.
-Deleting the routine archives its thread. `listQueue` hides side-thread deliveries, so
-`MailboxStore.taskRoutineDeliveries` gives the routine deliveries of side threads to the code that
-follows run status (`MailboxSync.emitQueue`) and to the skip policy of a spent plan. Routine flows,
-routine result destinations and local scripts read the answer of a run with
-`readTurnAssistantMessages(agentId, turnId)`: the `projection_turns` row names the thread that ran the
-turn, so the answer of a run in a routine thread is found. A turn in a routine thread sends no
-`turn-completed` event outside `AgentTasks`, as for other side threads, so the chat keeps its turn
-state. When the turn of a side thread is not quiet, `AgentTasks` sends the local-only
-`thread-turn-completed` event (`taskId`, `routine` and the inner `turn`). For a routine thread
-(`routine: true`), the desktop notification, the phone push and the completion sound use it as a
-`turn-completed`, read the answer from the routine thread (`readTask`), and a click opens the routine
-thread. For another side thread, only the phone push uses it (see
-[side thread notifications](channels-and-messaging.md#side-thread-notifications)). The Team API
-adapters drop this event, so a remote client gets no notification for a turn in a side thread. The released `agent-tasks-v1` routes do not send
-`routineId`; only this computer's IPC list has it.
+`pausedByRun` while the routine stays paused and nothing changes it, so no migration is necessary.
+The Routines list and the routine chat card show "Paused by its 8:00 AM run" (#10048). A run that
+pauses its routine and then reports a failure turns it on again, and that change clears the reason.
+`AgentTasks.routineThread` makes the thread on the first run in a thread, with the routine's name as
+its title and `routine_id` set (migration 54; a unique index keeps one thread for each routine of an
+agent, also when it is archived). A later run uses the same thread, and a run reopens an archived
+one. A run also gives the thread the routine's current name, unless a person renamed the thread.
+`RoutineScheduler` enqueues the run with the thread's task id, so the run is a task lane in
+`DrainScheduler`: it counts against the agent's task limit (the host default, 4 unless an admin
+changes it) and does not wait for the agent's own chat or for other routines. When the agent has
+`INPUT_LIMITS.agentTasks` open threads, a new routine gets no thread and its run goes to the agent's
+own chat, as before. Routine threads do not count against the limits of tasks that the agent starts,
+and that cleanup does not archive them. Deleting the routine archives its thread. `listQueue` hides
+side-thread deliveries, so `MailboxStore.taskRoutineDeliveries` gives the routine deliveries of side
+threads to the code that follows run status (`MailboxSync.emitQueue`) and to the skip policy of a
+spent plan. Routine flows, routine result destinations and local scripts read the answer of a run
+with `readTurnAssistantMessages(agentId, turnId)`: the `projection_turns` row names the thread that
+ran the turn, so the answer of a run in a routine thread is found. A turn in a routine thread sends
+no `turn-completed` event outside `AgentTasks`, as for other side threads, so the chat keeps its
+turn state. When the turn of a side thread is not quiet, `AgentTasks` sends the local-only
+`thread-turn-completed` event (`taskId`, `routine` and the inner `turn`). The released
+`agent-tasks-v1` routes do not send `routineId`; only this computer's IPC list has it.
 
 A routine thread is a side thread, but its runs keep Computer Use when the agent has it on: a
 scheduled run that drives a desktop app has no person to continue the step in the chat. The
 routine thread and the chat of one agent can then drive the screen at the same time, as two agents
 can. A channel thread keeps Computer Use too (see [channels](channels-and-messaging.md)). Only
 `start_task` tasks and branches run without it. The runs of a routine thread also keep the tools of
-the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
+the chat that side threads do not have: `MarionToolRouter` does not count a routine thread as an
 execution thread, so a run can call `await_event` and `start_task`. A side thread that the user
 opened can call `await_event` too, but not `start_task`. A thread that the agent started cannot. A wait keeps no thread column: `AgentWaits`
 finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
@@ -268,7 +237,7 @@ the chat. A restart during a run marks the run interrupted: the session is not s
 computer as an iCalendar feed (`src/main/routine-feed-ics.ts`) for Server Settings > Routines. It
 runs only after the user makes a feed URL, and binds `127.0.0.1`. The URL is
 `/routines/<token>.ics`, with an optional `?agent=<id>`: a calendar app cannot send a header, so the
-token is in the path. `<userData>/openbot-routine-feed-v1.json` keeps the token, encrypted with the
+token is in the path. `<userData>/marion-routine-feed-v1.json` keeps the token, encrypted with the
 secret storage cipher, and the port, so the URL stays the same after a restart. When the port is not
 free, the listener takes a new one and saves it. **New URL** replaces the token, and **Turn off**
 deletes the file. A wrong token gets 404. A request with an `Origin` header or a foreign `Host`
@@ -282,11 +251,8 @@ iCloud, cannot read it.
 ## Routine flows
 
 A routine flow hands the answer of an agent routine on to other agents. The host keeps the flows,
-and agents change them with their `openbot` tools. The desktop and the web client have no routine
-canvas: the Routines view of the sidebar was removed. The host still serves the optional
-`routine-flows-v1` and `routine-flow-stop-v1` routes (see [Routine flows](servers.md#routine-flows))
-to clients in the support window that still show the canvas. The agent event `routine-flows-changed`
-names the agent whose flows changed.
+and agents change them with their `marion` tools. The agent event `routine-flows-changed` names the
+agent whose flows changed.
 
 - `src/backend/routine-flows/` owns the three tables of migration 31: links, node positions and steps.
   The rows are written directly, not through `dispatch`, because a step holds the text that one agent
@@ -312,7 +278,7 @@ names the agent whose flows changed.
 - The canvas route gives routines of every trigger kind (`routine-flow-routines.ts`). A webhook
   routine carries its endpoint, event type and filters. Webhook config stays on the events API
   (`events-v1`), as in the routine settings.
-- Agents read and change flows with the `openbot` tools `list_routine_flows`, `connect_routine_agents`
+- Agents read and change flows with the `marion` tools `list_routine_flows`, `connect_routine_agents`
   and `disconnect_routine_agents` (`routine-flow-tools.ts`). `RoutineFlows` is built after the agent
   service, so the tool router reads it through a getter.
 
@@ -320,16 +286,13 @@ names the agent whose flows changed.
 
 A workflow is a graph of steps that the user draws on the canvas of the Workflows page (the
 `Waypoints` button of the page rail). It is not part of one agent: a graph can name several agents,
-models, conditions, approvals and outputs. The host keeps the workflows. A joined desktop and the
-web client use them through the optional `workflows-v1` capability (see
-[Workflows](servers.md#workflows)). The agent event `workflows-changed` names the workflow that
-changed, on this computer and on a joined host.
+models, conditions, approvals and outputs. The host keeps the workflows.
 
 - `packages/ui/src/features/workflows/` is the canvas. It reads no application context: it takes
   the document, catalogs, run state and callbacks as props. Edits stay local for fast drags and
   undo, and the canvas gives the new document after each history step.
   `src/renderer/src/features/workflows/` holds `WorkflowsPage.tsx`, `workflows-port.ts` (the port
-  over `window.openbot.workflows`) and `workflows-controller.ts`. The controller is the same for the
+  over `window.marion.workflows`) and `workflows-controller.ts`. The controller is the same for the
   page and the stories. It saves the graph 400 ms after the last edit, one save at a time on its
   base revision. A failed save keeps the edit for the next save. A change from another device, a
   conflict or a restore loads the graph again, and undo on the canvas gets the edits back.
@@ -368,7 +331,7 @@ changed, on this computer and on a joined host.
   the time zone of the trigger, the same "Local time of this run" line that a routine prompt has.
   A manual run of a schedule trigger gives its start time. A webhook trigger has a route of its own owner kind (`workflow`); see
   [Route lifecycle](events.md#route-lifecycle).
-- A GitHub trigger starts a run for each event of the OpenBot GitHub App that matches it
+- A GitHub trigger starts a run for each event of the Marion Agent GitHub App that matches it
   (`github-matching.ts`); see [Workflow GitHub triggers](events.md#workflow-github-triggers). A
   GitHub run blocks only its own issue or pull request: a second event for the same item waits, and
   events for other items run at the same time. Schedule and webhook triggers keep one open run per
@@ -378,7 +341,7 @@ changed, on this computer and on a joined host.
   each change, so a restart does not post a comment, review or issue again. When a Discord mention
   started the run, a new issue or a comment links the files of the mention and of the message that it
   replies to (`discordTriggerFiles` in `discord-matching.ts`). GitHub has no attachment API for an App
-  token, so `attachFiles` in `github-rest.ts` commits them, before the change is recorded as sent, with the Git Data API to the orphan `openbot-attachments` branch, which has no workflow files
+  token, so `attachFiles` in `github-rest.ts` commits them, before the change is recorded as sent, with the Git Data API to the orphan `marion-attachments` branch, which has no workflow files
   and so starts no Actions. A file that it cannot copy keeps its Discord link, which expires.
 - Typed answers (`ipc-workflow-answers.ts` in the contracts, `workflow-answers.ts` in the backend) are
   plain text in `node.fields`, so the wire and the database do not change, and a client that does not
@@ -419,7 +382,7 @@ changed, on this computer and on a joined host.
   failed or were stopped, or skipped after a failure (`stepAnswerGap`). A field that a skipped
   branch did not give stays empty. In a check, a missing value makes every test false except
   `not name`. In a model or agent text, a text value comes in JSON quotes and a list comes as a JSON array,
-  because they can hold text from outside OpenBot, also when a model or an agent copies webhook text
+  because they can hold text from outside Marion Agent, also when a model or an agent copies webhook text
   into its answer. An approval question is for a person, so it gets plain text. In a check, a quote
   starts only at the start of a value, so `it's` is a word. A step reads the answers of the connected steps before it, through conditions and
   approvals, in run order (`workflowAnswerSources`); an output shows them as `name: value` lines.
@@ -458,9 +421,9 @@ changed, on this computer and on a joined host.
   channel ids become keys and then new ids, connections and file ids are cleared, and a value that
   follows the trigger stays. Each workflow in the file has its graph `format`. Import keeps a step of
   an unknown kind as a locked note with its fields, drops the edges that this version cannot read, and
-  warns that the workflow needs a newer OpenBot. Each workflow goes through `parseCreateWorkflow` (the
+  warns that the workflow needs a newer Marion Agent. Each workflow goes through `parseCreateWorkflow` (the
   1 MB limit) and is created paused.
-- Agents use workflows with six `openbot` tools (`workflow-tools.ts`): `list_workflows`,
+- Agents use workflows with six `marion` tools (`workflow-tools.ts`): `list_workflows`,
   `read_workflow`, `edit_workflow`, `delete_workflow`, `run_workflow` and `read_workflow_runs`. They
   are not in the visible set, so before `tool_search` finds them they cost only their names. A search
   word `workflow` or `workflows` gives the schemas of all six, and no other schema or guidance, so one
@@ -495,9 +458,8 @@ changed, on this computer and on a joined host.
   plays the change (`workflow-build.ts`): a cursor with the agent's name and avatar colour goes to
   each node that the agent added, changed or moved, in graph order, and the node and the connections
   that it completes show one after the other. The Workflows page opens a workflow that an agent made
-  while the page is open. A click on the canvas, reduced motion or an agent that the catalog does not
-  know stops or skips the play. `workflows-v1` still sends only `workflowId`, and its decoder drops
-  the agent id, so a joined desktop reloads the graph with no play.
+  while the page is open. A click on the canvas, reduced motion or an agent that the catalog does
+  not know stops or skips the play.
 - As for channels, only a person's message can use `edit_workflow`, `delete_workflow`,
   `run_workflow`, in the agent's own chat or in a side thread that the person opened or branched
   (`AgentTasks.isPersonThread`: origin `user`, no routine, no messaging link or channel). A routine or
@@ -513,12 +475,10 @@ changed, on this computer and on a joined host.
 ## CRM
 
 The CRM page keeps the leads and customers of the host, with their statuses, tags, plans and
-payments. Only an owner or admin uses it, on this computer or on a joined server through the
-optional `crm-v1` capability (see [CRM](servers.md#crm)). The agent event `crm-changed` names no
-customer; a client reads the CRM again.
+payments. The agent event `crm-changed` names no customer; a client reads the CRM again.
 
 The CRM is an experimental feature. An owner or admin turns it on in Server Settings > Experimental;
-the switch is off by default and is kept in `openbot-crm-v1.json` in the user data folder
+the switch is off by default and is kept in `marion-crm-v1.json` in the user data folder
 (`src/main/crm-preference-store.ts`). While it is off, the clients hide the CRM, the CRM tools refuse
 each agent call with `error.crm.off`, and the payment source sync does not run. The data stays. The
 tools stay in the tool list, so the prompt does not change with the switch. The instance transfer
@@ -537,7 +497,7 @@ does not move the switch.
   writes one activity row for each customer that it changes, and calls `changed()` once. A customer
   update names the `revision` that it read; a stale one gets `{ ok: false, conflict: "revision" }`
   and writes nothing.
-- Agents use four `openbot` tools (`agent/crm-tool.ts`): `crm_find`, `crm_customer`,
+- Agents use four `marion` tools (`agent/crm-tool.ts`): `crm_find`, `crm_customer`,
   `crm_payments` and `crm_propose`. They are not in the visible set. Only agents that an owner or
   admin let in (`crm_agent_access`) get answers. A turn from a remote member is refused, and so is a
   turn in an external chat (Slack, Telegram, Discord) or a channel thread, whose readers can be people
@@ -587,12 +547,10 @@ state needs no SQL migration and a duplicate does not copy it. The host reads th
 the hidden agents and to lower their notifications. A hide or a restore changes no routine and no
 queue.
 
-A client keeps a hidden agent in the collapsed "Hidden" group of the sidebar, and out of the dock and
-the ⌘1-9 order. It stays in the mention picker, and its unread replies count for "Mark all read". A
-hidden agent that waits for the user (a question, an approval or a browser
-handoff) shows in "Needs you". When the server level is "all" and the user set no level for the
-agent, a hidden agent notifies at "needs-me" (`agentNotificationLevel`), on the desktop, the web
-client and the host's push to a phone. A failed turn does not notify at that level.
+A client keeps a hidden agent in the collapsed "Hidden" group of the sidebar, and out of the dock
+and the ⌘1-9 order. It stays in the mention picker, and its unread replies count for "Mark all
+read". A hidden agent that waits for the user (a question, an approval or a browser handoff) shows
+in "Needs you". A failed turn does not notify at that level.
 
 Up to version 0.68.0 a hide stopped the agent: the host refused its messages with
 `error.backend.recipientHidden`, held its queue and did not run its routines. The first start of a
@@ -604,39 +562,28 @@ A transfer file from such a version has `preferences.hidden` and no `preferences
 import then adds the routines of that agent turned off (`hiddenAgentWasStopped`).
 
 IPC `agent:hidden:list` and `agent:hidden:set` change the state, and the event
-`hidden-agents-changed` carries the whole list. A joined desktop, the web client and the mobile app
-use the optional `agent-hidden-v1` capability
-(`packages/contracts/src/team-protocol/agent-hidden-v1.ts`). Any member reads the list; only an
-owner or an admin hides or restores an agent on a host. `/v1/agents` and the released agent codecs
-do not carry `hiddenAt`. A host that keeps a hidden agent at work also advertises the optional
-marker capability `agent-hidden-work` on protocol 9. It adds no route. Without it, a client shows a
-hidden agent as paused ("Paused since"), keeps it out of "Needs you" and the mention picker, and does
-not lower its notifications, because that host stops the agent. `scripts/agent-hide-restore-e2e.ts` checks the
+`hidden-agents-changed` carries the whole list. Any member reads the list; only an owner or an admin
+hides or restores an agent on a host. It adds no route. Without it, a client shows a hidden agent as
+paused ("Paused since"), keeps it out of "Needs you" and the mention picker, and does not lower its
+notifications, because that host stops the agent. `scripts/agent-hide-restore-e2e.ts` checks the
 routes, a message and a routine run of a hidden agent, and the one-time step.
 
 ## New agent welcome
 
 A new agent starts with a setup message from `agentWelcomeMessage`
-(`packages/contracts/src/agent-welcome.ts`), not with a message from the user. The chat does not show
-it; until the welcome turn starts, the queue snapshot reports `welcome: true` and the chat shows the
-agent's working line. The agent writes in the app language, or in the language of its profile. Its welcome is the text
-of one question (`AskUserQuestion` on Claude, `openbot.ask_user` on other providers) with three first
-tasks and free text. The answered question card keeps that text, so the welcome stays in the chat
-after the answer; text written before a question goes back into the turn's steps. When the iPhone
-onboarding has a first task, the setup message asks only for a welcome, and the task follows as the
-user's own message. A local create always marks the message; a remote host does
-it when the client sends `agent-welcome-v1` (see [Team API](team-api.md)). Agents that other agents
-create keep a visible first message.
+(`packages/contracts/src/agent-welcome.ts`), not with a message from the user. The chat does not
+show it; until the welcome turn starts, the queue snapshot reports `welcome: true` and the chat
+shows the agent's working line. The agent writes in the app language, or in the language of its
+profile. Its welcome is the text of one question (`AskUserQuestion` on Claude, `marion.ask_user` on
+other providers) with three first tasks and free text. The answered question card keeps that text,
+so the welcome stays in the chat after the answer; text written before a question goes back into the
+turn's steps. Agents that other agents create keep a visible first message.
 
 ## Exact agent colours
 
 An agent can have an exact colour, `avatarColor` (`#rrggbb`, lower case). The store also keeps the
 nearest released `avatarHue`, so an older app draws a near colour. `avatarColor: null` removes the
 colour. A hue change without a colour removes the colour too.
-
-The released Team API codecs remove `avatarColor`. A joined desktop and the web client use the
-optional `agent-colors-v1` capability (`packages/contracts/src/team-protocol/agent-colors-v1.ts`,
-protocol 9 only). Host route `routeAgentColors` (`src/main/team-api/route-agent-colors.ts`):
 
 - `POST /v1/agent-colors` gives `{agents: [{agentId, color}]}` for the agents that the member can
   see. An agent that is not in the list draws its hue.
@@ -647,14 +594,11 @@ protocol 9 only). Host route `routeAgentColors` (`src/main/team-api/route-agent-
   no colour changed, so a peer that can now see an agent gets its colour; a client ignores a list
   that did not change. A peer that declares the capability on the event socket gets the list at once.
 
-The main process of a joined desktop keeps the last list of each server
-(`RemoteServerEventRefresh`). It puts the colours into each `agents-changed` list and each agent
-result, so the renderer does not get `agent-colors-changed`. A save with a colour or `null` calls the
-set route first. With a colour, the released `PATCH` then leaves out `avatarHue`, because a hue on
-that route removes the colour. With `null`, the hue stays on the `PATCH`. A server without the
-capability gets only the hue. A create sends the hue, then sets the colour; a failed colour change
-does not fail the create. The web client (`web-runtime.ts`, `web-client-context.tsx`) does the same
-and keeps the list in its state.
+It puts the colours into each `agents-changed` list and each agent result, so the renderer does not
+get `agent-colors-changed`. A save with a colour or `null` calls the set route first. With a colour,
+the released `PATCH` then leaves out `avatarHue`, because a hue on that route removes the colour.
+With `null`, the hue stays on the `PATCH`. A server without the capability gets only the hue. A
+create sends the hue, then sets the colour; a failed colour change does not fail the create.
 
 ## Agent chat colours
 
@@ -662,11 +606,6 @@ An agent can have a chat colour, `chatColor` (`#rrggbb`, lower case), for its ch
 not the avatar colour, and it does not change `avatarColor` or `avatarHue`. `chatColor: null`
 removes it. The colour is in `agent_json`, and an instance transfer carries it. A team member record
 has an optional `chatColor` that comes from the member's account.
-
-The released Team API codecs remove `chatColor` from agents, `/v1/members` and presence. A joined
-desktop and the web client use the optional `chat-colors-v1` capability
-(`packages/contracts/src/team-protocol/chat-colors-v1.ts`, protocol 9 only). Host route
-`routeChatColors` (`src/main/team-api/route-chat-colors.ts`):
 
 - `POST /v1/chat-colors` gives `{agents: [{agentId, color}], members: [{memberId, color}]}`: the
   agents that the member can see, and all members (at most 100).
@@ -676,13 +615,11 @@ desktop and the web client use the optional `chat-colors-v1` capability
   presence change, and when a peer declares the capability. Each peer gets the list without the
   agents that it cannot see, and only when its list changed.
 
-The main process of a joined desktop keeps the last list of each server
-(`RemoteServerEventRefresh`). It puts the agent colours into each agent list and agent result, and
-the member colours into each presence snapshot and members list. The renderer does not get
-`chat-colors-changed`. A save with `chatColor` calls the set route before the released `PATCH`. A
-server without the capability refuses a change of only the chat colour with
-`error.team.chatColorsUnsupported`; with other fields, the other fields change. The web client
-(`web-runtime.ts`, `web-client-context.tsx`) does the same and keeps the list in its state.
+It puts the agent colours into each agent list and agent result, and the member colours into each
+presence snapshot and members list. The renderer does not get `chat-colors-changed`. A save with
+`chatColor` calls the set route before the released `PATCH`. A server without the capability refuses
+a change of only the chat colour with `error.team.chatColorsUnsupported`; with other fields, the
+other fields change.
 
 ## Sidebar folders
 
@@ -700,72 +637,63 @@ moves the folders and chats of the folder to its parent; at the top level the ch
 The store refuses a fourth level, a folder that goes into itself, and a sibling of another parent.
 
 The renderer shows folders when the server can nest them (`foldersSupported`). A nested header shows
-"Parent / Name", and the headers stay at the top when the list scrolls. A joined desktop, the web
-client and the mobile app use the optional `sidebar-folders-v1` capability
-(`packages/contracts/src/team-protocol/sidebar-folders-v1.ts`), protocol 9 only. Its routes take the
-released actions, `parentId` on `create`, and `nest`. A peer with the capability gets
-`sidebar-folders-changed`; other peers get `sidebar-layout-changed`, and the released
-`/v1/sidebar-layout` routes leave out `parentId`. A peer without the capability shows each folder at
-the top level, and its changes keep the parents. The iPhone app shows nested folders as one list,
-as the desktop does: "Parent / Name", a folder icon, and the unread count of a closed folder. A closed
-folder hides the folders in it. With the capability, its folder menu has "New folder inside" and
-"Move to" (`nest`). An instance transfer creates each folder at the top level, because its
-file has no field for the parent.
+"Parent / Name", and the headers stay at the top when the list scrolls. Its routes take the released
+actions, `parentId` on `create`, and `nest`. A peer without the capability shows each folder at the
+top level, and its changes keep the parents. A closed folder hides the folders in it. With the
+capability, its folder menu has "New folder inside" and "Move to" (`nest`). An instance transfer
+creates each folder at the top level, because its file has no field for the parent.
 
 ## Browser profile
 
-Agent settings > Advanced selects the browser profile of an agent: Shared or a named profile
-that other agents can also use. For a joined server, an owner or admin sees the select when the host
-serves `browser-profiles-v1`; the agent summary does not carry the profile, so the panel reads it
-from the host. "Only this agent" shows only for an agent that already uses it. A change closes the agent's open tabs. "Manage" opens
-the Browser profiles section of the settings of the agent's server (`ServerBrowserProfilesPanel`), which adds,
+Agent settings > Advanced selects the browser profile of an agent: Shared or a named profile that
+other agents can also use. A change closes the agent's open tabs. "Manage" opens the Browser
+profiles section of the settings of the agent's server (`ServerBrowserProfilesPanel`), which adds,
 renames, changes the color of, clears and deletes the named profiles. It lists Shared first, with
-its agent count and no actions. A joined server without the capability has no section. The select, the browser toolbar and the tabs show the color of a named profile. A delete moves
-the profile's agents to Shared. The agent has no tool to change its profile, and tool results do not
-name it. The phone shows the choice in Agent info > Advanced > Browser profile, with "New profile",
-which adds a profile and gives it to the agent, and "Manage profiles". The desktop, the web client and
-the phone read the profiles again on `browser-profiles-changed` (`browser-profiles-events-v1`). See [Browser sessions](browser.md#browser-sessions) for the storage and the partitions.
+its agent count and no actions. The select, the browser toolbar and the tabs show the color of a
+named profile. A delete moves the profile's agents to Shared. The agent has no tool to change its
+profile, and tool results do not name it. See [Browser sessions](browser.md#browser-sessions) for
+the storage and the partitions.
 
 ## Agent threads
 
-A side thread (in code and on the wire still a **task**) is a separate execution thread of one agent.
-The agent keeps one identity, workspace and provider settings; each side thread has its own provider
-thread, conversation, queue, progress and result. The agent's own chat is its main thread and has no
-side thread row. `projection_agent_threads` (`src/backend/agent-threads/agent-thread-store.ts`,
-migration 47) holds one row for each side thread, with its title and the source of the title
-(`auto`, `agent` or `user`). Migration 47 moved every task of `projection_agent_tasks` (migration 38)
-there: a closed task became an archived thread, and the task id stays as `legacy_task_id`. The task id
-of a side thread is `legacy_task_id ?? thread_id`, so a stored mailbox message and a released client
-that name the task still find it. A mailbox message with a `taskId` belongs to that side thread, and `DrainScheduler` drains each task as its own lane. The main chat
-lane does not count toward the task limit. At most `limit` task turns of one agent run at the same
-time. `agentTaskLimit` gives the limit: the agent's local `taskLimit` setting (1 to
-`AGENT_TASK_LIMIT_MAX`, 4, in `agent_json`), else the host default. The host default is the
-`agentTaskLimit` of `HostTurnLimitsPreferenceStore` (`openbot-host-turn-limits-v1.json`, 1 to
-`HOST_AGENT_TASK_LIMIT_MAX`, 64), else `AGENT_TASK_LIMIT_DEFAULT` (4). Desktop and web agent settings do
-not show the agent's own limit; Server Settings > General sets the host default. Mobile and older
-desktop apps still read and set the agent's own limit on `agent-task-limit-v1`, and the host keeps it.
-The frozen `agent-tasks-v1` wire carries 1 to 4, so the host sends a higher limit there as 4. A provider whose
-descriptor has `concurrentTurns: false` (custom ACP agents) gets 1, and its chat and tasks run one
-turn at a time. Other task messages wait with a `hold` reason: `task-limit`, `agent-restarting`,
+A side thread (in code and on the wire still a **task**) is a separate execution thread of one
+agent. The agent keeps one identity, workspace and provider settings; each side thread has its own
+provider thread, conversation, queue, progress and result. The agent's own chat is its main thread
+and has no side thread row. `projection_agent_threads`
+(`src/backend/agent-threads/agent-thread-store.ts`, migration 47) holds one row for each side
+thread, with its title and the source of the title (`auto`, `agent` or `user`). Migration 47 moved
+every task of `projection_agent_tasks` (migration 38) there: a closed task became an archived
+thread, and the task id stays as `legacy_task_id`. The task id of a side thread is `legacy_task_id
+?? thread_id`, so a stored mailbox message and a released client that name the task still find it. A
+mailbox message with a `taskId` belongs to that side thread, and `DrainScheduler` drains each task
+as its own lane. The main chat lane does not count toward the task limit. At most `limit` task turns
+of one agent run at the same time. `agentTaskLimit` gives the limit: the agent's local `taskLimit`
+setting (1 to `AGENT_TASK_LIMIT_MAX`, 4, in `agent_json`), else the host default. The host default
+is the `agentTaskLimit` of `HostTurnLimitsPreferenceStore` (`marion-host-turn-limits-v1.json`, 1 to
+`HOST_AGENT_TASK_LIMIT_MAX`, 64), else `AGENT_TASK_LIMIT_DEFAULT` (4). Desktop and web agent
+settings do not show the agent's own limit; Server Settings > General sets the host default. The
+frozen `agent-tasks-v1` wire carries 1 to 4, so the host sends a higher limit there as 4. A provider
+whose descriptor has `concurrentTurns: false` (custom ACP agents) gets 1, and its chat and tasks run
+one turn at a time. Other task messages wait with a `hold` reason: `task-limit`, `agent-restarting`,
 `usage-limit`, `server-busy`, `agent-busy` or `one-turn`. The server-wide `TurnSlots` limit is
 separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
-memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low memory still holds a new turn. Server Settings > General
-reads and sets both host values on `host-turn-limits-v1` (owner or admin), and a save drains the
-queues again, so a higher limit starts waiting turns at once.
+memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low memory still holds a
+new turn. Server Settings > General reads and sets both host values on `host-turn-limits-v1` (owner
+or admin), and a save drains the queues again, so a higher limit starts waiting turns at once.
 
 The chat header shows a tab for the main thread and one for each open side thread, a "+" button and a
 menu of all threads with an "Archived" group (`packages/ui/src/features/conversation/threads/`). The
 user starts a side thread with "+" (a draft tab that becomes a thread with its first message) or moves
 a queued message to one ("Run in new thread"). Which tabs are open, their order and the open tab are
-kept per device in `localStorage` (`openbot:thread-tabs:v1`, server id → agent id); closing a tab
+kept per device in `localStorage` (`marion:thread-tabs:v1`, server id → agent id); closing a tab
 does not change the thread. Archive is the task close; opening or sending to an archived thread
 restores it. Rename sets a `user` title, which later messages do not change. Delete hides the thread
 at once and shows an Undo toast; when the toast ends, `AgentService.deleteTask` cancels the queued
 messages and deletes the thread with its conversation, attachments, event history and provider
 session. It refuses a thread with a running turn. The main thread has no archive, rename or delete.
 
-An agent reads its other conversations with `openbot.history_search` and `openbot.history_read`
+An agent reads its other conversations with `marion.history_search` and `marion.history_read`
 (`src/backend/agent/history-tools.ts`). Memory keeps facts, not a log of work, so these tools answer
 "what did we do today?". `history_search` without `query` lists the own chat (`taskId` `main`) and the
 side threads, open and archived, with activity since `after` (`24h`, `7d`, a date or an ISO time),
@@ -775,7 +703,7 @@ threads, and gives each match from another conversation its `taskId` (`searchAll
 continues only the current conversation. With `query` or with `history_read`, a `taskId` names one
 conversation; a `taskId` without `query` reads that conversation's newest messages. Models often skip the tool
 description, so the search of all conversations makes their first call work. Each conversation is
-readable only after its latest context reset. The router (`openbot-tool-router.ts`) allows a
+readable only after its latest context reset. The router (`marion-tool-router.ts`) allows a
 `taskId`, the list and the search of all conversations only from the own chat or a side thread of the
 same agent: a messaging chat, where other people write, searches only itself, and a channel gets no
 history.
@@ -796,148 +724,100 @@ each branch under its source. The branch has no provider session, so its first t
 its own transcript, with a note that workspace files were not rolled back. A branch counts toward the
 open-thread limit.
 
-The agent starts a side thread with the `start_task` OpenBot tool, up to 8 open tasks. On desktop and
-the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
-open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible. A message to a
-running task waits in the task, or steers the turn when the agent's busy-message mode is "steer"
-and the provider steers natively, as in the main chat. Stop interrupts the task turn; close moves
-the task to "Closed" on the phone and to "Archived" on desktop and the web when no message of it waits, starts or runs, and reopen moves it back. Boot recovery registers the task threads and
-starts queued tasks again. When a task's provider session ends, the next session gets a handoff of
-that task's own transcript, as the main chat does; channel threads still get none.
+The agent starts a side thread with the `start_task` Marion Agent tool, up to 8 open tasks. On
+desktop and the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
+open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible.
+A message to a running task waits in the task, or steers the turn when the agent's busy-message mode
+is "steer" and the provider steers natively, as in the main chat. Boot recovery registers the task
+threads and starts queued tasks again. When a task's provider session ends, the next session gets a
+handoff of that task's own transcript, as the main chat does; channel threads still get none.
 
-A joined desktop, the web client and the mobile app reach the tasks of a server through the optional `agent-tasks-v1`
-capability (`packages/contracts/src/team-protocol/agent-tasks-v1.ts`, host route
-`src/main/team-api/route-agent-tasks.ts`). Its routes are `POST /v1/agent-tasks/{list,read,start,send,stop,close,reopen}`
-with the ids in the body. A member who can send a message to the agent can use them; no role is
-checked, and the member is the sender of a start and of a message. A hidden agent, or one that the
-peer cannot see, answers 404. A start and a message carry text only, and "Run in new thread" stays local.
-Files go through `agent-thread-files-v1`, below.
-The host sends the task events (`agent-tasks-changed`, `agent-task-conversation`,
-`agent-task-conversation-delta`) in their local shape, only to a peer with the capability, and not
-for a hidden agent. The optional `agent-threads-v1` capability
-(`packages/contracts/src/team-protocol/agent-threads-v1.ts`, host route
-`src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/{rename,delete}` with the
-agent and task ids in the body. They need the `chat` agent level; a hidden agent answers 404. A server
-with only `agent-tasks-v1` shows threads with no rename or delete. The optional `agent-thread-reads-v1`
-capability (`packages/contracts/src/team-protocol/agent-thread-reads-v1.ts`, host route
-`routeAgentThreadReads` in `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/{reads,read}`: the member's read
-mark of each open side thread, and a move of one. The marks are rows of `projection_thread_reads`
-under the side thread's own `threadId`, so the member's devices share them and no migration was
-needed. A desktop marks the open thread read while its window has focus (`markTaskRead` over IPC, or
-the route for a joined server); the phone marks it while the thread screen is in front, and shows a
-dot on the agent's name for an open thread with unread agent messages. The desktop reads the marks
-with `listTaskReads` (`agent:tasks:reads` over IPC, or the `reads` route for a joined server). It shows
-a dot on the tab and the menu row of an idle thread with unread agent messages. The number on the
-agent's sidebar row counts only the agent's chat. When only its open side threads have unread agent
-messages, the row shows the same badge with no number (`unread` with count 0 from
-`computeSidebarAgentStates`; the phone does the same with `useAgentListUnreadThreads`). Earlier the
-number added the thread messages, so a routine that runs often raised a number that opening the chat
-did not clear (#5973). A closed folder counts only the agents' chats. The Dynamic Island keeps the
-chat-only count: it shows and opens a message of the agent's chat, and a side thread's messages are
-not in it. "Mark all read" reads the agent's chat and each open side thread with unread agent
-messages, such as a routine's thread (`agentUnreadReplies` in `conversation-context.tsx`). The desktop
-reads the marks of an agent only after it reads that agent's thread list, so after a start an agent
-that is not open shows no thread badge until a thread event arrives or the person opens it. The host sends no event when
-a mark moves; a client reads the marks again when `agent-tasks-changed` arrives with a thread whose state, outcome or
-last change moved (not for a progress line), or a screen that
-shows them opens. The optional `agent-thread-files-v1` capability
-(`packages/contracts/src/team-protocol/agent-thread-files-v1.ts`, host route `routeAgentThreadFiles` in
-`src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/{start-with-files,send-with-files}`:
-a start or a message with up to 10 attachment drafts that the member uploaded with `POST /v1/attachments`,
-and text that can be empty. The answers are the frozen `agent-tasks-v1` task and receipt. The team client
-uses these routes only for a message with files, so a message without files still works on an older host.
-A joined desktop refuses files for a server without the capability with `error.backend.threadRemoteUnsupported`,
-and the phone shows the plus in the thread composer only on a server that has it. The optional
-`agent-thread-replies-v1` capability (`packages/contracts/src/team-protocol/agent-thread-replies-v1.ts`, host
-route `routeAgentThreadReplies` in `src/main/team-api/route-agent-threads.ts`) adds
-`POST /v1/agent-threads/send-reply`: a message to a side thread with `replyToMessageId`, text, and up to 10
-attachment drafts. The answer is the frozen `agent-tasks-v1` receipt. The host keeps the reply on the delivery,
-as for the main chat; the agent's prompt and the thread quote the message when the thread has it, and the host
-does not refuse an id that the thread does not have. The team client and a joined desktop use this route only for
-a reply. Desktop and the web show Reply on a side thread message only on this computer or on a server with the
-capability; the phone does not reply in a thread. The optional
-`agent-thread-branches-v1` capability (`packages/contracts/src/team-protocol/agent-thread-branches-v1.ts`, host
-route `routeAgentThreadBranches` in `src/main/team-api/route-agent-threads.ts`) adds
-`POST /v1/agent-threads/{branch,branches}`. `branch` takes `{agentId, taskId|null, messageId, requestId}`, needs
-the `chat` agent level as a start does, and answers the frozen `agent-tasks-v1` task with its `branch` link. The
-member is the reader of the copy. A source or message that is not there is 404; a running source or the open-thread
-limit is 409. `branches` answers `{branches: [{taskId, sourceTaskId, sourceTitle, sourceMessageId, throughMessageId}]}`,
-the links among the listed tasks. `sourceTitle` is null for the agent's own chat and for a deleted source; the
-list can leave out an archived source, so the divider takes its title from the link. The `agent-tasks-v1` task and its events stay without the link: a joined desktop and
-the web read `branches` after the task list and add the links, and read the list again when an event names a task
-that they do not know. A server without the capability does not show "Branch from here", and a joined desktop
-refuses a branch with `error.backend.branchRemoteUnsupported`. The phone does not branch. A thread read has the
-newest 100 messages of the thread. The optional `agent-thread-pages-v1` capability
-(`packages/contracts/src/team-protocol/agent-thread-pages-v1.ts`, host route `routeAgentThreadPages` in
-`src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/read-older` with
-`{agentId, taskId, beforeMessageId, limit}`. It answers `{conversation, hasOlder}`: the messages from before that message, oldest first, in the
-frozen `agent-tasks-v1` conversation shape. The page has whole turns: the host adds turns until it has
-`limit` (0 to 100) messages or the next turn does not fit, so it can have more or fewer than `limit`, and
-never more than 100. A turn of more than 100 messages is split over pages. A limit of 0
-asks only for `hasOlder`, and a message that the thread does not hold has none. The host makes a page smaller
-until it fits one WebRTC frame. A thread tab on desktop and the web asks once after its read, and shows "Load older
-messages" when the thread has more; a new conversation of the thread keeps the pages that it read
-(`src/renderer/src/features/agent-tasks/agent-tasks-state.ts`). A server without the capability shows only the
-newest messages. The Tasks rail page and the phone do not read older pages. The `agent-tasks-v1` list has at most
-50 tasks, the open ones first, then the newest archived ones. The optional `agent-archived-threads-v1` capability
-(protocol 10 only) (`packages/contracts/src/team-protocol/agent-archived-threads-v1.ts`, host route `routeAgentArchivedThreads` in
-`src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/list-archived` with
-`{agentId, before: {updatedAt, threadId} | null}`. It answers `{tasks, hasMore}`: up to 50 archived tasks after
-`before`, in the order of the list (the latest `updatedAt` first, then `threadId`), in the frozen `agent-tasks-v1`
-task shape, each with `state: "closed"` (#7204). `before: null` starts at the newest archived task. A member who can
-read the side threads of an agent with `agent-tasks-v1` can list them; the host asks for no role, and a hidden agent, or
-an agent that the peer cannot see, is not found (404). A host that grants it also grants `agent-tasks-v1`. When a list is full, the
-"Archived" menu of the thread header on desktop and the web shows "Show older threads", which reads the next page;
-the pages stay after the list, and a full list that drops an archived thread moves it to the pages
-(`src/renderer/src/features/agent-tasks/agent-tasks-state.ts`). A server without the capability shows only the
-archived tasks of the list. The Tasks rail page and the phone show only the archived tasks of the list. A server without either shows only
-the main thread, and a task control there fails with `error.backend.taskRemoteUnsupported`. Prompts, approvals and warnings of a task turn show in the main chat. On desktop and the web, the
-approval of a side thread turn also shows in that thread. A provider
-error of a task turn goes to the task: `AgentTasks` stores the redacted text in the task's `error`
-column, and the next turn of the task clears it. The thread shows it after a restart too.
+Its routes are `POST /v1/agent-tasks/{list,read,start,send,stop,close,reopen}` with the ids in the
+body. A member who can send a message to the agent can use them; no role is checked, and the member
+is the sender of a start and of a message. A hidden agent, or one that the peer cannot see, answers
+404. A start and a message carry text only, and "Run in new thread" stays local. Files go through
+`agent-thread-files-v1`, below. The host sends the task events (`agent-tasks-changed`,
+`agent-task-conversation`, `agent-task-conversation-delta`) in their local shape, only to a peer
+with the capability, and not for a hidden agent. They need the `chat` agent level; a hidden agent
+answers 404. A server with only `agent-tasks-v1` shows threads with no rename or delete. The marks
+are rows of `projection_thread_reads` under the side thread's own `threadId`, so the member's
+devices share them and no migration was needed. It shows a dot on the tab and the menu row of an
+idle thread with unread agent messages. The number on the agent's sidebar row counts only the
+agent's chat. Earlier the number added the thread messages, so a routine that runs often raised a
+number that opening the chat did not clear (#5973). A closed folder counts only the agents' chats.
+The Dynamic Island keeps the chat-only count: it shows and opens a message of the agent's chat, and
+a side thread's messages are not in it. "Mark all read" reads the agent's chat and each open side
+thread with unread agent messages, such as a routine's thread (`agentUnreadReplies` in
+`conversation-context.tsx`). The desktop reads the marks of an agent only after it reads that
+agent's thread list, so after a start an agent that is not open shows no thread badge until a thread
+event arrives or the person opens it. The host sends no event when a mark moves; a client reads the
+marks again when `agent-tasks-changed` arrives with a thread whose state, outcome or last change
+moved (not for a progress line), or a screen that shows them opens. The answers are the frozen
+`agent-tasks-v1` task and receipt. The answer is the frozen `agent-tasks-v1` receipt. The host keeps
+the reply on the delivery, as for the main chat; the agent's prompt and the thread quote the message
+when the thread has it, and the host does not refuse an id that the thread does not have. `branch`
+takes `{agentId, taskId|null, messageId, requestId}`, needs the `chat` agent level as a start does,
+and answers the frozen `agent-tasks-v1` task with its `branch` link. The member is the reader of the
+copy. A source or message that is not there is 404; a running source or the open-thread limit is
+409. `branches` answers `{branches: [{taskId, sourceTaskId, sourceTitle, sourceMessageId,
+throughMessageId}]}`, the links among the listed tasks. `sourceTitle` is null for the agent's own
+chat and for a deleted source; the list can leave out an archived source, so the divider takes its
+title from the link. A thread read has the newest 100 messages of the thread. It answers
+`{conversation, hasOlder}`: the messages from before that message, oldest first, in the frozen
+`agent-tasks-v1` conversation shape. The page has whole turns: the host adds turns until it has
+`limit` (0 to 100) messages or the next turn does not fit, so it can have more or fewer than
+`limit`, and never more than 100. A turn of more than 100 messages is split over pages. A limit of 0
+asks only for `hasOlder`, and a message that the thread does not hold has none. A thread tab on
+desktop and the web asks once after its read, and shows "Load older messages" when the thread has
+more; a new conversation of the thread keeps the pages that it read
+(`src/renderer/src/features/agent-tasks/agent-tasks-state.ts`). A server without the capability
+shows only the newest messages. The `agent-tasks-v1` list has at most 50 tasks, the open ones first,
+then the newest archived ones. It answers `{tasks, hasMore}`: up to 50 archived tasks after
+`before`, in the order of the list (the latest `updatedAt` first, then `threadId`), in the frozen
+`agent-tasks-v1` task shape, each with `state: "closed"` (#7204). `before: null` starts at the
+newest archived task. A member who can read the side threads of an agent with `agent-tasks-v1` can
+list them; the host asks for no role, and a hidden agent, or an agent that the peer cannot see, is
+not found (404). A host that grants it also grants `agent-tasks-v1`. When a list is full, the
+"Archived" menu of the thread header on desktop and the web shows "Show older threads", which reads
+the next page; the pages stay after the list, and a full list that drops an archived thread moves it
+to the pages (`src/renderer/src/features/agent-tasks/agent-tasks-state.ts`). A server without the
+capability shows only the archived tasks of the list. A server without either shows only the main
+thread, and a task control there fails with `error.backend.taskRemoteUnsupported`. Prompts,
+approvals and warnings of a task turn show in the main chat. On desktop and the web, the approval of
+a side thread turn also shows in that thread. A provider error of a task turn goes to the task:
+`AgentTasks` stores the redacted text in the task's `error` column, and the next turn of the task
+clears it. The thread shows it after a restart too.
 
 On desktop and the web, a task opens as a thread in the chat header. The Tasks rail page
-(`packages/ui/src/features/tasks/TasksPage.tsx`, `src/renderer/src/features/tasks/`) lists the tasks of all
-agents of the active server and opens a task beside the list in `AgentThreadView`, the view of a thread tab.
-The panel archives, restores and opens the task in the chat. A read there marks the thread read. A running
-task that waits for an approval, a question or a browser takeover goes to Needs you; the chat answers a
-question or takeover, so the panel links there. The Tasks page and the phone share the section and title
-rules in `@openbot/team-client/agent-tasks`.
-On the phone, the server drawer opens the Tasks screen (`apps/mobile/src/app/(app)/server-tasks.tsx`) when
-the host serves the capability. A task opens as a full screen (`apps/mobile/src/app/(app)/task/[taskId].tsx`)
-with the message list and header of the agent's chat, the task actions in place of the browser
-button, and a composer without files. The task events write the cached task lists and conversations
-(`apps/mobile/src/features/workspace/model/task-cache.ts`). The phone answers the questions of a task turn (`POST /v1/prompts/respond`, which finds the question
-by its request on any thread); it does not show task attachments. The turn, question, approval and
-takeover events of a task carry the task's thread, so the phone keeps them out of the activity row of
-the agent's chat (`withoutTaskTurns`). The chat shows a row for each open task under the agent's activity
-instead, as on desktop: a finished task stays with its result until the person closes it, and a tap
-opens the task.
+(`packages/ui/src/features/tasks/TasksPage.tsx`, `src/renderer/src/features/tasks/`) lists the tasks
+of all agents of the active server and opens a task beside the list in `AgentThreadView`, the view
+of a thread tab. The panel archives, restores and opens the task in the chat. A read there marks the
+thread read. A running task that waits for an approval, a question or a browser takeover goes to
+Needs you; the chat answers a question or takeover, so the panel links there. The chat shows a row
+for each open task under the agent's activity instead, as on desktop: a finished task stays with its
+result until the person closes it, and a tap opens the task.
 
 Shared writes: each task thread owns its own browser tabs and tab queue. Computer Use is an MCP
-server that the provider starts, so OpenBot cannot queue its calls; `ThreadLifecycle` starts a task
+server that the provider starts, so Marion Agent cannot queue its calls; `ThreadLifecycle` starts a task
 session without it, and the instructions send desktop work to the agent's own chat. A routine thread
 is the exception (see above). Tasks share the
-workspace, and OpenBot does not lock files; the `start_task` guidance warns the agent about this.
+workspace, and Marion Agent does not lock files; the `start_task` guidance warns the agent about this.
 
 A provider, account or custom-agent change that a user or an agent asks for while a turn, a task or
 a queued message waits is stored on the agent as `pendingRuntime`. The running work keeps its
 sessions. While the change waits and a turn of the agent still runs, no chat, task or channel lane
-starts a new turn (the `pending-runtime` drain hold, shown on a queued task as "Waiting for other work
-of this agent to finish."), so a queued message cannot keep the old runtime busy. When the drain is
-about to start the next message and no work has started, `AgentService` applies the queued runtime first (the `next-turn` move), then retires the provider
-sessions of the chat and of each task thread, so each one gets a handoff on the new provider. A
-queued change that fails on an idle agent, such as for a provider that is now off, is removed. A
-joined server's client queues the same change on `agent-pending-runtime-v1` (see
-[team-api.md](team-api.md)). An update that also changes other fields, a move to a backup model, a
-request on the released agent route (its released protocol has no `pendingRuntime`), and the
-automatic usage-limit, provider-error and endpoint moves still wait for idle work
-(`error.agent.waitForTasksBeforeProviderChange` / `error.agent.waitBeforeProviderChange`). A model or
-effort change on the released agent route keeps the queued change, because an older remote client
-cannot see it. The channel threads of the agent
-(`ChannelStore.contextThreadsForAgent`) are retired too, and their work steps are saved. A channel
-turn also carries its own self-contained context packet. The instance transfer file keeps `taskLimit`, and its server
-preferences keep the host turn limits.
+starts a new turn (the `pending-runtime` drain hold, shown on a queued task as "Waiting for other
+work of this agent to finish."), so a queued message cannot keep the old runtime busy. When the
+drain is about to start the next message and no work has started, `AgentService` applies the queued
+runtime first (the `next-turn` move), then retires the provider sessions of the chat and of each
+task thread, so each one gets a handoff on the new provider. A queued change that fails on an idle
+agent, such as for a provider that is now off, is removed. An update that also changes other fields,
+a move to a backup model, a request on the released agent route (its released protocol has no
+`pendingRuntime`), and the automatic usage-limit, provider-error and endpoint moves still wait for
+idle work (`error.agent.waitForTasksBeforeProviderChange` / `error.agent.waitBeforeProviderChange`).
+The channel threads of the agent (`ChannelStore.contextThreadsForAgent`) are retired too, and their
+work steps are saved. A channel turn also carries its own self-contained context packet. The
+instance transfer file keeps `taskLimit`, and its server preferences keep the host turn limits.
 
 ## Deleted chat messages
 
@@ -968,12 +848,12 @@ the user can ask for a detailed coordination report.
 
 An agent does not refuse a task, or say that it has no access to a service, before it tries each
 path. When the task is outside its profile, or names a service that a teammate may own, it calls
-`openbot.list_agents` first and delegates to a teammate whose name, title or description covers
+`marion.list_agents` first and delegates to a teammate whose name, title or description covers
 the work. In a channel task it delegates only to a channel member. MCP servers are host-global, so
 a specialist teammate differs only by its profile, skills and memories. Otherwise the agent uses its
 connected MCP servers, its skills, the embedded browser and Computer Use.
 
-A sign-in page does not stop it: it calls `openbot_browser.request_takeover`. The request shows in
+A sign-in page does not stop it: it calls `marion_browser.request_takeover`. The request shows in
 the agent's conversation, and in the dynamic island when the agent's notifications are on, also for
 delegated work. A routine run reports the sign-in instead, because nobody may answer; a requester in
 a routine run says so in the delegated message. The tool returns only after the user answers, which
@@ -985,28 +865,27 @@ ends with a fixed sentence: install the plugin in Marketplace, on the Apps tab, 
 servers. The sentence names both actions because `read_agent` and the agent's tools show only enabled
 servers, so an agent cannot tell a disabled plugin from a missing one.
 
-When the user asks for it, an agent adds, changes, turns on or off, tests and removes MCP servers with
-the MCP server tools (`src/backend/agent/mcp-tools.ts`, issue #2673). Each change waits for the
+When the user asks for it, an agent adds, changes, turns on or off, tests and removes MCP servers
+with the MCP server tools (`src/backend/agent/mcp-tools.ts`, issue #2673). Each change waits for the
 approval of `AttentionRegistry.awaitToolApproval`, which states that every agent on the server gets
 the tools. Full access answers it, as for other built-in tool approvals. `save_mcp_server` connects
 before it saves (`inspectMcpServer`, the silent Test): a server that does not answer is not saved; a
 server that needs an OAuth sign-in or a key is saved. `save_mcp_server` takes the headers of an http
-server that the user gave in the conversation, such as `Authorization: Bearer <token>`: each one sets or
-replaces the header of that name, and an empty value removes it. OpenBot registers the value of each
-header with a secret name before it parses the call, so logs mask it, and a failure masks every new
-value. A key value needs the same source as `save_api_key`: never an external chat, in a channel only a
-key that the local user wrote in the request of the task, and elsewhere only a person's message. The
-approval names the headers that change. The tools never take an environment value and
-never return a header or environment value, and show an address without its query. An agent saves an
-address as the user gave it, query included, because some servers take the key only there (#16362).
-The user can also enter a key with Edit on the server's page in Marketplace, Apps. An edit keeps the row's other headers
-and environment, and an edit that would send them to another transport, origin, command, arguments or
-folder is refused; headers that the same edit replaces do not count. The approval masks known secrets in the command line and names
-the folder a stdio server starts in. A sign-in shows an `mcp-sign-in:<id>` card in
-the conversation. Its Sign in opens the row's page in Marketplace, Apps, and starts the row's normal sign-in,
-so a joined server signs in through its relay (`sign-in-relay-v1`). A host without the relay shows no
-Sign in on the card. Continue sends a message that tells the agent
-to test again. A saved change reaches the agents from their next turn.
+server that the user gave in the conversation, such as `Authorization: Bearer <token>`: each one
+sets or replaces the header of that name, and an empty value removes it. Marion Agent registers the
+value of each header with a secret name before it parses the call, so logs mask it, and a failure
+masks every new value. A key value needs the same source as `save_api_key`: never an external chat,
+in a channel only a key that the local user wrote in the request of the task, and elsewhere only a
+person's message. The approval names the headers that change. The tools never take an environment
+value and never return a header or environment value, and show an address without its query. An
+agent saves an address as the user gave it, query included, because some servers take the key only
+there (#16362). The user can also enter a key with Edit on the server's page in Marketplace, Apps.
+An edit keeps the row's other headers and environment, and an edit that would send them to another
+transport, origin, command, arguments or folder is refused; headers that the same edit replaces do
+not count. The approval masks known secrets in the command line and names the folder a stdio server
+starts in. A sign-in shows an `mcp-sign-in:<id>` card in the conversation. A host without the relay
+shows no Sign in on the card. Continue sends a message that tells the agent to test again. A saved
+change reaches the agents from their next turn.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
@@ -1020,7 +899,7 @@ checked unless a tool result or a reply shows it. When nothing works, the agent 
 and the one action that unblocks it; for a service with a plugin, that action is to install or
 enable the plugin. It can offer to create a specialist teammate, but it creates one only after the user agrees.
 
-An agent that delegates work can follow and stop it. `openbot.list_agents` reports each agent's
+An agent that delegates work can follow and stop it. `marion.list_agents` reports each agent's
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`), `queuedMessages`
 (channel work excluded), `turnStartedAt`, `waitingFor`, and `lastActivityAt`. A turn that waits for
@@ -1029,8 +908,8 @@ a person's approval, answer or browser takeover stays open, so its agent stays `
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it
 does not count. `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
-`lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
-files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
+`lastActivityAt` falls back to the newest message for the agent. Marion Agent does not record which
+files a turn changed. `marion.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
 refuses the caller itself, a channel turn, and a turn that any delivery other than the caller's
 started, so an agent cannot stop work from the user, a routine, or another agent. It cancels the
 caller's queued requests to the target before it sends `turn/interrupt`, because the interrupted
@@ -1056,7 +935,7 @@ for a sub-agent result. The later answer stays in the chat. A turn whose results
 (`restartedResult`, #12039) ends quietly too (#14330) when each result was `running` in a provider turn
 before the restart (`restartedTurnId`): the requester can have taken them in that turn, and the turn note tells it
 to check its earlier work. A result that was only `starting`, also a steer that the provider did not confirm, keeps the retry and
-the error. An OpenBot note for a failed request does
+the error. A Marion Agent note for a failed request does
 not count as an earlier answer, so the first real result after it still fails as above. The error waits for the end
 of the turn, also with no backup model. A backup model then runs the turn again, as for a provider
 error. With no backup, a turn that only teammate results started runs once more on the same model.
@@ -1088,45 +967,45 @@ it read that narration as a progress update.
 `scripts/codex-empty-lead-turn-e2e.ts` checks these paths.
 
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
-running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
-Server Settings > Agents changes the app default, and each agent can set its own mode. The preference file
-exists only after the user changes the setting, so a stored "queue" stays "queue". A remote client
-reads the host's default from `agent-host-settings-v1`, so a host on an older version keeps its
-"queue" default. A provider that cannot steer natively (an ACP agent with no steer request of its
-own) queues the message in both modes. OpenCode steers through its `_session/steering` ACP extension
-(`steerAcpSession` in `src/backend/acp-session-steering.ts`). Only OpenCode 2.3.0 and later have it,
-and the copy that OpenBot installs can be older (2.3.0-2.3.2 are blocked, #13640). So the `opencode`
-descriptor has `steer: "reported"`: the catalog keeps the `steersTurns` of the `model/list` answer on
-each OpenCode model, and `agentSteersTurns` reads it for the whole OpenCode process. An OpenCode
-without the extension shows the agent settings warning and "Send now", and its messages wait in the
-queue (#14488). `scripts/opencode-steer-e2e.ts` checks both. OpenCode answers `injected` also when
-its session went idle after its busy check, and it then keeps the steer for later instead of reading
-it. So the ACP client counts a steer as read only when the agent writes, thinks or calls a tool
-after the steer was accepted. A steer that the turn did not read, or that was still in flight when
-the prompt ended, is listed in `unreadSteers` of `turn/completed` (not after a stop). The turn end
-puts those deliveries back in the queue with `restoreUnsteered`, so they run in the next turn and
-the sender gets no "blocked" note (#15062). A channel steer sends a channel message id, not a
-delivery id, so this does not cover it. OpenCode can still give its kept copy to a later prompt, as
-it does after a manual resend; over ACP, OpenBot cannot take that copy back. `scripts/opencode-late-steer-e2e.ts` checks both orders
-of the race and that a read steer does not run again. Antigravity and Devin steer with
-a second `session/prompt` (`AcpFlavor.steerByPromptSince` for Antigravity 1.5.0 and later,
-`steerByPromptCapability` for a Devin CLI that reports `cognition.ai/midTurnPrompts`, because Devin
-reports the version "0.0.0-dev"). While an approval or a question is open, the message waits in the
-queue, because a new prompt would close it. Devin answers each prompt of the run with the same usage,
-so `AcpFlavor.promptRun` reports it once. A steer that comes before the first update of the running
+running turn, "queue" starts it after the turn. The default is "steer"
+(`DEFAULT_BUSY_MESSAGE_MODE`). Server Settings > Agents changes the app default, and each agent can
+set its own mode. The preference file exists only after the user changes the setting, so a stored
+"queue" stays "queue". A provider that cannot steer natively (an ACP agent with no steer request of
+its own) queues the message in both modes. OpenCode steers through its `_session/steering` ACP
+extension (`steerAcpSession` in `src/backend/acp-session-steering.ts`). Only OpenCode 2.3.0 and
+later have it, and the copy that Marion Agent installs can be older (2.3.0-2.3.2 are blocked,
+#13640). So the `opencode` descriptor has `steer: "reported"`: the catalog keeps the `steersTurns`
+of the `model/list` answer on each OpenCode model, and `agentSteersTurns` reads it for the whole
+OpenCode process. An OpenCode without the extension shows the agent settings warning and "Send now",
+and its messages wait in the queue (#14488). `scripts/opencode-steer-e2e.ts` checks both. OpenCode
+answers `injected` also when its session went idle after its busy check, and it then keeps the steer
+for later instead of reading it. So the ACP client counts a steer as read only when the agent
+writes, thinks or calls a tool after the steer was accepted. A steer that the turn did not read, or
+that was still in flight when the prompt ended, is listed in `unreadSteers` of `turn/completed` (not
+after a stop). The turn end puts those deliveries back in the queue with `restoreUnsteered`, so they
+run in the next turn and the sender gets no "blocked" note (#15062). A channel steer sends a channel
+message id, not a delivery id, so this does not cover it. OpenCode can still give its kept copy to a
+later prompt, as it does after a manual resend; over ACP, Marion Agent cannot take that copy back.
+`scripts/opencode-late-steer-e2e.ts` checks both orders of the race and that a read steer does not
+run again. Antigravity and Devin steer with a second `session/prompt`
+(`AcpFlavor.steerByPromptSince` for Antigravity 1.5.0 and later, `steerByPromptCapability` for a
+Devin CLI that reports `cognition.ai/midTurnPrompts`, because Devin reports the version
+"0.0.0-dev"). While an approval or a question is open, the message waits in the queue, because a new
+prompt would close it. Devin answers each prompt of the run with the same usage, so
+`AcpFlavor.promptRun` reports it once. A steer that comes before the first update of the running
 prompt waits for that update, or for the turn end or a stop, up to `ACP_STEER_FIRST_UPDATE_WAIT_MS`
-(10 s). A teammate message and a channel post wait for the steer result, so the limit is short. After
-the limit, the message waits in the queue. Before, it failed at once and the message waited for the end
-of the whole turn. `scripts/antigravity-steer-e2e.ts` and
-`scripts/devin-steer-e2e.ts` check these paths.
+(10 s). A teammate message and a channel post wait for the steer result, so the limit is short.
+After the limit, the message waits in the queue. Before, it failed at once and the message waited
+for the end of the whole turn. `scripts/antigravity-steer-e2e.ts` and `scripts/devin-steer-e2e.ts`
+check these paths.
 
 Antigravity ends its prompt while a command that it moved to the background still runs
-(`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current
+(`AcpFlavor.wakesAfterPromptEnds`), and Marion Agent keeps the turn open. When the command ends, a current
 CLI reports it and replies by itself, with no prompt open. That reply is the rest of the turn: it ends
 `ACP_OWN_REPLY_SETTLE_MS` (3 s) after its `usage_update`, or after `ACP_OWN_REPLY_QUIET_MS` (2 minutes)
 with no update. Only a command step can stay open: when the reply starts a new background command,
 the turn waits for that command in the same way.
-OpenBot sends the background wake prompt only when the session changed and no update came within
+Marion Agent sends the background wake prompt only when the session changed and no update came within
 `ACP_OWN_REPLY_WAIT_MS` (30 s), as an older CLI needs, or when the CLI reported the command end but did
 not reply within `ACP_OWN_REPLY_QUIET_MS`. Before, it always sent the prompt, and the CLI answered it
 again, so the chat showed the same answer twice in one message (#16149).
@@ -1147,16 +1026,16 @@ agent process reports at `initialize` whether it steers, so the provider alone d
 `AcpAgentClient` adds `steersTurns` to its `model/list` answer, `CustomAcpAgentsClient` puts it on
 each model of that agent, and the catalog keeps it as `AgentModelOption.steersTurns`.
 `agentSteersTurns(runtime, models)` reads it for any listed model of the same custom agent, so a
-saved model that the list no longer has, or that model visibility hides, still counts: the host gates
-(`#steerWhenBusy`, `QueueControls.steer`) and the composer, the queue and the agent settings use it.
-A custom agent that does not steer keeps "Send now", and a steer stays in the queue with the reason.
-A remote client reads the steering models from `model-steering-v1`, because the released model list
-does not carry the flag. The route leaves out a model that the server's model picker hides.
-A host before it does not advertise the capability, so the client keeps "Send now" and the host queues the message. `scripts/custom-agent-steer-e2e.ts` checks the catalog,
-a steer, a `promptRequired` answer and an agent without the extension.
+saved model that the list no longer has, or that model visibility hides, still counts: the host
+gates (`#steerWhenBusy`, `QueueControls.steer`) and the composer, the queue and the agent settings
+use it. A custom agent that does not steer keeps "Send now", and a steer stays in the queue with the
+reason. The route leaves out a model that the server's model picker hides. A host before it does not
+advertise the capability, so the client keeps "Send now" and the host queues the message.
+`scripts/custom-agent-steer-e2e.ts` checks the catalog, a steer, a `promptRequired` answer and an
+agent without the extension.
 
 A steered message joins work that the model already does, and a model that gets it as plain user
-text can drop that work. `QueueControls.steer` therefore puts the `<openbot_steer>` block
+text can drop that work. `QueueControls.steer` therefore puts the `<marion_steer>` block
 (`steerNote` in `src/backend/agent/developer-instructions.ts`) in front of a message from the person
 or a teammate: the message adds to the current work, a question gets a short answer first, a
 correction applies from this point, and the unfinished work continues unless the message stops it.
@@ -1183,7 +1062,7 @@ steer with `priority: "now"`. Claude Code then stops the turn (`terminal_reason`
 it moves a running shell command to the background and stops other tools, a subagent included, and
 starts a new turn with the steer. The aborted result does not list the steer's uuid
 (`untakenSteerIds`), so the client closes the open tool calls, aborts its open host tool calls
-(`hostToolCalls`, so the host removes their approval cards), and keeps the OpenBot turn open. The
+(`hostToolCalls`, so the host removes their approval cards), and keeps the Marion Agent turn open. The
 result of the steer's turn completes it. A stop from the person (`stopRequested`) still ends the turn
 as interrupted. While a question, an elicitation, a write approval, or a browser sign-in or secret card
 (`request_takeover`, `submit_secret`) waits for the person (`personRequests`), the steer has no
@@ -1200,32 +1079,31 @@ done. `scripts/claude-steer-now-e2e.ts` checks the turn with a stand-in CLI, and
 A message from another agent follows the recipient's busy-message mode, as a message from the person
 does: a request, an answer, a requested result, or a notice. When the mode is "steer", the provider
 steers natively and the recipient runs a chat turn, `send_message` and the result relay take the
-message into that turn (`AgentService.#steerAgentMessage`). A request that joins a running turn keeps
-its result separate from the answer to the person: the request text tells the recipient to send the
-result with `send_message`. The turn's answer is for the person or another request, so the turn end
-never relays it for a steered request, and sends no "no reply" note: Claude can still answer a late
-steer in a turn of its own (`moveSteerToTurn`). Until a result or a `command_lifecycle` start lists a steer's uuid, `ClaudeAgentClient` keeps it in
-`unreadSteers`. A turn that ends with one waits for Claude's own turn (`awaitOwnTurn`), so the idle
-limit does not close the thread before Claude answers it (#16361). A result that lists no uuids, or a
-stop, clears the list. When the thread closes with a steer that is still unread, `restoreUnsteered` puts
-the message back in the queue: through `unreadSteers` of `turn/completed` when the closing turn holds the
-steer, so the failed turn does not mark it failed, otherwise through `openbot/unread-steers`.
-`scripts/claude-steer-idle-release-e2e.ts` checks both paths. When the turn ends as interrupted before a reply (a
-stop, or an exit of the provider process), the sender gets an OpenBot note (`MailboxStore.answerFailedRequest`), and does not wait for a result that
-never comes. Routine runs, channel work and messages from Slack, Telegram or
-WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that
-expects a reply) asks for no `send_message` reply, so it stays queued and its own turn's answer goes
-back. Channel and messaging work, and each answer to a request that went to two or more teammates, stay queued
-(`MailboxStore.joinsRunningTurn`), so those answers still start together. An answer to a thread (a
-branched chat, a side thread or a task) steers the running turn of that thread, not of the main chat
-(`AgentService.#runningTask`). A message from an agent that
-cannot steer gets no fallback reason on its row. A message from an agent also stays queued while a
-turn that only the person's messages started runs, and starts as a turn of its own after it: the tools
-that only a person's message can start check each message of the turn, and a message from an agent
-in the person's turn would make them refuse the person's own request (#11165).
-The person can steer any queued answer into the running turn from the waiting block on desktop, the
-web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
-of a group before the others.
+message into that turn (`AgentService.#steerAgentMessage`). A request that joins a running turn
+keeps its result separate from the answer to the person: the request text tells the recipient to
+send the result with `send_message`. The turn's answer is for the person or another request, so the
+turn end never relays it for a steered request, and sends no "no reply" note: Claude can still
+answer a late steer in a turn of its own (`moveSteerToTurn`). Until a result or a
+`command_lifecycle` start lists a steer's uuid, `ClaudeAgentClient` keeps it in `unreadSteers`. A
+turn that ends with one waits for Claude's own turn (`awaitOwnTurn`), so the idle limit does not
+close the thread before Claude answers it (#16361). A result that lists no uuids, or a stop, clears
+the list. When the thread closes with a steer that is still unread, `restoreUnsteered` puts the
+message back in the queue: through `unreadSteers` of `turn/completed` when the closing turn holds
+the steer, so the failed turn does not mark it failed, otherwise through `marion/unread-steers`.
+`scripts/claude-steer-idle-release-e2e.ts` checks both paths. When the turn ends as interrupted
+before a reply (a stop, or an exit of the provider process), the sender gets a Marion Agent note
+(`MailboxStore.answerFailedRequest`), and does not wait for a result that never comes. Routine runs,
+channel work and messages from Slack, Telegram or WhatsApp do not steer automatically: each starts a
+turn of its own. A question back (a reply that expects a reply) asks for no `send_message` reply, so
+it stays queued and its own turn's answer goes back. Channel and messaging work, and each answer to
+a request that went to two or more teammates, stay queued (`MailboxStore.joinsRunningTurn`), so
+those answers still start together. An answer to a thread (a branched chat, a side thread or a task)
+steers the running turn of that thread, not of the main chat (`AgentService.#runningTask`). A
+message from an agent that cannot steer gets no fallback reason on its row. A message from an agent
+also stays queued while a turn that only the person's messages started runs, and starts as a turn of
+its own after it: the tools that only a person's message can start check each message of the turn,
+and a message from an agent in the person's turn would make them refuse the person's own request
+(#11165). That is the person's choice, so it can take one answer of a group before the others.
 
 This policy lives in `src/backend/agent/developer-instructions.ts` and is supplied on both thread
 start and resume. Codex receives `developerInstructions`; Claude and Pi append them to the system
@@ -1235,8 +1113,7 @@ them: on the first turn of a new or reopened session, after a change, after a co
 turn, and, for an ACP agent that reports no context size, every 10 turns. There is no model-specific
 verbosity setting or response filter. Delivery is tested, but compliance depends on the provider,
 model, and existing conversation context; Grok's input block is not a dedicated system message.
-Restarting the app reapplies the current policy without deleting conversation history. The policy
-does not hide mailbox records, tool activity, approvals, or failures in desktop or mobile clients.
+Restarting the app reapplies the current policy without deleting conversation history.
 
 ### Model evaluation scenarios
 
@@ -1259,83 +1136,80 @@ These are manual model evaluations, separate from the fake-provider lifecycle re
 
 ## Prompt-driven agent profiles
 
-Users create and edit agent profiles by asking an agent in the normal desktop or mobile
-conversation. `openbot.create_agent` creates a persistent teammate with instructions and a first
-task; `openbot.update_profile` changes an existing agent's name, title, instructions, generated
-or custom avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or notifications. `avatarPath` accepts a local PNG, JPEG, or WebP file up to 512 KB, with relative
+`marion.create_agent` creates a persistent teammate with instructions and a first task;
+`marion.update_profile` changes an existing agent's name, title, instructions, generated or custom
+avatar, provider, model, reasoning effort, account, backup models, access, Computer Use, or
+notifications. `avatarPath` accepts a local PNG, JPEG, or WebP file up to 512 KB, with relative
 paths resolved from the calling agent’s workspace. The agent uses its available tools to resize or
-compress a copy when needed. OpenBot validates the prepared file before profile changes and copies
-it into managed avatar storage. Generated avatar settings remove the custom image. Both run through
-the existing agent service and validate arguments before changing state.
-`openbot.create_agent` also accepts an optional `provider`, `model` and `reasoningEffort`. The
-read-only `openbot.list_models` returns the models of each provider that the model picker shows, with
+compress a copy when needed. Marion Agent validates the prepared file before profile changes and
+copies it into managed avatar storage. Generated avatar settings remove the custom image. Both run
+through the existing agent service and validate arguments before changing state.
+`marion.create_agent` also accepts an optional `provider`, `model` and `reasoningEffort`. The
+read-only `marion.list_models` returns the models of each provider that the model picker shows, with
 their reasoning efforts and the default model for a request that names only a provider. With no
 `query`, a provider lists its default model, the models that local agents use as their model or as a
 backup model, then its first catalog models up to 8 models in total; `omittedModels` counts the
-others. A `query` searches all models by the words of their id or name and returns 20 at
-most. `create_agent` and `update_profile` still accept each catalog model, and an unknown model
-error names the same short list. A provider
-that can hold more than one account also lists its accounts, with the provider's own sign-in
-(`default`) first: the id, the name the user gave it (or null), and the state. It never lists the
-account email, credentials or account folders. `update_profile` takes the
-agent's `providerAccountId` and its `backupModels` (`automatic` and an `order` of provider, model
-and account), the same choices that the settings page offers. OpenBot checks each backup model and
-account against the lists before it writes, and the agent service checks the primary account; an
-account change, like a provider change, waits until the agent is idle. These changes apply at once,
-as the other profile fields do. `read_agent` and the `update_profile` result return the account,
-the backup models and `usageLimitReturn`, the model that the agent left for a usage limit or a provider error (`cause: "provider-error"`). A spent credit balance
-that names no reset sets no `usageLimitReturn`, so the agent does not go back to it by itself. An unknown
-model or an unsupported effort is an error that names the valid values; OpenBot checks them before
-it creates the agent. Without a provider and a model, the new agent starts on the calling agent's
+others. A `query` searches all models by the words of their id or name and returns 20 at most.
+`create_agent` and `update_profile` still accept each catalog model, and an unknown model error
+names the same short list. A provider that can hold more than one account also lists its accounts,
+with the provider's own sign-in (`default`) first: the id, the name the user gave it (or null), and
+the state. It never lists the account email, credentials or account folders. `update_profile` takes
+the agent's `providerAccountId` and its `backupModels` (`automatic` and an `order` of provider,
+model and account), the same choices that the settings page offers. Marion Agent checks each backup
+model and account against the lists before it writes, and the agent service checks the primary
+account; an account change, like a provider change, waits until the agent is idle. These changes
+apply at once, as the other profile fields do. `read_agent` and the `update_profile` result return
+the account, the backup models and `usageLimitReturn`, the model that the agent left for a usage
+limit or a provider error (`cause: "provider-error"`). A spent credit balance that names no reset
+sets no `usageLimitReturn`, so the agent does not go back to it by itself. An unknown model or an
+unsupported effort is an error that names the valid values; Marion Agent checks them before it
+creates the agent. Without a provider and a model, the new agent starts on the calling agent's
 provider, model and reasoning effort, so a team that one agent creates runs where that agent runs.
 When the caller's provider no longer lists its model, the new agent starts on the user's default.
 When that provider lists no model now, or the caller is a custom agent, the call fails and asks the
-caller to try again or to name a model: an empty or partial list is no proof that the model is gone (#11033).
-Creation stays this small. The calling agent then configures the new agent, or any other local
-agent, with the same tools that act on itself. `openbot.read_agent` returns one agent's setup:
-profile, runtime, access, Computer Use, notifications, auto-approve, installed skills, routines,
-and the names and transports of the MCP servers it gets. It does not return MCP commands,
-environment values, URLs, or headers, because they can hold secrets. `install_local_skill`,
-`set_skill_enabled`, `uninstall_skill`, and the routine tools take an optional `agentId`; without
-it they act on the caller. `uninstall_skill` never removes skill files that the user changed.
-`openbot.update_agents` gives several agents the same provider, model, reasoning effort, access,
-Computer Use, or notifications setting in one call. Each agent gets the checks of `update_profile`
-and its own `updateAgent` write, in order. A failure for one agent does not stop or undo the others,
-and the result reports `ok` with the new settings, or the error, for each agent id. A provider or
-model that is not listed fails the whole call before any write.
-`openbot.delete_agent` deletes up to 20 other local agents in one call, with their chats and files,
-through the same steps as the app's Delete agent: `AgentService.deleteAgent`, then the sidebar and
-Library places. A deletion cannot be undone, so the tool asks the owner on one owner-only card
-that names the agents, also when the agent has Full access, and a member cannot answer it. Only a
-person's message can start it: a routine, a channel task, an external chat, another agent or a
-team member's message gets an error and no card. The Team API lets an admin delete an agent from
-the app; the tool is stricter and asks only the owner. The tool refuses the caller's own id and an
-unknown id. Before the card it checks that each agent is idle; when one is not, it names each such
-agent and shows no card. The card adds the id to a name that another agent also has. After an
-accept it deletes the agents one after the other and reports `ok` or the error for each id. When
-the sidebar or Library cleanup fails after an agent is deleted, the tool logs it and reports the
-agent as deleted; the next start removes the places of agents that are gone. `scripts/agent-delete-tool-e2e.ts`
-checks these rules.
-`openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
-OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
-It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the
-`agent-defaults-v1` host route, so every agent gets the change. The setting applies to every agent,
-so the tool asks the owner on one owner-only card, also when the agent has Full access. Only a
-person's message can start it, as for `delete_agent`. A request for the current value shows no card.
-While the trailer is on, the instructions name the tool, so that an agent does not
-tell the user that the trailer cannot be turned off (#7579).
-`scripts/agent-commit-co-author-tool-e2e.ts` checks these rules.
-An agent can only restrict access and Computer Use, for itself or a teammate. The router writes
-only a restriction, so a user change between its check and the write is never undone. Only the
-user widens them again, and only the user moves an agent between Ask first and Full access, and changes local script runs. An agent changes MCP servers only with the MCP server tools, after the user's request and approval. A new agent gets
-the access and Computer Use limits of the agent that creates it, so a Workspace-only agent cannot
-get around its sandbox through a teammate. There is no creation step for skills or routines in
-the UI.
-The other providers receive the dynamic tool definitions; Claude exposes the same operations through
-its SDK MCP bridge. `src/backend/openbot-tools.ts` owns the tool names, descriptions, and Zod
-argument shapes used by both declarations. It reuses the profile, section, and routine schemas.
-Claude uses the SDK’s `AskUserQuestion` flow instead of the `ask_user` MCP tool.
-There is no separate prompt-generation button or review dialog.
+caller to try again or to name a model: an empty or partial list is no proof that the model is gone
+(#11033). Creation stays this small. The calling agent then configures the new agent, or any other
+local agent, with the same tools that act on itself. `marion.read_agent` returns one agent's setup:
+profile, runtime, access, Computer Use, notifications, auto-approve, installed skills, routines, and
+the names and transports of the MCP servers it gets. It does not return MCP commands, environment
+values, URLs, or headers, because they can hold secrets. `install_local_skill`, `set_skill_enabled`,
+`uninstall_skill`, and the routine tools take an optional `agentId`; without it they act on the
+caller. `uninstall_skill` never removes skill files that the user changed. `marion.update_agents`
+gives several agents the same provider, model, reasoning effort, access, Computer Use, or
+notifications setting in one call. Each agent gets the checks of `update_profile` and its own
+`updateAgent` write, in order. A failure for one agent does not stop or undo the others, and the
+result reports `ok` with the new settings, or the error, for each agent id. A provider or model that
+is not listed fails the whole call before any write. `marion.delete_agent` deletes up to 20 other
+local agents in one call, with their chats and files, through the same steps as the app's Delete
+agent: `AgentService.deleteAgent`, then the sidebar and Library places. A deletion cannot be undone,
+so the tool asks the owner on one owner-only card that names the agents, also when the agent has
+Full access, and a member cannot answer it. Only a person's message can start it: a routine, a
+channel task, an external chat, another agent or a team member's message gets an error and no card.
+The tool refuses the caller's own id and an unknown id. Before the card it checks that each agent is
+idle; when one is not, it names each such agent and shows no card. The card adds the id to a name
+that another agent also has. After an accept it deletes the agents one after the other and reports
+`ok` or the error for each id. When the sidebar or Library cleanup fails after an agent is deleted,
+the tool logs it and reports the agent as deleted; the next start removes the places of agents that
+are gone. `scripts/agent-delete-tool-e2e.ts` checks these rules. `marion.set_commit_co_author` turns
+off, or on again, the `commitCoAuthor` agent default: the Marion Agent co-author trailer that the
+developer instructions tell each agent to add to its git commits. It writes through the same
+`AgentDefaultsSettings.update` as Server settings › Agent defaults and the `agent-defaults-v1` host
+route, so every agent gets the change. The setting applies to every agent, so the tool asks the
+owner on one owner-only card, also when the agent has Full access. Only a person's message can start
+it, as for `delete_agent`. A request for the current value shows no card. While the trailer is on,
+the instructions name the tool, so that an agent does not tell the user that the trailer cannot be
+turned off (#7579). `scripts/agent-commit-co-author-tool-e2e.ts` checks these rules. An agent can
+only restrict access and Computer Use, for itself or a teammate. The router writes only a
+restriction, so a user change between its check and the write is never undone. Only the user widens
+them again, and only the user moves an agent between Ask first and Full access, and changes local
+script runs. An agent changes MCP servers only with the MCP server tools, after the user's request
+and approval. A new agent gets the access and Computer Use limits of the agent that creates it, so a
+Workspace-only agent cannot get around its sandbox through a teammate. There is no creation step for
+skills or routines in the UI. The other providers receive the dynamic tool definitions; Claude
+exposes the same operations through its SDK MCP bridge. `src/backend/marion-tools.ts` owns the tool
+names, descriptions, and Zod argument shapes used by both declarations. It reuses the profile,
+section, and routine schemas. Claude uses the SDK’s `AskUserQuestion` flow instead of the `ask_user`
+MCP tool. There is no separate prompt-generation button or review dialog.
 
 Agents can organize teammates and channels into sidebar sections through `list_sections`,
 `create_section`, `rename_section`, `delete_section`, and `assign_agent_section`. Assignment takes an
@@ -1344,79 +1218,64 @@ to ungroup it; deleting a section also ungroups its agents and channels without 
 use the same `SidebarLayoutStore` as manual sidebar edits, including persistence, validation,
 and change events delivered to desktop and connected clients.
 
-`set_backdrop` puts an HTML page behind the user's whole window. The router stores the page like an
-`html_render` page, as a message with the item type `window-backdrop` (`CHAT_BACKDROP_ITEM_TYPE`),
-so a joined server and the web client need no new event or capability, and an older client shows the
-title and the file. A channel turn and a linked chat app turn get a tool failure: their requests
-come from other people. Each client keeps the newest backdrop message that is newer than its mark
-(`src/renderer/src/agent-backdrops.ts`, per device and browser) in one replaceable slot per agent in
-`custom-backdrops.ts`, selects it, and shows a notice with Undo. The mark moves to that message, so
-the history of a chat never changes the backdrop again. The desktop reads backdrop messages from the
-chat events of every agent; the web client reads only the open chat. The page plays in the locked
-frame of a custom backdrop and gets no input.
+`set_backdrop` puts an HTML page behind the user's whole window. A channel turn and a linked chat
+app turn get a tool failure: their requests come from other people. Each client keeps the newest
+backdrop message that is newer than its mark (`src/renderer/src/agent-backdrops.ts`, per device and
+browser) in one replaceable slot per agent in `custom-backdrops.ts`, selects it, and shows a notice
+with Undo. The mark moves to that message, so the history of a chat never changes the backdrop
+again. The page plays in the locked frame of a custom backdrop and gets no input.
 
 The optional `bubbles` argument (`yours`, `agents`: `#rrggbb`) goes in the page as
-`<meta name="openbot-bubbles" content="yours=#…; agents=#…">` (`withChatBackdropBubbles`), so each
+`<meta name="marion-bubbles" content="yours=#…; agents=#…">` (`withChatBackdropBubbles`), so each
 client gets the colors with the page file and the protocol does not change. `WindowBackdrop` reads
 them with `chatBackdropBubbles` while that page shows and sets them in
 `features/window/backdrop-bubbles.tsx`; the render root gives them to `ChatMessageRow` through the
-`BackdropBubbles` context of `@openbot/ui`. They replace the chat color of the reader's own bubbles
+`BackdropBubbles` context of `@marion/ui`. They replace the chat color of the reader's own bubbles
 and of agent bubbles, not the saved agent `chatColor`. A built-in scene or a picture has no bubble
 colors.
 
-`html_render` publishes a visual reply: an HTML page that shows above the agent's reply. On desktop
-and in the web client, a button on the page opens it as a file tab of the side panel too. The router
+`html_render` publishes a visual reply: an HTML page that shows above the agent's reply. The router
 stores the page as a generated `text/html` attachment and adds an assistant message with the item
-type `visual-reply:<height>` and the page title as its text (`@openbot/contracts/chat-visual`). A
-client that does not know the item type shows the title and the file. A visual message is not
-readable: unread counts, latest-message previews and mobile read state skip it. The desktop serves
-the page on `openbot-visual:` (`openbot-remote-visual:` for a remote host) with
-`Content-Security-Policy: sandbox allow-scripts allow-forms` and the frame script, and the frame has
-the same sandbox without `allow-same-origin`. The page runs its scripts and can load files from the
-network, but it has an opaque origin, gets no permission, and talks to the app only with the checked
-messages of `parseChatVisualMessage`: its height, its theme, its display mode, a link, a message, its
-context, the selected text, an image and an app shortcut. The frame script gives the page `window.openbotPage`
-(`sendMessage`, `setContext`, `requestFullscreen`, `exitFullscreen`, `displayMode`) over the MCP Apps
-methods `ui/message`, `ui/update-model-context` and `ui/request-display-mode`. A link, a message, the
-context, an image, full screen and a shortcut need the frame to have the focus and the user's
-activation, so a page acts only after a click or a key in it. A message goes at the end of the draft,
-and the user sends it. The context is a quote tag of the visual message (in the side panel, of the
-message that holds the page) at the start of the draft, so it shows as a quote chip and is saved and sent with the draft; the
-page's next context replaces it. The frame script reports the text that the user selects in the
-page, and the chat or the panel shows the Quote action of a chat selection over it. Quote, or the
-quote shortcut in the page, adds the text as a quote of the page file, so the chip opens the page in
-the side panel. In the chat, full screen puts the frame's
+type `visual-reply:<height>` and the page title as its text (`@marion/contracts/chat-visual`). A
+client that does not know the item type shows the title and the file. The desktop serves the page on
+`marion-visual:` (`marion-remote-visual:` for a remote host) with `Content-Security-Policy: sandbox
+allow-scripts allow-forms` and the frame script, and the frame has the same sandbox without
+`allow-same-origin`. The page runs its scripts and can load files from the network, but it has an
+opaque origin, gets no permission, and talks to the app only with the checked messages of
+`parseChatVisualMessage`: its height, its theme, its display mode, a link, a message, its context,
+the selected text, an image and an app shortcut. The frame script gives the page `window.marionPage`
+(`sendMessage`, `setContext`, `requestFullscreen`, `exitFullscreen`, `displayMode`) over the MCP
+Apps methods `ui/message`, `ui/update-model-context` and `ui/request-display-mode`. A link, a
+message, the context, an image, full screen and a shortcut need the frame to have the focus and the
+user's activation, so a page acts only after a click or a key in it. A message goes at the end of
+the draft, and the user sends it. The context is a quote tag of the visual message (in the side
+panel, of the message that holds the page) at the start of the draft, so it shows as a quote chip
+and is saved and sent with the draft; the page's next context replaces it. The frame script reports
+the text that the user selects in the page, and the chat or the panel shows the Quote action of a
+chat selection over it. Quote, or the quote shortcut in the page, adds the text as a quote of the
+page file, so the chip opens the page in the side panel. In the chat, full screen puts the frame's
 box in the top layer with the Popover API, so the frame does not load again; it exits before the app
 opens a dialog for the page. Only the renderer's allowlist of shortcuts (`chat-visual-shortcuts.ts`)
-leaves the page, as a key event on the frame element. Mobile runs the
-page in its own react-native-webview `WebView` (`html-page-view.native.tsx`), in the chat at the agent's
-height with no touches, and on the preview screen. It gets the base styles and the app theme from
-`chatVisualDocument` with `bootstrap: false`, from a string at `about:blank`, and a
-`form-action 'none'` policy. The view has no `onMessage` and injects no script, so
-react-native-webview adds no message handler or JavaScript interface, and the page cannot reach the
-app; never run a page in an Expo DOM component, which has a bridge to the app. A
-tapped web link opens in the browser, and the page goes to no other address. A link opens only
-within a second of a touch: Android WebView asks the app only about main-frame GET loads and gives
-no cause, and WebKit calls a script `click()` on a link a click. iOS keeps the page storage in memory (`incognito`); Android turns off DOM storage
-and third-party cookies, because its `incognito` clears every web view of the app. An Android build
-without the native module shows the page with no scripts. `html_preview` lets the agent look at a page before it publishes it: the main
-process draws it in a hidden window with its own in-memory session (`ChatVisualPreviewer`)
-and returns a PNG, the content height and the console lines. The file preview shows an HTML file in
-the same frame. On desktop, a shared or workspace HTML file preview gives the client a temporary
-`openbot-visual://preview/<token>` page URL beside its bytes. `FilePreviewPages` keeps only local HTML
-that already passed the existing file-access checks, in a bounded in-memory registry. The page
-protocol accepts only an opaque token, never a file path, and uses the same sandbox response as
-HTML attachments. The server-owned preview state releases its page on replacement, close or
-disposal; stale preview responses release their unused pages. Main clears the registry before an
-application-controlled renderer load, after a main-frame document navigation commits, when the renderer
-exits, or when its web contents are destroyed. Cancelled navigations retain the live renderer's pages and
-deep-link readiness. A generation captured before file resolution prevents old requests from registering
-pages after a clear. Accepted
-addresses remain valid until release or clear, including when the user switches to source and back. At
-most eight pages can be held. A full registry or a page above the existing 8 MB limit falls back
-to source. Only local file previews use this HTML MIME override; attachment imports keep their
-existing MIME types. Downloaded remote files keep their existing preview path and are not registered here.
-`FilePreview` is local IPC data; this optional field does not cross the Team API or change its frozen adapters.
+leaves the page, as a key event on the frame element. It gets the base styles and the app theme from
+`chatVisualDocument` with `bootstrap: false`, from a string at `about:blank`, and a `form-action
+'none'` policy. A tapped web link opens in the browser, and the page goes to no other address.
+`html_preview` lets the agent look at a page before it publishes it: the main process draws it in a
+hidden window with its own in-memory session (`ChatVisualPreviewer`) and returns a PNG, the content
+height and the console lines. The file preview shows an HTML file in the same frame. On desktop, a
+shared or workspace HTML file preview gives the client a temporary `marion-visual://preview/<token>`
+page URL beside its bytes. `FilePreviewPages` keeps only local HTML that already passed the existing
+file-access checks, in a bounded in-memory registry. The page protocol accepts only an opaque token,
+never a file path, and uses the same sandbox response as HTML attachments. The server-owned preview
+state releases its page on replacement, close or disposal; stale preview responses release their
+unused pages. Main clears the registry before an application-controlled renderer load, after a
+main-frame document navigation commits, when the renderer exits, or when its web contents are
+destroyed. Cancelled navigations retain the live renderer's pages and deep-link readiness. A
+generation captured before file resolution prevents old requests from registering pages after a
+clear. Accepted addresses remain valid until release or clear, including when the user switches to
+source and back. At most eight pages can be held. A full registry or a page above the existing 8 MB
+limit falls back to source. Only local file previews use this HTML MIME override; attachment imports
+keep their existing MIME types. Downloaded remote files keep their existing preview path and are not
+registered here.
 
 Codex fixes dynamic tools at provider-session creation; resume does not update them. A local
 `provider-toolsets` manifest records the tool fingerprint for each new Codex session. Sessions with
@@ -1426,7 +1285,7 @@ Unchanged fingerprints resume the existing session. Pending history handoffs are
 the replacement is bound, reloaded after restart, and removed after a turn accepts the handoff.
 
 The same handoff carries a chat to another provider after a provider switch. It holds the user and
-assistant messages after the last context-reset marker, with attachment names only. OpenBot stores
+assistant messages after the last context-reset marker, with attachment names only. Marion Agent stores
 no tool steps, so the work log comes from the providers. At the switch, before the old sessions are
 retired, `ThreadLifecycle.readWorkSteps` reads each active session with the provider history read
 through the client that holds it, with a 10-second limit. The switch then checks again that no turn started.
@@ -1445,9 +1304,8 @@ made them. A failed capture leaves that session's steps out. Codex returns tool 
 its stored rollout. Claude returns only notes. An ACP agent keeps only the text and thinking of its
 turns, so it also gives only notes, and only while its process holds the session.
 
-The optional `agent-profile-generation` Team API endpoints remain available. They use a separate
-provider client with tools restricted and validate drafts before returning them. Their save path
-retains its recovery and retry guarantees:
+They use a separate provider client with tools restricted and validate drafts before returning them.
+Their save path retains its recovery and retry guarantees:
 
 A profile-creation marker is written before its workspace or agent row. Startup removes
 uncommitted creations before mailbox initialization and queue draining, while a committed
@@ -1464,8 +1322,7 @@ agent. This does not introduce a schema migration or alter released protocol cod
 ## Agent instruction file
 
 An agent keeps its standing rules (persona, style, steps) in one file at the root of its workspace:
-`AGENTS.md`, or `CLAUDE.md` when only that file exists. The profile description is a short summary
-for teammates and the Team API; it keeps its meaning and its 2,000-character limit.
+`AGENTS.md`, or `CLAUDE.md` when only that file exists.
 
 - `src/backend/agent/workspace-instructions.ts` finds, reads and saves the file. A link that goes
   outside the workspace is refused. A save writes the first file that exists, else it creates
@@ -1474,23 +1331,21 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
 - The editor sends the text that the edit started from. When the agent changed the file after
   that, main refuses the save. The editor keeps the user's text, says that the agent changed the
   file, and a second Save replaces the agent's version.
-- The agent settings show the file as "Instructions" for a local agent only
-  (`agentInstructions` IPC group). The row in the Knows group opens a page
-  (`AgentInstructionsView`): a bar with the file name, its folder, Show in Finder and Edit, then
-  the file as Markdown. Edit puts the whole file in a field on the page that saves only on Save.
-  Show in Finder sends only the agent id; main finds the file, or the workspace when it has none.
-  The Team API does not carry the file.
+- The agent settings show the file as "Instructions" for a local agent only (`agentInstructions` IPC
+  group). The row in the Knows group opens a page (`AgentInstructionsView`): a bar with the file
+  name, its folder, Show in Finder and Edit, then the file as Markdown. Edit puts the whole file in
+  a field on the page that saves only on Save. Show in Finder sends only the agent id; main finds
+  the file, or the workspace when it has none.
 - `InstructionsChanges` (`src/backend/agent/instructions-changes.ts`) reads the file when the first
   turn of an agent starts and again when a turn ends. When the text changed, the turn ends with an
   `instructions-change` system line, "Updated its instructions". The baseline is one per agent, so
   two turns at the same time show the change once. A save in the editor moves the baseline, so
   the user's own edit does not show as the agent's. A turn that a restart settles shows no line.
 - The line carries `instructionsChange` (`before`, `after`) when both texts fit the editor limit.
-  The message stays in `projection_thread_messages.message_json`, so no migration is needed. The
-  Team API projections do not copy the field: a remote client sees the text only. View opens the
-  Instructions page, and does not show in a channel; Undo saves `before` with `after` as the expected text, so main refuses it after a later
-  change. A save on the page or an Undo updates the page and each line of the same agent. The
-  unread counts skip the line.
+  The message stays in `projection_thread_messages.message_json`, so no migration is needed. View
+  opens the Instructions page, and does not show in a channel; Undo saves `before` with `after` as
+  the expected text, so main refuses it after a later change. A save on the page or an Undo updates
+  the page and each line of the same agent. The unread counts skip the line.
 - The developer instructions name the file and tell the agent to keep its rules there.
   `workspaceInstructionFiles` in the provider descriptor lists the files that each CLI reads by
   itself from its working directory. `ThreadLifecycle` adds the text of the file, at most 32,000
@@ -1505,8 +1360,8 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
 ## Agent import
 
 Server Settings > Import moves agents from a `.zip` export into the local host, or into a remote host
-that serves `agent-import-v2` or `agent-import-v1` (see [Agent import from a joined server](servers.md#agent-import-from-a-joined-server)).
-The format is `openbot-import.json` plus `agents/<key>/`
+that serves `agent-import-v2` or `agent-import-v1`.
+The format is `marion-import.json` plus `agents/<key>/`
 folders. `resources/agent-import/grok-bot/SKILL.md` writes it and `src/main/agent-import-manifest.ts`
 reads it; both are a product contract, so add only optional fields and raise `version` for a change
 of meaning. The renderer never names a path: `agent-import:choose` opens the dialog in main, and
@@ -1528,17 +1383,15 @@ memory step fails is deleted. Step 1 offers two ways to add the export agent: it
 
 ## Instance transfer
 
-Server settings > Transfer moves a server's agents and server settings to another OpenBot server with
-one `.zip` file. It is a separate format from the Grok Bot agent import. The first screen offers "Export
-from this server" and "Import into this server". The section shows for this computer's server, and for a
-joined server with `instance-transfer-v1` when the user is an owner or admin (see
-[Instance transfer with a joined server](servers.md#instance-transfer-with-a-joined-server)). The web
-client does not show it; the phone shows it for a joined server. App preferences, the default model and
-the providers that are off belong to the app, not to a server, so they are not in the file.
+Server settings > Transfer moves a server's agents and server settings to another Marion Agent
+server with one `.zip` file. It is a separate format from the Grok Bot agent import. The first
+screen offers "Export from this server" and "Import into this server". App preferences, the default
+model and the providers that are off belong to the app, not to a server, so they are not in the
+file.
 
-The file has `openbot-transfer.json` at its root, `agents/<key>/` folders (`avatar.<ext>`,
-`skills/<slug>/` and `workspace/`), and `shared/` for `~/OpenBot/Shared`. The manifest is
-`{ format: "openbot-instance-transfer", version: 1, source, agents, settings, shared, signedIn }`.
+The file has `marion-transfer.json` at its root, `agents/<key>/` folders (`avatar.<ext>`,
+`skills/<slug>/` and `workspace/`), and `shared/` for `~/Marion/Shared`. The manifest is
+`{ format: "marion-instance-transfer", version: 1, source, agents, settings, shared, signedIn }`.
 `src/main/instance-transfer-manifest.ts` writes and reads it with Effect `Schema`; it is a contract
 between app versions, so add only optional fields and raise `version` for a change of meaning. A file
 with a higher `version` is refused. An invalid agent is left out with a warning and the others are
@@ -1549,8 +1402,8 @@ colour is in the optional `avatarColor` field, and an older app draws the neares
 and reasoning effort, notifications and busy-message mode, its routines (schedule, limit and missed
 policies; one-time routines are in the optional `oneTimeRoutines` field, so an older app skips them and
 keeps the agent), its memories (with the essential or searchable choice the user made) and the skill folders
-in `.agents/skills` and `.claude/skills` that OpenBot does not manage. Workspace files are optional
-and leave out `.openbot/`, the skill folders, links, and every path `isUnsafeArchivePath` refuses
+in `.agents/skills` and `.claude/skills` that Marion Agent does not manage. Workspace files are optional
+and leave out `.marion/`, the skill folders, links, and every path `isUnsafeArchivePath` refuses
 (`.git`, `node_modules`, `.env*`, private keys, nested archives). Server settings are optional: MCP servers,
 custom model providers, custom ACP agents (as a warning, see below), sidebar sections and routine flows
 between exported agents. A custom provider model keeps its optional `contextWindow`, `maxOutput`,
@@ -1619,36 +1472,9 @@ and the user adds it again after checking it. The models of an added provider ar
 model discovery, and the provider has no key until the user enters it. So an agent on such a model starts
 on the default model, and a warning asks the user to choose it again when the provider is ready. Then it creates each selected agent through
 `AgentService` and the local skill library. Files go to the workspace root, and a name that is already
-there is saved beside it. Like the export, the import never writes `.openbot/` or the skill folders. An agent whose step fails is deleted with the skill revisions it published,
+there is saved beside it. Like the export, the import never writes `.marion/` or the skill folders. An agent whose step fails is deleted with the skill revisions it published,
 and the others continue. A model that this computer does not offer, or whose provider is off, leaves
 the agent on the default model with a warning. Last, it adds MCP servers whose name is new, turned off, because a file can name any command, creates
 missing sidebar sections by name and assigns the new agents, connects routine flows with the new
 routine ids, and copies Shared files that are not already there. The result lists the providers that
 were signed in on the other computer and are not signed in here, each with a sign-in button.
-
-## Agent templates
-
-An agent template is a link-only copy of one local agent: the name, title and instructions, the
-avatar, the routines, marketplace skills as references to approved versions, and local skills as
-their `SKILL.md` text. It has no workspace files and no memories. The Publish button in the chat
-header opens `PublishAgentDialog`; `src/main/agent-template-service.ts` builds the snapshot, stops
-when a text field looks like a secret, and posts it to the Account Worker. The Worker keeps one row
-per account and local agent in D1 `agent_templates`, so a second publish updates the same link.
-Unpublish clears the row's content and images and sets `unpublished_at`, but keeps the row, so the
-same agent published again gets the same link. An account can have up to 5 published agents; the
-Worker checks this in the statement that writes the row, so a client or two requests at once cannot
-pass it, and unpublished rows do not count.
-There is no review and no marketplace listing. Before a publish, the renderer draws a 1200×630 share
-card (`agent-template-card.tsx`) with the agent's avatar and text. It draws it there because the
-avatar and its fonts are there, and it uses a `data:` URL because the Content Security Policy
-refuses `blob:` images. The Worker accepts only a PNG of that size, stores it in R2, and serves it
-as the page's `og:image`, so a post on X shows the agent. `openbot.run/agents/<id>` is a public
-card page, tinted with the avatar colour. The Bloub library uses browser-only APIs when its module
-loads, so the page loads the avatar and its colour in the browser after hydration. Its button opens
-`openbot://agents/<id>`, the third renderer link kind in
-`src/main/deep-link-router.ts`. The app then shows the template in `AgentTemplateInstallDialog`;
-like a plugin link, the link itself installs nothing. The page's fallback line also links
-`/app?agent=<id>`, where the browser client shows the same preview. In the same way, the invitation
-page links `/app` with the four invitation fields, and a plugin page links `/app?plugin=<slug>`. The
-browser client removes these fields after it reads them and opens the join dialog or the marketplace
-listing. It never joins or installs without a press.

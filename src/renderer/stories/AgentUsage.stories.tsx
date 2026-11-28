@@ -1,12 +1,12 @@
-import { emptyAnalyticsTotals, type HostAnalytics, type MachineMetrics } from "@openbot/contracts/ipc";
-import { UsageMachineMeter } from "@openbot/ui/features/usage/UsageMachineMeter";
+import { emptyAnalyticsTotals, type HostAnalytics, type MachineMetrics } from "@marion/contracts/ipc";
+import { UsageMachineMeter } from "@marion/ui/features/usage/UsageMachineMeter";
 import { onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { AgentUsagePanel } from "../src/features/usage/AgentUsagePanel";
 import { PlatformProvider } from "../src/platform";
 import { mockHostAnalytics } from "../src/preview/mock-agent-analytics";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 
 function UsageStory(props: {
   state: "ready" | "empty" | "loading" | "error" | "unsupported" | "large" | "small" | "long";
@@ -14,9 +14,9 @@ function UsageStory(props: {
   agentId?: string;
   machine?: "normal" | "high";
 }) {
-  const previous = window.openbot;
-  const mock = createMockOpenBot();
-  window.openbot = mock.api;
+  const previous = window.marion;
+  const mock = createMockMarion();
+  window.marion = mock.api;
   mock.api.agent.getHostAnalytics = async (input) => {
     if (props.state === "error") throw new Error("Host is offline.");
     if (props.state === "unsupported") return null;
@@ -51,7 +51,7 @@ function UsageStory(props: {
   };
   onCleanup(() => {
     mock.dispose();
-    if (window.openbot === mock.api) window.openbot = previous;
+    if (window.marion === mock.api) window.marion = previous;
   });
   const machine = () => {
     const load = props.machine;
@@ -64,7 +64,7 @@ function UsageStory(props: {
           width: props.narrow ? "390px" : "100%",
           height: "900px",
           overflow: "hidden",
-          background: "var(--openbot-bg-canvas)",
+          background: "var(--marion-bg-canvas)",
         }}
       >
         <AgentUsagePanel

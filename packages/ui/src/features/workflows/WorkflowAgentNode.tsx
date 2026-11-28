@@ -1,5 +1,6 @@
-import { ProviderLogo } from "@openbot/brand";
-import { Bot, Button, buttonVariants, ChevronDown, DropdownMenu, Play, TriangleAlert } from "@openbot/ui";
+import { ProviderLogo } from "@marion/brand";
+import { modelLabelOrId } from "@marion/contracts/ipc";
+import { Bot, Button, buttonVariants, ChevronDown, DropdownMenu, Play, TriangleAlert } from "@marion/ui";
 import { Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
@@ -26,7 +27,7 @@ import {
 import { StepSettingsAction } from "./workflow-step-settings";
 
 function agentModelName(catalogs: WorkflowCatalogs, agent: AgentProfile): string {
-  return modelOption(catalogs.models, agent.model)?.name ?? agent.model;
+  return modelLabelOrId(agent.model, modelOption(catalogs.models, agent.model)?.name);
 }
 
 function agentOptions(catalogs: WorkflowCatalogs): PickerOption<string>[] {

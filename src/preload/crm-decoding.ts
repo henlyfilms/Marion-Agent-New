@@ -5,8 +5,8 @@ import {
   isCrmOverview,
   isCrmPaymentPage,
   isCrmSettings,
-} from "@openbot/contracts/ipc";
-import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
+} from "@marion/contracts/ipc";
+import { guardedDecoder } from "@marion/contracts/ipc-decoding";
 
 export const decodeCrmOverview = guardedDecoder(isCrmOverview, "CRM overview response");
 export const decodeCrmCustomerPage = guardedDecoder(isCrmCustomerPage, "CRM customers response");

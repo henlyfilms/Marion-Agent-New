@@ -10,11 +10,11 @@ import {
   mcpConfigErrors,
   normalizeMcpConfig,
   type SkillCategory,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 
-const logger = createOpenBotLogger("build-plugin-catalog");
+const logger = createMarionLogger("build-plugin-catalog");
 
 const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptRoot, "..");
@@ -26,8 +26,6 @@ const secretPattern =
 export interface PluginCatalogPaths {
   sourceRoot: string;
   rendererPath: string;
-  workerPath: string;
-  mobilePath: string;
   snapshotDir: string;
 }
 
@@ -35,8 +33,6 @@ export function defaultPluginCatalogPaths(root: string = projectRoot): PluginCat
   return {
     sourceRoot: join(root, "marketplace", "plugin-catalog"),
     rendererPath: join(root, "src", "renderer", "src", "features", "settings", "marketplace-plugin-catalog.ts"),
-    workerPath: join(root, "apps", "auth-api", "src", "lib", "plugin-catalog.generated.ts"),
-    mobilePath: join(root, "apps", "mobile", "src", "features", "marketplace", "model", "plugin-catalog.generated.ts"),
     snapshotDir: join(root, "resources", "plugin-catalog"),
   };
 }
@@ -49,12 +45,12 @@ interface PluginCatalogSpec {
   featured: string[];
 }
 
-export interface PluginPrompt {
+interface PluginPrompt {
   id: string;
   text: string;
 }
 
-export interface PluginAuthField {
+interface PluginAuthField {
   id: string;
   label: string;
   url?: boolean;
@@ -66,13 +62,13 @@ export interface PluginAuthField {
   optional?: boolean;
 }
 
-export interface PluginLinkFlow {
+interface PluginLinkFlow {
   id: string;
   kind: "link";
   label: string;
 }
 
-export interface PluginKeyFlow {
+interface PluginKeyFlow {
   id: string;
   kind: "key";
   label: string;
@@ -81,7 +77,7 @@ export interface PluginKeyFlow {
   docsLabel?: string;
 }
 
-export interface PluginLocalFlow {
+interface PluginLocalFlow {
   id: string;
   kind: "local";
   label: string;
@@ -91,9 +87,9 @@ export interface PluginLocalFlow {
   docsLabel?: string;
 }
 
-export type PluginAuthFlow = PluginLinkFlow | PluginKeyFlow | PluginLocalFlow;
+type PluginAuthFlow = PluginLinkFlow | PluginKeyFlow | PluginLocalFlow;
 
-export interface PluginHttpServer {
+interface PluginHttpServer {
   name: string;
   transport: "http";
   url: string;
@@ -101,7 +97,7 @@ export interface PluginHttpServer {
   auth?: PluginAuthFlow[];
 }
 
-export interface PluginStdioServer {
+interface PluginStdioServer {
   name: string;
   transport: "stdio";
   command: string;
@@ -110,7 +106,7 @@ export interface PluginStdioServer {
   auth?: PluginAuthFlow[];
 }
 
-export type PluginServer = PluginHttpServer | PluginStdioServer;
+type PluginServer = PluginHttpServer | PluginStdioServer;
 
 export interface PluginApp {
   id: string;
@@ -139,24 +135,19 @@ export interface PluginDetail {
   updatedAt: string;
 }
 
-export async function buildPluginCatalog(options?: {
+async function buildPluginCatalog(options?: {
   check?: boolean;
   paths?: PluginCatalogPaths;
 }): Promise<{ plugins: number; catalogVersion: string }> {
   const paths = options?.paths ?? defaultPluginCatalogPaths();
   const { spec, plugins } = await loadPluginCatalog(paths.sourceRoot);
   const renderer = renderRendererModule(plugins);
-  const worker = renderWorkerModule(spec, plugins);
-  const mobile = renderMobileModule(plugins);
   const snapshot = renderSnapshot(spec, plugins);
   if (options?.check) {
-    await checkGenerated(paths, renderer, worker, mobile, snapshot);
+    await checkGenerated(paths, renderer, snapshot);
     return { plugins: plugins.length, catalogVersion: spec.catalogVersion };
   }
   await writeFile(paths.rendererPath, renderer);
-  await writeFile(paths.workerPath, worker);
-  await mkdir(dirname(paths.mobilePath), { recursive: true });
-  await writeFile(paths.mobilePath, mobile);
   await writeSnapshot(paths.snapshotDir, snapshot);
   return { plugins: plugins.length, catalogVersion: spec.catalogVersion };
 }
@@ -213,7 +204,7 @@ function parseCatalogSpec(value: unknown): PluginCatalogSpec {
   };
 }
 
-export function validatePlugin(slug: string, value: unknown, featured: boolean, updatedAt: string): PluginDetail {
+function validatePlugin(slug: string, value: unknown, featured: boolean, updatedAt: string): PluginDetail {
   if (!isDynamicRecord(value)) throw new Error(`Plugin ${slug} is invalid.`);
   if (value.slug !== slug) throw new Error(`Plugin ${slug} names itself ${String(value.slug)}.`);
   const text = (field: string): string => {
@@ -624,7 +615,6 @@ function renderRendererModule(plugins: PluginDetail[]): string {
       installs: 0,
       featured: plugin.featured,
       updatedAt: plugin.updatedAt,
-      shareUrl: `https://openbot.run/plugins/${plugin.slug}`,
     })};`;
   });
   const list = plugins.map((plugin) => constName(plugin.slug)).join(",\n  ");
@@ -636,8 +626,8 @@ function renderRendererModule(plugins: PluginDetail[]): string {
  * bun run marketplace:build:plugins -- --check to verify.
  */
 
-import type { McpServerConfig } from "@openbot/contracts/ipc";
-import type { MarketplacePluginApp, MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
+import type { McpServerConfig } from "@marion/contracts/ipc";
+import type { MarketplacePluginApp, MarketplacePluginDetail } from "@marion/ui/features/settings/marketplace-plugins";
 
 export function createPluginAppConfig(app: MarketplacePluginApp): McpServerConfig {
   return {
@@ -663,184 +653,6 @@ ${blocks.join("\n\n")}
 export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   ${list},
 ];
-`;
-}
-
-function renderMobileModule(plugins: PluginDetail[]): string {
-  const listings = plugins.map((plugin) => {
-    const { iconUrl: _iconUrl, updatedAt: _updatedAt, apps, ...detail } = plugin;
-    return {
-      ...detail,
-      apps: apps.map(({ iconUrl: _appIconUrl, macAutomation, ...app }) =>
-        macAutomation?.length ? { ...app, needsMac: true } : app,
-      ),
-    };
-  });
-  return `/**
- * The plugins the mobile Marketplace offers.
- *
- * Generated from marketplace/plugin-catalog/ by scripts/build-plugin-catalog.ts.
- * Do not edit by hand: run bun run marketplace:build:plugins, or
- * bun run marketplace:build:plugins -- --check to verify.
- */
-
-import type { SkillCategory } from "@openbot/contracts/ipc";
-
-/** One credential the user types. It goes into a \`header\` (http) or an \`env\` value (stdio). */
-export interface MobilePluginAuthField {
-  id: string;
-  label: string;
-  /** The value replaces the listing's address. It must stay on the listing's host or a subdomain. */
-  url?: boolean;
-  header?: string;
-  env?: string;
-  /** Written in front of the typed value, such as \`"Bearer "\`. */
-  prefix?: string;
-  placeholder?: string;
-  hint?: string;
-  optional?: boolean;
-}
-
-export type MobilePluginAuthFlow =
-  | { id: string; kind: "link"; label: string }
-  | {
-      id: string;
-      kind: "key";
-      label: string;
-      fields: MobilePluginAuthField[];
-      docsUrl?: string | null;
-      docsLabel?: string;
-    }
-  | {
-      id: string;
-      kind: "local";
-      label: string;
-      steps: string[];
-      note?: string;
-      docsUrl?: string | null;
-      docsLabel?: string;
-    };
-
-type MobilePluginServer =
-  | { name: string; transport: "http"; url: string; earlierUrls?: string[]; auth?: MobilePluginAuthFlow[] }
-  | {
-      name: string;
-      transport: "stdio";
-      command: string;
-      args: string[];
-      env?: Record<string, string>;
-      auth?: MobilePluginAuthFlow[];
-    };
-
-export interface MobilePluginApp {
-  id: string;
-  name: string;
-  description: string;
-  server: MobilePluginServer;
-  /** The app drives Apple apps, so it runs only on a host that is a Mac. */
-  needsMac?: true;
-}
-
-export interface MobilePlugin {
-  slug: string;
-  name: string;
-  tagline: string;
-  description: string;
-  category: SkillCategory;
-  creatorName: string;
-  version: string;
-  prompts: Array<{ id: string; text: string }>;
-  apps: MobilePluginApp[];
-  websiteUrl: string | null;
-  privacyPolicyUrl: string | null;
-  termsUrl: string | null;
-  featured: boolean;
-}
-
-export const MOBILE_PLUGINS: readonly MobilePlugin[] = ${tsLiteral(listings)};
-`;
-}
-
-function renderWorkerModule(spec: PluginCatalogSpec, plugins: PluginDetail[]): string {
-  const details: Record<string, Omit<PluginDetail, "featured" | "updatedAt"> & { skills: never[] }> = {};
-  for (const plugin of plugins) {
-    const { featured: _featured, updatedAt: _updatedAt, ...detail } = plugin;
-    details[plugin.slug] = { ...detail, skills: [] };
-  }
-  const entries = plugins.map((plugin) => ({
-    slug: plugin.slug,
-    version: plugin.version,
-    featured: spec.featured.includes(plugin.slug),
-    detailSha256: sha256(jsonLiteral(details[plugin.slug])),
-  }));
-  const index = {
-    schemaVersion: spec.schemaVersion,
-    catalogVersion: spec.catalogVersion,
-    catalogSha256: sha256(jsonLiteral({ updatedAt: spec.updatedAt, plugins: entries })),
-    updatedAt: spec.updatedAt,
-    plugins: entries,
-  };
-  return `/**
- * Plugin catalog served by the Account Worker.
- *
- * Generated from marketplace/plugin-catalog/ by scripts/build-plugin-catalog.ts.
- * Do not edit by hand.
- */
-
-export interface PluginCatalogIndex {
-  schemaVersion: number;
-  catalogVersion: string;
-  catalogSha256: string;
-  /** When the catalog last changed. The public site dates its listing pages by it. */
-  updatedAt: string;
-  plugins: Array<{ slug: string; version: string; featured: boolean; detailSha256: string }>;
-}
-
-export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = ${tsLiteral(index)};
-
-export interface PluginCatalogPrompt {
-  id: string;
-  text: string;
-}
-
-export interface PluginCatalogApp {
-  id: string;
-  name: string;
-  description: string;
-  iconUrl: string | null;
-  server: PluginCatalogServer;
-  macAutomation?: string[];
-}
-
-export type PluginCatalogServer =
-  | { name: string; transport: "http"; url: string; earlierUrls?: string[]; auth?: unknown }
-  | {
-      name: string;
-      transport: "stdio";
-      command: string;
-      args: string[];
-      env?: Record<string, string>;
-      auth?: unknown;
-    };
-
-export interface PluginCatalogDetail {
-  slug: string;
-  name: string;
-  tagline: string;
-  description: string;
-  category: string;
-  creatorName: string;
-  iconUrl: string | null;
-  version: string;
-  prompts: PluginCatalogPrompt[];
-  apps: PluginCatalogApp[];
-  skills: unknown[];
-  websiteUrl: string | null;
-  privacyPolicyUrl: string | null;
-  termsUrl: string | null;
-}
-
-export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = ${tsLiteral(details)};
 `;
 }
 
@@ -880,19 +692,13 @@ async function writeSnapshot(dir: string, files: Array<{ path: string; content: 
 async function checkGenerated(
   paths: PluginCatalogPaths,
   renderer: string,
-  worker: string,
-  mobile: string,
   snapshot: Array<{ path: string; content: string }>,
 ): Promise<void> {
   const expected = new Map<string, string>();
   expected.set(resolve(paths.rendererPath), renderer);
-  expected.set(resolve(paths.workerPath), worker);
-  expected.set(resolve(paths.mobilePath), mobile);
   for (const file of snapshot) expected.set(resolve(join(paths.snapshotDir, file.path)), file.content);
   const actual = new Map<string, string>();
   actual.set(resolve(paths.rendererPath), await readFile(paths.rendererPath, "utf8"));
-  actual.set(resolve(paths.workerPath), await readFile(paths.workerPath, "utf8"));
-  actual.set(resolve(paths.mobilePath), await readFile(paths.mobilePath, "utf8").catch(() => ""));
   for (const file of snapshot) {
     actual.set(resolve(join(paths.snapshotDir, file.path)), await readFile(join(paths.snapshotDir, file.path), "utf8"));
   }

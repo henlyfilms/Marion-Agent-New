@@ -1,4 +1,4 @@
-import { type ExternalToast, toast } from "@openbot/ui";
+import { type ExternalToast, toast } from "@marion/ui";
 import { playActionSound } from "./action-sounds";
 
 type ToastMessage = Parameters<typeof toast>[0];

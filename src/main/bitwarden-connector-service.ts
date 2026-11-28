@@ -2,11 +2,11 @@ import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, realpath, rm } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
-import type { BitwardenConnectorStatus, BitwardenHostConnectInput } from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
+import type { BitwardenConnectorStatus, BitwardenHostConnectInput } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, registerSecretValue, toLogValue } from "@marion/logging";
 import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
-import { cliPathEnvironment, cliSpawnTarget, loginSearchPath, windowsRegistryPathFolders } from "../backend/cli";
+import { cliPathEnvironment, cliSpawnTarget, loginSearchPath } from "../backend/cli";
 import { causeHelpers } from "../backend/effect-boundary";
 import {
   type PasswordVault,
@@ -15,10 +15,9 @@ import {
   websiteMatchesOrigin,
   websiteUrl,
 } from "../backend/password-vault";
-import { stopWindowsProcessTree } from "../backend/windows-process-tree";
 import type { BitwardenConnectorRecord, BitwardenConnectorStore } from "./bitwarden-connector-store";
 
-const logger = createOpenBotLogger("bitwarden-connector");
+const logger = createMarionLogger("bitwarden-connector");
 const { io: vaultCall } = causeHelpers(PasswordVaultError);
 
 const IDLE_MS = 8 * 60 * 60 * 1000;
@@ -94,56 +93,35 @@ function cliMissing(): PasswordVaultError {
   return new PasswordVaultError({ cause: new Error(sourceText("error.connector.bitwardenCliMissing")) });
 }
 
-export class BitwardenKeyIdBackfillError extends Error {}
+class BitwardenKeyIdBackfillError extends Error {}
 
 const CLI_TIMEOUT_MS = 30_000;
 
 export const runBitwardenCli: BitwardenCliRunner = (executable, args, extra, signal) => {
   const env: NodeJS.ProcessEnv = { BITWARDENCLI_INTERACTIVE: "false" };
-  for (const name of [
-    "HOME",
-    "USERPROFILE",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "SystemRoot",
-    "ComSpec",
-    "PATHEXT",
-    "TEMP",
-    "TMP",
-    "TMPDIR",
-    "PATH",
-    "BITWARDENCLI_APPDATA_DIR",
-  ]) {
+  for (const name of ["HOME", "TEMP", "TMP", "TMPDIR", "PATH", "BITWARDENCLI_APPDATA_DIR"]) {
     if (process.env[name]) env[name] = process.env[name];
   }
   Object.assign(env, extra);
   const target = cliSpawnTarget(executable, args);
-  const wrapper = target.windowsVerbatimArguments;
   return new Promise((resolve, reject) => {
-    const child = execFile(
+    execFile(
       target.command,
       target.args,
       {
         env,
-        ...(wrapper ? {} : { signal, timeout: CLI_TIMEOUT_MS }),
+        signal,
+        timeout: CLI_TIMEOUT_MS,
         maxBuffer: 8 * 1024 * 1024,
         windowsHide: true,
-        windowsVerbatimArguments: wrapper,
       },
       (error, stdout, stderr) => {
-        clearTimeout(timer);
-        signal.removeEventListener("abort", stop);
         if (!error) resolve(stdout);
         else if (stderr.includes("KeyIdBackfillError"))
           reject(new BitwardenKeyIdBackfillError(sourceText("error.connector.bitwardenFailed")));
         else reject(new Error(sourceText("error.connector.bitwardenFailed")));
       },
     );
-    const stop = () => Effect.runFork(stopWindowsProcessTree(child).pipe(Effect.ignore));
-    const timer = wrapper ? setTimeout(stop, CLI_TIMEOUT_MS).unref() : undefined;
-    if (!wrapper) return;
-    if (signal.aborted) stop();
-    else signal.addEventListener("abort", stop, { once: true });
   });
 };
 
@@ -164,24 +142,12 @@ async function firstCli(
   return null;
 }
 
-function wingetLinkFolders(): string[] {
-  const { LOCALAPPDATA, ProgramFiles } = process.env;
-  return [
-    ...(LOCALAPPDATA ? [join(LOCALAPPDATA, "Microsoft", "WinGet", "Links")] : []),
-    ...(ProgramFiles ? [join(ProgramFiles, "WinGet", "Links")] : []),
-  ];
-}
-
 const findCli: BitwardenCliFinder = Effect.fn("BitwardenConnector.findCli")(function* ({ searchLoginShell }) {
-  const names = process.platform === "win32" ? ["bw.exe", "bw.cmd"] : ["bw"];
+  const names = ["bw"];
   const directories = [...(process.env.PATH ?? "").split(delimiter), "/opt/homebrew/bin", "/usr/local/bin"];
   const found = yield* Effect.promise(() => firstCli(names, directories));
   if (found) return { executable: found };
-  if (process.platform === "win32") {
-    const folders = [...(yield* windowsRegistryPathFolders()), ...wingetLinkFolders()];
-    const registered = yield* Effect.promise(() => firstCli(names, folders));
-    if (registered) return { executable: registered };
-  } else if (searchLoginShell) {
+  if (searchLoginShell) {
     const folders = (yield* loginSearchPath()).filter(isAbsolute);
     const fromLoginShell = yield* Effect.promise(() => firstCli(names, folders, async (path) => path));
     if (fromLoginShell) return { executable: fromLoginShell, launchPath: folders.join(delimiter) };
@@ -509,7 +475,7 @@ export class BitwardenConnectorService implements PasswordVault {
       try: () => Schema.decodeUnknownSync(foldersSchema)(JSON.parse(output)),
       catch: failure,
     });
-    const shared = folders.filter((folder) => folder.name === "Shared with OpenBot");
+    const shared = folders.filter((folder) => folder.name === "Shared with Marion Agent");
     if (shared.length !== 1 || !shared[0]?.id)
       return yield* new PasswordVaultError({ cause: new Error(sourceText("error.connector.bitwardenFolderMissing")) });
     session.folderId = shared[0].id;

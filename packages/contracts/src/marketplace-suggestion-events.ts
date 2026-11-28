@@ -3,16 +3,7 @@ import { isPluginSlug } from "./plugin-links";
 
 export const MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX = "marketplace-suggestion:";
 
-export const CONNECTOR_IDS = [
-  "slack",
-  "discord",
-  "telegram",
-  "whatsapp",
-  "github",
-  "onepassword",
-  "bitwarden",
-  "protonpass",
-] as const;
+export const CONNECTOR_IDS = ["github", "onepassword", "bitwarden", "protonpass"] as const;
 
 export type ConnectorId = (typeof CONNECTOR_IDS)[number];
 

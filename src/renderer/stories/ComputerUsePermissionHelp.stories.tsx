@@ -1,8 +1,8 @@
-import type { ComputerUseState, MacPermissionId } from "@openbot/contracts/ipc";
+import type { ComputerUseState, MacPermissionId } from "@marion/contracts/ipc";
 import { onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ComputerUsePermissionHelp } from "../src/features/computer-use/ComputerUsePermissionHelp";
-import { createMockOpenBot } from "./mock-openbot";
+import { createMockMarion } from "./mock-marion";
 
 function state(granted: readonly MacPermissionId[]): ComputerUseState {
   return {
@@ -12,23 +12,18 @@ function state(granted: readonly MacPermissionId[]): ComputerUseState {
   };
 }
 
-function MockedHelp(props: {
-  permission: MacPermissionId;
-  granted?: readonly MacPermissionId[];
-  app?: string | null;
-  sunshine?: boolean;
-}) {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot();
+function MockedHelp(props: { permission: MacPermissionId; granted?: readonly MacPermissionId[]; app?: string | null }) {
+  const previousApi = window.marion;
+  const mock = createMockMarion();
   mock.api.computerUse.getState = async () => state(props.granted ?? []);
   const name = props.app === undefined ? "Electron" : props.app;
   mock.api.computerUse.getPermissionApp = async () => (name ? { name, iconDataUrl: null } : null);
-  window.openbot = mock.api;
+  window.marion = mock.api;
   onCleanup(() => {
     mock.dispose();
-    window.openbot = previousApi;
+    window.marion = previousApi;
   });
-  return <ComputerUsePermissionHelp permission={props.permission} sunshine={props.sunshine} />;
+  return <ComputerUsePermissionHelp permission={props.permission} />;
 }
 
 const meta = {
@@ -54,8 +49,4 @@ export const Granted: Story = {
 
 export const WithoutApplication: Story = {
   render: () => <MockedHelp permission="screen-recording" app={null} />,
-};
-
-export const Sunshine: Story = {
-  render: () => <MockedHelp permission="accessibility" app="Sunshine" sunshine />,
 };

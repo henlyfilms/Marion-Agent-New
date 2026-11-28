@@ -1,5 +1,5 @@
-export type HostedSiteFramework = "vanilla" | "astro";
-export type HostedSiteStatus = "active" | "deleted" | "expired" | "blocked";
+type HostedSiteFramework = "vanilla" | "astro";
+type HostedSiteStatus = "active" | "deleted" | "expired" | "blocked";
 
 export interface HostedSiteSummary {
   id: string;
@@ -14,25 +14,4 @@ export interface HostedSiteSummary {
   expiresAt: string | null;
   updatedAt: string;
   serverId: string | null;
-}
-
-export interface HostedSiteList {
-  sites: HostedSiteSummary[];
-  limit: number;
-  used: number;
-}
-
-export interface PublishHostedSiteInput {
-  sourcePath: string;
-  title: string;
-  description: string;
-  spaFallback?: boolean;
-}
-
-export interface ReplaceHostedSiteInput extends PublishHostedSiteInput {
-  siteId: string;
-}
-
-export interface DeleteHostedSiteInput {
-  siteId: string;
 }

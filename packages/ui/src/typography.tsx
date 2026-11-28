@@ -2,9 +2,9 @@ import { Dynamic, type JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 import { cx } from "./utils";
 
-export type TextVariant = "caption" | "label-sm" | "label" | "body-sm" | "body";
-export type HeadingSize = "sm" | "md" | "lg";
-export type TextTone = "primary" | "secondary" | "muted" | "danger" | "success" | "warning";
+type TextVariant = "caption" | "label-sm" | "label" | "body-sm" | "body";
+type HeadingSize = "sm" | "md" | "lg";
+type TextTone = "primary" | "secondary" | "muted" | "danger" | "success" | "warning";
 
 type TextElement = "span" | "p" | "div" | "small" | "strong" | "label";
 type HeadingElement = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";

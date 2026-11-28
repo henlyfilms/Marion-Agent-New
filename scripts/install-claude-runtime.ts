@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
-import { rejectNonRegularFiles, sha256 } from "./remote-desktop-runtime-release";
+import { rejectNonRegularFiles, sha256 } from "./runtime-file-checks";
 import {
   download,
   escapeRegExp,
@@ -14,9 +14,9 @@ import {
   safeArchivePathParts,
 } from "./runtime-install";
 
-const logger = createOpenBotLogger("install-claude-runtime");
+const logger = createMarionLogger("install-claude-runtime");
 
-export type ClaudeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+type ClaudeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const packageManifestSchema = z.object({
   name: z.string(),
@@ -31,7 +31,7 @@ const installedManifestSchema = z.object({
   executable: z.string(),
 });
 
-export async function installClaudeRuntime(
+async function installClaudeRuntime(
   input: {
     sourceRoot?: string;
     outputRoot?: string;
@@ -60,7 +60,7 @@ export async function installClaudeRuntime(
     throw new Error(`The ${target} Claude runtime archive checksum is invalid.`);
   }
 
-  const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-claude-install-"));
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "marion-claude-install-"));
   try {
     const archive = join(temporaryRoot, artifact.asset);
     const extracted = join(temporaryRoot, "extracted");
@@ -83,7 +83,7 @@ export async function installClaudeRuntime(
   return "installed";
 }
 
-export function claudeRuntimeTarget(
+function claudeRuntimeTarget(
   platform: string = process.platform,
   architecture: string = process.arch,
 ): ClaudeRuntimeTarget {
@@ -99,7 +99,7 @@ export function claudeRuntimeTarget(
   throw new Error(`Unsupported bundled Claude target: ${target}`);
 }
 
-export function claudeRuntimePath(root: string, target: ClaudeRuntimeTarget): string {
+function claudeRuntimePath(root: string, target: ClaudeRuntimeTarget): string {
   if (target === "darwin-arm64") return join(root, "mac", "arm64");
   if (target === "darwin-x64") return join(root, "mac", "x64");
   if (target === "linux-x64") return join(root, "linux", "x64");
@@ -107,11 +107,7 @@ export function claudeRuntimePath(root: string, target: ClaudeRuntimeTarget): st
   return join(root, "win", "x64");
 }
 
-export async function verifyClaudeRuntime(
-  root: string,
-  target: ClaudeRuntimeTarget,
-  lock: AgentRuntimeLock,
-): Promise<void> {
+async function verifyClaudeRuntime(root: string, target: ClaudeRuntimeTarget, lock: AgentRuntimeLock): Promise<void> {
   const artifact = lock.claude.artifacts[target];
   const manifest = installedManifestSchema.parse(JSON.parse(await readFile(join(root, "claude-package.json"), "utf8")));
   if (
@@ -138,7 +134,7 @@ export async function verifyClaudeRuntime(
   }
 }
 
-export function validateClaudeArchive(archive: string, executable: string): string[] {
+function validateClaudeArchive(archive: string, executable: string): string[] {
   const names = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   const details = execFileSync("tar", ["-tvzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   if (details.some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {

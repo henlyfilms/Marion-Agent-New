@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { sortConversationMessages } from "@openbot/contracts/conversation-order";
+import { sortConversationMessages } from "@marion/contracts/conversation-order";
 import {
   type AgentEvent,
   type AgentSummary,
@@ -9,12 +9,12 @@ import {
   type QueueDeliveryStatus,
   type QueueHold,
   type QueueSnapshot,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { Effect, type Scope } from "effect";
 import { isMailboxMessageCopy } from "../conversation-snapshots";
 import { withoutQueuePositions } from "../database/conversation-writer";
 import type { MailboxStore } from "../mailbox-store";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { MarionDatabase } from "../marion-database";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
 import type { RoutineScheduler } from "./routine-scheduler";
@@ -29,7 +29,7 @@ export interface MailboxSyncHooks {
 }
 
 export interface MailboxSyncOptions {
-  database: OpenBotDatabase;
+  database: MarionDatabase;
   mailbox: MailboxStore;
   conversation: ConversationRuntime;
   routines: RoutineScheduler;
@@ -38,7 +38,7 @@ export interface MailboxSyncOptions {
 }
 
 export class MailboxSync {
-  readonly #database: OpenBotDatabase;
+  readonly #database: MarionDatabase;
   readonly #mailbox: MailboxStore;
   readonly #conversation: ConversationRuntime;
   readonly #routines: RoutineScheduler;

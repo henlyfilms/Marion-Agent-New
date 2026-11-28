@@ -4,9 +4,9 @@ import {
   type ConversationMessage,
   isAgentAnswer,
   PLAN_CONTINUATION_ITEM_TYPE,
-} from "@openbot/contracts/ipc";
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Cause, Duration, Effect, Schema } from "effect";
 import { type AgentProvider, MissingPiSessionError, RequestTimeoutError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -25,7 +25,6 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
 import { markIncompleteMediaGeneration } from "./image-generation";
 import type { MailboxSync } from "./mailbox-sync";
-import { nearPaymentText } from "./near-payment-message";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProviderRuntime } from "./provider-runtime";
 import { answeredRequestId } from "./routine-quiet-runs";
@@ -35,8 +34,8 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
 
-const logger = createOpenBotLogger("provider-history");
-const eventLogger = createOpenBotLogger("thread-event-compaction");
+const logger = createMarionLogger("provider-history");
+const eventLogger = createMarionLogger("thread-event-compaction");
 const THREAD_EVENT_COMPACTION_INTERVAL = Duration.hours(6);
 
 export interface BootRecoveryHooks {
@@ -64,6 +63,8 @@ export interface BootRecoveryOptions {
   planContinuation: PlanContinuation;
   hooks: BootRecoveryHooks;
 }
+
+export const RESTART_RESUME_LIMIT = 2;
 
 export class BootRecovery {
   readonly #store: AgentStore;
@@ -217,7 +218,7 @@ export class BootRecovery {
   ) {
     const interrupted = {
       terminal: "interrupted" as const,
-      reason: "OpenBot restarted before this delivery reached a confirmed terminal state.",
+      reason: "Marion Agent restarted before this delivery reached a confirmed terminal state.",
     };
     const recovered = yield* Effect.gen({ self: this }, function* () {
       const { agent, client, session } = yield* recoveryStep(() => {
@@ -317,9 +318,15 @@ export class BootRecovery {
       }
       return [...ids];
     });
+    const waitedForApproval = yield* recoveryStep(() => deliveryIds.some((id) => this.#mailbox.waitedForApproval(id)));
+    const resumes = yield* recoveryStep(() =>
+      Math.max(0, ...deliveryIds.map((id) => this.#mailbox.restartResumes(id))),
+    );
     const continuation = yield* recoveryStep(() => {
       if (
         !cut ||
+        waitedForApproval ||
+        resumes >= RESTART_RESUME_LIMIT ||
         !ownChat?.turnId ||
         !this.#hooks.continuesAfterProviderExit?.(ownChat.agent.id, ownChat.turnId, deliveryIds)
       )
@@ -337,11 +344,13 @@ export class BootRecovery {
       });
     });
     const { terminal, reason } =
-      cut && !continuation
-        ? { terminal: "failed" as const, reason: sourceText("error.agent.answerCutOff") }
-        : stoppedBeforeAnswer !== null
-          ? { terminal: "failed" as const, reason: stoppedBeforeAnswer }
-          : recovered;
+      waitedForApproval && recovered.terminal === "interrupted"
+        ? { terminal: "interrupted" as const, reason: sourceText("error.agent.restartedDuringApproval") }
+        : cut && !continuation
+          ? { terminal: "failed" as const, reason: sourceText("error.agent.answerCutOff") }
+          : stoppedBeforeAnswer !== null
+            ? { terminal: "failed" as const, reason: stoppedBeforeAnswer }
+            : recovered;
     const routineRetries = yield* recoveryStep(
       () => new Set(deliveryIds.filter((id) => this.#hooks.retriesAfterRestart?.(id) === true)),
     );
@@ -359,6 +368,7 @@ export class BootRecovery {
       if (id !== delivery.id) this.#orphanedDeliveryIds.delete(id);
       this.#lostToProviderExit.delete(id);
     }
+    if (waitedForApproval) yield* recoveryStep(() => this.#mailbox.markApprovalWait(deliveryIds, false));
     if (!continuation) {
       for (const id of deliveryIds) {
         if (requeued.has(id)) continue;
@@ -443,21 +453,12 @@ export class BootRecovery {
             changed.questionPrompt.resolution = { status: "expired" };
             if (changed.uiBlock?.state.status === "pending") changed.uiBlock.state = { status: "expired" };
           }
-          const paymentLost = changed.nearPayment?.state === "sending";
-          if (changed.nearPayment && paymentLost) {
-            changed.nearPayment.state = "uncertain";
-            changed.nearPayment.detail = sourceText("error.connector.nearUncertain");
-            changed.text = nearPaymentText(changed.nearPayment);
-          }
           if (turnId && changed.turnId === turnId && changed.status === "streaming") {
             changed.status = "interrupted";
             markIncompleteMediaGeneration(changed, "interrupted");
           }
           const stopped = stopRunningSubagents(changed.subagents, new Date().toISOString(), { background: true });
-          return stopped ||
-            paymentLost ||
-            changed.questionPrompt?.resolution?.status === "expired" ||
-            changed.status === "interrupted"
+          return stopped || changed.questionPrompt?.resolution?.status === "expired" || changed.status === "interrupted"
             ? [changed]
             : [];
         });

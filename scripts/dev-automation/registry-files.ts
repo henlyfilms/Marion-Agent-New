@@ -1,17 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, closeSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
-export interface DirectoryOwnership {
+interface DirectoryOwnership {
   uid: number;
   mode: number;
   symbolicLink: boolean;
 }
 
-export function assertOwnerOnlyDirectory(
-  directory: string,
-  stats: DirectoryOwnership,
-  owner = process.getuid?.(),
-): void {
+function assertOwnerOnlyDirectory(directory: string, stats: DirectoryOwnership, owner = process.getuid?.()): void {
   if (stats.symbolicLink || (owner !== undefined && stats.uid !== owner)) {
     throw new Error(
       `${directory} is not owned by this user, so dev instances will not be published there. ` +
@@ -42,7 +38,7 @@ function assertWindowsOwnerOnlyDirectory(directory: string): void {
         "-NonInteractive",
         "-Command",
         "$sid = [System.Security.Principal.SecurityIdentifier]; " +
-          "$acl = Get-Acl -LiteralPath $env:OPENBOT_REGISTRY_DIRECTORY; " +
+          "$acl = Get-Acl -LiteralPath $env:MARION_REGISTRY_DIRECTORY; " +
           "$acl.GetOwner($sid).Value; " +
           "[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; " +
           "$acl.GetAccessRules($true, $true, $sid) | Where-Object { " +
@@ -51,7 +47,7 @@ function assertWindowsOwnerOnlyDirectory(directory: string): void {
       ],
       {
         encoding: "utf8",
-        env: { ...process.env, OPENBOT_REGISTRY_DIRECTORY: directory },
+        env: { ...process.env, MARION_REGISTRY_DIRECTORY: directory },
         timeout: 5_000,
         stdio: ["ignore", "pipe", "ignore"],
       },
@@ -132,12 +128,12 @@ export function isProcessAlive(pid: number): boolean {
 
 const PROCESS_START_GRACE_MS = 2_000;
 
-export function isRecordedProcess(record: { startedAt: number }, processStartedAt: number | null): boolean {
+function isRecordedProcess(record: { startedAt: number }, processStartedAt: number | null): boolean {
   if (processStartedAt === null) return true;
   return processStartedAt <= record.startedAt + PROCESS_START_GRACE_MS;
 }
 
-export function readProcessStartedAt(pid: number): number | null {
+function readProcessStartedAt(pid: number): number | null {
   if (process.platform === "win32") return readWindowsProcessStartedAt(pid);
   try {
     const reported = execFileSync("ps", ["-p", String(pid), "-o", "lstart="], {

@@ -1,9 +1,9 @@
-import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { getRecord, getString, isRecord, type ThreadItem } from "./protocol";
 
-const logger = createOpenBotLogger("grok-media");
+const logger = createMarionLogger("grok-media");
 
 const TOOL_KINDS: Record<string, GeneratedMediaKind> = {
   image_gen: "image",

@@ -8,8 +8,8 @@ import {
   IPC_GROUP_PATHS,
   type IpcEndpoint,
   type IpcGroupName,
-} from "@openbot/contracts/ipc";
-import { createOpenBotLogger } from "@openbot/logging";
+} from "@marion/contracts/ipc";
+import { createMarionLogger } from "@marion/logging";
 
 const HAND_WRITTEN_METHODS: ReadonlyMap<string, IpcEndpoint | null> = new Map<string, IpcEndpoint | null>([
   ["agent.onAttachmentImport", null],
@@ -17,9 +17,6 @@ const HAND_WRITTEN_METHODS: ReadonlyMap<string, IpcEndpoint | null> = new Map<st
   ["agent.discardAttachmentImport", null],
   ["agent.addDroppedAgentFolder", null],
   ["agent.onEvent", IPC_ENDPOINTS.agent.scopedEvent],
-  ["servers.onPresence", IPC_ENDPOINTS.servers.scopedPresence],
-  ["servers.onDirectMessage", IPC_ENDPOINTS.servers.scopedDirectMessage],
-  ["servers.onDirectTyping", IPC_ENDPOINTS.servers.scopedDirectTyping],
 ]);
 
 const SANDBOX_MODULES = new Set(["electron", "events", "timers", "url"]);
@@ -45,7 +42,7 @@ interface PreloadRun {
   readonly mainWorldScripts: unknown[];
 }
 
-const logger = createOpenBotLogger("verify-preload-bundle");
+const logger = createMarionLogger("verify-preload-bundle");
 const failures: string[] = [];
 
 const main = runPreload("index.cjs");
@@ -55,26 +52,21 @@ for (const [path, endpoint] of HAND_WRITTEN_METHODS) {
 }
 const exposed = new Map<string, BridgeMethod>();
 for (const world of main.worlds.keys()) {
-  if (world !== "openbot") failures.push(`index.cjs exposes window.${world}; only window.openbot is allowed.`);
+  if (world !== "marion") failures.push(`index.cjs exposes window.${world}; only window.marion is allowed.`);
 }
-if (main.worlds.has("openbot")) collectMethods(main.worlds.get("openbot"), "", exposed);
-else failures.push("index.cjs does not expose window.openbot.");
+if (main.worlds.has("marion")) collectMethods(main.worlds.get("marion"), "", exposed);
+else failures.push("index.cjs does not expose window.marion.");
 for (const path of exposed.keys()) {
   if (!expected.has(path) && !HAND_WRITTEN_METHODS.has(path)) {
-    failures.push(`window.openbot.${path} is exposed, but no endpoint names it.`);
+    failures.push(`window.marion.${path} is exposed, but no endpoint names it.`);
   }
 }
 for (const path of [...expected.keys(), ...HAND_WRITTEN_METHODS.keys()]) {
-  if (!exposed.has(path)) failures.push(`window.openbot.${path} is not exposed.`);
+  if (!exposed.has(path)) failures.push(`window.marion.${path} is not exposed.`);
 }
 for (const [path, endpoint] of expected) {
   const method = exposed.get(path);
   if (method !== undefined) checkCall(main, path, method, endpoint);
-}
-
-const teamWebrtc = runPreload("teamWebrtc.cjs");
-if (teamWebrtc.worlds.size > 0) {
-  failures.push(`teamWebrtc.cjs must expose no world; it exposes: ${[...teamWebrtc.worlds.keys()].join(", ")}.`);
 }
 
 const browserPage = runPreload("browserPage.cjs");
@@ -175,7 +167,7 @@ function collectMethods(value: unknown, path: string, into: Map<string, BridgeMe
     return;
   }
   if (!isPlainObject(value)) {
-    failures.push(`window.openbot${path ? `.${path}` : ""} is not a function or a method group.`);
+    failures.push(`window.marion${path ? `.${path}` : ""} is not a function or a method group.`);
     return;
   }
   for (const [key, child] of Object.entries(value)) collectMethods(child, path ? `${path}.${key}` : key, into);
@@ -186,7 +178,7 @@ function checkCall(run: PreloadRun, path: string, method: BridgeMethod, expected
   try {
     method(() => undefined);
   } catch (error) {
-    failures.push(`window.openbot.${path} threw: ${error instanceof Error ? error.message : String(error)}.`);
+    failures.push(`window.marion.${path} threw: ${error instanceof Error ? error.message : String(error)}.`);
     return;
   }
   const sent = run.calls.slice(start);
@@ -195,7 +187,7 @@ function checkCall(run: PreloadRun, path: string, method: BridgeMethod, expected
   const operationMatches = expected.kind === "request" ? call?.method === "invoke" : call?.method !== "invoke";
   if (call?.channel !== expected.channel || !operationMatches) {
     const used = sent.map((c) => `${c.method} ${c.channel}`).join(", ") || "no channel";
-    failures.push(`window.openbot.${path} must call ${operation} on ${expected.channel}; it used: ${used}.`);
+    failures.push(`window.marion.${path} must call ${operation} on ${expected.channel}; it used: ${used}.`);
   }
 }
 

@@ -1,5 +1,5 @@
+import { sourceText } from "@marion/i18n/source";
 import { type SpawnedMspConnection, spawnMspConnection } from "@muse-code/sdk";
-import { sourceText } from "@openbot/i18n/source";
 import { Effect, Option, Schema } from "effect";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "../cli";
 import {
@@ -26,9 +26,6 @@ export const startMuseDeviceLogin = Effect.fn("MuseLogin.start")(function* (opti
   spawn?: typeof spawnMspConnection;
 }) {
   const target = cliSpawnTarget(options.cli.executable, ["serve", "--disable-shell", "--disable-write"]);
-  if (target.windowsVerbatimArguments) {
-    return yield* new CliCodeLoginFailed({ cause: new Error(sourceText("error.provider.museNativeWindows")) });
-  }
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     ...cliPathEnvironment(options.cli),
@@ -52,7 +49,7 @@ export const startMuseDeviceLogin = Effect.fn("MuseLogin.start")(function* (opti
     Effect.tryPromise({
       try: () =>
         handshake.initialize({
-          clientInfo: { name: "openbot", version: "1" },
+          clientInfo: { name: "marion", version: "1" },
           capabilities: { experimentalApi: true },
         }),
       catch: (cause) => new CliCodeLoginFailed({ cause }),
@@ -113,8 +110,6 @@ const AccountState = Schema.Struct({
 export const readMuseAccount = Effect.fn("MuseLogin.readAccount")(
   function* (options: { cli: AgentCliInfo; apiKey: string | null; extraEnv?: Record<string, string> }) {
     const target = cliSpawnTarget(options.cli.executable, ["serve", "--disable-shell", "--disable-write"]);
-    if (target.windowsVerbatimArguments)
-      return yield* providerFailure(new Error(sourceText("error.provider.museNativeWindows")));
     const environment: NodeJS.ProcessEnv = {
       ...process.env,
       ...cliPathEnvironment(options.cli),
@@ -131,7 +126,7 @@ export const readMuseAccount = Effect.fn("MuseLogin.readAccount")(
     );
     const host = yield* providerCall(() =>
       handshake.initialize({
-        clientInfo: { name: "openbot", version: "1" },
+        clientInfo: { name: "marion", version: "1" },
         capabilities: { experimentalApi: true },
       }),
     );

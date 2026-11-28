@@ -1,6 +1,6 @@
-import type { MacAutomationTarget, McpServerConfig, McpTransport, SkillCategory } from "@openbot/contracts/ipc";
-import { mcpAccountFragment, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { isListingUrl, type McpAuth, mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
+import type { MacAutomationTarget, McpServerConfig, McpTransport, SkillCategory } from "@marion/contracts/ipc";
+import { mcpAccountFragment, withoutMcpAccountFragment } from "@marion/contracts/mcp-accounts";
+import { isListingUrl, type McpAuth, mcpFlowFields } from "@marion/contracts/mcp-connect-flows";
 
 export interface MarketplacePluginPrompt {
   id: string;
@@ -70,14 +70,14 @@ export interface MarketplacePluginApp {
   macAutomation?: readonly MacAutomationTarget[];
 }
 
-export interface MarketplacePluginSkill {
+interface MarketplacePluginSkill {
   id: string;
   versionId: string;
   slug: string;
   description: string;
 }
 
-export interface MarketplacePluginSummary {
+interface MarketplacePluginSummary {
   id: string;
   slug: string;
   name: string;
@@ -94,7 +94,6 @@ export interface MarketplacePluginSummary {
 }
 
 export interface MarketplacePluginDetail extends MarketplacePluginSummary {
-  shareUrl: string;
   prompts: MarketplacePluginPrompt[];
   apps: MarketplacePluginApp[];
   skills: MarketplacePluginSkill[];

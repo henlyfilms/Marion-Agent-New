@@ -1,9 +1,13 @@
-import { Puzzle } from "@openbot/ui";
+import { Puzzle } from "@marion/ui";
+import { bundledImageUrl } from "@marion/ui/utils";
 import { createSignal, Show } from "solid-js";
 
 export function SkillGlyph(props: { iconUrl: string | null }) {
   const [failedUrl, setFailedUrl] = createSignal<string | null>(null);
-  const iconUrl = () => (props.iconUrl && failedUrl() !== props.iconUrl ? props.iconUrl : null);
+  const iconUrl = () => {
+    const local = bundledImageUrl(props.iconUrl);
+    return local && failedUrl() !== local ? local : null;
+  };
 
   return (
     <span class="agent-skill-icon" aria-hidden="true">

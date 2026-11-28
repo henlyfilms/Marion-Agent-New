@@ -1,8 +1,8 @@
-import { type AgentProviderId, agentProviderName } from "@openbot/contracts/agent-providers";
-import type { AppFormat } from "@openbot/i18n";
-import { Button, ErrorReference, Info, TriangleAlert } from "@openbot/ui";
+import { type AgentProviderId, agentProviderName } from "@marion/contracts/agent-providers";
+import type { AppFormat } from "@marion/i18n";
+import { Button, ErrorReference, Info, TriangleAlert } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { createCodeSignInFallback } from "../../components/createCodeSignInFallback";
 import { useText } from "../../text";
 import { CloseIcon } from "./ConversationIcons";
@@ -100,13 +100,8 @@ export function ComposerSignInNotice(props: {
   onSignIn: (provider: AgentProviderId) => void | Promise<void>;
   onSignInWithCode?: ((provider: AgentProviderId) => void) | undefined;
   signingIn?: boolean;
-  onShown?: () => void;
 }) {
   const { t, errorMessage } = useText();
-  createEffect(
-    () => props.provider,
-    () => props.onShown?.(),
-  );
   const providerName = () => agentProviderName(props.provider);
   const [starting, setStarting] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
@@ -223,14 +218,9 @@ export function ComposerUsageLimitNotice(props: {
   provider: AgentProviderId;
   resetsAt?: number | null;
   onCredits?: boolean;
-  onShown?: () => void;
   onDismiss: () => void;
 }) {
   const { t, format } = useText();
-  createEffect(
-    () => props.provider,
-    () => props.onShown?.(),
-  );
   const resetAt = () => formatUsageReset(props.resetsAt, format);
   const body = () => {
     const provider = agentProviderName(props.provider);

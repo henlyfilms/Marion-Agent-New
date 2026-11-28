@@ -4,7 +4,6 @@ export const messages = defineMessages("plugin", {
   "plugin.link.website": "Website",
   "plugin.link.privacyPolicy": "Privacy Policy",
   "plugin.link.terms": "Terms of Service",
-  "plugin.copyLink": "Copy link",
   "plugin.askPrompt": "Ask {name}: {prompt}",
   "plugin.section.skills": "Skills",
   "plugin.section.information": "Information",
@@ -19,7 +18,7 @@ export const messages = defineMessages("plugin", {
   "plugin.uninstallDialog.appsLabel": "Apps to remove, {number}",
   "plugin.uninstallDialog.appsTitle": "Apps removed from this host",
   "plugin.uninstallDialog.appsNote":
-    "Their tools stop being available, and any sign-in OpenBot kept for them is forgotten.",
+    "Their tools stop being available, and any sign-in Marion Agent kept for them is forgotten.",
   "plugin.uninstallDialog.skillsLabel": "Skills to remove, {number}",
   "plugin.uninstallDialog.skillsTitle": "Skills removed from {agentName}",
 });

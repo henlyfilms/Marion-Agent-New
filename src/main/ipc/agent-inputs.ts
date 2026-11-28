@@ -1,5 +1,6 @@
-import { CHAT_VISUAL_PAGE_LIMIT } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { normalizeAgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
+import { CHAT_VISUAL_PAGE_LIMIT } from "@marion/contracts/chat-visual";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
@@ -92,11 +93,11 @@ import {
   type UpdateQueuedMessageInput,
   type UpdateRoutineInput,
   type WithdrawFeedbackInput,
-} from "@openbot/contracts/ipc";
-import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { AGENT_ACTIVE_QUEUES_LIMIT } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-import { decodeQueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import { isBoolean, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
+import { AGENT_ACTIVE_QUEUES_LIMIT } from "@marion/contracts/team-protocol/agent-active-queues-v1";
+import { decodeQueueEditRequest } from "@marion/contracts/team-protocol/queue-edit-v1";
+import { sourceText } from "@marion/i18n/source";
 import type { PayloadDecoder } from "../trusted-ipc";
 import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, requireString } from "./validation";
@@ -171,7 +172,7 @@ export function parseSidebarFolderAction(value: unknown): SidebarLayoutAction {
   return { ...action, parentId: requireString(value.parentId, "parentId", INPUT_LIMITS.identifier) };
 }
 
-export function parseSidebarLayoutAction(value: unknown): SidebarLayoutAction {
+function parseSidebarLayoutAction(value: unknown): SidebarLayoutAction {
   if (!isObject(value) || !isString(value.type)) throw new Error("Invalid sidebar layout action.");
   switch (value.type) {
     case "create":
@@ -790,6 +791,16 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (!isReasoningEffort(value.reasoningEffort)) throw new Error("Invalid reasoning effort.");
     result.reasoningEffort = value.reasoningEffort;
   }
+  for (const field of ["followsDefaultModel", "followsDefaultEffort"] as const) {
+    const choice = value[field];
+    if (choice === undefined) continue;
+    if (!isBoolean(choice)) throw new Error("Invalid default model choice.");
+    result[field] = choice;
+  }
+  if (value.executive !== undefined) {
+    if (!isBoolean(value.executive)) throw new Error("Invalid executive choice.");
+    result.executive = value.executive;
+  }
   if (value.access !== undefined) {
     if (!isAgentAccess(value.access)) throw new Error("Invalid agent access.");
     result.access = value.access;
@@ -872,6 +883,22 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.chatColor !== undefined) {
     if (value.chatColor !== null && !isAvatarColor(value.chatColor)) throw new Error("Invalid chat color.");
     result.chatColor = value.chatColor;
+  }
+  if (value.avatarShape !== undefined) {
+    if (value.avatarShape === null) result.avatarShape = null;
+    else {
+      const shape = normalizeAgentAvatarShape(value.avatarShape);
+      if (shape === null) throw new Error("Invalid avatar shape.");
+      result.avatarShape = shape;
+    }
+  }
+  if (value.avatarGlow !== undefined) {
+    if (!isBoolean(value.avatarGlow)) throw new Error("Invalid avatar glow.");
+    result.avatarGlow = value.avatarGlow;
+  }
+  if (value.avatarStemColor !== undefined) {
+    if (value.avatarStemColor !== null && !isAvatarColor(value.avatarStemColor)) throw new Error("Invalid stem color.");
+    result.avatarStemColor = value.avatarStemColor;
   }
   return result;
 }

@@ -1,0 +1,17 @@
+{
+  "name": "marion-webhook-relay",
+  "version": "1.0.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun src/bun-server.ts",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "bun ../scripts/type-checker.ts --noEmit -p tsconfig.json && bun ../scripts/type-checker.ts --noEmit -p tsconfig.bun.json"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261031.1",
+    "wrangler": "4.169.0"
+  }
+}

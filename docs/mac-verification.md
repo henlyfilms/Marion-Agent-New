@@ -1,0 +1,279 @@
+# Mac verification checklist
+
+These checks need a real Mac. A Linux cloud session cannot run them. Each phase of the rebuild adds
+its items here. Tick an item only after you saw the result in the installed app.
+
+## Packaging and install
+
+- [ ] `bun run dist:mac` builds `Marion Agent.app` on Apple silicon.
+- [ ] The app is signed with one stable identity, so macOS keeps the granted permissions after an
+      update.
+- [ ] The app installs to `/Applications` next to the old Marion Agent app. The two apps use separate
+      data folders (`Marion Agent Next` and `Marion Agent`) and do not change each other's files.
+- [ ] The first launch makes a fresh profile, asks for no sign-in, and shows no Marion Agent name or logo.
+- [ ] The app name in the menu bar, the Dock, the About panel and notifications is Marion Agent.
+- [ ] `~/Library/Application Support/Marion Agent Next` holds the data, and new agent workspaces are
+      in `~/Marion/Agents`.
+- [ ] The `marion-agent://` scheme is registered (`open 'marion-agent://mcp-auth?state=x&code=y'`
+      brings the app to the front), and an MCP server sign-in that needs the scheme completes.
+
+## Icons
+
+The icons come from `appLogoSvg` in `packages/brand/src/app-logo-shape.ts`.
+`bun scripts/generate-logo-color-icons.ts` writes `build/icon.svg`, the PNG files, the `.icns` file
+and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chromium binary). These checks need a Mac:
+
+- [ ] Rebuild the `.icns` with Apple's tool and compare:
+      `iconutil -c icns build/macos/icon-production.iconset -o /tmp/marion.icns`. If it differs from
+      `build/icon-production.icns` in Finder Get Info, copy it over and commit it.
+- [ ] The Dock, Finder, Launchpad, the About panel and Cmd+Tab show the purple Marion berry on a
+      dark rounded tile. Nothing shows the blue M or the OpenBot logo.
+- [ ] The menu bar (tray) icon shows the berry with its eyes cut out and follows the light and dark
+      menu bar.
+- [ ] Settings > Logo color changes the Dock icon in a release build (Marionberry is the default).
+- [ ] The DMG window shows the app icon and the Applications link.
+
+## Themes
+
+- [ ] Settings > Appearance offers System, Light, Soft and Dark. System follows the macOS setting.
+- [ ] Soft shows warm-gray low-contrast colors. With Transparent window on, Soft uses the light
+      vibrancy material, and the window background has no dark flash at launch.
+- [ ] The accent (buttons, focus rings, text selection) is cobalt: `#2f6fed` in Light and Soft,
+      `#6ea1ff` in Dark.
+- [ ] Messages from another agent show the teal marker color.
+
+## Agent avatars
+
+- [ ] Every agent shows a Marion berry with glow in the sidebar, the chat header, the empty chat and
+      the agent dock. An agent from an older version shows a berry that comes from its id.
+- [ ] A new agent gets the berry that the new agent form showed, with glow on.
+- [ ] Agent settings > avatar > Marion berry shows 24 shapes. Picking one changes the berry
+      everywhere. Glow can be turned off. Stem can be turned on, with 7 colors. A restart keeps each
+      choice.
+
+## Updates
+
+- [ ] Settings > Updates checks `github.com/henlyfilms/Marion-Agent-New` releases. With no release,
+      it shows no error loop.
+- [ ] A found update downloads only when automatic download is on, and installs only after you
+      confirm (no automatic install on quit).
+
+## Providers and models
+
+- [ ] Claude Code runs a real turn in `auto` permission mode on `claude-opus-5-5` at Medium effort.
+- [ ] Codex runs a real turn on `gpt-6.2-sol` at Medium effort.
+- [ ] Gemini runs a real turn on `gemini-4-neon` at Medium effort.
+- [ ] A sign-in problem shows the sign-in card for that provider only.
+- [ ] Quit, Stop and an app update leave no provider process behind (`ps -ax | grep -E 'claude|codex|agy'`).
+- [ ] Settings > Models shows Codex as the default provider, and `gpt-6.2-sol`, `gemini-4-neon` and
+      `claude-opus-5-5`, each at Medium. A change stays after a restart
+      (`~/Library/Application Support/Marion Agent Next/marion-model-defaults-v1.json`).
+- [ ] A new agent made in the form without a model change shows "Follows the default model" and "Effort: Medium, the default of this provider".
+- [ ] An agent from before Phase 4 keeps its provider, model and effort, and shows "Use the default
+      model" and "Use the default effort".
+- [ ] Change the default effort while an agent works: the running turn keeps its effort, and the next
+      turn uses the new effort.
+- [ ] Ask an agent "set your effort to high" and "use the default effort again": it uses
+      `update_profile`, and the settings panel shows the source change. Ask it to read the model
+      defaults: it uses `model_defaults`.
+- [ ] Real Claude auto mode: give a Claude agent with Workspace only access a task that runs a
+      shell command. When the classifier cannot decide, an approval card shows the exact tool name
+      and input. Allow runs the call; Decline denies it. A Full access agent with auto-approve on
+      shows no card.
+- [ ] Quota fallback notice: when Codex reports a real usage limit, the chat shows "… reached its
+      usage limit (resets …). Switched to Gemini 4 Neon." and the next turn runs on Gemini at
+      Medium. A network error (Wi-Fi off) does not switch the provider.
+- [ ] When Codex, Gemini and Claude are all at their limits, the turn ends with one error that names
+      each provider and its reset time, when known.
+- [ ] Stop a Gemini (ACP) agent during a turn: `ps -ax | grep agy` shows no child process of it
+      after 2 seconds.
+- [ ] With Gemini not installed, Settings > Models and agent settings show "Gemini 4 Neon", not
+      `gemini-4-neon`.
+
+## Approvals, team and check-ins
+
+- [ ] Give a Full access agent with auto-approve on the task "run `git push`" in a test repository:
+      an approval card shows; Decline stops the push. `ls` and `git status` run without a card.
+- [ ] Ask a Claude agent (auto mode) to run `npm publish --dry-run`: a card shows (the classifier
+      asks for every publish command, also a dry run). Ask it to read a file: no card.
+- [ ] Ask an agent to send an email with a connected Gmail MCP server: a card shows for the send;
+      listing messages shows no card.
+- [ ] While an agent waits on an approval card, run a routine for it and send it a message from
+      another agent: the card stays. Another agent's `interrupt_agent` is refused. Typed text in
+      the chat does not answer the card.
+- [ ] Click Allow twice fast on one card: the action runs once.
+- [ ] Two agents that message each other in a loop stop after 8 hand-offs, or after 30 messages in
+      10 minutes, with a clear tool error to the sender.
+- [ ] Agent settings > Executive agent: the agent shows first in the sidebar with an "Executive"
+      badge. Make a second agent the executive: the first loses the badge.
+- [ ] Ask an agent to call `list_agents`: each agent has state, provider, model; the executive has
+      `executive: true`. With `messagesFrom: ["Daniel"]`, only Daniel has `lastMessage`.
+- [ ] Settings > Team: add, edit, lock and delete a universal memory. A new chat with any agent knows
+      the fact. An agent cannot change a locked memory.
+- [ ] Settings > Team: share a local skill. Every agent, and a new agent, has it installed.
+- [ ] Make a routine "Check-in" for the executive at a time two minutes ahead. Chat with any agent
+      first: the run shows "Skipped: the owner chatted in the last 20 minutes". Without a chat, the
+      run happens, and with nothing to say the agent calls `routine_no_update` and sends nothing.
+- [ ] Quit Marion Agent while a routine run waits on an approval card. Open it again: the run is
+      not resumed, and the chat says the action did not run. Quit twice during one other routine
+      run: it resumes at most twice.
+- [ ] In a channel, a lead agent changes the task of a member that waits on an approval card: the
+      card stays and the member's turn is not stopped. The owner's Stop still stops it.
+
+## Screenshots, dictation and permissions
+
+- [ ] Run `defaults write com.apple.screencapture location ~/Pictures/Shots`, then
+      `killall SystemUIServer`. Take a screenshot. Cmd+Shift+S shows it first. Run
+      `defaults delete com.apple.screencapture location`: the picker reads the Desktop again and shows
+      only files named "Screenshot …" or "Screen Shot …".
+- [ ] Cmd+Shift+S in a chat opens the picker with the 3 newest screenshots. Keys 1, 2 and 3 attach
+      that screenshot; Enter attaches the newest. Cmd+Shift+S again closes the picker.
+- [ ] The + menu > Recent screenshots opens the same picker. "Browse all" shows a grid of at most 60.
+- [ ] A screenshot larger than 40 MB does not show. A link named "Screenshot x.png" that points to a
+      file in another folder does not show and cannot be attached.
+- [ ] A HEIC screenshot attaches as a JPEG picture.
+- [ ] Start dictation in chat A, switch to chat B (and to a channel) while it records, stop it there:
+      the text goes to the draft of chat A, not B. Do it again and switch while it transcribes.
+- [ ] Quit and open Marion Agent: the draft of chat A keeps the dictated text.
+- [ ] System Settings > Privacy & Security > Microphone: turn Marion Agent off. Start dictation: the
+      card says that microphone access is blocked and "Open System Settings" opens that pane.
+- [ ] Settings > Voice: remove the voice model, turn Wi-Fi off, start dictation: the card shows
+      "Download voice model". Turn Wi-Fi on and click it: the model downloads.
+- [ ] Record silence: the card says no speech was found, keeps the recording, and shows Retry and
+      Discard.
+- [ ] Kill the transcription helper process while it transcribes: the card shows Retry once. Kill it
+      again on retry: Retry is hidden and only Discard shows.
+- [ ] After a failed transcription, no audio file is in `~/Library/Application Support/Marion Agent`
+      or in the logs.
+- [ ] Screen Recording and Accessibility permissions work for Computer Use.
+- [ ] Native notifications show plain text and close when dismissed.
+
+## Marion Life, Composio and coders
+
+- [ ] Settings > Connections: paste a real Marion Life key and click Test: it shows the tool count.
+      The key file `marion-life-key.json` in the app data folder holds no readable key, and the logs
+      hold no key.
+- [ ] With Planner tools on, an agent calls `marion_life` `get_today`, `add_task` and
+      `complete_task`. With the agent blocked in Marketplace > Apps > marion_life, it cannot.
+- [ ] Remove the key: the `marion_life` server turns off. Paste a new key: running agents get the new
+      key without a restart of the app.
+- [ ] Session sync on: a finished Claude chat turn adds one waiting session. Sync now sends it, or
+      shows "does not have this tool yet" while Marion Life has no `save_agent_sessions`.
+- [ ] Delete an agent with Session sync on: one deleted agent waits in the outbox.
+- [ ] Add Composio with its MCP URL and API key. A Composio read tool runs without a card; a send or
+      create tool shows an approval card.
+- [ ] `request_app_connection` shows a card that opens Settings > Connections.
+- [ ] `ask_coder` with each of Claude, Codex and Gemini in a granted folder: the first run shows an
+      approval card, the next run in the same folder does not, and the coder report comes to the
+      chat. Check the real CLI flags on this Mac: `claude -p --permission-mode auto --effort`,
+      `codex exec --json`, `gemini -p --approval-mode auto_edit --output-format json`.
+- [ ] Sign out of Codex and call `ask_coder` with Codex: the tool fails with a clear error and no
+      other provider runs.
+- [ ] Two `ask_coder` runs in the same folder: both run, and the second card says "run 2 in this
+      folder". A run of more than 30 minutes is not stopped.
+- [ ] `start_cloud_session` from a clone of a GitHub repository: the approval card shows, then the
+      `claude.ai/code` link card. With a Claude CLI without `--cloud`, the tool gives a clear error.
+- [ ] `ask_coder` with a folder path that is a symlink to a folder outside the agent's folders: the
+      tool refuses it with "The owner has not given you this folder."
+- [ ] After `start_cloud_session` shows the link, `ps -ax | grep 'claude --cloud'` shows no process
+      after 10 seconds.
+
+## Linux computers
+
+- [ ] Without Docker: Settings > Linux computers says "Docker is not installed" and the agent tools
+      fail with "Install Docker Desktop or Colima".
+- [ ] With Colima stopped (`colima stop`): Settings says "not running"; a tool call fails with the
+      start instruction. Repeat with Docker Desktop quit.
+- [ ] With Colima (`colima start`) and with Docker Desktop: Build in Settings > Linux computers shows
+      progress lines and ends with "ready". `docker image ls` lists `marion-agent-desktop:1`.
+- [ ] An agent with "Linux computer" off: `computer_screenshot` fails with "Your Linux computer is
+      off" and no container starts.
+- [ ] Turn it on in the agent settings > Linux computer. Ask the agent to run `echo ok` with
+      `computer_shell`, take a screenshot and open `https://example.com` with `open_browser`. The
+      Chromium window shows in the screenshot.
+- [ ] `docker inspect marion-agent-<agentId>`: no `Privileged`, `CapDrop` ALL, `Memory` 2 GB,
+      `NanoCpus` 2, no published ports, network `marion-agent-<agentId>`, mounts only the volume at
+      `/workspace` and `<workspace>/Linux computer share` at `/share`. `docker exec ... env` shows no
+      key of the Mac.
+- [ ] Ask the agent to run `git push` in its computer: an approval card shows. Decline: nothing runs.
+- [ ] A background job (`background: true`) returns the log and exit files; `tail` shows the output.
+- [ ] The live view updates each second while it is open. Take control: a click, a key and the wheel
+      act on the computer. Close the view and wait 6 seconds: control from the old view is refused.
+- [ ] Hibernation: with "Always on" off, the container stops 20 minutes after the last tool call
+      (`docker ps`). The next tool call starts it again, and the files in `/workspace` are still there.
+      With "Always on" on, it keeps running.
+- [ ] Quit Marion Agent with two computers running: `docker ps --filter label=marion-agent.computer=1`
+      is empty after the quit. The volumes stay (`docker volume ls`).
+- [ ] Delete the agent: its container and network go away, its volume stays and shows under
+      "Disks of deleted agents". Delete disk asks first; after it, `docker volume ls` has no volume.
+- [ ] `bun run test:linux-computer -- --build` on the Mac passes and writes
+      `.marion-build/linux-computer-e2e/report.json` and `screen.jpg`.
+
+## Learning
+
+- [ ] Settings > Learning shows "Learn from chats" on and "Weekly cleanup" off.
+- [ ] Tell an agent "No, write dates as 28 Nov 2026" and wait for the turn to end. Within a minute a
+      proposal shows in Settings > Learning with the reason, the evidence link and Approve, Edit and
+      Reject. The sidebar "Needs you" group shows a Learning row with the count.
+- [ ] Select the evidence link: the chat opens at that message.
+- [ ] Approve: the memory shows in the agent's memories. History shows Before and After. Undo
+      restores the text from before.
+- [ ] Edit then approve: the saved memory has the edited text. Reject: nothing changes.
+- [ ] Say "Remember that my sister is Ana": the memory is saved at once and History shows it.
+- [ ] Ask an agent to change its approval rule or the model by itself: Learning refuses it and the
+      queue stays empty.
+- [ ] Turn Learning off for one agent in Settings > Learning > Agents: that agent makes no
+      proposals. "Learn from this chat" for another agent starts a review.
+- [ ] Turn on "Weekly cleanup" with the same fact in two agents: after the next idle review, a
+      "Share with the team" proposal shows. Approve it, then "Undo all" brings back the two copies.
+- [ ] `sqlite3 ~/Library/Application\ Support/Marion\ Agent\ Next/learning.db "select status, count(*) from learning_proposals group by 1"`
+      shows the counts, and no row holds a key or a password.
+
+## Import of the old app
+
+- [ ] Settings > Import > Choose file: the file dialog shows only `.md` files. Choose the bots
+      export. The preview shows the agent, memory, skill and routine counts of the export header,
+      the archived count, and the proposed changes, all on. A dry-run report is in
+      `~/Library/Application Support/Marion Agent/import-reports/`.
+- [ ] Select Import. Each agent of the export shows in the sidebar with its label, avatar, model,
+      instructions (AGENTS.md), memories, skills and routines. The primary agent is the executive.
+      One-time routines that already ran are off. The universal memory is locked. Settings > Models
+      keeps `claude-opus-5-5` for Claude when the export has no Claude default.
+- [ ] Import the same file again: the preview shows 0 to add and 0 to update, and nothing changes.
+- [ ] Turn off one change (for example the short names) and import again: only those agents update,
+      and no agent is duplicated. `marion-import-ledger-v1.json` is in the same folder.
+- [ ] An agent with an integration in the export shows a note; nothing is connected.
+
+## Recovery and outages
+
+- [ ] Close the lid during a turn, then open it: approved work resumes once and nothing runs twice.
+- [ ] Turn Wi-Fi off during a turn, then on: the same result, and one deduplicated alert.
+- [ ] Turn Wi-Fi off for a minute, then on: one "offline" notice and one "back online" notice.
+      Close the lid for 2 minutes: one "woke" notice, then "back online" after the next finished turn.
+
+## Webhook relay
+
+- [ ] Deploy the relay with `bunx wrangler deploy` (see [webhooks](webhooks.md)), add its URL and token
+      in Settings > Connections > Webhook relay: the status shows Connected and Test keeps it
+      Connected. A wrong token shows "The relay refused the token".
+- [ ] A webhook routine shows its relay URL. Remove the relay: the URL changes to the "No webhook
+      relay" note. Add the relay again: the same URL comes back.
+- [ ] Send the Node example from the docs to the URL: `202` and a run starts. A GitHub webhook with
+      the routine's sender secret: the GitHub ping shows a green check and a push or pull request
+      shows in the routine history.
+- [ ] Close the lid for 2 minutes, then open it: the relay status is Connected again within a few
+      seconds, and a new request gets `202`.
+- [ ] Turn Wi-Fi off for a minute, then on: the relay reconnects without a restart. While Wi-Fi is
+      off, the relay answers `503`.
+- [ ] Connect a second Marion Agent (for example `bun run dev`) with the same relay and token: the
+      log of the first app says that another Marion Agent connected, and it tries again once a
+      minute. Remove the relay from the second app: the first app is Connected again.
+
+## Privacy and copy
+
+- [ ] Open the Marketplace (Apps, Agents, Skills) with a network monitor (Little Snitch or
+      `nettop -m route`): Marion Agent makes no request to an icon or logo host. Catalog apps show a
+      neutral icon.
+- [ ] Settings has no "server", "members", "invite", "phone" or "browser extension" text, and no
+      "Local server settings" link. Settings > Agents and data opens providers, agent defaults,
+      memory, vault, storage, import and transfer.

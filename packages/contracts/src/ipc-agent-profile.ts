@@ -45,7 +45,7 @@ function isBoundedProfileDraft(value: unknown): value is AgentProfileDraft {
   );
 }
 
-export function isAgentProfileDraft(value: unknown): value is AgentProfileDraft {
+function isAgentProfileDraft(value: unknown): value is AgentProfileDraft {
   return isBoundedProfileDraft(value) && value.name.trim().length > 0 && value.description.trim().length > 0;
 }
 

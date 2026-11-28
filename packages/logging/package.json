@@ -1,5 +1,5 @@
 {
-  "name": "@openbot/logging",
+  "name": "@marion/logging",
   "version": "0.0.0",
   "private": true,
   "type": "module",

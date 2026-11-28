@@ -8,9 +8,9 @@ export const ARCHIVE_ATTACHMENT_EXTENSIONS = ["zip"] as const;
 
 export const MP4_ATTACHMENT_EXTENSIONS = ["mp4"] as const;
 
-export const SVG_ATTACHMENT_EXTENSIONS = ["svg"] as const;
+const SVG_ATTACHMENT_EXTENSIONS = ["svg"] as const;
 
-export const CONTEXT_ATTACHMENT_EXTENSIONS = [
+const CONTEXT_ATTACHMENT_EXTENSIONS = [
   "pdf",
   "doc",
   "docx",
@@ -78,7 +78,7 @@ export const CONTEXT_ATTACHMENT_EXTENSIONS = [
   "zsh",
 ] as const;
 
-export const ATTACHMENT_FILE_EXTENSIONS = [
+const ATTACHMENT_FILE_EXTENSIONS = [
   ...IMAGE_ATTACHMENT_EXTENSIONS,
   ...MEDIA_ATTACHMENT_EXTENSIONS,
   ...ARCHIVE_ATTACHMENT_EXTENSIONS,
@@ -87,7 +87,7 @@ export const ATTACHMENT_FILE_EXTENSIONS = [
   ...CONTEXT_ATTACHMENT_EXTENSIONS,
 ] as const;
 
-export const OPENABLE_ATTACHMENT_EXTENSIONS = [
+const OPENABLE_ATTACHMENT_EXTENSIONS = [
   ...IMAGE_ATTACHMENT_EXTENSIONS,
   ...MEDIA_ATTACHMENT_EXTENSIONS,
   ...NAMED_AUDIO_EXTENSIONS,
@@ -128,12 +128,11 @@ export function supportedAttachmentExtensions(support: Omit<AttachmentSupport, "
   );
 }
 
-export const ATTACHMENT_FILE_ACCEPT = ATTACHMENT_FILE_EXTENSIONS.map((extension) => `.${extension}`).join(",");
-export const SUPPORTED_ATTACHMENT_DESCRIPTION =
+const SUPPORTED_ATTACHMENT_DESCRIPTION =
   "images, MP3 audio, MOV or MP4 video, ZIP archives, PDF, Office documents, EML, text, Markdown, data, or source files";
 
-export const XLSX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-export const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLSX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 const SUPPORTED_EXTENSIONS = new Set<string>(ATTACHMENT_FILE_EXTENSIONS);
 const EXTENSIONLESS_TEXT_FILES = new Set(["dockerfile", "makefile", "procfile"]);

@@ -4,11 +4,10 @@ import type {
   ConversationPlan,
   ConversationPlanStep,
   ConversationSubagent,
-} from "@openbot/contracts/ipc";
+} from "@marion/contracts/ipc";
 import { LANDING_LEAD_AGENT_ID, landingAttachment } from "./landing-fixtures";
 
 export const LANDING_SCRIPT_MESSAGE_PREFIX = "landing-script:";
-export const LANDING_DIRECT_SCRIPT_MESSAGE_PREFIX = "landing-direct-script:";
 
 export type LandingPromptAnswers = Record<string, string[]>;
 
@@ -395,20 +394,3 @@ export interface LandingDirectDemoScript {
   followUp: string;
   finalAnswer: string;
 }
-
-export const LANDING_DIRECT_DEMO_SCRIPTS: Record<string, LandingDirectDemoScript> = {
-  "member-alice": {
-    memberId: "member-alice",
-    question: "Atlas sent the launch plan. Can you take the launch post?",
-    answer: "Yes. Pulse's draft is good, so I only need to add the customer quote.",
-    followUp: "Great. Can it be ready for Thursday's review?",
-    finalAnswer: "It will be ready on Wednesday. I will ask Atlas to add it to the review.",
-  },
-  "member-maya": {
-    memberId: "member-maya",
-    question: "Are you still good to cover support from 10:00 to 12:00 on Friday?",
-    answer: "Yes. Pulse sends me anything urgent first, and Forge is on call for bugs.",
-    followUp: "Do you need anything from me before then?",
-    finalAnswer: "Only the final launch post, so the support replies match it.",
-  },
-};

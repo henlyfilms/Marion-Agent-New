@@ -1,8 +1,8 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
 
 export interface BrowserPort {
   browser: Pick<
-    OpenBotDesktopApi["browser"],
+    MarionDesktopApi["browser"],
     | "activate"
     | "answerPermission"
     | "answerHttpSignIn"
@@ -15,21 +15,17 @@ export interface BrowserPort {
     | "hidePictureInPicture"
     | "navigate"
     | "onDisplayState"
-    | "onLiveViewEvent"
     | "onWindowEvent"
     | "onWindowModel"
     | "open"
     | "publishWindowModel"
     | "reload"
-    | "sendLiveViewInput"
     | "sendWindowAction"
     | "setVisible"
-    | "startLiveView"
     | "stop"
-    | "stopLiveView"
   >;
 }
 
 export function browserPort(): BrowserPort {
-  return window.openbot;
+  return window.marion;
 }

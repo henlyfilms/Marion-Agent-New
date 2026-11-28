@@ -1,22 +1,21 @@
 import { spawn } from "node:child_process";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 import { cliSpawnTarget } from "../src/backend/cli";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 import { resolvePackageBin } from "./package-bin";
 
-const logger = createOpenBotLogger("preview");
+const logger = createMarionLogger("preview");
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const executable = resolvePackageBin(projectRoot, "electron-vite");
 const target = cliSpawnTarget(executable, ["preview", ...process.argv.slice(2)]);
 const child = spawn(target.command, target.args, {
   cwd: projectRoot,
-  env: { ...withoutElectronRuntimeFlags(process.env), OPENBOT_APP_VARIANT: "preview" },
+  env: { ...withoutElectronRuntimeFlags(process.env), MARION_APP_VARIANT: "preview" },
   stdio: "inherit",
   shell: false,
-  windowsVerbatimArguments: target.windowsVerbatimArguments,
 });
 
 child.once("error", (error) => {

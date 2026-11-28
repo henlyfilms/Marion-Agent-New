@@ -1,9 +1,8 @@
 import { spawn } from "node:child_process";
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@marion/i18n/source";
 import { Deferred, Effect } from "effect";
 import { cliSpawnTarget } from "../backend/cli";
-import { stopWindowsProcessTree } from "../backend/windows-process-tree";
-import { ProviderRuntimeFailure, runtimeSync, toProviderRuntimeFailure } from "./provider-runtime-effects";
+import { ProviderRuntimeFailure, runtimeSync } from "./provider-runtime-effects";
 
 export const runRegistryInstaller = Effect.fn("AcpRegistry.runInstaller")(function* (
   executable: string,
@@ -20,9 +19,8 @@ export const runRegistryInstaller = Effect.fn("AcpRegistry.runInstaller")(functi
         cwd,
         env: { ...process.env, ...env },
         stdio: "ignore",
-        windowsVerbatimArguments: target.windowsVerbatimArguments,
         windowsHide: true,
-        detached: process.platform !== "win32",
+        detached: true,
       });
       child.once("error", () =>
         Deferred.doneUnsafe(
@@ -57,10 +55,6 @@ export const runRegistryInstaller = Effect.fn("AcpRegistry.runInstaller")(functi
       ),
     (child) =>
       Effect.gen(function* () {
-        if (process.platform === "win32") {
-          yield* stopWindowsProcessTree(child).pipe(toProviderRuntimeFailure, Effect.orDie);
-          return;
-        }
         const signal = (value: NodeJS.Signals) =>
           Effect.sync(() => {
             try {

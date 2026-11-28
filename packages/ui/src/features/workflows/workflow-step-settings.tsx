@@ -1,14 +1,15 @@
 import {
   AGENT_REASONING_EFFORTS,
+  modelLabelOrId,
   WORKFLOW_RUNTIME_FIELDS,
   type WorkflowFields,
   type WorkflowNodeKind,
   type WorkflowStepSettings,
   type WorkflowStepSource,
   workflowMediaOptions,
-} from "@openbot/contracts/ipc";
-import type { AppTranslate } from "@openbot/i18n";
-import { Button, CopyButton, Popover, Skeleton, SlidersHorizontal } from "@openbot/ui";
+} from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
+import { Button, CopyButton, Popover, Skeleton, SlidersHorizontal } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createStore, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
@@ -67,7 +68,7 @@ function settingLines(
             ? (imageModel()?.name ?? value)
             : value === undefined
               ? undefined
-              : (modelOption(catalogs.models, value)?.name ?? value),
+              : modelLabelOrId(value, modelOption(catalogs.models, value)?.name),
         );
       case "effort": {
         const effort = AGENT_REASONING_EFFORTS.find((choice) => choice === value);

@@ -2,12 +2,12 @@ import {
   attachmentReferenceIds,
   removeAttachmentReferences,
   serializeAttachmentReference,
-} from "@openbot/contracts/attachment-references";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { DraftAttachment } from "@openbot/contracts/ipc";
-import type { ComposerPasteResult, ComposerSelection } from "@openbot/ui/features/conversation/ComposerEditor";
-import { DRAFT_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
-import { currentText } from "@openbot/ui/text";
+} from "@marion/contracts/attachment-references";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { DraftAttachment } from "@marion/contracts/ipc";
+import type { ComposerPasteResult, ComposerSelection } from "@marion/ui/features/conversation/ComposerEditor";
+import { DRAFT_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
+import { currentText } from "@marion/ui/text";
 import { actionToast } from "../../../action-toast";
 import { EMPTY_DRAFT, insertAtSelection, insertPastedText } from "../composer-draft";
 import { threadDraftKey } from "../conversation-keys";
@@ -85,7 +85,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   function discard(attachments: readonly DraftAttachment[], serverId: string): void {
     for (const attachment of attachments)
       if (!deps.keepsAttachment?.(attachment.id))
-        void conversationRuntime(deps.props).agent.discardDraftAttachment(attachment.id, serverId);
+        void conversationRuntime().agent.discardDraftAttachment(attachment.id, serverId);
   }
 
   let refusedInTask = false;
@@ -209,7 +209,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       const imported = await importPastedFiles(
         files,
         () => draft(key).attachments.length,
-        (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
+        (data) => conversationRuntime().agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
       );
       return addFiles(key, target.serverId, imported, { before, selection }) ?? fallback(before);

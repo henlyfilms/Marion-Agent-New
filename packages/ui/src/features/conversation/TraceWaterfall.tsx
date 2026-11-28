@@ -1,4 +1,4 @@
-import type { AppTextKey } from "@openbot/i18n";
+import type { AppTextKey } from "@marion/i18n";
 import { Dynamic, type JSX } from "@solidjs/web";
 import { createMemo, createSignal, createStore, createUniqueId, For, onCleanup, Show, untrack } from "solid-js";
 import { Badge } from "../../badge";
@@ -35,9 +35,9 @@ import { Kbd } from "../../surface";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 
-export type TraceSpanKind = "model" | "tool" | "waiting" | "handoff";
+type TraceSpanKind = "model" | "tool" | "waiting" | "handoff";
 
-export type TraceSpanIcon = "agent" | "thinking" | "text" | "search" | "read" | "edit" | "command" | "web" | "tool";
+type TraceSpanIcon = "agent" | "thinking" | "text" | "search" | "read" | "edit" | "command" | "web" | "tool";
 
 export interface TraceSpan {
   id: string;

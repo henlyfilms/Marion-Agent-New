@@ -1,12 +1,11 @@
-import type { AppInfo } from "@openbot/contracts/ipc";
-import type { ServerView } from "@openbot/ui/features/servers/ServerMenu";
-import { SIDEBAR_CHAT_ORDERS, type SidebarChatOrder } from "@openbot/ui/features/sidebar/sidebar-types";
+import type { AppInfo } from "@marion/contracts/ipc";
+import { SIDEBAR_CHAT_ORDERS, type SidebarChatOrder } from "@marion/ui/features/sidebar/sidebar-types";
 import {
   PAGE_RAIL_HIDEABLE_ITEMS,
   PAGE_RAIL_PINNABLE_PAGES,
   type PageRailHideableItem,
   type PageRailPinnablePage,
-} from "@openbot/ui/features/window/PageRail";
+} from "@marion/ui/features/window/PageRail";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { z } from "zod";
 import { readPanelWidth } from "./components/panel-width-storage";
@@ -28,6 +27,8 @@ import {
 } from "./layout-constants";
 import { usePlatform } from "./platform";
 import { createSimpleContext } from "./simple-context";
+
+type ServerView = "rail" | "menu";
 
 function shouldAutoCompactSidebar(
   platform: AppInfo["platform"] | undefined,

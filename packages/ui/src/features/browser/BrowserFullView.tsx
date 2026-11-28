@@ -1,11 +1,10 @@
-import { Alert, AlertContent, AlertDescription, AlertTitle, ArrowLeft, Button, Tabs } from "@openbot/ui";
-import { CloseIcon, PlusIcon } from "@openbot/ui/features/conversation/ConversationIcons";
-import { useText } from "@openbot/ui/text";
-import { clamp, holdFlag } from "@openbot/ui/utils";
+import { Alert, AlertContent, AlertDescription, AlertTitle, ArrowLeft, Button, Tabs } from "@marion/ui";
+import { CloseIcon, PlusIcon } from "@marion/ui/features/conversation/ConversationIcons";
+import { useText } from "@marion/ui/text";
+import { clamp, holdFlag } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, Show } from "solid-js";
 import { BrowserAddressRow } from "./BrowserAddressRow";
 import { BrowserHttpSignInPopover } from "./BrowserHttpSignInPopover";
-import BrowserLiveView, { browserPageSite } from "./BrowserLiveView";
 import { BrowserTabStrip } from "./BrowserTabStrip";
 import { BrowserTabSwitcher } from "./BrowserTabSwitcher";
 import { BrowserTeachBar } from "./BrowserTeachBar";
@@ -44,10 +43,6 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
     return answering?.startsWith(`${tab.id}\n`) ? answering : undefined;
   };
   const httpSignInSite = (origin: string) => (URL.canParse(origin) ? new URL(origin).host : origin);
-  const [frameSize, setFrameSize] = createSignal<{ width: number; height: number } | undefined>(undefined, {
-    equals: (previous, next) => previous?.width === next?.width && previous?.height === next?.height,
-  });
-  const live = () => props.liveViewTabId !== null;
   const canClose = () => props.canCloseTabs !== false;
   const recording = () => typeof props.teach?.startedAt === "number";
   let hideButton: HTMLButtonElement | undefined;
@@ -216,11 +211,6 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
           "browser-pane-view": props.pane === true,
         },
       ]}
-      style={
-        live() && frameSize()
-          ? `--browser-frame-width: ${frameSize()?.width}; --browser-frame-height: ${frameSize()?.height};`
-          : undefined
-      }
       aria-label={t("browser.panel.label")}
       value={props.activeTab?.id ?? "__empty"}
       activationMode="automatic"
@@ -330,22 +320,9 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
           </Show>
           <div
             class="browser-surface browser-full-surface"
-            data-live={live() ? "" : undefined}
             data-teach-recording={recording() ? "" : undefined}
             ref={(element) => (surfaceElement = element)}
           >
-            <Show when={props.liveViewTabId}>
-              {(tabId) => (
-                <BrowserLiveView
-                  runtime={props.liveViewRuntime}
-                  tabId={tabId()}
-                  active={props.open}
-                  clipboard={props.liveViewClipboard}
-                  site={browserPageSite(props.tabs.find((entry) => entry.id === tabId())?.url)}
-                  onFrameSize={setFrameSize}
-                />
-              )}
-            </Show>
             <Show when={props.open && props.tabs.length > 0 && !props.teach}>{props.dock}</Show>
             <Show when={props.tabs.length === 0}>
               <div class="browser-empty-state">

@@ -4,7 +4,7 @@ import { isDynamicRecord, isOneOf } from "./runtime-values";
 
 export const CONVERSATION_MEMORY_CHANGES_ITEM_TYPE = "memory-changes";
 
-export const CONVERSATION_MEMORY_CHANGE_ACTIONS = ["saved", "updated", "forgotten", "notChanged"] as const;
+const CONVERSATION_MEMORY_CHANGE_ACTIONS = ["saved", "updated", "forgotten", "notChanged"] as const;
 export type ConversationMemoryChangeAction = (typeof CONVERSATION_MEMORY_CHANGE_ACTIONS)[number];
 
 export interface ConversationMemoryChange {

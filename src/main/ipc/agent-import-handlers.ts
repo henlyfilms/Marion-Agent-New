@@ -1,36 +1,18 @@
-import { copyFile, readFile, stat } from "node:fs/promises";
+import { copyFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  type AgentImportPreview,
-  type ApplyAgentImportInput,
-  decodeRemoteAgentImportResult,
   parseAgentImportSkillSource,
   parseApplyAgentImportInput,
   parseApplyHermesImportInput,
-  resolveRemoteAgentImportResult,
-} from "@openbot/contracts/ipc";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import {
-  AGENT_IMPORT_CAPABILITY,
-  AGENT_IMPORT_ROUTES,
-  AGENT_IMPORT_UPLOAD_BYTES,
-} from "@openbot/contracts/team-protocol/agent-import-v1";
-import { AGENT_IMPORT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v2";
-import {
-  decodeHermesImportReadResponse,
-  HERMES_IMPORT_CAPABILITY,
-  HERMES_IMPORT_ROUTES,
-} from "@openbot/contracts/team-protocol/hermes-import-v1";
-import type { AppTranslate } from "@openbot/i18n";
-import { sourceText } from "@openbot/i18n/source";
+} from "@marion/contracts/ipc";
+import type { AppTranslate } from "@marion/i18n";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentImportService } from "../agent-import-service";
 import { hermesRoot, profileRoot } from "../hermes-import-reader";
 import type { HermesImportService } from "../hermes-import-service";
-import { decodeAgentSummaries } from "../remote-agent-decoding";
-import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "../remote-server-manager";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { stringPayload } from "./validation";
@@ -38,10 +20,6 @@ import { stringPayload } from "./validation";
 export interface AgentImportIpcDependencies {
   agentImport: AgentImportService;
   hermesImport: HermesImportService;
-  remoteServers: Pick<
-    RemoteServerManager,
-    "supportsCapability" | "request" | "stageAgentImport" | "stageAgentImportInParts"
-  >;
   getMainWindow: () => BrowserWindow | null;
   translate: AppTranslate;
   exportSkillDirectory: string;
@@ -50,7 +28,6 @@ export interface AgentImportIpcDependencies {
 export function agentImportIpcHandlers({
   agentImport,
   hermesImport,
-  remoteServers,
   getMainWindow,
   translate,
   exportSkillDirectory,
@@ -77,68 +54,14 @@ export function agentImportIpcHandlers({
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 
-  const requireRemoteImport = (serverId: string) => {
-    if (!remoteServers.supportsCapability(serverId, AGENT_IMPORT_CAPABILITY))
-      throw new Error(sourceText("error.team.agentImportUnsupported"));
-  };
-
-  const requireRemoteHermes = (serverId: string) => {
-    if (!remoteServers.supportsCapability(serverId, HERMES_IMPORT_CAPABILITY))
-      throw new Error(sourceText("error.team.hermesImportUnsupported"));
-  };
-
-  const stageRemote = async (serverId: string): Promise<AgentImportPreview | null> => {
-    requireRemoteImport(serverId);
-    const path = await chooseExport();
-    if (!path) return null;
-    const info = await stat(path);
-    if (!info.isFile() || info.size === 0) throw new Error(sourceText("error.import.chooseZip"));
-    if (remoteServers.supportsCapability(serverId, AGENT_IMPORT_V2_CAPABILITY))
-      return runCauseEffect(remoteServers.stageAgentImportInParts(serverId, path, info.size));
-    if (info.size > AGENT_IMPORT_UPLOAD_BYTES) throw new Error(sourceText("error.import.remoteZipTooLargeOldHost"));
-    return runCauseEffect(remoteServers.stageAgentImport(serverId, new Uint8Array(await readFile(path))));
-  };
-
-  const applyRemote = async (input: ApplyAgentImportInput, serverId: string) => {
-    requireRemoteImport(serverId);
-    const result = await runCauseEffect(
-      remoteServers.request(serverId, AGENT_IMPORT_ROUTES.apply, decodeRemoteAgentImportResult, {
-        method: "POST",
-        body: { ...input, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-        timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
-      }),
-    );
-    return resolveRemoteAgentImportResult(
-      result,
-      await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
-    );
-  };
-
   return {
     agentImport: {
-      choose: scopedQueryHandler({
-        local: async () => {
-          const path = await chooseExport();
-          return path ? runCauseEffect(agentImport.stage(path)) : null;
-        },
-        remote: stageRemote,
+      choose: scopedQueryHandler(async () => {
+        const path = await chooseExport();
+        return path ? runCauseEffect(agentImport.stage(path)) : null;
       }),
-      apply: scopedHandler(parseApplyAgentImportInput, {
-        local: (input) => runCauseEffect(agentImport.apply(input)),
-        remote: applyRemote,
-      }),
-      discard: scopedHandler(stringPayload("token"), {
-        local: (token) => Effect.runPromise(agentImport.discard(token)),
-        remote: async (token, serverId) => {
-          requireRemoteImport(serverId);
-          await runCauseEffect(
-            remoteServers.request(serverId, AGENT_IMPORT_ROUTES.discard, () => undefined, {
-              method: "POST",
-              body: { token },
-            }),
-          );
-        },
-      }),
+      apply: scopedHandler(parseApplyAgentImportInput, (input) => runCauseEffect(agentImport.apply(input))),
+      discard: scopedHandler(stringPayload("token"), (token) => Effect.runPromise(agentImport.discard(token))),
       readSkill: payloadHandler(parseAgentImportSkillSource, (source) =>
         readFile(join(exportSkillDirectory, source, "SKILL.md"), "utf8"),
       ),
@@ -156,18 +79,7 @@ export function agentImportIpcHandlers({
         await copyFile(join(exportSkillDirectory, source, "SKILL.md"), result.filePath);
         return { saved: true };
       }),
-      readHermes: scopedQueryHandler({
-        local: () => runCauseEffect(hermesImport.stage(hermesRoot())),
-        remote: async (serverId) => {
-          requireRemoteHermes(serverId);
-          return runCauseEffect(
-            remoteServers.request(serverId, HERMES_IMPORT_ROUTES.read, decodeHermesImportReadResponse, {
-              method: "POST",
-              body: {},
-            }),
-          );
-        },
-      }),
+      readHermes: scopedQueryHandler(() => runCauseEffect(hermesImport.stage(hermesRoot()))),
       chooseHermes: handler(async () => {
         const folder = await chooseHermesFolder();
         if (!folder) return null;
@@ -175,35 +87,8 @@ export function agentImportIpcHandlers({
         if (!preview) throw new Error(sourceText("error.import.hermesNoProfiles"));
         return preview;
       }),
-      applyHermes: scopedHandler(parseApplyHermesImportInput, {
-        local: (input) => runCauseEffect(hermesImport.apply(input)),
-        remote: async (input, serverId) => {
-          requireRemoteHermes(serverId);
-          const result = await runCauseEffect(
-            remoteServers.request(serverId, HERMES_IMPORT_ROUTES.apply, decodeRemoteAgentImportResult, {
-              method: "POST",
-              body: input,
-              timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
-            }),
-          );
-          return resolveRemoteAgentImportResult(
-            result,
-            await runCauseEffect(remoteServers.request(serverId, TEAM_API_ROUTES.agents.all, decodeAgentSummaries)),
-          );
-        },
-      }),
-      discardHermes: scopedHandler(stringPayload("token"), {
-        local: (token) => Effect.runPromise(hermesImport.discard(token)),
-        remote: async (token, serverId) => {
-          requireRemoteHermes(serverId);
-          await runCauseEffect(
-            remoteServers.request(serverId, HERMES_IMPORT_ROUTES.discard, () => undefined, {
-              method: "POST",
-              body: { token },
-            }),
-          );
-        },
-      }),
+      applyHermes: scopedHandler(parseApplyHermesImportInput, (input) => runCauseEffect(hermesImport.apply(input))),
+      discardHermes: scopedHandler(stringPayload("token"), (token) => Effect.runPromise(hermesImport.discard(token))),
     },
   };
 }

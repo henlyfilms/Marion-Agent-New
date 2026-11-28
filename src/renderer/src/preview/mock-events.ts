@@ -1,12 +1,5 @@
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import type {
-  EventRoutine,
-  EventRoutineOwner,
-  EventRoutineRun,
-  EventStatus,
-  ListEventRoutineRunsInput,
-  SaveEventRoutineInput,
-} from "@openbot/contracts/ipc-events";
+import type { MarionDesktopApi } from "@marion/contracts/ipc";
+import type { EventRoutine, EventRoutineOwner, EventStatus, SaveEventRoutineInput } from "@marion/contracts/ipc-events";
 import { clone } from "./mock-support";
 
 function sameOwner(left: EventRoutineOwner, right: EventRoutineOwner): boolean {
@@ -18,9 +11,7 @@ function mockSecret(): string {
   return `whsec_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
-export function createMockEvents(
-  listRuns: (input: ListEventRoutineRunsInput) => Promise<EventRoutineRun[]>,
-): OpenBotDesktopApi["events"] {
+export function createMockEvents(): MarionDesktopApi["events"] {
   let routines: EventRoutine[] = [];
   let sequence = 0;
   const status: EventStatus = { supported: true, connected: true };
@@ -46,7 +37,7 @@ export function createMockEvents(
         timezone: input.timezone,
         trigger:
           input.trigger.kind === "webhook"
-            ? { ...clone(input.trigger), url: `https://hooks.example.test/openbot/${id}` }
+            ? { ...clone(input.trigger), url: `https://hooks.example.test/marion/${id}` }
             : clone(input.trigger),
         ...(input.limitPolicy === undefined ? {} : { limitPolicy: input.limitPolicy }),
         ...(input.missedPolicy === undefined ? {} : { missedPolicy: input.missedPolicy }),
@@ -81,22 +72,18 @@ export function createMockEvents(
       if (routine?.trigger.kind !== "webhook") throw new Error("This routine has no webhook trigger.");
       if (!routine.active)
         return {
-          eventType: routine.trigger.eventType ?? "openbot.test",
+          eventType: routine.trigger.eventType ?? "marion.test",
           status: "ignored",
           reason: "inactive",
           runId: null,
         };
       return {
-        eventType: routine.trigger.eventType ?? "openbot.test",
+        eventType: routine.trigger.eventType ?? "marion.test",
         status: "started",
         reason: null,
         runId: nextId("run"),
       };
     },
     listActivity: async () => [],
-    listRoutineRuns: async (input) => {
-      if (!findRoutine(input.routineId, input.owner)) throw new Error("Routine not found.");
-      return listRuns(input);
-    },
   };
 }

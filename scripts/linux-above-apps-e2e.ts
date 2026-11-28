@@ -9,13 +9,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Schema } from "effect";
 import { withoutElectronRuntimeFlags } from "./electron-spawn-env";
 
-export const ROOT = resolve(import.meta.dirname, "..");
-export const GNOME = (process.env.XDG_CURRENT_DESKTOP ?? "").split(":").includes("GNOME");
+const ROOT = resolve(import.meta.dirname, "..");
+const GNOME = (process.env.XDG_CURRENT_DESKTOP ?? "").split(":").includes("GNOME");
 export const NO_WINDOW_MODES: readonly ("server" | "wayland")[] = GNOME ? ["server", "wayland"] : ["server"];
 export const NO_WINDOW_WAIT_MS = 3_000;
-export const STATE_TIMEOUT_MS = 20_000;
+const STATE_TIMEOUT_MS = 20_000;
 export const SCREEN = { width: 1600, height: 1000 };
-export const SCALE = Number(process.env.OPENBOT_E2E_SCALE ?? "1");
+export const SCALE = Number(process.env.MARION_E2E_SCALE ?? "1");
 
 export function fromPixels(x: number, y: number): { x: number; y: number } {
   return { x: x / SCALE, y: y / SCALE };
@@ -64,7 +64,7 @@ export async function openSession(name: string): Promise<Session> {
   }
   const out = join(
     ROOT,
-    ".openbot-build",
+    ".marion-build",
     name,
     `${GNOME ? "gnome-xwayland" : "x11"}${SCALE === 1 ? "" : `-scale-${SCALE}`}`,
   );
@@ -72,7 +72,7 @@ export async function openSession(name: string): Promise<Session> {
   await mkdir(out, { recursive: true });
   return {
     out,
-    root: await mkdtemp(join(tmpdir(), `openbot-${name}-`)),
+    root: await mkdtemp(join(tmpdir(), `marion-${name}-`)),
     environment: { ...withoutElectronRuntimeFlags(process.env) },
     children: [],
   };
@@ -148,7 +148,7 @@ export function startHarness<Command extends { op: string }>(
       ...(SCALE === 1 ? [] : [`--force-device-scale-factor=${SCALE}`]),
     ],
     {
-      env: mode === "server" ? { ...session.environment, OPENBOT_E2E_SERVER: "1" } : session.environment,
+      env: mode === "server" ? { ...session.environment, MARION_E2E_SERVER: "1" } : session.environment,
       stdio: ["pipe", "pipe", log],
     },
   );
@@ -263,7 +263,7 @@ function startRecorder(session: Session): ChildProcess | undefined {
   return child;
 }
 
-export function run(session: Session, command: string, args: string[]): string {
+function run(session: Session, command: string, args: string[]): string {
   const result = spawnSync(command, args, { env: session.environment, encoding: "utf8" });
   assert.equal(result.status, 0, `${command} ${args.join(" ")} failed: ${result.stderr}`);
   return result.stdout;
@@ -513,7 +513,7 @@ export async function firstClick(
   }
 }
 
-export function once(child: ChildProcess): Promise<number | null> {
+function once(child: ChildProcess): Promise<number | null> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(child.exitCode);
   return new Promise((done) => child.once("exit", (code) => done(code)));
 }

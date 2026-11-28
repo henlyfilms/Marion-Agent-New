@@ -1,5 +1,4 @@
-import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
-import { supportedAttachmentExtensions } from "@openbot/contracts/attachment-files";
+import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AccountUsageLimit,
   type AgentWait,
@@ -15,44 +14,36 @@ import {
   routineRunsTurn,
   savedCustomModelId,
   VOICE_MODELS,
-} from "@openbot/contracts/ipc";
-import {
-  TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY,
-  TEAM_EML_ATTACHMENTS_CAPABILITY,
-  TEAM_MEDIA_ATTACHMENTS_CAPABILITY,
-  TEAM_MP4_ATTACHMENTS_CAPABILITY,
-  TEAM_SVG_ATTACHMENTS_CAPABILITY,
-  TEAM_ZIP_ATTACHMENTS_CAPABILITY,
-} from "@openbot/contracts/team-protocol/current";
-import { sourceText } from "@openbot/i18n/source";
-import { spentUsageWindow } from "@openbot/team-client/plan-limits";
-import { Button, CopyButton, Input, toast } from "@openbot/ui";
-import { AwaitingReplies } from "@openbot/ui/features/conversation/AwaitingReplies";
-import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
-import { ComposerAttachmentRow } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
-import { ComposerEditor } from "@openbot/ui/features/conversation/ComposerEditor";
-import { ComposerErrorBanner } from "@openbot/ui/features/conversation/ComposerErrorBanner";
+} from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
+import { spentUsageWindow } from "@marion/team-client/plan-limits";
+import { Button, CopyButton, Input, toast } from "@marion/ui";
+import { AwaitingReplies } from "@marion/ui/features/conversation/AwaitingReplies";
+import { ComposerAddMenu } from "@marion/ui/features/conversation/ComposerAddMenu";
+import { ComposerAttachmentRow } from "@marion/ui/features/conversation/ComposerAttachmentRow";
+import { ComposerEditor } from "@marion/ui/features/conversation/ComposerEditor";
+import { ComposerErrorBanner } from "@marion/ui/features/conversation/ComposerErrorBanner";
 import {
   ComposerNotice,
   ComposerSignInNotice,
   ComposerUpdateNotice,
   ComposerUsageLimitNotice,
-} from "@openbot/ui/features/conversation/ComposerNotice";
-import { ComposerReplyPreview } from "@openbot/ui/features/conversation/ComposerReplyPreview";
-import { ComposerSendControl, type ComposerSendVoice } from "@openbot/ui/features/conversation/ComposerSendControl";
-import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
+} from "@marion/ui/features/conversation/ComposerNotice";
+import { ComposerReplyPreview } from "@marion/ui/features/conversation/ComposerReplyPreview";
+import { ComposerSendControl, type ComposerSendVoice } from "@marion/ui/features/conversation/ComposerSendControl";
+import { ComposerStackCard } from "@marion/ui/features/conversation/ComposerStackCard";
 import {
   ComposerCompactionNotice,
   ContextUsageMeter,
   contextUsageView,
-} from "@openbot/ui/features/conversation/ContextUsage";
-import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/OpenWaits";
-import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
-import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
-import { useText } from "@openbot/ui/text";
-import { usesTouchLayout } from "@openbot/ui/utils";
+} from "@marion/ui/features/conversation/ContextUsage";
+import { type OpenWaitItem, OpenWaits } from "@marion/ui/features/conversation/OpenWaits";
+import { SpeakingBar } from "@marion/ui/features/conversation/SpeakingBar";
+import { ComposerVoiceControls } from "@marion/ui/features/conversation/VoiceRecordingMorph";
+import { useText } from "@marion/ui/text";
+import { usesTouchLayout } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
-import { reportErrorBanner, reportNotification } from "../../error-reports";
+import { appPort } from "../../app-port";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
@@ -64,7 +55,10 @@ import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
+import { ScreenshotPicker } from "./ScreenshotPicker";
+import { screenshotsPort } from "./screenshots-port";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
+import { VoiceFailureCard } from "./VoiceFailureCard";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
 const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<string, Record<string, string>>>({});
@@ -158,6 +152,18 @@ export function ConversationComposer() {
     sideThreadOpen,
     canTeachBrowserTask,
     openBrowserTeach,
+    currentVoiceFailure,
+    retryHeldDictation,
+    discardHeldDictation,
+    dismissVoiceFailure,
+    downloadVoiceModel,
+    screenshotsAvailable,
+    screenshotPickerOpen,
+    setScreenshotPickerOpen,
+    openScreenshotPicker,
+    attachScreenshot,
+    screenshotShortcutLabel,
+    isScreenshotShortcut,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
@@ -228,7 +234,7 @@ export function ConversationComposer() {
   const waitItems = createMemo(() => openWaitItems(props.waits ?? [], props.queue));
   const waitsVisible = () => waitItems().length > 0 && Boolean(props.onCancelWait);
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
-  const voiceAvailable = () => !props.runtime;
+  const voiceAvailable = () => true;
   const speaking = () => {
     const reading = speechReading();
     return reading &&
@@ -444,21 +450,6 @@ export function ConversationComposer() {
       return () => window.clearTimeout(timer);
     },
   );
-  const attachmentAccept = () => {
-    const server = props.server;
-    const local = server?.kind !== "remote";
-    const capabilities = server?.compatibility?.capabilities ?? [];
-    if (local || capabilities.includes(TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY)) return undefined;
-    return supportedAttachmentExtensions({
-      eml: capabilities.includes(TEAM_EML_ATTACHMENTS_CAPABILITY),
-      media: capabilities.includes(TEAM_MEDIA_ATTACHMENTS_CAPABILITY),
-      zip: capabilities.includes(TEAM_ZIP_ATTACHMENTS_CAPABILITY),
-      mp4: capabilities.includes(TEAM_MP4_ATTACHMENTS_CAPABILITY),
-      svg: capabilities.includes(TEAM_SVG_ATTACHMENTS_CAPABILITY),
-    })
-      .map((extension) => `.${extension}`)
-      .join(",");
-  };
   const sendLabel = () => {
     if (editingDeliveryId()) return t("composer.send.saveQueued");
     if (voicePhase() === "recording") return t("composer.send.voice");
@@ -517,16 +508,6 @@ export function ConversationComposer() {
         {(provider) => (
           <ComposerSignInNotice
             provider={provider}
-            onShown={() =>
-              reportNotification({
-                operation: "provider",
-                source: "provider",
-                cause_code: "authentication",
-                severity: "warning",
-                presentation: "banner",
-                provider,
-              })
-            }
             signingIn={signInRequired()?.connectionState === "connecting"}
             onSignIn={(provider) => props.onSignInProvider?.(provider)}
             onSignInWithCode={props.onSignInWithCodeProvider}
@@ -674,6 +655,24 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
+          <ComposerStackCard when={currentVoiceFailure()}>
+            {(notice) => (
+              <VoiceFailureCard
+                notice={notice()}
+                onRetry={() => void retryHeldDictation()}
+                onDiscard={() => {
+                  discardHeldDictation();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+                onDismiss={() => {
+                  dismissVoiceFailure();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+                onDownloadModel={() => void downloadVoiceModel()}
+                onOpenMicrophoneSettings={() => void appPort().openExternal("mac-microphone")}
+              />
+            )}
+          </ComposerStackCard>
           <ComposerStackCard when={voiceLimitNotice()}>
             {() => (
               <ComposerNotice
@@ -745,16 +744,6 @@ export function ConversationComposer() {
                   });
                   setComposerFocusRequest((current) => current + 1);
                 }}
-                onShown={() =>
-                  reportNotification({
-                    operation: "turn",
-                    source: "provider",
-                    cause_code: "usage_limit",
-                    severity: spent().onCredits ? "warning" : "error",
-                    presentation: "banner",
-                    provider: spent().provider,
-                  })
-                }
               />
             )}
           </ComposerStackCard>
@@ -786,7 +775,6 @@ export function ConversationComposer() {
                 title={currentChatErrorRun() ?? undefined}
                 tone={chatErrorTone()}
                 reference={currentChatErrorReference()}
-                onShown={() => reportErrorBanner(message(), "turn")}
                 conversationKey={currentChatConversationKey()}
                 onDismiss={() => {
                   dismissCurrentChatErrors();
@@ -834,15 +822,7 @@ export function ConversationComposer() {
                 !agentReady()
                   ? props.agentsConnecting
                     ? t("common.connecting")
-                    : props.runtime
-                      ? props.server?.state === "online"
-                        ? t("composer.placeholder.hostSetup")
-                        : props.server?.hostedSleep === "sleeping"
-                          ? t("composer.placeholder.hostSleeping")
-                          : props.server?.hostedSleep === "waking"
-                            ? t("composer.placeholder.hostWaking")
-                            : t("composer.placeholder.connectHost")
-                      : t("composer.placeholder.cliSetup")
+                    : t("composer.placeholder.cliSetup")
                   : replyTarget()
                     ? t("composer.placeholder.reply")
                     : composerAnswersPrompt()
@@ -868,7 +848,7 @@ export function ConversationComposer() {
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
               onCopyAttachments={(clipboard, text, attachments, remaining) => {
-                const copied = copyComposerSelection(clipboard, text, attachments, props.runtime?.previewAttachment);
+                const copied = copyComposerSelection(clipboard, text, attachments);
                 if (remaining !== undefined) releaseCutAttachments(attachments, remaining, copied);
               }}
               onPasteAttachments={(clipboard, selection) => {
@@ -886,15 +866,10 @@ export function ConversationComposer() {
             <Input
               ref={setAttachmentPickerElement}
               type="file"
-              accept={attachmentAccept()}
               multiple
               hidden
               tabindex={-1}
-              data-openbot-attachment-picker={props.runtime ? undefined : "true"}
-              onChange={(event) => {
-                if (props.runtime?.importFiles)
-                  void props.runtime.importFiles(Array.from(event.currentTarget.files ?? []));
-              }}
+              data-marion-attachment-picker="true"
             />
             <ComposerAddMenu
               open={showComposerActions()}
@@ -904,23 +879,26 @@ export function ConversationComposer() {
               }
               attachDisabled={attachmentBusy()}
               onAttach={openAttachmentPicker}
+              onScreenshots={screenshotsAvailable() ? () => void openScreenshotPicker() : undefined}
+              screenshotsShortcut={screenshotShortcutLabel()}
               onPickSkill={pickSkill()}
               onTeach={teachTask()}
               onSideQuestion={askSideQuestion()}
               onVoice={openVoiceConversation()}
               newChat={newChatMenuItem()}
             />
+            <ScreenshotPicker
+              open={screenshotPickerOpen()}
+              onOpenChange={setScreenshotPickerOpen}
+              port={screenshotsPort()}
+              shortcutLabel={screenshotShortcutLabel()}
+              isShortcut={isScreenshotShortcut}
+              onAttach={attachScreenshot}
+            />
             <div class="composer-primary-actions">
               <Show when={contextUsageView(context())}>
                 {(usage) => (
                   <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />
-                )}
-              </Show>
-              <Show when={attachmentBusy() && props.runtime?.cancelImportFiles} keyed>
-                {(cancelImportFiles) => (
-                  <Button variant="ghost" type="button" onClick={() => void cancelImportFiles()}>
-                    {t("composer.upload.cancel")}
-                  </Button>
                 )}
               </Show>
               <Show when={voiceAvailable()} fallback={<SendControl />}>
@@ -963,7 +941,7 @@ function openWaitItems(waits: readonly AgentWait[], queue: QueueSnapshot | undef
 }
 
 const QueuePanel = lazy(() =>
-  import("@openbot/ui/features/conversation/QueuePanel").then((module) => ({ default: module.QueuePanel })),
+  import("@marion/ui/features/conversation/QueuePanel").then((module) => ({ default: module.QueuePanel })),
 );
 
 function whisperModelBytes(): number {

@@ -1,9 +1,9 @@
-import { type AgentFolderBrowse, agentFolderName, typedHostFolder } from "@openbot/contracts/ipc";
-import { ArrowUp, Button, Dialog, Folder, HardDrive, IconButton, Input, X } from "@openbot/ui";
+import { type AgentFolderBrowse, agentFolderName, typedHostFolder } from "@marion/contracts/ipc";
+import { ArrowUp, Button, Dialog, Folder, HardDrive, IconButton, Input, X } from "@marion/ui";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 
-export type HostFolderPickMode = "add" | "exclude" | "locate";
+type HostFolderPickMode = "add" | "exclude" | "locate";
 
 export interface HostFolderPick {
   mode: HostFolderPickMode;

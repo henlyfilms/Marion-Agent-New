@@ -5,8 +5,8 @@ import {
   type AvatarColor,
   QUIT_GUARDS,
   type QuitGuard,
-} from "@openbot/contracts/ipc";
-import type { AppTextKey } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Item,
   ItemActions,
@@ -22,19 +22,18 @@ import {
   SettingsSection,
   SwitchField,
   toast,
-} from "@openbot/ui";
-import { documentColorScheme } from "@openbot/ui/document-color-scheme";
-import { AppearanceSelect } from "@openbot/ui/features/settings/AppearanceSelect";
-import type { GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
-import { ChatBackgroundSetting } from "@openbot/ui/features/settings/ChatBackgroundSetting";
-import { ChatBubbleStyleSelect } from "@openbot/ui/features/settings/ChatBubbleStyleSelect";
-import { OwnChatColorTrigger } from "@openbot/ui/features/settings/ChatColorSetting";
-import { FontSelect } from "@openbot/ui/features/settings/FontSelect";
-import { LanguageSelect } from "@openbot/ui/features/settings/LanguageSelect";
-import { LogoColorPicker } from "@openbot/ui/features/settings/LogoColorPicker";
-import { SendShortcutSelect } from "@openbot/ui/features/settings/SendShortcutSelect";
-import { SidebarChatOrderSelect } from "@openbot/ui/features/settings/SidebarChatOrderSelect";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui";
+import { documentColorScheme } from "@marion/ui/document-color-scheme";
+import { AppearanceSelect } from "@marion/ui/features/settings/AppearanceSelect";
+import type { GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
+import { ChatBackgroundSetting } from "@marion/ui/features/settings/ChatBackgroundSetting";
+import { ChatBubbleStyleSelect } from "@marion/ui/features/settings/ChatBubbleStyleSelect";
+import { OwnChatColorTrigger } from "@marion/ui/features/settings/ChatColorSetting";
+import { FontSelect } from "@marion/ui/features/settings/FontSelect";
+import { LogoColorPicker } from "@marion/ui/features/settings/LogoColorPicker";
+import { SendShortcutSelect } from "@marion/ui/features/settings/SendShortcutSelect";
+import { SidebarChatOrderSelect } from "@marion/ui/features/settings/SidebarChatOrderSelect";
+import { useText } from "@marion/ui/text";
 import { createUniqueId, Show } from "solid-js";
 import { useInstalledFonts } from "../../app-fonts";
 import { useAppearanceChoice } from "../../appearance-choice";
@@ -140,18 +139,6 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
             </Item>
           </ItemGroup>
         </SettingsSection>
-
-        <SettingsSection title={i18n.t("settings.permissions.title")}>
-          <ItemGroup class="settings-modal-card">
-            <SwitchField
-              data-settings-row="settings.analytics.title"
-              checked={props.value.productAnalytics}
-              onChange={(checked) => props.onUpdateSetting("productAnalytics", checked)}
-              label={i18n.t("settings.analytics.title")}
-              description={i18n.t("settings.analytics.description")}
-            />
-          </ItemGroup>
-        </SettingsSection>
       </Show>
 
       <Show when={props.part === "app-behavior"}>
@@ -172,13 +159,6 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
               onChange={(checked) => props.onUpdateSetting("restoreLastWorkspace", checked)}
               label={i18n.t("settings.restoreWorkspace.title")}
               description={i18n.t("settings.restoreWorkspace.description")}
-            />
-            <SwitchField
-              data-settings-row="settings.keepRemoteSessions.title"
-              checked={props.value.keepRemoteSessions}
-              onChange={(checked) => props.onUpdateSetting("keepRemoteSessions", checked)}
-              label={i18n.t("settings.keepRemoteSessions.title")}
-              description={i18n.t("settings.keepRemoteSessions.description")}
             />
             <Show when={props.value.quitGuard}>
               {(quitGuard) => (
@@ -354,15 +334,6 @@ function AppearanceRows(props: SettingsGeneralTabProps) {
       </SettingsSection>
       <SettingsSection title={i18n.t("settings.appearance.textTitle")}>
         <ItemGroup class="settings-modal-card">
-          <Item data-settings-row="settings.language.title" class="settings-modal-row">
-            <ItemContent>
-              <ItemTitle>{i18n.t("settings.language.title")}</ItemTitle>
-              <ItemDescription>{i18n.t("settings.language.description")}</ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <LanguageSelect value={i18n.language()} onChange={i18n.changeLanguage} mount={props.selectMount} />
-            </ItemActions>
-          </Item>
           <Item data-settings-row="settings.interfaceSize.title" class="settings-modal-row">
             <ItemContent>
               <ItemTitle>{i18n.t("settings.interfaceSize.title")}</ItemTitle>

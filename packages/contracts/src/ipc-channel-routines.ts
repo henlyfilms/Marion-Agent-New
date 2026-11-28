@@ -14,7 +14,7 @@ import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export type ChannelRoutineRunStatus = Exclude<RoutineRunStatus, "interrupted">;
 
-export const CHANNEL_ROUTINE_RUN_STATUSES = [
+const CHANNEL_ROUTINE_RUN_STATUSES = [
   "queued",
   "running",
   "needs-attention",
@@ -33,11 +33,11 @@ export interface ChannelRoutineRun extends Omit<RoutineRunFields, "status"> {
   status: ChannelRoutineRunStatus;
 }
 
-export function isChannelRoutine(value: unknown): value is ChannelRoutine {
+function isChannelRoutine(value: unknown): value is ChannelRoutine {
   return isDynamicRecord(value) && isRoutineFields(value) && isOwnerId(value.channelId);
 }
 
-export function isChannelRoutineRun(value: unknown): value is ChannelRoutineRun {
+function isChannelRoutineRun(value: unknown): value is ChannelRoutineRun {
   return (
     isDynamicRecord(value) &&
     isRoutineRunFields(value) &&

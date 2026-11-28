@@ -2,7 +2,7 @@ import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import type { ConversationMessage } from "./ipc-conversation-messages";
 import { isDynamicRecord } from "./runtime-values";
 
-export const SKILL_SUGGESTION_ITEM_TYPE_PREFIX = "skill-suggestion:";
+const SKILL_SUGGESTION_ITEM_TYPE_PREFIX = "skill-suggestion:";
 
 export const SKILL_SUGGESTION_NAME_CHARACTERS = 200;
 

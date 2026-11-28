@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
-import { sha256, sha256File } from "./remote-desktop-runtime-release";
+import { sha256, sha256File } from "./runtime-file-checks";
 
-export type OpencodeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+type OpencodeRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const TARGETS = {
   "darwin-arm64": { package: "@opencode/cli-darwin-arm64", executable: "opencode", platformDirectory: "mac" },
@@ -45,7 +45,7 @@ const platformSchema = z.object({
 });
 const packageManifestSchema = z.object({ name: z.string(), version: z.string() });
 
-export interface OpencodeRuntimePin {
+interface OpencodeRuntimePin {
   registry: string;
   repository: string;
   version: string;
@@ -66,7 +66,7 @@ interface OpencodeArtifactPin {
   platformDirectory: string;
 }
 
-export async function pinOpencodeRuntime(
+async function pinOpencodeRuntime(
   input: {
     version?: string | undefined;
     licenseVersion?: string | undefined;
@@ -128,7 +128,7 @@ async function pinArtifact(
   }
 
   const archiveBytes = await fetchBytes(fetchImpl, platform.dist.tarball);
-  const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-opencode-pin-"));
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "marion-opencode-pin-"));
   try {
     const archive = join(temporaryRoot, asset);
     const extracted = join(temporaryRoot, "extracted");
@@ -167,7 +167,7 @@ async function pinArtifact(
 async function packageLicense(fetchImpl: typeof fetch, version: string): Promise<Buffer> {
   const asset = `${LICENSE_PACKAGE}-${version}.tgz`;
   const archiveBytes = await fetchBytes(fetchImpl, `${REGISTRY}/${LICENSE_PACKAGE}/-/${asset}`);
-  const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-opencode-pin-"));
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "marion-opencode-pin-"));
   try {
     const archive = join(temporaryRoot, asset);
     await writeFile(archive, archiveBytes, { mode: 0o600 });
@@ -188,7 +188,7 @@ async function packageLicense(fetchImpl: typeof fetch, version: string): Promise
   }
 }
 
-export function validateOpencodeArchive(archive: string, executable: string): string[] {
+function validateOpencodeArchive(archive: string, executable: string): string[] {
   const names = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   const details = execFileSync("tar", ["-tvzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   if (details.some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {
@@ -217,14 +217,14 @@ async function fetchParsed<Schema extends z.ZodType>(
 
 async function fetchBytes(fetchImpl: typeof fetch, url: string): Promise<Buffer> {
   const response = await fetchImpl(url, {
-    headers: { "User-Agent": "OpenBot-runtime-pin" },
+    headers: { "User-Agent": "Marion-Agent-runtime-pin" },
     redirect: "follow",
   });
   if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}.`);
   return Buffer.from(await response.arrayBuffer());
 }
 
-export function isPinnedAlready(pin: OpencodeRuntimePin, lock: AgentRuntimeLock): boolean {
+function isPinnedAlready(pin: OpencodeRuntimePin, lock: AgentRuntimeLock): boolean {
   return JSON.stringify(pin) === JSON.stringify(lock.opencode);
 }
 

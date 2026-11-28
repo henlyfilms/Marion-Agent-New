@@ -1,6 +1,5 @@
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
-import { GITHUB_REPOSITORY_NAME_PATTERN } from "./signal-protocol/github-route";
 
 export const WORKFLOW_GITHUB_EVENTS = [
   "issue.opened",
@@ -111,7 +110,7 @@ export interface WorkflowGitHubDelivery {
   runId: string | null;
 }
 
-export interface WorkflowGitHubRunItem {
+interface WorkflowGitHubRunItem {
   runId: string;
   item: WorkflowGitHubItem;
 }
@@ -244,3 +243,13 @@ export function isWorkflowGitHubLastEventInput(value: unknown): value is Workflo
     isIdentifier(value.requestId)
   );
 }
+
+export const GITHUB_ROUTE_EVENTS = [
+  "issues",
+  "issue_comment",
+  "pull_request",
+  "pull_request_review",
+  "check_suite",
+] as const;
+
+const GITHUB_REPOSITORY_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/u;

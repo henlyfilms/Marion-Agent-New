@@ -1,27 +1,18 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentSummary, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import type { AgentSummary } from "@marion/contracts/ipc";
 import { Effect, Schema } from "effect";
-import { zipSync } from "fflate";
-import { CentralAuthOperationError } from "../src/main/central-auth-effects";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
 
 const run = Effect.runPromise;
-const root = await mkdtemp(join(tmpdir(), "openbot-transfer-pack-"));
-const reportPath = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  ".openbot-build",
-  "transfer-skill-pack-e2e.json",
-);
+const root = await mkdtemp(join(tmpdir(), "marion-transfer-pack-"));
+const reportPath = join(dirname(fileURLToPath(import.meta.url)), "..", ".marion-build", "transfer-skill-pack-e2e.json");
 interface Report {
   status: "running" | "pass" | "fail";
   summarySkillCount?: number | undefined;
@@ -42,44 +33,6 @@ const packFiles: Record<string, Uint8Array> = {
   LICENSE: text("Test license.\n"),
   ...Object.fromEntries(children.map((child) => [`skills/${child}/SKILL.md`, skillMarkdown(child)])),
 };
-const bundle = zipSync(packFiles);
-const detail: MarketplaceSkillDetail = {
-  id: "kit-pack",
-  versionId: "kit-pack-version-1",
-  slug: "kit",
-  name: "kit",
-  description: "Test kit.",
-  category: "coding",
-  creatorName: "Test Author",
-  creatorAvatarUrl: null,
-  version: 1,
-  installs: 0,
-  featured: false,
-  iconUrl: null,
-  updatedAt: "2026-10-30T00:00:00.000Z",
-  instructions: "Use kit.",
-  files: Object.keys(packFiles),
-  bundleSha256: createHash("sha256").update(bundle).digest("hex"),
-};
-
-class CatalogAuth extends CentralAuthManager {
-  override requestAuthorized<T>(
-    path: string,
-    init: RequestInit,
-    decode: (value: unknown) => T,
-  ): Effect.Effect<T, CentralAuthOperationError> {
-    if (init.method === "GET" && path === `/v1/skills/${detail.id}`) return Effect.succeed(decode(detail));
-    if (init.method === "POST" && path === `/v1/skills/${detail.id}/install`)
-      return Effect.succeed(decode({ installed: true }));
-    return Effect.fail(new CentralAuthOperationError({ cause: "unexpected request" }));
-  }
-
-  override readonly downloadAuthorized = (path: string): Effect.Effect<Uint8Array, CentralAuthOperationError> =>
-    path === `/v1/skills/${detail.id}/content`
-      ? Effect.succeed(bundle)
-      : Effect.fail(new CentralAuthOperationError({ cause: "unexpected download" }));
-}
-
 function agentSummary(id: string, name: string): AgentSummary {
   return {
     id,
@@ -125,7 +78,7 @@ const decodeLock = Schema.decodeUnknownSync(
 );
 
 async function lockedFolders(workspace: string): Promise<Array<{ slug: string; folders: number }>> {
-  const lock = decodeLock(await readFile(join(workspace, ".openbot", "skills-lock.json"), "utf8"));
+  const lock = decodeLock(await readFile(join(workspace, ".marion", "skills-lock.json"), "utf8"));
   return Object.values(lock.skills)
     .map((entry) => ({ slug: entry.slug, folders: entry.folders?.length ?? 0 }))
     .sort((left, right) => left.slug.localeCompare(right.slug));
@@ -137,18 +90,18 @@ try {
   await mkdir(source.workspacePath, { recursive: true });
   const library = new LocalSkillLibrary(join(root, "local-skills"), () => agents);
   const skills = new SkillMarketplaceService(
-    new CatalogAuth({
-      apiUrl: "https://example.invalid",
-      storagePath: join(root, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    }),
     () => agents,
     () => Effect.void,
     library,
   );
-  await run(skills.install({ agentId: source.id, skillId: detail.id }));
+  for (const [name, bytes] of Object.entries(packFiles)) {
+    const path = join(source.workspacePath, "kit-source", name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, bytes);
+  }
+  const kit = await run(library.create(source.id, "kit-source"));
+  await rm(join(source.workspacePath, "kit-source"), { recursive: true, force: true });
+  await run(skills.installLocal({ agentId: source.id, skillId: kit.id, revision: kit.version }));
   await mkdir(join(source.workspacePath, ".agents/skills/notes"), { recursive: true });
   await writeFile(join(source.workspacePath, ".agents/skills/notes/SKILL.md"), skillMarkdown("notes"));
 

@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
-import { sha256, sha256File } from "./remote-desktop-runtime-release";
+import { sha256, sha256File } from "./runtime-file-checks";
 
-export type BunRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+type BunRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const TARGETS = {
   "darwin-arm64": { package: "@oven/bun-darwin-aarch64", executable: "bun" },
@@ -35,7 +35,7 @@ const platformSchema = z.object({
 });
 const packageManifestSchema = z.object({ name: z.string(), version: z.string() });
 
-export interface BunRuntimePin {
+interface BunRuntimePin {
   registry: string;
   repository: string;
   version: string;
@@ -55,7 +55,7 @@ interface BunArtifactPin {
   executable: string;
 }
 
-export async function pinBunRuntime(
+async function pinBunRuntime(
   input: { version?: string | undefined; fetchImpl?: typeof fetch; runBinary?: boolean } = {},
 ): Promise<BunRuntimePin> {
   const fetchImpl = input.fetchImpl ?? fetch;
@@ -101,7 +101,7 @@ async function pinArtifact(
   }
 
   const archiveBytes = await fetchBytes(fetchImpl, platform.dist.tarball);
-  const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-bun-pin-"));
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "marion-bun-pin-"));
   try {
     const archive = join(temporaryRoot, asset);
     const extracted = join(temporaryRoot, "extracted");
@@ -137,7 +137,7 @@ async function pinArtifact(
   }
 }
 
-export function validateBunArchive(archive: string, executable: string): string[] {
+function validateBunArchive(archive: string, executable: string): string[] {
   const names = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   const details = execFileSync("tar", ["-tvzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   if (details.some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {
@@ -166,14 +166,14 @@ async function fetchParsed<Schema extends z.ZodType>(
 
 async function fetchBytes(fetchImpl: typeof fetch, url: string): Promise<Buffer> {
   const response = await fetchImpl(url, {
-    headers: { "User-Agent": "OpenBot-runtime-pin" },
+    headers: { "User-Agent": "Marion-Agent-runtime-pin" },
     redirect: "follow",
   });
   if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}.`);
   return Buffer.from(await response.arrayBuffer());
 }
 
-export function isPinnedAlready(pin: BunRuntimePin, lock: AgentRuntimeLock): boolean {
+function isPinnedAlready(pin: BunRuntimePin, lock: AgentRuntimeLock): boolean {
   return JSON.stringify(pin) === JSON.stringify(lock.bun);
 }
 

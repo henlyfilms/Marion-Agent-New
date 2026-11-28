@@ -152,7 +152,7 @@ function isWorkspaceDirectoryEntry(value: unknown): value is WorkspaceDirectoryE
   );
 }
 
-export function isWorkspaceDirectory(value: unknown): value is WorkspaceDirectory {
+function isWorkspaceDirectory(value: unknown): value is WorkspaceDirectory {
   return (
     isDynamicRecord(value) &&
     isBoundedString(value.name, 1_024) &&
@@ -168,7 +168,7 @@ export function isWorkspaceDirectory(value: unknown): value is WorkspaceDirector
 
 export const decodeWorkspaceDirectory = guardedDecoder(isWorkspaceDirectory, "workspace directory");
 
-export const FILE_PREVIEW_KINDS = [
+const FILE_PREVIEW_KINDS = [
   "markdown",
   "text",
   "image",
@@ -198,7 +198,7 @@ export interface FilePreview {
 export function isFilePreviewPageUrl(value: unknown): value is string {
   return (
     typeof value === "string" &&
-    /^openbot-visual:\/\/preview\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(value)
+    /^marion-visual:\/\/preview\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(value)
   );
 }
 

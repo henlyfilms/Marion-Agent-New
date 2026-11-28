@@ -1,4 +1,4 @@
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 
 const REF = /^(\d+):[^:\s]+:\d+$/u;
 const REF_LINE = /^(\d+:[^:\s]+:\d+)\s/u;
@@ -25,7 +25,6 @@ const SECRET_TOOLS = new Set([
   "request_vault_item",
   "delete_vault_item",
   "request_link_payment",
-  "request_near_payment",
 ]);
 
 const SNAKE_CASE = /_([a-z])/gu;

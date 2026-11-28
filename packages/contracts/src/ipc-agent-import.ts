@@ -5,17 +5,17 @@ import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values
 
 export const GROK_BOT_EXPORT_URL = "https://x.ai/bot/pOUBH2kQK8CKvM7nW8stG";
 
-export const AGENT_IMPORT_SKILL_SOURCES = ["grok-bot", "hermes-agent"] as const;
+const AGENT_IMPORT_SKILL_SOURCES = ["grok-bot", "hermes-agent"] as const;
 export type AgentImportSkillSource = (typeof AGENT_IMPORT_SKILL_SOURCES)[number];
 
-export const HERMES_EXPORT_SKILL_ID = "nightly-labs/openbot/resources/agent-import/hermes-agent";
+const HERMES_EXPORT_SKILL_ID = "henlyfilms/Marion-Agent-New/resources/agent-import/hermes-agent";
 
 export const HERMES_SKILL_COMMAND = `/skills install ${HERMES_EXPORT_SKILL_ID}`;
 
-export const AGENT_IMPORT_PROMPT = "Export my agents for OpenBot";
-export const HERMES_EXPORT_PROMPT = "/openbot-export";
+export const AGENT_IMPORT_PROMPT = "Export my agents for Marion Agent";
+export const HERMES_EXPORT_PROMPT = "/marion-export";
 
-export const AGENT_IMPORT_EXPORT_AGENT_NAME = "OpenBot export";
+export const AGENT_IMPORT_EXPORT_AGENT_NAME = "Marion Agent export";
 
 export const AGENT_IMPORT_LIMITS = {
   files: 200_000,
@@ -242,36 +242,4 @@ export function decodeAgentImportResult(value: unknown): AgentImportResult {
     skippedChannels: decodeAgentImportSkipped(result.skippedChannels, "skipped channel"),
     warnings: messages(result.warnings, "import warnings"),
   };
-}
-
-export function decodeRemoteAgentImportPreview(value: unknown): AgentImportPreview {
-  const preview = record(value, "import preview");
-  if (!Array.isArray(preview.agents)) invalid("import preview");
-  const agents = preview.agents.map((agent) => ({ ...record(agent, "imported agent"), avatarUrl: null }));
-  const decoded = decodeAgentImportPreview({ ...preview, agents });
-  if (!decoded) invalid("import preview");
-  return decoded;
-}
-
-export interface RemoteAgentImportResult extends Omit<AgentImportResult, "agents"> {
-  agents: { agentId: string; name: string }[];
-}
-
-export function decodeRemoteAgentImportResult(value: unknown): RemoteAgentImportResult {
-  const result = record(value, "import result");
-  if (!Array.isArray(result.agents)) invalid("import result");
-  const agents = result.agents.map((item) => {
-    const entry = record(item, "imported agent");
-    if (!isIdentifier(entry.agentId) || !isBoundedString(entry.name, INPUT_LIMITS.agentName)) invalid("imported agent");
-    return { agentId: entry.agentId, name: entry.name };
-  });
-  return { ...decodeAgentImportResult({ ...result, agents: [] }), agents };
-}
-
-export function resolveRemoteAgentImportResult(
-  result: RemoteAgentImportResult,
-  agents: readonly ClientAgentSummary[],
-): AgentImportResult {
-  const ids = new Set(result.agents.map((agent) => agent.agentId));
-  return { ...result, agents: agents.filter((agent) => ids.has(agent.id)) };
 }

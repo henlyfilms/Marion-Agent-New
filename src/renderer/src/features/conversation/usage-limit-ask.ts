@@ -1,20 +1,19 @@
-import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AgentModelChoice,
   type AgentStatus,
   type ClientAgentModelOption,
   sameAgentModelChoice,
   type UpdateAgentInput,
-} from "@openbot/contracts/ipc";
-import type { AgentProfile } from "@openbot/ui/data";
+} from "@marion/contracts/ipc";
+import type { AgentProfile } from "@marion/ui/data";
 import {
   type BackupModelSource,
   rememberedBackupModels,
   type UsageLimitAskCardProps,
   usageLimitAskOptions,
-} from "@openbot/ui/features/conversation/BackupModels";
+} from "@marion/ui/features/conversation/BackupModels";
 import { type Accessor, createEffect } from "solid-js";
-import { desktopAnalytics } from "../../analytics";
 import { useTurns } from "../../turns";
 import { useAgents } from "../agents/agents-context";
 import { useServers } from "../servers/servers-context";
@@ -87,15 +86,8 @@ export function usageLimitAskFrom(source: UsageLimitAskSource) {
           leaveUsageLimit: true,
           ...(remember ? { backupModels: rememberedBackupModels(option.choice, backupModels) } : {}),
         });
-        desktopAnalytics.track("usage_limit_action", {
-          action: "model_switched",
-          from_provider: provider,
-          to_provider: option.choice.provider,
-          to_model: option.choice.model,
-        });
       },
       onWait: () => {
-        desktopAnalytics.track("usage_limit_action", { action: "waited", from_provider: provider });
         source.wait(agentId, resetsAt);
       },
     };
@@ -107,7 +99,7 @@ export function useUsageLimitAsk() {
   const { usageLimits, usageLimitedModels, waitedUsageLimits, setWaitedUsageLimits } = useTurns();
   const { activeServer } = useServers();
   return usageLimitAskFrom({
-    available: () => activeServer()?.kind === "local",
+    available: () => activeServer() !== undefined,
     rememberable: () => true,
     usageLimits,
     waited: waitedUsageLimits,
@@ -131,7 +123,6 @@ export function trackUsageLimitShown(shown: () => { agentId: string; ask: UsageL
     (value) => {
       if (!value || tracked.has(value.key)) return;
       tracked.add(value.key);
-      desktopAnalytics.track("usage_limit_action", { action: "shown", from_provider: value.provider });
     },
   );
 }

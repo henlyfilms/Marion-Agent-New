@@ -5,13 +5,13 @@ import {
   isKnownAgentProvider,
 } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
-import { AGENT_MODEL_LISTINGS, type AgentModelId, type AgentModelListing, isAgentModel } from "./ipc-agent-identity";
+import { type AgentModelId, type AgentModelListing, isAgentModel } from "./ipc-agent-identity";
 import { isBoundedString } from "./ipc-bounded-values";
-import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
+import { isBoolean, isDynamicRecord } from "./runtime-values";
 
-export const MODEL_VISIBILITY_LIMIT = 10_000;
+const MODEL_VISIBILITY_LIMIT = 10_000;
 
-export interface ProviderModelEntry {
+interface ProviderModelEntry {
   id: AgentModelId;
   name: string;
 }
@@ -73,73 +73,9 @@ export function decodeProviderModelVisibility(value: unknown): ProviderModelVisi
   };
 }
 
-function isAgentModelListingEntry(value: unknown): value is AgentModelListingEntry {
-  return (
-    isDynamicRecord(value) &&
-    isAgentProviderRef(value.provider) &&
-    isAgentModel(value.id) &&
-    isOneOf(AGENT_MODEL_LISTINGS, value.listing)
-  );
-}
-
-export function decodeAgentModelListings(value: unknown): AgentModelListingEntry[] {
-  if (
-    !isDynamicRecord(value) ||
-    !Array.isArray(value.models) ||
-    value.models.length > MODEL_VISIBILITY_LIMIT ||
-    !value.models.every(isAgentModelListingEntry)
-  )
-    throw new Error("Invalid model list.");
-  return value.models.map((model) => ({ provider: model.provider, id: model.id, listing: model.listing }));
-}
-
-export function withModelListings<Model extends { provider: string; id: string; listing?: AgentModelListing }>(
-  models: readonly Model[],
-  listings: readonly AgentModelListingEntry[],
-): Model[] {
-  const byKey = new Map(listings.map((entry) => [`${entry.provider}\u0000${entry.id}`, entry.listing]));
-  return models.map((model) => {
-    const listing = byKey.get(`${model.provider}\u0000${model.id}`);
-    return listing ? { ...model, listing } : model;
-  });
-}
-
-export function withKeptModels<Model extends { provider: string; id: string; listing?: AgentModelListing }>(
-  models: readonly Model[],
-  kept: readonly AgentSteeringModel[],
-): Model[] {
-  const keys = new Set(kept.map((entry) => `${entry.provider}\u0000${entry.id}`));
-  return models.map((model) =>
-    keys.has(`${model.provider}\u0000${model.id}`) ? { ...model, listing: "kept" } : model,
-  );
-}
-
 export interface AgentSteeringModel {
   provider: AgentProviderRef;
   id: AgentModelId;
-}
-
-export function decodeAgentSteeringModels(value: unknown): AgentSteeringModel[] {
-  if (
-    !isDynamicRecord(value) ||
-    !Array.isArray(value.models) ||
-    value.models.length > MODEL_VISIBILITY_LIMIT ||
-    !value.models.every(
-      (model: unknown) => isDynamicRecord(model) && isAgentProviderRef(model.provider) && isAgentModel(model.id),
-    )
-  )
-    throw new Error("Invalid model list.");
-  return value.models.map((model: AgentSteeringModel) => ({ provider: model.provider, id: model.id }));
-}
-
-export function withSteeringModels<Model extends { provider: string; id: string; steersTurns?: boolean }>(
-  models: readonly Model[],
-  steering: readonly AgentSteeringModel[],
-): Model[] {
-  const keys = new Set(steering.map((entry) => `${entry.provider}\u0000${entry.id}`));
-  return models.map((model) =>
-    keys.has(`${model.provider}\u0000${model.id}`) ? { ...model, steersTurns: true } : model,
-  );
 }
 
 export function withWorkspaceOnlyLimit<

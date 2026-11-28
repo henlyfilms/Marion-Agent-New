@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { redactText, registerSecretValue } from "@openbot/logging";
+import type { McpServerConfig } from "@marion/contracts/ipc";
+import { redactText, registerSecretValue } from "@marion/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
@@ -96,7 +96,7 @@ describe("redactMcpRecord", () => {
         apiKey: "studio-key-5e6f7a8b9c",
         headers: [
           { name: "Content-Type", value: "application/json" },
-          { name: "X-Title", value: "OpenBotStudio" },
+          { name: "X-Title", value: "MarionStudio" },
           { name: "HTTP-Referer", value: "https://studio.example.test/app" },
           { name: "X-Portkey-Provider", value: "anthropic" },
           { name: "X-Tenant-Token", value: "tenant-c93e18f2a7" },
@@ -105,11 +105,11 @@ describe("redactMcpRecord", () => {
       },
     ]);
     const text =
-      "App OpenBotStudio from https://studio.example.test/app sends application/json to anthropic. Tenant tenant-c93e18f2a7";
+      "App MarionStudio from https://studio.example.test/app sends application/json to anthropic. Tenant tenant-c93e18f2a7";
     expect(redactMcpRecord({ item: { type: "agentMessage", text } }, values)).toEqual({
       item: {
         type: "agentMessage",
-        text: "App OpenBotStudio from https://studio.example.test/app sends application/json to anthropic. Tenant •••",
+        text: "App MarionStudio from https://studio.example.test/app sends application/json to anthropic. Tenant •••",
       },
     });
   });
@@ -173,14 +173,14 @@ describe("mcpSecretValues", () => {
       ...(process.platform === "win32" ? [] : [home]),
       "header-value",
     ]);
-    const text = `Wrote ${home}/OpenBot/Shared/demo/report.md with tok_9f8e7d6c5b4a`;
+    const text = `Wrote ${home}/Marion/Shared/demo/report.md with tok_9f8e7d6c5b4a`;
     expect(redactMcpRecord({ text }, mcpSecretValues([{ ...server, env: server.env.slice(0, 1) }]))).toEqual({
-      text: `Wrote ${home}/OpenBot/Shared/demo/report.md with •••`,
+      text: `Wrote ${home}/Marion/Shared/demo/report.md with •••`,
     });
   });
 
   it("gives Pi each value but only the credentials as secrets", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "openbot-pi-mcp-test-"));
+    const directory = await mkdtemp(join(tmpdir(), "marion-pi-mcp-test-"));
     try {
       const local = {
         servers: [],
@@ -207,8 +207,8 @@ describe("mcpSecretValues", () => {
       );
       expect(extension.secrets).toEqual(["svc-login-7f3k"]);
       expect(extension.environment).toMatchObject({
-        OPENBOT_PI_MCP_VALUE_0: home,
-        OPENBOT_PI_MCP_VALUE_1: "svc-login-7f3k",
+        MARION_PI_MCP_VALUE_0: home,
+        MARION_PI_MCP_VALUE_1: "svc-login-7f3k",
       });
       await Effect.runPromise(extension.close());
     } finally {

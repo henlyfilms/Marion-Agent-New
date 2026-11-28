@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createMarionLogger } from "@marion/logging";
 import { z } from "zod";
 import { type AgentRuntimeLock, loadAgentRuntimeLock } from "./agent-runtime-lock";
-import { rejectNonRegularFiles, sha256 } from "./remote-desktop-runtime-release";
+import { rejectNonRegularFiles, sha256 } from "./runtime-file-checks";
 import {
   download,
   escapeRegExp,
@@ -14,9 +14,9 @@ import {
   safeArchivePathParts,
 } from "./runtime-install";
 
-const logger = createOpenBotLogger("install-codex-runtime");
+const logger = createMarionLogger("install-codex-runtime");
 
-export type CodexRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
+type CodexRuntimeTarget = "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64" | "win32-x64";
 
 const packageManifestSchema = z.object({
   layoutVersion: z.literal(1),
@@ -34,7 +34,7 @@ const packageManifestSchema = z.object({
   pathDir: z.literal("codex-path"),
 });
 
-export async function installCodexRuntime(
+async function installCodexRuntime(
   input: {
     sourceRoot?: string;
     outputRoot?: string;
@@ -66,7 +66,7 @@ export async function installCodexRuntime(
     throw new Error(`The ${target} Codex runtime archive checksum is invalid.`);
   }
 
-  const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-codex-install-"));
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "marion-codex-install-"));
   try {
     const archive = join(temporaryRoot, artifact.asset);
     const extracted = join(temporaryRoot, "extracted");
@@ -95,7 +95,7 @@ const CODEX_MANIFEST_TARGETS = {
   "win32-x64": "x86_64-pc-windows-msvc",
 } as const satisfies Record<CodexRuntimeTarget, string>;
 
-export function codexRuntimeTarget(
+function codexRuntimeTarget(
   platform: string = process.platform,
   architecture: string = process.arch,
 ): CodexRuntimeTarget {
@@ -111,7 +111,7 @@ export function codexRuntimeTarget(
   throw new Error(`Unsupported bundled Codex target: ${target}`);
 }
 
-export function codexRuntimePath(root: string, target: CodexRuntimeTarget): string {
+function codexRuntimePath(root: string, target: CodexRuntimeTarget): string {
   if (target === "darwin-arm64") return join(root, "mac", "arm64");
   if (target === "darwin-x64") return join(root, "mac", "x64");
   if (target === "linux-x64") return join(root, "linux", "x64");
@@ -119,11 +119,7 @@ export function codexRuntimePath(root: string, target: CodexRuntimeTarget): stri
   return join(root, "win", "x64");
 }
 
-export async function verifyCodexRuntime(
-  root: string,
-  target: CodexRuntimeTarget,
-  lock: AgentRuntimeLock,
-): Promise<void> {
+async function verifyCodexRuntime(root: string, target: CodexRuntimeTarget, lock: AgentRuntimeLock): Promise<void> {
   const artifact = lock.codex.artifacts[target];
   const manifest = packageManifestSchema.parse(JSON.parse(await readFile(join(root, "codex-package.json"), "utf8")));
   const expectedTarget = CODEX_MANIFEST_TARGETS[target];
@@ -143,7 +139,7 @@ export async function verifyCodexRuntime(
   await readFile(join(root, "codex-path", target === "win32-x64" ? "rg.exe" : "rg"));
 }
 
-export function validateCodexArchive(archive: string): string[] {
+function validateCodexArchive(archive: string): string[] {
   const names = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   const details = execFileSync("tar", ["-tvzf", archive], { encoding: "utf8" }).split(/\r?\n/u).filter(Boolean);
   if (details.some((line) => !["-", "d"].includes(line.trimStart().charAt(0)))) {

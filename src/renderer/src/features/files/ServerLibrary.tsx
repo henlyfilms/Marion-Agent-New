@@ -1,11 +1,9 @@
-import { agentAccessRank, canPreviewAttachment, type FilePreview, type ServerSummary } from "@openbot/contracts/ipc";
-import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
-import { classifyFailure } from "@openbot/telemetry";
-import type { AgentProfile } from "@openbot/ui/data";
-import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
-import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
-import { LibraryPage } from "@openbot/ui/features/files/LibraryPage";
-import { useText } from "@openbot/ui/text";
+import { canPreviewAttachment, type FilePreview, type ServerSummary } from "@marion/contracts/ipc";
+import type { AgentProfile } from "@marion/ui/data";
+import type { AttachmentMediaSource } from "@marion/ui/features/conversation/AttachmentCards";
+import type { StoredFileAction, StoredFileRow } from "@marion/ui/features/files/files-view";
+import { LibraryPage } from "@marion/ui/features/files/LibraryPage";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, flush, Loading, lazy, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
@@ -14,9 +12,7 @@ import {
   openedAttachmentUrl,
   remoteAttachmentUrlWith,
 } from "../conversation/attachment-preview";
-import { type AgentLevelsSource, createAgentLevels } from "../conversation/message-delete-access";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import type { FilesPort } from "./files-port";
 import { createLibraryFolders } from "./library-folders";
 import {
@@ -25,7 +21,7 @@ import {
   saveLibraryCollapsedRows,
   saveLibraryFavorites,
 } from "./library-rows-storage";
-import { canManageStorage, createServerAgents, createStorageUsage } from "./storage-usage";
+import { createServerAgents, createStorageUsage } from "./storage-usage";
 import { escapeClosesViewer } from "./viewer-escape";
 
 const FilePreviewPanel = lazy(() => import("../conversation/FilePreviewPanel"));
@@ -47,7 +43,6 @@ export interface ServerLibraryProps {
   serverId: string;
   server: ServerSummary | undefined;
   calls: () => FilesPort;
-  levels: Pick<AgentLevelsSource, "readLevels" | "onLevelsChanged">;
   onShowInChat: (agentId: string, messageId: string) => void;
   onOpenUrl: (url: string) => void;
   mediaSource?: AttachmentMediaSource | undefined;
@@ -65,20 +60,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
   const fileAgents = createMemo(
     () => new Map((storage.state.usage?.files ?? []).map((file) => [file.id, file.agentId] as const)),
   );
-  const levelsServerId = () => {
-    const current = props.server;
-    return current?.kind === "remote" &&
-      !serverRoleCanAdminister(current) &&
-      serverSupportsCapability(current, AGENT_ACCESS_CAPABILITY)
-      ? current.id
-      : null;
-  };
-  const level = createAgentLevels({ levelsServerId, ...props.levels });
-  const canOrganize = (agentId: string) => {
-    if (levelsServerId() === null) return true;
-    const known = level(agentId);
-    return known !== undefined && agentAccessRank(known) >= agentAccessRank("chat");
-  };
+  const canOrganize = (_agentId: string) => true;
   const folders = createLibraryFolders(
     () => props.serverId,
     () => ({ agentIds: agentIds(), fileAgent: (fileId) => fileAgents().get(fileId) }),
@@ -91,10 +73,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
     },
   );
   const hasFolders = () => (folders.snapshot() ? "" : undefined);
-  const canDelete = () => {
-    const current = props.server;
-    return current ? canManageStorage(current) : false;
-  };
+  const canDelete = () => props.server !== undefined;
   const macWindowControls = () => platform.appInfo()?.platform === "darwin";
 
   function saveCollapsedRows(keys: readonly string[]): void {
@@ -129,7 +108,6 @@ export function ServerLibrary(props: ServerLibraryProps) {
     } catch (error) {
       actionToast.error(t("files.storage.openFailed", { name: file.name }), {
         description: errorMessage(error, t("files.storage.tryAgain")),
-        report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
       });
     }
   }

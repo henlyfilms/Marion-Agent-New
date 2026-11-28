@@ -10,8 +10,8 @@ import {
   type WorkflowGitHubHistory,
   type WorkflowGitHubItem,
   type WorkflowGitHubSkipReason,
-} from "@openbot/contracts/ipc";
-import type { DynamicRecord } from "@openbot/contracts/runtime-values";
+} from "@marion/contracts/ipc";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import {
   checkedColumn,
   databaseRow,
@@ -22,7 +22,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "../database/database-rows";
-import type { OpenBotDatabase } from "../openbot-database";
+import type { MarionDatabase } from "../marion-database";
 import { workflowTransaction } from "./workflow-transaction";
 
 const OPEN_RUN_STATUSES = ["running", "approval", "stopping"] as const;
@@ -82,9 +82,9 @@ export interface GitHubActionRecord {
 }
 
 export class WorkflowGitHubStore {
-  readonly #database: OpenBotDatabase;
+  readonly #database: MarionDatabase;
 
-  constructor(options: { database: OpenBotDatabase }) {
+  constructor(options: { database: MarionDatabase }) {
     this.#database = options.database;
   }
 

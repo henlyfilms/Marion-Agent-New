@@ -1,7 +1,6 @@
 import type {
   CrmActivity,
   CrmBuiltinStatusId,
-  CrmChange,
   CrmCustomer,
   CrmEvery,
   CrmMethod,
@@ -11,9 +10,9 @@ import type {
   CrmSourceKind,
   CrmStatus,
   CrmTextField,
-} from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@openbot/i18n";
+} from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
+import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@marion/i18n";
 import type { AgentProfile } from "../../data";
 
 export type CrmAgent = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
@@ -62,7 +61,7 @@ export interface CrmLayout {
 export const COLUMN_MIN_WIDTH = 64;
 export const COLUMN_MAX_WIDTH = 640;
 
-export const PAY_SORT: Record<CrmPayView, SheetSort> = {
+const PAY_SORT: Record<CrmPayView, SheetSort> = {
   upcoming: { column: "due", descending: false },
   late: { column: "due", descending: false },
   history: { column: "paidOn", descending: true },
@@ -161,7 +160,7 @@ export function readCrmLayout(value: unknown): CrmLayout {
   };
 }
 
-export const STATUS_KEY = {
+const STATUS_KEY = {
   lead: "crm.status.lead",
   customer: "crm.status.customer",
   former: "crm.status.former",
@@ -179,7 +178,7 @@ export const SOURCE_KEY = { stripe: "crm.method.stripe" } as const satisfies Rec
 
 export const SOURCE_KEY_PAGE = {
   stripe:
-    "https://dashboard.stripe.com/apikeys/create?name=OpenBot&permissions%5B%5D=rak_customer_read&permissions%5B%5D=rak_invoice_read&permissions%5B%5D=rak_subscription_read&permissions%5B%5D=rak_product_read&permissions%5B%5D=rak_plan_read",
+    "https://dashboard.stripe.com/apikeys/create?name=Marion Agent&permissions%5B%5D=rak_customer_read&permissions%5B%5D=rak_invoice_read&permissions%5B%5D=rak_subscription_read&permissions%5B%5D=rak_product_read&permissions%5B%5D=rak_plan_read",
 } as const satisfies Record<CrmSourceKind, string>;
 
 export const SOURCE_ERROR_KEY = {
@@ -272,7 +271,7 @@ function pad(part: number): string {
   return String(part).padStart(2, "0");
 }
 
-export function isoDate(at: Date): string {
+function isoDate(at: Date): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
 
@@ -298,7 +297,7 @@ export function addDays(iso: string, days: number): string {
   return isoDate(new Date(year, month - 1, day + days, 12));
 }
 
-export function dateOf(iso: string): Date {
+function dateOf(iso: string): Date {
   const [year = 1970, month = 1, day = 1] = iso.split("-").map(Number);
   return new Date(year, month - 1, day, 12);
 }
@@ -346,7 +345,7 @@ export function inPayView(payment: CrmPayment, view: CrmPayView, today: string):
 
 const fractionCache = new Map<string, number>();
 
-export function fractionDigits(currency: string): number {
+function fractionDigits(currency: string): number {
   const cached = fractionCache.get(currency);
   if (cached !== undefined) return cached;
   let digits = 2;
@@ -457,21 +456,6 @@ export function monthlyMinor(plan: CrmPlan): number {
 
 export function activePlans(customer: CrmCustomer, today: string) {
   return customer.plans.filter((plan) => plan.endsOn === null || daysBetween(today, plan.endsOn) >= 0);
-}
-
-export function changeCustomerId(change: CrmChange): string | null {
-  switch (change.kind) {
-    case "customer-update":
-    case "customer-tags":
-    case "customer-delete":
-      return change.customerId;
-    case "plan-create":
-      return change.plan.customerId;
-    case "payment-create":
-      return change.payment.customerId;
-    default:
-      return null;
-  }
 }
 
 export function detailText(activity: CrmActivity, key: string): string {

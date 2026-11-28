@@ -1,17 +1,5 @@
-import type {
-  AvatarImageInput,
-  HostedSitesDesktopApi,
-  HostStatus,
-  InviteSummary,
-  ServerAppearance,
-  ServerSummary,
-  TeamInviteSummary,
-  TeamPresenceMember,
-  UpdateTeamMemberInput,
-} from "@openbot/contracts/ipc";
-import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
-import type { AppTextKey } from "@openbot/i18n";
-import { classifyFailure } from "@openbot/telemetry";
+import type { AvatarImageInput, ServerAppearance, ServerSummary } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertActions,
@@ -27,12 +15,9 @@ import {
   CalendarClock,
   Download,
   FlaskConical,
-  Globe2,
   HardDrive,
-  History,
   ItemGroup,
   KeyRound,
-  Monitor,
   RefreshCw,
   Settings,
   SettingsSection,
@@ -42,29 +27,21 @@ import {
   Store,
   Tabs,
   Text,
-  UsersRound,
-} from "@openbot/ui";
-import type { LicenseCalls } from "@openbot/ui/features/billing/license-store";
-import type { ProviderSettingsDetail } from "@openbot/ui/features/settings/ProviderSettingsPage";
+} from "@marion/ui";
+import type { ProviderSettingsDetail } from "@marion/ui/features/settings/ProviderSettingsPage";
 import {
   SaveBarDock,
   type SettingsCrumb,
   SettingsDialogShell,
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
-} from "@openbot/ui/features/settings/SettingsDialogShell";
-import { SettingsHostedSitesTab } from "@openbot/ui/features/settings/SettingsHostedSitesTab";
-import {
-  createSettingsHostedSitesStore,
-  type HostedSiteDeleteResult,
-} from "@openbot/ui/features/settings/stores/hosted-sites-store";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/settings/SettingsDialogShell";
+import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type ServerBrowserProfilesOptions, ServerBrowserProfilesPanel } from "../browser/ServerBrowserProfilesPanel";
 import type { CrmHost } from "../crm/crm-port";
 import { type ServerStorageOptions, ServerStoragePanel } from "../files/ServerStoragePanel";
-import { hostedPlanStorageGb } from "../files/storage-usage";
 import { type HostProviderSettings, HostProviderSettingsPanel } from "../settings/ProviderSettingsSection";
 import type {
   HostClaudeCompactWindowOptions,
@@ -72,16 +49,12 @@ import type {
 } from "../settings/provider-claude-compact-window";
 import type { HostClaudeUserSetupOptions, ProviderClaudeUserSetupSource } from "../settings/provider-claude-user-setup";
 import type { HostProviderEnvironmentOptions, ProviderEnvironmentSource } from "../settings/provider-environment";
-import type { HostDefaultProviderOptions, HostDefaultProviderSource } from "../settings/provider-host-default";
 import type { HostModelVisibilityOptions, ProviderModelVisibilitySource } from "../settings/provider-model-visibility";
 import type { HostPromptCacheTtlOptions, ProviderPromptCacheSource } from "../settings/provider-prompt-cache";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
-import { createServerAuditSection, type ServerAuditOptions } from "./ServerAuditSection";
 import type { ServerBrowsingMemoryOptions } from "./ServerBrowsingMemorySetting";
-import { type CompanySignInCalls, createServerCompanySignInSection } from "./ServerCompanySignInSection";
 import { ServerCrmSetting } from "./ServerCrmSetting";
-import { ServerDesktopPanel } from "./ServerDesktopPanel";
 import { createServerGeneralSection } from "./ServerGeneralSection";
 import {
   type HermesFolderPlace,
@@ -89,66 +62,36 @@ import {
   type ServerImportOptions,
   ServerImportPanel,
 } from "./ServerImportPanel";
-import type { ServerMediaApprovalOptions } from "./ServerMediaApprovalSetting";
-import { createServerMembersSection } from "./ServerMembersSection";
 import type { ServerMemoryLimitOptions } from "./ServerMemoryLimitSetting";
 import type { ServerMemoryReviewOptions } from "./ServerMemoryReviewSetting";
 import { createServerMemorySection } from "./ServerMemorySection";
-import { createServerOwnerTransferSection, type OwnerTransferCalls } from "./ServerOwnerTransferSection";
 import { type ServerPersonalityOptions, ServerPersonalitySetting } from "./ServerPersonalitySetting";
-import { createServerRolesSection, type ServerAgentAccessOptions } from "./ServerRolesSection";
 import { type ServerRoutineFeedOptions, ServerRoutineFeedPanel } from "./ServerRoutineFeedPanel";
-import type { ServerSignalHomeOptions } from "./ServerSignalHomeSetting";
 import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
 import type { ServerTimezoneOptions } from "./ServerTimezoneSetting";
 import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransferPanel";
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
-import { type ServerUpdateOptions, ServerUpdatePanel } from "./ServerUpdatePanel";
-import type { ServerVoiceModelOptions } from "./ServerVoiceModelSetting";
-import { PROVIDER_SEARCH_NAMES, serverCanAdminister, serverRoleCanAdminister } from "./server-capabilities";
+import { PROVIDER_SEARCH_NAMES } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 export interface ServerSettingsModalProps {
   open: boolean;
   platform: "darwin" | "win32" | "linux";
-  remoteDesktopSupported?: boolean;
   server: ServerSummary;
-  hostStatus?: HostStatus | null;
-  members: TeamPresenceMember[];
-  invites: TeamInviteSummary[];
   loading?: boolean;
   loadError?: string | null;
   restoreFocusTarget?: HTMLElement | null;
-  onRetry: () => Promise<void>;
-  onSaveIdentity: (input: { serverName: string; logo?: AvatarImageInput | null }) => Promise<void>;
+  onRetry?: (() => Promise<void>) | undefined;
+  onSaveIdentity?: ((input: { serverName: string; logo?: AvatarImageInput | null }) => Promise<void>) | undefined;
   onSaveAppearance?: ((appearance: ServerAppearance | null) => Promise<void>) | undefined;
-  onSetPublished: (published: boolean) => Promise<void>;
   onRotateHostKey?: (() => Promise<void>) | undefined;
-  onCreateInvite: (input: { role: "admin" | "member"; email?: string; permanent?: boolean }) => Promise<InviteSummary>;
-  license?: Pick<LicenseCalls, "getState" | "setUsers" | "changePlan"> | undefined;
-  companySignIn?: CompanySignInCalls | undefined;
-  ownerTransfer?: OwnerTransferCalls | undefined;
-  onDownloadDesktopApp?: (() => void) | undefined;
-  onContactUs?: () => void;
-  onUpdateMember: (input: UpdateTeamMemberInput) => Promise<void>;
-  onRemoveMember: (memberId: string) => Promise<void>;
-  onRevokeInvite: (inviteId: string) => Promise<void>;
-  onLeaveServer?: () => Promise<void>;
-  onRemoveServer?: (() => Promise<void>) | undefined;
-  onOpenScreenRecordingSettings: () => Promise<void>;
-  onRecheckScreenRecording: () => Promise<void>;
   storage?: ServerStorageOptions | undefined;
-  hostedSites?: ServerHostedSitesOptions | undefined;
   providers?: HostProviderSettings | undefined;
   onSwitchToManageProviders?: (() => void) | undefined;
   agentImport?: ServerImportOptions | undefined;
   instanceTransfer?: ServerTransferOptions | undefined;
-  hostUpdate?: ServerUpdateOptions | undefined;
   hostTimezone?: ServerTimezoneOptions | undefined;
-  hostVoiceModel?: ServerVoiceModelOptions | undefined;
-  hostSignalHome?: ServerSignalHomeOptions | undefined;
   hostTurnLimits?: ServerTurnLimitsOptions | undefined;
-  mediaApprovalCredits?: ServerMediaApprovalOptions | undefined;
   hostPersonality?: ServerPersonalityOptions | undefined;
   hostMemoryLimit?: ServerMemoryLimitOptions | undefined;
   memoryReview?: ServerMemoryReviewOptions | undefined;
@@ -159,9 +102,6 @@ export interface ServerSettingsModalProps {
   claudeCompactWindow?: HostClaudeCompactWindowOptions | undefined;
   providerEnvironment?: HostProviderEnvironmentOptions | undefined;
   hostModelVisibility?: HostModelVisibilityOptions | undefined;
-  hostDefaultProvider?: HostDefaultProviderOptions | undefined;
-  agentAccess?: ServerAgentAccessOptions | undefined;
-  serverAudit?: ServerAuditOptions | undefined;
   agentDefaults?: ServerAgentDefaultsOptions | undefined;
   routineFeed?: ServerRoutineFeedOptions | undefined;
   browserProfiles?: ServerBrowserProfilesOptions | undefined;
@@ -177,27 +117,14 @@ export interface ServerSettingsModalProps {
   onOpenMarketplaceApps?: (() => void) | undefined;
 }
 
-export interface ServerHostedSitesOptions {
-  api: Pick<HostedSitesDesktopApi, "list" | "delete">;
-  onOpenSite: (url: string) => void;
-  trackDelete?: () => (result: HostedSiteDeleteResult) => void;
-  onSeePlans?: (() => void) | undefined;
-}
-
 export type ServerSettingsSection =
   | "general"
   | "personality"
   | "agents"
   | "memory"
   | "vault"
-  | "members"
-  | "roles"
-  | "audit"
-  | "desktop"
   | "storage"
-  | "sites"
   | "providers"
-  | "updates"
   | "import"
   | "transfer"
   | "routines"
@@ -211,14 +138,8 @@ const sections = {
   agents: { title: "server.settings.agentDefaultsTitle", description: "server.settings.agentsDescription" },
   memory: { title: "server.settings.memoryTitle", description: "server.settings.memoryDescription" },
   vault: { title: "server.settings.vaultTitle", description: "server.settings.vaultDescription" },
-  members: { title: "server.settings.membersTitle", description: "server.settings.membersDescription" },
-  roles: { title: "server.settings.rolesTitle", description: "server.settings.rolesDescription" },
-  audit: { title: "server.settings.auditTitle", description: "server.settings.auditDescription" },
-  desktop: { title: "server.settings.desktopTitle", description: "server.settings.desktopDescription" },
   storage: { title: "server.settings.storageTitle", description: "server.settings.storageDescription" },
-  sites: { title: "server.settings.hostedSitesTitle", description: "server.settings.hostedSitesDescription" },
   providers: { title: "server.settings.providersTitle", description: "server.settings.providersDescription" },
-  updates: { title: "server.settings.updatesTitle", description: "server.settings.updatesDescription" },
   import: { title: "server.settings.importTitle", description: "server.settings.importDescription" },
   transfer: { title: "server.settings.transferTitle", description: "server.settings.transferDescription" },
   routines: { title: "server.settings.routinesTitle", description: "server.settings.routinesDescription" },
@@ -241,10 +162,8 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
   agents: [
     "server.settings.timezone",
     "server.settings.turnLimit",
-    "server.settings.voiceModel.section",
     "server.settings.agentTaskLimit",
     "server.settings.mediaApprovalAgents",
-    "server.settings.mediaApprovalCredits",
     "agentSettings.automation.title",
     "agentSettings.agentNewChat.title",
     "agentSettings.quickAcknowledgement.title",
@@ -256,13 +175,6 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
     "server.settings.memoryReview",
     "server.settings.skillLearning",
     "server.settings.browsingMemory",
-  ],
-  members: [
-    "server.settings.publish",
-    "server.companySignIn.title",
-    "server.companySignIn.sso",
-    "server.companySignIn.scim",
-    "server.ownerTransfer.title",
   ],
   providers: ["provider.settings.accounts", "provider.account.add"],
   storage: ["settings.backgroundProcesses.title"],
@@ -278,21 +190,17 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "vault", icon: KeyRound, group: "server.settings.group.agents" },
   { value: "browser-profiles", icon: AppWindow, group: "server.settings.group.agents" },
   { value: "routines", icon: CalendarClock, group: "server.settings.group.agents" },
-  { value: "sites", icon: Globe2, group: "server.settings.group.agents" },
-  { value: "members", icon: UsersRound, group: "server.settings.group.people" },
-  { value: "roles", icon: ShieldCheck, group: "server.settings.group.people" },
-  { value: "audit", icon: History, group: "server.settings.group.people" },
   { value: "storage", icon: HardDrive, group: "server.settings.group.server" },
-  { value: "updates", icon: RefreshCw, group: "server.settings.group.server" },
-  { value: "desktop", icon: Monitor, group: "server.settings.group.server" },
   { value: "import", icon: Download, group: "server.settings.group.server" },
   { value: "transfer", icon: ArrowLeftRight, group: "server.settings.group.server" },
   { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
 ];
 
+const DEFAULT_SECTION: Section = "providers";
+
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
-  const [section, setSection] = createSignal<Section>("general");
+  const [section, setSection] = createSignal<Section>(DEFAULT_SECTION);
   createEffect(
     () => ({ shown: section(), notify: props.onSectionChange }),
     ({ shown, notify }) => {
@@ -305,7 +213,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const crumbDetail = () => {
     if (section() === "vault") return vaultDetail();
     if (section() === "import") return importDetail();
-    if (section() === "roles") return roles.crumb();
     if (section() === "agents") return agents.crumb();
     return section() === "providers" ? providerDetail() : null;
   };
@@ -314,65 +221,55 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const [toastHeight, setToastHeight] = createSignal(0);
   let syncedServerId = "";
 
-  const local = () => props.server.kind === "local";
+  const local = () => true;
   const hostName = () => (local() ? undefined : props.server.name);
-  const remoteDesktopSection = () => props.remoteDesktopSupported !== false && (props.platform === "darwin" || local());
-  const configured = () => (local() ? Boolean(props.hostStatus?.configured) : true);
+  const configured = () => true;
   const actionsAvailable = () => local() || props.server.state === "online";
   const hermesFolderPlace = (): HermesFolderPlace | undefined => {
     if (local()) return "computer";
-    return serverCanAdminister(props.server, "hermes-import-v1") ? "server" : undefined;
+    return props.server !== undefined ? "server" : undefined;
   };
   function promptCacheSource(): ProviderPromptCacheSource | undefined {
     const options = props.hostPromptCacheTtl;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "prompt-cache-ttl-v1")) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return {
       ...options,
       serverId: props.server.id,
-      appliesToPi: local() || serverCanAdminister(props.server, "prompt-cache-ttl-pi-v1"),
-      compaction: local() || serverCanAdminister(props.server, "cache-expiry-compaction-v1"),
+      appliesToPi: local() || props.server !== undefined,
+      compaction: local() || props.server !== undefined,
     };
   }
   function claudeUserSetupSource(): ProviderClaudeUserSetupSource | undefined {
     const options = props.claudeUserSetup;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "claude-user-setup-v1")) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id, remote: !local() };
   }
   function claudeCompactWindowSource(): ProviderClaudeCompactWindowSource | undefined {
     const options = props.claudeCompactWindow;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "claude-compact-window-v1"))
-      return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function providerEnvironmentSource(): ProviderEnvironmentSource | undefined {
     const options = props.providerEnvironment;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "provider-environment-v1"))
-      return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function modelVisibilitySource(): ProviderModelVisibilitySource | undefined {
     const options = props.hostModelVisibility;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "model-visibility-v1")) return undefined;
-    return { ...options, serverId: props.server.id };
-  }
-  function hostDefaultProviderSource(): HostDefaultProviderSource | undefined {
-    const options = props.hostDefaultProvider;
-    if (!options || local() || !actionsAvailable() || !serverCanAdminister(props.server, "provider-default-v1"))
-      return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function personalityOptions(): ServerPersonalityOptions | undefined {
     const options = props.hostPersonality;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server, "host-personality-v1")) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return options;
   }
   function crmHost(): CrmHost | undefined {
-    if (!props.crm || !actionsAvailable() || !serverCanAdminister(props.server, CRM_CAPABILITY)) return undefined;
+    if (!props.crm || !actionsAvailable() || props.server === undefined) return undefined;
     return props.crm;
   }
-  const availableInitialSection = (): Section | null =>
-    props.initialSection === "updates" && !props.hostUpdate ? null : (props.initialSection ?? null);
-  const published = () => (local() ? props.hostStatus?.phase === "online" : props.server.state === "online");
+  const availableInitialSection = (): Section | null => props.initialSection ?? null;
+  const published = () => !local() && props.server.state === "online";
 
   async function run(key: string, action: () => Promise<void>): Promise<boolean> {
     if (busy()) return false;
@@ -385,7 +282,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         ...{
           description: errorMessage(error, t("server.settings.actionFailed")),
         },
-        report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
       });
       return false;
     } finally {
@@ -405,21 +301,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     showCopyError() {
       actionToast.error(t("server.settings.copyFailedTitle"), {
         ...{ description: t("server.settings.copyFailed") },
-        report: { operation: "settings", source: "action", cause_code: "unknown" },
       });
     },
   };
   const general = createServerGeneralSection(host);
-  const roles = createServerRolesSection(host, () => section() === "roles" || section() === "members");
-  const audit = createServerAuditSection(host, () => section() === "audit");
   const agents = createServerAgentsSection(host, () => section() === "agents");
   const memory = createServerMemorySection(host);
 
   const sectionSupported = (value: Section): boolean => {
     switch (value) {
       case "general":
-      case "members":
-        return true;
+        return !local();
       case "personality":
         return Boolean(personalityOptions());
       case "agents":
@@ -428,20 +320,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return memory.available();
       case "vault":
         return Boolean(props.vault);
-      case "roles":
-        return roles.available();
-      case "audit":
-        return audit.available();
-      case "desktop":
-        return remoteDesktopSection();
       case "storage":
         return Boolean(props.storage);
-      case "sites":
-        return Boolean(props.hostedSites);
       case "providers":
         return Boolean(props.providers || props.onSwitchToManageProviders);
-      case "updates":
-        return Boolean(props.hostUpdate);
       case "import":
         return Boolean(props.agentImport);
       case "transfer":
@@ -494,43 +376,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     const count = matchingSections().length + (marketplaceAppsMatches() ? 1 : 0);
     return count > 0 ? t("app.settingsPage.resultCount", { count }) : t("app.settingsPage.noResults");
   };
-  const members = createServerMembersSection(
-    host,
-    {
-      onSetUpDesktop: () => setSection("desktop"),
-      saveIdentityDraft: general.saveIdentityDraft,
-    },
-    roles,
-  );
-  const companySignIn = createServerCompanySignInSection(
-    host,
-    () => props.companySignIn,
-    () => props.onDownloadDesktopApp,
-    () => props.open && section() === "members",
-  );
-  const ownerTransfer = createServerOwnerTransferSection(
-    host,
-    () => props.ownerTransfer,
-    () => props.open && section() === "members",
-  );
-  const hostedSites = createSettingsHostedSitesStore(
-    {
-      get open() {
-        return props.open;
-      },
-      get serverId() {
-        return props.server.id;
-      },
-      get hostedSitesApi() {
-        return props.hostedSites?.api;
-      },
-      get trackDelete() {
-        return props.hostedSites?.trackDelete;
-      },
-    },
-    () => section() === "sites",
-  );
-
   createEffect(
     () => ({ element: modalElement(), height: toastHeight() }),
     ({ element, height }) => {
@@ -552,7 +397,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     () => ({
       open: props.open,
       id: props.server.id,
-      name: props.server.kind === "local" && !props.hostStatus?.configured ? "" : props.server.name,
+      name: props.server.name,
       logoUrl: props.server.logoUrl,
       editing: general.editing(),
     }),
@@ -560,13 +405,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       if (!open) return;
       if (syncedServerId !== id) {
         syncedServerId = id;
-        setSection(untrack(availableInitialSection) ?? "general");
+        setSection(untrack(availableInitialSection) ?? DEFAULT_SECTION);
         general.resetForServer();
-        members.resetForServer();
-        companySignIn.resetForServer();
-        ownerTransfer.resetForServer();
-        roles.resetForServer();
-        audit.resetForServer();
         agents.resetForServer();
       }
       if (!editing) general.syncFromServer(name, logoUrl);
@@ -574,37 +414,23 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   );
 
   createEffect(
-    () => section() === "roles" && !roles.available(),
-    (gone) => {
-      if (gone) setSection("members");
-    },
-  );
-
-  createEffect(
-    () => section() === "audit" && !audit.available(),
-    (gone) => {
-      if (gone) setSection("members");
-    },
-  );
-
-  createEffect(
     () => section() === "agents" && !agents.available(),
     (gone) => {
-      if (gone) setSection("general");
+      if (gone) setSection(DEFAULT_SECTION);
     },
   );
 
   createEffect(
     () => section() === "memory" && !memory.available(),
     (gone) => {
-      if (gone) setSection("general");
+      if (gone) setSection(DEFAULT_SECTION);
     },
   );
 
   createEffect(
     () => section() === "vault" && !props.vault,
     (gone) => {
-      if (gone) setSection("general");
+      if (gone) setSection(DEFAULT_SECTION);
     },
   );
 
@@ -636,14 +462,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         value === "agents" ||
         value === "memory" ||
         value === "vault" ||
-        value === "members" ||
-        value === "roles" ||
-        value === "audit" ||
-        value === "desktop" ||
         value === "storage" ||
-        value === "sites" ||
         value === "providers" ||
-        value === "updates" ||
         value === "import" ||
         value === "transfer" ||
         value === "routines" ||
@@ -667,7 +487,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         restoreFocusTarget={props.restoreFocusTarget}
         onContentElement={(element) => setModalElement(element)}
         floatingContent={
-          <Show when={props.loadError && (section() === "general" || section() === "members")}>
+          <Show when={props.loadError && section() === DEFAULT_SECTION}>
             <Alert
               ref={measureToast}
               class="server-settings-error-toast"
@@ -688,7 +508,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   size="sm"
                   variant="ghost"
                   loading={props.loading}
-                  onClick={() => void run("retry", props.onRetry)}
+                  onClick={() => void run("retry", props.onRetry ?? (async () => undefined))}
                 >
                   <RefreshCw aria-hidden="true" />
                   {t("common.retry")}
@@ -818,53 +638,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
             </Tabs.Content>
           )}
         </Show>
-        <Tabs.Content value="members" class="settings-modal-tab-panel server-settings-panel" data-tab="members">
-          <members.Panel />
-          <companySignIn.Panel />
-          <ownerTransfer.Panel />
-        </Tabs.Content>
-        <Show when={roles.available()}>
-          <Tabs.Content value="roles" class="settings-modal-tab-panel server-settings-panel" data-tab="roles">
-            <roles.Panel />
-          </Tabs.Content>
-        </Show>
-        <Show when={audit.available()}>
-          <Tabs.Content value="audit" class="settings-modal-tab-panel server-settings-panel" data-tab="audit">
-            <audit.Panel />
-          </Tabs.Content>
-        </Show>
-        <Show when={remoteDesktopSection()}>
-          <Tabs.Content value="desktop" class="settings-modal-tab-panel server-settings-panel" data-tab="desktop">
-            <ServerDesktopPanel
-              server={props.server}
-              platform={props.platform}
-              hostStatus={props.hostStatus}
-              menuMount={modalElement()}
-            />
-          </Tabs.Content>
-        </Show>
         <Show when={props.storage}>
           {(storage) => (
             <Tabs.Content value="storage" class="settings-modal-tab-panel server-settings-panel" data-tab="storage">
-              <ServerStoragePanel
-                serverId={props.server.id}
-                storageGb={hostedPlanStorageGb(props.server)}
-                members={props.members}
-                {...storage()}
-              />
-            </Tabs.Content>
-          )}
-        </Show>
-        <Show when={props.hostedSites}>
-          {(sites) => (
-            <Tabs.Content value="sites" class="settings-modal-tab-panel server-settings-panel" data-tab="sites">
-              <SettingsHostedSitesTab
-                store={hostedSites}
-                available
-                canDelete={serverRoleCanAdminister(props.server)}
-                onOpenSite={sites().onOpenSite}
-                onSeePlans={sites().onSeePlans}
-              />
+              <ServerStoragePanel serverId={props.server.id} {...storage()} />
             </Tabs.Content>
           )}
         </Show>
@@ -901,23 +678,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   claudeCompactWindow={claudeCompactWindowSource()}
                   providerEnvironment={providerEnvironmentSource()}
                   modelVisibility={modelVisibilitySource()}
-                  hostDefaultProvider={hostDefaultProviderSource()}
                 />
               )}
             </Show>
           </Tabs.Content>
-        </Show>
-        <Show when={props.hostUpdate}>
-          {(hostUpdate) => (
-            <Tabs.Content value="updates" class="settings-modal-tab-panel server-settings-panel" data-tab="updates">
-              <ServerUpdatePanel
-                {...hostUpdate()}
-                serverId={props.server.id}
-                hostName={props.server.name}
-                actionsAvailable={actionsAvailable()}
-              />
-            </Tabs.Content>
-          )}
         </Show>
         <Show when={props.agentImport}>
           {(agentImport) => (
@@ -987,9 +751,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         </Show>
       </SettingsDialogShell>
 
-      <members.ConfirmDialogs />
-      <ownerTransfer.Dialogs />
-      <general.LeaveDialog />
       <general.RotateKeyDialog />
     </Tabs.Root>
   );

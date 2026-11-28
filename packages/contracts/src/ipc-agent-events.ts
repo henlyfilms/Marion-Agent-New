@@ -31,11 +31,10 @@ import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "./ipc-sideb
 import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
 import type { ServerNotificationLevel } from "./ipc-team-host";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
-import { isWorkflowSpotEvent, type WorkflowSpotEvent } from "./team-protocol/workflow-presence-v1";
 
-export type AgentTurnOrigin = "user" | "routine" | "agent" | "unknown";
+type AgentTurnOrigin = "user" | "routine" | "agent" | "unknown";
 
-export const AGENT_STEP_ACTIVITIES = [
+const AGENT_STEP_ACTIVITIES = [
   "searching",
   "browsing",
   "reading",
@@ -76,7 +75,6 @@ export type AgentEvent =
   | { type: "skills-changed"; agentId: string }
   | { type: "routine-flows-changed"; agentId: string }
   | { type: "workflows-changed"; workflowId: string; agentId?: string }
-  | WorkflowSpotEvent
   | { type: "crm-changed" }
   | { type: "vault-changed" }
   | { type: "browser-profiles-changed" }
@@ -84,7 +82,7 @@ export type AgentEvent =
   | { type: "library-folders-changed" }
   | { type: "workflow-folders-changed" }
   | { type: "usage-credits-changed" }
-  | { type: "openbot-credits-changed" }
+  | { type: "marion-credits-changed" }
   | { type: "agent-session-settings-changed"; agentId: string }
   | { type: "message-pins-changed"; agentId: string }
   | { type: "channel-memories-changed"; channelId: string }
@@ -229,8 +227,6 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       return isIdentifier(value.agentId);
     case "workflows-changed":
       return isIdentifier(value.workflowId) && (value.agentId === undefined || isIdentifier(value.agentId));
-    case "workflow-spot-changed":
-      return isWorkflowSpotEvent(value);
     case "crm-changed":
     case "vault-changed":
     case "browser-profiles-changed":
@@ -238,7 +234,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "library-folders-changed":
     case "workflow-folders-changed":
     case "usage-credits-changed":
-    case "openbot-credits-changed":
+    case "marion-credits-changed":
       return true;
     case "channel-memories-changed":
     case "channel-routines-changed":
@@ -436,11 +432,6 @@ export interface ScopedAgentEvent {
   serverId: string;
   event: AgentEvent;
   bufferedLive?: boolean;
-}
-
-export interface AgentSyncChangedEvent {
-  serverId: string;
-  name: string;
 }
 
 export interface AgentIpcRequest<T = unknown> {

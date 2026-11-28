@@ -1,11 +1,11 @@
-import type { SkillSuggestionEvent } from "@openbot/contracts/ipc";
-import { toast } from "@openbot/ui";
-import type { AgentMessage } from "@openbot/ui/data";
+import type { SkillSuggestionEvent } from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
+import type { AgentMessage } from "@marion/ui/data";
 import {
   MarketplaceSuggestionCard,
   type MarketplaceSuggestionSkillAction,
-} from "@openbot/ui/features/conversation/MarketplaceSuggestionCard";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/conversation/MarketplaceSuggestionCard";
+import { useText } from "@marion/ui/text";
 import { createSignal } from "solid-js";
 import { dismissMarketplaceSuggestion, marketplaceSuggestionDismissed } from "./marketplace-suggestion-dismissals";
 
@@ -67,7 +67,6 @@ export function SkillSuggestionChatCard(props: SkillSuggestionChatCardProps) {
       setPress(null);
       toast.error(t("chat.suggestion.saveFailed"), {
         id: `skill-suggestion-save:${props.messageId}`,
-        report: { operation: "memory", source: "action", cause_code: "unknown" },
       });
     }
   };

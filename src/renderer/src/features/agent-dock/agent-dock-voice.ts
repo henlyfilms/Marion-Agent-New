@@ -1,5 +1,5 @@
-import type { AgentDockVoice, AgentDockVoiceTarget } from "@openbot/ui/features/agent-dock/AgentDock";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import type { AgentDockVoice, AgentDockVoiceTarget } from "@marion/ui/features/agent-dock/AgentDock";
+import { appendVoiceTranscript } from "@marion/ui/voice-recording";
 import { createSignal, onCleanup } from "solid-js";
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
@@ -36,6 +36,7 @@ export function createAgentDockVoice(serverId: () => string): AgentDockVoice {
     voiceAgentId: undefined,
     voiceServerId: undefined,
     voiceThreadSend: false,
+    voiceHeld: undefined,
   };
   const store = createVoiceStore({
     props: {
@@ -59,7 +60,12 @@ export function createAgentDockVoice(serverId: () => string): AgentDockVoice {
     setVoiceLevels: setLevels,
     drafts: () => ({ [key()]: draft() }),
     setDrafts: (update) => target()?.setDraft(update({ [key()]: draft() })[key()]?.text ?? ""),
-    setConversationErrors: (update) => showError(update({})[key()] ?? null),
+    voiceFailure: () => null,
+    setVoiceFailure: (notice) => {
+      resources.voiceHeld = undefined;
+      showError(notice?.message ?? null);
+    },
+    platform: () => undefined,
     setComposerError: showError,
     setComposerFocusRequest: () => target()?.focus(),
     clearConversationError: () => {},

@@ -17,40 +17,40 @@ import {
   type SaveCustomProviderInput,
   savedCustomModelId,
   type UpdateCustomProviderInput,
-} from "@openbot/contracts/ipc";
-import { Text } from "@openbot/ui";
-import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
-import { servesCustomProvider } from "@openbot/ui/components/provider-row";
-import type { AccountUsageProviderRow } from "@openbot/ui/features/account/account-usage-view";
+} from "@marion/contracts/ipc";
+import { Text } from "@marion/ui";
+import type { ProviderAccountActions } from "@marion/ui/components/provider-accounts";
+import { servesCustomProvider } from "@marion/ui/components/provider-row";
+import type { AccountUsageProviderRow } from "@marion/ui/features/account/account-usage-view";
 import {
   AcpRegistrySettings,
   type AcpRegistrySettingsApi,
-} from "@openbot/ui/features/custom-providers/AcpRegistrySettings";
+} from "@marion/ui/features/custom-providers/AcpRegistrySettings";
 import {
   CustomAgentSettings,
   type CustomAgentSettingsApi,
-} from "@openbot/ui/features/custom-providers/CustomAgentSettings";
-import { CustomProviderDialog } from "@openbot/ui/features/custom-providers/CustomProviderDialog";
-import { CustomProviderPresetDialog } from "@openbot/ui/features/custom-providers/CustomProviderPresetDialog";
-import { savedCustomProviderDraft } from "@openbot/ui/features/custom-providers/custom-provider-form";
-import { localServerProbes, presetSetupProvider } from "@openbot/ui/features/custom-providers/custom-provider-presets";
-import { DetectedProviderSetup } from "@openbot/ui/features/custom-providers/DetectedProviderSetup";
-import { DetectedProviders } from "@openbot/ui/features/custom-providers/DetectedProviders";
+} from "@marion/ui/features/custom-providers/CustomAgentSettings";
+import { CustomProviderDialog } from "@marion/ui/features/custom-providers/CustomProviderDialog";
+import { CustomProviderPresetDialog } from "@marion/ui/features/custom-providers/CustomProviderPresetDialog";
+import { savedCustomProviderDraft } from "@marion/ui/features/custom-providers/custom-provider-form";
+import { localServerProbes, presetSetupProvider } from "@marion/ui/features/custom-providers/custom-provider-presets";
+import { DetectedProviderSetup } from "@marion/ui/features/custom-providers/DetectedProviderSetup";
+import { DetectedProviders } from "@marion/ui/features/custom-providers/DetectedProviders";
 import type {
   DetectedProvider,
   DetectedProviderApi,
   ProviderDetection,
-} from "@openbot/ui/features/custom-providers/detected-providers";
+} from "@marion/ui/features/custom-providers/detected-providers";
 import {
   ProviderDetectionSettings,
   type ProviderDetectionSettingsValue,
-} from "@openbot/ui/features/custom-providers/ProviderDetectionSettings";
+} from "@marion/ui/features/custom-providers/ProviderDetectionSettings";
 import {
   isKeyDialogProvider,
   type KeyDialogProvider,
   OpenCodeKeyDialog,
   type ProviderKeyApi,
-} from "@openbot/ui/features/settings/OpenCodeKeyDialog";
+} from "@marion/ui/features/settings/OpenCodeKeyDialog";
 import {
   type ProviderClaudeCompactWindow,
   type ProviderClaudeUserSetup,
@@ -60,8 +60,8 @@ import {
   type ProviderPromptCache,
   type ProviderSettingsDetail,
   ProviderSettingsPage,
-} from "@openbot/ui/features/settings/ProviderSettingsPage";
-import { useText } from "@openbot/ui/text";
+} from "@marion/ui/features/settings/ProviderSettingsPage";
+import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
@@ -73,7 +73,6 @@ import {
 } from "./provider-claude-compact-window";
 import { createProviderClaudeUserSetup, type ProviderClaudeUserSetupSource } from "./provider-claude-user-setup";
 import { createProviderEnvironment, type ProviderEnvironmentSource } from "./provider-environment";
-import { createHostDefaultProvider, type HostDefaultProviderSource } from "./provider-host-default";
 import { createProviderModelVisibility, type ProviderModelVisibilitySource } from "./provider-model-visibility";
 import { createProviderPromptCache, type ProviderPromptCacheSource } from "./provider-prompt-cache";
 import { createSettingsGeneralStore, type SettingsGeneralStore } from "./stores/general-store";
@@ -533,10 +532,8 @@ export function HostProviderSettingsPanel(
     claudeCompactWindow?: ProviderClaudeCompactWindowSource | undefined;
     providerEnvironment?: ProviderEnvironmentSource | undefined;
     modelVisibility?: ProviderModelVisibilitySource | undefined;
-    hostDefaultProvider?: HostDefaultProviderSource | undefined;
   },
 ) {
-  const hostDefaultProvider = createHostDefaultProvider(() => props.hostDefaultProvider);
   const promptCache = createProviderPromptCache(
     () => props.promptCache,
     () => props.agentStatus,
@@ -595,7 +592,7 @@ export function HostProviderSettingsPanel(
   return (
     <>
       <ProviderSettingsSection
-        defaultProvider={props.defaultProvider ?? hostDefaultProvider()}
+        defaultProvider={props.defaultProvider}
         store={store}
         selectMount={props.selectMount}
         onDownloadProvider={props.onDownloadProvider}

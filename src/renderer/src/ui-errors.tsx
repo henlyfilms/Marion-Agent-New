@@ -1,6 +1,6 @@
-import type { AgentMessage } from "@openbot/ui/data";
-import { currentText } from "@openbot/ui/text";
-import { errorReference } from "@openbot/user-errors";
+import type { AgentMessage } from "@marion/ui/data";
+import { currentText } from "@marion/ui/text";
+import { errorReference } from "@marion/user-errors";
 import { createSignal } from "solid-js";
 import { formatMessageTime } from "./app-message-projection";
 import { agentConversationKey } from "./features/conversation/conversation-keys";
