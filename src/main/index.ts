@@ -92,6 +92,7 @@ import { githubConnectorIpcHandlers } from "./ipc/github-connector-handlers";
 import { hostAdminIpcHandlers } from "./ipc/host-admin-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
 import { linkAccountIpcHandlers } from "./ipc/link-account-handlers";
+import { linuxComputerIpcHandlers } from "./ipc/linux-computer-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
 import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
 import { marketplaceAgentIpcHandlers } from "./ipc/marketplace-agent-handlers";
@@ -725,6 +726,7 @@ function registerIpcHandlers({
   crm,
   universalTeam,
   marionLife,
+  linuxComputers,
 }: ApplicationServices): void {
   const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
@@ -923,6 +925,7 @@ function registerIpcHandlers({
       translate: language.translate,
     }),
     ...marionLifeIpcHandlers(marionLife),
+    ...linuxComputerIpcHandlers(linuxComputers),
     ...screenshotIpcHandlers({
       source: screenshotSourceFor(process.platform),
       images: electronScreenshotImages,

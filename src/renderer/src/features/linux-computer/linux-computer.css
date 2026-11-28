@@ -1,0 +1,36 @@
+.linux-computer-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-4);
+}
+.linux-computer-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+.linux-computer-viewer-note {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+.linux-computer-screen {
+  overflow: hidden;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  outline: none;
+}
+.linux-computer-screen[data-control] {
+  cursor: crosshair;
+  border-color: var(--openbot-accent);
+}
+.linux-computer-screen:focus-visible {
+  box-shadow: var(--openbot-focus-ring);
+}
+.linux-computer-screen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}

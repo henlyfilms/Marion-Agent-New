@@ -13,6 +13,7 @@ export interface SettingsPort {
   onUniversalSkills: OpenBotDesktopApi["onUniversalSkills"];
   skills: Pick<OpenBotDesktopApi["skills"], "localList">;
   marionLife: OpenBotDesktopApi["marionLife"];
+  linuxComputer: OpenBotDesktopApi["linuxComputer"];
   getAgentMemoryLimitPreference: OpenBotDesktopApi["getAgentMemoryLimitPreference"];
   getAppBehaviorPreference: OpenBotDesktopApi["getAppBehaviorPreference"];
   getApprovalAutomation: OpenBotDesktopApi["getApprovalAutomation"];

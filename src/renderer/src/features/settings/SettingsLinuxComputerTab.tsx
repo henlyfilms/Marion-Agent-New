@@ -1,0 +1,187 @@
+import type { LinuxComputerLeftover, LinuxComputerOverview } from "@openbot/contracts/ipc";
+import {
+  Alert,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  Button,
+  ConfirmDialog,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+  SettingsSection,
+  TriangleAlert,
+} from "@openbot/ui";
+import { createSignal, For, onSettled, Show } from "solid-js";
+import { useI18n } from "../../i18n-context";
+import { settingsPort } from "./settings-port";
+
+const DOCKER_KEYS = {
+  found: "settings.linuxComputer.docker.found",
+  "not-running": "settings.linuxComputer.docker.notRunning",
+  missing: "settings.linuxComputer.docker.missing",
+} as const;
+
+const IMAGE_KEYS = {
+  unknown: "settings.linuxComputer.image.unknown",
+  missing: "settings.linuxComputer.image.missing",
+  ready: "settings.linuxComputer.image.ready",
+  building: "settings.linuxComputer.image.building",
+  failed: "settings.linuxComputer.image.failed",
+} as const;
+
+export function SettingsLinuxComputerTab() {
+  const i18n = useI18n();
+  const [overview, setOverview] = createSignal<LinuxComputerOverview | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
+  const [removing, setRemoving] = createSignal<LinuxComputerLeftover | null>(null);
+
+  onSettled(() => {
+    let active = true;
+    const port = settingsPort();
+    void port.linuxComputer
+      .overview()
+      .then((loaded) => {
+        if (active) setOverview(loaded);
+      })
+      .catch((failure: unknown) => {
+        if (active) setError(failure instanceof Error ? failure.message : i18n.t("settings.linuxComputer.failed"));
+      });
+    const stop = port.linuxComputer.onChanged((next) => setOverview(next));
+    return () => {
+      active = false;
+      stop();
+    };
+  });
+
+  async function run(action: () => Promise<LinuxComputerOverview>): Promise<void> {
+    setBusy(true);
+    try {
+      setOverview(await action());
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : i18n.t("settings.linuxComputer.failed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Show when={overview()}>
+      {(current) => (
+        <>
+          <SettingsSection title={i18n.t("settings.linuxComputer.title")}>
+            <ItemGroup class="settings-modal-card">
+              <Item data-settings-row="settings.linuxComputer.docker.title" class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{i18n.t("settings.linuxComputer.docker.title")}</ItemTitle>
+                  <ItemDescription>{i18n.t(DOCKER_KEYS[current().docker])}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    disabled={busy()}
+                    onClick={() => void run(() => settingsPort().linuxComputer.overview())}
+                  >
+                    {i18n.t("settings.linuxComputer.docker.check")}
+                  </Button>
+                </ItemActions>
+              </Item>
+              <Item data-settings-row="settings.linuxComputer.image.title" class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{i18n.t("settings.linuxComputer.image.title")}</ItemTitle>
+                  <ItemDescription>
+                    {i18n.t(IMAGE_KEYS[current().image], { image: current().imageName })}
+                  </ItemDescription>
+                  <Show when={current().image === "building" ? current().progress : null}>
+                    {(progress) => <ItemDescription>{progress()}</ItemDescription>}
+                  </Show>
+                  <Show when={current().error}>{(message) => <ItemDescription>{message()}</ItemDescription>}</Show>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    disabled={busy() || current().docker !== "found" || current().image === "building"}
+                    onClick={() => void run(() => settingsPort().linuxComputer.buildImage())}
+                  >
+                    {current().image === "ready"
+                      ? i18n.t("settings.linuxComputer.image.rebuild")
+                      : i18n.t("settings.linuxComputer.image.build")}
+                  </Button>
+                </ItemActions>
+              </Item>
+              <Item data-settings-row="settings.linuxComputer.about.title" class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{i18n.t("settings.linuxComputer.about.title")}</ItemTitle>
+                  <ItemDescription>{i18n.t("settings.linuxComputer.about.description")}</ItemDescription>
+                </ItemContent>
+              </Item>
+            </ItemGroup>
+          </SettingsSection>
+          <Show when={current().leftovers.length > 0}>
+            <SettingsSection title={i18n.t("settings.linuxComputer.leftovers.title")}>
+              <ItemGroup class="settings-modal-card">
+                <For each={current().leftovers}>
+                  {(leftover) => (
+                    <Item class="settings-modal-row">
+                      <ItemContent>
+                        <ItemTitle>{leftover.volume}</ItemTitle>
+                        <ItemDescription>{i18n.t("settings.linuxComputer.leftovers.description")}</ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          disabled={busy()}
+                          onClick={() => setRemoving(leftover)}
+                        >
+                          {i18n.t("settings.linuxComputer.leftovers.delete")}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  )}
+                </For>
+              </ItemGroup>
+            </SettingsSection>
+          </Show>
+          <ConfirmDialog
+            open={removing() !== null}
+            onCancel={() => setRemoving(null)}
+            title={i18n.t("settings.linuxComputer.leftovers.confirmTitle")}
+            description={i18n.t("settings.linuxComputer.leftovers.confirmDescription", {
+              volume: removing()?.volume ?? "",
+            })}
+            confirmLabel={i18n.t("settings.linuxComputer.leftovers.delete")}
+            onConfirm={async () => {
+              const target = removing();
+              if (!target) return;
+              await run(() => settingsPort().linuxComputer.removeLeftover({ agentId: target.agentId }));
+              setRemoving(null);
+            }}
+          />
+          <Show when={error()}>
+            {(message) => (
+              <Alert tone="danger" role="alert">
+                <AlertIcon>
+                  <TriangleAlert aria-hidden="true" />
+                </AlertIcon>
+                <AlertContent>
+                  <AlertDescription>{message()}</AlertDescription>
+                </AlertContent>
+              </Alert>
+            )}
+          </Show>
+        </>
+      )}
+    </Show>
+  );
+}

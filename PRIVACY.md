@@ -35,6 +35,11 @@ Marion Agent connects only to these destinations:
 - **Coding CLIs on the Mac** (Claude Code, Codex, Gemini) that an agent starts with `ask_coder`, and
   the Claude CLI for a cloud session (`start_cloud_session`). Each CLI sends the prompt and the
   files of the folder it works in to its own provider, under that provider's terms.
+- **Linux computers of agents**, only for agents whose owner turned one on. Building the image
+  (Settings > Linux computers) downloads the Debian base image from Docker Hub and packages from the
+  Debian mirrors. Each computer can reach the internet like a browser; the pages and services that
+  an agent opens there get what the agent sends. Its disk stays in Docker on the Mac. It gets no key
+  or setting of the Mac, and it sees only its own shared folder.
 - **Provider CLI and package downloads** from the provider's own release source, when the owner
   installs or updates a provider.
 - **The app update feed**, to find and download new versions of Marion Agent.

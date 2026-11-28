@@ -41,6 +41,7 @@ import { SettingsConnectionsTab } from "./SettingsConnectionsTab";
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
+import { SettingsLinuxComputerTab } from "./SettingsLinuxComputerTab";
 import { SettingsModelsTab } from "./SettingsModelsTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
 import { SettingsTeamTab } from "./SettingsTeamTab";
@@ -128,6 +129,10 @@ export function SettingsModal(props: SettingsModalProps) {
     onChange(value: string) {
       if (
         value === "general" ||
+        value === "models" ||
+        value === "team" ||
+        value === "connections" ||
+        value === "linux-computer" ||
         value === "appearance" ||
         value === "app-behavior" ||
         value === "notifications" ||
@@ -330,6 +335,10 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Tabs.Content value="computer-use" class="settings-modal-tab-panel" data-tab="computer-use">
           <ComputerUseSetup variant="settings" />
+        </Tabs.Content>
+
+        <Tabs.Content value="linux-computer" class="settings-modal-tab-panel" data-tab="linux-computer">
+          <SettingsLinuxComputerTab />
         </Tabs.Content>
 
         <Tabs.Content value="profile" class="settings-modal-tab-panel profile-panel" data-tab="profile">

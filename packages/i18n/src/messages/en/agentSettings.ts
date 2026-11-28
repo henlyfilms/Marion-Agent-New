@@ -290,4 +290,25 @@ export const messages = defineMessages("agentSettings", {
     "Site sign-ins stay in the old profile. The agent must sign in to these sites again.",
   "agentSettings.runtime.workspaceEnforcedProcess":
     "The whole {provider} process runs in a sandbox, so a write outside fails. Available on macOS only.",
+  "agentSettings.linuxComputer.title": "Linux computer",
+  "agentSettings.linuxComputer.failed": "The Linux computer could not do this. Try again.",
+  "agentSettings.linuxComputer.enabled.title": "Linux computer",
+  "agentSettings.linuxComputer.enabled.description":
+    "Give {name} its own Linux desktop in Docker, with a browser and a terminal. Docker Desktop or Colima must run on this Mac.",
+  "agentSettings.linuxComputer.alwaysOn.title": "Always on",
+  "agentSettings.linuxComputer.alwaysOn.description":
+    "Keep the computer running. When this is off, it sleeps after 20 minutes without use and starts again at the next use.",
+  "agentSettings.linuxComputer.state.absent": "Not created yet",
+  "agentSettings.linuxComputer.state.stopped": "Asleep",
+  "agentSettings.linuxComputer.state.starting": "Starting…",
+  "agentSettings.linuxComputer.state.running": "Running",
+  "agentSettings.linuxComputer.state.error": "Problem",
+  "agentSettings.linuxComputer.shareFolder": "Shared folder on this Mac: {path}",
+  "agentSettings.linuxComputer.wake": "Start",
+  "agentSettings.linuxComputer.hibernate": "Sleep",
+  "agentSettings.linuxComputer.takeControl": "Take control",
+  "agentSettings.linuxComputer.releaseControl": "Stop control",
+  "agentSettings.linuxComputer.controlOn": "Your clicks and keys go to the computer.",
+  "agentSettings.linuxComputer.controlOff": "Live view. It updates each second.",
+  "agentSettings.linuxComputer.screenLabel": "Screen of the Linux computer of {name}",
 });

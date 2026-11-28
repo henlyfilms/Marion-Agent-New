@@ -158,6 +158,7 @@ import {
   organizeLibrary,
   organizeLibraryToolSchema,
 } from "./library-folder-tools";
+import { handleLinuxComputerTool, LINUX_COMPUTER_TOOLS, type LinuxComputerToolsHost } from "./linux-computer-tools";
 import type { MailboxSync } from "./mailbox-sync";
 import { handleMarionTool, MARION_TOOLS, type MarionToolsHost } from "./marion-tools";
 import {
@@ -456,6 +457,7 @@ export interface OpenBotToolRouterOptions {
   clientBrowser?: ClientBrowser | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
   marionTools?: MarionToolsHost | null | undefined;
+  linuxComputer?: LinuxComputerToolsHost | null | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -466,6 +468,7 @@ export class OpenBotToolRouter {
   readonly #messageLimits: AgentMessageLimits;
   readonly #universalTeam: UniversalTeamSource | null;
   readonly #marionTools: MarionToolsHost | null;
+  readonly #linuxComputer: LinuxComputerToolsHost | null;
   readonly #mailboxSync: MailboxSync;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
@@ -532,6 +535,7 @@ export class OpenBotToolRouter {
     this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
     this.#universalTeam = options.universalTeam ?? null;
     this.#marionTools = options.marionTools ?? null;
+    this.#linuxComputer = options.linuxComputer ?? null;
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#attention = options.attention;
@@ -971,7 +975,7 @@ export class OpenBotToolRouter {
             );
             if (tool === "attach_files_to_response" || tool === "html_render" || tool === "set_backdrop")
               yield* Effect.uninterruptible(response);
-            else if (tool === "web_search" || tool === "read_video") {
+            else if (tool === "web_search" || tool === "read_video" || LINUX_COMPUTER_TOOLS.has(tool)) {
               if (toolRequest.signal?.aborted) return;
               yield* response.pipe(Effect.raceFirst(requestAborted(toolRequest.signal)));
             } else yield* response;
@@ -2121,6 +2125,13 @@ export class OpenBotToolRouter {
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
       });
     }
+
+    if (LINUX_COMPUTER_TOOLS.has(params.tool))
+      return yield* handleLinuxComputerTool(params, this.#linuxComputer, {
+        agentId: this.#requireAgent(senderAgentId).id,
+        approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
+        redact: (text) => this.#hooks.redactMcpForAgent(text),
+      });
 
     if (MARION_TOOLS.has(params.tool)) {
       const agent = this.#requireAgent(senderAgentId);

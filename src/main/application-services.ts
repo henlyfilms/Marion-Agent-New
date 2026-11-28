@@ -31,6 +31,7 @@ import {
   isLocalVoiceModelId,
   isManagedToolRuntime,
   isUpdateBusyPhase,
+  LINUX_COMPUTER_IMAGE,
   LOCAL_OWNER_ID,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
@@ -74,6 +75,8 @@ import { stripeSource } from "../backend/crm/crm-stripe";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
+import { spawnDockerCli } from "../backend/linux-computer/docker-cli";
+import { makeDockerRuntime } from "../backend/linux-computer/docker-runtime";
 import { MailboxStore } from "../backend/mailbox-store";
 import { McpOAuth } from "../backend/mcp-oauth-provider";
 import { OpenBotDatabase } from "../backend/openbot-database";
@@ -215,6 +218,7 @@ import { LibraryFoldersService } from "./library-folders-service";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
+import { LINUX_COMPUTER_SETTINGS_FILE, LinuxComputerService, linuxComputersStore } from "./linux-computer-service";
 import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./linux-wayland-output";
 import { LocalPerson } from "./local-person";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
@@ -479,6 +483,7 @@ const TEARDOWN_ORDER = {
   githubConnector: 107,
   marionLife: 107.55,
   coderRelay: 107.56,
+  linuxComputers: 107.57,
   linkAccount: 107.5,
   nearWallet: 107.6,
   automation: 108,
@@ -527,6 +532,7 @@ export interface ApplicationServices {
   localSignInPages: LocalSignInPages;
   githubConnector: GitHubConnectorService;
   marionLife: MarionLifeService;
+  linuxComputers: LinuxComputerService;
   linkAccount: LinkAccountService;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
@@ -1560,6 +1566,27 @@ export async function createApplicationServices({
   });
   await runCauseEffect(coderRelay.load());
   teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => coderRelay.dispose());
+  const linuxComputerSettings = linuxComputersStore(join(app.getPath("userData"), LINUX_COMPUTER_SETTINGS_FILE));
+  await runCauseEffect(linuxComputerSettings.load());
+  const dockerCli = spawnDockerCli();
+  const linuxComputers: LinuxComputerService = new LinuxComputerService({
+    settings: linuxComputerSettings,
+    cli: dockerCli,
+    image: LINUX_COMPUTER_IMAGE,
+    imageSource: app.isPackaged ? join(process.resourcesPath, "desktop") : resolve(__dirname, "../../desktop"),
+    runtime: makeDockerRuntime({
+      cli: dockerCli,
+      image: LINUX_COMPUTER_IMAGE,
+      shareFolder: (agentId) => linuxComputers.shareFolder(agentId),
+    }),
+    agents: () => service.listAgents(),
+    changed: (overview) => {
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.linuxComputer.changed, overview);
+    },
+  });
+  linuxComputers.start();
+  teardown.push(TEARDOWN_ORDER.linuxComputers, "the Linux computers", () => linuxComputers.dispose());
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -1699,6 +1726,7 @@ export async function createApplicationServices({
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
     },
     marionTools: { coder: coderRelay, cloud: cloudSessionHost(claudeCloudProcess) },
+    linuxComputer: linuxComputers.toolsHost,
     mcpServerKeys: {
       authorization: (mcpServerId) => (mcpServerId === MARION_LIFE_MCP_SERVER_ID ? marionLifeKey.get() : null),
     },
@@ -1959,6 +1987,9 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.marionLife, "Marion Life", () => marionLife.dispose());
   service.on("agentDeleting", (snapshot) => {
     void Effect.runPromise(marionLife.recordDeletedAgent(snapshot, "sidebar"));
+  });
+  service.on("agentDeleting", (snapshot) => {
+    void Effect.runPromise(linuxComputers.agentDeleted(snapshot.agent.id));
   });
   const claudeTurnStarts = new Map<string, number>();
   service.on("event", (event) => {
@@ -2726,6 +2757,7 @@ export async function createApplicationServices({
   return {
     service,
     marionLife,
+    linuxComputers,
     pluginCatalog,
     workflows: workflowRuntime,
     workflowFiles,

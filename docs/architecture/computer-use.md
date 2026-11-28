@@ -392,3 +392,49 @@ OpenBot session, each call fails with "The browser access host is unavailable" (
 Agents use the OpenBot browser, or the user's Chrome through the OpenBot extension. The value does
 not change, so it is not in the session fingerprint: a resumed session gets it, and no session is
 replaced.
+
+## Linux computers
+
+An agent can have its own Linux computer: a Debian desktop (XFCE, Chromium, TigerVNC as the X
+server, xdotool, ImageMagick) in a Docker container on the Mac. It is off by default. The owner turns
+it on per agent in the agent settings; the choice is in `marion-linux-computers-v1.json` in the
+profile folder, not in the database. The image comes from `desktop/` (shipped as an extra resource),
+is named by `LINUX_COMPUTER_IMAGE`, and is built only when the owner clicks Build in Settings > Linux
+computers. CI never builds or pulls it.
+
+| Part | File |
+| --- | --- |
+| Rules: names, `docker run` arguments, inputs, shell approval | `src/backend/linux-computer/computer-rules.ts` |
+| `ComputerRuntime` service (Effect `Context.Service`) | `src/backend/linux-computer/computer-runtime.ts` |
+| Docker CLI adapter and Docker implementation | `src/backend/linux-computer/docker-cli.ts`, `docker-runtime.ts` |
+| Fake implementation for tests | `src/backend/linux-computer/fake-computer-runtime.ts` |
+| Idle decisions | `src/backend/linux-computer/idle-hibernation.ts` |
+| Agent tools | `src/backend/agent/linux-computer-tools.ts` |
+| Settings, viewer, hibernation timer, quit | `src/main/linux-computer-service.ts` |
+
+Limits that each computer has:
+
+- The container `marion-agent-<agentId>` uses its own bridge network and its own named volume at
+  `/workspace`. The only host mount is `<agent workspace>/Linux computer share` at `/share`.
+- `--cap-drop=ALL`, `no-new-privileges`, 2 CPUs, 2 GB memory without swap, 384 processes, a 256 MB
+  `/tmp`. No privileged mode, no published port, no Docker socket.
+- The Docker CLI runs with an allowlist environment (`PATH`, `HOME` and `DOCKER_*`). No key of the
+  Mac reaches the CLI or the container. `docker run` passes no `--env`.
+- The X server listens only inside the container. The viewer takes a JPEG screenshot each second
+  through `docker exec` while it is open, so no VNC port or relay exists. Owner control is refused
+  unless the viewer received a frame in the last 5 seconds.
+- `computer_shell` commands go through `commandReason` in `owner-approval-rules.ts` with
+  `/workspace`, `/tmp` and the home folder as the workspace roots. A push, deploy, send, payment or
+  deletion outside those roots (also in `/share`) needs the owner's approval card each time.
+
+Life cycle: a tool call starts the computer. A sweep each minute stops a computer 20 minutes after
+its last tool call or owner control, unless the agent has "Always on" or a tool call still runs.
+Teardown stops all containers with the label `marion-agent.computer=1` (`docker stop --time 5`).
+When an agent is deleted, its container and network go; its volume stays and shows in Settings as a
+disk of a deleted agent until the owner deletes it after a confirmation.
+
+The feature is local only: it needs the Docker engine of the computer that runs Marion Agent.
+
+`bun run test:linux-computer` (`scripts/linux-computer-e2e.ts`) starts a computer from the image,
+runs `echo ok`, takes a screenshot, checks the approval card, hibernates, wakes and stops it. It
+skips with a message when Docker or the image is missing; `--build` builds the image first.

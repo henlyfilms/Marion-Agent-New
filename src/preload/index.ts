@@ -280,6 +280,11 @@ import {
   decodeDynamicIslandPreference,
   decodeDynamicIslandPresentation,
 } from "./dynamic-island-decoding";
+import {
+  decodeLinuxComputerAgentView,
+  decodeLinuxComputerFrame,
+  decodeLinuxComputerOverview,
+} from "./linux-computer-decoding";
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
 import {
@@ -777,6 +782,18 @@ const openbotApi: OpenBotDesktopApi = {
     addComposio: decodeVoid,
     changed: decodeMarionLifeState,
     connectivity: decodeConnectivityNotice,
+  }),
+  linuxComputer: bridgeGroup(IPC_ENDPOINTS.linuxComputer, {
+    overview: decodeLinuxComputerOverview,
+    buildImage: decodeLinuxComputerOverview,
+    removeLeftover: decodeLinuxComputerOverview,
+    agent: decodeLinuxComputerAgentView,
+    setSettings: decodeLinuxComputerAgentView,
+    wake: decodeLinuxComputerAgentView,
+    hibernate: decodeLinuxComputerAgentView,
+    frame: decodeLinuxComputerFrame,
+    control: decodeVoid,
+    changed: decodeLinuxComputerOverview,
   }),
   screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {
     listRecent: decodeRecentScreenshotList,

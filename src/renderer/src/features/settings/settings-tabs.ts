@@ -7,6 +7,7 @@ import {
   Cpu,
   Keyboard,
   Mic,
+  Monitor,
   MousePointer2,
   Palette,
   PanelRight,
@@ -31,6 +32,7 @@ export type SettingsTab =
   | "dynamic-island"
   | "agent-dock"
   | "computer-use"
+  | "linux-computer"
   | "profile"
   | "updates";
 
@@ -250,6 +252,18 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: MousePointer2,
     group: "settings.sections.group.thisComputer",
     rows: [{ titleKey: "computerUse.permissions.title", descriptionKey: "computerUse.permissions.description" }],
+  },
+  {
+    value: "linux-computer",
+    titleKey: "settings.tab.linuxComputer.title",
+    descriptionKey: "settings.tab.linuxComputer.description",
+    icon: Monitor,
+    group: "settings.sections.group.thisComputer",
+    rows: [
+      { titleKey: "settings.linuxComputer.docker.title" },
+      { titleKey: "settings.linuxComputer.image.title" },
+      { titleKey: "settings.linuxComputer.about.title", descriptionKey: "settings.linuxComputer.about.description" },
+    ],
   },
   {
     value: "updates",

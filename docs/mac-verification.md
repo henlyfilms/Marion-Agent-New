@@ -170,6 +170,37 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 - [ ] Turn Wi-Fi off for a minute, then on: one "offline" notice and one "back online" notice.
       Close the lid for 2 minutes: one "woke" notice, then "back online" after the next finished turn.
 
+## Linux computers (Phase 7)
+
+- [ ] Without Docker: Settings > Linux computers says "Docker is not installed" and the agent tools
+      fail with "Install Docker Desktop or Colima".
+- [ ] With Colima stopped (`colima stop`): Settings says "not running"; a tool call fails with the
+      start instruction. Repeat with Docker Desktop quit.
+- [ ] With Colima (`colima start`) and with Docker Desktop: Build in Settings > Linux computers shows
+      progress lines and ends with "ready". `docker image ls` lists `marion-agent-desktop:1`.
+- [ ] An agent with "Linux computer" off: `computer_screenshot` fails with "Your Linux computer is
+      off" and no container starts.
+- [ ] Turn it on in the agent settings > Linux computer. Ask the agent to run `echo ok` with
+      `computer_shell`, take a screenshot and open `https://example.com` with `open_browser`. The
+      Chromium window shows in the screenshot.
+- [ ] `docker inspect marion-agent-<agentId>`: no `Privileged`, `CapDrop` ALL, `Memory` 2 GB,
+      `NanoCpus` 2, no published ports, network `marion-agent-<agentId>`, mounts only the volume at
+      `/workspace` and `<workspace>/Linux computer share` at `/share`. `docker exec ... env` shows no
+      key of the Mac.
+- [ ] Ask the agent to run `git push` in its computer: an approval card shows. Decline: nothing runs.
+- [ ] A background job (`background: true`) returns the log and exit files; `tail` shows the output.
+- [ ] The live view updates each second while it is open. Take control: a click, a key and the wheel
+      act on the computer. Close the view and wait 6 seconds: control from the old view is refused.
+- [ ] Hibernation: with "Always on" off, the container stops 20 minutes after the last tool call
+      (`docker ps`). The next tool call starts it again, and the files in `/workspace` are still there.
+      With "Always on" on, it keeps running.
+- [ ] Quit Marion Agent with two computers running: `docker ps --filter label=marion-agent.computer=1`
+      is empty after the quit. The volumes stay (`docker volume ls`).
+- [ ] Delete the agent: its container and network go away, its volume stays and shows under
+      "Disks of deleted agents". Delete disk asks first; after it, `docker volume ls` has no volume.
+- [ ] `bun run test:linux-computer -- --build` on the Mac passes and writes
+      `.openbot-build/linux-computer-e2e/report.json` and `screen.jpg`.
+
 ## Permissions and native features
 
 - [ ] Microphone permission is asked once. Dictation works and stays with its chat when you switch
@@ -177,7 +208,6 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 - [ ] The recent screenshots picker (Cmd+Shift+S) shows the 3 newest screenshots and attaches one.
 - [ ] Screen Recording and Accessibility permissions work for Computer Use.
 - [ ] Native notifications show plain text and close when dismissed.
-- [ ] Docker or Colima agent desktops start, show in the viewer, and sleep when idle.
 
 ## Recovery
 

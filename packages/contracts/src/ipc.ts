@@ -76,6 +76,7 @@ export * from "./ipc-hosted-sites";
 export * from "./ipc-instance-transfer";
 export * from "./ipc-library-folders";
 export * from "./ipc-link-account";
+export * from "./ipc-linux-computer";
 export * from "./ipc-machine-resources";
 export * from "./ipc-marion-life";
 export * from "./ipc-marketplace-agents";

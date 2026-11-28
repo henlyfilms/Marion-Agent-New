@@ -11,7 +11,18 @@ import {
   type TestRoutineInput,
   userAssignedSkills,
 } from "@openbot/contracts/ipc";
-import { Blocks, BookMarked, CalendarClock, FileText, Folder, Gauge, Puzzle, Table2, Upload } from "@openbot/ui";
+import {
+  Blocks,
+  BookMarked,
+  CalendarClock,
+  FileText,
+  Folder,
+  Gauge,
+  Monitor,
+  Puzzle,
+  Table2,
+  Upload,
+} from "@openbot/ui";
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
@@ -42,6 +53,7 @@ import { createBrowserProfilesStore } from "../browser/stores/browser-profiles-s
 import { type AgentFilesOptions, AgentFilesSettings } from "../files/AgentFilesSettings";
 import { filesPort } from "../files/files-port";
 import { createStorageUsage } from "../files/storage-usage";
+import { AgentLinuxComputerView } from "../linux-computer/AgentLinuxComputerView";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
 import { AgentRoutinesSettings, type DetailLeaveGuard, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
 import { AgentSkillsModal, type AgentSkillsMode, type SkillDetail } from "./AgentSkillsModal";
@@ -152,6 +164,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     routines: { count: 0, open: false },
     files: { open: false },
     instructions: { open: false },
+    linuxComputer: { open: false },
     skills: { count: 0, open: false, reopenAfterMarketplace: false },
   });
   const browserProfiles = createMemo(() => {
@@ -457,6 +470,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       state.skills.open = detail === "skills";
       state.routines.open = detail === "routines";
       state.files.open = false;
+      state.linuxComputer.open = false;
     });
     setPanelReveal(detail === "skills" ? null : request);
   }
@@ -483,7 +497,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           id: "agent-settings-save-failed",
         })
       }
-      detailOpen={draft.routines.open || draft.files.open || draft.memories.open || draft.instructions.open}
+      detailOpen={
+        draft.routines.open ||
+        draft.files.open ||
+        draft.memories.open ||
+        draft.instructions.open ||
+        draft.linuxComputer.open
+      }
       links={
         <>
           <Show when={sessionSettings()}>
@@ -566,8 +586,19 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               </Show>
             </SettingsLinkGroup>
           </Show>
-          <Show when={routinesShown() || props.onOpenUsage || props.onOpenApps || props.onPublish}>
+          <Show when={routinesShown() || props.onOpenUsage || props.onOpenApps || props.onPublish || props.localHost}>
             <SettingsLinkGroup inset title={t("agentSettings.groups.does")}>
+              <Show when={props.localHost}>
+                <SettingsLinkRow
+                  icon={<Monitor aria-hidden="true" />}
+                  label={t("agentSettings.linuxComputer.title")}
+                  onClick={() =>
+                    setDraft((state) => {
+                      state.linuxComputer.open = true;
+                    })
+                  }
+                />
+              </Show>
               <Show when={routinesShown()}>
                 <SettingsLinkRow
                   icon={<CalendarClock aria-hidden="true" />}
@@ -622,6 +653,18 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             onClose={props.onClose}
           />
         )}
+      </Show>
+      <Show when={draft.linuxComputer.open && props.localHost}>
+        <AgentLinuxComputerView
+          agentId={props.agent.id}
+          agentName={props.agent.name}
+          onBack={() =>
+            setDraft((state) => {
+              state.linuxComputer.open = false;
+            })
+          }
+          onClose={props.onClose}
+        />
       </Show>
       <Show when={draft.files.open && props.files}>
         {(files) => (

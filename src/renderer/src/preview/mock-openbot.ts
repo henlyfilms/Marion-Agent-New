@@ -102,6 +102,7 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
+  DEFAULT_LINUX_COMPUTER_SETTINGS,
   DEFAULT_MACHINE_ALERT_SETTINGS,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
   DEFAULT_MODEL_DEFAULTS,
@@ -131,6 +132,10 @@ import {
   isPromptCacheTtl,
   isReleasedRoutineSchedule,
   isSkillLearningMode,
+  LINUX_COMPUTER_IMAGE,
+  type LinuxComputerAgentView,
+  type LinuxComputerOverview,
+  type LinuxComputerSettings,
   LOCAL_SERVER_ID,
   MARION_LIFE_ENDPOINT,
   type MachineAlertSettings,
@@ -1468,6 +1473,57 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
+    linuxComputer: (() => {
+      let overview: LinuxComputerOverview = {
+        docker: "found",
+        image: "missing",
+        imageName: LINUX_COMPUTER_IMAGE,
+        progress: null,
+        error: null,
+        leftovers: [],
+      };
+      const settings = new Map<string, LinuxComputerSettings>();
+      const running = new Set<string>();
+      const view = (agentId: string): LinuxComputerAgentView => {
+        const current = settings.get(agentId) ?? DEFAULT_LINUX_COMPUTER_SETTINGS;
+        return {
+          agentId,
+          settings: current,
+          state: !current.enabled ? "absent" : running.has(agentId) ? "running" : "stopped",
+          error: null,
+          shareFolder: null,
+        };
+      };
+      return {
+        overview: async () => overview,
+        buildImage: async () => {
+          overview = { ...overview, image: "ready" };
+          return overview;
+        },
+        removeLeftover: async ({ agentId }) => {
+          overview = { ...overview, leftovers: overview.leftovers.filter((item) => item.agentId !== agentId) };
+          return overview;
+        },
+        agent: async ({ agentId }) => view(agentId),
+        setSettings: async ({ agentId, enabled, alwaysOn }) => {
+          const current = settings.get(agentId) ?? DEFAULT_LINUX_COMPUTER_SETTINGS;
+          settings.set(agentId, { enabled: enabled ?? current.enabled, alwaysOn: alwaysOn ?? current.alwaysOn });
+          if (enabled === false) running.delete(agentId);
+          return view(agentId);
+        },
+        wake: async ({ agentId }) => {
+          running.add(agentId);
+          return view(agentId);
+        },
+        hibernate: async ({ agentId }) => {
+          running.delete(agentId);
+          return view(agentId);
+        },
+        frame: async () => null,
+        control: async () => undefined,
+        onChanged: () => () => undefined,
+      };
+    })(),
     marionLife: (() => {
       let state: MarionLifeState = {
         hasKey: false,

@@ -366,6 +366,15 @@ import type {
 } from "./ipc-instance-transfer";
 import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-folders";
 import type { LinkAccountStatus } from "./ipc-link-account";
+import type {
+  LinuxComputerAgentInput,
+  LinuxComputerAgentView,
+  LinuxComputerControlInput,
+  LinuxComputerFrame,
+  LinuxComputerOverview,
+  RemoveLinuxComputerLeftoverInput,
+  SetLinuxComputerSettingsInput,
+} from "./ipc-linux-computer";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type {
   AddComposioServerInput,
@@ -834,6 +843,20 @@ export const IPC_ENDPOINTS = {
     addComposio: request<AddComposioServerInput, void>()("marion-life:add-composio"),
     changed: event<MarionLifeState>()("marion-life:changed"),
     connectivity: event<ConnectivityNotice>()("marion-life:connectivity"),
+  },
+  linuxComputer: {
+    overview: request<undefined, LinuxComputerOverview>()("linux-computer:overview"),
+    buildImage: request<undefined, LinuxComputerOverview>()("linux-computer:build-image"),
+    removeLeftover: request<RemoveLinuxComputerLeftoverInput, LinuxComputerOverview>()(
+      "linux-computer:remove-leftover",
+    ),
+    agent: request<LinuxComputerAgentInput, LinuxComputerAgentView>()("linux-computer:agent"),
+    setSettings: request<SetLinuxComputerSettingsInput, LinuxComputerAgentView>()("linux-computer:set-settings"),
+    wake: request<LinuxComputerAgentInput, LinuxComputerAgentView>()("linux-computer:wake"),
+    hibernate: request<LinuxComputerAgentInput, LinuxComputerAgentView>()("linux-computer:hibernate"),
+    frame: request<LinuxComputerAgentInput, LinuxComputerFrame | null>()("linux-computer:frame"),
+    control: request<LinuxComputerControlInput, void>()("linux-computer:control"),
+    changed: event<LinuxComputerOverview>()("linux-computer:changed"),
   },
   screenshots: {
     listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),
@@ -1605,6 +1628,7 @@ export const IPC_GROUP_PATHS = {
   macAutomation: "macAutomation",
   screenshots: "screenshots",
   marionLife: "marionLife",
+  linuxComputer: "linuxComputer",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",
   customProviders: "customProviders",

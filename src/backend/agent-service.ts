@@ -253,6 +253,7 @@ import {
 import type { ImageFitter } from "./agent/image-reader";
 import { InstructionsChanges } from "./agent/instructions-changes";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
+import type { LinuxComputerToolsHost } from "./agent/linux-computer-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
 import { MailboxSync } from "./agent/mailbox-sync";
 import type { MarionToolsHost } from "./agent/marion-tools";
@@ -526,6 +527,7 @@ export interface AgentServiceOptions {
   githubConnector?: GitHubConnectorSource | null;
   mcpServerKeys?: McpServerKeys | null;
   marionTools?: MarionToolsHost | null;
+  linuxComputer?: LinuxComputerToolsHost | null;
   passwordVault?: PasswordVault | null;
   vaultItems?: VaultItems | null;
   linkWallet?: LinkWallet | null;
@@ -2122,6 +2124,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       messageLimits: this.#messageLimits,
       universalTeam: options.universalTeam ?? null,
       marionTools: options.marionTools ?? null,
+      linuxComputer: options.linuxComputer ?? null,
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
       mailbox,

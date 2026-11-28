@@ -47,6 +47,17 @@
   shows the session link.
 - When the Mac goes offline or wakes from a long sleep, one notice shows for that outage, and one
   more when work continues.
+- An agent can have its own Linux computer (off by default; agent settings > Linux computer): a
+  Debian desktop with XFCE, Chromium and a terminal in Docker Desktop or Colima. Tools:
+  `computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`,
+  `computer_drag`, `open_browser` and `computer_shell` (1 to 290 seconds, background jobs). Each
+  computer has its own disk, network and limits (2 CPUs, 2 GB), no privileged mode and no access to
+  the Mac except its shared folder. A push, deploy, send or deletion in it asks the owner first.
+- A Linux computer sleeps after 20 minutes without use unless it is always on, starts again at the
+  next tool call, and stops when Marion Agent quits. The agent settings show a live view, and the
+  owner can take control. Settings > Linux computers shows the Docker status, builds the image and
+  deletes the disks of deleted agents after a confirmation.
+- Settings: the Models, Team and Connections tabs open again when you click them.
 
 ### Removed
 

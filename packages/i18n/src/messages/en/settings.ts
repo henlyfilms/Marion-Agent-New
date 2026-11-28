@@ -782,4 +782,33 @@ export const messages = defineMessages("settings", {
   "settings.transfer.copy.tileText": "Send agents to another of your servers.",
   "settings.transfer.copy.notCopied":
     "Their channels, routine flows, workflows, and the Shared folder are copied too. API keys, sign-ins, connectors, and chat history are not copied. Set them up again on the other server.",
+  "settings.tab.linuxComputer.title": "Linux computers",
+  "settings.tab.linuxComputer.description": "Docker, the desktop image and the disks of agent computers.",
+  "settings.linuxComputer.title": "Linux computers",
+  "settings.linuxComputer.failed": "Marion Agent could not do this. Try again.",
+  "settings.linuxComputer.docker.title": "Docker",
+  "settings.linuxComputer.docker.found": "Docker is running.",
+  "settings.linuxComputer.docker.notRunning":
+    "Docker is installed but not running. Open Docker Desktop, or run colima start in Terminal.",
+  "settings.linuxComputer.docker.missing": "Docker is not installed. Install Docker Desktop or Colima.",
+  "settings.linuxComputer.docker.check": "Check again",
+  "settings.linuxComputer.image.title": "Desktop image",
+  "settings.linuxComputer.image.unknown": "Start Docker to see the image {image}.",
+  "settings.linuxComputer.image.missing":
+    "The image {image} is not on this Mac. Build it once (about 1 GB of downloads).",
+  "settings.linuxComputer.image.ready": "The image {image} is ready.",
+  "settings.linuxComputer.image.building": "Building {image}…",
+  "settings.linuxComputer.image.failed": "The image {image} did not build.",
+  "settings.linuxComputer.image.build": "Build",
+  "settings.linuxComputer.image.rebuild": "Build again",
+  "settings.linuxComputer.about.title": "How it works",
+  "settings.linuxComputer.about.description":
+    "Turn on a Linux computer for an agent in its agent settings. Each computer has its own disk and network, no access to this Mac except its shared folder, and stops when you quit Marion Agent.",
+  "settings.linuxComputer.leftovers.title": "Disks of deleted agents",
+  "settings.linuxComputer.leftovers.description":
+    "The agent was deleted. Its Linux computer disk is still on this Mac.",
+  "settings.linuxComputer.leftovers.delete": "Delete disk",
+  "settings.linuxComputer.leftovers.confirmTitle": "Delete this disk?",
+  "settings.linuxComputer.leftovers.confirmDescription":
+    "This deletes the disk {volume} and all files on it. You cannot undo this.",
 });
