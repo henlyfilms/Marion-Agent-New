@@ -125,7 +125,13 @@ async function launch(userData: string) {
   const log = openSync(join(OUT, "electron.log"), "a");
   const child = spawn(
     electronPath,
-    [bundle, `--user-data=${userData}`, `--ready-file=${readyFile}`, `--fifo=${fifo}`],
+    [
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      bundle,
+      `--user-data=${userData}`,
+      `--ready-file=${readyFile}`,
+      `--fifo=${fifo}`,
+    ],
     {
       env: withoutElectronRuntimeFlags(process.env),
       stdio: ["pipe", log, log],

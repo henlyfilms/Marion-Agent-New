@@ -4,13 +4,10 @@ import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-pro
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/SidebarChromeExtensionCard";
-import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
-import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import { withExecutiveFirst, withoutUnpinnedExecutive } from "@openbot/ui/features/sidebar/sidebar-pins";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
@@ -39,8 +36,6 @@ import { DevWorktreeLabel } from "./DevWorktreeLabel";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
 import { useSidebar } from "./sidebar-context";
 
-const CHROME_EXTENSION_DISMISSED_STORAGE_KEY = "openbot:chrome-extension-card-dismissed";
-
 export function WorkspaceSidebar() {
   const { t } = useText();
   const layout = useLayout();
@@ -67,11 +62,11 @@ export function WorkspaceSidebar() {
   const [learningCount, setLearningCount] = createSignal(0);
   onSettled(() => {
     const stop = appPort().learning.onChanged((change) => setLearningCount(change.pendingCount));
-    onCleanup(stop);
     void appPort()
       .learning.overview()
       .then((overview) => setLearningCount(overview?.pendingCount ?? 0))
       .catch(() => undefined);
+    return stop;
   });
   const {
     agentList,
@@ -82,7 +77,6 @@ export function WorkspaceSidebar() {
     duplicatingAgentIds,
     openAgentSetup,
     userHiddenAgents,
-    userHiddenAgentIds,
     userPausedAgentIds,
     userHiddenAgentsWork,
     mutedAgentIds,
@@ -140,34 +134,6 @@ export function WorkspaceSidebar() {
   } = useSidebar();
   const executiveAgentId = createMemo(() => agentList().find((agent) => agent.executive === true)?.id ?? null);
   const shownPinnedItems = createMemo(() => withExecutiveFirst(pinnedSidebarItems(), executiveAgentId()));
-  const promoCrew = createMemo(() =>
-    sidebarAgentOrder(agentList(), {
-      layout: sidebarLayout(),
-      pinnedItems: pinnedSidebarItems(),
-      hiddenAgentIds: userHiddenAgentIds(),
-    }).filter((agent) => !userHiddenAgentIds().has(agent.id)),
-  );
-  const [chromeExtensionDismissed, setChromeExtensionDismissed] = createSignal(
-    window.localStorage.getItem(CHROME_EXTENSION_DISMISSED_STORAGE_KEY) === "true",
-  );
-  const chromeExtensionCard: SidebarPromoCard = {
-    id: "chrome-extension",
-    get label() {
-      return t("sidebar.chromeExtension.title");
-    },
-    content: () => (
-      <SidebarChromeExtensionCard
-        agents={promoCrew()}
-        onAdd={() => void appPort().openExternal("chrome-extension")}
-        onDismiss={() => {
-          window.localStorage.setItem(CHROME_EXTENSION_DISMISSED_STORAGE_KEY, "true");
-          setChromeExtensionDismissed(true);
-        }}
-      />
-    ),
-  };
-  const chromeExtensionCardShown = createMemo(() => !chromeExtensionDismissed());
-  const promoCards = createMemo(() => (chromeExtensionCardShown() ? [chromeExtensionCard] : []));
   const alertCards = createSidebarAlertCards(activeServer);
   createEffect(serverSettingsOpen, (open, wasOpen) => {
     if (!open && wasOpen) alertCards.refresh();
@@ -334,9 +300,6 @@ export function WorkspaceSidebar() {
             members={teamPresence().members}
             onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
           />
-          <Show when={!platform.landingPreview && !alertCards.shown()}>
-            <SidebarPromoDeck cards={promoCards()} />
-          </Show>
           <SidebarUpdateIsland />
         </>
       }

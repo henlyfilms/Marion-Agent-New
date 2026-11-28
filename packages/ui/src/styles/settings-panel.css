@@ -423,3 +423,7 @@
   gap: var(--openbot-space-2);
   padding: 0 var(--openbot-space-3);
 }
+
+.settings-link-group-inset > .settings-link-note {
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+}

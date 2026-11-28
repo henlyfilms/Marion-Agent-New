@@ -1507,7 +1507,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       <Show
                         when={!defaults().followsDefaultModel}
                         fallback={
-                          <Text>
+                          <Text class="settings-link-note" tone="secondary">
                             {t("agentSettings.runtime.followsDefaultModel", { model: defaults().defaultModelName })}
                           </Text>
                         }
@@ -1522,7 +1522,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       <Show
                         when={defaults().effortSource === "agent_override"}
                         fallback={
-                          <Text>
+                          <Text class="settings-link-note" tone="secondary">
                             {t("agentSettings.runtime.effortFromDefault", { effort: defaults().defaultEffortName })}
                           </Text>
                         }

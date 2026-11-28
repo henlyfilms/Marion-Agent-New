@@ -31,7 +31,7 @@ import {
   TriangleAlert,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { settingsPort } from "./settings-port";
 
@@ -114,8 +114,7 @@ export function SettingsLearningTab() {
 
   onSettled(() => {
     void load();
-    const stop = settingsPort().learning.onChanged(() => void load());
-    onCleanup(stop);
+    return settingsPort().learning.onChanged(() => void load());
   });
 
   async function run(action: () => Promise<void>): Promise<void> {

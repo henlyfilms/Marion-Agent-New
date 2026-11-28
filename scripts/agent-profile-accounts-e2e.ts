@@ -678,7 +678,7 @@ try {
   );
 
   const photoSource = join(root, "photo.png");
-  await copyFile(resolve(import.meta.dirname, "../apps/auth-api/public/apple-touch-icon.png"), photoSource);
+  await copyFile(resolve(import.meta.dirname, "../build/icon-dev.png"), photoSource);
   const photo = await callTool("set photo", coordinator.id, "update_profile", {
     agentId: coordinator.id,
     avatarPath: photoSource,

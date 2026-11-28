@@ -14,6 +14,7 @@ import type {
   CustomProviderSummary,
   ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
+import { BUILT_IN_REASONING_EFFORT, effortWithin } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { Button, Field, Input, Textarea } from "@openbot/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
@@ -352,8 +353,11 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
 
   const modelOption = (provider: AgentProviderId, model: AgentModelId) =>
     props.modelOptions?.find((option) => option.provider === provider && option.id === model);
-  const reasoningEffort = () =>
-    props.value.reasoningEffort ?? modelOption(props.value.provider, props.value.model)?.defaultReasoningEffort;
+  const reasoningEffort = () => {
+    if (props.value.reasoningEffort) return props.value.reasoningEffort;
+    const option = modelOption(props.value.provider, props.value.model);
+    return option ? effortWithin(BUILT_IN_REASONING_EFFORT, option) : undefined;
+  };
 
   function selectModel(
     model: AgentModelId,

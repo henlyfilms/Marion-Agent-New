@@ -30,7 +30,10 @@ function runElectron(): Promise<number | null> {
   };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolveExit, reject) => {
-    const child = spawn(ELECTRON, [BUNDLE], { env, stdio: ["ignore", "inherit", "inherit"] });
+    const child = spawn(ELECTRON, [...(process.platform === "linux" ? ["--no-sandbox"] : []), BUNDLE], {
+      env,
+      stdio: ["ignore", "inherit", "inherit"],
+    });
     const deadline = setTimeout(() => child.kill("SIGKILL"), 120_000);
     child.once("error", reject);
     child.once("exit", (code) => {

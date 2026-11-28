@@ -401,7 +401,7 @@ function isAddressPortAvailable(port: number, host: "127.0.0.1" | "::1"): Promis
         finish(false);
         return;
       }
-      if (host === "::1" && (error.code === "EADDRNOTAVAIL" || error.code === "EAFNOSUPPORT")) {
+      if (host === "::1" && ipv6LoopbackMissing(error)) {
         finish(true);
         return;
       }
@@ -411,6 +411,10 @@ function isAddressPortAvailable(port: number, host: "127.0.0.1" | "::1"): Promis
       server.close(() => finish(true));
     });
   });
+}
+
+function ipv6LoopbackMissing(error: NodeJS.ErrnoException): boolean {
+  return error.code === undefined || error.code === "EADDRNOTAVAIL" || error.code === "EAFNOSUPPORT";
 }
 
 function readPort(value: string | undefined): number | undefined {

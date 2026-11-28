@@ -74,7 +74,14 @@
   you" with the count. A weekly cleanup (off by default) proposes merges, team facts and the
   removal of expired facts. Learning works only on this Mac.
 
+### Fixed
+
+- The app no longer stops on "Loading Marion Agent" at start.
+- The new agent form shows the effort that the agent gets (Medium).
+- Window titles, MCP sign-in pages and macOS permission help say Marion Agent.
+
 ### Removed
 
+- The "Your agents, in Chrome" card in the sidebar.
 - The mobile app, the browser extension, the web client, the account service and the chat-app
   bridges (Slack, Discord, Telegram, WhatsApp).

@@ -48,7 +48,7 @@ import {
 } from "./network-address";
 import { withTimeout } from "./with-timeout";
 
-const MCP_CLIENT_NAME = "OpenBot";
+const MCP_CLIENT_NAME = "Marion Agent";
 
 export const MCP_OAUTH_CALLBACK_PATH = "/callback";
 

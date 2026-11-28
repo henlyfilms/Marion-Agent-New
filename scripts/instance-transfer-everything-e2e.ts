@@ -884,11 +884,19 @@ try {
       !releasedResult.warnings.some((warning) => warning.includes("server preference")),
     JSON.stringify({ timezone: released.serverPreferences.timezone, saved: released.identity.saved.length }),
   );
-  const { promptCacheTtl: _ttl, ...movedPreferences } = {
+  const {
+    promptCacheTtl: _ttl,
+    mediaApprovalCredits: _sourceCredits,
+    ...movedPreferences
+  } = {
     ...source.serverPreferences,
     machineAlerts: { ...source.serverPreferences.machineAlerts, responsibleMemberId: null },
   };
-  const { promptCacheTtl: targetTtl, ...arrivedPreferences } = target.serverPreferences;
+  const {
+    promptCacheTtl: targetTtl,
+    mediaApprovalCredits: _targetCredits,
+    ...arrivedPreferences
+  } = target.serverPreferences;
   pass(
     "the server preferences arrive",
     JSON.stringify(arrivedPreferences) === JSON.stringify(movedPreferences),

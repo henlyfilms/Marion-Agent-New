@@ -47,10 +47,19 @@ try {
 
   const readyFile = join(root, "ready.json");
   const log = openSync(join(OUT, "electron.log"), "w");
-  const app = spawn(electronPath, [bundle, `--user-data=${userData}`, `--ready-file=${readyFile}`], {
-    env: withoutElectronRuntimeFlags(process.env),
-    stdio: ["pipe", log, log],
-  });
+  const app = spawn(
+    electronPath,
+    [
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      bundle,
+      `--user-data=${userData}`,
+      `--ready-file=${readyFile}`,
+    ],
+    {
+      env: withoutElectronRuntimeFlags(process.env),
+      stdio: ["pipe", log, log],
+    },
+  );
   child = app;
   closeSync(log);
   const exited = new Promise<number | null>((done) => app.once("exit", (code) => done(code)));

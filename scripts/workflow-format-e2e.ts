@@ -749,13 +749,8 @@ try {
   );
   const relinked = transferred.filter((entry: { relink?: boolean }) => entry.relink === true);
   check(
-    "a transfer marks only the workflow with chat app links and warns to link it again",
-    relinked.length === 1 &&
-      relinked[0].title === "Discord, Telegram and Slack" &&
-      warnings.includes(
-        sourceText("error.import.transferWorkflowConnection", { name: "Discord, Telegram and Slack" }),
-      ) &&
-      warnings.includes(sourceText("error.import.transferWorkflowPaused")),
+    "a transfer marks no workflow to link again and warns that the workflows are paused",
+    relinked.length === 0 && warnings.includes(sourceText("error.import.transferWorkflowPaused")),
     warnings,
   );
 

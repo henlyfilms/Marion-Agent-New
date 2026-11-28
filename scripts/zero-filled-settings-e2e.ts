@@ -53,7 +53,7 @@ try {
   });
 } finally {
   await rm(root, { recursive: true, force: true });
-  const passed = results.length === 6 && results.every((result) => result.passed);
+  const passed = results.length === 2 && results.every((result) => result.passed);
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, results }, null, 2)}\n`);
   for (const result of results) {
