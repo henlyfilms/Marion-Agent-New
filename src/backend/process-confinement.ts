@@ -23,7 +23,6 @@ export interface ProviderStatePaths {
 export interface SpawnTarget {
   command: string;
   args: string[];
-  windowsVerbatimArguments: boolean;
 }
 
 class ProcessConfinementUnavailableError extends Error {
@@ -493,7 +492,6 @@ export function confineSpawnTarget(
         target.command,
         ...target.args,
       ],
-      windowsVerbatimArguments: false,
     };
   }
   throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyMacOnly"));

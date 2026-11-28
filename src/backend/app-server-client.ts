@@ -18,6 +18,7 @@ import {
 } from "./agent-client";
 import { cliSpawnTarget } from "./cli";
 import { JsonLineDecoder, LineTooLongError } from "./jsonl";
+import { endProcessTree } from "./process-tree";
 import {
   type AppServerNotification,
   type AppServerRequest,
@@ -39,7 +40,6 @@ import {
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { createDiagnosticStream } from "./stderr-diagnostics";
-import { endProcessTree } from "./windows-process-tree";
 
 interface PendingRequest {
   resolve: (value: unknown) => void;
@@ -177,7 +177,6 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const child = spawn(target.command, target.args, {
       stdio: ["pipe", "pipe", "pipe"],
       env: codexEnvironment(this.#extraEnv),
-      windowsVerbatimArguments: target.windowsVerbatimArguments,
       windowsHide: true,
       detached: PROVIDER_PROCESS_GROUP,
     });

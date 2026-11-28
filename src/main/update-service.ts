@@ -20,7 +20,6 @@ import type { HostUpdateState } from "../../packages/contracts/src/host-manager"
 import { causeHelpers } from "../backend/effect-boundary";
 import { writeUpdateHandover, writeUpdateInstallRecord } from "./update-install-guard";
 import type { MarionSiblingInstance, SiblingScanFailed } from "./update-sibling-instances";
-import { verifyWindowsUpdateSignature } from "./windows-update-signature";
 
 const logger = createMarionLogger("update");
 
@@ -67,11 +66,6 @@ export async function loadElectronUpdater(): Promise<UpdateAdapter | null> {
   try {
     const updaterModule = await import("electron-updater");
     const adapter = updaterModule.autoUpdater ?? updaterModule.default?.autoUpdater ?? updaterModule.default;
-    const NsisUpdater = updaterModule.NsisUpdater ?? updaterModule.default?.NsisUpdater;
-    if (NsisUpdater && adapter instanceof NsisUpdater) {
-      adapter.verifyUpdateCodeSignature = (publisherNames, file) =>
-        Effect.runPromise(verifyWindowsUpdateSignature(publisherNames, file));
-    }
     if (adapter) return adapter;
     logger.warn("Marion Agent updates are disabled: electron-updater did not export autoUpdater");
   } catch {

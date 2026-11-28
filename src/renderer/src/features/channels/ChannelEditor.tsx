@@ -372,41 +372,37 @@ export function ChannelEditor(props: ChannelEditorProps) {
         />
         <InstructionsLimit text={fields.instructions} />
       </SettingsField>
-      <Show when={channels.browserSupported()}>
-        <SettingsField label={t("channel.settings.browser")}>
-          <Select<string>
-            options={browserOptions()}
-            value={browserValue()}
-            onChange={chooseBrowser}
-            disabled={channel()?.archived === true}
-            itemComponent={(selectProps) => (
-              <SelectItem item={selectProps.item}>{browserLabel(selectProps.item.rawValue)}</SelectItem>
-            )}
-          >
-            <SelectTrigger aria-label={t("channel.settings.browser")}>
-              <SelectValue<string>>
-                {(state) => {
-                  const value = state.selectedOption();
-                  return value && browserLabel(value);
-                }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent />
-          </Select>
-        </SettingsField>
-      </Show>
-      <Show when={channels.isolationSupported()}>
-        <SwitchField
-          checked={channel()?.isolated === true}
-          onChange={(isolated) =>
-            void commit((draft) => {
-              draft.isolated = isolated;
-            })
-          }
-          label={t("channel.settings.isolated")}
-          description={t("channel.settings.isolatedDescription")}
-        />
-      </Show>
+      <SettingsField label={t("channel.settings.browser")}>
+        <Select<string>
+          options={browserOptions()}
+          value={browserValue()}
+          onChange={chooseBrowser}
+          disabled={channel()?.archived === true}
+          itemComponent={(selectProps) => (
+            <SelectItem item={selectProps.item}>{browserLabel(selectProps.item.rawValue)}</SelectItem>
+          )}
+        >
+          <SelectTrigger aria-label={t("channel.settings.browser")}>
+            <SelectValue<string>>
+              {(state) => {
+                const value = state.selectedOption();
+                return value && browserLabel(value);
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent />
+        </Select>
+      </SettingsField>
+      <SwitchField
+        checked={channel()?.isolated === true}
+        onChange={(isolated) =>
+          void commit((draft) => {
+            draft.isolated = isolated;
+          })
+        }
+        label={t("channel.settings.isolated")}
+        description={t("channel.settings.isolatedDescription")}
+      />
       <SettingsLinkGroup>
         <SettingsLinkRow
           label={t("channel.settings.memories")}

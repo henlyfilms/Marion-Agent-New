@@ -3,8 +3,6 @@ import { type AttachmentSummary, isAttachmentSummary } from "./ipc-attachments";
 import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
-export const STORAGE_CAPABILITY = "storage-v1";
-
 const STORAGE_CATEGORIES = [
   "workspaces",
   "attachments",

@@ -69,8 +69,8 @@ Issue labels do not change this workflow. Labels such as `from-x`, `from-app` an
 3. Write down, in one line each:
    - **Symptom**: what the reporter sees.
    - **Expected**: what the reporter expects.
-   - **Surface**: desktop renderer, main process, backend, mobile, public
-     web, Signal, Team API, provider, or plugin.
+   - **Surface**: desktop renderer, main process, backend, provider, or
+     plugin.
    - **Version**: the Marion Agent version or commit, and the provider CLI version.
    - **Reporter**: a casual user or a developer, from the words and the
      data in the issue. A casual user often describes the screen, not the
@@ -127,7 +127,7 @@ Write, in one line each:
 - **Today**: what the user can do now, and since which release
   (`git tag --contains`). Search the `@marion/i18n` catalog
   (`packages/i18n/src/messages/en`), settings, workflows, webhooks, agent
-  tools, and `marketplace/production-catalog`. Text that starts with `/`
+  tools, and `marketplace/plugin-catalog`. Text that starts with `/`
   goes to the provider; Marion Agent has no local slash commands. Give
   `path:line` for each match.
 - **Casual path**: how a casual user gets to **Today**: the clicks, from
@@ -202,9 +202,8 @@ of evidence.
   count helper text, a tooltip, or a new toggle as a UX gain: score the
   control or the flow itself.
 - **Cost** counts these surfaces: backend, main and preload, IPC
-  contracts, renderer with `packages/ui` (desktop and web), mobile,
-  `apps/auth-api`, and Signal. New i18n keys and their translations do
-  not add cost.
+  contracts, and renderer with `packages/ui`. New i18n keys do not add
+  cost.
 
 **Value score** = Impact + Reach + Fit + UX + Cost, from 0 to 15. It answers
 "does this make Marion Agent better for its cost".
@@ -237,7 +236,7 @@ A `defer` or `decline` that the user approves does not close the issue.
 The user closes it.
 
 For `build` and `build smaller`, name the next step: `$prototype` for a UI
-direction (`$prototype-mobile` for the phone app), or a plan for the user to approve. The `approved` label shows
+direction, or a plan for the user to approve. The `approved` label shows
 that a maintainer accepts the issue. Do not add it; recommend it to the
 user.
 
@@ -330,8 +329,7 @@ Otherwise, continue:
    broad checks.
 5. Show that the symptom is gone with the same proof as in Step 3. When
    the bug shows in the real app, you can run the `smoke` skill.
-6. Add release notes in `changelog.d/<branch>.md`, or
-   `apps/mobile/changelog.d/<branch>.md` for the iPhone app.
+6. Add release notes in `changelog.d/<branch>.md`.
 7. Commit on the branch. Put `Fixes #<n>` in the commit body.
 
 Do not ship. Do not open a PR, push, or close the issue unless the user
@@ -399,7 +397,7 @@ Feature request:
 | Value | `<n>/15` |
 | Priority | `P1`, `P2`, or `P3` |
 | Recommendation | The recommendation, and the smallest version or the general mechanism |
-| Next step | `$prototype` or `$prototype-mobile`, a plan, the `approved` label, or the draft comment |
+| Next step | `$prototype`, a plan, the `approved` label, or the draft comment |
 
 For several feature requests, one row for each issue: issue, scope, UX,
 value, priority, recommendation.

@@ -5,8 +5,8 @@ import { Effect, type Scope } from "effect";
 import type { CliLoginProcess } from "./agent/cli-login-flow";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
 import { type AgentCliInfo, cliPathEnvironment } from "./cli";
+import { stopProcessTree } from "./process-tree";
 import { type ProviderClientOperationError, providerCall, providerSync } from "./provider-client-effects";
-import { stopProcessTree } from "./windows-process-tree";
 
 const execute = promisify(execFile);
 const OPEN_MAC = `on run argv

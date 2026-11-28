@@ -20,7 +20,6 @@ import { createEffect, createStore, onSettled, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { ServerTimezoneSetting } from "./ServerTimezoneSetting";
 import { ServerTurnLimitsSetting } from "./ServerTurnLimitsSetting";
-import { serverCanAdminister } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 type RoleAgent = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
@@ -85,8 +84,8 @@ export function createServerAgentsSection(
   let reloadAfterWrites = false;
 
   const defaultsAvailable = () => Boolean(props.agentDefaults);
-  const timezone = () => (serverCanAdminister(props.server) && actionsAvailable() ? props.hostTimezone : undefined);
-  const turnLimits = () => (serverCanAdminister(props.server) && actionsAvailable() ? props.hostTurnLimits : undefined);
+  const timezone = () => (props.server !== undefined && actionsAvailable() ? props.hostTimezone : undefined);
+  const turnLimits = () => (props.server !== undefined && actionsAvailable() ? props.hostTurnLimits : undefined);
   const available = () => defaultsAvailable() || Boolean(timezone() || turnLimits());
 
   function load(serverId: string): void {

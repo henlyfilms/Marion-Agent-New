@@ -5942,10 +5942,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     provider: AgentProvider,
     accountId: string | null,
     openPage: (url: string) => Promise<void>,
-    atHost = false,
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#providers
-      .signInProviderAccountOnHost(provider, accountId, openPage, atHost)
+      .signInProviderAccountOnHost(provider, accountId, openPage)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "signInProviderAccountOnHost", cause: failure.cause }),
@@ -6197,10 +6196,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   signInProviderOnHost(
     provider: AgentProvider,
     openPage: (url: string) => Promise<void>,
-    atHost = false,
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#providers
-      .signInProviderOnHost(provider, openPage, atHost)
+      .signInProviderOnHost(provider, openPage)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "signInProviderOnHost", cause: failure.cause }),
@@ -6218,12 +6216,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
-  startProviderCodeLogin(
-    provider: AgentProvider,
-    onThisComputer = false,
-  ): Effect.Effect<ProviderCodeLoginStart, AgentLifecycleFailed> {
+  startProviderCodeLogin(provider: AgentProvider): Effect.Effect<ProviderCodeLoginStart, AgentLifecycleFailed> {
     return this.#providers
-      .startProviderCodeLogin(provider, onThisComputer)
+      .startProviderCodeLogin(provider)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "startProviderCodeLogin", cause: failure.cause }),

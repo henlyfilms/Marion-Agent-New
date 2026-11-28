@@ -111,7 +111,7 @@ try {
     [["/bin/sh", "-c", `printf x > ${JSON.stringify(join(agentDirectory, "models-store.json"))}`], "denied"],
   ];
   report.probes = checks.map(([[command = "", ...args], expected]) => {
-    const target = confineSpawnTarget({ command, args, windowsVerbatimArguments: false }, confinement, state);
+    const target = confineSpawnTarget({ command, args }, confinement, state);
     const { status } = spawnSync(target.command, target.args, { stdio: "ignore" });
     return { command: [command, ...args].join(" "), expected, status };
   });

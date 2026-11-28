@@ -3,8 +3,8 @@
 Triggered by a change to `src/main/index.ts`, `src/backend/workspace-paths.ts`,
 `src/main/sunshine-moonlight-runtime.ts`, `electron-builder.yml`, or **any file that decodes a
 versioned payload**. Derive that last set instead of trusting a list — a serialization owner is not
-always a `*-store.ts`, and `central-auth-manager.ts`, `main-window-state.ts` and
-`skill-marketplace-service.ts` are three that are not:
+always a `*-store.ts`, and `main-window-state.ts` and `skill-marketplace-service.ts` are two that
+are not:
 
 ```bash
 git grep -liE 'version *(!==|===) *[0-9]|version: *z\.literal' <tag> HEAD -- \
@@ -28,20 +28,18 @@ far less than the file inventory in `references/surfaces.md`, the pattern is bro
 release clean. Step 1 is what actually guarantees an unmatched file gets looked at — a persistence
 change spelled in a way no pattern anticipates is caught by having to dismiss the file by name.
 
-**Three surfaces persist outside `userData` and none of them is on the lists above.** The renderer's
-`localStorage` lives in the user's Electron partition; the mobile app's `SecureStore` and
-`AsyncStorage` live on the phone; `packages/team-client` writes workspace preferences through a
-storage interface both of them supply. All three outlive the build that wrote them exactly the way a
+**Two surfaces persist outside `userData` and neither is on the lists above.** The renderer's
+`localStorage` lives in the user's Electron partition, and `packages/team-client` writes workspace
+preferences through a storage interface that the renderer supplies. Both outlive the build that wrote them exactly the way a
 file under `userData` does, and the query above reaches none of them — it is scoped to `src/main`
 and `src/backend`, and these keep state under a string key rather than guarding a `version` field.
 
-Widen the first query's pathspec to include `'apps/mobile/src/*.ts'` and
-`'packages/team-client/src/*.ts'` — that is what catches `workspace-preferences.ts`, which does
+Widen the first query's pathspec to include `'packages/team-client/src/*.ts'` — that is what catches `workspace-preferences.ts`, which does
 guard `value.version !== 1`. Then run the key inventory as a second derived list:
 
 ```bash
 keys() { git grep -hoE '"marion[.:][a-zA-Z0-9.:_-]+"' "$1" -- \
-  'src/renderer/src/**' 'apps/mobile/src/**' 'packages/team-client/src/**' \
+  'src/renderer/src/**' 'packages/team-client/src/**' \
   ':(exclude)*.test.ts' ':(exclude)*.test.tsx' | sort -u; }
 diff <(keys <tag>) <(keys HEAD)
 ```
@@ -49,7 +47,7 @@ diff <(keys <tag>) <(keys HEAD)
 Process substitution rather than two files in `/tmp`: several agents work in worktrees on this
 machine at once, and a fixed temporary name lets one audit read another range's inventory and call
 a renamed key clean. **`marion[.:]` covers both spellings** — the renderer uses colons
-(`marion:sidebar-pins:v1`), mobile and team-client use dots (`marion.mobile.session.v1`), and a
+(`marion:sidebar-pins:v1`), team-client uses dots, and a
 pattern written for one silently returns half the set. It still only sees string literals, and two
 keys are built in templates and never appear at all — `workspace-preferences.ts` composes
 `marion.workspace.v1.${scope}.${fingerprint}` and `trusted-host-keys.ts` composes
@@ -59,8 +57,7 @@ rather than sufficient.
 
 A key that disappears from the tag side is these surfaces' version of a renamed filename constant:
 the old entry is never read again, never cleaned up, and the user's state is silently back to
-defaults. Several keys carry their own version suffix — `marion:sidebar-pins:v1`,
-`marion.mobile.session.v1`, `marion.mobile.device-id.v1` — so bumping one is a deliberate reset
+defaults. Several keys carry their own version suffix, such as `marion:sidebar-pins:v1`, so bumping one is a deliberate reset
 needing the same justification as a `userData` version bump, plus a `CHANGELOG.md` note under gate G.
 
 **An unchanged key list is not a clean result — read the owners too.** The value under a key can
@@ -69,15 +66,13 @@ an enum member renamed, an id format rewritten. Derive the owners the same way, 
 revisions, and read the hunks of any that the release touched:
 
 ```bash
-git grep -lE '"marion[.:]|localStorage|SecureStore|AsyncStorage' <tag> HEAD -- \
-  'src/renderer/src/**' 'apps/mobile/src/**' 'packages/team-client/src/**' \
+git grep -lE '"marion[.:]|localStorage' <tag> HEAD -- \
+  'src/renderer/src/**' 'packages/team-client/src/**' \
   ':(exclude)*.test.ts' ':(exclude)*.test.tsx' | sed 's/^[^:]*://' | sort -u
 ```
 
 **No one of these three passes is sufficient, and they fail in different directions.** Check that
-each of the two files with a templated key lands somewhere: `trusted-host-keys.ts` appears here
-because it names `SecureStore`, and is invisible to both other passes; `workspace-preferences.ts`
-appears in *neither* the key list nor this one — it takes its storage as an injected parameter and
+each file with a templated key lands somewhere: `workspace-preferences.ts` appears in *neither* the key list nor this one — it takes its storage as an injected parameter and
 names no API — and is reached only by the widened `version` query above. If a file you know persists
 is missing from all three, the patterns are what is broken.
 
@@ -119,9 +114,6 @@ open the inventory for the file-by-file detail.
   instead of defaulting — `src/main/remote-server-stored-shape.ts` does, which is what makes it safe
   to bump. If it does not, keep the old file and write the new version beside it under a new name,
   the way `src/main/team-store.ts` keeps `-v1.json` and `-v2.json`.
-  - The same asymmetry applies to `central-auth-manager.ts`, which is stricter still: an unknown
-    shape *throws*, and `#initialize` catches that into `#clearStoredSession()`. The user is signed
-    out, and because the file is `safeStorage`-encrypted there is nothing to recover by hand.
 - **The permanent names are permanent.** The four legacy path prefixes in
   `src/backend/workspace-paths.ts`, `bots.json` (`LEGACY_AGENTS_STATE_FILE` in
   `src/backend/agent-store.ts`), `mailbox.json`, and the `legacy-import:bots:v1` command id are
@@ -132,21 +124,6 @@ open the inventory for the file-by-file detail.
   named file, once, with `COPYFILE_EXCL`, and it is used for the two legacy JSON imports only.
   Nothing else on disk is ever copied before being rewritten.
 - **`safeStorage` files become undecryptable** if the macOS signing identity, team ID or `appId`
-  changes: `marion-central-auth-v1.bin` and the remote-desktop secret files are encrypted against
+  changes: the `safeStorage` files under `userData` are encrypted against
   the keychain entry those identify. Diff `electron-builder.yml` for `appId`, `ElectronTeamID`, and
   the `publish` block — this overlaps gate F on purpose, because one field breaks two things.
-
-## Mobile over-the-air updates
-
-A mobile over-the-air update (`bun run mobile:ota:publish`, `apps/mobile/README.md`) puts new
-JavaScript on a binary that keeps its own, older bundle. Two events run the older bundle again with
-the data that the update wrote: a rollback (`mobile:ota:rollback`), and the start after an update
-that stopped at launch. So for an update, this gate applies in both directions:
-
-- A key or file format that the update writes must be one that the bundle in the store binary reads.
-  A bumped version suffix, such as `marion.mobile.session.v2`, is safe only when the old bundle
-  ignores it and still finds its own `v1` value.
-- Find the store bundle with the build tag: `git ls-remote --tags origin 'refs/tags/mobile-build/*'`
-  names the commit of each store build. Run the queries of this gate over `<that commit>..HEAD` for
-  `apps/mobile/src` and `packages/team-client/src`.
-- A change that fails this check goes out with a store version, not over the air.

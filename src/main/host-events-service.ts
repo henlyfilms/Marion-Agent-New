@@ -9,7 +9,6 @@ import type {
   EventRoutineRef,
   EventScalar,
   ListEventActivityInput,
-  ListEventRoutineRunsInput,
   ListEventRoutinesInput,
   SaveEventRoutineInput,
   SetWebhookSecretInput,
@@ -68,7 +67,6 @@ export interface WebhookIngressDelivery {
   event?: string;
 }
 const DEFAULT_ACTIVITY_LIMIT = 50;
-const DEFAULT_RUN_LIMIT = 10;
 const TEST_EVENT_TYPE = "marion.test";
 
 export interface HostWebhookRelay {
@@ -457,16 +455,6 @@ export class HostEventsService implements HostEventsApi {
     yield* this.#requireRoutine({ owner: input.owner, id: input.routineId });
     const limit = input.limit ?? DEFAULT_ACTIVITY_LIMIT;
     return yield* eventStep(() => this.#options.routines.routes.listReceipts(input.owner.kind, input.routineId, limit));
-  }).bind(this);
-
-  readonly listRoutineRuns = Effect.fn("HostEvents.listRoutineRuns")(function* (
-    this: HostEventsService,
-    input: ListEventRoutineRunsInput,
-  ) {
-    yield* this.#requireRoutine({ owner: input.owner, id: input.routineId });
-    return yield* eventStep(() =>
-      this.#options.routines.listRuns(input.owner, input.routineId, input.limit ?? DEFAULT_RUN_LIMIT),
-    );
   }).bind(this);
 
   readonly receive = Effect.fn("HostEvents.receive")(function* (

@@ -249,9 +249,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   const seated = (seat: AgentDockSeatRef) => seatRefs().some((item) => item.kind === seat.kind && item.id === seat.id);
 
   const shownAgents = createMemo(() => agentList().filter((agent) => !userHiddenAgentIds().has(agent.id)));
-  const shownChannels = createMemo(() =>
-    channels.supported() ? channels.state.channels.filter((channel) => !channel.archived) : [],
-  );
+  const shownChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
   const channelWaits = createMemo(() => {
     const prompts = Object.values(pendingPrompts());
     return sidebarChannelWaits({
@@ -480,11 +478,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     return null;
   };
 
-  const deletesAnyAgentMessage = (_agentId: string | undefined) => true;
-  const remote = () => false;
   const usageLimitAskFor = usageLimitAskFrom({
-    available: (agentId) => !remote() || deletesAnyAgentMessage(agentId),
-    rememberable: () => !remote(),
+    available: () => true,
+    rememberable: () => true,
     usageLimits,
     waited: waitedUsageLimits,
     wait: (agentId, resetsAt) => setWaitedUsageLimits((current) => ({ ...current, [agentId]: resetsAt })),

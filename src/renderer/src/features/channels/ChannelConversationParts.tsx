@@ -27,7 +27,6 @@ export interface ChannelRoutineHost {
   localHost: () => boolean;
   onceSchedule: () => boolean;
   eventsServerId: () => string | undefined;
-  routineRecovery: () => boolean;
   webhookTests: () => boolean;
   webhookSenderSecret: () => boolean;
 }
@@ -139,7 +138,7 @@ export function ChannelAboveComposer(props: { channelId: string }) {
       taskId,
       recipientAgentId: null,
     });
-  const onCancel = () => (channels.taskCancelSupported() ? cancelTask : undefined);
+  const onCancel = () => cancelTask;
   const waitNotes = (current: ChannelPage) => [
     ...new Set(
       (current.waits ?? []).flatMap((wait) => {
@@ -264,12 +263,7 @@ export function ChannelSettingsPane(
     const eventApi =
       runtime().eventRoutines ??
       (serverId
-        ? desktopEventRoutinesApi(
-            serverId,
-            props.routines.routineRecovery(),
-            props.routines.webhookTests(),
-            props.routines.webhookSenderSecret(),
-          )
+        ? desktopEventRoutinesApi(serverId, props.routines.webhookTests(), props.routines.webhookSenderSecret())
         : undefined);
     return eventApi ? eventRoutinesPort({ kind: "channel", id: props.channelId }, eventApi, legacy) : legacy;
   });

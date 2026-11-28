@@ -210,18 +210,7 @@ import {
   translated,
 } from "./workflow-node-parts";
 import { CardPictureLoading } from "./workflow-picture";
-import {
-  BuilderCursor,
-  FollowFrame,
-  PeerCursors,
-  PresenceBar,
-  peersOf,
-  type WorkflowBuilderSpot,
-  type WorkflowCursorRoom,
-  type WorkflowOwnSpot,
-  type WorkflowPeer,
-  type WorkflowPresence,
-} from "./workflow-presence";
+import { BuilderCursor, type WorkflowBuilderSpot, type WorkflowCursorRoom } from "./workflow-presence";
 import {
   activeRun,
   indexRunView,
@@ -252,8 +241,6 @@ export interface WorkflowCanvasProps {
   library: readonly WorkflowSummary[];
   opening?: boolean | undefined;
   readOnly?: boolean | undefined;
-  presence?: WorkflowPresence | undefined;
-  onSpot?: ((spot: WorkflowOwnSpot) => void) | undefined;
   build?: WorkflowBuild | undefined;
   frame?: "window" | undefined;
   server?: string | undefined;
@@ -353,8 +340,6 @@ const WHEEL_PAN_SPEED = 0.5;
 const PINCH_ZOOM_RATE = 0.007;
 const WHEEL_ZOOM_RATE = 0.002;
 const WHEEL_ZOOM_MAX = Math.log(ZOOM_STEP);
-const FOLLOW_ZONE = 0.25;
-const FOLLOW_EASE = 180;
 const BUILD_START = 240;
 const BUILD_GLIDE = 380;
 const BUILD_STEP = 620;
@@ -1414,22 +1399,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     x: (point.x - camera.x) / camera.scale,
     y: (point.y - camera.y) / camera.scale,
   });
-  const ownSelection = () => canvas.selection()[0] ?? null;
-  const reportSpot = (selected: string | null) => {
-    const at = pointer;
-    props.onSpot?.({ at: at ? untrack(() => toWorld(at)) : null, selected });
-  };
-  createEffect(ownSelection, (selected) => {
-    untrack(() => reportSpot(selected));
-  });
-  createEffect(
-    () => `${camera.x} ${camera.y} ${camera.scale}`,
-    () => {
-      untrack(() => {
-        if (pointer) reportSpot(ownSelection());
-      });
-    },
-  );
+
   const placeCamera = (next: Camera) => {
     setCamera((draft) => {
       draft.x = next.x;
@@ -1442,23 +1412,13 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     glide.goal = undefined;
     if (viewport) delete viewport.dataset.cameraMoving;
   };
-  const [following, setFollowing] = createSignal<string | undefined>();
-  let followFrame = 0;
-  const stopFollow = () => {
-    if (followFrame) cancelAnimationFrame(followFrame);
-    followFrame = 0;
-    setFollowing(undefined);
-  };
-  onCleanup(() => cancelAnimationFrame(followFrame));
   const moveCamera = (next: Camera, byUser = true) => {
     stopGlide();
-    if (byUser) stopFollow();
     cameraMoved ||= byUser;
     placeCamera(next);
   };
   const glideTo = (next: Camera, motion: CameraMotion) => {
     stopGlide();
-    stopFollow();
     cameraMoved = true;
     const goal = { ...next, scale: clampScale(next.scale) };
     glide.goal = goal;
@@ -2333,66 +2293,13 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     });
   };
 
-  const peers = createMemo<readonly WorkflowPeer[]>((previous) =>
-    props.features.presence && props.presence ? peersOf(props.presence, previous) : [],
-  );
-  const self = () =>
-    props.features.presence ? props.presence?.members.find((member) => member.id === props.presence?.self) : undefined;
-  const spots = () => props.presence?.spots ?? {};
-  const peerOn = (id: string) => peers().find((peer) => spots()[peer.member.id]?.selected === id);
-  const peerTag = (id: string) => {
-    const peer = peerOn(id);
-    const at = peer && spots()[peer.member.id]?.at;
-    const box = boxOf(id);
-    if (!peer || !at || !box) return undefined;
-    const near = at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y - 40 && at.y <= box.y + box.height + 40;
-    return near ? undefined : peer;
-  };
-  const showPeer = (peer: WorkflowPeer) => {
-    const at = spots()[peer.member.id]?.at;
-    if (!at) return;
-    const { width, height } = view();
-    const scale = target().scale;
-    glideTo({ scale, x: width / 2 - at.x * scale, y: height / 2 - at.y * scale }, "flight");
-  };
-  const follow = (peer: WorkflowPeer) => {
-    stopFollow();
-    showPeer(peer);
-    setFollowing(peer.member.id);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let centring = false;
-    let last = performance.now();
-    const tick = (now: number) => {
-      if (!followedPeer()) return stopFollow();
-      const elapsed = Math.max(0, now - last);
-      last = now;
-      followFrame = requestAnimationFrame(tick);
-      const at = spots()[peer.member.id]?.at;
-      if (!at || glide.goal) return;
-      const { width, height } = view();
-      const dx = width / 2 - (at.x * camera.scale + camera.x);
-      const dy = height / 2 - (at.y * camera.scale + camera.y);
-      centring ||= Math.abs(dx) > width * FOLLOW_ZONE || Math.abs(dy) > height * FOLLOW_ZONE;
-      if (!centring) return;
-      if (Math.hypot(dx, dy) < 0.5) {
-        centring = false;
-        return;
-      }
-      const share = still ? 1 : 1 - Math.exp(-elapsed / FOLLOW_EASE);
-      placeCamera({ scale: camera.scale, x: camera.x + dx * share, y: camera.y + dy * share });
-    };
-    followFrame = requestAnimationFrame(tick);
-  };
-  const toggleFollow = (peer: WorkflowPeer) => (following() === peer.member.id ? stopFollow() : follow(peer));
-  const followedPeer = () => peers().find((peer) => peer.member.id === following());
-
   const [unbuilt, setUnbuilt] = createSignal<ReadonlySet<string>>(new Set());
   const [arrived, setArrived] = createSignal<ReadonlySet<string>>(new Set());
   const [builder, setBuilder] = createSignal<WorkflowBuilderSpot>();
   let playedBuild: number | undefined;
   let buildTimers: number[] = [];
   const buildState = (id: string) => (unbuilt().has(id) ? "unbuilt" : arrived().has(id) ? "arrived" : undefined);
-  const ringOn = (id: string) => peerOn(id)?.color ?? (builder()?.on === id ? builder()?.color : undefined);
+  const ringOn = (id: string) => (builder()?.on === id ? builder()?.color : undefined);
   const endBuild = () => {
     for (const timer of buildTimers) clearTimeout(timer);
     buildTimers = [];
@@ -3345,7 +3252,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     const onHover = (event: PointerEvent) => {
       const over = event.target instanceof Element && !event.target.closest("[data-wfn-portal]");
       pointer = over ? local(event) : undefined;
-      reportSpot(untrack(ownSelection));
       if (placing()) setGhost(over ? local(event) : null);
       const show = ui.tool === "draw" && ui.draw === "eraser" && over;
       if (!show && ink.eraser === null) return;
@@ -3356,7 +3262,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     };
     const onLeave = () => {
       pointer = undefined;
-      reportSpot(untrack(ownSelection));
       setGhost(null);
       setInk((draft) => {
         draft.eraser = null;
@@ -3478,7 +3383,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       const action = (() => {
         if (editsBlocked()) {
           if (inMenu) return undefined;
-          if (event.key === "Escape" && following()) return stopFollow;
           if (event.key === "Escape") return previewing() ? closeVersion : undefined;
           if (event.shiftKey && event.code === "Digit1") return () => fitView(true);
           return mod && event.key !== "Enter" ? withMod[event.key] : undefined;
@@ -3516,7 +3420,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
         if (event.shiftKey && event.code === "KeyT") return tidyUp;
         if (event.key === "Escape" && ui.search) return closeSearch;
         if (event.key === "Escape" && (ui.tool === "draw" || placing()) && !inMenu) return () => setTool("select");
-        if (event.key === "Escape" && following() && !inMenu) return stopFollow;
         if (event.key === "Escape" && ids.length > 0 && !inMenu && !drop()) return () => canvas.select([]);
         return event.shiftKey || inMenu || takesKeys(active) ? undefined : plain[key];
       })();
@@ -3708,13 +3611,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                       }}
                     >
                       <CanvasNodeView node={node()} trigger={triggerOf(node().id)} />
-                      <Show when={peerTag(node().id)}>
-                        {(peer) => (
-                          <span class="wfn-peer-tag" aria-hidden="true">
-                            {peer().name}
-                          </span>
-                        )}
-                      </Show>
                     </div>
                   );
                 }}
@@ -3860,7 +3756,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
                   </div>
                 )}
               </Show>
-              <PeerCursors peers={peers()} spots={spots()} room={cursorRoom} />
               <Show when={builder()}>
                 {(spot) => <BuilderCursor spot={spot()} glide={BUILD_GLIDE} room={cursorRoom} />}
               </Show>
@@ -4113,7 +4008,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
             />
           )}
         </Show>
-        <Show when={followedPeer()}>{(peer) => <FollowFrame peer={peer()} />}</Show>
         <Show when={props.opening}>
           <div class="wfn-opening">
             <Spinner label={t("workflow.canvas.opening")} />
@@ -4193,11 +4087,6 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
           onStop={stopRun}
           paused={paused()}
           onResume={resumeAction()}
-          people={
-            <Show when={peers().length > 0}>
-              <PresenceBar self={self()} peers={peers()} following={following()} onFollow={toggleFollow} />
-            </Show>
-          }
         />
 
         <Show when={ui.tool === "draw"}>

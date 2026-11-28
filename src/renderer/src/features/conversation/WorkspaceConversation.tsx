@@ -38,7 +38,6 @@ import { useChannels } from "../channels/channels-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
-import { serverCanAdminister } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
@@ -173,7 +172,6 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
   const channels = useChannels();
   const conversationController = useConversationController();
   const sendToChannel = () => {
-    if (!channels.supported()) return;
     const open = channels.state.channels.filter((channel) => !channel.archived);
     if (open.length === 0) return;
     return {
@@ -211,13 +209,10 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     return () => turnsPort().agent.clearContext(agent.id, server.id);
   });
 
-  const deletesAnyAgentMessage = (_agentId: string | undefined) => true;
-
   const deleteActiveAgentHistory = createMemo(() => {
     const agent = activeAgent();
     const server = activeServer();
     if (!agent || !server) return undefined;
-    if (!deletesAnyAgentMessage(agent.id)) return undefined;
     return async () => {
       await turnsPort().agent.deleteHistory(agent.id, server.id);
       await loadLatestAgentMessages(agent.id);
@@ -287,7 +282,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     const server = activeServer();
     if (server) openServerSettings(server.id, trigger, "providers");
   };
-  const manageBrowserProfiles = createMemo(() => serverCanAdminister(activeServer()));
+  const manageBrowserProfiles = createMemo(() => activeServer() !== undefined);
   const openBrowserProfileSettings = (trigger: HTMLElement) => {
     const server = activeServer();
     if (server) openServerSettings(server.id, trigger, "browser-profiles");
@@ -305,11 +300,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
       onOwnComputer: true,
     });
   };
-  const canDeleteAgentMessage = (message: AgentMessage) =>
-    readerCanDeleteMessage(message, {
-      deleteAny: deletesAnyAgentMessage(activeAgent()?.id),
-      isOwnSender,
-    });
+  const canDeleteAgentMessage = (message: AgentMessage) => readerCanDeleteMessage(message);
   const deleteActiveAgentMessage = (messageId: string) => {
     const agentId = activeAgent()?.id;
     return agentId ? deleteAgentMessage(agentId, messageId) : Promise.resolve();
@@ -375,7 +366,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
   });
   const usageLimitAskFor = usageLimitAskFrom({
     available: () => true,
-    rememberable: () => serverCanAdminister(activeServer()),
+    rememberable: () => activeServer() !== undefined,
     usageLimits,
     waited: waitedUsageLimits,
     wait: (agentId, resetsAt) => setWaitedUsageLimits((current) => ({ ...current, [agentId]: resetsAt })),

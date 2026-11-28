@@ -103,7 +103,7 @@ export function providerIpcHandlers({
         runCauseEffect(service.chooseInstalledCli(provider, installed)),
       ),
       startProviderCodeLogin: payloadHandler(parseProviderId, (provider) =>
-        runCauseEffect(service.startProviderCodeLogin(provider, true)),
+        runCauseEffect(service.startProviderCodeLogin(provider)),
       ),
       cancelProviderCodeLogin: payloadHandler(parseProviderId, (provider) =>
         runCauseEffect(service.cancelProviderCodeLogin(provider)),

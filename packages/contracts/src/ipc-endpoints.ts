@@ -331,10 +331,8 @@ import type {
   EventActivity,
   EventRoutine,
   EventRoutineRef,
-  EventRoutineRun,
   EventStatus,
   ListEventActivityInput,
-  ListEventRoutineRunsInput,
   ListEventRoutinesInput,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
@@ -1639,9 +1637,6 @@ export const IPC_ENDPOINTS = {
     giveSecretToAgent: scopedRequest<EventRoutineRef, AgentWebhookSecret, "required">()("events:give-secret-to-agent"),
     sendTestEvent: scopedRequest<EventRoutineRef, WebhookTestResult, "required">()("events:send-test-event"),
     listActivity: scopedRequest<ListEventActivityInput, EventActivity[], "required">()("events:list-activity"),
-    listRoutineRuns: scopedRequest<ListEventRoutineRunsInput, EventRoutineRun[], "required">()(
-      "events:list-routine-runs",
-    ),
   },
 } as const;
 

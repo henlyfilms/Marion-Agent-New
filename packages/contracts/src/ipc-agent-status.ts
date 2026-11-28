@@ -180,7 +180,7 @@ export interface AccountUsageWindow {
   resetsAt: number | null;
 }
 
-export function isAccountUsageWindow(value: unknown): value is AccountUsageWindow {
+function isAccountUsageWindow(value: unknown): value is AccountUsageWindow {
   return (
     isDynamicRecord(value) &&
     isFiniteNumber(value.usedPercent) &&
@@ -250,7 +250,7 @@ export function withReadCredits(read: AccountUsageLimit | undefined, limit: Acco
 
 export const MAX_USAGE_GROUPS = 16;
 
-export function isAccountUsageGroup(value: unknown): value is AccountUsageGroup {
+function isAccountUsageGroup(value: unknown): value is AccountUsageGroup {
   return (
     isDynamicRecord(value) &&
     isBoundedString(value.name, INPUT_LIMITS.identifier) &&

@@ -2,7 +2,6 @@ import { INPUT_LIMITS } from "../input-limits";
 import { isBoundedString, isIdentifier } from "../ipc-bounded-values";
 import { isDynamicRecord } from "../runtime-values";
 
-export const TEAM_QUEUE_EDIT_CAPABILITY = "queue-edit-v1";
 export type QueueEditRequest =
   | { action: "begin" | "cancel"; deliveryId: string; editId: string }
   | { action: "retain-attachments"; deliveryId: string; editId: string; attachmentDraftIds: string[] }
@@ -14,11 +13,6 @@ export type QueueEditRequest =
       keepAttachmentIds: string[];
       attachmentDraftIds: string[];
     };
-export function isQueueEditRoute(method: string, path: string): boolean {
-  return (
-    method === "POST" && /^\/v1\/agents\/[^/]+\/queue\/edit$/u.test(new URL(path, "http://marion.invalid").pathname)
-  );
-}
 export function decodeQueueEditRequest(value: unknown): QueueEditRequest {
   if (!isDynamicRecord(value) || !isIdentifier(value.deliveryId) || !isIdentifier(value.editId))
     throw new Error("Invalid queue edit request.");

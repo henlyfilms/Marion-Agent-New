@@ -29,12 +29,9 @@ const config: KnipConfig = {
   ignoreBinaries: [
     "xterm",
     "openssl",
-    "taskkill.exe",
-    "tasklist",
     "sqlite3",
     "ditto",
     "say",
-    "pgrep",
     "screencapture",
     "osascript",
     "mkfifo",

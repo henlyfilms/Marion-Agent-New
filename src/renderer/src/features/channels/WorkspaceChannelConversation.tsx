@@ -10,12 +10,6 @@ import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
-import {
-  remoteRoutineRecovery,
-  serverCanAdminister,
-  serverSendsWebhookTests,
-  serverSetsWebhookSenderSecret,
-} from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
@@ -92,10 +86,9 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
     routines: {
       localHost: () => activeServer() !== undefined,
       onceSchedule: () => true,
-      eventsServerId: () => (serverCanAdminister(activeServer()) ? activeServer()?.id : undefined),
-      routineRecovery: () => remoteRoutineRecovery(activeServer()),
-      webhookTests: () => serverSendsWebhookTests(activeServer()),
-      webhookSenderSecret: () => serverSetsWebhookSenderSecret(activeServer()),
+      eventsServerId: () => (activeServer() !== undefined ? activeServer()?.id : undefined),
+      webhookTests: () => activeServer() !== undefined,
+      webhookSenderSecret: () => activeServer() !== undefined,
     },
     approvals,
     takeovers,

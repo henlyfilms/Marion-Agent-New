@@ -1,6 +1,5 @@
 import { Show } from "solid-js";
 import { useAgents } from "../agents/agents-context";
-import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useUsage } from "../usage/usage-context";
 import { CrmScreen } from "./CrmScreen";
@@ -11,7 +10,7 @@ export function CrmPage(props: { serverId: string }) {
   const { agentList } = useAgents();
   const usage = useUsage();
   const allowed = () =>
-    usage.crmEnabled() === true && serverCanAdminister(servers().find((server) => server.id === props.serverId));
+    usage.crmEnabled() === true && servers().find((server) => server.id === props.serverId) !== undefined;
   return (
     <Show when={allowed() ? props.serverId : null} keyed>
       {(serverId) => (

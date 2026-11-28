@@ -17,7 +17,7 @@ export function TeamPersonAvatar(props: { member: TeamPresenceMember; large?: bo
   );
 }
 
-export function teamMemberSeed(member: TeamPresenceMember): string {
+function teamMemberSeed(member: TeamPresenceMember): string {
   return member.email ?? member.username ?? member.id;
 }
 

@@ -15,7 +15,6 @@ import type { WorkflowCatalogs } from "@marion/ui/features/workflows/workflow-mo
 import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { NodeGallery } from "./workflow-node-gallery";
-import { createStoryPresence } from "./workflow-presence-story";
 import {
   AGENT_RESULT,
   competitorWatch,
@@ -67,20 +66,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Example: Story = {
   render: () => <WorkflowStory workflows={[competitorWatch()]} features={STORY_ALL_FEATURES} />,
-};
-
-export const ExampleWithCollaborators: Story = {
-  name: "Example with collaborators",
-  render: () => {
-    const presence = createStoryPresence();
-    return (
-      <WorkflowStory
-        workflows={[competitorWatch()]}
-        features={{ ...STORY_ALL_FEATURES, presence: true }}
-        presence={presence}
-      />
-    );
-  },
 };
 
 export const InApp: Story = {

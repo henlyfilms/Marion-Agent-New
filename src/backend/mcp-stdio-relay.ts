@@ -270,7 +270,6 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ChildProcess
     env: launch.env,
     stdio: ["pipe", "pipe", "ignore"],
     detached: PROVIDER_PROCESS_GROUP,
-    windowsVerbatimArguments: target.windowsVerbatimArguments,
     windowsHide: true,
   });
   endProcessGroupOnExit(child);

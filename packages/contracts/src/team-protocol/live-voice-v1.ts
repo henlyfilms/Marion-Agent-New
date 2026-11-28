@@ -1,5 +1,3 @@
-export const LIVE_VOICE_CAPABILITY = "live-voice-v1";
-
 const LIVE_VOICE_EVENT = "live-voice";
 
 export type LiveVoiceEvent =

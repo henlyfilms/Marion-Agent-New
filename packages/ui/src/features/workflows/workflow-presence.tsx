@@ -1,62 +1,14 @@
-import type { TeamPresenceMember } from "@marion/contracts/ipc";
-import { Button, LabelTooltipTrigger } from "@marion/ui";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { avatarHeadColor } from "../../bloub-avatar";
-import { useText } from "../../text";
-import { TeamPersonAvatar, teamMemberName, teamMemberSeed } from "../team/TeamPersonAvatar";
-import { Hint, type WfnPoint } from "./workflow-board";
-
-export interface WorkflowPeerSpot {
-  at: WfnPoint | undefined;
-  selected: string | undefined;
-}
-
-export interface WorkflowOwnSpot {
-  at: WfnPoint | null;
-  selected: string | null;
-}
-
-export interface WorkflowPresence {
-  self: string | null;
-  members: readonly TeamPresenceMember[];
-  spots: Readonly<Record<string, WorkflowPeerSpot>>;
-}
-
-export interface WorkflowPeer {
-  member: TeamPresenceMember;
-  name: string;
-  color: string;
-}
+import { createMemo, createSignal, onSettled } from "solid-js";
+import type { WfnPoint } from "./workflow-board";
 
 export interface WorkflowCursorRoom {
   right: number;
   bottom: number;
 }
 
-export const WORKFLOW_PRESENCE_FEED_INTERVAL = 50;
-
 const CURSOR_NAME_LEFT = 8;
 const CURSOR_NAME_TOP = 17;
 const CURSOR_EDGE_GAP = 4;
-
-export function peersOf(
-  presence: Pick<WorkflowPresence, "self" | "members">,
-  previous: readonly WorkflowPeer[] = [],
-): readonly WorkflowPeer[] {
-  const known = new Map(previous.map((peer) => [peer.member, peer]));
-  const next = presence.members
-    .filter((member) => member.online && !member.disabled && member.id !== presence.self)
-    .map(
-      (member) =>
-        known.get(member) ?? {
-          member,
-          name: teamMemberName(member),
-          color: avatarHeadColor(teamMemberSeed(member), null),
-        },
-    );
-  const unchanged = next.length === previous.length && next.every((peer, index) => peer === previous[index]);
-  return unchanged ? previous : next;
-}
 
 function Cursor(props: {
   name: string;
@@ -104,30 +56,6 @@ function Cursor(props: {
   );
 }
 
-export function PeerCursors(props: {
-  peers: readonly WorkflowPeer[];
-  spots: Readonly<Record<string, WorkflowPeerSpot>>;
-  room: (at: WfnPoint) => WorkflowCursorRoom;
-}) {
-  return (
-    <For each={props.peers}>
-      {(peer) => (
-        <Show when={props.spots[peer.member.id]?.at}>
-          {(at) => (
-            <Cursor
-              name={peer.name}
-              color={peer.color}
-              at={at()}
-              glide={WORKFLOW_PRESENCE_FEED_INTERVAL}
-              room={props.room}
-            />
-          )}
-        </Show>
-      )}
-    </For>
-  );
-}
-
 export interface WorkflowBuilderSpot {
   name: string;
   color: string;
@@ -151,57 +79,5 @@ export function BuilderCursor(props: {
       leaving={props.spot.leaving}
       room={props.room}
     />
-  );
-}
-
-export function PresenceBar(props: {
-  self: TeamPresenceMember | undefined;
-  peers: readonly WorkflowPeer[];
-  following: string | undefined;
-  onFollow: (peer: WorkflowPeer) => void;
-}) {
-  const { t } = useText();
-  return (
-    <div class="wfn-hud wfn-hud-presence" role="toolbar" aria-label={t("workflow.canvas.presence.label")}>
-      <For each={props.peers}>
-        {(peer) => (
-          <Hint label={peer.name} placement="bottom">
-            <LabelTooltipTrigger
-              as={Button}
-              variant="ghost"
-              size="icon-sm"
-              class="wfn-hud-button wfn-presence-person"
-              style={{ "--wfn-peer": peer.color }}
-              aria-label={t("workflow.canvas.presence.follow", { name: peer.name })}
-              aria-pressed={props.following === peer.member.id ? "true" : "false"}
-              onClick={() => props.onFollow(peer)}
-            >
-              <TeamPersonAvatar member={peer.member} />
-            </LabelTooltipTrigger>
-          </Hint>
-        )}
-      </For>
-      <Show when={props.self}>
-        {(self) => (
-          <span
-            class="wfn-presence-person wfn-presence-self"
-            style={{ "--wfn-peer": avatarHeadColor(teamMemberSeed(self()), null) }}
-            role="img"
-            aria-label={t("workflow.canvas.presence.you", { name: teamMemberName(self()) })}
-          >
-            <TeamPersonAvatar member={self()} />
-          </span>
-        )}
-      </Show>
-    </div>
-  );
-}
-
-export function FollowFrame(props: { peer: WorkflowPeer }) {
-  const { t } = useText();
-  return (
-    <div class="wfn-follow-frame" style={{ "--wfn-peer": props.peer.color }} role="status">
-      <span class="wfn-follow-name">{t("workflow.canvas.presence.following", { name: props.peer.name })}</span>
-    </div>
   );
 }

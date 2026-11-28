@@ -4,7 +4,7 @@ import { extname, resolve } from "node:path";
 import { supportedBunVersion } from "./prepare-dev-environment";
 import { readScriptArguments } from "./script-arguments";
 
-type VerificationSurface = "desktop" | "renderer" | "mobile" | "api" | "remote" | "contracts" | "docs";
+type VerificationSurface = "desktop" | "renderer" | "contracts" | "docs";
 
 interface DevVerificationReport {
   ready: boolean;
@@ -47,9 +47,6 @@ function surfacesForFiles(files: string[]): VerificationSurface[] {
     if (file.startsWith("src/main/") || file.startsWith("src/backend/") || file.startsWith("scripts/")) {
       surfaces.add("desktop");
     }
-    if (file.startsWith("apps/mobile/")) surfaces.add("mobile");
-    if (file.startsWith("apps/auth-api/") || file.startsWith("apps/site-router/")) surfaces.add("api");
-    if (file.startsWith("remote/")) surfaces.add("remote");
     if (file.startsWith("packages/contracts/")) surfaces.add("contracts");
     if (file.startsWith("docs/") || file === "README.md") surfaces.add("docs");
   }
@@ -62,23 +59,13 @@ function isTestFile(file: string): boolean {
 
 function isDesktopTest(file: string): boolean {
   if (!isTestFile(file)) return false;
-  return [
-    "src/backend/",
-    "src/main/",
-    "src/preload/",
-    "src/renderer/",
-    "scripts/",
-    "packages/logging/",
-    "apps/mobile/src/",
-  ].some((prefix) => file.startsWith(prefix));
-}
-
-function isDelegatedTest(file: string): boolean {
-  return file.startsWith("apps/auth-api/test/") && isTestFile(file);
+  return ["src/backend/", "src/main/", "src/preload/", "src/renderer/", "scripts/", "packages/logging/"].some(
+    (prefix) => file.startsWith(prefix),
+  );
 }
 
 function isSupportedTest(file: string): boolean {
-  return isDesktopTest(file) || isDelegatedTest(file);
+  return isDesktopTest(file);
 }
 
 function suggestedTestsForFiles(files: string[], projectRoot = process.cwd()): string[] {
@@ -110,30 +97,8 @@ function formatBunCommand(args: string[]): string {
 
 function testCommandArgs(tests: string[]): string[][] {
   const desktop = tests.filter(isDesktopTest);
-  const auth = tests.filter((file) => file.startsWith("apps/auth-api/test/"));
   const commands: string[][] = [];
   if (desktop.length > 0) commands.push(["run", "test:desktop", "--", ...desktop]);
-  if (auth.length > 0) {
-    commands.push([
-      "run",
-      "--cwd",
-      "apps/auth-api",
-      "test",
-      "--",
-      ...auth.map((file) => file.slice("apps/auth-api/".length)),
-    ]);
-  }
-  return commands;
-}
-
-function workspaceTestCommandArgs(files: string[], suggestedTests: string[]): string[][] {
-  const commands: string[][] = [];
-  if (
-    files.some((file) => file.startsWith("apps/auth-api/")) &&
-    !suggestedTests.some((file) => file.startsWith("apps/auth-api/"))
-  ) {
-    commands.push(["run", "test:api"]);
-  }
   return commands;
 }
 
@@ -155,7 +120,10 @@ function createVerificationCommandPlan(
     runnableCommandArgs.push(args);
   }
 
-  for (const args of [["run", "lint"], ["run", "typecheck"], ...workspaceTestCommandArgs(files, suggestedTests)]) {
+  for (const args of [
+    ["run", "lint"],
+    ["run", "typecheck"],
+  ]) {
     const command = formatBunCommand(args);
     if (!commands.includes(command)) commands.push(command);
     if (!runnableCommandArgs.some((candidate) => formatBunCommand(candidate) === command))

@@ -188,7 +188,7 @@ export interface UiVaultSavedItem {
   last4?: string;
 }
 
-export interface UiBlockVaultRequest {
+interface UiBlockVaultRequest {
   kind: UiVaultRequestKind;
   saved?: UiVaultSavedItem;
 }

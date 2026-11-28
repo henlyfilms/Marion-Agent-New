@@ -13,7 +13,6 @@ import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopEventRoutinesApi, type EventRoutinesApi } from "../conversation/routine-webhooks-api";
 import type { HostTimezoneCalls } from "../servers/ServerTimezoneSetting";
-import { serverCanAdminister } from "../servers/server-capabilities";
 
 export interface RoutineZoneTarget {
   id: string;
@@ -25,13 +24,13 @@ export interface RoutineZoneTarget {
 
 export function desktopRoutineZoneTargets(servers: readonly ServerSummary[]): RoutineZoneTarget[] {
   return servers
-    .filter((server) => server.state === "online" && serverCanAdminister(server))
+    .filter((server) => server.state === "online" && server !== undefined)
     .map((server) => ({
       id: server.id,
       name: server.name,
       calendar: (input) => window.marion.agent.routineCalendar(input, server.id),
       events: desktopEventRoutinesApi(server.id),
-      timezone: serverCanAdminister(server) ? window.marion.hostAdmin : undefined,
+      timezone: server !== undefined ? window.marion.hostAdmin : undefined,
     }));
 }
 

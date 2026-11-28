@@ -18,7 +18,6 @@ import {
   providerFailure,
   providerSync,
 } from "./provider-client-effects";
-import { stopWindowsProcessTree } from "./windows-process-tree";
 import { TimeoutError } from "./with-timeout";
 
 const logger = createMarionLogger("acp-agent-check");
@@ -54,8 +53,7 @@ export const checkAcpAgent = Effect.fn("AcpAgent.check")((target: AgentCheckTarg
               cwd: folder,
               stdio: ["pipe", "pipe", "pipe"],
               env: { ...process.env, ...(target.path ? { PATH: target.path } : {}), ...target.env },
-              detached: process.platform !== "win32",
-              windowsVerbatimArguments: spawnTarget.windowsVerbatimArguments,
+              detached: true,
               windowsHide: true,
             }),
           );
@@ -235,13 +233,9 @@ function processStreams(
 const stopGroup = Effect.fn("AcpAgent.stopGroup")(function* (
   child: ChildProcessWithoutNullStreams,
 ): Effect.fn.Return<void, ProviderClientOperationError> {
-  if (process.platform === "win32") {
-    child.stdin.destroy();
-    return yield* stopWindowsProcessTree(child).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));
-  }
   const signal = (name: NodeJS.Signals) => {
     try {
-      if (process.platform !== "win32" && child.pid !== undefined) process.kill(-child.pid, name);
+      if (child.pid !== undefined) process.kill(-child.pid, name);
       else child.kill(name);
     } catch {}
   };

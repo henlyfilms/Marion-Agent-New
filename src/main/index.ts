@@ -123,7 +123,6 @@ import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
-import { installLinuxDesktopEntry } from "./linux-desktop-entry";
 import { configureLinuxGpu, readLinuxGpuMode } from "./linux-gpu-mode";
 import { configureLinuxPasswordStore } from "./linux-password-store";
 import {
@@ -179,7 +178,6 @@ import { macShipItDirectory, shipItInstallInProgress } from "./update-install-gu
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
-import { clearEarlierWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
 
 guardConsoleOutput([process.stdout, process.stderr], () => {
@@ -284,8 +282,6 @@ if (commandLineUserDataDirectory) {
 app.setName(APP_DISPLAY_NAME);
 const systemTimezone = localTimezone;
 app.enableSandbox();
-const WINDOWS_APP_USER_MODEL_ID = app.isPackaged ? "app.marion.agent.next" : "app.marion.agent.next.dev";
-if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 if (
   app.isPackaged &&
   (await Effect.runPromise(
@@ -429,8 +425,6 @@ const macHapticFeedback = new MacHapticFeedback();
 let isQuitting = false;
 let shutdownStarted = false;
 let shutdownDone = false;
-let systemSessionEnding = false;
-let systemSessionEndFlushStarted = false;
 let relaunchRequested = false;
 let quitStarted = false;
 
@@ -440,7 +434,6 @@ let pendingDeepLink: RendererDeepLink | null = takeRendererDeepLink(findDeepLink
 let deepLinkReceiverReady = false;
 
 const MAIN_WINDOW_STATE_FILE = "marion-main-window-state-v1.json";
-const WM_ENDSESSION = 0x0016;
 const OUTAGE_CHECK_MS = 10_000;
 
 {
@@ -527,7 +520,6 @@ const windows = createMainWindowController({
     services?.browser.releaseUserControlHeldBy({ kind: "local" });
   },
   onMainWindowCreated: (window) => {
-    attachWindowsSessionEndHandlers(window);
     attachQuitOnMainWindowClose(window);
   },
   reportError: (message, error) => logger.error(message, toLogValue(error)),
@@ -588,49 +580,6 @@ function attachQuitOnMainWindowClose(window: BrowserWindow): void {
   window.on("closed", () => {
     recordExit("main_window_closed");
     app.quit();
-  });
-}
-
-function attachWindowsSessionEndHandlers(window: BrowserWindow): void {
-  if (process.platform !== "win32") return;
-  window.on("query-session-end", () => {
-    systemSessionEnding = true;
-    isQuitting = true;
-    if (systemSessionEndFlushStarted) return;
-    systemSessionEndFlushStarted = true;
-    if (services) void Effect.runPromise(services.updater.stop());
-    void runCauseEffect(windows.flushMainWindowBounds()).catch((error) =>
-      logger.error("Unable to save the main window position before Windows session end:", toLogValue(error)),
-    );
-    if (services)
-      void runCauseEffect(services.browser.flushPersistentStorage()).catch((error) =>
-        logger.error("Unable to flush browser storage before Windows session end:", toLogValue(error)),
-      );
-  });
-  window.hookWindowMessage(WM_ENDSESSION, (wParam) => {
-    if (quitStarted || !systemSessionEnding || wParam.some((byte) => byte !== 0)) return;
-    systemSessionEnding = false;
-    systemSessionEndFlushStarted = false;
-    isQuitting = false;
-    services?.updater.resume();
-  });
-  window.on("session-end", () => {
-    recordExit("session_end");
-    systemSessionEnding = true;
-    isQuitting = true;
-    quitStarted = true;
-    hideExceptionErrorBox();
-    void runCauseEffect(windows.flushMainWindowBounds()).catch((error) =>
-      logger.error("Unable to save the main window position during Windows session end:", toLogValue(error)),
-    );
-    if (services)
-      void runCauseEffect(services.browser.flushPersistentStorage()).catch((error) =>
-        logger.error("Unable to flush browser storage during Windows session end:", toLogValue(error)),
-      );
-    if (services)
-      void Effect.runPromise(services.providerRuntimes.stop()).catch((error) =>
-        logger.warn("Provider runtimes did not stop.", toLogValue(error)),
-      );
   });
 }
 
@@ -1048,13 +997,7 @@ async function presentApplication(): Promise<void> {
     (policy) => app.setActivationPolicy(policy),
     () => (windowsOpenInBackground() ? Promise.resolve() : (app.dock?.show() ?? Promise.resolve())),
   );
-  await Effect.runPromise(
-    installLinuxDesktopEntry({ platform: process.platform, environment: process.env, iconPath: appIconPath }),
-  );
-  if (
-    process.platform === "linux" ||
-    ((process.platform === "darwin" || process.platform === "win32") && app.isPackaged)
-  ) {
+  if (process.platform === "linux" || (process.platform === "darwin" && app.isPackaged)) {
     if (!app.setAsDefaultProtocolClient(APP_URL_SCHEME)) {
       logger.warn(`Unable to register the ${APP_URL_SCHEME}:// scheme. MCP sign-in links will not open Marion Agent.`);
     }
@@ -1141,7 +1084,6 @@ if (!hasSingleInstanceLock) {
     const window = windowHolder.current;
     const hasMainWindow = Boolean(window && !window.isDestroyed());
     const response = secondLaunchResponse({
-      sessionEnding: systemSessionEnding,
       quitting: isQuitting,
       hasMainWindow,
       started: services !== null,
@@ -1174,7 +1116,6 @@ if (!hasSingleInstanceLock) {
         app.quit();
         return;
       }
-      clearEarlierWindowsNotifications(WINDOWS_APP_USER_MODEL_ID);
       await presentApplication();
       const recovery = await recoverFromStartLoop();
       if (recovery === "quit") {
@@ -1535,18 +1476,9 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", (event) => {
-  if (systemSessionEnding) recordExit("session_end");
   hideExceptionErrorBox();
   isQuitting = true;
   quitStarted = true;
-  if (systemSessionEnding) {
-    if (services) void Effect.runPromise(services.updater.stop());
-    if (services)
-      void Effect.runPromise(services.providerRuntimes.stop()).catch((error) =>
-        logger.warn("Provider runtimes did not stop.", toLogValue(error)),
-      );
-    return;
-  }
   if (shutdownDone) return;
   event.preventDefault();
   if (shutdownStarted) return;

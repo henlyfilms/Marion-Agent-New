@@ -102,7 +102,6 @@ async function main(): Promise<void> {
     stdio: "inherit",
     shell: false,
     detached: process.platform !== "win32",
-    windowsVerbatimArguments: target.windowsVerbatimArguments,
   });
   if (child.pid) {
     stack.processes.push({ name: "storybook", pid: child.pid, startedAt: Date.now() });

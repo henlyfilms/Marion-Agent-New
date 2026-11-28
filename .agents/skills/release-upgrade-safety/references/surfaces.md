@@ -22,9 +22,6 @@ any of them before an upgrade. A renamed constant means the old file is never re
 | `marion-team-server-v1.json` | `TEAM_FILE`, `src/main/application-services.ts` | frozen as the last pre-accounts build left it |
 | `marion-team-server-v2.json` | `TEAM_FILE_V2`, `src/main/application-services.ts` | `src/main/team-store.ts`; both files coexist so a downgrade still finds its host |
 | `marion-remote-servers-v1.json` | `REMOTE_SERVERS_FILE`, `src/main/application-services.ts` | `src/main/remote-server-stored-shape.ts` reads v1/v2 as v3, preserves unreadable entries, refuses unknown versions |
-| `marion-central-auth-v1.bin` | `CENTRAL_AUTH_FILE`, `src/main/application-services.ts` | `safeStorage`-encrypted; `src/main/central-auth-manager.ts` **throws** on anything but `version === 2` and `#initialize` catches that into `#clearStoredSession()`, so a bad shape signs the user out; undecryptable if `appId` or the signing identity changes |
-| `marion-remote-desktop-credential-v1.json` | `LEGACY_REMOTE_DESKTOP_CREDENTIAL_FILE`, `src/main/application-services.ts` | legacy, still read |
-| `marion-remote-desktop-runtime-v1.json` | no owner since #10248 | legacy, not read; the runtime login is made in memory for each process |
 | `remote/connection-<stack pid>.json` in the dev runtime directory | `developmentRemoteConnectionPath`, `src/main/development-runtime-directory.ts` | development only |
 | `bots.json` | `LEGACY_AGENTS_STATE_FILE`, `src/backend/agent-store.ts` | permanent name; imported once under command id `legacy-import:bots:v1` |
 | `mailbox.json` | `src/backend/mailbox-store.ts` | permanent name |
@@ -68,26 +65,6 @@ old entry rather than migrating it, so it resets that state for every installed 
 the matching `agent-<uuid>`. It is the reason gate B reads owners and not only keys: that migration
 changed the value under an unchanged key, so a key-only diff reports it as clean.
 
-## Mobile and shared team-client
-
-The phone and the shared client keep their own state, on their own storage, with their own upgrade
-cycle. Keys here are dot-separated, not colon-separated like the renderer's.
-
-| Key | Owner | Note |
-| --- | --- | --- |
-| `marion.mobile.session.v1` | `apps/mobile/src/features/auth/api/mobile-auth.ts` | `SecureStore`; an undecodable session is **deleted** (`deleteItemAsync`), signing the user out |
-| `marion.mobile.device-id.v1` | `apps/mobile/src/features/auth/api/mobile-auth.ts` | `SecureStore`; losing it abandons the device identity |
-| `marion.host-key.v1.<scope>.<fingerprint>` | `apps/mobile/src/features/workspace/model/trusted-host-keys.ts` | `SecureStore`; host trust, so resetting it re-prompts for every host |
-| `marion.workspace.v1.<scope>.<fingerprint>` | `packages/team-client/src/workspace-preferences.ts` | guards `value.version !== 1` |
-| `marion.remote-desktop.signal.v1` | `packages/team-client/src/remote-peer.ts`, `src/renderer/src/features/team/team-webrtc.ts` | shared by the desktop renderer, not mobile-only |
-
-The middle two are built with a template literal, so **no key-literal query returns them** — they are
-the standing reason gate B reads owner files as well as keys.
-
-The paired-phones note under `## [0.5.0]` in `CHANGELOG.md` is what this surface looks like when
-it breaks: agent identifiers changed, the phone still held the old ones, and the only remedy was for
-the user to re-pair. Gate B is what should catch the next one before gate G has to apologise for it.
-
 ## `~/Marion`
 
 Built in the `AgentStore` constructor, `src/backend/agent-store.ts`:
@@ -119,27 +96,6 @@ Tests: `src/backend/marion-database-schema-parity.test.ts` (a new database from 
 `src/backend/marion-database.test.ts` (including "rejects a database created by a newer
 application").
 
-## Team API protocol
-
-The versions below are the ones that existed when this file was written. Match the frozen set with
-the pathspecs in gate C rather than reading a version number off this table.
-
-| Path | Status |
-| --- | --- |
-| `packages/contracts/src/team-protocol/v1.ts`, `v2.ts`, `v3.ts` | frozen codecs |
-| `packages/contracts/src/team-protocol/v1-adapter.ts`, `v2-adapter.ts`, `v3-adapter.ts`, `v3-webrtc-adapter.ts` | registered adapters |
-| `packages/contracts/src/team-protocol/fixtures/v1/` | `client-http-request.json`, `client-scope.json`, `host-compatibility.json`, `host-event.json`, `host-http-response.json` |
-| `packages/contracts/src/team-protocol/fixtures/v2/` | `client-scope.json`, `event.json`, `file-open.json`, `host-compatibility.json`, `host-event.json`, `host-http-response.json`, `request.json` |
-| `packages/contracts/src/team-protocol/fixtures/v3/` | `client-http-request.json`, `host-http-response.json` |
-| `packages/contracts/src/team-protocol/current.ts` | where an additive capability goes |
-| `packages/contracts/src/team-protocol/current-agent-keys.ts` | the only wire-to-app vocabulary translator |
-
-`current-agent-keys.ts` maps keys (`bot`/`botId`/`bots`/`ownerBotId`/`recipientBotId`/
-`recipientBotIds`/`senderBotId`/`typingBotId`), discriminant *values* (`kind: "bot"`, `origin:
-"bot"`, `type: "bots-changed"`), and reverses the mapping inside `marketplaceSource`, where
-`agentId` names a listing rather than the product agent. Sidebar layout payloads pass through
-untouched — they already spell the agent `agent` on both sides.
-
 ## IPC channel list and its mirrors
 
 `packages/contracts/src/ipc-endpoints.ts` declares every channel. Per the table in
@@ -154,29 +110,10 @@ untouched — they already spell the agent `agent` on both sides.
 `src/main/ipc-channel-coverage.test.ts` links main and preload statically. The mock is covered by
 `tsc` in both directions because it is annotated `: MarionDesktopApi`.
 
-## Account Worker
-
-| Path | Note |
-| --- | --- |
-| `apps/auth-api/migrations/` | `0001` to `0018`; applied **before** the new Worker deploys |
-| `apps/auth-api/src/routes/v1/`, `v2/` | the response shapes installed desktop builds keep reading forever |
-| `apps/auth-api/src/server/` | the handlers behind those routes |
-| `apps/auth-api/test/*-migration.test.ts` | `email-challenge-delivery-migration`, `marketplace-migration`, `mobile-auth-migration` |
-| `.github/workflows/ci.yml` | the CI deploy path: "Apply production D1 migrations" before the Worker deploy, one job |
-| `scripts/deploy-auth-api.ts` | the manual deploy path: remote D1 migrations, build, then `wrangler deploy` |
-| `apps/auth-api/package.json` | `deploy` and `deploy:test` — the entrypoints into that script |
-| `apps/auth-api/wrangler.jsonc` | the D1 binding and environments both paths deploy against |
-
-Two deploy paths, both ordered migrations-then-deploy. Neither one covers the other, and the
-deploy-race reasoning in gate E only holds while *both* keep that order.
-
-`auth:*` channels in `packages/contracts/src/ipc-endpoints.ts` are the desktop side of this contract.
-
 ## Updater and packaging
 
 | Path | Fields that matter |
 | --- | --- |
-| `electron-builder.yml` | `appId` (`app.marion.desktop`), `artifactName`, `electronUpdaterCompatibility`, `publish` owner/repo, `mac.extendInfo.ElectronTeamID` (`ZTRDTUL87R`), `extraResources` |
+| `electron-builder.yml` | `appId` (`app.marion.agent.next`), `artifactName`, `electronUpdaterCompatibility`, `publish` owner/repo, `mac.extendInfo.ElectronTeamID` (`ZTRDTUL87R`), `extraResources` |
 | `src/main/update-service.ts` | the four `UpdateAdapter` behaviours, documented on the type |
 | `scripts/verify-update-artifacts.ts` | 700 MiB update artifact, 750 MiB DMG, manifest, blockmap, no voice model |
-| `.github/workflows/release.yml` | macOS ZIP must be under 800,000,000 bytes **and** smaller than the `v0.1.21` ZIP |

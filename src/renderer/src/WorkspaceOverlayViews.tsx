@@ -10,7 +10,6 @@ import { useConversationController } from "./features/conversation/conversation-
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
 import { serverHasStorage } from "./features/files/storage-usage";
 import type { ServerSettingsModalProps } from "./features/servers/ServerSettingsModal";
-import { serverCanAdminister } from "./features/servers/server-capabilities";
 import type { MarketplaceCalls } from "./features/settings/marketplace-calls";
 import { desktopMarketplaceCalls } from "./features/settings/marketplace-calls";
 import type { MarketplaceAgentRow } from "./features/settings/marketplace-controller";
@@ -44,8 +43,8 @@ export function MarketplaceOverlay(props: {
   onMcpSignIns?: ((serverId: string, states: Readonly<Record<string, McpSignInState>>) => void) | undefined;
 }) {
   const controller = useConversationController();
-  const manage = createMemo(() => serverCanAdminister(props.server));
-  const pluginServerId = createMemo(() => (serverCanAdminister(props.server) ? props.server.id : undefined));
+  const manage = createMemo(() => props.server !== undefined);
+  const pluginServerId = createMemo(() => (props.server !== undefined ? props.server.id : undefined));
   const composerFree = createMemo(
     () =>
       manage() &&
@@ -73,7 +72,7 @@ export function MarketplaceOverlay(props: {
   });
   const appendExample = (agentId: string, append: (target: { serverId: string; agentId: string }) => void) => {
     const server = props.server;
-    if (!serverCanAdminister(server) || !props.agents.some((agent) => agent.id === agentId)) return;
+    if (server === undefined || !props.agents.some((agent) => agent.id === agentId)) return;
     props.onOpenAgent(agentId);
     append({ serverId: server.id, agentId });
     props.onOpenChange(false);
@@ -90,7 +89,7 @@ export function MarketplaceOverlay(props: {
           connectors={props.connectors}
           agents={manage() ? props.agents : []}
           activeAgentId={manage() ? props.activeAgentId : ""}
-          githubSkills={manage() && serverCanAdminister(props.server)}
+          githubSkills={manage() && props.server !== undefined}
           onOpenChange={(open) => {
             if (!open) {
               props.onPluginSlugConsumed();
@@ -122,7 +121,7 @@ export function MarketplaceOverlay(props: {
           onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
           onMcpSignIns={props.onMcpSignIns}
           pluginAccounts={true}
-          pluginAccess={serverCanAdminister(props.server)}
+          pluginAccess={props.server !== undefined}
           onRunPluginPrompt={
             composerFree()
               ? (agentId, prompt) =>

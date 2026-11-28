@@ -1,5 +1,3 @@
-export const CLIENT_BROWSER_CAPABILITY = "client-browser-v1";
-
 const CLIENT_BROWSER_EVENT = "client-browser-command";
 
 export type ClientTab = { id: string; url: string; title: string; active: boolean };

@@ -3,10 +3,8 @@ import type {
   EventActivity,
   EventRoutine,
   EventRoutineRef,
-  EventRoutineRun,
   EventStatus,
   ListEventActivityInput,
-  ListEventRoutineRunsInput,
   ListEventRoutinesInput,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
@@ -39,5 +37,4 @@ export interface HostEventsApi {
   giveSecretToAgent(input: EventRoutineRef): Effect.Effect<AgentWebhookSecret, HostEventsFailure>;
   sendTestEvent(input: EventRoutineRef): Effect.Effect<WebhookTestResult, HostEventsFailure>;
   listActivity(input: ListEventActivityInput): Effect.Effect<EventActivity[], HostEventsFailure>;
-  listRoutineRuns(input: ListEventRoutineRunsInput): Effect.Effect<EventRoutineRun[], HostEventsFailure>;
 }

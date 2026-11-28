@@ -20,7 +20,6 @@ import { useProviderDetection } from "./features/custom-providers/provider-detec
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { mcpToolRuntimeNote } from "./features/servers/mcp-servers";
-import { serverCanAdminister } from "./features/servers/server-capabilities";
 import { useServerSelection } from "./features/servers/server-selection";
 import { useServerSettings } from "./features/servers/server-settings";
 import { useServerSwitch } from "./features/servers/server-switch";
@@ -342,7 +341,7 @@ function ServerSettings() {
         return detectionOf().takenAgentIds();
       },
       customAgents,
-      acpRegistry: serverCanAdminister(server) ? registryFor(server) : undefined,
+      acpRegistry: server !== undefined ? registryFor(server) : undefined,
       get detectionSettings() {
         return detectionOf()?.settingsValue() ?? undefined;
       },
@@ -413,7 +412,7 @@ function ServerSettings() {
           storage={storageOptions(server())}
           providers={providerSettings(server())}
           onSwitchToManageProviders={
-            !server().active && serverCanAdminister(server()) ? () => switchToManageProviders(server()) : undefined
+            !server().active && server() !== undefined ? () => switchToManageProviders(server()) : undefined
           }
           hostTimezone={{}}
           hostTurnLimits={{}}
@@ -442,7 +441,7 @@ function ServerSettings() {
           }}
           routineFeed={{ api: appPort().routineFeed, listAgents: () => appPort().agent.listAgents(server().id) }}
           browserProfiles={
-            serverCanAdminister(server())
+            server() !== undefined
               ? { store: browserProfiles(), listAgents: () => appPort().agent.listAgents(server().id) }
               : undefined
           }

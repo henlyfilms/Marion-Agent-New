@@ -1,4 +1,4 @@
-import { type AvatarColor, isAvatarColor } from "./ipc-agent-identity";
+import type { AvatarColor } from "./ipc-agent-identity";
 import type { AvatarImageInput } from "./ipc-agents";
 import type { ClientBrowserCommandEvent } from "./team-protocol/client-browser-v1";
 import type { HostAppearanceEvent, ServerAppearance } from "./team-protocol/host-appearance-v1";
@@ -144,98 +144,6 @@ export type TeamRealtimeEvent =
   | MachineAlertEvent
   | ClientBrowserCommandEvent;
 
-export function isTeamRealtimeEvent(value: unknown): value is TeamRealtimeEvent {
-  if (!isDynamicRecord(value)) return false;
-  if (value.type === "team-identity") {
-    return (
-      isIdentifier(value.serverId) &&
-      isLimitedString(value.serverName, INPUT_LIMITS.serverName) &&
-      (value.logoVersion === null || isIdentifier(value.logoVersion))
-    );
-  }
-  if (value.type === "team-presence") return isTeamPresenceSnapshot(value.snapshot);
-  if (value.type === "team-direct-message") {
-    if (!isDirectMessage(value.message) || !Array.isArray(value.memberIds)) return false;
-    return (
-      value.memberIds.length === 2 &&
-      value.memberIds[0] === value.message.senderMemberId &&
-      value.memberIds[1] === value.message.recipientMemberId
-    );
-  }
-  return (
-    value.type === "team-direct-typing" &&
-    isIdentifier(value.senderMemberId) &&
-    isIdentifier(value.recipientMemberId) &&
-    value.senderMemberId !== value.recipientMemberId &&
-    isBoolean(value.typing)
-  );
-}
-
-function isTeamPresenceSnapshot(value: unknown): value is TeamPresenceSnapshot {
-  if (!isDynamicRecord(value) || !Array.isArray(value.members)) return false;
-  return (
-    (value.serverId === null || isIdentifier(value.serverId)) &&
-    isTimestamp(value.updatedAt) &&
-    value.members.length <= INPUT_LIMITS.teamMembers &&
-    value.members.every(isTeamPresenceMember)
-  );
-}
-
-function isTeamPresenceMember(value: unknown): value is TeamPresenceMember {
-  if (!isDynamicRecord(value)) return false;
-  return (
-    isIdentifier(value.id) &&
-    isLimitedString(value.username, INPUT_LIMITS.email) &&
-    (value.email === null || isLimitedString(value.email, INPUT_LIMITS.email)) &&
-    (value.name === null || isLimitedString(value.name, INPUT_LIMITS.accountName)) &&
-    (value.avatarUrl === undefined || value.avatarUrl === null || isHttpUrl(value.avatarUrl, INPUT_LIMITS.avatarUrl)) &&
-    (value.chatColor === undefined || isAvatarColor(value.chatColor)) &&
-    (value.role === "owner" || value.role === "admin" || value.role === "member") &&
-    isTimestamp(value.createdAt) &&
-    isBoolean(value.disabled) &&
-    isBoolean(value.online) &&
-    (value.typingAgentId === null || isIdentifier(value.typingAgentId))
-  );
-}
-
-function isDirectMessage(value: unknown): value is DirectMessage {
-  if (!isDynamicRecord(value)) return false;
-  return (
-    isIdentifier(value.id) &&
-    isIdentifier(value.threadId) &&
-    isIdentifier(value.senderMemberId) &&
-    isIdentifier(value.recipientMemberId) &&
-    value.senderMemberId !== value.recipientMemberId &&
-    isLimitedString(value.text, INPUT_LIMITS.directMessageText) &&
-    isTimestamp(value.createdAt) &&
-    isNumber(value.sequence) &&
-    Number.isSafeInteger(value.sequence) &&
-    value.sequence >= 0
-  );
-}
-
-function isIdentifier(value: unknown): value is string {
-  return isLimitedString(value, INPUT_LIMITS.identifier);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return isLimitedString(value, 64) && Number.isFinite(Date.parse(value));
-}
-
-function isHttpUrl(value: unknown, limit: number): value is string {
-  if (!isLimitedString(value, limit)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-function isLimitedString(value: unknown, limit: number): value is string {
-  return isString(value) && value.length > 0 && value.length <= limit;
-}
-
 export interface TeamInviteSummary {
   id: string;
   role: Exclude<TeamRole, "owner">;
@@ -253,6 +161,3 @@ export interface TeamSessionSummary {
   createdAt: string;
   expiresAt: string;
 }
-
-import { INPUT_LIMITS } from "./input-limits";
-import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";

@@ -58,9 +58,7 @@ Other surfaces:
 
 | Surface | Record with |
 | --- | --- |
-| Desktop app, test client | `bun run dev:automation record` |
-| Browser client (`/app`), public web | The harness's preview recording tool, if it has one. Otherwise a temporary script under `.marion-build/` with Playwright `page.screencast.start({ path })` |
-| iOS simulator | `xcrun simctl io booted recordVideo --codec=h264 .marion-build/<name>.mp4`, stop with `kill -INT <pid>` |
+| Storybook story | A temporary script under `.marion-build/` with Playwright `page.screencast.start({ path })` |
 
 ## Step 3 — Check the video
 

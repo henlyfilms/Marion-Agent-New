@@ -1633,11 +1633,6 @@
   background: var(--marion-bg-frame);
 }
 
-.wfn-canvas[data-frame="window"] .wfn-follow-frame {
-  top: var(--left-header-height);
-  border-radius: var(--wfn-card-inner-radius);
-}
-
 .wfn-app .sidebar-marketplace-button {
   display: none;
 }

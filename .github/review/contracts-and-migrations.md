@@ -11,9 +11,8 @@ include:
 
 These files carry data the repository cannot re-derive: the user's SQLite database
 (`src/backend/marion-database-schema.ts` holds every released schema and migration,
-`marion-database.ts` and the controllers under `src/backend/database/` are the boundary), the
-account service's D1 database, and every wire protocol already in the field. Findings here are P0 or
-P1 by default.
+`marion-database.ts` and the controllers under `src/backend/database/` are the boundary) and the
+stored shapes that IPC decodes. Findings here are P0 or P1 by default.
 
 Report a finding when the diff:
 
@@ -26,13 +25,7 @@ Report a finding when the diff:
   failure, rollback, retry, downgrade, missing-version, foreign-key, and integrity coverage.
 - Adds an automatic full-database backup before a migration. Conversation history lives in SQLite, so
   the time and disk cost is unbounded; the migration itself has to be safe.
-- Changes a released Team API protocol under `packages/contracts/src/team-protocol` — a required
-  field, a removed field, or a changed meaning. That needs a new version, not an edit.
-- Removes a registered adapter that a release in the support window (root `AGENTS.md`) still speaks,
-  or serializes current IPC types directly across the Team API boundary.
-- Uses the application SemVer as a wire protocol version.
-- Makes a malformed known payload anything other than a fail-closed `protocol_error`, or fails on an
-  unknown optional event instead of ignoring it.
+- Makes a malformed stored or IPC payload anything other than a fail-closed error.
 - Puts a type in `packages/contracts` that does not cross a process or application boundary.
 - Adds a D1 migration under `apps/auth-api/migrations/` that the currently live Worker would not
   tolerate. CI applies D1 migrations **before** deploying the new Worker, so a migration that is not

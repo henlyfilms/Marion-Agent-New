@@ -347,7 +347,6 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
           : ["serve", "--trust-workspace", "--disable-sandbox"],
       );
       const target = this.#options.confine?.(base) ?? base;
-      if (target.windowsVerbatimArguments) throw new Error(sourceText("error.provider.museNativeWindows"));
       const environment: NodeJS.ProcessEnv = {
         ...(this.#options.env ?? process.env),
         ...cliPathEnvironment(this.#cli),

@@ -1,8 +1,6 @@
 import { INPUT_LIMITS } from "./input-limits";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
-export const MCP_SERVERS_CAPABILITY = "mcp-servers-v1";
-
 const RESERVED_MCP_SERVER_NAMES = ["marion", "marion_browser"] as const;
 
 export const COMPUTER_USE_MCP_SERVER_NAME = "computer_use";

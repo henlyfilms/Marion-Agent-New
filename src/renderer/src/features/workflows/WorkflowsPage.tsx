@@ -3,7 +3,6 @@ import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useServers } from "../servers/servers-context";
-import { usePresence } from "../team/team-context";
 import { useUsage } from "../usage/usage-context";
 import { WorkflowsCanvas } from "./WorkflowsCanvas";
 import { workflowAgentProgress } from "./workflow-agent-progress";
@@ -27,8 +26,6 @@ function DesktopWorkflowsCanvas(props: { serverId: string; host: WorkflowHost; a
   const { owner } = useAuth();
   const { turnProgress, turnStepLines } = useTurns();
   const usage = useUsage();
-  const { readerMemberId } = usePresence();
-  const selfMemberId = readerMemberId;
   const request = {
     workflowId: () => {
       const requested = usage.workflowRequest();
@@ -48,7 +45,6 @@ function DesktopWorkflowsCanvas(props: { serverId: string; host: WorkflowHost; a
       preference={serverSetupChoice() ?? setupState()}
       request={request}
       agentProgress={(agentId) => workflowAgentProgress(agentId, turnProgress()[agentId], turnStepLines())}
-      selfMemberId={selfMemberId()}
     />
   );
 }

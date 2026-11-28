@@ -38,7 +38,6 @@ export interface WorkflowFeatures {
   outputs: readonly WorkflowOutputTarget[];
   uploads: boolean;
   clips?: boolean | undefined;
-  presence: boolean;
   format: number;
 }
 
@@ -51,7 +50,6 @@ export const WORKFLOW_FEATURES_V1: WorkflowFeatures = {
   triggers: ["manual", "schedule", "webhook"],
   outputs: ["notify", "channel"],
   uploads: false,
-  presence: false,
   format: 1,
 };
 
@@ -111,7 +109,6 @@ export interface WorkflowCatalogs {
   media?: ((attachmentId: string, kind: WorkflowFileMediaKind) => string | null | undefined) | undefined;
   mediaPreview?: ((attachmentId: string) => string | null | undefined) | undefined;
   upload?: ((file: File) => Promise<StoredFileRow>) | undefined;
-  previewWhileUploading?: boolean | undefined;
   download?: ((attachmentId: string) => Promise<void>) | undefined;
   self?: string | undefined;
 }

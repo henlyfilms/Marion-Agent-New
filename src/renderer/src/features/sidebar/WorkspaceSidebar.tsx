@@ -165,8 +165,8 @@ export function WorkspaceSidebar() {
       activeChannelId={channels.state.selectedId}
       onSelectChannel={(id) => void channels.open(id)}
       onEditChannel={(id) => void channels.editChannel(id)}
-      onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
-      onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}
+      onDeleteChannel={channels.remove}
+      onRestoreChannel={channels.restore}
       showingArchivedChannels={channels.state.archived}
       onToggleArchivedChannels={channels.toggleArchived}
       onCreateChannel={channels.create}

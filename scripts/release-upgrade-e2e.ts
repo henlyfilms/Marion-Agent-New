@@ -503,11 +503,7 @@ async function readRunMarkerState(): Promise<string | null> {
 
 function forceKill(child: ChildProcess): void {
   if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
-  if (process.platform === "win32") {
-    try {
-      execFileSync("taskkill.exe", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore" });
-    } catch {}
-  } else child.kill("SIGKILL");
+  child.kill("SIGKILL");
 }
 
 function stopLeftovers(app: LaunchedProcess): void {

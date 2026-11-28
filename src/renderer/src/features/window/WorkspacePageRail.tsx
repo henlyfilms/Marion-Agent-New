@@ -7,7 +7,6 @@ import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasStorage } from "../files/storage-usage";
-import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -56,7 +55,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     if (!server) return undefined;
     return (button: HTMLElement) => openServerSettings(server.id, button, "providers");
   };
-  const crmShown = () => serverCanAdminister(activeServer()) && usage.crmEnabled() === true;
+  const crmShown = () => activeServer() !== undefined && usage.crmEnabled() === true;
   function crmRailAction(): ((button: HTMLElement) => void) | undefined {
     return crmShown() ? windowPage.openCrm : undefined;
   }

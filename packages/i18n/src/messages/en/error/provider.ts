@@ -589,7 +589,6 @@ export const messages = defineMessages("error.provider", {
   "error.provider.museNoActiveTurn": "Muse has no active turn to steer.",
   "error.provider.museInvalidProtocol": "Muse returned an invalid protocol response.",
   "error.provider.museNotStarted": "Muse did not start.",
-  "error.provider.museNativeWindows": "Muse requires a native executable on Windows.",
   "error.provider.museStartTimeout": "Muse initialization timed out.",
   "error.provider.museStartStopped": "Muse stopped during initialization.",
   "error.provider.museProtocolVersion": "Unsupported Muse protocol version.",

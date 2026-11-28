@@ -1,8 +1,5 @@
 import type { BrowserLocation, BrowserPermissionAnswer, BrowserPermissionRequest } from "../ipc-browser";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
-import { identifier } from "./admin-wire";
-
-export const BROWSER_PERMISSIONS_CAPABILITY = "browser-permissions";
 
 export const BROWSER_LOCATION_ACCURACY_LIMIT = 100_000;
 const ANSWER_KEYS = new Set(["tabId", "requestId", "allow", "always", "location"]);
@@ -57,4 +54,9 @@ export function decodeBrowserPermissionAnswer(value: unknown): BrowserPermission
     ...(value.always === true ? { always: true } : {}),
     ...(value.location === undefined ? {} : { location: decodeBrowserLocation(value.location) }),
   };
+}
+
+function identifier(value: unknown): string {
+  if (!isString(value) || !value.length || value.length > 128) throw new Error("Invalid admin identifier.");
+  return value;
 }

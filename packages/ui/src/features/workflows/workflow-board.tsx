@@ -13,7 +13,6 @@ import {
   workflowAssetType,
   workflowInputAnswerFields,
 } from "@marion/contracts/ipc";
-import { ATTACHMENT_PREVIEW_EDGE } from "@marion/contracts/team-protocol/attachment-preview-v1";
 import type { AppTextKey, AppTranslate } from "@marion/i18n";
 import { Button, Kbd, LabelTooltip, Repeat, X } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
@@ -59,37 +58,6 @@ export type WfnFields = Record<string, WfnFieldValue>;
 export interface WfnPoint {
   x: number;
   y: number;
-}
-
-const STILL_PICTURE = /^image\/(?:png|jpeg|webp|avif|bmp)$/;
-
-function readAsDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function pictureCopy(file: File): Promise<string | undefined> {
-  if (!STILL_PICTURE.test(file.type)) return undefined;
-  const bitmap = await createImageBitmap(file).catch(() => undefined);
-  if (!bitmap) return undefined;
-  try {
-    const scale = Math.min(1, ATTACHMENT_PREVIEW_EDGE / Math.max(bitmap.width, bitmap.height));
-    const canvas = new OffscreenCanvas(
-      Math.max(1, Math.round(bitmap.width * scale)),
-      Math.max(1, Math.round(bitmap.height * scale)),
-    );
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const small = await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
-    return await readAsDataUrl(small);
-  } catch {
-    return undefined;
-  } finally {
-    bitmap.close();
-  }
 }
 
 function edgePath(from: WfnPoint, to: WfnPoint): string {
@@ -873,11 +841,8 @@ export function createBoard(options: BoardOptions) {
       readyCopies.set(file, url);
       return ready;
     }
-    const made = options.catalogs().previewWhileUploading ? pictureCopy(file) : Promise.resolve(undefined);
+    const made = Promise.resolve(undefined);
     copies.set(file, made);
-    void made.then((url) => {
-      if (url && copies.get(file) === made) readyCopies.set(file, url);
-    });
     return made;
   };
   const isVideo = (file: File) => workflowAssetClipMedia(workflowAssetType(file, true) ?? "") === "video";
@@ -910,8 +875,7 @@ export function createBoard(options: BoardOptions) {
         dropCopy(file);
         throw error;
       });
-      const original =
-        options.catalogs().previewWhileUploading || row.previewKind !== "image" ? undefined : row.previewUrl;
+      const original = row.previewKind !== "image" ? undefined : row.previewUrl;
       keepCopy(file, row.id, original ?? undefined);
       return row;
     }

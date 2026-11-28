@@ -1,4 +1,2 @@
-export const BROWSER_HTTP_SIGN_IN_CAPABILITY = "browser-http-sign-in";
-
 export const BROWSER_HTTP_SIGN_IN_USERNAME_LIMIT = 1024;
 export const BROWSER_HTTP_SIGN_IN_PASSWORD_LIMIT = 4096;

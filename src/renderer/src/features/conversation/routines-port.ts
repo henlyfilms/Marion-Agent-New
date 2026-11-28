@@ -151,24 +151,15 @@ export function eventRoutinesPort(
   legacy: Pick<RoutinesPort, "listRuns" | "subscribe" | "runCommand" | "missedPolicy" | "onceSchedule" | "runIn">,
 ): RoutinesPort {
   const { runCommand } = legacy;
-  const recoveryRuns = api.listRuns;
-  const missedPolicyKept = legacy.missedPolicy || recoveryRuns !== undefined;
   return {
     ownerId: owner.id,
     ownerNoun: owner.kind,
     limitPolicy: true,
-    missedPolicy: missedPolicyKept,
+    missedPolicy: legacy.missedPolicy,
     onceSchedule: legacy.onceSchedule,
     runIn: legacy.runIn,
     list: () => api.listRoutines({ owner }),
-    listRuns: recoveryRuns
-      ? async (routineId, limit) => {
-          const runs = await recoveryRuns({ owner, routineId, limit });
-          return owner.kind === "agent"
-            ? runs.map(({ deliveryId, ...run }) => ({ ...run, agentId: owner.id, deliveryId: deliveryId ?? null }))
-            : runs;
-        }
-      : legacy.listRuns,
+    listRuns: legacy.listRuns,
     events: { owner, api },
     save: ({ routineId, name, instruction, active, timezone, schedule, trigger, limitPolicy, missedPolicy, runIn }) =>
       api.saveRoutine({
@@ -180,7 +171,7 @@ export function eventRoutinesPort(
         timezone,
         trigger: trigger ?? { kind: "schedule", schedule },
         ...(limitPolicy ? { limitPolicy } : {}),
-        ...(missedPolicyKept && missedPolicy ? { missedPolicy } : {}),
+        ...(legacy.missedPolicy && missedPolicy ? { missedPolicy } : {}),
         ...(legacy.runIn && runIn ? { runIn } : {}),
       }),
     remove: (routineId) => api.deleteRoutine({ id: routineId, owner }),

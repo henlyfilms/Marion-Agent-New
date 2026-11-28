@@ -10,14 +10,6 @@ import {
   isSupportedAttachmentNameFor,
   supportedAttachmentExtensions,
 } from "@marion/contracts/attachment-files";
-import {
-  legacyTeamCapabilities,
-  TEAM_CURRENT_CAPABILITIES,
-  TEAM_PROTOCOL_V9_ONLY_CAPABILITIES,
-  TEAM_SVG_ATTACHMENTS_CAPABILITY,
-  teamCapabilitiesForProtocol,
-} from "@marion/contracts/team-protocol/current";
-import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@marion/contracts/team-protocol/v9";
 import { Effect } from "effect";
 import { AttachmentFiles } from "../src/backend/attachment-files";
 
@@ -94,12 +86,6 @@ async function run() {
     assert.equal(supportedAttachmentExtensions(oldHost).includes("png"), true);
     assert.equal(isSupportedAttachmentNameFor("logo.svg", oldHost), false);
     assert.equal(isSupportedAttachmentNameFor("logo.svg", { ...oldHost, svg: true }), true);
-    assert.equal(legacyTeamCapabilities(TEAM_CURRENT_CAPABILITIES).includes(TEAM_SVG_ATTACHMENTS_CAPABILITY), false);
-    assert.equal(TEAM_PROTOCOL_V9_ONLY_CAPABILITIES.has(TEAM_SVG_ATTACHMENTS_CAPABILITY), true);
-    assert.equal(teamCapabilitiesForProtocol(8).includes(TEAM_SVG_ATTACHMENTS_CAPABILITY), false);
-    assert.equal(teamCapabilitiesForProtocol(9).includes(TEAM_SVG_ATTACHMENTS_CAPABILITY), true);
-    assert.ok(teamCapabilitiesForProtocol(8).length <= 128);
-    assert.ok(teamCapabilitiesForProtocol(9).length <= TEAM_PROTOCOL_V9_CAPABILITY_LIMIT);
 
     return {
       status: "pass",

@@ -16,7 +16,6 @@ const child = spawn(target.command, target.args, {
   env: { ...withoutElectronRuntimeFlags(process.env), MARION_APP_VARIANT: "preview" },
   stdio: "inherit",
   shell: false,
-  windowsVerbatimArguments: target.windowsVerbatimArguments,
 });
 
 child.once("error", (error) => {

@@ -3,43 +3,14 @@ import {
   type AgentProviderId,
   agentProviderDescriptor,
   pasteCodeSignInSupported,
-  type ServerSummary,
 } from "@marion/contracts/ipc";
-import type { TeamCurrentCapability } from "@marion/contracts/team-protocol/current";
-
-export function remoteRoutineRecovery(_server: ServerSummary | undefined): boolean {
-  return false;
-}
-
-export function serverSendsWebhookTests(server: ServerSummary | undefined): boolean {
-  return server !== undefined;
-}
-
-export function serverSetsWebhookSenderSecret(server: ServerSummary | undefined): boolean {
-  return server !== undefined;
-}
-
-export function serverGivesWebhookSecretToAgent(server: ServerSummary | undefined): boolean {
-  return server !== undefined;
-}
-
-export function serverCanAdminister(
-  server: ServerSummary | undefined,
-  _capability?: TeamCurrentCapability,
-): server is ServerSummary {
-  return server !== undefined;
-}
 
 export function localCodeSignInProviders(platform: string | undefined): readonly AgentProviderId[] {
   const paste = platform !== undefined && pasteCodeSignInSupported(platform);
   return AGENT_PROVIDERS.filter((provider) => {
     const descriptor = agentProviderDescriptor(provider);
     const codeSignIn = descriptor.localCodeSignIn;
-    return (
-      codeSignIn === "device" ||
-      (codeSignIn === "paste" && paste) ||
-      (platform === "win32" && descriptor.windowsCodeSignIn !== undefined)
-    );
+    return codeSignIn === "device" || (codeSignIn === "paste" && paste);
   });
 }
 

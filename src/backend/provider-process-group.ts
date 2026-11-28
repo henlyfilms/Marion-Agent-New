@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { Effect } from "effect";
-import { endProcessTree } from "./windows-process-tree";
+import { endProcessTree } from "./process-tree";
 
 export const PROVIDER_PROCESS_GROUP = process.platform !== "win32";
 

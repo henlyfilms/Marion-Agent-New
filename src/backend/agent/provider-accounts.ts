@@ -23,6 +23,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Schema, type Scope } from "effect
 import { googleSignInByMarion, startAcpAuthentication } from "./../acp-sign-in";
 import type { AgentClient } from "./../agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./../cli";
+import { stopProcessTree } from "../process-tree";
 import { type AccountReadResult, CLAUDE_CLI_API_KEY_ACCOUNT_TYPE } from "./../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
 import {
@@ -33,7 +34,6 @@ import {
 } from "./../provider-drivers";
 import type { ProviderTempOptions } from "./../provider-temp";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
-import { stopProcessTree } from "../windows-process-tree";
 import { usageWindowResetSince } from "./account-usage";
 import { captureBrowser, signInPageByMarion } from "./browser-capture";
 import { type CliCodeLogin, type CliCodePrompt, pasteCodeLoginSupported, startCliCodeLogin } from "./cli-code-login";
@@ -316,7 +316,6 @@ export class ProviderAccounts {
               stdio: command.failureText ? ["ignore", "pipe", "pipe"] : "ignore",
               shell: false,
               windowsHide: process.platform === "win32",
-              windowsVerbatimArguments: target.windowsVerbatimArguments,
             }),
           ),
           (child) => stopProcessTree(child).pipe(Effect.ignore),
@@ -983,7 +982,6 @@ export class ProviderAccounts {
               stdio: "ignore",
               shell: false,
               windowsHide: process.platform === "win32",
-              windowsVerbatimArguments: target.windowsVerbatimArguments,
             }),
           ),
           (child) => stopProcessTree(child).pipe(Effect.ignore),

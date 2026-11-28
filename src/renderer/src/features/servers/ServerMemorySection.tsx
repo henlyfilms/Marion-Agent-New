@@ -6,7 +6,6 @@ import { ServerBrowsingMemorySetting } from "./ServerBrowsingMemorySetting";
 import { ServerMemoryLimitSetting } from "./ServerMemoryLimitSetting";
 import { ServerMemoryReviewSetting } from "./ServerMemoryReviewSetting";
 import { ServerSkillLearningSetting } from "./ServerSkillLearningSetting";
-import { serverCanAdminister } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 interface ServerMemorySection {
@@ -17,7 +16,7 @@ interface ServerMemorySection {
 export function createServerMemorySection(host: ServerSettingsSectionHost): ServerMemorySection {
   const { t } = useText();
   const { props, actionsAvailable, busy, run } = host;
-  const canSet = () => serverCanAdminister(props.server) && actionsAvailable();
+  const canSet = () => props.server !== undefined && actionsAvailable();
   const memoryLimit = () => (canSet() ? props.hostMemoryLimit : undefined);
   const memoryReview = () => (canSet() ? props.memoryReview : undefined);
   const skillLearning = () => (canSet() ? props.skillLearning : undefined);

@@ -5,7 +5,6 @@ import { useProviders } from "../../providers";
 import { useAuth } from "../account/account-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useSetup } from "../onboarding/onboarding-context";
-import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useAgentActions } from "./agent-actions";
@@ -40,7 +39,7 @@ export function WorkspaceAgentSetup() {
   } = useProviders();
   const { openServerSettings } = useServerSettings();
   const auth = useAuth();
-  const accountChoice = createMemo(() => serverCanAdminister(activeServer()));
+  const accountChoice = createMemo(() => activeServer() !== undefined);
   const localProviderDownloads = providerRuntimeDownloadsAvailable;
   const openProviderSettings = (trigger: HTMLElement) => {
     const server = activeServer();

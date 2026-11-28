@@ -1,7 +1,5 @@
 import { isDynamicRecord, isString } from "../runtime-values";
 
-export const HOST_APPEARANCE_CAPABILITY = "host-appearance-v1";
-
 export const SERVER_APPEARANCE_SHAPES = [
   "squircle",
   "cercle",

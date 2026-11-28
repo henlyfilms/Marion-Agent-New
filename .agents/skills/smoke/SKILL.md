@@ -1,6 +1,6 @@
 ---
 name: smoke
-description: Start one or more local Marion Agent dev instances and smoke test the features that the current changes or a pull request add. Use when asked to smoke test, QA, or check a change or PR in the real app, including two-client team flows, the browser client, and the iOS simulator.
+description: Start a local Marion Agent dev instance and smoke test the features that the current changes or a pull request add. Use when asked to smoke test, QA, or check a change or PR in the real app.
 ---
 
 # Smoke
@@ -41,7 +41,7 @@ the app. Give each item a user action and an expected result:
 
 | # | Feature | Surface | Action | Expected result |
 | --- | --- | --- | --- | --- |
-| 1 | Short name | desktop / test-client / web / mobile | Steps | Visible result |
+| 1 | Short name | renderer / main | Steps | Visible result |
 
 Include the reverse action for each state change: snooze/unsnooze,
 pause/resume, revoke/reconnect, mute/unmute. Include a restart when the
@@ -50,16 +50,9 @@ change touches persisted state or migrations.
 When a change has no user-visible behavior, such as a refactor, a test,
 or docs only, say so and stop. Do not start the app for it.
 
-## Step 2 — Choose the stack
+## Step 2 — Start the app
 
-Choose the smallest stack that covers the plan:
-
-| Plan needs | Command |
-| --- | --- |
-| Desktop renderer or main process | `bun run dev` |
-| Two clients: teams, invitations, sharing, Team API | `bun run dev:test-client` |
-| Browser client at `/app` or public web | `bun run dev:api` (add `bun run dev` when a desktop host is also necessary) |
-| iOS app | `bun run dev:mobile` |
+Start the desktop app with `bun run dev`.
 
 Rules:
 
@@ -77,7 +70,7 @@ Rules:
 
 ## Step 3 — Drive the app
 
-Use `bun run dev:automation` for the desktop app and the test client:
+Use `bun run dev:automation` for the desktop app:
 
 ```bash
 bun run dev:automation instances
@@ -99,14 +92,10 @@ cannot show it, or when the user asks for PR evidence. Then use
 - Select elements by accessible role and name. When an element has no
   accessible name, record it as a finding. Do not add a test ID.
 - `--page=<target-id|url-substring>` selects a window or an embedded
-  browser view. `--service=test-client` selects the second client.
+  browser view.
 - Wait for a role, not for elapsed time.
 - `dev:automation` cannot close a window or run a script. For window
   lifecycle checks, use CDP on the instance's `remoteDebuggingPort`.
-- For the browser client, use the preview or Chrome DevTools tools on the
-  URL that the stack reports.
-- For the iOS app, use the device tools to open the simulator. Take a
-  simulator screenshot only when the result is visual.
 - For a restart check, stop only the stack you started with
   `bun run dev:stop`, then start it again with the same flags.
 
@@ -116,13 +105,6 @@ respond.
 
 A provider turn uses the signed-in subscription. Send model turns only
 when the feature needs them, and keep the prompts short.
-
-For a harness test with an API key, use the Inception Labs key
-`INCEPTION_API_KEY` in `apps/auth-api/.env.dev` (OpenAI-compatible,
-`https://api.inceptionlabs.ai/v1`, models such as `mercury-3`). Load it with
-`bunx @dotenvx/dotenvx@2.38.2 run -f apps/auth-api/.env.dev -fk <main checkout>/.env.keys -- <command>`.
-Never print it. The token budget is small: ask the user before a benchmark
-or a run of many turns.
 
 ## Step 4 — Clean up
 
@@ -145,8 +127,8 @@ Then give:
 - The stack and flags you used, and the surfaces you checked.
 - Each failure with the steps to reproduce it, the expected result, and
   the actual result.
-- Each item you did not check, and why. Examples: a real second computer,
-  a paid provider, a production build, Windows or Linux.
+- Each item you did not check, and why. Examples: a paid provider, a
+  production build, a macOS-only behavior on Linux.
 
 Do not fix a failure unless the user asks. When the user asks for PR
 evidence, give the screenshot paths for before and after. Do not commit

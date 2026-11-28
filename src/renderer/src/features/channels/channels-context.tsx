@@ -54,17 +54,6 @@ export function ChannelsProvider(props: ParentProps) {
     writeSelection: (channelId) => {
       if (owner()) writeChannelSelection(accountKey(), selectionServerId, channelId);
     },
-    remote: () => false,
-    supported: () => true,
-    deletionSupported: () => true,
-    taskCancelSupported: () => true,
-    isolationSupported: () => true,
-    browserSupported: () => true,
-    messageDeletionSupported: () => true,
-    deletesAnyMessage: () => true,
-    pictureSupported: () => true,
-    contextActionsSupported: () => true,
-    foldersMode: () => "local",
     beforeOpen: () => {
       setAgentSetupOpen(false);
       windowPage.showAgents();

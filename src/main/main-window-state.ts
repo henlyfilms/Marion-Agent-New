@@ -45,7 +45,6 @@ export function presentMainWindow(
 }
 
 export interface SecondLaunchState {
-  sessionEnding: boolean;
   quitting: boolean;
   hasMainWindow: boolean;
   started: boolean;
@@ -54,7 +53,6 @@ export interface SecondLaunchState {
 export type SecondLaunchResponse = "present" | "reopen" | "relaunch" | "ignore";
 
 export function secondLaunchResponse(state: SecondLaunchState): SecondLaunchResponse {
-  if (state.sessionEnding) return "ignore";
   if (state.quitting) return "relaunch";
   if (state.hasMainWindow) return "present";
   return state.started ? "reopen" : "ignore";

@@ -1,12 +1,5 @@
 import type { MarionDesktopApi } from "@marion/contracts/ipc";
-import type {
-  EventRoutine,
-  EventRoutineOwner,
-  EventRoutineRun,
-  EventStatus,
-  ListEventRoutineRunsInput,
-  SaveEventRoutineInput,
-} from "@marion/contracts/ipc-events";
+import type { EventRoutine, EventRoutineOwner, EventStatus, SaveEventRoutineInput } from "@marion/contracts/ipc-events";
 import { clone } from "./mock-support";
 
 function sameOwner(left: EventRoutineOwner, right: EventRoutineOwner): boolean {
@@ -18,9 +11,7 @@ function mockSecret(): string {
   return `whsec_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
 
-export function createMockEvents(
-  listRuns: (input: ListEventRoutineRunsInput) => Promise<EventRoutineRun[]>,
-): MarionDesktopApi["events"] {
+export function createMockEvents(): MarionDesktopApi["events"] {
   let routines: EventRoutine[] = [];
   let sequence = 0;
   const status: EventStatus = { supported: true, connected: true };
@@ -94,9 +85,5 @@ export function createMockEvents(
       };
     },
     listActivity: async () => [],
-    listRoutineRuns: async (input) => {
-      if (!findRoutine(input.routineId, input.owner)) throw new Error("Routine not found.");
-      return listRuns(input);
-    },
   };
 }

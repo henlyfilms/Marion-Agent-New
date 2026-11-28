@@ -8,6 +8,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, registerSecretValue } from "@marion/logging";
 import { Effect, Fiber } from "effect";
 import { cliSpawnTarget } from "./cli";
+import { stopProcessTree } from "./process-tree";
 import {
   type ProviderClientOperationError,
   ProviderSignInError,
@@ -15,7 +16,6 @@ import {
   signInReason,
 } from "./provider-client-effects";
 import { type ProviderTempOptions, spawnWithProviderTemp } from "./provider-temp";
-import { stopProcessTree } from "./windows-process-tree";
 
 const logger = createMarionLogger("acp-sign-in");
 
@@ -84,7 +84,6 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
               ...(opener ? { PATH: [opener, env.PATH].filter(Boolean).join(delimiter) } : {}),
               ...tempEnv,
             },
-            windowsVerbatimArguments: target.windowsVerbatimArguments,
             stdio: ["pipe", "pipe", "pipe"],
             shell: false,
             windowsHide: process.platform === "win32",

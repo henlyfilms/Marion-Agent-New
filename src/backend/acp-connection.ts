@@ -86,7 +86,6 @@ export class AcpConnection {
           ...this.options.extraEnv?.(),
           ...tempEnv,
         },
-        windowsVerbatimArguments: target.windowsVerbatimArguments,
         windowsHide: true,
         detached: PROVIDER_PROCESS_GROUP,
       }),
@@ -203,7 +202,6 @@ export class AcpConnection {
             ...this.options.env,
             ...this.options.extraEnv?.(),
           },
-          windowsVerbatimArguments: target.windowsVerbatimArguments,
           windowsHide: true,
         });
       },

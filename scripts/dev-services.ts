@@ -330,8 +330,7 @@ async function runDevelopmentServices(specs: DevelopmentServiceSpec[], stack: De
       env: spec.env,
       stdio: "inherit",
       shell: false,
-      detached: process.platform !== "win32",
-      windowsVerbatimArguments: target.windowsVerbatimArguments,
+      detached: true,
     });
     processes.set(spec.name, child);
     if (stack && child.pid) {
@@ -443,13 +442,7 @@ function signalOwnedProcess(
 ): void {
   if (!child.pid) return;
   try {
-    if (platform === "win32") {
-      if (child.exitCode !== null) return;
-      if (scope === "group" && stopWindowsProcessTree(child.pid, killProcess)) return;
-      killProcess(child.pid, signal);
-    } else {
-      killProcess(scope === "group" ? -child.pid : child.pid, signal);
-    }
+    killProcess(scope === "group" ? -child.pid : child.pid, signal);
   } catch (error) {
     if (!isUnavailableProcess(error, platform)) throw error;
   }
@@ -492,40 +485,13 @@ function ownedProcessIsRunning(
   scope: SignalScope = "group",
 ): boolean {
   if (!child.pid) return false;
-  if (platform === "win32" && child.exitCode !== null) return false;
   try {
-    killProcess(scope === "group" && platform !== "win32" ? -child.pid : child.pid, 0);
+    killProcess(scope === "group" ? -child.pid : child.pid, 0);
     return true;
   } catch (error) {
     if (isUnavailableProcess(error, platform)) return false;
-    if (platform === "win32" && error instanceof Error && "code" in error && error.code === "EPERM") return true;
     throw error;
   }
-}
-
-function stopWindowsProcessTree(pid: number, killProcess: KillProcess): boolean {
-  const taskkill = (): boolean => {
-    try {
-      execFileSync("taskkill", ["/pid", String(pid), "/T", "/F"], {
-        stdio: "ignore",
-        timeout: 10_000,
-        windowsHide: true,
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  const rootRunning = (): boolean => {
-    try {
-      killProcess(pid, 0);
-      return true;
-    } catch (error) {
-      return error instanceof Error && "code" in error && error.code === "EPERM";
-    }
-  };
-  if (taskkill() || !rootRunning()) return true;
-  return taskkill() || !rootRunning();
 }
 
 function isUnavailableProcess(error: unknown, platform: NodeJS.Platform): error is NodeJS.ErrnoException {

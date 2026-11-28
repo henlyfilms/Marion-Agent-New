@@ -71,7 +71,7 @@ import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
 import type { ServerTimezoneOptions } from "./ServerTimezoneSetting";
 import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransferPanel";
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
-import { PROVIDER_SEARCH_NAMES, serverCanAdminister } from "./server-capabilities";
+import { PROVIDER_SEARCH_NAMES } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 export interface ServerSettingsModalProps {
@@ -227,45 +227,45 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const actionsAvailable = () => local() || props.server.state === "online";
   const hermesFolderPlace = (): HermesFolderPlace | undefined => {
     if (local()) return "computer";
-    return serverCanAdminister(props.server) ? "server" : undefined;
+    return props.server !== undefined ? "server" : undefined;
   };
   function promptCacheSource(): ProviderPromptCacheSource | undefined {
     const options = props.hostPromptCacheTtl;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return {
       ...options,
       serverId: props.server.id,
-      appliesToPi: local() || serverCanAdminister(props.server),
-      compaction: local() || serverCanAdminister(props.server),
+      appliesToPi: local() || props.server !== undefined,
+      compaction: local() || props.server !== undefined,
     };
   }
   function claudeUserSetupSource(): ProviderClaudeUserSetupSource | undefined {
     const options = props.claudeUserSetup;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id, remote: !local() };
   }
   function claudeCompactWindowSource(): ProviderClaudeCompactWindowSource | undefined {
     const options = props.claudeCompactWindow;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function providerEnvironmentSource(): ProviderEnvironmentSource | undefined {
     const options = props.providerEnvironment;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function modelVisibilitySource(): ProviderModelVisibilitySource | undefined {
     const options = props.hostModelVisibility;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id };
   }
   function personalityOptions(): ServerPersonalityOptions | undefined {
     const options = props.hostPersonality;
-    if (!options || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return options;
   }
   function crmHost(): CrmHost | undefined {
-    if (!props.crm || !actionsAvailable() || !serverCanAdminister(props.server)) return undefined;
+    if (!props.crm || !actionsAvailable() || props.server === undefined) return undefined;
     return props.crm;
   }
   const availableInitialSection = (): Section | null => props.initialSection ?? null;

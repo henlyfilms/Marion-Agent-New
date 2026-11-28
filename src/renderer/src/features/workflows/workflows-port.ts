@@ -12,7 +12,6 @@ import {
   workflowAssetClipMedia,
   workflowAssetType,
 } from "@marion/contracts/ipc";
-import type { WorkflowSpotEvent, WorkflowSpotInput } from "@marion/contracts/team-protocol/workflow-presence-v1";
 import type { WorkflowChannel, WorkflowPlace } from "@marion/ui/features/workflows/workflow-model";
 import { currentText } from "@marion/ui/text";
 import { type GitHubConnectorPort, githubConnectorPort } from "../connectors/github-connector-port";
@@ -31,24 +30,9 @@ export interface WorkflowHost {
   places(): Promise<WorkflowPlace[]>;
   channels(): Promise<WorkflowChannel[]>;
   agentLevels(): Promise<AgentAccessLevels | null>;
-  githubSupported(): boolean;
-  mediaSupported(): boolean;
-  clipsSupported(): boolean;
-  mediaAccountSupported(): boolean;
-  mediaTransparentSupported(): boolean;
-  mediaSizeSupported(): boolean;
-  agentFilesSupported(): boolean;
-  answersSupported(): boolean;
-  stepSettingsSupported(): boolean;
-  pauseSupported(): boolean;
-  portableSupported(): boolean;
-  foldersSupported(): boolean;
   folders(): Promise<WorkflowFoldersSnapshot>;
   folderAction(action: WorkflowFolderAction): Promise<WorkflowFoldersSnapshot>;
   onFoldersChanged(changed: () => void): () => void;
-  presenceSupported(): boolean;
-  setSpot(input: WorkflowSpotInput): void;
-  onSpot(changed: (event: WorkflowSpotEvent) => void): () => void;
   pictures(): Promise<readonly StoredFileRow[]>;
   uploadPicture(file: File): Promise<StoredFileRow>;
   downloadMedia?(attachmentId: string): Promise<void>;
@@ -56,7 +40,6 @@ export interface WorkflowHost {
   mediaPreviewUrl(attachmentId: string): string | null | undefined;
   githubConnector: GitHubConnectorPort;
   hostName(): string | undefined;
-  remote(): boolean;
   openUrl(url: string): Promise<void>;
 }
 
@@ -161,16 +144,12 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
         unsubscribe();
       };
     },
-    foldersSupported: () => true,
     folders: () => api().folders(serverId),
     folderAction: (action) => api().folderAction(action, serverId),
     onFoldersChanged: (changed) =>
       window.marion.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "workflow-folders-changed") changed();
       }),
-    presenceSupported: () => false,
-    setSpot: () => undefined,
-    onSpot: () => () => undefined,
     async places() {
       return [];
     },
@@ -198,24 +177,12 @@ export function desktopWorkflowHost(serverId: string): WorkflowHost {
       return keptPicture(fileId, file, mimeType, mediaUrl(fileId));
     },
     downloadMedia: (attachmentId) => window.marion.agent.openAttachment({ attachmentId, action: "download" }, serverId),
-    githubSupported: () => true,
-    mediaSupported: () => true,
-    clipsSupported: () => true,
-    mediaAccountSupported: () => true,
-    mediaTransparentSupported: () => true,
-    mediaSizeSupported: () => true,
-    agentFilesSupported: () => true,
-    answersSupported: () => true,
-    stepSettingsSupported: () => true,
-    pauseSupported: () => true,
-    portableSupported: () => true,
     mediaUrl,
     mediaPreviewUrl,
     get githubConnector() {
       return githubConnectorPort();
     },
     hostName: () => undefined,
-    remote: () => false,
     openUrl: (url) => window.marion.openUrl(url),
   };
 }

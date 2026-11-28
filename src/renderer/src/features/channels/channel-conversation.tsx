@@ -295,9 +295,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   };
 
   const deleteMessage = (messageId: string) => channels.deleteMessage(channelId, messageId);
-  const canDeleteMessage = (message: AgentMessage) =>
-    !readOnly() &&
-    readerCanDeleteMessage(message, { deleteAny: channels.deletesAnyMessage(), isOwnSender: env.isOwnSender });
+  const canDeleteMessage = (message: AgentMessage) => !readOnly() && readerCanDeleteMessage(message);
 
   return {
     source,

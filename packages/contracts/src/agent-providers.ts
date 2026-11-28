@@ -30,7 +30,7 @@ export function isAgentProvider(value: unknown): value is AgentProviderId {
   return isOneOf(AGENT_PROVIDERS, value);
 }
 
-export const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
+const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
 
 declare const FOREIGN_PROVIDER: unique symbol;
 export type ForeignProviderId = string & { readonly [FOREIGN_PROVIDER]: true };

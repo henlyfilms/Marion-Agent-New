@@ -1,7 +1,5 @@
 import { isDynamicRecord } from "../runtime-values";
 
-export const CHANNEL_COMPACT_AVAILABILITY_CAPABILITY = "channel-compact-availability-v1";
-
 export interface ChannelCompactAvailability {
   available: boolean;
 }

@@ -36,7 +36,6 @@ interface ScheduleViewProps extends SchedulePanelProps {
   source: ScheduleSource;
   agents: RoutineCalendarAgent[];
   channels: readonly { id: string; members: readonly { agentId: string }[] }[];
-  channelsSupported: boolean;
   onOpenAgent: (agentId: string) => void;
   onOpenRoutine: (routine: ScheduleRoutine) => void;
   onCreateRoutine: (agentId: string) => void;
@@ -96,7 +95,6 @@ export function SchedulePanel(props: SchedulePanelProps) {
       source={desktopScheduleSource()}
       agents={agentList()}
       channels={channels.state.channels}
-      channelsSupported={channels.supported()}
       onOpenAgent={selectAgent}
       onOpenRoutine={openRoutine}
       onCreateRoutine={createRoutine}
@@ -139,9 +137,7 @@ function ScheduleView(props: ScheduleViewProps) {
     }
   }
 
-  const visibleRoutines = createMemo(() =>
-    (state.calendar?.routines ?? []).filter((routine) => props.channelsSupported || routine.owner.kind !== "channel"),
-  );
+  const visibleRoutines = createMemo(() => state.calendar?.routines ?? []);
 
   const routines = createMemo<RoutineCalendarRoutine[]>(() => {
     const members = new Map(

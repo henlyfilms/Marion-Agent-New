@@ -17,7 +17,6 @@ import {
   type WorkflowCatalogs,
   type WorkflowFeatures,
 } from "@marion/ui/features/workflows/workflow-model";
-import type { WorkflowPresence } from "@marion/ui/features/workflows/workflow-presence";
 import type { WorkflowRunView } from "@marion/ui/features/workflows/workflow-run-view";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show, untrack } from "solid-js";
@@ -35,7 +34,6 @@ export const STORY_ALL_FEATURES: WorkflowFeatures = {
   triggers: WORKFLOW_TRIGGER_TYPES,
   outputs: WORKFLOW_OUTPUT_TARGETS,
   uploads: true,
-  presence: false,
   format: WORKFLOW_FORMAT,
 };
 
@@ -146,27 +144,12 @@ function storyWorkflowHost(workflows: readonly StoryWorkflow[]): WorkflowHost {
     places: async () => [...STORY_CATALOGS.places],
     channels: async () => [...(STORY_CATALOGS.channels ?? [])],
     agentLevels: async () => null,
-    githubSupported: () => true,
-    mediaSupported: () => true,
-    clipsSupported: () => true,
-    mediaAccountSupported: () => true,
-    mediaTransparentSupported: () => true,
-    mediaSizeSupported: () => true,
-    agentFilesSupported: () => true,
-    answersSupported: () => true,
-    stepSettingsSupported: () => true,
-    pauseSupported: () => true,
-    portableSupported: () => true,
-    foldersSupported: () => true,
     folders: () => api.folders(),
     folderAction: (action) => api.folderAction(action),
     onFoldersChanged(changed) {
       folderListeners.add(changed);
       return () => folderListeners.delete(changed);
     },
-    presenceSupported: () => false,
-    setSpot: () => undefined,
-    onSpot: () => () => undefined,
     pictures: async () => [],
     uploadPicture: async (file) =>
       keptPicture(crypto.randomUUID(), file, workflowAssetType(file, true) ?? file.type, URL.createObjectURL(file)),
@@ -174,7 +157,6 @@ function storyWorkflowHost(workflows: readonly StoryWorkflow[]): WorkflowHost {
     mediaPreviewUrl: () => null,
     githubConnector: createMockGitHubConnector(),
     hostName: () => undefined,
-    remote: () => false,
     openUrl: async () => undefined,
   };
 }
@@ -183,7 +165,6 @@ export function WorkflowStory(props: {
   workflows: readonly StoryWorkflow[];
   features?: WorkflowFeatures;
   catalogs?: WorkflowCatalogs;
-  presence?: WorkflowPresence;
 }) {
   const story = createWorkflowsController(storyWorkflowHost(untrack(() => props.workflows)));
   const features = () => props.features ?? WORKFLOW_FEATURES_V1;
@@ -195,7 +176,6 @@ export function WorkflowStory(props: {
           features={features()}
           catalogs={props.catalogs ?? STORY_CATALOGS}
           github={story.github}
-          presence={props.presence}
           {...story.props}
         />
       )}

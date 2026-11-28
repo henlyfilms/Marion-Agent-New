@@ -1,10 +1,9 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { promisify } from "node:util";
 import {
@@ -1439,7 +1438,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             execFileAsync(target.command, target.args, {
               timeout: timeoutMs,
               maxBuffer: 64 * 1024,
-              windowsVerbatimArguments: target.windowsVerbatimArguments,
               env: { ...claudeEnvironment(this.#cli), ...this.#environment(withApiKey) },
             }),
           ),
@@ -3429,52 +3427,8 @@ function claudeProcessExited(error: unknown): boolean {
   return false;
 }
 
-const NPM_WRAPPER_TARGET = /"%dp0%\\([^"%]+\.(?:exe|js))"\s+%\*/i;
-
 function claudeSdkLaunch(executable: string): ClaudeSdkLaunch {
-  if (!cliSpawnTarget(executable, []).windowsVerbatimArguments) return { pathToClaudeCodeExecutable: executable };
-  const target = NPM_WRAPPER_TARGET.exec(readWrapper(executable))?.[1];
-  const program = target ? join(dirname(executable), target) : null;
-  if (program && existsSync(program)) return { pathToClaudeCodeExecutable: program };
-  return { pathToClaudeCodeExecutable: executable, spawnClaudeCodeProcess: spawnClaudeWrapper };
-}
-
-function readWrapper(executable: string): string {
-  try {
-    return readFileSync(executable, "utf8");
-  } catch {
-    return "";
-  }
-}
-
-function spawnClaudeWrapper({ command, args, cwd, env, signal }: SpawnOptions): SpawnedProcess {
-  const target = cliSpawnTarget(command, args);
-  const child = spawn(target.command, target.args, {
-    cwd,
-    env,
-    stdio: ["pipe", "pipe", "ignore"],
-    windowsHide: true,
-    windowsVerbatimArguments: target.windowsVerbatimArguments,
-  });
-  const killWrapper = child.kill.bind(child);
-  const running = () => child.pid !== undefined && child.exitCode === null && child.signalCode === null;
-  let stopping = false;
-  child.kill = (killSignal) => {
-    if (!running()) return false;
-    if (stopping) return true;
-    stopping = true;
-    execFile("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
-      if (running()) killWrapper(killSignal);
-    });
-    return true;
-  };
-  const abort = () => child.kill();
-  const release = () => signal.removeEventListener("abort", abort);
-  signal.addEventListener("abort", abort, { once: true });
-  child.once("exit", release);
-  child.once("error", release);
-  if (signal.aborted) abort();
-  return child;
+  return { pathToClaudeCodeExecutable: executable };
 }
 
 const CLAUDE_STDERR_TAIL_CHARS = 2_048;

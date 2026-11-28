@@ -3,7 +3,6 @@ import type { HostEventsApi } from "../host-events-api";
 import {
   parseEventRoutineRef,
   parseListEventActivity,
-  parseListEventRoutineRuns,
   parseListEventRoutines,
   parseSaveEventRoutine,
   parseSetWebhookSecret,
@@ -30,9 +29,6 @@ export function eventsIpcHandlers({ events }: EventsIpcDependencies): Pick<IpcGr
       ),
       sendTestEvent: scopedHandler(parseEventRoutineRef, (input) => runCauseEffect(events.sendTestEvent(input))),
       listActivity: scopedHandler(parseListEventActivity, (input) => runCauseEffect(events.listActivity(input))),
-      listRoutineRuns: scopedHandler(parseListEventRoutineRuns, (input) =>
-        runCauseEffect(events.listRoutineRuns(input)),
-      ),
     },
   };
 }

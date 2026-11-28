@@ -178,9 +178,7 @@ const Navigation = createSimpleContext({
       if (entry.kind === "agent") {
         return agentList().some((agent) => agent.id === entry.id) && threadShown(entry.id, entry.thread);
       }
-      return (
-        channels.supported() && channels.state.channels.some((channel) => channel.id === entry.id && !channel.archived)
-      );
+      return channels.state.channels.some((channel) => channel.id === entry.id && !channel.archived);
     });
     let historyTarget: number | null = null;
 

@@ -96,7 +96,6 @@ import {
 import {
   decodeAgentWebhookSecret,
   decodeEventActivity,
-  decodeEventRoutineRuns,
   decodeEventRoutines,
   decodeEventStatus,
   decodeSaveEventRoutineResult,
@@ -1387,7 +1386,6 @@ const marionApi: MarionDesktopApi = {
     giveSecretToAgent: decodeAgentWebhookSecret,
     sendTestEvent: decodeWebhookTestResult,
     listActivity: decodeEventActivity,
-    listRoutineRuns: decodeEventRoutineRuns,
   }),
   storage: bridgeGroup(IPC_ENDPOINTS.storage, {
     getUsage: decodeOptionalStorageUsage,

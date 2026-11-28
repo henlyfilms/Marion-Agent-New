@@ -4,10 +4,8 @@ import type {
   EventActivity,
   EventRoutine,
   EventRoutineRef,
-  EventRoutineRun,
   EventStatus,
   ListEventActivityInput,
-  ListEventRoutineRunsInput,
   ListEventRoutinesInput,
   SaveEventRoutineInput,
   SaveEventRoutineResult,
@@ -15,13 +13,6 @@ import type {
   WebhookSecret,
   WebhookTestResult,
 } from "@marion/contracts/ipc-events";
-import {
-  remoteRoutineRecovery,
-  serverCanAdminister,
-  serverGivesWebhookSecretToAgent,
-  serverSendsWebhookTests,
-  serverSetsWebhookSenderSecret,
-} from "../servers/server-capabilities";
 import type { ConversationRuntime } from "./conversation-runtime";
 
 export interface RoutineWebhooksApi {
@@ -38,34 +29,23 @@ export interface EventRoutinesApi extends RoutineWebhooksApi {
   saveRoutine: (input: SaveEventRoutineInput) => Promise<SaveEventRoutineResult>;
   deleteRoutine: (input: EventRoutineRef) => Promise<void>;
   testRoutine: (input: EventRoutineRef) => Promise<void>;
-  readonly listRuns?: ((input: ListEventRoutineRunsInput) => Promise<EventRoutineRun[]>) | undefined;
 }
 
 export function desktopChatEventRoutinesApi(
   server: ServerSummary | undefined,
   runtime: ConversationRuntime | undefined,
 ): EventRoutinesApi | undefined {
-  return !runtime && serverCanAdminister(server, "events-v1")
-    ? desktopEventRoutinesApi(
-        server.id,
-        remoteRoutineRecovery(server),
-        serverSendsWebhookTests(server),
-        serverSetsWebhookSenderSecret(server),
-        serverGivesWebhookSecretToAgent(server),
-      )
-    : undefined;
+  return !runtime && server !== undefined ? desktopEventRoutinesApi(server.id, true, true, true) : undefined;
 }
 
 export function desktopEventRoutinesApi(
   serverId: string,
-  recovery = false,
   tests = false,
   senderSecret = false,
   agentSecret = false,
 ): EventRoutinesApi {
   const events = window.marion.events;
   return {
-    ...(recovery ? { listRuns: (input: ListEventRoutineRunsInput) => events.listRoutineRuns(input, serverId) } : {}),
     ...(tests ? { sendTestEvent: (input: EventRoutineRef) => events.sendTestEvent(input, serverId) } : {}),
     ...(senderSecret ? { setSecret: (input: SetWebhookSecretInput) => events.setSecret(input, serverId) } : {}),
     ...(agentSecret

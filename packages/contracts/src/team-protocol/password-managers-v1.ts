@@ -1,4 +1,2 @@
-export const PASSWORD_MANAGERS_CAPABILITY = "password-managers-v1";
-
 export const PASSWORD_MANAGERS_KEY_LIMIT = 4_096;
 export const PASSWORD_MANAGERS_PASSWORD_LIMIT = 1_024;

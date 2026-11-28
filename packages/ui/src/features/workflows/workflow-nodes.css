@@ -4025,24 +4025,17 @@ svg.wfn-shape-surface {
   paint-order: stroke;
 }
 
-.wfn-peer-name,
-.wfn-peer-tag {
-  padding: 1px var(--marion-space-1-5);
-  border-radius: var(--marion-radius-xs);
-  background: var(--wfn-peer);
-  color: var(--marion-paper-text);
-  font-size: var(--marion-text-sm);
-  font-weight: var(--marion-weight-medium);
-  line-height: 18px;
-  white-space: nowrap;
-}
-
 .wfn-peer-name {
   margin: 17px 0 0 -11px;
   padding: 2px var(--marion-space-2);
   border-radius: var(--marion-radius-sm);
   outline: 1.5px solid var(--marion-paper);
+  background: var(--wfn-peer);
+  color: var(--marion-paper-text);
+  font-size: var(--marion-text-sm);
   font-weight: var(--marion-weight-bold);
+  line-height: 18px;
+  white-space: nowrap;
 }
 
 .wfn-peer-cursor:is([data-flip-x], [data-flip-y]) .wfn-peer-name {
@@ -4071,84 +4064,12 @@ svg.wfn-shape-surface {
   outline-offset: var(--wfn-select-gap);
 }
 
-.wfn-peer-tag {
-  position: absolute;
-  top: calc(100% + var(--marion-space-2) / var(--wfn-scale, 1));
-  left: 0;
-  z-index: 2;
-  pointer-events: none;
-  transform-origin: 0 0;
-  scale: calc(1 / var(--wfn-scale, 1));
-  animation: wfn-fade-in var(--marion-duration-normal) var(--marion-ease-out);
-}
-
-.wfn-slot:has(> [data-selected]) .wfn-peer-tag {
-  display: none;
-}
-
-.wfn-stage .wfn-hud-button.wfn-presence-person,
-.wfn-presence-self {
-  display: grid;
-  width: var(--marion-control-md);
-  height: var(--marion-control-md);
-  padding: 0;
-  place-items: center;
-  border-radius: var(--marion-radius-pill);
-}
-
-.wfn-presence-person .person-avatar {
-  width: var(--marion-control-sm);
-  height: var(--marion-control-sm);
-  overflow: hidden;
-  border-radius: var(--marion-radius-pill);
-  background: color-mix(in srgb, var(--wfn-peer, var(--marion-text-primary)) 16%, transparent);
-}
-
-.wfn-stage .wfn-hud-presence .wfn-presence-person .person-avatar-generated > svg {
-  width: 100%;
-  height: 100%;
-}
-
-.wfn-presence-person .person-avatar > i {
-  display: none;
-}
-
-.wfn-presence-person[aria-pressed="true"] .person-avatar {
-  outline: 2px solid var(--wfn-peer);
-  outline-offset: 0;
-}
-
-.wfn-follow-frame {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  justify-content: center;
-  border: 2px solid var(--wfn-peer);
-  pointer-events: none;
-  animation: wfn-fade-in var(--marion-duration-normal) var(--marion-ease-out);
-}
-
-.wfn-follow-name {
-  height: fit-content;
-  padding: 1px var(--marion-space-2) var(--marion-space-0-5);
-  border-radius: 0 0 var(--marion-radius-sm) var(--marion-radius-sm);
-  background: var(--wfn-peer);
-  color: var(--marion-paper-text);
-  font-size: var(--marion-text-sm);
-  font-weight: var(--marion-weight-medium);
-  line-height: 18px;
-  white-space: nowrap;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .wfn-peer-cursor {
     transition: none;
   }
 
   .wfn-peer-cursor,
-  .wfn-peer-tag,
-  .wfn-follow-frame,
   .wfn-slot[data-build],
   .wfn-edge[data-build],
   .wfn-edge-label[data-build] {

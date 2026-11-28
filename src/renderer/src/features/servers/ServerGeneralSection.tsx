@@ -26,7 +26,6 @@ import type { JSX } from "@solidjs/web";
 import { type Accessor, createStore, Show, snapshot } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { ServerRemoteChatContentSetting } from "./ServerRemoteChatContentSetting";
-import { serverCanAdminister } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 interface ServerIdentityDraft {
@@ -82,13 +81,9 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   let logoInput: HTMLInputElement | undefined;
   let nameInput: HTMLInputElement | undefined;
 
-  const canEditIdentity = () =>
-    Boolean(props.onSaveIdentity) && serverCanAdminister(props.server) && actionsAvailable();
+  const canEditIdentity = () => Boolean(props.onSaveIdentity) && props.server !== undefined && actionsAvailable();
   const canEditAppearance = () =>
-    Boolean(props.onSaveAppearance) &&
-    serverCanAdminister(props.server) &&
-    actionsAvailable() &&
-    (!local() || configured());
+    Boolean(props.onSaveAppearance) && props.server !== undefined && actionsAvailable() && (!local() || configured());
   const appearance = (): ServerAppearance | null =>
     panels.appearance === undefined ? (props.server.appearance ?? null) : panels.appearance;
   let queuedAppearance: ServerAppearance | null | undefined;
@@ -104,7 +99,7 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   };
   const visibleNameError = () => (panels.identity.nameTouched ? nameError() : null);
   const canRotateKey = () => Boolean(props.onRotateHostKey) && (local() ? published() : actionsAvailable());
-  const canSetRemoteChatContent = () => serverCanAdminister(props.server) && (local() || actionsAvailable());
+  const canSetRemoteChatContent = () => props.server !== undefined && (local() || actionsAvailable());
   const identityDirty = () =>
     canEditIdentity() &&
     (trimmedName() !== panels.identity.savedName ||

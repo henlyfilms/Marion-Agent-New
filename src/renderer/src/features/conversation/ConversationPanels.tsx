@@ -37,7 +37,6 @@ import type { AgentFilesOptions } from "../files/AgentFilesSettings";
 import type { ChatFilesSource } from "../files/ChatFilesPanel";
 import { serverHasStorage } from "../files/storage-usage";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import { serverCanAdminister } from "../servers/server-capabilities";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
@@ -284,7 +283,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const localInstructions = { ...agentInstructionsCalls(), openLink: openInstructionsLink };
   const instructionsCalls = createMemo(() => (props.server !== undefined ? localInstructions : undefined));
   const routineRunCommand = createMemo(() =>
-    serverCanAdminister(props.server) ? window.marion.agent.automationRunCommand : undefined,
+    props.server !== undefined ? window.marion.agent.automationRunCommand : undefined,
   );
   const agentMemoryLimit = (): number | undefined => (props.server !== undefined ? props.agentMemoryLimit : undefined);
   const browserProfileCalls = createMemo(() => {
@@ -656,16 +655,16 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               routineRunCommand={routineRunCommand()}
               folders={folderCalls()}
               instructionsFile={instructionsCalls()}
-              sessionSettingsEditable={serverCanAdminister(props.server)}
+              sessionSettingsEditable={props.server !== undefined}
               skillsMarketplaceOpen={props.skillsMarketplaceOpen}
               workspaceCovered={props.workspaceCovered}
-              onAddFromMarketplace={serverCanAdminister(props.server) ? props.onOpenMarketplace : undefined}
+              onAddFromMarketplace={props.server !== undefined ? props.onOpenMarketplace : undefined}
               skillsMode={agentSkillsMode(props.server)}
               skillsServerId={props.server?.id}
               previewWorkspaceFile={(path) =>
                 conversationRuntime().agent.previewWorkspaceFile({ agentId: agent().id, path, exactPath: true })
               }
-              tablesVisible={serverCanAdminister(props.server)}
+              tablesVisible={props.server !== undefined}
               autoApprove={props.agentAutoApproves}
               onUpdatePermissions={props.onUpdateAgentPermissions}
               computerUseEditable={props.server !== undefined}
@@ -689,7 +688,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onDeleteHistory={props.onDeleteAgentHistory}
               onDeleteAgent={props.onDeleteAgent}
               onCreateSkill={
-                serverCanAdminister(props.server) &&
+                props.server !== undefined &&
                 agentReady() &&
                 !controller.submitting() &&
                 controller.voicePhase() === "idle" &&
@@ -702,7 +701,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                   : undefined
               }
               onTrySkill={
-                serverCanAdminister(props.server) &&
+                props.server !== undefined &&
                 agentReady() &&
                 !controller.submitting() &&
                 controller.voicePhase() === "idle" &&
@@ -715,7 +714,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                   : undefined
               }
               onOpenUsage={panelProps.onOpenUsage}
-              onOpenApps={serverCanAdminister(props.server) ? props.onOpenMarketplace : undefined}
+              onOpenApps={props.server !== undefined ? props.onOpenMarketplace : undefined}
               agent={agent()}
               runtimeSettings={{
                 provider: settingsProvider(),
@@ -732,7 +731,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onConnectProvider={props.onConnectProvider}
               canConnectProvider={props.canConnectProvider}
               onManageProviders={props.onManageProviders}
-              browserProfileCalls={serverCanAdminister(props.server) ? browserProfileCalls() : undefined}
+              browserProfileCalls={props.server !== undefined ? browserProfileCalls() : undefined}
               onManageBrowserProfiles={props.onManageBrowserProfiles}
               notificationLevelCalls={notificationLevelCalls()}
               serverNotificationLevel={props.server?.notificationLevel}

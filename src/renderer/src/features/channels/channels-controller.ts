@@ -45,17 +45,6 @@ export interface ChannelsEnvironment {
   scopeKey: () => string;
   readSelection: (scope: string) => string | null;
   writeSelection: (channelId: string | null) => void;
-  remote: () => boolean;
-  supported: () => boolean;
-  deletionSupported: () => boolean;
-  messageDeletionSupported: () => boolean;
-  deletesAnyMessage: () => boolean;
-  taskCancelSupported: () => boolean;
-  isolationSupported: () => boolean;
-  browserSupported: () => boolean;
-  pictureSupported: () => boolean;
-  contextActionsSupported: () => boolean;
-  foldersMode: () => ChannelFoldersMode | null;
   beforeOpen: () => void;
   canMarkRead: () => boolean;
   onList?: (channels: ChannelSummary[], scope: string) => void;
@@ -114,8 +103,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
   let visitRead: string | null = null;
   const keptPages = new Map<string, ChannelPage>();
   let replaceLoadedPage = false;
-  let prefetchEpoch = 0;
-  const prefetching = new Map<string, number>();
   const changeListeners = new Set<(channelId: string | null) => void>();
   function announce(channelId: string | null): void {
     for (const listener of changeListeners) listener(channelId);
@@ -130,7 +117,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
     }
   }
 
-  const supported = env.supported;
   let reading: Promise<void> | null = null;
   let readAgain = false;
   let readAgainPage = false;
@@ -243,7 +229,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
     }
   }
   async function read(selectedOverride?: string | null, withPage = true, withList = true) {
-    if (!supported()) return;
     const id = ++refreshId;
     const account = env.scopeKey();
     const selected = selectedOverride === undefined ? state.selectedId : selectedOverride;
@@ -324,7 +309,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
     }
   }
   async function open(channelId: string) {
-    if (!supported()) return;
     env.beforeOpen();
     env.writeSelection(channelId);
     keepPage(state.page);
@@ -473,16 +457,14 @@ export function createChannelsController(env: ChannelsEnvironment) {
     }
   }
   createEffect(
-    () => ({ scope: env.scopeKey(), supported: supported() }),
-    (next, previous) => {
-      if (next.scope !== previous?.scope) {
-        const selected = next.supported ? env.readSelection(next.scope) : null;
+    () => env.scopeKey(),
+    (scope, previous) => {
+      if (scope !== previous) {
+        const selected = env.readSelection(scope);
         refreshId += 1;
         readThrough.clear();
         keptPages.clear();
         replaceLoadedPage = false;
-        prefetchEpoch += 1;
-        prefetching.clear();
         visitRead = null;
         failedCommand = null;
         pendingCommands = 0;
@@ -501,86 +483,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
             });
           }),
         );
-        if (next.supported) void untrack(() => refresh(selected));
-        return;
+        void untrack(() => refresh(selected));
       }
-      if (!next.supported || previous.supported) return;
-      const saved = state.selectedId === null ? env.readSelection(next.scope) : null;
-      if (saved === null) {
-        void refresh();
-        return;
-      }
-      env.beforeOpen();
-      flush(() =>
-        setState((state) => {
-          Object.assign(state, { selectedId: saved, page: null, editing: null, loading: true });
-        }),
-      );
-      void refresh(saved);
-    },
-  );
-  createEffect(
-    () => ({
-      scope: env.scopeKey(),
-      remote: env.remote(),
-      supported: supported(),
-      listed: state.listed,
-      channelIds: state.channels
-        .filter((channel) => !channel.archived)
-        .map((channel) => channel.id)
-        .join("\0"),
-    }),
-    ({ scope, remote, supported, listed, channelIds }) => {
-      if (!remote || !supported || !listed || !channelIds || typeof window.requestIdleCallback !== "function") return;
-      const selected = untrack(() => state.selectedId);
-      const remaining = Math.max(0, KEPT_PAGES - keptPages.size - prefetching.size);
-      if (remaining === 0) return;
-      const candidates = channelIds
-        .split("\0")
-        .filter((id) => id !== selected && !keptPages.has(id) && !prefetching.has(id))
-        .slice(0, remaining);
-      if (candidates.length === 0) return;
-      let stopped = false;
-      let idle: number | undefined;
-      function next(): void {
-        const channelId = candidates.shift();
-        if (stopped || disposed || !channelId) return;
-        idle = window.requestIdleCallback(() => {
-          if (stopped || disposed || scope !== env.scopeKey()) return;
-          if (keptPages.size + prefetching.size >= KEPT_PAGES) return;
-          if (keptPages.has(channelId) || prefetching.has(channelId) || untrack(() => state.selectedId) === channelId) {
-            next();
-            return;
-          }
-          const epoch = prefetchEpoch;
-          prefetching.set(channelId, epoch);
-          void env
-            .port()
-            .agent.readChannel({ channelId })
-            .then((page) => {
-              if (
-                !disposed &&
-                epoch === prefetchEpoch &&
-                scope === env.scopeKey() &&
-                untrack(() => state.selectedId) !== channelId &&
-                !keptPages.has(channelId) &&
-                keptPages.size < KEPT_PAGES
-              ) {
-                keepPage(page);
-              }
-            })
-            .catch(() => undefined)
-            .finally(() => {
-              if (prefetching.get(channelId) === epoch) prefetching.delete(channelId);
-              next();
-            });
-        });
-      }
-      next();
-      return () => {
-        stopped = true;
-        if (idle !== undefined) window.cancelIdleCallback(idle);
-      };
     },
   );
   onSettled(() => {
@@ -616,8 +520,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
       }
     });
   }
-  const messageDeletionSupported = () =>
-    supported() && env.messageDeletionSupported() && env.port().agent.deleteChannelMessage !== undefined;
+  const messageDeletionSupported = () => env.port().agent.deleteChannelMessage !== undefined;
   async function deleteMessage(channelId: string, messageId: string): Promise<void> {
     const remove = env.port().agent.deleteChannelMessage;
     if (!remove || !messageDeletionSupported()) throw new Error(currentText().t("error.team.messageDeleteUnsupported"));
@@ -635,16 +538,10 @@ export function createChannelsController(env: ChannelsEnvironment) {
     hasUnread: () => state.channels.some((channel) => channel.unreadCount > 0),
     markAllRead,
     agents: env.agents,
-    supported,
-    deletionSupported: () => supported() && env.deletionSupported(),
-    taskCancelSupported: () => supported() && env.taskCancelSupported(),
-    isolationSupported: () => supported() && env.isolationSupported(),
-    browserSupported: () => supported() && env.browserSupported(),
     messageDeletionSupported,
-    deletesAnyMessage: env.deletesAnyMessage,
     deleteMessage,
-    pictureSupported: () => supported() && env.pictureSupported() && env.port().agent.setChannelImage !== undefined,
-    foldersMode: () => (supported() && env.port().agent.listChannelFolders !== undefined ? env.foldersMode() : null),
+    pictureSupported: () => env.port().agent.setChannelImage !== undefined,
+    foldersMode: (): ChannelFoldersMode | null => (env.port().agent.listChannelFolders !== undefined ? "local" : null),
     setImage: (channelId: string, image: AvatarImageInput | null) =>
       perform(async () => {
         const setChannelImage = env.port().agent.setChannelImage;
@@ -652,10 +549,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
         await setChannelImage({ channelId, image });
       }),
     contextActionsSupported: () =>
-      supported() &&
-      env.contextActionsSupported() &&
-      env.port().agent.clearChannelContext !== undefined &&
-      env.port().agent.compactChannelContext !== undefined,
+      env.port().agent.clearChannelContext !== undefined && env.port().agent.compactChannelContext !== undefined,
     clearContext: async (channelId: string) => {
       const clearChannelContext = env.port().agent.clearChannelContext;
       if (!clearChannelContext) throw new Error(currentText().t("channel.error.action"));
@@ -663,9 +557,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
       await refreshAfter();
     },
     historyDeletionSupported: () =>
-      supported() &&
-      env.contextActionsSupported() &&
-      env.deletesAnyMessage() &&
+      env.port().agent.clearChannelContext !== undefined &&
+      env.port().agent.compactChannelContext !== undefined &&
       env.port().agent.deleteChannelHistory !== undefined,
     deleteHistory: async (channelId: string) => {
       const deleteChannelHistory = env.port().agent.deleteChannelHistory;
@@ -692,7 +585,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
     },
     open,
     editChannel: async (channelId: string) => {
-      if (!supported()) return;
       if (state.selectedId !== channelId) await open(channelId);
       if (state.page?.channel.id !== channelId || state.page.channel.archived) return;
       setState((state) => {
@@ -754,7 +646,6 @@ export function createChannelsController(env: ChannelsEnvironment) {
         state.editing = null;
       }),
     create: () => {
-      if (!supported()) return;
       setState((state) => {
         state.editing = "create";
         state.error = null;

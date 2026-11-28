@@ -64,7 +64,7 @@ export function providerAdminIpcHandlers({
   return {
     providerAdmin: {
       startCodeLogin: scopedHandler(parseProviderId, (provider) =>
-        runCauseEffect(service.startProviderCodeLogin(provider, true)),
+        runCauseEffect(service.startProviderCodeLogin(provider)),
       ),
       submitCodeLogin: scopedHandler(parseSubmitCodeLoginInput, ({ provider, code }) =>
         service.submitProviderCodeLogin(provider, code),

@@ -56,7 +56,6 @@ import { planItems, planTitle, replacedPlanIds } from "../../app-message-project
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import { remoteRoutineRecovery } from "../servers/server-capabilities";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
 import {
@@ -569,13 +568,10 @@ export function ConversationTimeline() {
     () => {
       const agentId = props.agent?.id;
       const api = webhookRoutinesNeeded() ? desktopChatEventRoutinesApi(props.server, undefined) : undefined;
-      return agentId && api
-        ? { api, agentId, serverId: props.server?.id, recovery: remoteRoutineRecovery(props.server) }
-        : undefined;
+      return agentId && api ? { api, agentId, serverId: props.server?.id } : undefined;
     },
     {
-      equals: (left, right) =>
-        left?.agentId === right?.agentId && left?.serverId === right?.serverId && left?.recovery === right?.recovery,
+      equals: (left, right) => left?.agentId === right?.agentId && left?.serverId === right?.serverId,
     },
   );
   const webhookRoutines = createChatWebhookRoutines(webhookRoutineSource);

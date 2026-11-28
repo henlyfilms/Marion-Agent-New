@@ -26,9 +26,6 @@ export const startMuseDeviceLogin = Effect.fn("MuseLogin.start")(function* (opti
   spawn?: typeof spawnMspConnection;
 }) {
   const target = cliSpawnTarget(options.cli.executable, ["serve", "--disable-shell", "--disable-write"]);
-  if (target.windowsVerbatimArguments) {
-    return yield* new CliCodeLoginFailed({ cause: new Error(sourceText("error.provider.museNativeWindows")) });
-  }
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     ...cliPathEnvironment(options.cli),
@@ -113,8 +110,6 @@ const AccountState = Schema.Struct({
 export const readMuseAccount = Effect.fn("MuseLogin.readAccount")(
   function* (options: { cli: AgentCliInfo; apiKey: string | null; extraEnv?: Record<string, string> }) {
     const target = cliSpawnTarget(options.cli.executable, ["serve", "--disable-shell", "--disable-write"]);
-    if (target.windowsVerbatimArguments)
-      return yield* providerFailure(new Error(sourceText("error.provider.museNativeWindows")));
     const environment: NodeJS.ProcessEnv = {
       ...process.env,
       ...cliPathEnvironment(options.cli),

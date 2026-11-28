@@ -87,7 +87,7 @@ export interface VideoGenerationInfo {
   error?: string | undefined;
 }
 
-export function isVideoGenerationInfo(value: unknown): value is VideoGenerationInfo {
+function isVideoGenerationInfo(value: unknown): value is VideoGenerationInfo {
   return (
     isDynamicRecord(value) &&
     (value.prompt === undefined || isString(value.prompt)) &&

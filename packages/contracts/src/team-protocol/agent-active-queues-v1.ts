@@ -1,8 +1,6 @@
 import { isQueueDelivery, isQueueSnapshot, type QueueSnapshot } from "../ipc-queue";
 import { isDynamicRecord, isString } from "../runtime-values";
 
-export const AGENT_ACTIVE_QUEUES_CAPABILITY = "agent-active-queues-v1";
-
 export const AGENT_ACTIVE_QUEUES_LIMIT = 1_000;
 
 export const ACTIVE_QUEUE_STATUSES: ReadonlySet<string> = new Set(["queued", "starting", "running", "failed"]);

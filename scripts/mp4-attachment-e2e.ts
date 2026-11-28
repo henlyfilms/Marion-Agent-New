@@ -11,12 +11,6 @@ import {
   playableMediaKind,
   supportedAttachmentExtensions,
 } from "@marion/contracts/attachment-files";
-import {
-  legacyTeamCapabilities,
-  TEAM_CURRENT_CAPABILITIES,
-  TEAM_MP4_ATTACHMENTS_CAPABILITY,
-  teamCapabilitiesForProtocol,
-} from "@marion/contracts/team-protocol/current";
 import { Effect } from "effect";
 import { AttachmentFiles } from "../src/backend/attachment-files";
 
@@ -94,10 +88,6 @@ async function run() {
     assert.equal(supportedAttachmentExtensions(oldHost).includes("mov"), true);
     assert.equal(isSupportedAttachmentNameFor("clip.mp4", oldHost), false);
     assert.equal(isSupportedAttachmentNameFor("clip.mp4", { ...oldHost, mp4: true }), true);
-    const legacy = legacyTeamCapabilities(TEAM_CURRENT_CAPABILITIES);
-    assert.ok(legacy.length <= 64);
-    assert.equal(legacy.includes(TEAM_MP4_ATTACHMENTS_CAPABILITY), false);
-    assert.equal(teamCapabilitiesForProtocol(7).includes(TEAM_MP4_ATTACHMENTS_CAPABILITY), true);
 
     return {
       status: "pass",

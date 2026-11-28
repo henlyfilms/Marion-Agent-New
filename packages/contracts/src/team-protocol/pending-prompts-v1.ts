@@ -1,7 +1,5 @@
 import { AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT, type AgentRuntimePrompt } from "../ipc-agent-runtime";
 
-export const PENDING_PROMPTS_CAPABILITY = "pending-prompts-v1";
-
 const PENDING_PROMPTS_LIMIT = 200;
 
 const PENDING_PROMPTS_BYTES_LIMIT = AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT;

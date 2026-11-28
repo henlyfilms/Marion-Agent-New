@@ -1259,11 +1259,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   const mockSkills = createMockSkills(options, (agentId) => emitAgentEvent({ type: "skills-changed", agentId }));
   const { installedSkills, readInstalledSkills } = mockSkills;
   const mockBrowser = createMockBrowser(options, runtime, emitAgentEvent);
-  const mockEvents = createMockEvents(({ owner, routineId, limit = 10 }) =>
-    owner.kind === "agent"
-      ? Promise.resolve(clone((routineRuns.get(routineId) ?? []).slice(0, limit)))
-      : mockChannels.listChannelRoutineRuns({ channelId: owner.id, routineId, limit }),
-  );
+  const mockEvents = createMockEvents();
 
   async function createMockAgent(input: CreateAgentInput, welcome: boolean): Promise<ClientAgentSummary> {
     const agent = createAgentSummary({

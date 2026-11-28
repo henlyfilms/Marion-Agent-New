@@ -2,7 +2,6 @@ import { createEffect, createMemo, createSignal, createStore, untrack } from "so
 import { createSimpleContext } from "../../simple-context";
 import { createCrmEnabled } from "../crm/crm-enabled";
 import { desktopCrmHost } from "../crm/crm-port";
-import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
 type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm";
@@ -23,7 +22,7 @@ const context = createSimpleContext({
     const { activeServer, activeServerId } = useServers();
     const crmServerId = createMemo(() => {
       const server = activeServer();
-      return serverCanAdminister(server) ? server.id : undefined;
+      return server !== undefined ? server.id : undefined;
     });
     const crm = createCrmEnabled(
       createMemo(() => {

@@ -5,7 +5,7 @@ import { registerSecretValue } from "@marion/logging";
 import { Deferred, Effect, Fiber, Option, Schema } from "effect";
 import { shellQuote } from "../automation-command";
 import { cliSpawnTarget } from "../cli";
-import { stopProcessTree } from "../windows-process-tree";
+import { stopProcessTree } from "../process-tree";
 import { orNewSavedSignIn, waitForSuccessfulProcess, watchSavedSignIn } from "./provider-status";
 
 export type CliCodePrompt =
@@ -45,12 +45,11 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
     Effect.try({
       try: () => {
         const target = command
-          ? { command: command.file, args: command.args, windowsVerbatimArguments: false }
-          : cliSpawnTarget(options.executable, options.argv, platform);
+          ? { command: command.file, args: command.args }
+          : cliSpawnTarget(options.executable, options.argv);
         return spawn(target.command, target.args, {
           cwd: process.cwd(),
           env: { ...process.env, ...options.env, ...(command ? { MARION_LOGIN_EXECUTABLE: options.executable } : {}) },
-          windowsVerbatimArguments: target.windowsVerbatimArguments,
           stdio: ["pipe", "pipe", "pipe"],
           shell: false,
           windowsHide: platform === "win32",

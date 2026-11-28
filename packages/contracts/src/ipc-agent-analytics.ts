@@ -256,7 +256,7 @@ export function decodeAnalyticsProviderDays(value: unknown): AnalyticsProviderDa
   });
 }
 
-export function decodeAgentAnalytics(value: unknown): AgentAnalytics {
+function decodeAgentAnalytics(value: unknown): AgentAnalytics {
   return { ...decodeAnalyticsReport(value), ...parseAgentAnalyticsInput(value) };
 }
 

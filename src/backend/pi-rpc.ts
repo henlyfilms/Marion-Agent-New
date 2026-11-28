@@ -9,15 +9,10 @@ import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
 import { RequestTimeoutError } from "./agent-client";
 import type { SpawnTarget } from "./process-confinement";
-import {
-  type ProviderClientOperationError,
-  providerFailure,
-  toProviderClientOperationError,
-} from "./provider-client-effects";
+import { type ProviderClientOperationError, providerFailure } from "./provider-client-effects";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { createDiagnosticStream } from "./stderr-diagnostics";
-import { stopWindowsProcessTree } from "./windows-process-tree";
 
 const PI_RECORD_LIMIT_BYTES = 256 * 1024 * 1024;
 
@@ -57,7 +52,6 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
       env,
       stdio: "pipe",
       windowsHide: true,
-      windowsVerbatimArguments: target.windowsVerbatimArguments,
       detached: PROVIDER_PROCESS_GROUP,
     });
     this.#child = child;
@@ -192,10 +186,6 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     this.#stopping = true;
     const child = this.#child;
     if (!child) return;
-    if (process.platform === "win32") {
-      yield* stopWindowsProcessTree(child).pipe(toProviderClientOperationError);
-      return;
-    }
     yield* Effect.callback<void, ProviderClientOperationError>((resume) => {
       if (child.exitCode !== null || child.signalCode !== null) {
         resume(Effect.void);

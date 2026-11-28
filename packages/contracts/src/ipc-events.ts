@@ -1,6 +1,5 @@
 import {
   isRoutinePausedByRun,
-  isRoutineRunFields,
   isRoutineSchedule,
   ROUTINE_MISSED_POLICIES,
   ROUTINE_RUN_PLACES,
@@ -111,12 +110,6 @@ export interface EventRoutineRef {
 }
 
 export interface ListEventActivityInput {
-  owner: EventRoutineOwner;
-  routineId: string;
-  limit?: number;
-}
-
-export interface ListEventRoutineRunsInput {
   owner: EventRoutineOwner;
   routineId: string;
   limit?: number;
@@ -320,13 +313,3 @@ export const decodeSaveEventRoutineResult = decodeOne(isSaveEventRoutineResult, 
 export const decodeWebhookSecret = decodeOne(isWebhookSecret, "Invalid webhook secret response.");
 export const decodeAgentWebhookSecret = decodeOne(isAgentWebhookSecret, "Invalid webhook secret response.");
 export const decodeWebhookTestResult = decodeOne(isWebhookTestResult, "Invalid webhook test response.");
-function isEventRoutineRun(value: unknown): value is EventRoutineRun {
-  return (
-    isRoutineRunFields(value) &&
-    isDynamicRecord(value) &&
-    (value.deliveryId === undefined || value.deliveryId === null || isString(value.deliveryId)) &&
-    (value.requestMessageId === undefined || value.requestMessageId === null || isString(value.requestMessageId))
-  );
-}
-
-export const decodeEventRoutineRuns = decodeList(isEventRoutineRun, "Invalid routine run response.");
