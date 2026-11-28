@@ -1,12 +1,8 @@
-import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@marion/contracts/browser-extension-x";
 import {
   AVATAR_HUES,
   type ClientAgentSummary,
   DEFAULT_MCP_SERVER_ACCESS,
   type InstalledSkill,
-  type MarketplaceAgentDetail,
-  type MarketplaceAgentSummary,
-  type MarketplaceSkillQuery,
   type MarketplaceSkillSummary,
   type McpServerAccess,
   type McpServerConfig,
@@ -19,14 +15,12 @@ import { sourceText } from "@marion/i18n";
 import { CONNECTOR_LISTINGS } from "@marion/ui/features/connectors/connector-catalog";
 import { Marketplace } from "@marion/ui/features/marketplace/Marketplace";
 import { AgentsDialog } from "@marion/ui/features/marketplace/MarketplaceAgentsDialog";
-import {
-  type MarketplaceAgent,
-  type MarketplaceApp,
-  type MarketplaceAppAccount,
-  type MarketplaceAppConnection,
-  type MarketplaceAppsBlock,
-  type MarketplaceModel,
-  X_APP_ID,
+import type {
+  MarketplaceApp,
+  MarketplaceAppAccount,
+  MarketplaceAppConnection,
+  MarketplaceAppsBlock,
+  MarketplaceModel,
 } from "@marion/ui/features/marketplace/marketplace-model";
 import {
   createMarketplaceNavigation,
@@ -46,8 +40,6 @@ import type { McpServerTools } from "../src/features/servers/mcp-server-tools";
 import { MARKETPLACE_PLUGINS } from "../src/features/settings/marketplace-plugin-catalog";
 import {
   STORY_AGENT_SUMMARIES,
-  STORY_MARKETPLACE_AGENT_DETAILS,
-  STORY_MARKETPLACE_AGENTS,
   STORY_MARKETPLACE_PLUGINS,
   STORY_MARKETPLACE_SKILL_DETAILS,
   STORY_MARKETPLACE_SKILLS,
@@ -61,38 +53,6 @@ type ConnectFlows = readonly [McpConnectFlow, ...McpConnectFlow[]];
 function connectFlows(entry: MarketplacePluginApp): ConnectFlows | null {
   const [first, ...rest] = entry.server.auth ?? [];
   return first ? [first, ...rest] : null;
-}
-
-function page<T extends { name: string; description: string; category?: string | undefined }>(
-  items: readonly T[],
-  query: MarketplaceSkillQuery,
-) {
-  const text = query.query?.toLowerCase() ?? "";
-  return {
-    items: items.filter(
-      (item) =>
-        (!query.category || (item.category ?? "other") === query.category) &&
-        (!text || item.name.toLowerCase().includes(text) || item.description.toLowerCase().includes(text)),
-    ),
-    nextCursor: null,
-  };
-}
-
-function skillPage(items: readonly MarketplaceSkillSummary[], query: MarketplaceSkillQuery) {
-  const found = page(items, query).items.filter(
-    (item) =>
-      (query.verified === undefined || (item.verified === true) === query.verified) &&
-      (query.featured !== true || item.featured),
-  );
-  const sort = query.sort ?? "installs";
-  found.sort((left, right) => {
-    if (sort === "name") return left.name.localeCompare(right.name);
-    if (sort === "updated") return right.updatedAt.localeCompare(left.updatedAt);
-    return right.installs - left.installs;
-  });
-  const start = Number(query.cursor ?? 0);
-  const end = start + (query.limit ?? 50);
-  return { items: found.slice(start, end), nextCursor: end < found.length ? String(end) : null };
 }
 
 const SKILL_WORDS: readonly (readonly [SkillCategory, readonly string[], readonly string[]])[] = [
@@ -254,7 +214,6 @@ const STORY_SIGN_IN_CALLBACK = "http://127.0.0.1:47823/mcp/callback";
 export interface StoryProps {
   member?: boolean;
   blocked?: MarketplaceAppsBlock;
-  empty?: boolean;
   outcome?: ConnectOutcome;
   start?: (nav: MarketplaceNavigation) => void;
   held?: Readonly<Record<string, HeldState>>;
@@ -266,55 +225,7 @@ export interface StoryProps {
   noSkills?: boolean;
   signInAppNeeded?: boolean;
   dialogSkill?: string;
-  agentStates?: Readonly<Record<string, "added" | "update">>;
-  xAgent?: boolean;
   children?: (context: { model: MarketplaceModel; nav: MarketplaceNavigation }) => JSX.Element;
-}
-
-const X_LISTING: MarketplaceAgentDetail = {
-  id: X_AGENT_LISTING_ID,
-  category: "research",
-  name: "X",
-  title: "Does what you ask in an X reply that mentions @marion_",
-  description: "Does what you ask in an X reply that mentions @marion_.",
-  creatorName: "Marion Agent",
-  version: 1,
-  installs: 412,
-  featured: false,
-  verified: true,
-  avatarSeed: "x-desk",
-  avatarHue: 280,
-  avatarUrl: null,
-  skillCount: 1,
-  routineCount: 0,
-  activeRoutineCount: 0,
-  updatedAt: "2026-11-20T09:00:00.000Z",
-  versionId: "x-desk-v1",
-  skills: [],
-  routines: [],
-};
-
-const X_AGENT: MarketplaceAgent = {
-  id: "agent-x",
-  name: X_LISTING.name,
-  title: X_LISTING.title,
-  avatarSeed: X_LISTING.avatarSeed,
-  avatarHue: X_LISTING.avatarHue,
-  avatarUrl: null,
-};
-
-function storyXApp(agent: MarketplaceAgent | null): MarketplaceApp {
-  const { t } = currentText();
-  return {
-    kind: "x",
-    id: X_APP_ID,
-    name: t("marketplace.xApp.title"),
-    tagline: t("marketplace.xApp.tagline"),
-    category: "productivity",
-    status: agent ? "connected" : "idle",
-    agent,
-    extensionUrl: X_EXTENSION_URL,
-  };
 }
 
 const APPLE_APPS = MARKETPLACE_PLUGINS.filter((plugin) => plugin.slug === "apple-apps");
@@ -351,7 +262,6 @@ export function MarketplaceStory(props: StoryProps) {
   const {
     member,
     blocked,
-    empty,
     start,
     held = FIRST_HELD,
     accounts,
@@ -362,13 +272,9 @@ export function MarketplaceStory(props: StoryProps) {
     noSkills,
     signInAppNeeded,
     dialogSkill,
-    agentStates,
-    xAgent,
     children,
   } = untrack(() => ({ ...props }));
   const details = connected ? CONNECTED_CONNECTOR_DETAILS : STORY_CONNECTOR_DETAILS;
-  const agents = empty ? [] : STORY_MARKETPLACE_AGENTS;
-  const skills = empty ? [] : CATALOG;
   const userAgents = manyAgents ? MANY_AGENTS : STORY_AGENT_SUMMARIES;
   const connectors = storyConnectorSet(details);
   const connectorApps = untrack(() =>
@@ -386,17 +292,14 @@ export function MarketplaceStory(props: StoryProps) {
     }),
   );
   const [state, setState] = createStore<{
-    added: Record<string, "added" | "update">;
     installed: Record<string, InstalledSkill[]>;
     apps: MarketplaceApp[];
     busy: Record<string, true>;
     notice: string;
   }>({
-    added: { ...(agentStates ?? { [STORY_MARKETPLACE_AGENTS[1]?.id ?? ""]: "added" }) },
     installed: noSkills ? {} : startSkills(userAgents),
     apps: [
       ...connectorApps,
-      storyXApp(xAgent ? X_AGENT : null),
       ...[
         ...STORY_MARKETPLACE_PLUGINS,
         ...(macOS ? APPLE_APPS : []),
@@ -605,24 +508,7 @@ export function MarketplaceStory(props: StoryProps) {
     endSignInRequest: () => {},
   };
   const model: MarketplaceModel = {
-    listAgents: async (query) => page<MarketplaceAgentSummary>(agents, query),
-    loadAgent: async (id) => (id === X_AGENT_LISTING_ID ? X_LISTING : STORY_MARKETPLACE_AGENT_DETAILS[id]),
-    agentState: (listing) => (member ? null : (state.added[listing.id] ?? "add")),
-    agentBusy: (id) => Boolean(state.busy[id]),
-    addAgent: async (listing) => {
-      setState((draft) => {
-        if (listing.id === X_AGENT_LISTING_ID)
-          draft.apps = draft.apps.map((app) => (app.kind === "x" ? storyXApp(X_AGENT) : app));
-        draft.added[listing.id] = "added";
-        draft.notice = `${listing.name} added.`;
-      });
-      return true;
-    },
-    openChat: () => setOpen(false),
-
-    listSkills: async (query) => skillPage(skills, query),
     loadSkill: async (id) => STORY_MARKETPLACE_SKILL_DETAILS[id] ?? skillDetail(id),
-    skillListing: async (id) => skills.find((skill) => skill.id === id),
     agents: () => (member ? [] : userAgents),
     activeAgentId: () => userAgents[0]?.id ?? "",
     readSkills: () => undefined,

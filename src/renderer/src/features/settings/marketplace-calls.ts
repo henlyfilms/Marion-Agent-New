@@ -1,17 +1,11 @@
-import type {
-  AddedAgent,
-  InstallMarketplaceAgentInput,
-  McpAccessSnapshot,
-  SetMcpAccessInput,
-} from "@marion/contracts/ipc";
+import type { McpAccessSnapshot, SetMcpAccessInput } from "@marion/contracts/ipc";
 import type { PluginCatalog } from "@marion/contracts/plugin-catalog";
 import { appPort } from "../../app-port";
 import { type AgentSkillCalls, agentSkillCalls, type SkillsPort, skillsPort } from "../../skills-port";
 
 export interface MarketplaceCalls {
-  skills: Pick<SkillsPort["skills"], "get" | "getBySlug" | "list">;
+  skills: Pick<SkillsPort["skills"], "get">;
   pluginCatalog: () => Promise<PluginCatalog | null>;
-  agents: Pick<SkillsPort["marketplaceAgents"], "get" | "getListing" | "list">;
   agentSkills: (hostServerId?: string) => AgentSkillCalls;
   mcp: Pick<
     SkillsPort["agent"],
@@ -29,7 +23,6 @@ export interface MarketplaceCalls {
     | "testMcpServer"
   >;
   mcpAccess?: MarketplaceMcpAccessCalls | undefined;
-  addAgent: (input: InstallMarketplaceAgentInput, serverId: string | undefined) => Promise<AddedAgent>;
   openUrl: (url: string) => Promise<void>;
   pasteSignInAddress?: ((url: string, address: string, serverId: string) => Promise<void>) | undefined;
   copySignInLink?: ((url: string, serverId: string) => Promise<void>) | undefined;
@@ -47,7 +40,6 @@ export function desktopMarketplaceCalls(): MarketplaceCalls {
   return {
     skills: port.skills,
     pluginCatalog: () => port.skills.pluginCatalog(),
-    agents: port.marketplaceAgents,
     agentSkills: agentSkillCalls,
     mcp: port.agent,
     mcpAccess: {
@@ -55,8 +47,6 @@ export function desktopMarketplaceCalls(): MarketplaceCalls {
       set: (input, serverId) => port.agent.setMcpAccess(input, serverId),
       roles: async () => [],
     },
-    addAgent: async (input, serverId) =>
-      serverId ? port.agent.addMarketplaceAgent(input, serverId) : (await port.marketplaceAgents.install(input)).agent,
     openUrl: (url) => appPort().openUrl(url),
     pasteSignInAddress: (url, address, serverId) => port.agent.completeMcpSignInRelay({ url, address }, serverId),
     copySignInLink: (url, serverId) => port.agent.copyMcpSignInLink({ url }, serverId),

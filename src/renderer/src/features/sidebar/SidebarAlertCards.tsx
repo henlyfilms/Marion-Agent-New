@@ -1,4 +1,4 @@
-import { canAdministerServer, type ServerSummary, type TeamPresenceMember } from "@marion/contracts/ipc";
+import type { ServerSummary } from "@marion/contracts/ipc";
 import { SidebarMachineCard } from "@marion/ui/features/sidebar/SidebarMachineCard";
 import { SidebarStorageCard } from "@marion/ui/features/sidebar/SidebarStorageCard";
 import { createMemo, Show } from "solid-js";
@@ -43,18 +43,10 @@ type SidebarAlertCardsState = ReturnType<typeof createSidebarAlertCards>;
 interface SidebarAlertCardsProps {
   cards: SidebarAlertCardsState;
   serverName: string;
-  members: readonly TeamPresenceMember[];
   onOpenStorage: (serverId: string) => void;
 }
 
 export function SidebarAlertCards(props: SidebarAlertCardsProps) {
-  const machineRecipient = (memberId: string | null) => {
-    const member =
-      props.members.find(
-        (candidate) => candidate.id === memberId && !candidate.disabled && canAdministerServer(candidate.role),
-      ) ?? props.members.find((candidate) => candidate.role === "owner");
-    return member ? member.name?.trim() || member.username : null;
-  };
   return (
     <>
       <Show when={props.cards.machine()}>
@@ -66,7 +58,7 @@ export function SidebarAlertCards(props: SidebarAlertCardsProps) {
             level={card().level}
             freeBytes={card().freeBytes}
             critical={card().critical}
-            recipientName={machineRecipient(card().responsibleMemberId)}
+            recipientName={null}
             onOpenDetails={() => props.onOpenStorage(card().serverId)}
             onDismiss={() => props.cards.machineCard.dismiss(card().serverId, card())}
           />

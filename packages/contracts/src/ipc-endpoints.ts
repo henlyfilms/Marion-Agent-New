@@ -10,7 +10,6 @@ import type {
   AcpRegistryOperation,
 } from "./ipc-acp-registry";
 import type {
-  AddedAgent,
   AgentAdminSettings,
   AgentBackupModelSettings,
   AgentBuiltinMemorySettings,
@@ -129,14 +128,6 @@ import type {
   RunQueuedMessageAsTaskInput,
   StartAgentTaskInput,
 } from "./ipc-agent-tasks";
-import type {
-  AgentTemplateDetail,
-  AgentTemplatePreview,
-  AgentTemplatePublication,
-  InstallAgentTemplateInput,
-  InstallAgentTemplateResult,
-  PublishAgentTemplateInput,
-} from "./ipc-agent-templates";
 import type { AgentWaitsSnapshot, CancelAgentWaitInput } from "./ipc-agent-waits";
 import type {
   AgentDefaults,
@@ -393,16 +384,6 @@ import type {
   SetMarionLifeKeyInput,
   SetMarionLifeOptionsInput,
 } from "./ipc-marion-life";
-import type {
-  AgentPublicationPreview,
-  AgentSubmission,
-  InstallMarketplaceAgentInput,
-  InstallMarketplaceAgentResult,
-  MarketplaceAgentDetail,
-  MarketplaceAgentPage,
-  MarketplaceAgentQuery,
-  SubmitMarketplaceAgentInput,
-} from "./ipc-marketplace-agents";
 import type { McpAccessSnapshot, SetMcpAccessInput } from "./ipc-mcp-access";
 import type {
   CancelMcpSignInInput,
@@ -483,15 +464,10 @@ import type {
   InstallSkillInput,
   LocalSkillRevisionInput,
   MarketplaceSkillDetail,
-  MarketplaceSkillPage,
-  MarketplaceSkillQuery,
   ReviseLocalSkillInput,
   SaveSkillSuggestionInput,
   SaveSkillSuggestionResult,
   SetEnabledSkillInput,
-  SkillPackagePreview,
-  SkillSubmission,
-  SubmitSkillInput,
   UninstallSkillInput,
 } from "./ipc-skills";
 import type {
@@ -569,7 +545,6 @@ import type {
   WorkflowVersionInput,
   WorkflowWebhookSecret,
 } from "./ipc-workflows";
-import type { MarketplaceListingLink } from "./marketplace-links";
 import type { ModelDefaults, ModelDefaultsChange } from "./model-defaults";
 import type { PluginCatalog } from "./plugin-catalog";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
@@ -905,13 +880,8 @@ export const IPC_ENDPOINTS = {
     localCreate: request<CreateLocalSkillInput, MarketplaceSkillDetail>()("skills:local-create"),
     localRevise: request<ReviseLocalSkillInput, MarketplaceSkillDetail>()("skills:local-revise"),
     localInstall: request<InstallLocalSkillInput, InstalledSkill>()("skills:local-install"),
-    list: request<MarketplaceSkillQuery | undefined, MarketplaceSkillPage>()("skills:list"),
     get: request<string, MarketplaceSkillDetail>()("skills:get"),
-    getBySlug: request<string, MarketplaceSkillDetail>()("skills:get-by-slug"),
     pluginCatalog: request<undefined, PluginCatalog | null>()("skills:plugin-catalog"),
-    listMine: request<undefined, SkillSubmission[]>()("skills:list-mine"),
-    choosePackage: request<undefined, SkillPackagePreview | null>()("skills:choose-package"),
-    submit: request<SubmitSkillInput, SkillSubmission>()("skills:submit"),
     listInstalled: request<string, InstalledSkill[]>()("skills:list-installed"),
     install: request<InstallSkillInput, InstalledSkill>()("skills:install"),
     uninstall: request<UninstallSkillInput, void>()("skills:uninstall"),
@@ -1144,24 +1114,6 @@ export const IPC_ENDPOINTS = {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
     create: request<undefined, RoutineFeed>()("routine-feed:create"),
     remove: request<undefined, RoutineFeed>()("routine-feed:remove"),
-  },
-  marketplaceAgents: {
-    list: request<MarketplaceAgentQuery | undefined, MarketplaceAgentPage>()("marketplace-agents:list"),
-    get: request<string, MarketplaceAgentDetail>()("marketplace-agents:get"),
-    getListing: request<string, MarketplaceAgentDetail>()("marketplace-agents:get-listing"),
-    listMine: request<undefined, AgentSubmission[]>()("marketplace-agents:list-mine"),
-    preview: request<string, AgentPublicationPreview>()("marketplace-agents:preview"),
-    submit: request<SubmitMarketplaceAgentInput, AgentSubmission>()("marketplace-agents:submit"),
-    install: request<InstallMarketplaceAgentInput, InstallMarketplaceAgentResult>()("marketplace-agents:install"),
-  },
-  agentTemplates: {
-    preview: request<string, AgentTemplatePreview>()("agent-templates:preview"),
-    publish: request<PublishAgentTemplateInput, AgentTemplatePublication>()("agent-templates:publish"),
-    unpublish: request<string, void>()("agent-templates:unpublish"),
-    get: request<string, AgentTemplateDetail>()("agent-templates:get"),
-    install: request<InstallAgentTemplateInput, InstallAgentTemplateResult>()("agent-templates:install"),
-    takePendingLink: request<undefined, string | null>()("agent-templates:take-pending-link"),
-    openLink: event<string>()("agent-templates:open-link"),
   },
   profile: {
     get: request<undefined, OwnerProfile>()("profile:get"),
@@ -1496,11 +1448,6 @@ export const IPC_ENDPOINTS = {
     ),
     getAgentNewChat: scopedRequest<string, AgentNewChatSettings>()("agent:admin:get-new-chat"),
     updateAgentNewChat: scopedRequest<UpdateAgentNewChatInput, AgentNewChatSettings>()("agent:admin:update-new-chat"),
-    previewAgentTemplate: scopedRequest<string, AgentTemplatePreview>()("agent:admin:preview-template"),
-    publishAgentTemplate: scopedRequest<PublishAgentTemplateInput, AgentTemplatePublication>()(
-      "agent:admin:publish-template",
-    ),
-    unpublishAgentTemplate: scopedRequest<string, void>()("agent:admin:unpublish-template"),
     getAgentPlanCard: scopedRequest<string, AgentPlanCardSettings>()("agent:admin:get-plan-card"),
     updateAgentPlanCard: scopedRequest<UpdateAgentPlanCardInput, AgentPlanCardSettings>()(
       "agent:admin:update-plan-card",
@@ -1551,12 +1498,6 @@ export const IPC_ENDPOINTS = {
       "agent:admin:set-skill-enabled",
     ),
     readGithubSkills: scopedRequest<string, GithubSkillSource, "required">()("agent:admin:read-github-skills"),
-    addMarketplaceAgent: scopedRequest<InstallMarketplaceAgentInput, AddedAgent, "required">()(
-      "agent:admin:add-marketplace-agent",
-    ),
-    addTemplateAgent: scopedRequest<InstallAgentTemplateInput, AddedAgent, "required">()(
-      "agent:admin:add-template-agent",
-    ),
   },
   mcpServers: {
     listMcpServers: scopedQuery<McpServerConfig[], "required">()("servers:mcp:list"),
@@ -1622,10 +1563,6 @@ export const IPC_ENDPOINTS = {
     takePendingListing: request<undefined, string | null>()("plugins:take-pending-listing"),
     openListing: event<string>()("plugins:open-listing"),
   },
-  marketplace: {
-    takePendingListing: request<undefined, MarketplaceListingLink | null>()("marketplace:take-pending-listing"),
-    openListing: event<MarketplaceListingLink>()("marketplace:open-listing"),
-  },
   events: {
     getStatus: scopedQuery<EventStatus, "required">()("events:get-status"),
     listRoutines: scopedRequest<ListEventRoutinesInput, EventRoutine[], "required">()("events:list-routines"),
@@ -1676,8 +1613,6 @@ export const IPC_GROUP_PATHS = {
   routineFeed: "routineFeed",
   workflows: "workflows",
   crm: "crm",
-  marketplaceAgents: "marketplaceAgents",
-  agentTemplates: "agentTemplates",
   profile: "profile",
   update: "update",
   notifications: "notifications",
@@ -1699,7 +1634,6 @@ export const IPC_GROUP_PATHS = {
   agentImport: "agentImport",
   instanceTransfer: "instanceTransfer",
   plugins: "plugins",
-  marketplace: "marketplace",
   events: "events",
 } as const satisfies { readonly [Group in keyof IpcEndpoints]: string | null };
 

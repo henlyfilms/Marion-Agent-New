@@ -1,16 +1,5 @@
 import type { MarketplaceSkillSummary } from "@marion/contracts/ipc";
-import {
-  ArrowRight,
-  Button,
-  Check,
-  ErrorReference,
-  IconButton,
-  Plug,
-  Puzzle,
-  Skeleton,
-  Sparkles,
-  Text,
-} from "@marion/ui";
+import { ArrowRight, Button, Check, ErrorReference, IconButton, Plug, Puzzle, Sparkles, Text } from "@marion/ui";
 import { ReferenceChip } from "@marion/ui/reference-chip";
 import { SkillGradient } from "@marion/ui/skill-gradient";
 import { useText } from "@marion/ui/text";
@@ -18,15 +7,12 @@ import { bundledImageUrl } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { CONNECTOR_LISTINGS } from "../connectors/connector-catalog";
-import { XTile } from "../settings/brand-marks";
 import { LogoTile } from "../settings/IntegrationLayout";
-import type { MarketplaceListing } from "./marketplace-listing";
 import type { MarketplaceApp } from "./marketplace-model";
 
 export function DetailState(props: {
   status: "loading" | "loaded" | "failed";
   reference?: string | null | undefined;
-  retryable?: boolean | undefined;
   loadingLabel: string;
   onRetry: () => void;
   children: JSX.Element;
@@ -42,14 +28,12 @@ export function DetailState(props: {
       <Match when={props.status === "failed"}>
         <div class="marketplace-empty" role="alert">
           <Text as="p" variant="body-sm" tone="muted">
-            {t(props.retryable === false ? "marketplace.catalogOff" : "marketplace.loadFailed")}
+            {t("marketplace.loadFailed")}
           </Text>
           <ErrorReference reference={props.reference} />
-          <Show when={props.retryable !== false}>
-            <Button type="button" variant="outline" size="sm" onClick={props.onRetry}>
-              {t("common.retry")}
-            </Button>
-          </Show>
+          <Button type="button" variant="outline" size="sm" onClick={props.onRetry}>
+            {t("common.retry")}
+          </Button>
         </div>
       </Match>
       <Match when={props.status === "loaded"}>{props.children}</Match>
@@ -72,16 +56,6 @@ export function Done(props: { children: JSX.Element }) {
     <span class="marketplace-done">
       <Check aria-hidden="true" />
       {props.children}
-    </span>
-  );
-}
-
-export function MenuCheck(props: { on: boolean }) {
-  return (
-    <span class="ui-menu-check" data-checked={props.on ? "" : undefined}>
-      <Show when={props.on}>
-        <Check aria-hidden="true" />
-      </Show>
     </span>
   );
 }
@@ -135,9 +109,6 @@ export function AppMark(props: { app: MarketplaceApp }) {
       </Match>
       <Match when={props.app.kind === "custom"}>
         <Plug aria-hidden="true" />
-      </Match>
-      <Match when={props.app.kind === "x"}>
-        <XTile />
       </Match>
     </Switch>
   );
@@ -196,68 +167,5 @@ export function TryCard(props: {
         )}
       </Show>
     </div>
-  );
-}
-
-export function ListingPanel(props: {
-  listing: MarketplaceListing<unknown>;
-  loadingLabel: string;
-  count: number;
-  paged?: boolean;
-  empty: JSX.Element;
-  children: JSX.Element;
-}) {
-  const { t } = useText();
-  const failure = () => (
-    <div class="marketplace-empty" role="alert">
-      <Text as="p" variant="body-sm" tone="muted">
-        {props.listing.error()}
-      </Text>
-      <Show when={props.listing.retryable()}>
-        <Button type="button" variant="outline" size="sm" onClick={props.listing.retry}>
-          {t("common.retry")}
-        </Button>
-      </Show>
-    </div>
-  );
-  return (
-    <Show
-      when={!props.listing.loading()}
-      fallback={
-        <div class="marketplace-grid" role="status" aria-label={props.loadingLabel}>
-          <For each={Array.from({ length: 6 }, (_, index) => index)}>
-            {() => (
-              <div class="marketplace-card marketplace-card-skeleton" aria-hidden="true">
-                <Skeleton class="marketplace-skeleton-mark" />
-                <Skeleton class="marketplace-skeleton-line" />
-                <Skeleton class="marketplace-skeleton-line" />
-              </div>
-            )}
-          </For>
-        </div>
-      }
-    >
-      <Show when={!props.listing.error() || props.count > 0} fallback={failure()}>
-        <div class="marketplace-stack">
-          <Show when={props.count > 0 || props.listing.pending()} fallback={props.empty}>
-            {props.children}
-          </Show>
-          <Show when={!props.listing.error()} fallback={failure()}>
-            <Show when={props.paged !== false && props.listing.hasMore()}>
-              <Button
-                type="button"
-                variant="outline"
-                class="marketplace-load-more"
-                data-cuelume-tap="navigate"
-                loading={props.listing.loadingMore()}
-                onClick={props.listing.loadMore}
-              >
-                {t("marketplace.loadMore")}
-              </Button>
-            </Show>
-          </Show>
-        </div>
-      </Show>
-    </Show>
   );
 }

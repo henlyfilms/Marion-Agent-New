@@ -20,7 +20,7 @@ const logger = createMarionLogger(NAME);
 const pictureCount = Number(argument("pictures") ?? "12");
 const runs = Number(argument("runs") ?? "3");
 const label = argument("label") ?? "run";
-const clients = (argument("clients") ?? "remote,local").split(",").filter(Boolean);
+const clients = (argument("clients") ?? "local").split(",").filter(Boolean);
 const compare = argument("compare");
 const allowMutations = process.argv.includes("--allow-mutations");
 const outDir = join(ROOT, ".marion-build", NAME, label);
@@ -86,7 +86,7 @@ function instance(service: DevInstanceRecord["service"]): DevInstanceRecord {
   const found = readDevInstanceRecords().filter(
     (record) => record.service === service && resolve(record.projectRoot) === ROOT,
   );
-  assert.equal(found.length, 1, `Expected one ${service} instance of this worktree. Start dev:test-client.`);
+  assert.equal(found.length, 1, `Expected one ${service} instance of this worktree. Start bun run dev.`);
   const [record] = found;
   assert.ok(record);
   return record;
@@ -258,7 +258,7 @@ async function newResult(host: Page, client: Page, workflowId: string, title: st
 
 async function measureClient(clientName: string): Promise<ClientReport> {
   const hostSession = await connect(instance("app"));
-  const clientSession = clientName === "remote" ? await connect(instance("test-client")) : hostSession;
+  const clientSession = hostSession;
   const host = hostSession.page;
   const page = clientSession.page;
   try {

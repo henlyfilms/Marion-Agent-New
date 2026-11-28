@@ -1,10 +1,5 @@
 import { lazy } from "solid-js";
 
-export const AgentTemplateInstall = lazy(() =>
-  import("./features/agent-templates/AgentTemplateInstall").then((module) => ({
-    default: module.AgentTemplateInstall,
-  })),
-);
 export const AgentUsagePanel = lazy(() =>
   import("./features/usage/AgentUsagePanel").then((module) => ({ default: module.AgentUsagePanel })),
 );

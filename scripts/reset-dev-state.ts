@@ -4,20 +4,19 @@ import { dirname, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { isMissingFileError } from "../src/backend/file-errors";
-import { type DevelopmentProfile, developmentUserDataName } from "../src/main/development-profile";
+import { developmentUserDataName } from "../src/main/development-profile";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { readScriptArguments } from "./script-arguments";
 import { cleanupSeedOwnedTransfers, isDevelopmentProfileActive } from "./seed-dev-state";
 
 const logger = createMarionLogger("reset-dev-state");
 
-const developmentProfiles = ["app", "test-client"] as const satisfies readonly DevelopmentProfile[];
 const legacyDevelopmentStateNames = ["Marion Agent Dev Host"] as const;
 
 const USAGE = [
   "Usage: bun run dev:reset",
   "",
-  "Deletes the app, test-client, and legacy host development profiles. It refuses while a",
+  "Deletes the app and legacy host development profiles. It refuses while a",
   "dev app has one of them open. It takes no options.",
 ].join("\n");
 
@@ -27,10 +26,7 @@ function developmentStatePaths(appDataRoot: string): string[] {
     throw new Error("The application data root cannot be a filesystem root.");
   }
 
-  return [
-    ...developmentProfiles.map((profile) => developmentUserDataName(profile)),
-    ...legacyDevelopmentStateNames,
-  ].map((name) => {
+  return [developmentUserDataName(), ...legacyDevelopmentStateNames].map((name) => {
     const target = resolve(safeRoot, name);
     if (dirname(target) !== safeRoot) {
       throw new Error(`Unsafe Marion Agent dev state path: ${target}`);

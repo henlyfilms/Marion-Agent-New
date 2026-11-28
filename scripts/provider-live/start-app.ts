@@ -215,8 +215,6 @@ const app = spawn(
       ...withoutElectronRuntimeFlags(process.env),
       ELECTRON_RENDERER_URL: rendererUrl,
       MARION_DEV_REMOTE_DEBUGGING_PORT: String(debuggingPort),
-      MARION_DEV_REMOTE_ROLE: "host",
-      MARION_DEV_HOST_EMAIL: `marion-live-${provider}@example.com`,
     },
     stdio: "inherit",
     detached: true,

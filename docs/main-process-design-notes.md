@@ -106,22 +106,20 @@ There is no configuration for a developer or for a packaged build:
   client: the client that its page named, also when the other attempt registered another client
   since then. Its exchange sends that client and the address of its page, and its tokens are saved
   with that client. The first attempt that signs in ends the others as signed in. Cancel ends them
-  all. An attempt that is still before its page when another one signs in opens no page. On a
-  joined server, each relay flow follows its own attempt, and a cancel of the flow cancels only
-  that attempt, by its `state`. The client keeps the earlier page until its run ends, so its
-  callback and a pasted address still reach the host. Runs that return to the same port share one
-  listener, which closes when the last of them ends.
+  all. An attempt that is still before its page when another one signs in opens no page. The client
+  keeps the earlier page until its run ends, so its callback and a pasted address still reach the
+  host. Runs that return to the same port share one listener, which closes when the last of them
+  ends.
 - Some firewalls block both loopback names (TradingView, #7230). After `localhost` gets no grant
   back, a sign-in in this computer's browser registers `marion://mcp-auth`, and the next one after
-  that starts again at `127.0.0.1`. A refusal of the deep link at registration gets `127.0.0.1`,
-  and then `localhost`.
-  A sign-in that an in-app tab shows keeps the two loopback names: the deep link opens only in a
-  browser of a computer that runs Marion Agent, and only while the operating system opens `marion://`
-  in that app (`app.isDefaultProtocolClient`). A relayed sign-in does the same, except when the
-  client starts it with `sign-in-relay-deep-link-v1`: its computer opens the link, and passes the
-  callback to the relay by `state` (#9209). The web client and the phone do not. The deep link is sent only in the
-  attempt that registered it, because builds before the loopback listener registered it too and
-  Canva refuses it at `/authorize`.
+  that starts again at `127.0.0.1`. A refusal of the deep link at registration gets `127.0.0.1`, and
+  then `localhost`. A sign-in that an in-app tab shows keeps the two loopback names: the deep link
+  opens only in a browser of a computer that runs Marion Agent, and only while the operating system
+  opens `marion://` in that app (`app.isDefaultProtocolClient`). A relayed sign-in does the same,
+  except when the client starts it with `sign-in-relay-deep-link-v1`: its computer opens the link,
+  and passes the callback to the relay by `state` (#9209). The deep link is sent only in the attempt
+  that registered it, because builds before the loopback listener registered it too and Canva
+  refuses it at `/authorize`.
 
 ## Remote services and released protocols
 
@@ -130,8 +128,7 @@ and `remote-*-decoding` family. The manager connects those modules through callb
 path does not need to know about the event stream, and the event stream does not need to know about
 the error path. The callback connection preserves those dependency boundaries.
 
-Team API routes use the same narrow dependency style as IPC handlers. Four behavior rules explain
-the dispatch order:
+Four behavior rules explain the dispatch order:
 
 - Compatibility runs first so an old client can read how to update instead of receiving 426 on
   every request.
@@ -149,12 +146,10 @@ The explicit `Promise<RouteOutcome>` return annotation produces `TS2366` when a 
 end. This project has no `noImplicitReturns` guard. Without the annotation, inference can accept
 `undefined`, which becomes a silent 404.
 
-Host and preload decoders remain separate because they validate different trust boundaries. HTTPS
-V1/V3 and WebRTC V2 remain separate because their encodings are released contracts. Control-plane
-methods remain on `RemoteTeamDirectory` because they contact a different server from the host.
+Host and preload decoders remain separate because they validate different trust boundaries.
+Control-plane methods remain on `RemoteTeamDirectory` because they contact a different server from
+the host.
 
 `ipc-channel-coverage.test.ts` checks a name bijection between `decode*FromHost` under `src/main`
-and `decode*FromMain` in the preload. This prevents deleting one side and redirecting its callers
-to the other, which could apply trusted-main validation to a remote server. A second test rejects a
-decoder that is a bare alias of its twin. Review must still detect a wrapper that calls the other
-decoder.
+and `decode*FromMain` in the preload. A second test rejects a decoder that is a bare alias of its
+twin. Review must still detect a wrapper that calls the other decoder.

@@ -48,7 +48,6 @@ import { TaskList } from "@marion/ui/features/conversation/TaskList";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@marion/ui/features/conversation/UnreadMessages";
 import { VoicePlayer } from "@marion/ui/features/conversation/VoicePlayer";
-import { teamMemberName } from "@marion/ui/features/team/TeamPersonAvatar";
 import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, untrack } from "solid-js";
 import { useShowAgentSteps } from "../../agent-steps-preference";
@@ -412,18 +411,13 @@ export function ConversationTimeline() {
     return sender && !props.isOwnSender(sender.id) ? sender : undefined;
   };
   const memberAuthor = (sender: ConversationMessageSender): ChatMessageAuthor => {
-    const member = props.presence.members.find((candidate) => candidate.id === sender.id);
     return {
       kind: "member",
-      name: (member ? teamMemberName(member) : sender.name.trim()) || t("chat.message.memberFallback"),
+      name: sender.name.trim() || t("chat.message.memberFallback"),
       avatarSeed: sender.id,
-      chatColor: member?.chatColor,
     };
   };
-  const ownChatColor = () =>
-    props.currentUserChatColor === undefined
-      ? props.presence.members.find((member) => props.isOwnSender(member.id))?.chatColor
-      : (props.currentUserChatColor ?? undefined);
+  const ownChatColor = () => props.currentUserChatColor ?? undefined;
   const agentMessagesByExchangeId = createMemo(
     () =>
       new Map(

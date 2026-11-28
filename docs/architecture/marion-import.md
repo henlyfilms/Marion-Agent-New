@@ -65,5 +65,4 @@ queue (Phase 9) will take them.
 
 ## Local only
 
-The import reads a file that the owner chooses on this Mac, so it has no Team API route and no
-remote branch. The owner runs it on the Mac that holds the agents.
+The owner runs it on the Mac that holds the agents.

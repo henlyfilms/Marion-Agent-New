@@ -30,18 +30,17 @@ import { type OwnedProcess, stopOwnedProcesses } from "./dev-services";
 
 const logger = createMarionLogger("dev-stack", (line) => process.stderr.write(`${line}\n`));
 
-const USAGE = "Usage: bun scripts/dev-stack.ts <status|stop|forget|restart-client> [--all] [--pid=<supervisor pid>]";
+const USAGE = "Usage: bun scripts/dev-stack.ts <status|stop|forget> [--all] [--pid=<supervisor pid>]";
 
 interface DevStackInvocation {
-  command: "status" | "stop" | "forget" | "restart-client";
+  command: "status" | "stop" | "forget";
   all: boolean;
   pid: number | null;
 }
 
 function parseDevStackInvocation(args: string[]): DevStackInvocation {
   const command = args.find((argument) => !argument.startsWith("--"));
-  if (command !== "status" && command !== "stop" && command !== "forget" && command !== "restart-client")
-    throw new Error(USAGE);
+  if (command !== "status" && command !== "stop" && command !== "forget") throw new Error(USAGE);
   const raw = args.find((argument) => argument.startsWith("--pid="))?.slice("--pid=".length);
   const pid = raw === undefined ? null : Number(raw);
   if (pid !== null && (!Number.isInteger(pid) || pid <= 0)) throw new Error("--pid must be a positive integer.");
@@ -70,32 +69,6 @@ function selectDevStacks(records: DevStackRecord[], scope: DevStackScope): DevSt
 
 function ownedProcess(pid: number): OwnedProcess {
   return { pid, exitCode: null };
-}
-
-function restartTestClient(selected: DevStackRecord[]): void {
-  const withClient = selected.filter((record) => record.services.includes("test-client"));
-  const [record] = withClient;
-  if (!record || withClient.length > 1) {
-    logger.error(
-      withClient.length > 1
-        ? "More than one stack runs a test client. Name one with --pid=<supervisor pid>."
-        : "No dev stack of this worktree runs a test client. Start one with `bun run dev:test-client`.",
-    );
-    process.exitCode = 1;
-    return;
-  }
-  if (process.platform === "win32") {
-    logger.error("Restarting only the test client needs SIGUSR2, which Windows does not have.");
-    process.exitCode = 1;
-    return;
-  }
-  if (verifyRecordedProcess({ pid: record.supervisorPid, startedAt: record.startedAt }) !== "live") {
-    logger.error(`Cannot confirm pid ${record.supervisorPid} is the runner of this stack, so it was not signalled.`);
-    process.exitCode = 1;
-    return;
-  }
-  process.kill(record.supervisorPid, "SIGUSR2");
-  logger.info(`Asked ${describeDevStack(record)} to restart its test client.`);
 }
 
 async function stopDevStack(record: DevStackRecord): Promise<boolean> {
@@ -238,10 +211,6 @@ async function main(): Promise<void> {
 
   const scope = devStackScope(invocation, projectRoot);
   const selected = selectDevStacks(records, scope);
-  if (invocation.command === "restart-client") {
-    restartTestClient(selected);
-    return;
-  }
   if (selected.length === 0) {
     if (scope.kind === "worktree" && records.length > 0) {
       const elsewhere = invocation.command === "forget" ? "Recorded elsewhere" : "Live elsewhere";

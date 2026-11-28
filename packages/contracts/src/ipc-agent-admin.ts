@@ -304,17 +304,6 @@ export interface AgentFastModel {
   ultrafastServiceTier?: string;
 }
 
-export interface AddedAgent {
-  id: string;
-  name: string;
-}
-
-export function decodeAddedAgent(value: unknown): AddedAgent {
-  if (!isDynamicRecord(value) || !isIdentifier(value.id) || typeof value.name !== "string")
-    throw new Error("Invalid added agent response.");
-  return { id: value.id, name: value.name };
-}
-
 const AGENT_DEFAULT_SETTING_KEYS = [
   "allowAutomation",
   "allowNewChat",

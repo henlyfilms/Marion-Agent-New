@@ -2,7 +2,6 @@ import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits"
 import {
   type AgentIpcRequest,
   type AttachmentImportEvent,
-  decodeAddedAgent,
   decodeAgentAdminSettings,
   decodeAgentBackupModelSettings,
   decodeAgentBrowserProfile,
@@ -185,9 +184,7 @@ import {
   decodeNotificationPreference,
   decodeOnePasswordConnectorStatus,
   decodeOwnerProfile,
-  decodePendingAgentTemplate,
   decodePendingListing,
-  decodePendingMarketplaceListing,
   decodeProviderDetectionSettings,
   decodeReaderMemberId,
   decodeSentMessageStats,
@@ -302,25 +299,12 @@ import {
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
 import { decodeRecentScreenshotList } from "./screenshot-decoding";
 import {
-  decodeAgentInstallation,
-  decodeAgentPublicationPreview,
-  decodeAgentSubmission,
-  decodeAgentSubmissions,
-  decodeAgentTemplateDetail,
-  decodeAgentTemplatePreview,
-  decodeAgentTemplatePublication,
   decodeGithubSkillSourceFromMain,
   decodeInstalledSkill,
   decodeInstalledSkillsFromMain,
-  decodeMarketplaceAgentDetail,
-  decodeMarketplaceAgentPage,
   decodeNullablePluginCatalog,
   decodeSkillDetail,
   decodeSkillDetails,
-  decodeSkillPage,
-  decodeSkillPreview,
-  decodeSubmission,
-  decodeSubmissions,
 } from "./skills-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
 import { decodeWebhookRelayStatus } from "./webhook-relay-decoding";
@@ -935,13 +919,8 @@ const marionApi: MarionDesktopApi = {
     localCreate: decodeSkillDetail,
     localRevise: decodeSkillDetail,
     localInstall: decodeInstalledSkill,
-    list: decodeSkillPage,
     get: decodeSkillDetail,
-    getBySlug: decodeSkillDetail,
     pluginCatalog: decodeNullablePluginCatalog,
-    listMine: decodeSubmissions,
-    choosePackage: decodeSkillPreview,
-    submit: decodeSubmission,
     listInstalled: decodeInstalledSkillsFromMain,
     install: decodeInstalledSkill,
     uninstall: decodeVoid,
@@ -1132,24 +1111,6 @@ const marionApi: MarionDesktopApi = {
     apply: decodeInstanceTransferResult,
     discard: decodeVoid,
   }),
-  marketplaceAgents: bridgeGroup(IPC_ENDPOINTS.marketplaceAgents, {
-    list: decodeMarketplaceAgentPage,
-    get: decodeMarketplaceAgentDetail,
-    getListing: decodeMarketplaceAgentDetail,
-    listMine: decodeAgentSubmissions,
-    preview: decodeAgentPublicationPreview,
-    submit: decodeAgentSubmission,
-    install: decodeAgentInstallation,
-  }),
-  agentTemplates: bridgeGroup(IPC_ENDPOINTS.agentTemplates, {
-    preview: decodeAgentTemplatePreview,
-    publish: decodeAgentTemplatePublication,
-    unpublish: decodeVoid,
-    get: decodeAgentTemplateDetail,
-    install: decodeAgentInstallation,
-    takePendingLink: decodePendingAgentTemplate,
-    openLink: dropInvalid(decodePendingAgentTemplate),
-  }),
   agent: {
     ...agentGroup,
     ...bridgeGroup(IPC_ENDPOINTS.agentMemories, {
@@ -1216,9 +1177,6 @@ const marionApi: MarionDesktopApi = {
       updateAgentBackupModels: decodeAgentBackupModelSettings,
       getAgentNewChat: decodeAgentNewChatSettings,
       updateAgentNewChat: decodeAgentNewChatSettings,
-      previewAgentTemplate: decodeAgentTemplatePreview,
-      publishAgentTemplate: decodeAgentTemplatePublication,
-      unpublishAgentTemplate: decodeVoid,
       getAgentPlanCard: decodeAgentPlanCardSettings,
       updateAgentPlanCard: decodeAgentPlanCardSettings,
       getAgentBuiltinMemory: decodeAgentBuiltinMemorySettings,
@@ -1248,8 +1206,6 @@ const marionApi: MarionDesktopApi = {
       uninstallAgentSkill: decodeVoid,
       setAgentSkillEnabled: decodeInstalledSkill,
       readGithubSkills: decodeGithubSkillSourceFromMain,
-      addMarketplaceAgent: decodeAddedAgent,
-      addTemplateAgent: decodeAddedAgent,
     }),
     ...bridgeGroup(IPC_ENDPOINTS.agentAttachments, {
       importAttachmentData: decodeAttachments,
@@ -1370,10 +1326,6 @@ const marionApi: MarionDesktopApi = {
   plugins: bridgeGroup(IPC_ENDPOINTS.plugins, {
     takePendingListing: decodePendingListing,
     openListing: dropInvalid(decodePendingListing),
-  }),
-  marketplace: bridgeGroup(IPC_ENDPOINTS.marketplace, {
-    takePendingListing: decodePendingMarketplaceListing,
-    openListing: dropInvalid(decodePendingMarketplaceListing),
   }),
   events: bridgeGroup(IPC_ENDPOINTS.events, {
     getStatus: decodeEventStatus,

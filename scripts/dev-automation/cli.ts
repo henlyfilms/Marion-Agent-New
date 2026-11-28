@@ -52,7 +52,7 @@ const MAX_RECORD_DURATION_MS = 90_000;
 const USAGE = [
   "Usage: bun scripts/dev-automation/cli.ts <instances|pages|snapshot|click|type|screenshot|record|cpu|memory> [flags]",
   "",
-  "Target:     --instance=<id> | --port=<port>, --service=<app|test-client>, --page=<target-id|url-substring>",
+  "Target:     --instance=<id> | --port=<port>, --page=<target-id|url-substring>",
   "click/type: --role=<role> --name=<name> [--text=<text>] [--submit] [--exact] --allow-mutations",
   "Waiting:    --wait-for=<role>,<name>, --timeout=<ms>",
   "screenshot: --out=<path>",
@@ -140,8 +140,7 @@ function readMilliseconds(flags: Flags, name: StringFlag, fallback: number, mini
 function readService(flags: Flags): DevInstanceService {
   const raw = flagValue(flags, "service");
   if (raw === null || raw === "app") return "app";
-  if (raw === "test-client") return "test-client";
-  throw new Error("--service must be app or test-client.");
+  throw new Error("--service must be app.");
 }
 
 interface AutomationTarget {

@@ -77,7 +77,6 @@ function createDevelopmentServiceSpec(environment: NodeJS.ProcessEnv = process.e
     env: {
       ...childEnvironment,
       MARION_APP_VARIANT: "dev",
-      MARION_DEV_PROFILE: "app",
       MARION_DEV_RENDERER_PORT: childEnvironment.MARION_DEV_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT),
       MARION_DEV_REMOTE_DEBUGGING_PORT:
         childEnvironment.MARION_DEV_REMOTE_DEBUGGING_PORT ?? String(DEFAULT_REMOTE_DEBUGGING_PORT),
@@ -97,7 +96,7 @@ function createDevInstanceRecord(
   return {
     service: spec.name,
     instanceId: instanceId ?? "default",
-    profile: developmentUserDataName("app", instanceId),
+    profile: developmentUserDataName(instanceId),
     projectRoot: spec.cwd,
     rendererPort,
     remoteDebuggingPort,
@@ -115,7 +114,7 @@ function developmentProfileToSeed(
   const instanceId = readDevelopmentInstanceId(app.env.MARION_DEV_INSTANCE_ID);
   const profile = resolve(
     resolveDevelopmentAppDataRoot(process.platform, app.env),
-    developmentUserDataName("app", instanceId),
+    developmentUserDataName(instanceId),
   );
   return profileExists(profile) ? null : { profile, env: app.env };
 }

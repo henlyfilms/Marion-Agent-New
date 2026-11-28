@@ -27,7 +27,6 @@ import type {
   ResponseStyle,
   RoutineFields,
   ServerSummary,
-  TeamPresenceSnapshot,
   UpdateAgentAdminSettingsInput,
   UpdateAgentInput,
   UpdateCustomProviderInput,
@@ -172,7 +171,6 @@ export interface ConversationProps {
   browserControlState: BrowserControlState;
   server: ServerSummary | undefined;
   responseStyle?: ResponseStyle | undefined;
-  presence: TeamPresenceSnapshot;
   currentUserChatColor?: AvatarColor | null | undefined;
   isOwnSender: (senderId: string) => boolean;
   browserEnabled?: boolean | undefined;

@@ -42,8 +42,7 @@ profile already has showcase data; use it. Do not run `dev:seed` for a demo.
      `.marion-build/dev-automation/<name>.webm`.
 
    - `--page=<target-id|url-substring>` records another window or an
-     embedded browser view. `--service=test-client` records the second
-     client.
+     embedded browser view.
    - stderr prints `recording <w>x<h> ... stop with kill -INT <pid>`.
      Wait for this line before the first action.
 3. Do the steps with `click` and `type`, each with `--wait-for`, as the

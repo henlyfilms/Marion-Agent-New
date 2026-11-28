@@ -10,9 +10,9 @@ import {
   writeRegistryFile,
 } from "./registry-files";
 
-export type DevStackService = "api" | "remote" | "app" | "test-client" | "storybook";
+export type DevStackService = "app" | "storybook";
 
-const DEV_STACK_SERVICES: readonly DevStackService[] = ["api", "remote", "app", "test-client", "storybook"];
+const DEV_STACK_SERVICES: readonly DevStackService[] = ["app", "storybook"];
 
 export interface DevStackPort {
   name: string;

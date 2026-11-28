@@ -41,7 +41,7 @@ function instance(service: DevInstanceRecord["service"]): DevInstanceRecord {
   const found = readDevInstanceRecords().filter(
     (record) => record.service === service && resolve(record.projectRoot) === ROOT,
   );
-  assert.equal(found.length, 1, `Expected one ${service} instance of this worktree. Start dev:test-client.`);
+  assert.equal(found.length, 1, `Expected one ${service} instance of this worktree. Start bun run dev.`);
   const [record] = found;
   assert.ok(record);
   return record;
@@ -179,7 +179,7 @@ function referencesOf(edges: readonly SavedEdge[], to: string): string[] {
 
 async function checkClient(client: string): Promise<ClientResult> {
   const hostSession = await connect(instance("app"));
-  const clientSession = client === "remote" ? await connect(instance("test-client")) : hostSession;
+  const clientSession = hostSession;
   try {
     await openWorkflows(clientSession.page);
     const title = `Duplicate references ${client} ${Date.now()}`;

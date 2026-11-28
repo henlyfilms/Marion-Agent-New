@@ -1,4 +1,3 @@
-import { isAgentTemplateId } from "@marion/contracts/agent-template-links";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
@@ -124,20 +123,8 @@ import {
   requiredNumber,
   requiredString,
 } from "@marion/contracts/ipc-decoding";
-import {
-  isMarketplaceAgentId,
-  isMarketplaceSkillSlug,
-  type MarketplaceListingLink,
-} from "@marion/contracts/marketplace-links";
 import { isPluginSlug } from "@marion/contracts/plugin-links";
-import {
-  type DynamicRecord,
-  isBoolean,
-  isDynamicRecord,
-  isNumber,
-  isOneOf,
-  isString,
-} from "@marion/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
 export function decodeAppInfo(value: unknown): AppInfo {
   const info = decodeRecord(value, "app info");
@@ -547,17 +534,6 @@ export function decodeExportResult(value: unknown): ExportResult {
 
 export function decodePendingListing(value: unknown): string | null {
   return typeof value === "string" && isPluginSlug(value) ? value : null;
-}
-
-export function decodePendingAgentTemplate(value: unknown): string | null {
-  return typeof value === "string" && isAgentTemplateId(value) ? value : null;
-}
-
-export function decodePendingMarketplaceListing(value: unknown): MarketplaceListingLink | null {
-  if (!isDynamicRecord(value) || !isString(value.id)) return null;
-  if (value.kind === "agent" && isMarketplaceAgentId(value.id)) return { kind: "agent", id: value.id };
-  if (value.kind === "skill" && isMarketplaceSkillSlug(value.id)) return { kind: "skill", id: value.id };
-  return null;
 }
 
 export function decodeAgentImportSkill(value: unknown): string {

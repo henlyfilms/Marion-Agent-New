@@ -3,8 +3,8 @@ import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
-import { validTimezone } from "./agent-marketplace-service";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
+import { validTimezone } from "./valid-timezone";
 
 export const SERVER_TIMEZONE_PREFERENCE_FILE = "marion-server-timezone-v1.json";
 

@@ -128,7 +128,7 @@ try {
   assert.ok(instance);
   assert.equal(resolve(instance.projectRoot), ROOT, "Refuse a foreign worktree.");
   assert.equal(realpathSync(instance.projectRoot), realpathSync(ROOT));
-  assert.equal(instance.profile, developmentUserDataName("app", instanceId), "Refuse a shared or mismatched profile.");
+  assert.equal(instance.profile, developmentUserDataName(instanceId), "Refuse a shared or mismatched profile.");
   report.instance = {
     instanceId: instance.instanceId,
     profile: instance.profile,

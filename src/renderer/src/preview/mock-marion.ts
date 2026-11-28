@@ -34,10 +34,8 @@ import {
   type AgentProviderId,
   type AgentRuntimeSnapshot,
   type AgentStatus,
-  type AgentSubmission,
   type AgentTask,
   type AgentTasksSnapshot,
-  type AgentTemplatePublication,
   type AppAppearancePreference,
   type AppBehaviorPreference,
   type AppInfo,
@@ -131,7 +129,6 @@ import {
   isClaudeCompactWindowTokens,
   isMemoryReviewInterval,
   isPromptCacheTtl,
-  isReleasedRoutineSchedule,
   isSkillLearningMode,
   LINUX_COMPUTER_IMAGE,
   type LinuxComputerAgentView,
@@ -214,20 +211,12 @@ import { INSTANCE_TRANSFER_PREVIEW } from "../../stories/instance-transfer-fixtu
 import { toggleChannelMember } from "../features/channels/channels-draft";
 import { readStateForMessages } from "../features/conversation/conversation-read-state";
 import {
-  STORY_AGENT_TEMPLATE_DETAIL,
-  STORY_AGENT_TEMPLATE_PUBLICATION,
-  storyAgentTemplatePreview,
-} from "./agent-template-fixtures";
-import {
   STORY_AGENT_STATUS,
-  STORY_AGENT_SUBMISSIONS,
   STORY_AGENT_SUMMARIES,
   STORY_APP_INFO,
   STORY_FOREIGN_AGENT,
   STORY_FOREIGN_MODEL,
   STORY_FOREIGN_SERVER_ID,
-  STORY_MARKETPLACE_AGENT_DETAILS,
-  STORY_MARKETPLACE_AGENTS,
   STORY_MCP_SERVERS,
   STORY_MODELS,
   STORY_QUEUES,
@@ -257,7 +246,7 @@ import { createMockRoutineFeed } from "./mock-routine-feed";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
 import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
 import { createMockStorage } from "./mock-storage";
-import { clone, type Listener, type MockRuntime, matchesQuery } from "./mock-support";
+import { clone, type Listener, type MockRuntime } from "./mock-support";
 import { createMockVault } from "./mock-vault";
 import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
@@ -715,8 +704,6 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       },
     ],
   );
-  let marketplaceAgentSubmissions = clone(STORY_AGENT_SUBMISSIONS);
-  const agentTemplatePublications = new Map<string, AgentTemplatePublication>();
   let messageCounter = 10;
   const sentReceipts = new Map<string, QueuedMessageReceipt>();
 
@@ -1257,7 +1244,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   const mockVoice = createMockVoice(options, runtime);
   const mockAuth = createMockAuth(options, runtime);
   const mockSkills = createMockSkills(options, (agentId) => emitAgentEvent({ type: "skills-changed", agentId }));
-  const { installedSkills, readInstalledSkills } = mockSkills;
+  const { readInstalledSkills } = mockSkills;
   const mockBrowser = createMockBrowser(options, runtime, emitAgentEvent);
   const mockEvents = createMockEvents();
 
@@ -2109,194 +2096,6 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       updateCustomProvider: (input) => api.customProviders.update(input),
       deleteCustomProvider: (input) => api.customProviders.delete(input),
     },
-    agentTemplates: {
-      preview: async (agentId) => {
-        const agent = agents.find((candidate) => candidate.id === agentId);
-        if (!agent) throw new Error("Choose a local agent first.");
-        return clone({
-          ...storyAgentTemplatePreview(agent.id, agentTemplatePublications.get(agent.id) ?? null),
-          name: agent.name,
-          title: agent.title,
-          description: agent.description,
-          avatarSeed: agent.avatarSeed,
-          avatarHue: agent.avatarHue,
-          avatarUrl: agent.avatarUrl,
-          updatedAt: agent.updatedAt,
-        });
-      },
-      publish: async ({ agentId }) => {
-        if (!agents.some((candidate) => candidate.id === agentId)) throw new Error("Choose a local agent first.");
-        const publication = { ...STORY_AGENT_TEMPLATE_PUBLICATION, publishedAt: new Date().toISOString() };
-        agentTemplatePublications.set(agentId, publication);
-        return clone(publication);
-      },
-      unpublish: async (agentId) => {
-        agentTemplatePublications.delete(agentId);
-      },
-      get: async (templateId) => {
-        if (templateId !== STORY_AGENT_TEMPLATE_DETAIL.id) throw new Error("This shared agent is no longer published.");
-        return clone(STORY_AGENT_TEMPLATE_DETAIL);
-      },
-      install: async () => {
-        const agent = agents[0];
-        if (!agent) throw new Error("Agent not found");
-        return clone({ agent });
-      },
-      takePendingLink: async () => null,
-      onOpenLink: (listener) => {
-        void listener;
-        return () => undefined;
-      },
-    },
-    marketplaceAgents: {
-      list: async (query) => {
-        const matches = STORY_MARKETPLACE_AGENTS.filter(
-          (agent) =>
-            matchesQuery(`${agent.name} ${agent.title} ${agent.description} ${agent.creatorName}`, query?.query) &&
-            (!query?.category || (agent.category ?? "other") === query.category) &&
-            (query?.featured !== true || agent.featured) &&
-            (query?.verified === undefined || (agent.verified === true) === query.verified),
-        );
-        const start = Number(query?.cursor ?? 0);
-        const end = start + (query?.limit ?? 50);
-        return clone({
-          agents: matches.slice(start, end),
-          nextCursor: end < matches.length ? String(end) : null,
-        });
-      },
-      get: async (listingId) => {
-        const detail = STORY_MARKETPLACE_AGENT_DETAILS[listingId];
-        if (!detail) throw new Error("Agent not found");
-        return clone(detail);
-      },
-      getListing: async (agentId) => {
-        const detail = STORY_MARKETPLACE_AGENT_DETAILS[agentId];
-        if (!detail) throw new Error("Agent not found");
-        return clone(detail);
-      },
-      listMine: async () => clone(marketplaceAgentSubmissions),
-      preview: async (agentId) => {
-        const agent = agents.find((candidate) => candidate.id === agentId);
-        if (!agent) throw new Error("Agent not found");
-        return clone({
-          agentId: agent.id,
-          name: agent.name,
-          title: agent.title,
-          description: agent.description,
-          avatarSeed: agent.avatarSeed,
-          avatarHue: agent.avatarHue,
-          avatarUrl: agent.avatarUrl,
-          skills: readInstalledSkills(agent.id).map((skill) => ({
-            skillId: skill.skillId,
-            versionId: `${skill.skillId}-v${skill.installedVersion}`,
-            slug: skill.slug,
-            name: skill.name,
-            version: skill.installedVersion,
-          })),
-          routines: (routines.get(agent.id) ?? []).flatMap(({ name, instruction, active, trigger }) =>
-            isReleasedRoutineSchedule(trigger.schedule)
-              ? [{ name, instruction, active, schedule: trigger.schedule }]
-              : [],
-          ),
-        });
-      },
-      submit: async (input) => {
-        const agent = agents.find((candidate) => candidate.id === input.agentId);
-        if (!agent) throw new Error("Agent not found");
-        const submission: AgentSubmission = {
-          id: `agent-submission-${agent.id}-${marketplaceAgentSubmissions.length + 1}`,
-          showCreatorAvatar: input.showCreatorAvatar ?? false,
-          category: input.category ?? "other",
-          listingId: input.listingId ?? `listing-${agent.id}`,
-          name: agent.name,
-          title: agent.title,
-          description: agent.description,
-          version: 1,
-          status: "pending",
-          rejectionNote: null,
-          avatarSeed: agent.avatarSeed,
-          avatarHue: agent.avatarHue,
-          avatarUrl: agent.avatarUrl,
-          skillCount: readInstalledSkills(agent.id).length,
-          routineCount: (routines.get(agent.id) ?? []).length,
-          activeRoutineCount: (routines.get(agent.id) ?? []).filter((routine) => routine.active).length,
-          createdAt: new Date().toISOString(),
-        };
-        marketplaceAgentSubmissions = [submission, ...marketplaceAgentSubmissions];
-        return clone(submission);
-      },
-      install: async ({ listingId, agentId, timezone }) => {
-        const detail = STORY_MARKETPLACE_AGENT_DETAILS[listingId];
-        if (!detail) throw new Error("Agent not found");
-        const existing = agentId ? agents.find((candidate) => candidate.id === agentId) : undefined;
-        if (agentId && !existing) throw new Error("The installed agent no longer exists.");
-        if (existing && existing.marketplaceSource?.listingId !== detail.id) {
-          throw new Error("This local agent was installed from a different marketplace agent.");
-        }
-        const previousRoutineIds = existing?.marketplaceSource?.routineIds ?? [];
-        const previousSkillIds = existing?.marketplaceSource?.skillIds ?? [];
-        const target =
-          existing ??
-          createAgentSummary({
-            name: detail.name,
-            title: detail.title,
-            description: detail.description,
-            avatarSeed: detail.avatarSeed,
-            avatarHue: detail.avatarHue,
-          });
-        const created = detail.routines.map((routine) =>
-          createRoutineRecord({
-            agentId: target.id,
-            name: routine.name,
-            instruction: routine.instruction,
-            active: routine.active,
-            timezone,
-            schedule: routine.schedule,
-          }),
-        );
-        const agent: ClientAgentSummary = {
-          ...target,
-          name: detail.name,
-          title: detail.title,
-          description: detail.description,
-          avatarSeed: detail.avatarSeed,
-          avatarHue: detail.avatarHue,
-          marketplaceSource: {
-            listingId: detail.id,
-            versionId: detail.versionId,
-            version: detail.version,
-            skillIds: detail.skills.map((skill) => skill.skillId),
-            routineIds: created.map((routine) => routine.id),
-          },
-        };
-        agents = existing
-          ? agents.map((candidate) => (candidate.id === agent.id ? agent : candidate))
-          : [...agents, agent];
-        if (!existing) queues.set(agent.id, emptyQueue(agent.id));
-        const listingSkillIds = new Set(detail.skills.map((skill) => skill.skillId));
-        const kept = readInstalledSkills(agent.id).filter(
-          (skill) => !listingSkillIds.has(skill.skillId) && !previousSkillIds.includes(skill.skillId),
-        );
-        installedSkills.set(agent.id, [
-          ...detail.skills.map((skill) => ({
-            skillId: skill.skillId,
-            slug: skill.slug,
-            name: skill.name,
-            installedVersion: skill.version,
-            availableVersion: skill.version,
-            state: "installed" as const,
-          })),
-          ...kept,
-        ]);
-        routines.set(agent.id, [
-          ...created,
-          ...(routines.get(agent.id) ?? []).filter((routine) => !previousRoutineIds.includes(routine.id)),
-        ]);
-        emitAgentEvent({ type: "agents-changed", agents });
-        emitAgentEvent({ type: "routines-changed", agentId: agent.id });
-        return clone({ agent });
-      },
-    },
     agent: {
       getStatus: async (serverId) =>
         clone(serverId === storyForeignServerId ? withStoryForeignProvider(agentStatus) : agentStatus),
@@ -2483,9 +2282,6 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         await api.agent.updateAgent(input);
         return api.agent.getAgentNewChat(input.agentId);
       },
-      previewAgentTemplate: (agentId) => api.agentTemplates.preview(agentId),
-      publishAgentTemplate: (input) => api.agentTemplates.publish(input),
-      unpublishAgentTemplate: (agentId) => api.agentTemplates.unpublish(agentId),
       getAgentPlanCard: async (agentId) => {
         const agent = agents.find((candidate) => candidate.id === agentId);
         if (!agent) throw new Error("Agent not found");
@@ -2656,14 +2452,6 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       uninstallAgentSkill: (input) => mockSkills.skills.uninstall(input),
       setAgentSkillEnabled: (input) => mockSkills.skills.setEnabled(input),
       readGithubSkills: (link) => mockSkills.readGithub(link),
-      addMarketplaceAgent: async (input) => {
-        const { agent } = await api.marketplaceAgents.install(input);
-        return { id: agent.id, name: agent.name };
-      },
-      addTemplateAgent: async (input) => {
-        const { agent } = await api.agentTemplates.install(input);
-        return { id: agent.id, name: agent.name };
-      },
       listMcpServers: async () => clone(mcpServers),
       saveMcpServer: async ({ config }) => {
         const normalized = normalizeMcpConfig(config);
@@ -3795,13 +3583,6 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       exportDiagnostics: async () => ({ saved: true }),
     },
     plugins: {
-      takePendingListing: async () => null,
-      onOpenListing: (listener) => {
-        void listener;
-        return () => undefined;
-      },
-    },
-    marketplace: {
       takePendingListing: async () => null,
       onOpenListing: (listener) => {
         void listener;

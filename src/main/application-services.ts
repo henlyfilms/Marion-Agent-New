@@ -119,14 +119,12 @@ import { compactScreenshot, fitImageForAgent } from "./agent-image-fit";
 import { AgentImportService } from "./agent-import-service";
 import { AgentInitializationGate } from "./agent-initialization";
 import { type AgentInstructionsFiles, createAgentInstructionsFiles } from "./agent-instructions-files";
-import { AgentMarketplaceService } from "./agent-marketplace-service";
 import {
   AgentMemoryLimitPreferenceStore,
   type AgentMemoryLimitSetting,
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
-import { AgentTemplateService } from "./agent-template-service";
 import { AppBehaviorService } from "./app-behavior-service";
 import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
@@ -285,7 +283,6 @@ import { ModelDefaultsPreferenceStore } from "./model-defaults-preference-store"
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
 import { NotificationPreferenceStore } from "./notification-preference-store";
-import { offlineCatalog } from "./offline-catalog";
 import { OnePasswordConnectorService } from "./onepassword-connector-service";
 import { OnePasswordConnectorStore } from "./onepassword-connector-store";
 import { OwnerProfileStore } from "./owner-profile";
@@ -627,8 +624,6 @@ export interface ApplicationServices {
   acpRegistry: AcpRegistry;
   providerDetection: ProviderDetection;
   providerDetectionSettings: ProviderDetectionSettingsStore;
-  marketplaceAgents: AgentMarketplaceService;
-  agentTemplates: AgentTemplateService;
   agentImport: AgentImportService;
   hermesImport: HermesImportService;
   marionImport: MarionImportService;
@@ -2222,9 +2217,7 @@ export async function createApplicationServices({
     if (event.type === "agents-changed") storageUsage.invalidate();
   });
   approvalAutomation.subscribe(() => service.notifyAgentsChanged());
-  const marketplaceAuth = offlineCatalog;
   const skills = new SkillMarketplaceService(
-    marketplaceAuth,
     () => service.listAgents(),
     (agentId) =>
       service
@@ -2243,18 +2236,6 @@ export async function createApplicationServices({
     if (event.type === "agents-changed") universalSkillSync.agentsChanged();
   });
   universalSkillSync.agentsChanged();
-  const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
-  const agentTemplates = new AgentTemplateService(
-    offlineCatalog,
-    service,
-    {
-      listTemplateSkills: (agentId) => skills.listTemplateSkills(agentId),
-      installVersion: (input) => skills.installVersion(input),
-      library: () => skills.requireLocalLibrary(),
-      installLocal: (input) => skills.installLocal(input),
-    },
-    marketplaceAuth,
-  );
   const teamStore = new TeamStore(
     join(app.getPath("userData"), TEAM_STORE_FILE),
     join(app.getPath("userData"), LEGACY_TEAM_STORE_FILE),
@@ -2969,8 +2950,6 @@ export async function createApplicationServices({
     acpRegistry,
     providerDetection,
     providerDetectionSettings,
-    marketplaceAgents,
-    agentTemplates,
     agentImport,
     hermesImport,
     marionImport,

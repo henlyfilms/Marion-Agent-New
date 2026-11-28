@@ -29,7 +29,7 @@ const RUN_TIMEOUT_MS = 5 * 60_000;
 const logger = createMarionLogger(NAME);
 
 const instanceId = `wt-${createHash("sha256").update(`marion:${NAME}:${ROOT}`).digest("hex")}`;
-const profile = join(resolveDevelopmentAppDataRoot(), developmentUserDataName("app", instanceId));
+const profile = join(resolveDevelopmentAppDataRoot(), developmentUserDataName(instanceId));
 const attemptsPath = join(profile, START_ATTEMPTS_FILE);
 const databasePath = join(profile, "marion.db");
 const NEWER_SCHEMA_VERSION = 9999;

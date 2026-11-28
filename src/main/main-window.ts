@@ -118,7 +118,6 @@ export interface MainWindowContext {
   holder: MainWindowHolder;
   statePath: string;
   appIconPath: string;
-  developmentProfile: string | null;
   stopsFirstRenderer: boolean;
   isQuitting: () => boolean;
   keepRunningInBackground: () => boolean;
@@ -154,7 +153,6 @@ export function createMainWindowController({
   holder,
   statePath,
   appIconPath,
-  developmentProfile,
   stopsFirstRenderer,
   isQuitting,
   keepRunningInBackground,
@@ -290,10 +288,7 @@ export function createMainWindowController({
       ...minimumSize,
       show: false,
       ...glassWindowOptions(MAIN_WINDOW_DARK_BACKGROUND),
-      title:
-        developmentProfile === "test-client"
-          ? getTranslate()("window.localClientTitle")
-          : getTranslate()("window.localHostTitle"),
+      title: getTranslate()("window.localHostTitle"),
       icon: appIconPath,
       ...(process.platform === "darwin"
         ? { titleBarStyle: "hidden" as const, trafficLightPosition: WINDOW_BUTTON_INSET }

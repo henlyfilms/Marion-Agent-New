@@ -1,40 +1,26 @@
 import {
-  type MarketplaceAgentDetail,
-  type MarketplaceAgentSummary,
-  type MarketplaceSkillSort,
   type MarketplaceSkillSummary,
   type McpServerConfig,
   SKILL_CATEGORIES,
   type SkillCategory,
 } from "@marion/contracts/ipc";
-import type { MarketplaceListingKind } from "@marion/contracts/marketplace-links";
 import { errorReference } from "@marion/user-errors";
 import { createStore, onCleanup, onSettled, untrack } from "solid-js";
-import { isCatalogUnavailable } from "./marketplace-errors";
-import type { MarketplaceListing } from "./marketplace-listing";
 import type { MarketplaceApp, MarketplaceModel } from "./marketplace-model";
 
 export type MarketplaceView =
   | { kind: "browse" }
-  | { kind: "agent"; listing: MarketplaceAgentSummary; detail?: MarketplaceAgentDetail | undefined }
-  | { kind: "agentGroup"; category: SkillCategory }
   | { kind: "skill"; listing: MarketplaceSkillSummary }
-  | { kind: "app"; id: string; setup?: boolean }
+  | { kind: "app"; id: string }
   | { kind: "appGroup"; category: SkillCategory }
-  | { kind: "skillGroup"; group: SkillGroup }
   | { kind: "localSkill"; skillId: string }
   | { kind: "server"; id: string | null };
 
-export type SkillGroup = "yours" | SkillCategory;
+export type MarketplaceTab = "apps" | "skills";
 
-export type SkillSource = "verified" | "public";
-
-export type MarketplaceTab = "apps" | "agents" | "skills";
-
-export const MARKETPLACE_TABS: readonly MarketplaceTab[] = ["apps", "agents", "skills"];
+export const MARKETPLACE_TABS: readonly MarketplaceTab[] = ["apps", "skills"];
 
 export const MARKETPLACE_TAB_LABEL = {
-  agents: "marketplace.tab.agents",
   apps: "marketplace.tab.apps",
   skills: "marketplace.tab.skills",
 } as const satisfies Record<MarketplaceTab, string>;
@@ -43,17 +29,8 @@ interface MarketplaceNavigationState {
   stack: MarketplaceView[];
   tab: MarketplaceTab;
   query: string;
-  agentSource: SkillSource | null;
-  skillSort: MarketplaceSkillSort;
-  skillSource: SkillSource | null;
   missingApp: string | null;
-  missingListing: MarketplaceListingKind | null;
   appGroup: SkillCategory | null;
-}
-
-export function sourceVerified(source: SkillSource | null): boolean | undefined {
-  if (source === null) return undefined;
-  return source === "verified";
 }
 
 export interface MarketplaceNavigation {
@@ -71,11 +48,7 @@ function initialState(): MarketplaceNavigationState {
     stack: [{ kind: "browse" }],
     tab: "apps",
     query: "",
-    agentSource: null,
-    skillSort: "installs",
-    skillSource: null,
     missingApp: null,
-    missingListing: null,
     appGroup: null,
   };
 }
@@ -83,8 +56,6 @@ function initialState(): MarketplaceNavigationState {
 export interface MarketplaceScope {
   model: MarketplaceModel;
   nav: MarketplaceNavigation;
-  agents: MarketplaceListing<MarketplaceAgentSummary>;
-  skills: MarketplaceListing<MarketplaceSkillSummary>;
 }
 
 export function createMarketplaceNavigation(): MarketplaceNavigation {
@@ -96,7 +67,6 @@ export function createMarketplaceNavigation(): MarketplaceNavigation {
       set((draft) => {
         draft.stack = [...draft.stack, view];
         draft.missingApp = null;
-        draft.missingListing = null;
       }),
     back: () =>
       set((draft) => {
@@ -110,7 +80,6 @@ export function createMarketplaceNavigation(): MarketplaceNavigation {
       set((draft) => {
         draft.tab = tab;
         draft.missingApp = null;
-        draft.missingListing = null;
         if (view) draft.stack = [draft.stack[0] ?? { kind: "browse" }, view];
         else draft.stack = draft.stack.slice(0, 1);
       }),
@@ -150,12 +119,10 @@ export function createDetail<T>(load: () => Promise<T | undefined>) {
     value: T | undefined;
     status: "loading" | "loaded" | "failed";
     reference: string | null;
-    retryable: boolean;
   }>({
     value: undefined,
     status: "loading",
     reference: null,
-    retryable: true,
   });
   let alive = true;
   onCleanup(() => {
@@ -165,7 +132,6 @@ export function createDetail<T>(load: () => Promise<T | undefined>) {
     setState((draft) => {
       draft.status = "loading";
       draft.reference = null;
-      draft.retryable = true;
     });
     void untrack(load).then(
       (value) => {
@@ -179,8 +145,7 @@ export function createDetail<T>(load: () => Promise<T | undefined>) {
         if (alive)
           setState((draft) => {
             draft.status = "failed";
-            draft.retryable = !isCatalogUnavailable(error);
-            draft.reference = draft.retryable ? errorReference(error) : null;
+            draft.reference = errorReference(error);
           });
       },
     );
@@ -190,7 +155,6 @@ export function createDetail<T>(load: () => Promise<T | undefined>) {
     value: () => state.value,
     status: () => state.status,
     reference: () => state.reference,
-    retryable: () => state.retryable,
     retry: run,
   };
 }

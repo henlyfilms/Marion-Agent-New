@@ -57,7 +57,6 @@ import {
   developmentWorktreeColor,
   PACKAGED_USER_DATA_NAME,
   readDevelopmentInstanceId,
-  readDevelopmentProfile,
   readDevelopmentRemoteDebuggingPort,
 } from "./development-profile";
 import { tintDevelopmentIcon } from "./development-worktree-icon";
@@ -71,7 +70,6 @@ import { agentFolderIpcHandlers } from "./ipc/agent-folder-handlers";
 import { agentIpcHandlers } from "./ipc/agent-handlers";
 import { agentImportIpcHandlers } from "./ipc/agent-import-handlers";
 import { agentInstructionsIpcHandlers } from "./ipc/agent-instructions-handlers";
-import { agentTemplateIpcHandlers } from "./ipc/agent-template-handlers";
 import { appIpcHandlers } from "./ipc/app-handlers";
 import { attachmentIpcHandlers } from "./ipc/attachment-handlers";
 import { backgroundProcessIpcHandlers } from "./ipc/background-process-handlers";
@@ -97,8 +95,6 @@ import { linuxComputerIpcHandlers } from "./ipc/linux-computer-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
 import { marionImportIpcHandlers } from "./ipc/marion-import-handlers";
 import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
-import { marketplaceAgentIpcHandlers } from "./ipc/marketplace-agent-handlers";
-import { marketplaceLinkIpcHandlers } from "./ipc/marketplace-link-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
@@ -246,13 +242,12 @@ try {
 }
 
 const commandLineUserDataDirectory = app.commandLine.getSwitchValue("user-data-dir").trim();
-const developmentProfile = !app.isPackaged ? readDevelopmentProfile(process.env.MARION_DEV_PROFILE) : null;
 removeClaudeCodeSessionEnvironment(process.env);
 removeOrcaPaneEnvironment(process.env);
 const forcedStartFailure = takeForcedStartFailure(process.env, app.isPackaged);
 const forcedRendererStop = takeForcedRendererStop(process.env, app.isPackaged);
 const serverStartGuard = takeServerStartGuardTest(process.env, app.isPackaged);
-if (developmentProfile && process.env.MARION_DEV_WINDOW_FOCUS === "background") openWindowsInBackground();
+if (!app.isPackaged && process.env.MARION_DEV_WINDOW_FOCUS === "background") openWindowsInBackground();
 const developmentRemoteDebuggingPort = !app.isPackaged
   ? readDevelopmentRemoteDebuggingPort(process.env.MARION_DEV_REMOTE_DEBUGGING_PORT)
   : null;
@@ -270,10 +265,7 @@ if (commandLineUserDataDirectory) {
     "userData",
     join(
       app.getPath("appData"),
-      developmentUserDataName(
-        developmentProfile ?? "app",
-        readDevelopmentInstanceId(process.env.MARION_DEV_INSTANCE_ID),
-      ),
+      developmentUserDataName(readDevelopmentInstanceId(process.env.MARION_DEV_INSTANCE_ID)),
     ),
   );
 } else {
@@ -503,7 +495,6 @@ const windows = createMainWindowController({
   holder: windowHolder,
   statePath: join(app.getPath("userData"), MAIN_WINDOW_STATE_FILE),
   appIconPath,
-  developmentProfile,
   stopsFirstRenderer: forcedRendererStop === "first-load",
   isQuitting: () => isQuitting,
   keepRunningInBackground: () => services?.appBehavior.keepRunningInBackground ?? false,
@@ -654,8 +645,6 @@ function registerIpcHandlers({
   acpRegistry,
   providerDetection,
   providerDetectionSettings,
-  marketplaceAgents,
-  agentTemplates,
   agentImport,
   hermesImport,
   marionImport,
@@ -750,7 +739,7 @@ function registerIpcHandlers({
       service,
     }),
     ...profileIpcHandlers({ profile: ownerProfile }),
-    ...skillIpcHandlers({ skills, pluginCatalog, getMainWindow: getDialogParent, translate: language.translate }),
+    ...skillIpcHandlers({ skills, pluginCatalog }),
     ...agentFolderIpcHandlers({
       folders: agentFolders,
       getMainWindow: getDialogParent,
@@ -776,11 +765,6 @@ function registerIpcHandlers({
     ...providerDetectionIpcHandlers({
       detection: providerDetection,
       settings: providerDetectionSettings,
-    }),
-    ...marketplaceAgentIpcHandlers({ marketplaceAgents }),
-    ...agentTemplateIpcHandlers({
-      agentTemplates,
-      takePendingLink: () => takePendingDeepLink("agent-template")?.id ?? null,
     }),
     ...agentImportIpcHandlers({
       agentImport,
@@ -812,9 +796,6 @@ function registerIpcHandlers({
     ...pluginIpcHandlers({
       takePendingPluginSlug: () => takePendingDeepLink("plugin")?.slug ?? null,
     }),
-    ...marketplaceLinkIpcHandlers({
-      takePendingListing: () => takePendingDeepLink("marketplace")?.link ?? null,
-    }),
     ...memoryIpcHandlers({ service }),
     ...sharedTableIpcHandlers({ service }),
     ...routineIpcHandlers({ service }),
@@ -836,8 +817,6 @@ function registerIpcHandlers({
       defaultsSettings: agentDefaultsSettings,
       browserProfiles,
       skills,
-      marketplaceAgents,
-      agentTemplates,
     }),
     ...hostAdminIpcHandlers({
       serverTimezone,
@@ -1027,10 +1006,6 @@ function sendDeepLink(window: BrowserWindow, link: RendererDeepLink): boolean {
   switch (link.kind) {
     case "plugin":
       return sendToRenderer(window, IPC_ENDPOINTS.plugins.openListing, link.slug);
-    case "agent-template":
-      return sendToRenderer(window, IPC_ENDPOINTS.agentTemplates.openLink, link.id);
-    case "marketplace":
-      return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openListing, link.link);
   }
 }
 

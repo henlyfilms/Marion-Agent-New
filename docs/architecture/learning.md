@@ -90,8 +90,7 @@ cleanup (off by default), the agents with Learning off, and the time of the last
 
 ## Limits
 
-- Learning works only on this Mac. A joined server does not get the routes, because the queue
-  reviews this Mac's database and the owner approves it here.
+- Learning works only on this Mac.
 - The failure history for the repeated-failure trigger and the review counters are in memory, so a
   restart clears them.
 - Undo of a team memory or an agent memory that was removed puts it back with a new id.

@@ -1,8 +1,5 @@
 # Skills and plugins
 
-To add a Marketplace application, and for how its browser sign-in works on a joined server, read
-[Integrations and sign-in](integrations.md#add-an-application).
-
 ## Skill folders and MCP configuration
 
 A skill follows the [Agent Skills specification](https://agentskills.io/specification): a folder
@@ -59,11 +56,9 @@ descriptor says how each CLI gets these skills:
   of the provider is left out. Whether the model uses a skill depends on the model.
 
 The `$` list (`listInstalledForChatTags`) adds these skills after the others, with the id
-`home:<slug>` and the existing `workspace` origin, so older clients decode them. A slug that the list
-already has is left out. The desktop read-only Skills view reads the same route and leaves out the
-`home:` ids (`isHomeSkillId`), and so does the analytics skill count. The phone shows them in agent
-info with their `~/.agents/skills/<slug>` location. The provider text of a `home:<slug>` tag names the skill's `SKILL.md`
-(`displayMessageReferences`); a person, and the released Team API adapters, see the name alone.
+`home:<slug>` and the existing `workspace` origin, so older clients decode them. A slug that the
+list already has is left out. The desktop read-only Skills view reads the same route and leaves out
+the `home:` ids (`isHomeSkillId`), and so does the analytics skill count.
 
 In a channel, the `$` list holds the skills of each agent in the channel, one entry for each skill id
 (`src/renderer/src/features/conversation/stores/skills-store.ts`). A tag reaches each agent by its
@@ -137,25 +132,23 @@ The session key can decrypt the wider vault; the folder limit is enforced by Mar
 All local agents share this grant. Prompt injection can still use an approved account on its own
 site; this feature does not authorize or constrain actions after sign-in.
 
-API keys that a task needs, such as for a script or a service, use `marion.request_api_key`. The
-router builds a `form` UI block with one required secret field (`apiKeyFormSpec` in
-`src/backend/agent/prompts.ts`), so every client that shows `ask_ui` shows it; no IPC or Team API
-contract changed. When the Vault is ready, the form also has a segmented "Save for" field: "All agents
-(Vault)", which is selected first, or "Only this agent". For the Vault, `AttentionRegistry` saves the
-value with `VaultItems.saveApiKey` and deletes the asking agent's own key with that name, as
-`save_api_key` does; `AgentApiKeys.list` then writes the key to `.vault/<agentId>/<NAME>` for each
-agent that can use it. A key for every agent also goes to `.vault/<NAME>`, the path of versions
-before 0.70.0, because scripts, MCP servers and provider configs read it (#8983); a key for chosen
-agents never does. "Only this agent" saves a Vault key for the asking agent. All agents run as
-the same system user, so an agent can read the key files of other agents: the scope controls which
-agents Marion Agent gives a key to, not which agents can read it. The Vault text says this. Otherwise, `AttentionRegistry` saves the value with
-`AgentApiKeys` (`src/backend/agent-api-keys.ts`) before the prompt resolves, as
-`<userData>/agent-api-keys/<agentId>/<NAME>`: a 0600 file in a 0700 folder, outside every workspace,
-and not encrypted. A failed save leaves the form open. The agent gets only the name and the path, and
-reads the file in its own command. Only the server owner or an admin can answer. The
-value is registered for log redaction when it is saved and at startup, and the stored block keeps no
-secret field value. `list_api_keys` and `remove_api_key` are the reverse actions, and deleting the agent
-deletes its folder. The form is refused in Slack, Discord and Telegram chats.
+API keys that a task needs, such as for a script or a service, use `marion.request_api_key`. When
+the Vault is ready, the form also has a segmented "Save for" field: "All agents (Vault)", which is
+selected first, or "Only this agent". For the Vault, `AttentionRegistry` saves the value with
+`VaultItems.saveApiKey` and deletes the asking agent's own key with that name, as `save_api_key`
+does; `AgentApiKeys.list` then writes the key to `.vault/<agentId>/<NAME>` for each agent that can
+use it. A key for every agent also goes to `.vault/<NAME>`, the path of versions before 0.70.0,
+because scripts, MCP servers and provider configs read it (#8983); a key for chosen agents never
+does. "Only this agent" saves a Vault key for the asking agent. All agents run as the same system
+user, so an agent can read the key files of other agents: the scope controls which agents Marion
+Agent gives a key to, not which agents can read it. The Vault text says this. Otherwise,
+`AttentionRegistry` saves the value with `AgentApiKeys` (`src/backend/agent-api-keys.ts`) before the
+prompt resolves, as `<userData>/agent-api-keys/<agentId>/<NAME>`: a 0600 file in a 0700 folder,
+outside every workspace, and not encrypted. A failed save leaves the form open. The agent gets only
+the name and the path, and reads the file in its own command. Only the server owner or an admin can
+answer. The value is registered for log redaction when it is saved and at startup, and the stored
+block keeps no secret field value. `list_api_keys` and `remove_api_key` are the reverse actions, and
+deleting the agent deletes its folder. The form is refused in Slack, Discord and Telegram chats.
 
 When the agent already has a secret, such as one that the user pasted in the chat, `marion.save_api_key`
 saves it in the encrypted Vault as an `apiKey` item for every agent (`VaultItems.saveApiKey`), and
@@ -183,18 +176,16 @@ rather than hiding a source and selecting a different account. Main returns only
 through the local Bitwarden IPC group. The shared panel is used in desktop Marketplace and server
 settings.
 
-A session key from one computer cannot open the vault of another, so a joined server signs in with
-its own CLI (`bitwarden-connector-v1`, see integrations).
 An owner or admin enters the server address (Bitwarden or a self-hosted Vaultwarden, `https:` only),
-the personal API key (`client_id`, `client_secret`) and the master password in the desktop or browser
-client. The host keeps them in `marion-bitwarden-connector-v1.json`, encrypted with `safeStorage`,
-and its CLI data in `<userData>/provider-state/bitwarden-host` (`BITWARDENCLI_APPDATA_DIR`), apart from
-any `bw` configuration of the user. Without `bw` on `PATH`, it downloads the release that
-`src/main/bitwarden-cli-installer.ts` pins, with a SHA-256 per target, into
-`<userData>/provider-state/bitwarden-cli`. It runs `bw config server`, `bw login --apikey` and
+the personal API key (`client_id`, `client_secret`) and the master password in the desktop or
+browser client. The host keeps them in `marion-bitwarden-connector-v1.json`, encrypted with
+`safeStorage`, and its CLI data in `<userData>/provider-state/bitwarden-host`
+(`BITWARDENCLI_APPDATA_DIR`), apart from any `bw` configuration of the user. Without `bw` on `PATH`,
+it downloads the release that `src/main/bitwarden-cli-installer.ts` pins, with a SHA-256 per target,
+into `<userData>/provider-state/bitwarden-cli`. It runs `bw config server`, `bw login --apikey` and
 `bw unlock --passwordenv`; the secrets go to `bw` only in its environment. After a restart or eight
-idle hours, the next vault call unlocks again from the stored record. Disconnect removes the record and
-the CLI data. The phone shows the connector with no action.
+idle hours, the next vault call unlocks again from the stored record. Disconnect removes the record
+and the CLI data.
 
 The GitHub connector is built in and has no SQLite row. `src/main/github-connector-service.ts` signs
 in to the `mariongit` GitHub App with the device flow, which needs only the public Client ID, and keeps
@@ -213,28 +204,24 @@ reads: git does not send a store or an erase to the helpers of the computer, and
 the computer's credential, git does not try the connector token in the same command. Codex gets
 these values through `shell_environment_policy.set` in the thread config.
 
-A user token makes GitHub show "user with MarionGit". To show `mariongit[bot]`, the desktop sends
-the user token to `POST /v1/github/installation-tokens` on the account Worker
-(`apps/auth-api/src/server/github-installation-tokens.ts`). The Worker holds the app's private key
+A user token makes GitHub show "user with MarionGit". The Worker holds the app's private key
 (`GITHUB_APP_PRIVATE_KEY`, PKCS #8) and signs an app JWT. It mints one installation token for each
 installation of this app, limited to the repositories where the user can push, maintain or
 administer, and stores nothing. The request names the permissions that the installation granted,
 without `administration`: GitHub limits a user token to what its user can do, but not an
-installation token, so a user with push access would get admin access through one. The app asks
-for `administration: write` only because GitHub needs it to create a repository. Creation uses the
-user token, so a user creates only where GitHub lets that user create. When an installation has not
+installation token, so a user with push access would get admin access through one. The app asks for
+`administration: write` only because GitHub needs it to create a repository. Creation uses the user
+token, so a user creates only where GitHub lets that user create. When an installation has not
 granted the permission, the proxy adds an explanation to the `create_repository` error that the
 agent can give to the user. With no key it answers 503, and the desktop keeps the user token.
-`src/main/github-bot-tokens.ts` renews the set ten minutes before the first token expires.
-- `git`: the helper runs with `useHttpPath`, and takes the bot token for the repository from
-  `provider-state/github/repositories`, or else the computer's own git login,
-  or else the user token.
+`src/main/github-bot-tokens.ts` renews the set ten minutes before the first token expires. - `git`:
+the helper runs with `useHttpPath`, and takes the bot token for the repository from
+`provider-state/github/repositories`, or else the computer's own git login, or else the user token.
 - MCP: `src/main/github-mcp-proxy.ts` is a loopback MCP server with a secret bearer. It forwards to
-  `api.githubcopilot.com/mcp/` with one upstream client for each token, because GitHub binds an MCP
-  session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
-  token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
-  URL and header.
-- `gh` has one token for each host, so it acts as the user.
+`api.githubcopilot.com/mcp/` with one upstream client for each token, because GitHub binds an MCP
+session to its token. A tool call with `owner` and `repo` arguments uses that repository's bot
+token. The port and the secret stay in the encrypted record, so a resumed Codex session keeps its
+URL and header. - `gh` has one token for each host, so it acts as the user.
 
 A pull request that an agent opens with a bot token has `mariongit[bot]` as its author, so the user
 who asked for it can approve it. A branch rule that needs one approval then passes with no second
@@ -246,16 +233,21 @@ person.
 
 `create_skill` and `revise_skill` publish a folder of the agent's workspace. An agent often writes a plain frontmatter value with a colon, such as `description: Use when: ...`, which YAML refuses. When the frontmatter does not parse, the library quotes each top-level plain value that has a colon and tries again. When that parses, the bundle gets the quoted `SKILL.md`; the folder in the workspace does not change. Otherwise the publish fails as before.
 
-The shared package validator handles local and marketplace bundles. The existing installer owns per-agent files, hashes, disabled storage, and both provider directories. Local installations skip marketplace downloads and receipt requests. Installation operations are serialized per agent; a library revision does not update installed copies.
+The shared package validator handles local and GitHub bundles. The existing installer owns per-agent files, hashes, disabled storage, and both provider directories. Installation operations are serialized per agent; a library revision does not update installed copies.
 
-A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together, with one download and one install receipt.
+A pack is one bundle that holds skills of its own in `skills/<slug>-<name>/SKILL.md`. The installer writes each one as the sibling folder `<slug>-<name>` in both provider directories, so a provider finds it and `$<slug>-<name>` lists it, and keeps them all under the pack's one lock entry: install, update, disable, enable and removal act on every folder together.
 
-The backend local skill tools derive the agent from the calling provider session. Main-process IPC validates local library inputs independently of sender validation. The renderer reads local previews through that bridge. The released Team API adapters are unchanged; local creation and revision are not exposed as remote operations.
+The backend local skill tools derive the agent from the calling provider session. Main-process IPC
+validates local library inputs independently of sender validation. The renderer reads local previews
+through that bridge.
 
 ## Plugin distribution
 
 A plugin is one developer's bundle: an MCP server, shown as an app, the skills that drive it, and the listing text. The catalog of available plugins is a static file set in `resources/plugin-catalog`, and the main process keeps a copy in the user-data directory rather than in SQLite, because the catalog is a cache and not the source of truth. An install saves the app as a host-global MCP server and installs the pinned skills into the chosen agent. `marion://plugins/<slug>` opens the listing in the app; it installs nothing.
 
-See plugin distribution and sharing for the catalog shape, the fetch and cache rules, the install and uninstall order, the deep-link parser rules, and the security review. Three parts of that design run today. The Apps tab installs the listing's pinned skills into the chosen agent and saves its app as a host-global MCP server. The link `marion://plugins/<slug>` opens that listing in the app, which is one of the link kinds that `src/main/deep-link-router.ts` recognises beside an invitation. Both sides read one catalog, generated from `marketplace/plugin-catalog/`, because a listing that said one thing on the page and another in the app would be two catalogs. The Apps tab also uninstalls a listing.
+The Apps tab installs the listing's pinned skills into the chosen agent and saves its app as a host-global MCP server. The link `marion://plugins/<slug>` opens that listing in the app, which `src/main/deep-link-router.ts` recognises. The catalog is generated from `marketplace/plugin-catalog/`. The Apps tab also uninstalls a listing.
 
-The Account Worker serves the whole catalog as JSON at `/v1/plugins/catalog` (`apps/auth-api/src/lib/plugin-catalog-response.ts`), with an ETag from the catalog hash. A merge to `main` deploys the Worker, so a catalog change reaches every client without a desktop release, a store build or an OTA update. The desktop renderer reads it through the main process (`skills:plugin-catalog`), the web client and the phone read it directly (`@marion/team-client/marketplace-catalog`), and each client keeps its generated list as the first and offline list, and keeps each generated entry that the remote list does not have. The host (`src/main/plugin-catalog-service.ts`) loads it at start and every 30 minutes, keeps its bundled snapshot for entries that the remote list does not have, and uses the result to recognise catalog apps (the `npx` runtime, the agent's app setup steps and analytics slugs). A host announces `plugin-catalog-v1` only after it has loaded the remote catalog once. A client shows a new remote entry with a `stdio` app only on a host with that capability; a new `http` app shows on every host. `decodePluginCatalog` (`packages/contracts/src/plugin-catalog.ts`) drops an entry that it cannot read, such as a sign-in kind that an older client does not know, so a new entry that needs new client code still needs a release. The agent tool that suggests an app still names only the apps of the host's bundled snapshot. `bun run test:plugin-catalog` checks the whole path.
+The app reads only its bundled catalog (`src/main/plugin-catalog-service.ts`); it fetches no remote
+catalog, so a catalog change needs a release. `decodePluginCatalog`
+(`packages/contracts/src/plugin-catalog.ts`) drops an entry that it cannot read. The agent tool that
+suggests an app names only the apps of the bundled catalog.

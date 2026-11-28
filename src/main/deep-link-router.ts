@@ -1,17 +1,6 @@
-import { isAgentTemplateId, MARION_AGENT_TEMPLATE_HOST } from "@marion/contracts/agent-template-links";
-import {
-  isMarketplaceAgentId,
-  isMarketplaceSkillSlug,
-  MARION_MARKETPLACE_HOST,
-  type MarketplaceListingLink,
-} from "@marion/contracts/marketplace-links";
 import { isPluginSlug, MARION_PLUGIN_HOST } from "@marion/contracts/plugin-links";
 
-export type DeepLink =
-  | { kind: "plugin"; slug: string }
-  | { kind: "agent-template"; id: string }
-  | { kind: "marketplace"; link: MarketplaceListingLink }
-  | { kind: "mcp-auth"; state: string; code: string };
+export type DeepLink = { kind: "plugin"; slug: string } | { kind: "mcp-auth"; state: string; code: string };
 
 export const APP_URL_SCHEME = "marion-agent";
 
@@ -26,17 +15,9 @@ export function parseDeepLink(value: string): DeepLink | null {
   if (url.username !== "" || url.password !== "" || url.port !== "" || url.search !== "" || url.hash !== "")
     return null;
   const segments = url.pathname.replace(/^\//u, "").split("/");
-  const [first, second] = segments;
+  const [first] = segments;
   if (url.hostname === MARION_PLUGIN_HOST && segments.length === 1 && first && isPluginSlug(first))
     return { kind: "plugin", slug: first };
-  if (url.hostname === MARION_AGENT_TEMPLATE_HOST && segments.length === 1 && first && isAgentTemplateId(first))
-    return { kind: "agent-template", id: first };
-  if (url.hostname === MARION_MARKETPLACE_HOST && segments.length === 2 && second) {
-    if (first === "agents" && isMarketplaceAgentId(second))
-      return { kind: "marketplace", link: { kind: "agent", id: second } };
-    if (first === "skills" && isMarketplaceSkillSlug(second))
-      return { kind: "marketplace", link: { kind: "skill", id: second } };
-  }
   return null;
 }
 

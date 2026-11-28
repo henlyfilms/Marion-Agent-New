@@ -31,7 +31,6 @@ import {
   STORY_AGENT_STATUS,
   STORY_AGENTS,
   STORY_ATTACHMENTS,
-  STORY_PRESENCE,
   STORY_QUEUES,
   STORY_REPLY_QUOTE_BODY,
 } from "./fixtures";
@@ -192,13 +191,6 @@ const completedImageGenerationMessages: RendererAgentMessage[] = imageGeneration
       }
     : message,
 );
-const completedImageGenerationPresence = {
-  ...STORY_PRESENCE,
-  members: STORY_PRESENCE.members.map((member) =>
-    member.typingAgentId === "chief" ? { ...member, typingAgentId: null } : member,
-  ),
-};
-
 const agentMessageGalleryMessages: RendererAgentMessage[] = [
   {
     id: "agent-gallery-error",
@@ -1365,7 +1357,6 @@ export const AllAgentMessageTypes: Story = {
   args: {
     messages: agentMessageGalleryMessages,
     activeTurnId: "agent-gallery-stream",
-    presence: completedImageGenerationPresence,
   },
 };
 
@@ -1553,7 +1544,6 @@ export const ImageGenerationCompletedInChat: Story = {
   args: {
     messages: completedImageGenerationMessages,
     activeTurnId: "turn-image-generation",
-    presence: completedImageGenerationPresence,
   },
 };
 

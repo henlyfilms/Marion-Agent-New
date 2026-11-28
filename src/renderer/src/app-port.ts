@@ -32,13 +32,11 @@ export interface AppPort {
     | "listAgents"
     | "onScopedEvent"
   >;
-  agentTemplates: Pick<MarionDesktopApi["agentTemplates"], "onOpenLink" | "takePendingLink">;
   acpRegistry: MarionDesktopApi["acpRegistry"];
   learning: Pick<MarionDesktopApi["learning"], "overview" | "onChanged">;
   routineFeed: MarionDesktopApi["routineFeed"];
   events: MarionDesktopApi["events"];
   plugins: Pick<MarionDesktopApi["plugins"], "onOpenListing" | "takePendingListing">;
-  marketplace: Pick<MarionDesktopApi["marketplace"], "onOpenListing" | "takePendingListing">;
 }
 
 export function appPort(): AppPort {

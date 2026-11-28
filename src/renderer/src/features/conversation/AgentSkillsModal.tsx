@@ -164,18 +164,9 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
       return;
     }
     try {
-      const [marketplace, local] = await Promise.allSettled([
-        catalogPort.list({ limit: 50 }),
-        localLibrary() ? skillsPort().skills.localList() : Promise.resolve([]),
-      ]);
-      const page = {
-        skills: [
-          ...(marketplace.status === "fulfilled" ? marketplace.value.skills : []),
-          ...(local.status === "fulfilled" ? local.value : []),
-        ],
-      };
+      const local = localLibrary() ? await skillsPort().skills.localList() : [];
       const hints: Record<string, { description: string; iconUrl: string | null }> = {};
-      for (const skill of page.skills) {
+      for (const skill of local) {
         hints[skill.id] = { description: skill.description, iconUrl: skill.iconUrl };
       }
       setCatalog(hints);

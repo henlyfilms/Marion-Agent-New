@@ -9,9 +9,9 @@ import {
   writeRegistryFile,
 } from "./registry-files";
 
-export type DevInstanceService = "app" | "test-client";
+export type DevInstanceService = "app";
 
-const DEV_INSTANCE_SERVICES: readonly DevInstanceService[] = ["app", "test-client"];
+const DEV_INSTANCE_SERVICES: readonly DevInstanceService[] = ["app"];
 
 export interface DevInstanceRecord {
   service: DevInstanceService;

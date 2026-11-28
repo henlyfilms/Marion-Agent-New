@@ -39,7 +39,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
   const connectors = useConnectors();
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
-  const { teamPresence, readerMemberId } = usePresence();
+  const { readerMemberId } = usePresence();
   const { activeServer } = useServers();
   const { serverSettingsOpen } = useServerSettings();
   const {
@@ -144,7 +144,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
       browserControlState={browserControlState()}
       server={activeServer()}
       responseStyle={responseStyle()}
-      presence={teamPresence()}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={isOwnSender}
       browserEnabled={!platform.landingPreview}

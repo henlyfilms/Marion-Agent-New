@@ -51,7 +51,6 @@ export const messages = defineMessages("server", {
   "server.rail.unmute": "Unmute server",
   "server.select.failedTitle": "Could not select the server",
   "server.select.failedDescription": "Could not switch servers. Try again.",
-  "server.select.openAgentFailed": "Could not open {name}. Find it in the sidebar.",
   "server.connection.failedDescription":
     "Could not connect to this server. Check that the host is online and try again.",
   "server.notifications.changeFailedTitle": "Could not change server notifications",

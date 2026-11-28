@@ -24,8 +24,8 @@ publishes.
   credentials; Marion Agent does not read, copy or store them. Marion Agent runs `claude auth status` to show
   whether Claude is ready.
 - On a Linux host with no browser, a host admin can sign in Claude from another computer: the host
-  runs `claude auth login --claudeai`, and Marion Agent sends the code that Anthropic's page shows to the
-  CLI on the host. See hosted servers.
+  runs `claude auth login --claudeai`, and Marion Agent sends the code that Anthropic's page shows
+  to the CLI on the host.
 - Team members can send messages to the Claude agents on your computer or host. These turns use your
   Claude sign-in.
 

@@ -1,8 +1,6 @@
 # Integrations and sign-in
 
-This guide tells you how a sign-in reaches Marion Agent, how a joined server signs in through the
-computer of its user, and how to add a provider, an application or a connector. Each section has a
-working example with real file paths.
+Each section has a working example with real file paths.
 
 - [How a sign-in reaches Marion Agent](#how-a-sign-in-reaches-marion-agent)
 - [Add a provider](#add-a-provider)
@@ -11,18 +9,15 @@ working example with real file paths.
 
 ## How a sign-in reaches Marion Agent
 
-The computer that runs Marion Agent keeps every grant. On a joined server, this is the host, not the
-computer of the user who signs in. A sign-in uses one of these kinds:
+The computer that runs Marion Agent keeps every grant. A sign-in uses one of these kinds:
 
-| Kind | Example | On this computer | On a joined server |
-| --- | --- | --- | --- |
-| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. A server that refuses one path at registration gets the other. | The callback relay (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
-| Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to Marion Agent. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
-| Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into Marion Agent. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
-| CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. | The relay (`provider/start`): the host captures the page, and the client sends the callback query to the CLI's listener on the host. Grok, Cursor and Cline: a code kind. Mistral: the host takes the page from Vibe (`acp-delegated`) and the client shows it as a link (`providers-v8` with `mistral-code-sign-in-v1`). |
-| Deep link | Slack, Discord (`marion://slack-workspace`, `marion://discord-guild`), MCP fallback (`marion://mcp-auth`) | A hosted page ends in an `marion://` link, which reaches only the computer that opened it. | Slack and Discord: `connectors-v1`. The client sends the sealed grant on to the host that started the install. The browser client gets the grant from a return page of its own origin (`web-messaging-install.ts`). |
-| Terminal | Pi | Marion Agent opens the CLI in a terminal on the host ([`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts)). | Sign in on the host. |
-| Key or local session | API keys, 1Password, Bitwarden, Proton Pass | The user types a key or gives a CLI session. Proton Pass also signs in on Proton's web page. | Keys go to the host over the encrypted channel. Vault approval stays on the host. A Bitwarden session key works only on the computer that made it; a joined server gets an API key and the master password. Proton Pass: `password-managers-v1`; the client opens the host's sign-in page. |
+| Kind | Example | On this computer |
+| --- | --- | --- |
+| Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to Marion Agent. |
+| Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into Marion Agent. |
+| CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. |
+| Deep link | Slack, Discord (`marion://slack-workspace`, `marion://discord-guild`), MCP fallback (`marion://mcp-auth`) | A hosted page ends in an `marion://` link, which reaches only the computer that opened it. |
+| Terminal | Pi | Marion Agent opens the CLI in a terminal on the host ([`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts)). |
 
 The sign-in kinds of providers are in `ProviderSignIn` and `ProviderCodeSignIn` in
 [`provider-drivers.ts`](../../src/backend/provider-drivers.ts). The kinds of applications are the
@@ -74,7 +69,6 @@ message tags the account with `@<row name>`.
 | Provider | `McpGateway.endpoint` removes the fragment. The proxy target keeps it, so a token refresh reads the sign-in of that account, and the proxy removes it before each request. The proxy route is a digest of the row id and its URL, so each account has its own route. |
 | Own sign-in | A new row on an address that another row signs in with gets its own `#account-<id>`, so it never takes the sign-in of the other row. The MCP server form and the Marketplace install add it to the draft before the first test or sign-in (`withOwnMcpAccount`). `McpGateway.accountConfig` applies the same rule at each save and before the agent tool `save_mcp_server` tests a server, so a plain address from an older client also gets its own account. An edit keeps the account of the row unless the row moves to an address that another row uses. Rows that already share an address keep their shared sign-in. To split them, edit one row and add `#account-<name>` to its address. |
 | Catalog | `isPluginAppConfig` gives each row with an account fragment to the catalog app, whatever its name. A row with no fragment needs the catalog name, so it has no Rename. Disconnect removes all accounts of the app. |
-| Joined server | The client offers Add account only when the host sends `mcp-accounts-v1`. An older host keys sign-ins by the address without the fragment, so two accounts would share one sign-in. |
 
 Run `bun scripts/mcp-oauth-store-e2e.ts` to check that two accounts keep separate sign-ins, and
 `bun run test:mcp-own-sign-in` to check that a new row on a used address gets its own account.
@@ -89,27 +83,21 @@ A host with `mcp-access-v1` keeps one entry for each MCP server in
 | Agents | `agents: null` gives the server to each agent, also to a new one. A list gives it only to those agents. `AgentService` applies the list when it gives the enabled servers to a provider session. |
 | Members | `everyone` and each role have a level: `none` hides the server and refuses it, `use` gives the rights on a server of another person, `manage` gives the rights of the person who added it. A member gets the highest level. An owner, an admin and the person who added the server always manage. |
 | `none` | The host leaves the server out of the list and out of the sign-in states, and it refuses a change, a test, a sign-in and a sign-in status for the server. The host also refuses the member each saved row (new or moved), test, sign-in status and sign-in state on that address, with any account fragment, the member's own rows included. |
-| Routes | `POST /v1/mcp-access` reads and `POST /v1/mcp-access/set` replaces one entry ([`route-mcp-access.ts`](../../src/main/team-api/route-mcp-access.ts)). Only an owner or admin reads the entries and sets them; a member reads `mine`. |
 | Revision | The snapshot has a `revision`, and a replace names the one that the client read. Each replace adds 1. When another admin saved first, the host answers 409 `error.team.mcpAccessStale` and changes nothing; the client reads again. |
 | Sessions | A replace that changes the agents of a server gives each agent a new provider session. A replace of the levels only does not. |
 | Client | The Marketplace page of a connected app or custom server shows the Agents and Roles sections when `serverCanAdminister(server, "mcp-access-v1")` is true. |
 | Damaged file | Each server is closed to agents and members until an owner or admin saves its access. |
 | Not covered | Access for each tool. The built-in entries (Computer Use, the GitHub connector) have no MCP row, so each agent gets them, also after a damaged file. The MCP management tools of an agent do not apply the agent list. |
 
-Run `bun run test:mcp-member-access` to check the routes and the levels through the Team API.
-
 ### How many MCP servers a host keeps
 
 A computer keeps up to 100 MCP servers (`INPUT_LIMITS.mcpServers`). Disabled rows count too. The
 released codecs of `mcp-servers-v1` and `mcp-sign-in-v1` read at most 32 rows in one list, and they
-are frozen. The protocol 9 capability `mcp-many-servers-v1`
-([`mcp-many-servers-v1.ts`](../../packages/contracts/src/team-protocol/mcp-many-servers-v1.ts)) lets a
-list hold 100 rows when both peers send it. The rows and the requests keep their frozen shapes.
+are frozen. The rows and the requests keep their frozen shapes.
 
 | Peer | Rule |
 | --- | --- |
 | Client with the capability | Reads lists of up to 100 rows. |
-| Client without it | Works while the host has 32 rows or fewer. When a route would answer with more, or a save would add the 33rd row, the host refuses it with 409 `error.team.mcpServerListNeedsUpdate` before it changes anything (`requireMcpListFits` in [`route-mcp.ts`](../../src/main/team-api/route-mcp.ts)). |
 | Transfer file | An export can hold up to 100 rows. An app before this change refuses the Settings section of a file with more than 32. |
 
 ### How an agent reaches a signed-in MCP server
@@ -157,11 +145,10 @@ other places.
    other fields. The table uses `satisfies Record<AgentProviderId, ...>`, so a missing row does not
    compile. Do not add to `AGENT_IDS_RESERVED_AT_RELEASE`: it is frozen.
 2. **Driver.** Add a row to `BUILT_IN_PROVIDER_DRIVERS` in
-   [`src/backend/provider-drivers.ts`](../../src/backend/provider-drivers.ts). Choose the sign-in:
-   - `signIn`: `browser`, `cli-command`, `external`, `terminal`, `muse-device` or `acp-authenticate`.
-   - `codeSignIn` (optional): `codex-device`, `muse-device`, or `cli` with flow `device`, `paste`
-     or `link`. A code sign-in is what lets a joined server sign in today.
-   The dispatch is `#signIn` and `#startProviderCode` in
+   [`src/backend/provider-drivers.ts`](../../src/backend/provider-drivers.ts). Choose the sign-in: -
+   `signIn`: `browser`, `cli-command`, `external`, `terminal`, `muse-device` or `acp-authenticate`.
+   - `codeSignIn` (optional): `codex-device`, `muse-device`, or `cli` with flow `device`, `paste` or
+   `link`. The dispatch is `#signIn` and `#startProviderCode` in
    [`provider-runtime.ts`](../../src/backend/agent/provider-runtime.ts). Reuse the helpers:
    [`acp-sign-in.ts`](../../src/backend/acp-sign-in.ts),
    [`cli-code-login.ts`](../../src/backend/agent/cli-code-login.ts),
@@ -182,16 +169,8 @@ other places.
 7. **Logo.** The `ProviderLogoVariant` union and its SVG in
    [`packages/brand/src/ProviderLogo.tsx`](../../packages/brand/src/ProviderLogo.tsx), and the color
    in `packages/brand/src/tokens.css`.
-8. **Team API.** No edit. Team API v8 and `providers-v8` carry any provider id (see "Protocol
-   compatibility" in [Providers](providers.md#protocol-compatibility)). The host status row names
-   the provider, and the code sign-in, key and runtime routes take its id. The clients (desktop,
-   web and iPhone) read the rest from the descriptor: Connect from a `device` `localCodeSignIn`,
-   Download from `MANAGED_RUNTIME_PROVIDERS` and `INSTALLER_PROVIDERS`, and the key from
-   `KEY_ONLY_PROVIDERS`. A peer below v8 does not see the provider
-   ([`provider-visibility.ts`](../../src/main/team-api/provider-visibility.ts)), and a client that
-   does not know it shows it disabled with "Update Marion Agent to use {name}". Do not edit the frozen
-   lists of a released capability. A `paste` or `link` code sign-in, or the sign-in relay, on a
-   joined server needs a new capability.
+8. The host status row names the provider, and the code sign-in, key and runtime routes take its id.
+   Do not edit the frozen lists of a released capability.
 9. **Text and docs.** Error keys in `error/provider.ts` and onboarding text in all languages
    ([docs/i18n.md](../i18n.md)). A section in [Providers](providers.md), and a
    `changelog.d/<branch>.md` file.
@@ -202,10 +181,10 @@ Codex app-server for `account/login/start`, gets `authUrl`, and opens it with `o
 Codex CLI takes the loopback callback by itself. For another computer, the row also has
 `codeSignIn: { kind: "codex-device" }`: the host starts a device code, and the client shows it.
 
-On a joined server with `sign-in-relay-v1`, Connect uses `provider/start`. The host runs the same
-`startBrowser` in `"relay"` mode, so `openPage` keeps `authUrl` and opens no tab. The client opens
-the page in its own browser and listens on the port of the page's `redirect_uri` (1455 in current
-Codex releases). The host replays the callback query to the Codex listener on that port.
+The host runs the same `startBrowser` in `"relay"` mode, so `openPage` keeps `authUrl` and opens no
+tab. The client opens the page in its own browser and listens on the port of the page's
+`redirect_uri` (1455 in current Codex releases). The host replays the callback query to the Codex
+listener on that port.
 
 To relay a new provider, add it to `SIGN_IN_RELAY_PROVIDERS` before the capability ships, and give
 the host its page:
@@ -238,22 +217,11 @@ is one folder per plugin in [`marketplace/plugin-catalog/`](../../marketplace/pl
    A `stdio` app that drives Apple apps through AppleScript lists them in `macAutomation`
    (`calendar`, `contacts`, `mail`, `notes`, `reminders`, `messages`, `safari`). On a Mac that runs
    the server, the listing page can then ask macOS for each app at install
-   ([`mac-automation.ts`](../../src/main/mac-automation.ts)). The mobile copy leaves the field out.
-3. Never put a secret in the catalog. The user types it in the connect dialog.
-4. Build and check the generated files:
-   ```sh
-   bun run marketplace:build:plugins
-   bun run marketplace:build:plugins -- --check
-   ```
-   The build writes `src/renderer/src/features/settings/marketplace-plugin-catalog.ts`,
-   `apps/auth-api/src/lib/plugin-catalog.generated.ts`,
-   `apps/mobile/src/features/marketplace/model/plugin-catalog.generated.ts` and
-   `resources/plugin-catalog/`. Do not edit them by hand. The mobile copy states its own types and
-   leaves out the vendor icon addresses: the phone loads icons from `/plugins/icon/<slug>?app=<id>`.
-5. For an `http` server, run `bun run test:mcp-catalog`
-   ([`mcp-catalog-smoke.ts`](../../scripts/mcp-catalog-smoke.ts)). It connects to the live servers
-   with no account and writes `.marion-build/mcp-catalog-smoke/report.json`. It needs the network,
-   so it is a manual run and not a CI gate.
+   ([`mac-automation.ts`](../../src/main/mac-automation.ts)). Never put a secret in the catalog. The
+   user types it in the connect dialog. 4. Do not edit them by hand. For an `http` server, run `bun
+   run test:mcp-catalog` ([`mcp-catalog-smoke.ts`](../../scripts/mcp-catalog-smoke.ts)). It connects
+   to the live servers with no account and writes `.marion-build/mcp-catalog-smoke/report.json`. It
+   needs the network, so it is a manual run and not a CI gate.
 
 The smoke checks an `http` server with no `auth` or with a `link` flow. It skips `stdio` servers and
 servers with only `key` or `local` flows: they need the user's key or computer. Add or keep an entry
@@ -268,11 +236,11 @@ A `link` server with neither fails: each user would have to register a sign-in a
 flow for it, or leave it out. The smoke reads metadata only. It never registers a client and never
 sends a credential.
 
-A server that does not register Marion Agent by itself needs a **sign-in app**: an OAuth app that the
-admin registers with the provider. The user enters its client ID in the "Sign-in app" section of the
-MCP server ([`McpSignInAppSection.tsx`](../../src/renderer/src/features/servers/McpSignInAppSection.tsx)).
-The callback URL is `http://127.0.0.1:28417/mcp-auth`. On a joined server, the host keeps the app
-(`mcp-sign-in-app-v1`).
+A server that does not register Marion Agent by itself needs a **sign-in app**: an OAuth app that
+the admin registers with the provider. The user enters its client ID in the "Sign-in app" section of
+the MCP server
+([`McpSignInAppSection.tsx`](../../src/renderer/src/features/servers/McpSignInAppSection.tsx)). The
+callback URL is `http://127.0.0.1:28417/mcp-auth`.
 
 **Worked example: Linear** (`marketplace/plugin-catalog/plugins/linear/plugin.json`):
 
@@ -294,8 +262,6 @@ The callback URL is `http://127.0.0.1:28417/mcp-auth`. On a joined server, the h
 ```
 
 On this computer, Connect opens Linear's page in the browser and the grant comes back on port 28417.
-On a joined server with `sign-in-relay-v1`, the Marketplace installs the app on the host, and the
-page opens in this computer's browser through the relay.
 
 ## Add a connector
 
@@ -306,13 +272,9 @@ state on each of them.
 
 | Connector | Service | Sign-in | Contract |
 | --- | --- | --- | --- |
-| GitHub | [`github-connector-service.ts`](../../src/main/github-connector-service.ts), `github-device-flow.ts` | Device flow of a GitHub App with only the public client ID | `ipc-github-connector.ts`; joined server: `connectors-v1` GitHub routes |
 | Slack | `src/backend/messaging/slack/` | Hosted OAuth in the account Worker, which ends in `marion://slack-workspace` with a sealed grant | `slack-workspace-grant.ts`, `ipc-messaging.ts` |
 | Discord | `src/backend/messaging/discord/` | The same, with `marion://discord-guild` | `discord-guild-grant.ts`, `ipc-messaging.ts` |
 | Telegram | `src/backend/messaging/telegram/` | A one-use link code in a `t.me` link. No OAuth | `telegram-app.ts`, `ipc-messaging.ts` |
-| 1Password | [`onepassword-connector-service.ts`](../../src/main/onepassword-connector-service.ts) | The user's `op` session creates a read-only service account, or the user pastes a token | `ipc-onepassword-connector.ts`; joined server: `onepassword-connector-v1` (token only) |
-| Bitwarden | [`bitwarden-connector-service.ts`](../../src/main/bitwarden-connector-service.ts) | A `bw` session key, kept in memory only; a joined server signs in with an API key and the master password | `ipc-bitwarden-connector.ts`; joined server: `bitwarden-connector-v1` |
-| Proton Pass | [`proton-pass-driver.ts`](../../src/main/password-managers/proton-pass-driver.ts) | A web sign-in in a temporary `pass-cli` session makes an agent access key, or the user pastes one | `ipc-password-managers.ts`; joined server: `password-managers-v1` |
 
 To add a connector:
 
@@ -321,12 +283,11 @@ To add a connector:
    the preload decoders and the preview mock.
 2. Add the service in `src/main/<name>-connector-service.ts`. Keep its secret in encrypted storage,
    and call `registerSecretValue` on every token before the first log line.
-3. Prefer a device code: it works on any computer and through any joined server. A deep link
-   (`marion://...`) reaches only the computer that opened the page. Add its kind to
-   [`deep-link-router.ts`](../../src/main/deep-link-router.ts), and keep a grant out of the renderer.
+3. A deep link (`marion://...`) reaches only the computer that opened the page. Add its kind to
+   [`deep-link-router.ts`](../../src/main/deep-link-router.ts), and keep a grant out of the
+   renderer.
 4. Add the id to `CONNECTOR_IDS` and its entry to `CONNECTORS` in
-   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts). `server` is the capability that
-   lets a joined server run it, or `null` when only the user's own computer can, as for a vault app.
+   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts).
    [`connector-access.ts`](../../src/renderer/src/features/connectors/connector-access.ts) reads it;
    no surface has its own gate.
 5. Add its name, tagline, Marketplace category and mark to `CONNECTOR_LISTINGS` in
@@ -348,11 +309,6 @@ for the server whose settings are open. The browser client makes one in `WebWork
 registry gives each connector its access: `available` with its controller, `local-only`,
 `hidden`, `unsupported` (such as GitHub with no GitHub App), or `loading` before the first read.
 
-On a joined server, the optional capability `connectors-v1`
-([`connectors-v1.ts`](../../packages/contracts/src/team-protocol/connectors-v1.ts), host route
-[`route-connectors.ts`](../../src/main/team-api/route-connectors.ts)) carries GitHub, Slack, Discord
-and Telegram:
-
 - **GitHub**: the host runs the device flow. The client shows `userCode` and opens
   `verificationUri`. The host sees the sign-in by itself.
 - **Slack and Discord**: the host answers the install page and a `nonce`, and opens nothing. The
@@ -364,119 +320,86 @@ and Telegram:
 - **Telegram**: the client opens the `t.me` link. There is no callback.
 - No route carries a token. The overview drops the bot token.
 
-A new connector on a joined server needs new routes in a new capability, because `connectors-v1`
-is frozen once it ships.
+The host keeps the list in `projection_messaging_allowed_roles`. An empty list lets everyone. With a
+list, `MessagingService` ignores a mention from a member who has none of the roles, before it reacts
+or posts. Signal passes the author's role IDs with each mention; a mention from an older Signal has
+none, so a server with a list ignores it.
 
-The optional capability `discord-access-v1`
-([`discord-access-v1.ts`](../../packages/contracts/src/team-protocol/discord-access-v1.ts), host route
-[`route-discord-access.ts`](../../src/main/team-api/route-discord-access.ts)) reads and sets which
-Discord roles can use Marion Agent in each Discord server of the host, and lists the server's roles through
-Signal (`listRoles`). The host keeps the list in `projection_messaging_allowed_roles`. An empty list
-lets everyone. With a list, `MessagingService` ignores a mention from a member who has none of the
-roles, before it reacts or posts. Signal passes the author's role IDs with each mention; a mention
-from an older Signal has none, so a server with a list ignores it.
+The host runs the WhatsApp session and keeps its keys. A link answers the QR code text or the
+pairing code that the host's session got, and the client shows it and reads `linkState` while it
+waits. The other routes read the numbers, the allowed contacts and groups, and the pairing requests,
+and set them, and add the WhatsApp Orchestrator on the host's default model. The client uses the
+same WhatsApp page through `hostWhatsAppPort`
+([`whatsapp-connector.ts`](../../src/renderer/src/features/connectors/whatsapp-connector.ts)). No
+route carries a stored key; the QR code text holds the one-use secret of its link.
 
-The optional capability `whatsapp-connector-v1`
-([`whatsapp-connector-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-connector-v1.ts), host
-route [`route-whatsapp-connector.ts`](../../src/main/team-api/route-whatsapp-connector.ts)) carries the
-host's WhatsApp numbers. The host runs the WhatsApp session and keeps its keys. A link answers the QR
-code text or the pairing code that the host's session got, and the client shows it and reads
-`linkState` while it waits. The other routes read the numbers, the allowed contacts and groups, and the
-pairing requests, and set them, and add the WhatsApp Orchestrator on the host's default model. The
-client uses the same WhatsApp page through `hostWhatsAppPort`
-([`whatsapp-connector.ts`](../../src/renderer/src/features/connectors/whatsapp-connector.ts)). No route
-carries a stored key; the QR code text holds the one-use secret of its link.
-
-The optional capability `whatsapp-working-message-v1`
-([`whatsapp-working-message-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-working-message-v1.ts),
-host route [`route-whatsapp-working-message.ts`](../../src/main/team-api/route-whatsapp-working-message.ts))
-reads and sets, for each WhatsApp number, whether Marion Agent posts “Working on it…” while the agent
-works. The setting is on by default and is kept with the number's connection values, so it needs no
+The setting is on by default and is kept with the number's connection values, so it needs no
 migration. With the setting off, `MessagingService` posts no “Waiting” and no “Working on it…” line
-and edits no progress into one: the reaction shows that Marion Agent read the message, and the answer is
-the only post. A request that is given to a teammate or stopped, or that ends without an answer,
-posts no line and leaves only its reaction. An error still posts its line (“Too many requests are
-waiting”, “Marion Agent could not finish this request”), so the person knows that it did not succeed.
-A reply of `stop` still stops the request; in a group, the person replies to their own request,
-because there is no status post to reply to. The released `whatsapp-connector-v1` overview cannot
-carry the value, so a client reads this list and merges it (`withWhatsAppWorkingMessages`). A client
-hides the switch while the host does not have the capability. Only protocol 9 peers get it.
+and edits no progress into one: the reaction shows that Marion Agent read the message, and the
+answer is the only post. A request that is given to a teammate or stopped, or that ends without an
+answer, posts no line and leaves only its reaction. An error still posts its line (“Too many
+requests are waiting”, “Marion Agent could not finish this request”), so the person knows that it
+did not succeed. A reply of `stop` still stops the request; in a group, the person replies to their
+own request, because there is no status post to reply to. The released `whatsapp-connector-v1`
+overview cannot carry the value, so a client reads this list and merges it
+(`withWhatsAppWorkingMessages`). A client hides the switch while the host does not have the
+capability. Only protocol 9 peers get it.
 
-The optional capability `whatsapp-status-reactions-v1`
-([`whatsapp-status-reactions-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-status-reactions-v1.ts),
-host route [`route-whatsapp-status-reactions.ts`](../../src/main/team-api/route-whatsapp-status-reactions.ts))
-reads and sets, for each WhatsApp number, whether Marion Agent puts status reactions on a message: 👀 when
-it arrives, then ✅, ❌ or 🫡 when the request ends. The setting is on by default and is kept with the
-number's connection values, so it needs no migration. `MessagingService` reads it at each reaction,
-so with the setting off a WhatsApp message gets no reaction, and the posts do not change. A removal
-still goes out, so a request that started before the setting went off loses its 👀 at its end. In a
-quiet chat of a personal number, a failed or stopped request then shows nothing to the other person. With both this setting and “Working on it…”
-off, only the answer shows that Marion Agent read the message. A client reads this list and merges it into
-the released overview (`withWhatsAppStatusReactions`), and hides the switch while the host does not
-have the capability. Only protocol 9 peers get it.
+The setting is on by default and is kept with the number's connection values, so it needs no
+migration. `MessagingService` reads it at each reaction, so with the setting off a WhatsApp message
+gets no reaction, and the posts do not change. A removal still goes out, so a request that started
+before the setting went off loses its 👀 at its end. In a quiet chat of a personal number, a failed
+or stopped request then shows nothing to the other person. With both this setting and “Working on
+it…” off, only the answer shows that Marion Agent read the message. A client reads this list and
+merges it into the released overview (`withWhatsAppStatusReactions`), and hides the switch while the
+host does not have the capability. Only protocol 9 peers get it.
 
 Each allowed contact and group has a mode: “Can give work” (`reply`, the default) or “Read only”
 (`read`), in the `mode` column of `projection_messaging_allowed_senders` (migration 69). A message
-from a read-only chat gets the `save` sender decision (`whatsapp-senders.ts`): Marion Agent saves it, with
-its author and files, for `messaging_history`, and starts no turn, also for a mention or a reply to
-a Marion Agent post. `WhatsAppSession` refuses each send to a read-only chat (`place_read_only`) right
-before the socket sends it, so a reply, a reaction, a “Working on it…” line, a deletion, a
-`messaging_post` and a send that waited in the chat queue when the mode changed all stay out of the
-chat. `messaging_list_places` marks the place with `readOnly`, and `messaging_post` tells the agent
-to answer in its own conversation. An older release refuses a database at version 69, so a downgrade
-cannot make a read-only chat answer again. The optional capability `whatsapp-read-only-v1`
-([`whatsapp-read-only-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-read-only-v1.ts),
-host route [`route-whatsapp-read-only.ts`](../../src/main/team-api/route-whatsapp-read-only.ts))
-lists the read-only sender ids of each number and sets the mode of one sender; owners and admins
-only. A client merges the list into the released overview (`withWhatsAppReadOnly`), and shows the
-mode only while the host has the capability. Only protocol 10 peers get it.
+from a read-only chat gets the `save` sender decision (`whatsapp-senders.ts`): Marion Agent saves
+it, with its author and files, for `messaging_history`, and starts no turn, also for a mention or a
+reply to a Marion Agent post. `WhatsAppSession` refuses each send to a read-only chat
+(`place_read_only`) right before the socket sends it, so a reply, a reaction, a “Working on it…”
+line, a deletion, a `messaging_post` and a send that waited in the chat queue when the mode changed
+all stay out of the chat. `messaging_list_places` marks the place with `readOnly`, and
+`messaging_post` tells the agent to answer in its own conversation. An older release refuses a
+database at version 69, so a downgrade cannot make a read-only chat answer again. A client merges
+the list into the released overview (`withWhatsAppReadOnly`), and shows the mode only while the host
+has the capability. Only protocol 10 peers get it.
 
-The phone uses the same routes in Marketplace › Apps › WhatsApp
-(`apps/mobile/src/features/servers/components/whatsapp-connector-page.tsx`). It links only with a
-pairing code, because the WhatsApp app on the same phone cannot scan a QR code on its own screen. The
-link page reads `linkState` every second while it waits, and cancels the link when the person leaves
-the page before `linked`. The phone adds the WhatsApp Orchestrator with no model choice, so the host
-uses its default provider and model. A host older than this capability shows no WhatsApp row.
+It links only with a pairing code, because the WhatsApp app on the same phone cannot scan a QR code
+on its own screen. The link page reads `linkState` every second while it waits, and cancels the link
+when the person leaves the page before `linked`. A host older than this capability shows no WhatsApp
+row.
 
-The optional capability `onepassword-connector-v1`
-([`onepassword-connector-v1.ts`](../../packages/contracts/src/team-protocol/onepassword-connector-v1.ts),
-host route [`route-onepassword-connector.ts`](../../src/main/team-api/route-onepassword-connector.ts))
-carries 1Password. A server often has no screen for the 1Password app, so an owner or admin pastes a
-service account token in Marketplace › Apps › 1Password. The token goes to the host once, in `connect`. The
-host checks it with 1Password and keeps it in its own encrypted store. No answer carries it. Status
-and disconnect act on that host only. A host older than this capability hides 1Password.
+A server often has no screen for the 1Password app, so an owner or admin pastes a service account
+token in Marketplace › Apps › 1Password. The token goes to the host once, in `connect`. The host
+checks it with 1Password and keeps it in its own encrypted store. No answer carries it. Status and
+disconnect act on that host only. A host older than this capability hides 1Password.
 
 ## Agents on the member's Chrome (host side)
 
-A member can share tabs of the member's own Chrome with the agents of a server, through the Marion Agent
-Chrome extension (`client-browser-v1`, `packages/contracts/src/team-protocol/client-browser-v1.ts`).
-The extension is a remote client, so no new data channel is necessary:
-
-- **Presence.** The extension sends `POST /v1/client-browser/presence` (`{ sharing, tabs }`, at most 50
-  tabs) when sharing starts or changes, and every 30 s. `ClientBrowserHub` (`src/main/client-browser-hub.ts`)
-  keeps it per member and logical session. It ends at `sharing: false`, when the last event connection
-  of the session closes (`team-api-server.ts`), or after 75 s with no presence. The newest session of a
-  member that started to share gets the commands.
+- **Presence.** The extension sends `POST /v1/client-browser/presence` (`{ sharing, tabs }`, at most
+  50 tabs) when sharing starts or changes, and every 30 s. `ClientBrowserHub`
+  (`src/main/client-browser-hub.ts`) keeps it per member and logical session. The newest session of
+  a member that started to share gets the commands.
 - **Commands.** The hub sends each command as the `client-browser-command` event to the event
   connections of that session that read the capability, and to no other member. The extension answers
   with `POST /v1/client-browser/result`. The hub accepts the answer only from the same member and
   session, waits at most 120 s (the person's approval included), and stops waiting when the tool call
   is cancelled. A command that the contract decoder refuses never leaves the host, because the client
   closes its event stream on a malformed event.
-- **Tools** (`src/backend/agent/client-browser-tools.ts`). A shared tab has the id
-  `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
-  Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that
-  listed the tab (else `not-found`). Only a turn with a message from a session that shares Chrome tabs
-  reaches a Chrome: the Team API request context sets `fromChrome` from the hub, the routes pass it to
-  `sendMessage` and `startTask`, and the agent service keeps those delivery ids in memory (the newest
-  200; a message that waits through a host restart counts as an app message). Such a turn gets a note
-  in its prompt to work in that Chrome, and `list_tabs` adds the shared tabs of each Chrome of the one
-  person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
-  person's newest shared Chrome. A message from the Marion Agent app or the web app, a routine run, or a
-  message from another agent reaches no Chrome, and the agent instructions do not mention Chrome.
-  On a Chrome tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `press`, `scroll`,
-  `wait_for` and `close_tab` run; each other tool (Vault, secrets, takeover, uploads, `evaluate`,
-  `run_script`) gets a refusal, and so do a role target and `nth`.
+- **Tools** (`src/backend/agent/client-browser-tools.ts`). A shared tab has the id `chrome:<member
+  key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the Chrome key a
+  short hash of the session that shares the tab, so a command reaches only the Chrome that listed
+  the tab (else `not-found`). Such a turn gets a note in its prompt to work in that Chrome, and
+  `list_tabs` adds the shared tabs of each Chrome of the one person who requested it
+  (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that person's newest shared
+  Chrome. A message from the Marion Agent app or the web app, a routine run, or a message from
+  another agent reaches no Chrome, and the agent instructions do not mention Chrome. On a Chrome
+  tab, only `snapshot`, `screenshot`, `navigate`, `click`, `type`, `press`, `scroll`, `wait_for` and
+  `close_tab` run; each other tool (Vault, secrets, takeover, uploads, `evaluate`, `run_script`)
+  gets a refusal, and so do a role target and `nth`.
 
 ### The extension side
 
@@ -493,9 +416,8 @@ window.
   is in another group.
 - **Connection** (`src/client-browser-link.ts`). The page that holds the server connection (the side
   panel, else the offscreen page) sends the presence when it changes (at most once in 5 s, and an
-  unchanged presence only every 30 s) and at once after a reconnection. It passes each `client-browser-command` event to the worker and posts the worker's
-  answer to `/v1/client-browser/result`. The offscreen page does not close when it is idle, and the
-  worker opens it when the last panel closes or the browser starts.
+  unchanged presence only every 30 s) and at once after a reconnection. The offscreen page does not
+  close when it is idle, and the worker opens it when the last panel closes or the browser starts.
 - **Commands** (`src/client-browser-executor.ts`). CDP 1.3 on any open web tab: it attaches on demand,
   puts the tab into the Marion Agent group of its window, and detaches after 30 s with no command. Page
   scripts run in one isolated world per tab, made again after a navigation. `snapshot` keeps a map from
@@ -536,7 +458,3 @@ Chrome Web Store permission notes (for the store listing):
 | `tabs` | Lists the address and title of the user's open tabs for the user's agents, and opens or closes a tab when an agent asks. |
 | `tabGroups` | Puts the tabs that an agent works in into the "Marion Agent" tab group, so the user sees them. |
 | `downloads` | Holds a download that starts on a site where the user's agent works until the user allows it in the side panel, and cancels it when the user denies it. The extension does not read, open or list the user's files. |
-
-The Team API E2E (`scripts/team-api-routes-e2e.ts`, "A member's shared Chrome tabs") checks the
-capability, presence, delivery to one session, foreign and late answers, denial, timeout, refusals,
-and the end of a presence.

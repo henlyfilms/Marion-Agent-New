@@ -1,12 +1,6 @@
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 
-export type DevelopmentProfile = "app" | "test-client";
-
-export function readDevelopmentProfile(value: string | undefined): DevelopmentProfile {
-  return value === "test-client" ? "test-client" : "app";
-}
-
 export function readDevelopmentInstanceId(value: string | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed && /^(?:\d{4,5}|wt-[a-f0-9]{64})$/u.test(trimmed) ? trimmed : null;
@@ -46,8 +40,8 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
   return `#${channel(0)}${channel(8)}${channel(4)}`;
 }
 
-export function developmentUserDataName(profile: DevelopmentProfile, instanceId: string | null = null): string {
-  const base = profile === "test-client" ? "Marion Agent Dev Test Client" : "Marion Agent Dev";
+export function developmentUserDataName(instanceId: string | null = null): string {
+  const base = "Marion Agent Dev";
   return instanceId ? `${base} ${instanceId}` : base;
 }
 

@@ -20,7 +20,7 @@ const logger = createMarionLogger(NAME);
 const photoCount = Number(argument("pictures") ?? "6");
 const runs = Number(argument("runs") ?? "3");
 const label = argument("label") ?? "run";
-const clients = (argument("clients") ?? "local,remote").split(",").filter(Boolean);
+const clients = (argument("clients") ?? "local").split(",").filter(Boolean);
 const compare = argument("compare");
 const allowMutations = process.argv.includes("--allow-mutations");
 const outDir = join(ROOT, ".marion-build", NAME, label);
@@ -67,7 +67,7 @@ function instance(service: DevInstanceRecord["service"]): DevInstanceRecord {
   const found = readDevInstanceRecords().filter(
     (record) => record.service === service && resolve(record.projectRoot) === ROOT,
   );
-  assert.equal(found.length, 1, `Expected one ${service} instance of this worktree. Start dev:test-client.`);
+  assert.equal(found.length, 1, `Expected one ${service} instance of this worktree. Start bun run dev.`);
   const [record] = found;
   assert.ok(record);
   return record;
@@ -240,7 +240,7 @@ function writeFilmstrip(client: string, frames: readonly Frame[], wallStart: num
 
 async function measureClient(clientName: string): Promise<ClientReport> {
   const hostSession = await connect(instance("app"));
-  const clientSession = clientName === "remote" ? await connect(instance("test-client")) : hostSession;
+  const clientSession = hostSession;
   const host = hostSession.page;
   const page = clientSession.page;
   const cdp = await showPage(page);

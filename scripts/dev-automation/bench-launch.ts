@@ -82,7 +82,6 @@ export async function launchBenchApp(options: LaunchBenchAppOptions): Promise<Be
         env: {
           ...withoutElectronRuntimeFlags(process.env),
           MARION_APP_VARIANT: "preview",
-          MARION_DEV_PROFILE: "app",
           MARION_DEV_INSTANCE_ID: instanceId,
           MARION_DEV_REMOTE_DEBUGGING_PORT: String(remoteDebuggingPort),
           ...options.environment,

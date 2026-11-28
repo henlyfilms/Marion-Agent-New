@@ -1,5 +1,4 @@
 import { createEffect, createSignal } from "solid-js";
-import { EMPTY_TEAM_PRESENCE } from "../../app-defaults";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { teamPort } from "./team-port";
@@ -9,7 +8,6 @@ const Presence = createSimpleContext({
   init: () => {
     const { owner } = useAuth();
     const [readerMemberId, setReaderMemberId] = createSignal<string | null>(null);
-    const teamPresence = () => EMPTY_TEAM_PRESENCE;
     let generation = 0;
 
     createEffect(
@@ -27,7 +25,7 @@ const Presence = createSimpleContext({
       },
     );
 
-    return { teamPresence, readerMemberId };
+    return { readerMemberId };
   },
 });
 

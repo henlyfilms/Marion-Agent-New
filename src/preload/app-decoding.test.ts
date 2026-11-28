@@ -28,7 +28,6 @@ import {
   decodeNotificationOpenedEvent,
   decodeNotificationPreference,
   decodeOwnerProfile,
-  decodePendingMarketplaceListing,
   decodeProviderDetectionSettings,
   decodeReaderMemberId,
   decodeSentMessageStats,
@@ -604,41 +603,5 @@ describe("app decoding", () => {
 
   it.each(malformed)("rejects %s", (_name, decode, value) => {
     expect(() => decode(value)).toThrow(/^Invalid /);
-  });
-});
-
-const AGENT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
-
-describe("pending Marketplace listing", () => {
-  it.each([
-    ["an agent", { kind: "agent", id: AGENT_ID }],
-    ["a curated agent", { kind: "agent", id: "marion-curated-agent-copy-editor" }],
-    ["a skill", { kind: "skill", id: "release-notes" }],
-  ])("keeps %s", (_name, value) => {
-    expect(decodePendingMarketplaceListing(value)).toEqual(value);
-  });
-
-  it("drops a field main did not name", () => {
-    expect(decodePendingMarketplaceListing({ kind: "skill", id: "release-notes", install: true })).toEqual({
-      kind: "skill",
-      id: "release-notes",
-    });
-  });
-
-  it.each([
-    ["no link", null],
-    ["a bare slug", "release-notes"],
-    ["an unknown kind", { kind: "plugin", id: "release-notes" }],
-    ["an agent id in upper case", { kind: "agent", id: AGENT_ID.toUpperCase() }],
-    ["an agent with a path", { kind: "agent", id: "../account" }],
-    ["an agent with a dot", { kind: "agent", id: "agent.md" }],
-    ["an agent id over 128 characters", { kind: "agent", id: "a".repeat(129) }],
-    ["a skill with a path", { kind: "skill", id: "../account" }],
-    ["a skill with a dot", { kind: "skill", id: "notes.md" }],
-    ["a skill slug over 64 characters", { kind: "skill", id: "a".repeat(65) }],
-    ["an empty id", { kind: "skill", id: "" }],
-    ["an id that is not text", { kind: "agent", id: 42 }],
-  ])("refuses %s", (_name, value) => {
-    expect(decodePendingMarketplaceListing(value)).toBeNull();
   });
 });

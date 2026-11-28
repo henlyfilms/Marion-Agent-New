@@ -1,19 +1,11 @@
-import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@marion/contracts/browser-extension-x";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
-  AddedAgent,
   ClientAgentSummary,
   GithubSkillSource,
   InstalledSkill,
   MacAutomationResult,
   MacAutomationTarget,
-  MarketplaceAgentDetail,
-  MarketplaceAgentQuery,
-  MarketplaceAgentSkill,
-  MarketplaceAgentSummary,
   MarketplaceSkillDetail,
-  MarketplaceSkillQuery,
-  MarketplaceSkillSummary,
   McpServerAccess,
   McpServerConfig,
   McpSignInAppState,
@@ -24,13 +16,11 @@ import {
   assignedSkillCount,
   DEFAULT_MCP_SERVER_ACCESS,
   githubSkillDetail,
-  isGithubSkillId,
   isOtherGithubCommit,
   isRemovableSkill,
   isSkillEnabled,
   mcpConfigErrors,
 } from "@marion/contracts/ipc";
-import type { MarketplaceListingLink } from "@marion/contracts/marketplace-links";
 import {
   mcpAccountFragment,
   mcpAccountUrl,
@@ -44,9 +34,7 @@ import { CONNECTOR_LISTINGS } from "@marion/ui/features/connectors/connector-cat
 import { isConnectorId } from "@marion/ui/features/connectors/connectors";
 import { safeBrowserUrl } from "@marion/ui/features/conversation/RichMessageText";
 import type {
-  AgentListingState,
   GithubSkillRead,
-  MarketplaceAgent,
   MarketplaceApp,
   MarketplaceAppConnection,
   MarketplaceAppStatus,
@@ -59,7 +47,7 @@ import type {
   MarketplaceSkillRef,
   SkillRead,
 } from "@marion/ui/features/marketplace/marketplace-model";
-import { pluginNeedsMac, X_APP_ID } from "@marion/ui/features/marketplace/marketplace-model";
+import { pluginNeedsMac } from "@marion/ui/features/marketplace/marketplace-model";
 import { serverAddress } from "@marion/ui/features/marketplace/marketplace-view";
 import type { McpConnectSubject } from "@marion/ui/features/settings/McpConnectShell";
 import {
@@ -81,7 +69,7 @@ import { mcpSignInRecord } from "../servers/mcp-servers";
 import { desktopMarketplaceCalls, type MarketplaceCalls } from "./marketplace-calls";
 import { createPluginAppConfig } from "./marketplace-plugin-catalog";
 import { localizedPlugin } from "./marketplace-plugin-text";
-import { agentHomeCache, marketplaceErrorMessage, skillHomeCache } from "./marketplace-shared";
+import { marketplaceErrorMessage } from "./marketplace-shared";
 import {
   cancelRemoval,
   type HeldRemoval,
@@ -96,13 +84,7 @@ import {
 export type MarketplaceAgentRow = Pick<
   ClientAgentSummary,
   "id" | "name" | "title" | "avatarSeed" | "avatarHue" | "avatarUrl"
-> & {
-  marketplaceSource?: ClientAgentSummary["marketplaceSource"];
-};
-
-export type LinkedListing =
-  | { kind: "agent"; detail: MarketplaceAgentDetail }
-  | { kind: "skill"; skill: MarketplaceSkillSummary };
+>;
 
 export interface MarketplaceControllerProps {
   open: boolean;
@@ -111,16 +93,12 @@ export interface MarketplaceControllerProps {
   onOpenChange: (open: boolean) => void;
   onTrySkill?: ((agentId: string, skill: MarketplaceSkillDetail) => void) | undefined;
   onCreateSkill?: ((agentId: string) => void) | undefined;
-  onAgentInstalled?: ((agent: AddedAgent, serverId?: string) => void | Promise<void>) | undefined;
   plugins?: readonly MarketplacePluginDetail[] | undefined;
   pluginServerId?: string | undefined;
   pluginsBlocked?: MarketplaceAppsBlock | undefined;
   pluginAccounts?: boolean | undefined;
   pluginAccess?: boolean | undefined;
   hostServerId?: string | undefined;
-  agentServerId?: string | undefined;
-  agentUpdateServerId?: string | undefined;
-  xApp?: boolean | undefined;
   githubSkills?: boolean | undefined;
   onRunPluginPrompt?: ((agentId: string, prompt: MarketplacePluginPrompt) => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
@@ -152,13 +130,6 @@ export interface PendingServerReplace {
   settle: (confirmed: boolean) => void;
 }
 
-export interface PendingAgentUpdate {
-  agentName: string;
-  changed: readonly { skillId: string; name: string }[];
-  othersCount: number;
-  settle: (replaceSkillIds: string[] | null) => void;
-}
-
 interface ChangeRemoval {
   agentId: string;
   modified: boolean;
@@ -173,26 +144,6 @@ function takesUpdate(skill: InstalledSkill): boolean {
   );
 }
 
-function agentQuery({
-  query,
-  category,
-  featured,
-  verified,
-  sort,
-  cursor,
-  limit,
-}: MarketplaceSkillQuery): MarketplaceAgentQuery {
-  return {
-    query,
-    cursor,
-    ...(category ? { category } : {}),
-    ...(featured === undefined ? {} : { featured }),
-    ...(verified === undefined ? {} : { verified }),
-    ...(sort === "installs" ? { sort } : {}),
-    ...(limit === undefined ? {} : { limit }),
-  };
-}
-
 const MAC_AUTOMATION_APP_NAME = {
   calendar: "marketplace.app.automation.app.calendar",
   contacts: "marketplace.app.automation.app.contacts",
@@ -204,11 +155,6 @@ const MAC_AUTOMATION_APP_NAME = {
 } as const satisfies Record<MacAutomationTarget, string>;
 
 const GITHUB_READ_KEPT_MS = 5 * 60_000;
-
-interface AddedRecord {
-  agent: AddedAgent;
-  serverId: string | undefined;
-}
 
 export function createMarketplaceController(
   props: MarketplaceControllerProps,
@@ -243,104 +189,6 @@ export function createMarketplaceController(
       setError(marketplaceErrorMessage(cause), cause);
       return undefined;
     }
-  }
-
-  const [added, setAdded] = createStore<Record<string, AddedRecord>>({});
-  function installation(listing: MarketplaceAgentSummary) {
-    const copies = agents().filter((agent) => agent.marketplaceSource?.listingId === listing.id);
-    return copies.find((agent) => (agent.marketplaceSource?.version ?? 0) < listing.version) ?? copies[0];
-  }
-  const canUpdate = () => !props.hostServerId || props.agentUpdateServerId === props.hostServerId;
-  function agentState(listing: MarketplaceAgentSummary): AgentListingState {
-    if (added[listing.id]) return "added";
-    const copy = installation(listing);
-    if (!copy) return "add";
-    return canUpdate() && (copy.marketplaceSource?.version ?? 0) < listing.version ? "update" : "added";
-  }
-
-  const [agentUpdate, setAgentUpdate] = createSignal<PendingAgentUpdate | null>(null);
-  async function askChangedSkills(
-    listing: MarketplaceAgentDetail | MarketplaceAgentSummary,
-    copy: MarketplaceAgentRow,
-  ): Promise<MarketplaceAgentSkill[] | null> {
-    const detail = "skills" in listing ? listing : await calls().agents.getListing(listing.id);
-    const installed = new Map((await skillCalls().listInstalled(copy.id)).map((skill) => [skill.skillId, skill]));
-    const updates = detail.skills.filter((skill) => installed.get(skill.skillId)?.installedVersion !== skill.version);
-    const changed = updates.filter((skill) => installed.get(skill.skillId)?.state === "modified");
-    if (changed.length === 0) return [];
-    untrack(agentUpdate)?.settle(null);
-    const replaceIds = await new Promise<string[] | null>((resolve) =>
-      setAgentUpdate({
-        agentName: copy.name,
-        changed: changed.map(({ skillId, name }) => ({ skillId, name })),
-        othersCount: updates.length - changed.length,
-        settle: (ids) => {
-          setAgentUpdate(null);
-          resolve(ids);
-        },
-      }),
-    );
-    return replaceIds && changed.filter((skill) => replaceIds.includes(skill.skillId));
-  }
-
-  async function addAgent(listing: MarketplaceAgentDetail | MarketplaceAgentSummary, update = false) {
-    const copy = update ? installation(listing) : undefined;
-    if (copy && "versionId" in listing && copy.marketplaceSource?.versionId === listing.versionId) return true;
-    const key = `agent:${listing.id}`;
-    if (busy[key]) return false;
-    const serverId = copy ? (props.hostServerId ? props.agentUpdateServerId : undefined) : props.agentServerId;
-    mark(key, true);
-    const replace = copy ? await run(() => askChangedSkills(listing, copy)) : [];
-    if (replace === null) {
-      mark(key, false);
-      return false;
-    }
-    const agent =
-      replace &&
-      (await run(() =>
-        calls().addAgent(
-          {
-            listingId: listing.id,
-            ...(copy ? { agentId: copy.id } : {}),
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-            receiptId: crypto.randomUUID(),
-          },
-          serverId,
-        ),
-      ));
-    if (agent && copy && replace?.length) {
-      await run(async () => {
-        for (const skill of replace)
-          await skillCalls().install({
-            agentId: copy.id,
-            skillId: skill.skillId,
-            versionId: skill.versionId,
-            replaceModified: true,
-          });
-      });
-      await readInstalled(copy.id);
-    }
-    mark(key, false);
-    if (!agent) return false;
-    setAdded((draft) => {
-      draft[listing.id] = { agent, serverId };
-    });
-    setNotice(t(copy ? "marketplace.notice.agentUpdated" : "marketplace.notice.agentAdded", { name: agent.name }));
-    return true;
-  }
-
-  function openChat(listingId: string) {
-    const record = added[listingId];
-    const copy = agents().find((agent) => agent.marketplaceSource?.listingId === listingId);
-    const target: AddedRecord | undefined =
-      record ?? (copy ? { agent: { id: copy.id, name: copy.name }, serverId: props.hostServerId } : undefined);
-    props.onOpenChange(false);
-    if (target) void props.onAgentInstalled?.(target.agent, target.serverId);
-  }
-
-  async function loadAgent(id: string) {
-    const value = await run(() => calls().agents.get(id));
-    return value;
   }
 
   const [skills, setSkills] = createStore<{
@@ -759,20 +607,6 @@ export function createMarketplaceController(
     return entry?.access === "available" ? entry.controller : undefined;
   };
 
-  const xAgent = createMemo((): MarketplaceAgent | null => {
-    const copy = agents().find((agent) => agent.marketplaceSource?.listingId === X_AGENT_LISTING_ID);
-    return copy
-      ? {
-          id: copy.id,
-          name: copy.name,
-          title: copy.title,
-          avatarSeed: copy.avatarSeed,
-          avatarHue: copy.avatarHue,
-          avatarUrl: copy.avatarUrl,
-        }
-      : null;
-  });
-
   const apps = createMemo((): MarketplaceApp[] => {
     const plugins = localPlugins();
     return [
@@ -789,20 +623,6 @@ export function createMarketplaceController(
           status: status === "unavailable" ? "idle" : status,
         };
       }),
-      ...(props.xApp
-        ? [
-            {
-              kind: "x",
-              id: X_APP_ID,
-              name: t("marketplace.xApp.title"),
-              tagline: t("marketplace.xApp.tagline"),
-              category: "productivity",
-              status: xAgent() ? "connected" : "idle",
-              agent: xAgent(),
-              extensionUrl: X_EXTENSION_URL,
-            } satisfies MarketplaceApp,
-          ]
-        : []),
       ...plugins.map(
         (plugin): MarketplaceApp => ({
           kind: "plugin",
@@ -1438,23 +1258,10 @@ export function createMarketplaceController(
       .catch((cause) => setError(t("marketplace.error.openLink"), cause));
   }
 
-  async function readListing(link: MarketplaceListingLink): Promise<LinkedListing | undefined> {
-    const listing: LinkedListing | undefined = await (link.kind === "agent"
-      ? calls()
-          .agents.getListing(link.id)
-          .then((detail) => ({ kind: "agent" as const, detail }))
-      : calls()
-          .skills.getBySlug(link.id)
-          .then((skill) => ({ kind: "skill" as const, skill }))
-    ).catch(() => undefined);
-    return listing;
-  }
-
   const stopDialogs = () => {
     untrack(connecting)?.settle(null);
     untrack(skillConfirm)?.settle(false);
     untrack(serverReplace)?.settle(false);
-    untrack(agentUpdate)?.settle(null);
     setUninstalling(null);
   };
   createEffect(
@@ -1467,39 +1274,10 @@ export function createMarketplaceController(
     untrack(connecting)?.settle(null);
     untrack(skillConfirm)?.settle(false);
     untrack(serverReplace)?.settle(false);
-    untrack(agentUpdate)?.settle(null);
   });
 
   const model: MarketplaceModel = {
-    listAgents: async (query) => {
-      const page = await calls().agents.list(agentQuery(query));
-      return { items: page.agents.filter((agent) => agent.id !== X_AGENT_LISTING_ID), nextCursor: page.nextCursor };
-    },
-    get agentHomeCache() {
-      return agentHomeCache(calls());
-    },
-    loadAgent,
-    agentState,
-    agentBusy: (listingId) => Boolean(busy[`agent:${listingId}`]),
-    addAgent,
-    openChat,
-
-    listSkills: async (query) => {
-      const page = await calls().skills.list(query);
-      return { items: page.skills, nextCursor: page.nextCursor };
-    },
-    get skillHomeCache() {
-      return skillHomeCache(calls());
-    },
     loadSkill,
-    skillListing: (id) => {
-      const github = githubDetails.get(id);
-      if (github) return Promise.resolve(github);
-      if (isGithubSkillId(id)) return Promise.resolve(undefined);
-      return calls()
-        .skills.get(id)
-        .catch(() => undefined);
-    },
     agents,
     activeAgentId,
     readSkills,
@@ -1568,13 +1346,11 @@ export function createMarketplaceController(
 
   return {
     model,
-    readListing,
     appStatesRead,
     connecting,
     uninstalling,
     skillConfirm,
     serverReplace,
-    agentUpdate,
     uninstallPlan,
     uninstallPlugin,
     uninstallBusy: (plugin: MarketplacePluginDetail) => Boolean(busy[`app:${plugin.slug}`]),

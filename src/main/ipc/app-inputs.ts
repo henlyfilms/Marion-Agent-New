@@ -24,13 +24,9 @@ import type {
   ExternalDestination,
   ExternalLinkPreference,
   IdleRestartTarget,
-  InstallMarketplaceAgentInput,
   InstallSkillInput,
   MacAutomationTarget,
   MacPermissionId,
-  MarketplaceAgentQuery,
-  MarketplaceSkillQuery,
-  MarketplaceSkillSort,
   MemoryReviewPreference,
   ModelDefaultsChange,
   NotificationPreference,
@@ -44,8 +40,6 @@ import type {
   SetAppLogoColorPreferenceInput,
   SetDynamicIslandInteractiveInput,
   SetEnabledSkillInput,
-  SubmitMarketplaceAgentInput,
-  SubmitSkillInput,
   UninstallSkillInput,
   UniversalMemoryChange,
   UniversalSkillChange,
@@ -85,7 +79,6 @@ import {
   isDynamicIslandPresentation,
   isMemoryReviewInterval,
   isModelDefaultsChange,
-  isSkillCategory,
   isUniversalMemoryChange,
   isUniversalSkillChange,
   MAC_AUTOMATION_TARGETS,
@@ -93,16 +86,8 @@ import {
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
 } from "@marion/contracts/ipc";
-import {
-  type DynamicRecord,
-  isBoolean,
-  isDynamicRecord,
-  isNumber,
-  isOneOf,
-  isString,
-} from "@marion/contracts/runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "@marion/contracts/runtime-values";
 import { validateProfileName } from "@marion/contracts/validation";
-import { parseAvatarImage } from "./avatar-inputs";
 import { isObject, optionalBoolean, requireString } from "./validation";
 
 export function parseSetup(input: unknown): SaveSetupInput {
@@ -454,62 +439,6 @@ export function parseChatColor(input: unknown): AvatarColor | null {
   return input;
 }
 
-function parseMarketplaceQueryFields(input: DynamicRecord) {
-  return {
-    ...(isString(input.query) ? { query: input.query.slice(0, 100) } : {}),
-    ...(input.featured === true ? { featured: true } : {}),
-    ...(isString(input.cursor) ? { cursor: input.cursor } : {}),
-    ...(isNumber(input.limit) ? { limit: input.limit } : {}),
-  };
-}
-
-function parseMarketplaceSort<T extends string>(value: unknown, sorts: readonly T[], error: string): { sort?: T } {
-  if (value === undefined) return {};
-  if (!isOneOf(sorts, value)) throw new Error(error);
-  return { sort: value };
-}
-
-const SKILL_SORTS = ["installs", "updated", "name"] as const satisfies readonly MarketplaceSkillSort[];
-
-export function parseMarketplaceSkillQuery(input: unknown): MarketplaceSkillQuery {
-  if (!isObject(input)) throw new Error("Invalid marketplace query.");
-  const category = input.category;
-  if (category !== undefined && !isSkillCategory(category)) throw new Error("Unknown skill category.");
-  const verified = input.verified;
-  if (verified !== undefined && !isBoolean(verified)) throw new Error("Invalid skill source filter.");
-  return {
-    ...parseMarketplaceQueryFields(input),
-    ...parseMarketplaceSort(input.sort, SKILL_SORTS, "Unknown skill sort order."),
-    ...(verified === undefined ? {} : { verified }),
-    ...(category ? { category } : {}),
-  };
-}
-
-export function parseMarketplaceAgentQuery(input: unknown): MarketplaceAgentQuery {
-  if (!isObject(input)) throw new Error("Invalid agent marketplace query.");
-  const category = input.category;
-  if (category !== undefined && !isSkillCategory(category)) throw new Error("Unknown agent category.");
-  const verified = input.verified;
-  if (verified !== undefined && !isBoolean(verified)) throw new Error("Invalid agent source filter.");
-  return {
-    ...parseMarketplaceQueryFields(input),
-    ...parseMarketplaceSort(input.sort, ["installs"] as const, "Unknown agent sort order."),
-    ...(category ? { category } : {}),
-    ...(verified === undefined ? {} : { verified }),
-  };
-}
-
-export function parseSubmitSkill(input: unknown): SubmitSkillInput {
-  if (!isObject(input) || !isSkillCategory(input.category)) throw new Error("Invalid skill submission.");
-  return {
-    draftId: requireString(input.draftId, "draftId"),
-    ...creatorAvatarOption(input),
-    category: input.category,
-    icon: parseAvatarImage(input.icon),
-    ...(input.skillId === undefined ? {} : { skillId: requireString(input.skillId, "skillId") }),
-  };
-}
-
 export function requireSkillId(value: unknown): string {
   return requireString(value, "skillId", GITHUB_SKILL_ID_MAX_LENGTH);
 }
@@ -542,33 +471,4 @@ export function parseSetEnabledSkill(input: unknown): SetEnabledSkillInput {
     skillId: requireSkillId(input.skillId),
     enabled,
   };
-}
-
-export function parseSubmitMarketplaceAgent(input: unknown): SubmitMarketplaceAgentInput {
-  if (!isObject(input)) throw new Error("Invalid agent submission.");
-  const category = input.category;
-  if (category !== undefined && !isSkillCategory(category)) throw new Error("Unknown agent category.");
-  return {
-    agentId: requireString(input.agentId, "agentId"),
-    ...(input.listingId === undefined ? {} : { listingId: requireString(input.listingId, "listingId") }),
-    ...(category ? { category } : {}),
-    ...creatorAvatarOption(input),
-  };
-}
-
-export function parseInstallMarketplaceAgent(input: unknown): InstallMarketplaceAgentInput {
-  if (!isObject(input)) throw new Error("Invalid agent installation.");
-  return {
-    listingId: requireString(input.listingId, "listingId"),
-    ...(input.agentId === undefined
-      ? {}
-      : { agentId: requireString(input.agentId, "agentId", INPUT_LIMITS.identifier) }),
-    timezone: requireString(input.timezone, "timezone", 255),
-    receiptId: requireString(input.receiptId, "receiptId", INPUT_LIMITS.identifier),
-  };
-}
-
-function creatorAvatarOption(input: DynamicRecord): { showCreatorAvatar?: boolean } {
-  const showCreatorAvatar = optionalBoolean(input.showCreatorAvatar, "showCreatorAvatar");
-  return showCreatorAvatar === undefined ? {} : { showCreatorAvatar };
 }

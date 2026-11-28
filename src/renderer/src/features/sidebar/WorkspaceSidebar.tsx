@@ -23,7 +23,6 @@ import { useConversation } from "../conversation/conversation-context";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
-import { usePresence } from "../team/team-context";
 import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
 import { useWindowPage } from "../window/window-page-context";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
@@ -86,7 +85,6 @@ export function WorkspaceSidebar() {
   const hideAllowed = () => activeServer() !== undefined;
   const { pendingPrompts, approvals } = useTurns();
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
-  const { teamPresence } = usePresence();
   const { selectAgent, setGlobalSearchVisibility, chatHistory } = useNavigation();
   const agentTasks = useAgentTasks();
   const agentThreads = useAgentThreads();
@@ -256,7 +254,6 @@ export function WorkspaceSidebar() {
           <SidebarAlertCards
             cards={alertCards}
             serverName={activeServer()?.name ?? ""}
-            members={teamPresence().members}
             onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
           />
           <SidebarUpdateIsland />

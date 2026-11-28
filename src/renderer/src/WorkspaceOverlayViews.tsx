@@ -1,8 +1,6 @@
-import type { AddedAgent, McpSignInState, ServerSummary } from "@marion/contracts/ipc";
-import type { MarketplaceListingLink } from "@marion/contracts/marketplace-links";
+import type { McpSignInState, ServerSummary } from "@marion/contracts/ipc";
 import type { ComponentProps } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Loading, omit, Show } from "solid-js";
-import type { AgentTemplateInstallCalls } from "./features/agent-templates/agent-templates-port";
 import { ChannelCreateDialog } from "./features/channels/ChannelCreateDialog";
 import { useChannels } from "./features/channels/channels-context";
 import type { ConnectorRegistry } from "./features/connectors/connector-registry";
@@ -18,7 +16,7 @@ import {
   marketplacePlugins,
   marketplacePluginsForServer,
 } from "./features/settings/marketplace-plugin-source";
-import { AgentTemplateInstall, GlobalSearch, MarketplaceModal, ServerSettingsModal } from "./lazy-views";
+import { GlobalSearch, MarketplaceModal, ServerSettingsModal } from "./lazy-views";
 
 export function MarketplaceOverlay(props: {
   open: boolean;
@@ -28,12 +26,9 @@ export function MarketplaceOverlay(props: {
   activeAgentId: string;
   composerAvailable: boolean;
   onOpenAgent: (agentId: string) => void;
-  onAgentInstalled: (agent: AddedAgent, serverId?: string) => void | Promise<void>;
   pluginSlug?: string | null | undefined;
   pluginConnect?: boolean | undefined;
   onPluginSlugConsumed: () => void;
-  marketplaceListing?: MarketplaceListingLink | null | undefined;
-  onMarketplaceListingConsumed?: (() => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
   calls?: MarketplaceCalls | undefined;
   macOS?: boolean | undefined;
@@ -91,10 +86,7 @@ export function MarketplaceOverlay(props: {
           activeAgentId={manage() ? props.activeAgentId : ""}
           githubSkills={manage() && props.server !== undefined}
           onOpenChange={(open) => {
-            if (!open) {
-              props.onPluginSlugConsumed();
-              props.onMarketplaceListingConsumed?.();
-            }
+            if (!open) props.onPluginSlugConsumed();
             props.onOpenChange(open);
           }}
           onTrySkill={
@@ -107,13 +99,10 @@ export function MarketplaceOverlay(props: {
               ? (agentId) => appendExample(agentId, (target) => controller.startSkillCreation(target))
               : undefined
           }
-          onAgentInstalled={props.onAgentInstalled}
           plugins={plugins()}
           initialPluginSlug={initialPluginSlug()}
           initialPluginConnect={props.pluginConnect}
           onInitialPluginSlugConsumed={props.onPluginSlugConsumed}
-          initialListing={props.marketplaceListing ?? undefined}
-          onInitialListingConsumed={props.onMarketplaceListingConsumed}
           pluginServerId={pluginServerId()}
           pluginSignInApp={true}
           mcpToolRuntimeNote={props.mcpToolRuntimeNote}
@@ -130,32 +119,6 @@ export function MarketplaceOverlay(props: {
           }
         />
       </Loading>
-    </Show>
-  );
-}
-
-export function SharedAgentInstallOverlay(props: {
-  templateId: string | null | undefined;
-  server: ServerSummary | undefined;
-  calls?: AgentTemplateInstallCalls | undefined;
-  onOpenLink: (url: string) => void;
-  onClose: () => void;
-  onInstalled: (agent: AddedAgent, serverId?: string) => Promise<void>;
-}) {
-  return (
-    <Show when={props.templateId}>
-      {(templateId) => (
-        <Loading>
-          <AgentTemplateInstall
-            templateId={templateId()}
-            server={undefined}
-            calls={props.calls}
-            onOpenLink={props.onOpenLink}
-            onClose={props.onClose}
-            onInstalled={props.onInstalled}
-          />
-        </Loading>
-      )}
     </Show>
   );
 }

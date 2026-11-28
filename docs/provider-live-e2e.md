@@ -9,8 +9,7 @@ The runner is the [e2e](https://e2e.com/docs) framework. The files are in `scrip
 
 ## What a run does
 
-1. `scripts/provider-live-e2e.ts` starts the local account service when this worktree has none,
-   builds the desktop app, and runs `e2e run`.
+1. `scripts/provider-live-e2e.ts` builds the desktop app and runs `e2e run`.
 2. e2e starts one app for each provider (`start-app.ts`), all at the same time. Each app has its own
    profile in `.marion-build/provider-live/<provider>/profile` and its own DevTools port.
    `MARION_PROVIDER_LIVE_DIR` names another folder for the profiles; CI sets it to a folder outside
@@ -79,13 +78,10 @@ e2e has no Electron engine. Its web engine connects to a browser on a DevTools a
 An app serves one attempt, so `retries` is 0. e2e's `agent.act` and `agent.assert` are not used:
 they need a model of their own.
 
-## The account
+## The profile
 
-The app needs an account. It starts with `MARION_DEV_REMOTE_ROLE=host`, which signs a development
-account in on the local account service, as `bun run dev` does. Each app names its own account in
-`MARION_DEV_HOST_EMAIL` (`marion-live-<provider>@example.com`), and the profile stays between runs
-because it holds that sign-in: the account service permits 5 sign-ins for one email in 15 minutes,
-with a wait of up to 60 seconds between two.
+Each app keeps its profile between runs, so the onboarding and the provider state stay. No account
+service is used.
 
 ## In CI
 

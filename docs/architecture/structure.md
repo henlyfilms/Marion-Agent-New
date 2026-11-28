@@ -3,32 +3,20 @@
 ## Workspace map
 
 ```text
-apps/
-  auth-api/          Public web and /app browser entry, accounts, memberships, connection tickets, and billing
-  browser-extension/ Chrome side panel (Manifest V3) that chats with the agents of a joined server, as the phone app does, and sends X posts to the X agent
-  discord-app/       Developer Portal settings of the Marion Agent Discord app (no code)
-  mobile/            Expo React Native client for remote team hosts
-  mobile-updates/    Cloudflare Worker that gives the mobile app its over-the-air updates from private R2 storage
-  site-router/       Cloudflare Worker that serves published sites from private R2 storage
-  slack-app/         Slack CLI projects with the Marion Agent Slack app manifests (production, development)
-  status/            Public status page on GitHub Pages, and the check and webhook scripts of its workflow
-  telegram-app/      BotFather settings of the Marion Agent Telegram bot (no code)
 packages/
-  ui/                Shared SolidJS controls and primitive styles for desktop, web, and Storybook
+  ui/                Shared SolidJS controls and primitive styles for desktop and Storybook
   brand/             Shared logos, avatars, and design tokens
-  contracts/         Process and network boundary types, limits, and pure validation
-  i18n/              Message catalogs, translate and format functions for desktop, shared UI and mobile
+  contracts/         Process boundary types, limits, and pure validation
+  i18n/              Message catalogs, translate and format functions
   logging/           ts-log Logger interface plus the redacting console/file implementation
-  telemetry/         Safe error reports, bounded retry queue, and local storage/HTTP adapters
-  team-client/       Shared team connection, recovery, WebRTC framing, Dynamic Island state, and routine schedules
-  user-errors/       Shared user-facing error messages for desktop and mobile
-  whatsapp/          WhatsApp client: vendored Baileys without its copyleft parts, clean-room Signal code, device store
-remote/
-  api/               Bun Signal service for SDP, ICE, ticket checks, TURN credentials, and the Slack, Discord, Telegram and webhook relays
-  scripts/           Bun checks and update commands for Signal and coturn
+  team-client/       Shared load recovery, Dynamic Island state, routine schedules and other client logic
+  user-errors/       Shared user-facing error messages
+desktop/             Container image and start script of an agent's Linux computer
+relay/               The webhook relay (Cloudflare Worker) that the owner deploys for webhook routines
+marketplace/         The local plugin catalog that the app bundles
 src/
   backend/           Agent runtime, provider adapters, event storage, queues, and browser host
-  main/              Electron lifecycle, trusted IPC, host server, and operating-system adapters
+  main/              Electron lifecycle, trusted IPC, the local host, and operating-system adapters
   preload/           Narrow typed bridge from Electron main to the renderer
   renderer/          SolidJS user interface
 scripts/             Development, smoke, release, and package verification entry points
@@ -46,8 +34,6 @@ Dependencies point toward stable boundaries:
 
 ```text
 renderer ──► @marion/contracts ◄── preload ◄── main ──► backend
-                        ▲                             │
-                        └──────── auth-api ──────────┘
 ```
 
 - `packages/contracts` has no Electron, Node.js, SolidJS, provider, or Cloudflare dependency.
@@ -56,13 +42,10 @@ renderer ──► @marion/contracts ◄── preload ◄── main ──► 
 - Electron main validates untrusted IPC input before it calls a service.
 - Provider code cannot write UI state. It sends events to `AgentService`, which writes SQLite
   projections before the main process sends changes to the renderer.
-- The auth API server cannot import desktop implementation files. Browser-only route composition
-  can import renderer UI through the explicit preview and web aliases. These entry points do not
-  load Electron, preload, setup, or updater providers.
 
 `noRestrictedImports` overrides in `biome.json` enforce the import rules above: renderer and shared
 UI to main, backend, and preload; main, backend, and preload to renderer; contracts to Electron,
-SolidJS, provider, Cloudflare, and application code; and the account server to desktop code.
+SolidJS, provider, Cloudflare, and application code.
 `noNodejsModules` keeps Node.js out of contracts and the team client.
 
 ## State ownership
@@ -72,8 +55,8 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
 - `RoutineStore` saves a routine and its webhook trigger in one transaction. `WebhookRouteStore`
   owns route IDs, encrypted secrets, receipts, and route revocations. `RoutineRecords` gives main one
   owner-neutral view of these. Webhook runs use the existing agent and channel queues. Main owns
-  signature checks, the secret cipher, and Signal ingress (`HostEventsService`, `WebhookRelay`). D1
-  stores route metadata only.
+  signature checks, the secret cipher, and the webhook relay link (`HostEventsService`,
+  `WebhookRelay`).
   See [Webhook routines](events.md).
 - `MailboxStore` owns attachment records, staged generated attachments, mailbox commits, and the
   file-deletion outbox. `AttachmentFiles` owns draft and transfer files: copying, size limits,
@@ -91,35 +74,27 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
 - `~/.codex`, `~/.claude`, `~/.grok`, `~/.gemini`, `~/.cursor`, `~/.cline`, `~/.kimi`, `~/.pi`, `~/.devin`, `~/.copilot`, `~/.vibe`, and the OpenCode,
   Muse and Devin XDG folders are provider-owned login and resume state. They are not Marion Agent
   conversation storage.
-- D1 is the source of truth for central accounts, remote membership, invitations, and logical sessions.
-- Stripe is the source of truth for paid plans. D1 `billing_subscriptions` is a copy that the Stripe
-  webhook keeps current; see Billing.
-- A local team host owns conversations, files, agents, and the local member projection used by Team API.
-- `marion-approval-automation-v3.json` holds which agents have Full access: the `autoApprove` half of
-  each agent's Permissions level (Workspace only, Ask first, Full access). Marion Agent reads an older
-  `-v2` or `-v1` file when no v3 file exists and leaves it in place for a downgrade; Turbo mode on in
-  such a file gives every agent Full access. It belongs to the computer that runs the agent and never crosses the Team API, whose released
-  adapters freeze an approval response to `accept` or `decline`: a remote host that has automation
-  on answers its own approvals, so they never reach a client, and a client cannot grant one on a
-  remote host's behalf. `AttentionRegistry` reads it at each approval, including hosted-site
-  publishing, replacement and deletion. Site validation, ownership checks and activity markers
-  still apply. A grant change (`AgentService.notifyAgentsChanged`) or an access change also answers
-  the approvals that already wait for an agent that now has Full access
-  (`AttentionRegistry.answerGrantedRequests`). The registry also accepts, once, Codex's consent to run
-  an MCP tool (`_meta.codex_approval_kind` `mcp_tool_call`, a tool set to ask every time included), and
-  saves nothing: "Always allow" stays the user's choice, which Codex keeps per server and tool. A
-  Workspace only agent keeps its card; a Computer Use tool does not. Marion Agent keeps Codex's `approvalPolicy`
-  at `on-request`, because `never` denies MCP tool calls and rejects elicitations. At Ask first
-  (`codexApprovalPolicy`) it sends `untrusted`: with no sandbox, `on-request` asks before almost no
-  command, and `untrusted` asks before each command and file change. Other questions, MCP
-  forms and sign-in requests, and browser takeovers remain interactive.
-- A Workspace only agent can change files in its workspace, the shared folder, and the folders that the
-  user added (`AgentSummary.additionalFolders`, in `agent_json`, real paths, at most 32). One function,
-  `workspaceWritableRoots`, gives these roots to every provider sandbox, and the agent's developer
-  instructions name them. Only the local `agentFolders` IPC endpoints change the list; an agent cannot
-  add a folder to itself. Main refuses a disk root, the home folder, and a folder that holds Marion Agent data.
-  A folder that is not on the disk stays in the list but is not a root. The list is local, like
-  `access`: the Team API does not carry it.
+- `marion-approval-automation-v3.json` holds which agents have Full access: the `autoApprove` half
+  of each agent's Permissions level (Workspace only, Ask first, Full access). Marion Agent reads an
+  older `-v2` or `-v1` file when no v3 file exists and leaves it in place for a downgrade; Turbo
+  mode on in such a file gives every agent Full access. `AttentionRegistry` reads it at each
+  approval, including hosted-site publishing, replacement and deletion. Site validation, ownership
+  checks and activity markers still apply. A grant change (`AgentService.notifyAgentsChanged`) or an
+  access change also answers the approvals that already wait for an agent that now has Full access
+  (`AttentionRegistry.answerGrantedRequests`). The registry also accepts, once, Codex's consent to
+  run an MCP tool (`_meta.codex_approval_kind` `mcp_tool_call`, a tool set to ask every time
+  included), and saves nothing: "Always allow" stays the user's choice, which Codex keeps per server
+  and tool. A Workspace only agent keeps its card; a Computer Use tool does not. Marion Agent keeps
+  Codex's `approvalPolicy` at `on-request`, because `never` denies MCP tool calls and rejects
+  elicitations. At Ask first (`codexApprovalPolicy`) it sends `untrusted`: with no sandbox,
+  `on-request` asks before almost no command, and `untrusted` asks before each command and file
+  change. Other questions, MCP forms and sign-in requests, and browser takeovers remain interactive.
+- A Workspace only agent can change files in its workspace, the shared folder, and the folders that
+  the user added (`AgentSummary.additionalFolders`, in `agent_json`, real paths, at most 32). One
+  function, `workspaceWritableRoots`, gives these roots to every provider sandbox, and the agent's
+  developer instructions name them. Only the local `agentFolders` IPC endpoints change the list; an
+  agent cannot add a folder to itself. Main refuses a disk root, the home folder, and a folder that
+  holds Marion Agent data. A folder that is not on the disk stays in the list but is not a root.
 - `browser-tabs.json` is the embedded browser's own durable state, outside `marion.db` and outside the
   migration runner. It is versioned in the file (`v1` predates the per-tab `BrowserEnvironment`, `v2`
   carries it) and always rewritten as the current version. A downgrade that finds a newer version keeps

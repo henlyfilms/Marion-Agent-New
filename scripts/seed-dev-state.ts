@@ -244,7 +244,7 @@ export async function seedDevelopmentState(options: DevelopmentSeedOptions = {})
     options.appDataRoot ?? resolveDevelopmentAppDataRoot(process.platform, process.env, homeDirectory),
   );
   assertSafeAppDataRoot(appDataRoot);
-  const targetProfile = resolve(appDataRoot, developmentUserDataName("app", options.instanceId ?? null));
+  const targetProfile = resolve(appDataRoot, developmentUserDataName(options.instanceId ?? null));
   if (dirname(targetProfile) !== appDataRoot) throw new Error(`Unsafe Marion Agent dev profile path: ${targetProfile}`);
 
   const profileActive = await isDevelopmentProfileActive(targetProfile);

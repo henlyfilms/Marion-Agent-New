@@ -50,23 +50,12 @@ export function WhatsAppMark(props: { class?: string | undefined }) {
   );
 }
 
-const X_MARK_PATH =
-  "m21.62 21.5-7.47-10.9 6.97-8.1H18.7l-5.62 6.54L8.6 2.5H2.48L9.68 13l-7.3 8.5H4.8l5.96-6.93 4.76 6.93zM7.8 4.03l10.93 15.94H16.3L5.38 4.03z";
-
 function BrandTile(props: { background: string; children: JSX.Element }) {
   return (
     <svg class="connector-brand-tile" viewBox="-6 -6 36 36" aria-hidden="true">
       <rect x="-6" y="-6" width="36" height="36" fill={props.background} />
       {props.children}
     </svg>
-  );
-}
-
-export function XTile() {
-  return (
-    <BrandTile background="#000000">
-      <path d={X_MARK_PATH} fill="#FFFFFF" />
-    </BrandTile>
   );
 }
 

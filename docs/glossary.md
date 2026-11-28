@@ -5,8 +5,7 @@ table, IPC channel or product string, or when a term in the code disagrees with 
 [AGENTS.md](../AGENTS.md#terms) carries the two naming rules that are decisions rather than lookup.
 
 - **agent**: the product object (`AgentStore`, `AgentSummary`, `agent-${uuid}`,
-  `~/Marion/Agents/<id>`, `projection_agents`), a coding agent, or a marketplace agent
-  (`ipc-marketplace-agents.ts`). **teammate** is prompt and marketing text, never a type.
+  `~/Marion/Agents/<id>`, `projection_agents`) or a coding agent. **teammate** is prompt and marketing text, never a type.
   Human members use `TeamMemberSummary`.
 - **browser profile**: a named, persistent browser session on the computer that runs the agents
   (`browser_profiles`, `BrowserProfileSummary`, `AgentBrowserProfile`, `agent:admin:*-browser-profile*`,

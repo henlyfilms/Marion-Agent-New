@@ -101,7 +101,6 @@ import {
   writeTreeEffect,
 } from "./agent-archive";
 import type { AgentImportSkills, ChannelActor } from "./agent-import-service";
-import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { InstanceTransferChunks } from "./instance-transfer-chunks";
 import {
@@ -151,6 +150,7 @@ import { parseHostIdentity } from "./ipc/server-inputs";
 import { OWNERSHIP_MARKER } from "./managed-skill-service";
 import { readPackFolders } from "./skill-marketplace-service";
 import { isUnsafeArchivePath, normalizedFiles } from "./skill-package";
+import { validTimezone } from "./valid-timezone";
 
 const ARCHIVE: ArchiveLimits = {
   files: INSTANCE_TRANSFER_LIMITS.files,

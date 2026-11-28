@@ -2,10 +2,21 @@ import type { RoutineFields } from "@marion/contracts/ipc";
 import type { AgentProfile } from "@marion/ui/data";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { StoryConversation } from "./conversation-story-support";
-import { requireFixture, STORY_AGENT, STORY_AGENTS, STORY_MARKETPLACE_AGENT_DETAILS } from "./fixtures";
+import { STORY_AGENT, STORY_AGENTS } from "./fixtures";
 
-const template = requireFixture(STORY_MARKETPLACE_AGENT_DETAILS["listing-desk-researcher"], "Desk Researcher");
-const templateRoutine = requireFixture(template.routines[0], "Desk Researcher routine");
+const template = {
+  name: "Desk Researcher",
+  title: "Reads so you do not have to",
+  description: "Turns a question into a brief with sources you can check in an afternoon.",
+  avatarSeed: "desk-researcher",
+  avatarHue: 215,
+  avatarUrl: null,
+} as const;
+const templateRoutine = {
+  name: "Morning reading list",
+  instruction: "Collect what changed overnight in the areas I follow and rank it by relevance.",
+  schedule: { kind: "daily", time: "07:30" },
+} as const;
 
 const AGENT: AgentProfile = {
   ...STORY_AGENT,

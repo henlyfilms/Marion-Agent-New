@@ -1,16 +1,12 @@
 import {
-  type AddedAgent,
   LOCAL_SERVER_ID,
   type NotificationOpenedEvent,
   type WorkflowNotificationOpenedEvent,
 } from "@marion/contracts/ipc";
-import { currentText } from "@marion/ui/text";
 import { onSettled } from "solid-js";
-import { actionToast } from "../../action-toast";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
-import { useSettings } from "../settings/settings-context";
 import { useWindowPage } from "../window/window-page-context";
 import { watchAgentWorkflows } from "../workflows/agent-workflow-toast";
 import { useServerSwitch } from "./server-switch";
@@ -21,7 +17,6 @@ const ServerSelection = createSimpleContext({
   name: "Server selection",
   init: () => {
     const { servers } = useServers();
-    const { setSkillsMarketplaceOpen } = useSettings();
     const { setPendingAgentSelection, setPendingChannelSelection, setPendingThreadSelection } = useServerSwitch();
     const { agentList, agentSetupOpen, creatingAgent } = useAgents();
     const { chatWindow } = usePlatform();
@@ -31,17 +26,6 @@ const ServerSelection = createSimpleContext({
       if (agentSetupOpen() && creatingAgent()) return false;
       if (chatWindow) return false;
       return serverId === LOCAL_SERVER_ID;
-    }
-
-    async function openInstalledMarketplaceAgent(agent: AddedAgent, serverId = "local"): Promise<void> {
-      try {
-        if (!(await selectServer(serverId, false))) return;
-      } catch {
-        actionToast.error(currentText().t("server.select.openAgentFailed", { name: agent.name }), {});
-        return;
-      }
-      setPendingAgentSelection(agent.id);
-      setSkillsMarketplaceOpen(false);
     }
 
     async function openNotifiedAgent(event: NotificationOpenedEvent): Promise<void> {
@@ -83,7 +67,6 @@ const ServerSelection = createSimpleContext({
 
     return {
       selectServer,
-      openInstalledMarketplaceAgent,
     };
   },
 });

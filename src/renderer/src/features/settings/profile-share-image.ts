@@ -9,7 +9,7 @@ import {
 import { userInitials } from "@marion/ui";
 import { usageCompact } from "@marion/ui/features/usage/usage-format";
 import { currentText } from "@marion/ui/text";
-import { drawLogo, ellipsize, FONT } from "../agent-templates/agent-template-card";
+import { drawLogo, ellipsize, FONT } from "./share-image-drawing";
 
 const WIDTH = 1200;
 const HEIGHT = 690;

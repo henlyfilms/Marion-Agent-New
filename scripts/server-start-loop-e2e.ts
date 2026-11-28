@@ -35,7 +35,7 @@ const HOUR_MS = 60 * 60_000;
 const logger = createMarionLogger(NAME);
 
 const instanceId = `wt-${createHash("sha256").update(`marion:${NAME}:${ROOT}`).digest("hex")}`;
-const profile = join(resolveDevelopmentAppDataRoot(), developmentUserDataName("app", instanceId));
+const profile = join(resolveDevelopmentAppDataRoot(), developmentUserDataName(instanceId));
 const attemptsPath = join(profile, START_ATTEMPTS_FILE);
 const haltPath = join(profile, START_HALT_FILE);
 const databasePath = join(profile, "marion.db");

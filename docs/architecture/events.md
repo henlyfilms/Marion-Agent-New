@@ -1,11 +1,10 @@
 # Webhook routines
 
-A routine has one trigger: `schedule` or `webhook`. A webhook trigger belongs to its routine. It has
-the public URL (`null` until the account service registers the route), an optional exact event type
-(`null` accepts all types), and at most 128 JSON Pointer filters. Each filter compares one scalar
-value. All filters must match. Filters and payload templates do not run code. Agent routines and
-channel routines use the same model. Types: `packages/contracts/src/ipc-events.ts`. There is no
-shared, host-level event source. The [user guide](../webhooks.md) has the request format.
+A routine has one trigger: `schedule` or `webhook`. A webhook trigger belongs to its routine. Each
+filter compares one scalar value. All filters must match. Filters and payload templates do not run
+code. Agent routines and channel routines use the same model. Types:
+`packages/contracts/src/ipc-events.ts`. There is no shared, host-level event source. The [user
+guide](../webhooks.md) has the request format.
 
 The flow is: signed request → route → routine → run.
 
@@ -19,7 +18,6 @@ The flow is: signed request → route → routine → run.
 | GitHub deliveries (no body), runs per item, changes made | Host SQLite | `workflow_github_deliveries`, `workflow_github_runs`, `workflow_github_actions` (schema v49) |
 | GitHub repository → ingress socket | Signal memory | `SignalService` |
 | Routes to revoke on the relay | Host SQLite | `projection_webhook_route_revocations` |
-| Route ID → host and owner account, link time, revoke time | Account service D1 | `webhook_routes` |
 | Route ID → ingress socket | Signal memory | `SignalService` |
 
 Schema v30 (`src/backend/marion-database-schema.ts`) only adds these tables. Existing routines and
@@ -42,54 +40,46 @@ runs do not change.
 ## Route lifecycle
 
 The backend makes the route ID (a UUID) when a routine first gets a webhook trigger. Main makes the
-secret, `whsec_` and 32 random bytes in base64 (the Standard Webhooks format), and encrypts it with the host secret cipher
-(Electron `safeStorage`). The save result returns the secret one time. `rotateSecret` replaces the
-stored ciphertext; the next request uses the new secret, so the old secret stops working at once.
-A host has at most `WEBHOOK_ROUTES_LIMIT` (64) routes. Main and the account service both check it.
+secret, `whsec_` and 32 random bytes in base64 (the Standard Webhooks format), and encrypts it with
+the host secret cipher (Electron `safeStorage`). The save result returns the secret one time.
+`rotateSecret` replaces the stored ciphertext; the next request uses the new secret, so the old
+secret stops working at once. A host has at most `WEBHOOK_ROUTES_LIMIT` (64) routes.
 
-After a save, `HostEventsService.syncRoutes` registers each route that has no URL. The account
-service records the route for the host. `WebhookRelay` builds the URL from the Signal origin and
-`WEBHOOK_EVENTS_PATH` (`/v1/webhooks/<routeId>`). A failed call keeps the local state for the next
-sync and does not fail the save. After a failed call, the sync runs again after 30 seconds. The delay
-doubles up to 15 minutes until a sync succeeds. The save releases its write lock before the sync, so a slow network
-does not block other saves. At start and when the signed-in account changes, the host registers all
-routes again. A token refresh does not start a sync.
+After a save, `HostEventsService.syncRoutes` registers each route that has no URL. A failed call
+keeps the local state for the next sync and does not fail the save. After a failed call, the sync
+runs again after 30 seconds. The delay doubles up to 15 minutes until a sync succeeds. The save
+releases its write lock before the sync, so a slow network does not block other saves. At start and
+when the signed-in account changes, the host registers all routes again. A token refresh does not
+start a sync.
 
-`HostEventsRuntime` runs one sync at a time. Requests that arrive during a sync become one more sync.
-A routine change starts a sync. An agent or channel event starts one only when the owner is gone,
-because turns and messages also send these events. When the account service answers
-`webhook_route_conflict` (the ID is revoked or belongs to another host or account), the backend gives
-the routine a new route ID, keeps the secret, and registers the new ID. The URL changes.
+`HostEventsRuntime` runs one sync at a time. Requests that arrive during a sync become one more
+sync. A routine change starts a sync. An agent or channel event starts one only when the owner is
+gone, because turns and messages also send these events. The URL changes.
 
 A routine delete, a change to `schedule`, and an agent or channel delete all call
-`revokeRoutineWebhooks`. It writes the route ID to `projection_webhook_route_revocations` and removes
-the trigger row in the same transaction. `syncRoutes` drains the queue: the account service marks
-the route revoked and sends `webhook-route-revoked` to Signal. A failed revocation stays in the queue
-for the next sync. The account service never deletes a
-route row and never frees its ID, also not after a host or account delete: senders can still post to
-the old public URL, so the ID must never belong to another host. A routine or owner delete also removes its
-receipts. A change to `schedule` keeps them.
+`revokeRoutineWebhooks`. It writes the route ID to `projection_webhook_route_revocations` and
+removes the trigger row in the same transaction. A failed revocation stays in the queue for the next
+sync. A routine or owner delete also removes its receipts. A change to `schedule` keeps them.
 
 The ingress socket presents a signed route ticket with the current routes, signed with the remote
-ticket key and the webhook route audience
-(`WEBHOOK_ROUTE_TTL_SECONDS`, 5 minutes). After a route change, the host opens a new socket to get a
-new ticket. Signal keeps revocations in memory. For a ticket issued before Signal started (its `iat`, with
-60 s for clock skew), it confirms each ticket route with the account service. The host keeps the webhook ingress open while it has at least
-one route. When Slack or Discord share the socket, a failed webhook ticket does not stop them: the
-socket connects without webhook routes. After it is online, the host opens it again with a backoff
-of 2 seconds that doubles up to 5 minutes, until Signal confirms the webhook route.
+ticket key and the webhook route audience (`WEBHOOK_ROUTE_TTL_SECONDS`, 5 minutes). After a route
+change, the host opens a new socket to get a new ticket. Signal keeps revocations in memory. The
+host keeps the webhook ingress open while it has at least one route. When Slack or Discord share the
+socket, a failed webhook ticket does not stop them: the socket connects without webhook routes.
+After it is online, the host opens it again with a backoff of 2 seconds that doubles up to 5
+minutes, until Signal confirms the webhook route.
 
 ## Inbound request
 
-Signal (`remote/api/src/app.ts`) accepts `POST /v1/webhooks/:routeId`. It checks, in this order:
-route ID syntax (404), declared body size (413), `Content-Type: application/json` (415), header
-syntax (401), a socket that holds the route (503), rate limit by route and client address (429), and
-body size (413). So an unknown route uses no rate-limit entry and Signal does not read its body.
-Signal then sends the exact bytes and the three header values to the host socket and waits for the
-status. It also returns 503 when the host has too many pending requests or does not answer in 2.5
-seconds. Slack, webhook and GitHub deliveries share one pending budget for each host (16 requests,
-768 KiB of base64), which stays below the 1 MiB socket backpressure limit. Signal has no queue and does not store or log the
-body. The header patterns are in `packages/contracts/src/webhook-relay-protocol.ts`.
+It checks, in this order: route ID syntax (404), declared body size (413), `Content-Type:
+application/json` (415), header syntax (401), a socket that holds the route (503), rate limit by
+route and client address (429), and body size (413). So an unknown route uses no rate-limit entry
+and Signal does not read its body. Signal then sends the exact bytes and the three header values to
+the host socket and waits for the status. It also returns 503 when the host has too many pending
+requests or does not answer in 2.5 seconds. Slack, webhook and GitHub deliveries share one pending
+budget for each host (16 requests, 768 KiB of base64), which stays below the 1 MiB socket
+backpressure limit. Signal has no queue and does not store or log the body. The header patterns are
+in `packages/contracts/src/webhook-relay-protocol.ts`.
 
 The host (`HostEventsService.receive`) returns:
 
@@ -142,11 +132,7 @@ data, is the trigger's output. Workflow triggers have no test event.
 
 ### Workflow GitHub triggers
 
-A GitHub trigger has no secret or route of its own. The Marion Agent GitHub App sends every event to
-Signal (`/v1/github/events`, see `remote/README.md`). `GitHubRelay` (`src/main/github-relay.ts`)
-asks the account service for a GitHub route ticket that names the repositories of the saved GitHub
-triggers, and the `ingress` socket sends it to Signal. The account service checks the repositories
-with the host's GitHub sign-in; D1 keeps none of them. Signal gives each event to every host that
+A GitHub trigger has no secret or route of its own. Signal gives each event to every host that
 watches its repository, and the host answers with `github-delivery-result`.
 
 `Workflows.receiveGitHub` records each delivery in `workflow_github_deliveries`, without the body,
@@ -169,11 +155,10 @@ item starts. The event, marked as data, is the trigger's output.
 ## Management surfaces
 
 - Local desktop: the `events` IPC group (`packages/contracts/src/ipc-endpoints.ts`).
-- Remote hosts: the `events-v1` Team API capability, `EVENTS_ROUTES` in
-  `packages/contracts/src/team-protocol/events-v1.ts`. All routes need a host administrator. The
-  routes are status, routine list, save, delete, and test, `rotateSecret`, and activity. Activity is
-  the receipts of one routine. A failure with catalog text returns 400. Other failures return 500
-  with `error.team.requestFailed`, and the dispatcher logs them.
+- All routes need a host administrator. The routes are status, routine list, save, delete, and test,
+  `rotateSecret`, and activity. Activity is the receipts of one routine. A failure with catalog text
+  returns 400. Other failures return 500 with `error.team.requestFailed`, and the dispatcher logs
+  them.
 - Remote hosts with `routine-recovery-v1` (`ROUTINE_RECOVERY_ROUTES`) also answer a routine list and
   save that carry `missedPolicy`, and a run list that includes the records of missed occurrences. A
   client uses these routes in place of the `events-v1` list and save. For a host without the
@@ -196,28 +181,21 @@ item starts. The event, marked as data, is the trigger's output.
   answer has only the key name; the secret does not leave the host. While the agent has that key,
   `rotateSecret` and `setSecret` update it the same way. The `routineDeleted` hook of the agent
   service removes it for each delete path, and a save that changes the trigger kind removes it too.
-  A channel routine has no single agent, so the host refuses it and the channel views
-  leave out the button. For a host without the capability, the editor, the chat card and mobile
-  leave out the button.
-- Signal accepts the `X-Marion-*` headers, or the Standard Webhooks `webhook-*` or `svix-*`
-  headers. It relays a Standard Webhooks request only to an ingress socket whose hello lists
-  `standard-webhooks` in `webhookFormats`; for an older host it answers `401`. The host checks the
-  `v1` signature (`verifyStandardWebhookSignature`) and uses the complete body as `data`.
+  A channel routine has no single agent, so the host refuses it and the channel views leave out the
+  button.
+- Signal accepts the `X-Marion-*` headers, or the Standard Webhooks `webhook-*` or `svix-*` headers.
+  The host checks the `v1` signature (`verifyStandardWebhookSignature`) and uses the complete body
+  as `data`.
 - Released schedule-only routine views do not show webhook routines. Their delete and test routes
   answer "routine gone" for a webhook routine, because they have no administrator check. Only a
   schedule routine writes a conversation event.
-- Workflow webhook triggers: the `workflows` IPC group and the `workflows-v1` Team API capability
-  (`rotate-webhook-secret`). Only an owner or admin sees the URL or makes a new secret.
-- Workflow GitHub triggers and outputs: the `workflows` IPC group and the `workflows-github-v1` Team
-  API capability (`WORKFLOWS_GITHUB_ROUTES`: catalog, options, history, run with last event). All
-  routes need a host administrator. A client without the capability does not offer GitHub.
-- Workflow Discord, Telegram and Slack triggers and outputs: no route of their own, and the `workflows-v1`
-  graph save refuses a change from a member. The desktop that hosts the workflows offers all three. With
-  `workflows-chats-v1`, an owner or admin of a joined server also adds and changes Telegram and Slack
-  nodes, with the chats and channels of the `routine-results-v1` options.
+- Only an owner or admin sees the URL or makes a new secret.
+- All routes need a host administrator. A client without the capability does not offer GitHub.
+- Workflow Discord, Telegram and Slack triggers and outputs: no route of their own, and the
+  `workflows-v1` graph save refuses a change from a member. The desktop that hosts the workflows
+  offers all three.
 - Desktop and web use the shared routine editor components in
-  `packages/ui/src/features/conversation`. Mobile uses native components in
-  `apps/mobile/src/features/agents/components`.
+  `packages/ui/src/features/conversation`.
 
 ## Threat model
 
@@ -243,6 +221,5 @@ Controls:
 
 ## Rollout
 
-Deploy the account service and Signal before the desktop release. Keep the Slack and Discord ingress
-contracts unchanged. The migration must preserve released schemas and pass schema parity and
-rollback checks.
+Keep the Slack and Discord ingress contracts unchanged. The migration must preserve released schemas
+and pass schema parity and rollback checks.

@@ -93,7 +93,6 @@
   `relay/`). Add it in Settings > Connections > Webhook relay. The relay accepts the Marion format
   (`X-Marion-*` headers), Standard Webhooks and GitHub (`X-Hub-Signature-256`). Without a relay, the
   routine editor says where to add one.
-- The Marketplace hides Retry when the online catalog is off, and says what to do instead.
 - Settings > Notifications shows "This Mac" instead of "All my devices".
 
 ### Fixed
@@ -107,7 +106,7 @@
 - The "Your agents, in Chrome" card in the sidebar.
 - The mobile app, the browser extension, the web client, the account service and the chat-app
   bridges (Slack, Discord, Telegram, WhatsApp).
-
-
 - Remote icons in the Marketplace (they now show a neutral icon), the X app, agent publishing, and
   the last links to the upstream website.
+- The Agents tab of the Marketplace, the online skill catalog, and shared agent links. The Skills
+  tab shows the skills of your agents, skills from a GitHub link, and new skills that you make.

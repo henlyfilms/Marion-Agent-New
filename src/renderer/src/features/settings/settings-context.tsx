@@ -7,7 +7,6 @@ import {
   LOCAL_SERVER_ID,
   type McpSignInState,
 } from "@marion/contracts/ipc";
-import type { MarketplaceListingLink } from "@marion/contracts/marketplace-links";
 import type { AppTextKey } from "@marion/i18n";
 import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
 import { currentText } from "@marion/ui/text";
@@ -97,8 +96,6 @@ const Settings = createSimpleContext({
           if (states && mcpSignIns()?.serverId === serverId) setMcpSignIns({ serverId, states });
         });
     }
-    const [pendingMarketplaceListing, setPendingMarketplaceListing] = createSignal<MarketplaceListingLink | null>(null);
-    const [pendingAgentTemplateId, setPendingAgentTemplateId] = createSignal<string | null>(null);
     const [appSettingsOpen, setAppSettingsOpen] = createSignal(false);
     const [appSettingsOpenRequest, setAppSettingsOpenRequest] = createSignal(0);
     const [appSettingsTab, setAppSettingsTab] = createSignal<SettingsTab | undefined>();
@@ -601,10 +598,6 @@ const Settings = createSimpleContext({
       mcpSignIns,
       setMcpSignIns,
       refreshMcpSignIns,
-      pendingMarketplaceListing,
-      setPendingMarketplaceListing,
-      pendingAgentTemplateId,
-      setPendingAgentTemplateId,
     };
   },
 });

@@ -66,7 +66,6 @@ const config: KnipConfig = {
         "solid-sonner",
         "@noble/hashes",
       ],
-      ignoreUnresolved: ["scripts/.+\\.ts"],
     },
     "packages/*": {
       project: ["src/**/*.{ts,tsx,css}"],

@@ -45,7 +45,6 @@ import {
   GlobalSearchOverlay,
   MarketplaceOverlay,
   ServerSettingsOverlay,
-  SharedAgentInstallOverlay,
 } from "./WorkspaceOverlayViews";
 
 interface AccountProps {
@@ -61,7 +60,6 @@ export function WorkspaceOverlays(props: AccountProps) {
   });
   return (
     <>
-      <SharedAgentInstall />
       <ServerSettings />
       <AppSettings account={props.account} />
       <GlobalMessageSearch />
@@ -78,8 +76,6 @@ export function SkillsMarketplace() {
     setPendingPluginSlug,
     pendingPluginConnect,
     setPendingPluginConnect,
-    pendingMarketplaceListing,
-    setPendingMarketplaceListing,
     pendingMcpSignIn,
     setPendingMcpSignIn,
     setMcpSignIns,
@@ -88,7 +84,6 @@ export function SkillsMarketplace() {
   const { toolRuntimeStatuses } = useProviders();
   const { selectAgent } = useNavigation();
   const { activeServer } = useServers();
-  const { openInstalledMarketplaceAgent } = useServerSelection();
   const connectors = useConnectors();
   const platform = usePlatform();
   const mcpRuntimeNote = () => (activeServer() ? mcpToolRuntimeNote(toolRuntimeStatuses().bun) : null);
@@ -105,37 +100,18 @@ export function SkillsMarketplace() {
       activeAgentId={activeAgent()?.id ?? ""}
       composerAvailable={agentStatus().phase === "ready" && !(agentSetupOpen() && creatingAgent())}
       onOpenAgent={selectAgent}
-      onAgentInstalled={openInstalledMarketplaceAgent}
       pluginSlug={pendingPluginSlug()}
       pluginConnect={pendingPluginConnect()}
       onPluginSlugConsumed={() => {
         setPendingPluginSlug(null);
         setPendingPluginConnect(false);
       }}
-      marketplaceListing={pendingMarketplaceListing()}
-      onMarketplaceListingConsumed={() => setPendingMarketplaceListing(null)}
       connectors={connectors.active}
       macOS={platform.appInfo() ? platform.appInfo()?.platform === "darwin" : undefined}
       mcpToolRuntimeNote={mcpRuntimeNote()}
       mcpSignInRequest={pendingMcpSignIn()}
       onMcpSignInRequestHandled={() => setPendingMcpSignIn(null)}
       onMcpSignIns={(serverId, states) => setMcpSignIns({ serverId, states })}
-    />
-  );
-}
-
-function SharedAgentInstall() {
-  const { pendingAgentTemplateId, setPendingAgentTemplateId } = useSettings();
-  const { openInstalledMarketplaceAgent } = useServerSelection();
-  const { activeServer } = useServers();
-
-  return (
-    <SharedAgentInstallOverlay
-      templateId={pendingAgentTemplateId()}
-      server={activeServer()}
-      onOpenLink={(url) => void appPort().openUrl(url)}
-      onClose={() => setPendingAgentTemplateId(null)}
-      onInstalled={openInstalledMarketplaceAgent}
     />
   );
 }

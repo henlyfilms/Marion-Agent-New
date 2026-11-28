@@ -1,4 +1,4 @@
-import { Blocks, BookOpen, Bot, Button, TriangleAlert } from "@marion/ui";
+import { Blocks, BookOpen, Button, TriangleAlert } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import { Dynamic } from "@solidjs/web";
 import { For, Show } from "solid-js";
@@ -12,7 +12,7 @@ import {
   ownedApps,
 } from "./marketplace-view";
 
-const TAB_ICON = { apps: Blocks, agents: Bot, skills: BookOpen } as const;
+const TAB_ICON = { apps: Blocks, skills: BookOpen } as const;
 
 export function MarketplaceNav(props: { scope: MarketplaceScope; lists: BrowseLists }) {
   const { t } = useText();

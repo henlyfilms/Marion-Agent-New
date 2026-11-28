@@ -1,5 +1,4 @@
 import {
-  type AddedAgent,
   decodeBrowserComputerSharing,
   parseBrowserProfileId,
   parseBrowserProfileName,
@@ -24,17 +23,9 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentAdminSettingsService } from "../agent-admin-settings";
 import type { AgentDefaultsSettingsService } from "../agent-defaults-settings";
 import type { AgentHostSettingsService } from "../agent-host-settings";
-import type { AgentMarketplaceService } from "../agent-marketplace-service";
-import type { AgentTemplateService } from "../agent-template-service";
 import type { BrowserProfileService } from "../browser-profile-service";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
-import { parseInstallAgentTemplate, parsePublishAgentTemplate } from "./agent-template-handlers";
-import {
-  parseInstallMarketplaceAgent,
-  parseInstallSkill,
-  parseSetEnabledSkill,
-  parseUninstallSkill,
-} from "./app-inputs";
+import { parseInstallSkill, parseSetEnabledSkill, parseUninstallSkill } from "./app-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { requireString } from "./validation";
@@ -45,8 +36,6 @@ interface AgentAdminIpcDependencies {
   defaultsSettings: AgentDefaultsSettingsService;
   browserProfiles: BrowserProfileService;
   skills: Pick<SkillMarketplaceService, "listInstalled" | "install" | "uninstall" | "setEnabled" | "readGithub">;
-  marketplaceAgents: Pick<AgentMarketplaceService, "install">;
-  agentTemplates: Pick<AgentTemplateService, "install" | "preview" | "publish" | "unpublish">;
 }
 
 export function agentAdminIpcHandlers({
@@ -55,8 +44,6 @@ export function agentAdminIpcHandlers({
   defaultsSettings,
   browserProfiles,
   skills,
-  marketplaceAgents,
-  agentTemplates,
 }: AgentAdminIpcDependencies): Pick<IpcGroupHandlers, "agentAdmin"> {
   return {
     agentAdmin: {
@@ -162,27 +149,6 @@ export function agentAdminIpcHandlers({
         (value) => requireString(value, "link", 2048),
         (link) => runCauseEffect(skills.readGithub(link)),
       ),
-      addMarketplaceAgent: scopedHandler(parseInstallMarketplaceAgent, async (input) =>
-        addedAgent(await runCauseEffect(marketplaceAgents.install(input))),
-      ),
-      addTemplateAgent: scopedHandler(parseInstallAgentTemplate, async (input) =>
-        addedAgent(await runCauseEffect(agentTemplates.install(input))),
-      ),
-      previewAgentTemplate: scopedHandler(
-        (value) => requireString(value, "agentId"),
-        (agentId) => runCauseEffect(agentTemplates.preview(agentId)),
-      ),
-      publishAgentTemplate: scopedHandler(parsePublishAgentTemplate, (input) =>
-        runCauseEffect(agentTemplates.publish(input)),
-      ),
-      unpublishAgentTemplate: scopedHandler(
-        (value) => requireString(value, "agentId"),
-        (agentId) => runCauseEffect(agentTemplates.unpublish(agentId)),
-      ),
     },
   };
-}
-
-function addedAgent({ agent }: { agent: { id: string; name: string } }): AddedAgent {
-  return { id: agent.id, name: agent.name };
 }

@@ -19,7 +19,6 @@ import {
   STORY_ATTACHMENTS,
   STORY_CONVERSATION_MESSAGES,
   STORY_MODELS,
-  STORY_PRESENCE,
   STORY_SERVERS,
 } from "./fixtures";
 import { createMockMarion } from "./mock-marion";
@@ -97,7 +96,6 @@ export const CONVERSATION_STORY_ARGS: Parameters<typeof Conversation>[0] = {
   browserVisibilitySuspended: false,
   browserControlState: { sessions: [] },
   server: STORY_SERVERS[0],
-  presence: STORY_PRESENCE,
   isOwnSender: (senderId) => senderId === "member-self",
   prompt: undefined,
   approval: undefined,

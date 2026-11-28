@@ -11,7 +11,6 @@ import {
 export interface SkillsPort {
   agent: Pick<
     MarionDesktopApi["agent"],
-    | "addMarketplaceAgent"
     | "cancelMcpSignIn"
     | "completeMcpSignInRelay"
     | "copyMcpSignInLink"
@@ -36,14 +35,11 @@ export interface SkillsPort {
     | "testMcpServer"
     | "uninstallAgentSkill"
   >;
-  marketplaceAgents: Pick<MarionDesktopApi["marketplaceAgents"], "get" | "getListing" | "install" | "list">;
   macAutomation: Pick<MarionDesktopApi["macAutomation"], "request">;
   skills: Pick<
     MarionDesktopApi["skills"],
     | "get"
-    | "getBySlug"
     | "install"
-    | "list"
     | "listInstalled"
     | "localGet"
     | "localInstall"
@@ -58,7 +54,7 @@ export function skillsPort(): SkillsPort {
   return window.marion;
 }
 
-export type SkillCatalogCalls = Pick<SkillsPort["skills"], "get" | "list">;
+export type SkillCatalogCalls = Pick<SkillsPort["skills"], "get">;
 
 export interface AgentSkillCalls {
   listInstalled(agentId: string): Promise<InstalledSkill[]>;

@@ -2,7 +2,6 @@ import {
   AGENT_PROVIDERS,
   type AgentStatus,
   type ProviderRuntimeSnapshot,
-  type TeamPresenceSnapshot,
   type UpdateStatus,
 } from "@marion/contracts/ipc";
 
@@ -50,10 +49,4 @@ export const FALLBACK_PROVIDER_RUNTIMES: ProviderRuntimeSnapshot = {
     mistral: NO_PROVIDER_RUNTIME,
   },
   toolRuntimes: { bun: NO_PROVIDER_RUNTIME },
-};
-
-export const EMPTY_TEAM_PRESENCE: TeamPresenceSnapshot = {
-  serverId: null,
-  members: [],
-  updatedAt: "",
 };

@@ -19,9 +19,7 @@ export const messages = defineMessages("error.skill", {
   "error.skill.frontmatterInvalid": "The SKILL.md frontmatter is not valid YAML.",
   "error.skill.descriptionLength": "SKILL.md needs a description of 1 to {limit} characters.",
   "error.skill.nameMismatch": 'SKILL.md needs "name: {slug}", the same as its folder name.',
-  "error.skill.draftExpired": "The selected skill package expired. Choose it again.",
   "error.skill.localHasNoVersion": "A local skill has no published version.",
-  "error.skill.publishLocalFirst": "Publish local skills separately before publishing this agent.",
   "error.skill.bundleMismatch": "The downloaded skill did not match its signed catalog record.",
   "error.skill.metadataMismatch": "The downloaded skill metadata does not match the catalog.",
   "error.skill.folderTaken": "Another installed skill uses this folder name.",
@@ -38,15 +36,10 @@ export const messages = defineMessages("error.skill", {
   "error.skill.localLibraryUnavailable": "Local skill library is unavailable.",
   "error.skill.lockInvalid": "The installed skill record is invalid. It was left unchanged.",
   "error.skill.installPathSymlink": "Skill installation paths cannot contain symbolic links.",
-  "error.skill.duplicateSlug": 'Two skills are named "{slug}". Rename one of them before publishing.',
-  "error.skill.publishNeedsRepair": "{name} has local changes or needs repair before publishing.",
-  "error.skill.publishUntracked":
-    "{name} was installed before exact-version tracking. Update or repair it before publishing.",
   "error.skill.tooManySkills": "An agent can have up to {limit} skills.",
   "error.skill.ownSkillExists":
     "This agent already has its own skill named {slug}. Ask the agent to rename or delete that skill, then add this skill again.",
   "error.skill.managedSlug": "Marion Agent gives every agent its own {slug} skill. Give this skill a different name.",
-  "error.skill.templateMarkdownTooLarge": "{name}: SKILL.md is larger than 64 KB. Shorten it before publishing.",
   "error.skill.localNoRevisions": "Local skill has no published revisions.",
   "error.skill.localNotFound": "This local skill does not exist. Check its ID in the list of local skills.",
   "error.skill.localRevisionNotFound": "This local skill has no revision {revision}. Its latest revision is {latest}.",
@@ -69,5 +62,4 @@ export const messages = defineMessages("error.skill", {
     "GitHub limits how often Marion Agent can read it without an account. Try again in one hour.",
   "error.skill.githubTooLarge": "Marion Agent cannot read all files of {repository}. The repository is too large.",
   "error.skill.githubHostTooOld": "Update this server to add skills from GitHub.",
-  "error.skill.publishGithub": "{name} comes from GitHub. You can publish only the skills that you made.",
 });

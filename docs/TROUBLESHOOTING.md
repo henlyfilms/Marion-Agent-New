@@ -67,18 +67,16 @@ voice prompts show an error. Use a newer distribution. The arm64 AppImage needs 
 
 ## Marion Agent is slow or stops because of the GPU on Linux
 
-On Linux, Marion Agent uses the GPU until the GPU fails on your computer. If the GPU process crashes, or a
-start stops in its first 30 seconds, Marion Agent writes `gpu-crash.json` or `gpu-start.json` in
-`~/.config/Marion`. While one of these files is there, Marion Agent renders on the CPU. A start that
-stops with no crash, for example a kill or a power loss, gets one more try with the GPU; a second
-stop in a row turns it off. An update with a new Chromium version tries the GPU again. Marion Agent
-ignores these files when Marion Agent 0.75.0 or earlier wrote them: those versions could write them by
-mistake after a reboot or a GPU reset. A GPU process restart after a lost GPU context, for example
-after suspend, does not count. A GPU process that stops while Marion Agent quits or the computer shuts down
-or restarts does not count either. A server (`MARION_SERVER=1` or a hosted server) always renders on the
-CPU, and its browser runs WebGL on the CPU (SwiftShader) for sites such as the Figma editor. A GPU
-process crash on a server writes `gpu-crash.json` and turns off WebGL at the next start. Chromium
-also renders on the CPU when it blocks the GPU driver, for example in a remote desktop.
+On Linux, Marion Agent uses the GPU until the GPU fails on your computer. If the GPU process
+crashes, or a start stops in its first 30 seconds, Marion Agent writes `gpu-crash.json` or
+`gpu-start.json` in `~/.config/Marion`. While one of these files is there, Marion Agent renders on
+the CPU. A start that stops with no crash, for example a kill or a power loss, gets one more try
+with the GPU; a second stop in a row turns it off. An update with a new Chromium version tries the
+GPU again. Marion Agent ignores these files when Marion Agent 0.75.0 or earlier wrote them: those
+versions could write them by mistake after a reboot or a GPU reset. A GPU process restart after a
+lost GPU context, for example after suspend, does not count. A GPU process that stops while Marion
+Agent quits or the computer shuts down or restarts does not count either. A GPU process crash on a
+server writes `gpu-crash.json` and turns off WebGL at the next start.
 
 When Marion Agent renders on the CPU, dialogs and panels do not blur what is behind them, agent
 avatars do not move, and a theme change does not show its sweep. These effects used the most CPU time.
@@ -276,14 +274,9 @@ laptop lid, or a sleep that you select, still sleeps the computer, unless macOS 
 display (closed-display mode). On battery power, the computer sleeps as usual, unless you also turn
 on **Also on battery**.
 
-`pmset -g assertions` can show a Marion Agent entry named `WebRTC has active PeerConnections`. It
-exists only while another device is connected to this computer, so the computer can sleep after that
-device disconnects. With the setting on, the entry is named `Electron`.
-
 To see when a Mac slept, run `pmset -g log | grep -E " Sleep | Wake "`. `logs/main/main.log` (see
 [Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when Marion Agent
-starts to keep it awake. For routines that run when no computer of yours is on, use a
-hosted server or a self-hosted server.
+starts to keep it awake.
 
 ## Reset Marion Agent
 
