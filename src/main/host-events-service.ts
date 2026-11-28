@@ -21,7 +21,11 @@ import {
   WEBHOOK_DELIVERY_BODY_BYTES_LIMIT,
   type WebhookDeliveryStatus,
 } from "@openbot/contracts/signal-protocol/messages";
-import { STANDARD_WEBHOOKS_FORMAT, WEBHOOK_ROUTES_LIMIT } from "@openbot/contracts/signal-protocol/webhook-route";
+import {
+  STANDARD_WEBHOOKS_FORMAT,
+  WEBHOOK_ROUTES_LIMIT,
+  type WebhookSignatureFormat,
+} from "@openbot/contracts/signal-protocol/webhook-route";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
@@ -46,10 +50,18 @@ import {
   WebhookRouteConflict,
 } from "./host-events-api";
 import type { SecretCipher } from "./provider-credential-store";
-import type { WebhookIngressDelivery } from "./signal-ingress";
 import { signWebhookBody, verifyStandardWebhookSignature, verifyWebhookSignature } from "./webhook-security";
 
 const logger = createOpenBotLogger("host-events");
+
+export interface WebhookIngressDelivery {
+  routeId: string;
+  deliveryId: string;
+  timestamp: string;
+  signature: string;
+  body: Uint8Array;
+  format?: WebhookSignatureFormat;
+}
 const DEFAULT_ACTIVITY_LIMIT = 50;
 const DEFAULT_RUN_LIMIT = 10;
 const TEST_EVENT_TYPE = "openbot.test";
@@ -120,7 +132,7 @@ export interface HostEventsServiceOptions {
   agentKeys?: HostAgentWebhookKeys;
   workflows?: HostWorkflowWebhooks;
   cipher: SecretCipher;
-  relay: HostWebhookRelay;
+  relay?: HostWebhookRelay;
   accountPrincipal: () => string | null;
   onDelivery?: (report: WebhookDeliveryReport) => void;
 }
@@ -280,7 +292,7 @@ export class HostEventsService implements HostEventsApi {
   }
 
   getStatus() {
-    return Effect.sync(() => ({ supported: true, connected: this.#options.relay.connected() }));
+    return Effect.sync(() => ({ supported: true, connected: this.#options.relay?.connected() ?? false }));
   }
 
   readonly listRoutines = Effect.fn("HostEvents.listRoutines")(function* (
@@ -471,6 +483,7 @@ export class HostEventsService implements HostEventsApi {
   readonly syncRoutes = Effect.fn("HostEvents.syncRoutes")(
     function* (this: HostEventsService, options: { all: boolean }) {
       const { relay } = this.#options;
+      if (!relay) return true;
       const syncPrincipal = this.#accountPrincipal;
       const syncGeneration = this.#accountGeneration;
       const isCurrent = () =>
@@ -565,7 +578,7 @@ export class HostEventsService implements HostEventsApi {
     if (principalId === this.#accountPrincipal) return;
     this.#accountPrincipal = principalId;
     this.#accountGeneration += 1;
-    this.#options.relay.setAccountActive(principalId !== null);
+    this.#options.relay?.setAccountActive(principalId !== null);
   }
 
   readonly #deliver = Effect.fn("HostEvents.deliver")(function* (

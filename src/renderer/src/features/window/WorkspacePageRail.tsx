@@ -165,11 +165,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
               view={layout.serverView()}
               onViewChange={layout.setServerView}
               onSelect={serverActions.select}
-              onAdd={serverActions.add}
-              onCreateLocal={serverActions.addMenuCreateLocal()}
-              onInstallServer={serverActions.addMenuInstallServer()}
-              addCreatesServer={serverActions.addCreatesServer()}
-              hiddenServers={serverActions.hiddenServers()}
               credits={windowPage.creditsMenu()}
               {...serverActions.callbacks}
             />

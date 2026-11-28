@@ -14,21 +14,19 @@ export interface McpOAuthRedirectServer {
 }
 
 export interface McpOAuthRedirectServerOptions {
-  deliver: (state: string, code: string, query: string) => boolean | "relayed" | Promise<boolean>;
-  relayRefusal: (state: string, query: string) => void;
+  deliver: (state: string, code: string) => boolean | Promise<boolean>;
   language: Pick<LanguageService, "locale" | "translate">;
   preferredPort?: number;
 }
 
 export async function startMcpOAuthRedirectServer({
   deliver,
-  relayRefusal,
   language,
   preferredPort,
 }: McpOAuthRedirectServerOptions): Promise<McpOAuthRedirectServer> {
   const server = await startLoopbackCallbackServer({
     paths: MCP_OAUTH_REDIRECT_PATHS,
-    receive: (url) => receiveGrant(url, deliver, relayRefusal),
+    receive: (url) => receiveGrant(url, deliver),
     language,
     port: { preferred: preferredPort },
     noPort: () => new Error("The MCP sign-in listener was given no port."),
@@ -42,17 +40,13 @@ export async function startMcpOAuthRedirectServer({
 function receiveGrant(
   url: URL,
   deliver: McpOAuthRedirectServerOptions["deliver"],
-  relayRefusal: McpOAuthRedirectServerOptions["relayRefusal"],
 ): CallbackAnswer | Promise<CallbackAnswer> {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  if (url.searchParams.get("error")) {
-    if (state) relayRefusal(state, url.search.slice(1));
-    return { status: 400, message: "error.mcp.redirectRefused" };
-  }
+  if (url.searchParams.get("error")) return { status: 400, message: "error.mcp.redirectRefused" };
 
   if (!code || !state) return { status: 400, message: "error.mcp.redirectNotSignIn" };
-  const delivered = deliver(state, code, url.search.slice(1));
+  const delivered = deliver(state, code);
   if (delivered instanceof Promise)
     return delivered.then(
       (saved): CallbackAnswer =>
@@ -61,5 +55,5 @@ function receiveGrant(
           : { status: 400, message: "error.mcp.redirectNotSaved" },
     );
   if (!delivered) return { status: 400, message: "error.mcp.redirectNoSignIn" };
-  return { status: 200, message: delivered === "relayed" ? "error.mcp.redirectRelayed" : "error.mcp.redirectSignedIn" };
+  return { status: 200, message: "error.mcp.redirectSignedIn" };
 }

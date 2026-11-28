@@ -481,12 +481,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     serverId: () => deps.props.server?.id ?? "local",
     calls: () => {
       const agent = conversationRuntime(deps.props).agent;
-      const stop = agent.stopAttachmentDownload;
-      return {
-        open: (input) => agent.openAttachment(input),
-        stop: stop && ((attachmentId) => stop(attachmentId)),
-        subscribe: agent.onAttachmentDownload,
-      };
+      return { open: (input) => agent.openAttachment(input) };
     },
     target: () => {
       const agentId = conversationOwnerId(deps.props);

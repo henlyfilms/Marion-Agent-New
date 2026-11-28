@@ -25,8 +25,6 @@ export function McpSignInAppSection(props: {
   api: McpPanelSignInApp;
   mcpServerId: string | null;
   urlChanged: boolean;
-  hostName?: string | undefined;
-  relayed?: boolean | undefined;
   disabled: boolean;
 }) {
   const { t, errorMessage } = useText();
@@ -170,16 +168,7 @@ export function McpSignInAppSection(props: {
             {state.loadError}
           </Text>
         </Show>
-        <Field
-          label={t("mcp.panel.callbackUrl")}
-          description={
-            props.hostName
-              ? t(props.relayed ? "mcp.panel.callbackUrlRelayed" : "mcp.panel.callbackUrlOnHost", {
-                  host: props.hostName,
-                })
-              : t("mcp.panel.callbackUrlDescription")
-          }
-        >
+        <Field label={t("mcp.panel.callbackUrl")} description={t("mcp.panel.callbackUrlDescription")}>
           <div class="server-mcp-callback">
             <Show
               when={state.stored?.redirectUrl}

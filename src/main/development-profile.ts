@@ -58,18 +58,3 @@ export function developmentUserDataName(profile: DevelopmentProfile, instanceId:
   const base = profile === "test-client" ? "OpenBot Dev Test Client" : "OpenBot Dev";
   return instanceId ? `${base} ${instanceId}` : base;
 }
-
-export function shouldAutoStartHost(input: {
-  configured: boolean;
-  enabledOnLaunch: boolean;
-  remoteRole?: "host" | "client" | null;
-}): boolean {
-  return input.remoteRole !== "client" && input.configured && input.enabledOnLaunch;
-}
-
-export function shouldShowDevelopmentWindow(input: {
-  remoteRole: "host" | "client" | null;
-  testClientEnabled: boolean;
-}): boolean {
-  return input.remoteRole !== "host" || !input.testClientEnabled;
-}

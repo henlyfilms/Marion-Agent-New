@@ -138,23 +138,12 @@ export function createMockBrowser(
       return clone(preview);
     },
     setVisible: async () => undefined,
-    startLiveView: async (tabId) => {
-      emit(browserLiveViewListeners, { type: "stopped", tabId, reason: "The preview has no host to watch." });
-    },
-    stopLiveView: async () => undefined,
-    sendLiveViewInput: async () => undefined,
-    onLiveViewEvent: (listener) => {
-      browserLiveViewListeners.add(listener);
-      return () => browserLiveViewListeners.delete(listener);
-    },
     onDisplayState: (listener) => {
       browserDisplayListeners.add(listener);
       return () => browserDisplayListeners.delete(listener);
     },
     openPictureInPicture: async (bounds) => bounds ?? { x: 16, y: 16, width: 420, height: 300 },
     closePictureInPicture: async () => undefined,
-    openLocalSignIn: async () => ({ signedIn: false }),
-    finishLocalSignIn: async ({ send }) => (send ? { cookies: 12, signedIn: true } : null),
     answerHttpSignIn: async ({ tabId }) => {
       if (!browserTabs.some((tab) => tab.id === tabId && tab.httpSignIn))
         throw new Error(sourceText("error.backend.browserHttpSignInInactive"));

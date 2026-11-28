@@ -46,7 +46,6 @@ const plistPath = resolve(contentsPath, "Info.plist");
 const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
 const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.dylib", "libonnxruntime.dylib"];
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
-const remoteRuntimePath = resolve(resourcesPath, "remote-desktop-runtime/darwin", architecture);
 const cuaDriverPath = resolve(resourcesPath, "cua-driver/darwin", architecture);
 const databaseHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/agent-database-host.js");
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
@@ -81,34 +80,18 @@ await Promise.all([
   access(databaseHostPath),
   access(voiceHostPath),
   access(speechHostPath),
-  access(resolve(resourcesPath, "remote-desktop-runtime/licenses/Sunshine-GPL-3.0.txt")),
-  access(resolve(resourcesPath, "remote-desktop-runtime/licenses/moonlight-web-stream-GPL-3.0.txt")),
-  access(resolve(resourcesPath, "remote-desktop-runtime/source-manifest.json")),
-  access(resolve(resourcesPath, "remote-desktop-runtime/DISTRIBUTION-SHA256SUMS.txt")),
-  access(resolve(resourcesPath, "remote-desktop-runtime/sources/Sunshine-v2026.516.143833-source.tar.gz")),
-  access(resolve(resourcesPath, "remote-desktop-runtime/sources/sunshine-v2026.516.143833-openbot.patch")),
-  access(resolve(resourcesPath, "remote-desktop-runtime/sources/moonlight-web-stream-v2.10.0-openbot-source.tar.gz")),
-  access(resolve(resourcesPath, "remote-desktop-runtime/sources/moonlight-web-stream-v2.10.0-openbot.patch")),
-  access(resolve(remoteRuntimePath, "Sunshine.app/Contents/MacOS/Sunshine")),
-  access(resolve(remoteRuntimePath, "web-server")),
-  access(resolve(remoteRuntimePath, "streamer")),
-  access(resolve(remoteRuntimePath, "static/stream.html")),
-  access(resolve(remoteRuntimePath, "SHA256SUMS.txt")),
   access(resolve(cuaDriverPath, "cua-driver")),
   access(resolve(cuaDriverPath, "LICENSE.md")),
 ]);
 await Promise.all(["win32", "linux"].map((name) => assertAbsent(resolve(resourcesPath, "cua-driver", name))));
 const otherArchitecture = architecture === "arm64" ? "x64" : "arm64";
-await Promise.all(
-  ["remote-desktop-runtime", "cua-driver"].map((name) =>
-    assertAbsent(resolve(resourcesPath, name, "darwin", otherArchitecture)),
-  ),
-);
+await assertAbsent(resolve(resourcesPath, "cua-driver", "darwin", otherArchitecture));
 assertCuaDriverSignature(resolve(cuaDriverPath, "cua-driver"));
 await verifyPackagedIcon(packagedIconPath, sourceIconPath);
 await verifyPackagedIconCatalog(packagedIconCatalogPath, sourceIconCatalogPath);
 await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve(resourcesPath, name))));
 await assertAbsent(resolve(resourcesPath, "cloudflared"));
+await assertAbsent(resolve(resourcesPath, "remote-desktop-runtime"));
 await assertAbsent(
   resolve(resourcesPath, `app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-${architecture}`),
 );
@@ -183,10 +166,6 @@ if (
   throw new Error("The on-demand voice models must not be in the application.");
 }
 
-for (const name of ["Sunshine.app", "web-server", "streamer"]) {
-  run("codesign", ["--verify", "--strict", "--verbose=2", resolve(remoteRuntimePath, name)]);
-}
-
 const fuses = await getCurrentFuseWire(executablePath);
 const expectedFuses: Array<[FuseV1Options, number]> = [
   [FuseV1Options.RunAsNode, FUSE_DISABLED],
@@ -208,7 +187,7 @@ await verifyLaunch(executablePath);
 
 logger.info(`Verified ${appPath}`);
 logger.info(
-  `OpenBot ${String(packageJson.version)} · ${machOArchitecture} · icon · GPL remote runtime · WebRTC remote stack · ASAR integrity · hardened fuses · launch`,
+  `OpenBot ${String(packageJson.version)} · ${machOArchitecture} · icon · ASAR integrity · hardened fuses · launch`,
 );
 
 function expectEqual(actual: unknown, expected: unknown, label: string): void {

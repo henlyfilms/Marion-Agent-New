@@ -11,8 +11,6 @@ export interface SettingsPort {
   listExternalLinkBrowsers: OpenBotDesktopApi["listExternalLinkBrowsers"];
   chooseExternalLinkApp: OpenBotDesktopApi["chooseExternalLinkApp"];
   onExternalLinkFallback: OpenBotDesktopApi["onExternalLinkFallback"];
-  getRemoteNetworkRoute: OpenBotDesktopApi["getRemoteNetworkRoute"];
-  getRemoteSessionReusePreference: OpenBotDesktopApi["getRemoteSessionReusePreference"];
   onAgentMemoryLimitPreference: OpenBotDesktopApi["onAgentMemoryLimitPreference"];
   onAnalyticsPreference: OpenBotDesktopApi["onAnalyticsPreference"];
   onApprovalAutomation: OpenBotDesktopApi["onApprovalAutomation"];
@@ -21,16 +19,9 @@ export interface SettingsPort {
   setAnalyticsPreference: OpenBotDesktopApi["setAnalyticsPreference"];
   setAppBehaviorPreference: OpenBotDesktopApi["setAppBehaviorPreference"];
   setExternalLinkPreference: OpenBotDesktopApi["setExternalLinkPreference"];
-  setRemoteNetworkRoute: OpenBotDesktopApi["setRemoteNetworkRoute"];
-  setRemoteSessionReusePreference: OpenBotDesktopApi["setRemoteSessionReusePreference"];
   agent: Pick<
     OpenBotDesktopApi["agent"],
-    | "listAgents"
-    | "updateAgent"
-    | "listAgentNotificationLevels"
-    | "setAgentNotificationLevel"
-    | "onScopedEvent"
-    | "onSyncChanged"
+    "listAgents" | "updateAgent" | "listAgentNotificationLevels" | "setAgentNotificationLevel" | "onScopedEvent"
   >;
   dynamicIsland: Pick<
     OpenBotDesktopApi["dynamicIsland"],

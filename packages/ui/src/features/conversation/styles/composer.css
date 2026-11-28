@@ -4,28 +4,6 @@
   padding: 0 var(--openbot-space-1-5) var(--openbot-space-1-5);
 }
 
-.team-typing-dots {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.team-typing-dots i {
-  width: 3px;
-  height: 3px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-success);
-  animation: typing-dot-pulse 900ms ease-in-out infinite;
-}
-
-.team-typing-dots i:nth-child(2) {
-  animation-delay: var(--openbot-duration-fast);
-}
-
-.team-typing-dots i:nth-child(3) {
-  animation-delay: var(--openbot-duration-overlay);
-}
-
 :root[data-openbot-ambient-motion-paused]
   :is(
     .agent-row-thinking-dots i,
@@ -49,7 +27,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .agent-row-thinking-dots i,
-  .team-typing-dots i,
   .image-generation-dots,
   .image-generation-glow,
   .image-generation-canvas,
@@ -918,6 +895,7 @@
     opacity: 0;
     transform: translateY(5px) scaleY(0.94);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scaleY(1);

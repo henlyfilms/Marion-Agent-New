@@ -26,7 +26,6 @@ import {
   type TestCompanySignInResult,
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
-import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
 import {
   createMobileConnectUrl,
   isMobileConnectHostBinding,
@@ -91,8 +90,6 @@ import {
   type RemoteMemberRecord,
 } from "./central-auth-records";
 import { awaitCompanySignIn, type CompanySignInBrowser, CompanySignInBrowserError } from "./company-sign-in-browser";
-import type { NotificationRelayRequest } from "./push-notifications";
-import type { WatchWidgetPush } from "./watch-widget-push";
 
 interface CentralAuthEvents {
   changed: [state: CentralAuthState];
@@ -1008,99 +1005,6 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
           body: JSON.stringify({ machineToken, chatId }),
         },
         () => undefined,
-      );
-    },
-    (operation) => this.#owned(operation),
-  ).bind(this);
-
-  readonly sendLiveActivityPush = Effect.fn("CentralAuth.sendLiveActivityPush")(
-    function* (
-      this: CentralAuthManager,
-      hostId: string,
-      push: LiveActivityRelayPush,
-    ): Effect.fn.Return<"sent" | "gone", CentralAuthOperationError, CentralAuthTransport> {
-      const machineToken = yield* this.#hostMachineToken(hostId);
-      return yield* Effect.gen({ self: this }, function* (): Effect.fn.Return<
-        "sent" | "gone",
-        CentralAuthOperationError,
-        CentralAuthTransport
-      > {
-        yield* this.#requestEffect(
-          `/v2/remote/hosts/${encodeURIComponent(hostId)}/live-activity`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ machineToken, ...push }),
-          },
-          () => undefined,
-        );
-        return "sent";
-      }).pipe(
-        Effect.catch(({ cause: error }) =>
-          Effect.gen({ self: this }, function* (): Effect.fn.Return<
-            "sent" | "gone",
-            CentralAuthOperationError,
-            CentralAuthTransport
-          > {
-            if (error instanceof AuthApiError && error.status === 410) return "gone";
-            return yield* new CentralAuthOperationError({ cause: error });
-          }),
-        ),
-      );
-    },
-    (operation) => this.#owned(operation),
-  ).bind(this);
-
-  readonly sendWatchWidgetPush = Effect.fn("CentralAuth.sendWatchWidgetPush")(
-    function* (
-      this: CentralAuthManager,
-      hostId: string,
-      push: WatchWidgetPush,
-    ): Effect.fn.Return<"sent" | "gone", CentralAuthOperationError, CentralAuthTransport> {
-      const machineToken = yield* this.#hostMachineToken(hostId);
-      return yield* this.#requestEffect(
-        `/v2/remote/hosts/${encodeURIComponent(hostId)}/widget-push`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ machineToken, token: push.token, environment: push.environment }),
-        },
-        () => undefined,
-      ).pipe(
-        Effect.as("sent" as const),
-        Effect.catch(({ cause: error }) =>
-          error instanceof AuthApiError && error.status === 410
-            ? Effect.succeed("gone" as const)
-            : Effect.fail(new CentralAuthOperationError({ cause: error })),
-        ),
-      );
-    },
-    (operation) => this.#owned(operation),
-  ).bind(this);
-
-  readonly sendPushNotification = Effect.fn("CentralAuth.sendPushNotification")(
-    function* (
-      this: CentralAuthManager,
-      hostId: string,
-      request: NotificationRelayRequest,
-    ): Effect.fn.Return<"sent" | "gone", CentralAuthOperationError, CentralAuthTransport> {
-      const machineToken = yield* this.#hostMachineToken(hostId);
-      const route = request.platform === "android" ? "android-notification" : "notification";
-      return yield* this.#requestEffect(
-        `/v2/remote/hosts/${encodeURIComponent(hostId)}/${route}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ machineToken, ...request.push }),
-        },
-        () => undefined,
-      ).pipe(
-        Effect.as("sent" as const),
-        Effect.catch(({ cause: error }) =>
-          error instanceof AuthApiError && error.status === 410
-            ? Effect.succeed("gone" as const)
-            : Effect.fail(new CentralAuthOperationError({ cause: error })),
-        ),
       );
     },
     (operation) => this.#owned(operation),

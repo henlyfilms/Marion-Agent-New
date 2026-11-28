@@ -154,29 +154,6 @@
   animation: settings-mobile-connect-check-draw 360ms var(--openbot-duration-fast) var(--openbot-ease-out) forwards;
 }
 
-.settings-mobile-phones {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--openbot-space-2);
-}
-
-.settings-mobile-phones-empty {
-  grid-column: 1 / -1;
-  display: grid;
-  justify-items: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-8) var(--openbot-space-6);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-  text-align: center;
-}
-
-.settings-mobile-phones-empty > .ui-button {
-  margin-top: var(--openbot-space-2);
-}
-
-.settings-mobile-phones-empty-title,
 .settings-mobile-phone-name {
   color: var(--openbot-text-primary);
   font-weight: var(--openbot-weight-semibold);
@@ -196,117 +173,6 @@
 .settings-mobile-phones-empty-icon > svg {
   width: var(--openbot-icon-lg);
   height: var(--openbot-icon-lg);
-}
-
-.settings-mobile-phone-card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--openbot-space-3);
-  min-width: 0;
-  padding: var(--openbot-space-3) var(--openbot-space-4);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-  transition: opacity var(--openbot-duration-overlay) var(--openbot-ease-out);
-}
-
-@starting-style {
-  .settings-mobile-phone-card {
-    opacity: 0;
-  }
-}
-
-.settings-mobile-phone-icon {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control-active);
-  color: var(--openbot-text-secondary);
-}
-
-.settings-mobile-phone-icon[data-active] {
-  background: var(--openbot-accent-soft);
-  color: var(--openbot-accent-text);
-}
-
-.settings-mobile-phone-icon > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-}
-
-.settings-mobile-phone-copy {
-  min-width: 0;
-  display: grid;
-  flex: 1;
-  gap: var(--openbot-space-0-5);
-}
-
-.settings-mobile-phone-via {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--openbot-space-1);
-  margin-top: var(--openbot-space-1);
-  color: var(--openbot-text-dim);
-  font-size: var(--openbot-text-sm);
-}
-
-.settings-mobile-phone-via > svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
-}
-
-.settings-mobile-link-card-slot {
-  display: grid;
-  gap: var(--openbot-space-1);
-}
-
-.settings-mobile-link-card.ui-button {
-  height: auto;
-  justify-content: flex-start;
-  border-style: dashed;
-  font-weight: var(--openbot-weight-regular);
-  text-align: start;
-  white-space: normal;
-}
-
-.settings-mobile-link-card-hint {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-}
-
-.settings-mobile-link-card-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-1);
-}
-
-.settings-mobile-route-chip.ui-button > svg:last-child {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
-  color: var(--openbot-text-dim);
-}
-
-.settings-mobile-route-popover.ui-popover-menu-surface {
-  width: 340px;
-  display: grid;
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-3);
-}
-
-.settings-mobile-route-popover-title {
-  margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
-}
-
-.settings-mobile-route-popover-description {
-  margin: 0 0 var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
 }
 
 .settings-mobile-dialog.ui-dialog-content {
@@ -497,8 +363,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .settings-mobile-connect-qr-stage .ui-qr-code,
-  .settings-mobile-phone-card {
+  .settings-mobile-connect-qr-stage .ui-qr-code {
     transition: none;
   }
 

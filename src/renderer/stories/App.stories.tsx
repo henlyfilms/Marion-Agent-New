@@ -6,10 +6,7 @@ import { App } from "../src/App";
 import { LEFT_PANEL_COLLAPSED_STORAGE_KEY, SERVER_VIEW_STORAGE_KEY } from "../src/layout-constants";
 import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
-import { STORY_AGENT_STATUS, STORY_AGENT_SUMMARIES, STORY_APP_INFO, STORY_SERVERS } from "./fixtures";
-
-const [storyLocalServer, storyRemoteServer] = STORY_SERVERS;
-if (!storyLocalServer || !storyRemoteServer) throw new Error("Story server fixtures need a local and a remote server.");
+import { STORY_AGENT_STATUS, STORY_AGENT_SUMMARIES, STORY_APP_INFO } from "./fixtures";
 
 const meta = {
   title: "App",
@@ -47,34 +44,6 @@ export const ExpandedSidebar: Story = {
 
 export const ServerRailView: Story = {
   render: () => <SidebarStatePlayground compact={false} serverView="rail" />,
-};
-
-const SLOW_REMOTE_LOAD_MS = 15_000;
-
-function SlowRemotePlayground() {
-  useStoredLayoutValue(LEFT_PANEL_COLLAPSED_STORAGE_KEY, "false");
-  useStoredLayoutValue(SERVER_VIEW_STORAGE_KEY, "rail");
-  return (
-    <OpenBotPlayground
-      dependencies={{
-        createMock: (options) => {
-          const mock = createMockOpenBot(options);
-          const listAgents = mock.api.agent.listAgents;
-          mock.api.agent.listAgents = async (serverId) => {
-            if (serverId === storyRemoteServer?.id)
-              await new Promise((resolve) => setTimeout(resolve, SLOW_REMOTE_LOAD_MS));
-            return listAgents(serverId);
-          };
-          return mock;
-        },
-        renderApp: () => <App />,
-      }}
-    />
-  );
-}
-
-export const SlowRemoteServer: Story = {
-  render: () => <SlowRemotePlayground />,
 };
 
 export const CompactSidebar: Story = {
@@ -154,99 +123,7 @@ export const EmptyWorkspace: Story = {
     <OpenBotPlayground
       options={{
         agents: [],
-        servers: STORY_SERVERS.filter((server) => server.kind === "local"),
-        presence: { serverId: "local", updatedAt: "2026-08-24T12:00:00.000Z", members: [] },
-        directThreads: [],
-        teamMembers: [],
         browserTabs: [],
-        remoteDesktopSessions: [],
-      }}
-    />
-  ),
-};
-
-export const IncompatibleRemoteHost: Story = {
-  render: () => (
-    <OpenBotPlayground
-      options={{
-        servers: [
-          { ...storyLocalServer, active: false },
-          {
-            ...storyRemoteServer,
-            active: true,
-            state: "incompatible",
-            compatibility: {
-              localAppVersion: "44.0.0",
-              hostAppVersion: "42.0.0",
-              localProtocol: { minimum: 2, maximum: 2 },
-              hostProtocol: { minimum: 1, maximum: 1 },
-              negotiatedProtocol: null,
-              capabilities: [],
-            },
-            issue: {
-              code: "host_update_required",
-              message: "Update OpenBot on the host.",
-              retryable: true,
-            },
-          },
-        ],
-      }}
-    />
-  ),
-};
-
-export const DifferentRemoteVersions: Story = {
-  render: () => (
-    <OpenBotPlayground
-      options={{
-        servers: [
-          { ...storyLocalServer, active: false },
-          {
-            ...storyRemoteServer,
-            active: true,
-            compatibility: {
-              localAppVersion: "44.0.0",
-              hostAppVersion: "43.0.0",
-              localProtocol: { minimum: 1, maximum: 1 },
-              hostProtocol: { minimum: 1, maximum: 1 },
-              negotiatedProtocol: 1,
-              capabilities: [
-                "agent-runtime-snapshots",
-                "browser-control",
-                "conversation-pagination",
-                "direct-messages",
-                "remote-desktop",
-                "sidebar-layout",
-              ],
-            },
-            connectionSequence: 1,
-          },
-        ],
-      }}
-    />
-  ),
-};
-
-export const RemoteHostUpdate: Story = {
-  render: () => (
-    <OpenBotPlayground
-      options={{
-        servers: [
-          storyLocalServer,
-          {
-            ...storyRemoteServer,
-            active: false,
-            compatibility: {
-              localAppVersion: "0.24.0",
-              hostAppVersion: "0.23.0",
-              localProtocol: { minimum: 1, maximum: 1 },
-              hostProtocol: { minimum: 1, maximum: 1 },
-              negotiatedProtocol: 1,
-              capabilities: ["host-admin-v1", "host-update-v1", "host-release-v1", "sidebar-layout"],
-            },
-            connectionSequence: 1,
-          },
-        ],
       }}
     />
   ),
@@ -376,42 +253,4 @@ export const AgentsWaitingForInput: Story = {
 
 export const CompactAgentsWaitingForInput: Story = {
   render: () => <WaitingForInputPlayground compact />,
-};
-
-function paywallServers(role: "owner" | "member"): MockOpenBotOptions {
-  if (!storyLocalServer || !storyRemoteServer) return {};
-  return {
-    servers: [
-      { ...storyLocalServer, active: false },
-      {
-        ...storyRemoteServer,
-        active: true,
-        role,
-        paymentRequired: true,
-        ...(role === "owner"
-          ? {
-              customPlan: {
-                name: "Business",
-                amount: 89_000,
-                currency: "eur",
-                interval: "month",
-                vcpu: 16,
-                memoryGb: 64,
-                storageGb: 500,
-                personalizedSupport: true,
-              },
-            }
-          : {}),
-      },
-    ],
-    agents: [],
-  };
-}
-
-export const CustomServerPaywall: Story = {
-  render: () => <SidebarStatePlayground compact={false} serverView="menu" options={paywallServers("owner")} />,
-};
-
-export const CustomServerPaywallMember: Story = {
-  render: () => <SidebarStatePlayground compact={false} serverView="menu" options={paywallServers("member")} />,
 };

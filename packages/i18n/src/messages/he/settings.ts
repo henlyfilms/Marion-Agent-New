@@ -188,9 +188,6 @@ export const messages = {
   "settings.backgroundProcesses.stop": "עצירה",
   "settings.backgroundProcesses.stopLabel": "עצירת תהליך {pid}",
   "settings.backgroundProcesses.stopFailed": "לא ניתן לעצור את התהליך.",
-  "settings.keepRemoteSessions.title": "חיבור מהיר לשרתים",
-  "settings.keepRemoteSessions.description":
-    "שמירת החיבור לשרתים שהצטרפו אליהם בין הפעלות. OpenBot מתחיל מהר יותר בערך בשנייה. כשיוצאים מ-OpenBot, שירות OpenBot אינו סוגר את החיבור.",
   "settings.permissions.title": "הרשאות",
   "settings.notifications.whatYouHear": "על מה מתקבלות התראות",
   "settings.notifications.allDevices": "כל המכשירים שלי",

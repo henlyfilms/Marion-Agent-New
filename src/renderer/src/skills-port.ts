@@ -22,9 +22,6 @@ export interface SkillsPort {
     | "listMcpServers"
     | "listMcpSignIns"
     | "mcpSignInApp"
-    | "mcpSignInPage"
-    | "mcpSignInRelay"
-    | "openMcpSignInRelay"
     | "onEvent"
     | "readGithubSkills"
     | "removeMcpServer"
@@ -39,7 +36,6 @@ export interface SkillsPort {
     | "testMcpServer"
     | "uninstallAgentSkill"
   >;
-  hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getAgentAccess">;
   marketplaceAgents: Pick<OpenBotDesktopApi["marketplaceAgents"], "get" | "getListing" | "install" | "list">;
   macAutomation: Pick<OpenBotDesktopApi["macAutomation"], "request">;
   skills: Pick<

@@ -17,9 +17,6 @@ const HAND_WRITTEN_METHODS: ReadonlyMap<string, IpcEndpoint | null> = new Map<st
   ["agent.discardAttachmentImport", null],
   ["agent.addDroppedAgentFolder", null],
   ["agent.onEvent", IPC_ENDPOINTS.agent.scopedEvent],
-  ["servers.onPresence", IPC_ENDPOINTS.servers.scopedPresence],
-  ["servers.onDirectMessage", IPC_ENDPOINTS.servers.scopedDirectMessage],
-  ["servers.onDirectTyping", IPC_ENDPOINTS.servers.scopedDirectTyping],
 ]);
 
 const SANDBOX_MODULES = new Set(["electron", "events", "timers", "url"]);
@@ -70,11 +67,6 @@ for (const path of [...expected.keys(), ...HAND_WRITTEN_METHODS.keys()]) {
 for (const [path, endpoint] of expected) {
   const method = exposed.get(path);
   if (method !== undefined) checkCall(main, path, method, endpoint);
-}
-
-const teamWebrtc = runPreload("teamWebrtc.cjs");
-if (teamWebrtc.worlds.size > 0) {
-  failures.push(`teamWebrtc.cjs must expose no world; it exposes: ${[...teamWebrtc.worlds.keys()].join(", ")}.`);
 }
 
 const browserPage = runPreload("browserPage.cjs");

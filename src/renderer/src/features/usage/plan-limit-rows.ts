@@ -6,15 +6,14 @@ import { createMemo } from "solid-js";
 import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
-import { withHostAccountUsage } from "../agents/host-provider-accounts";
 
 export function usePlanLimitRows() {
   const text = useText();
   const auth = useAuth();
-  const { agentStatus, hostAccountLimits, agentList, modelOptions } = useAgents();
+  const { agentStatus, agentList, modelOptions } = useAgents();
   const { usageLimits, usageLimitedModels } = useTurns();
   return createMemo(() => {
-    const usage = withHostAccountUsage(auth.accountUsage(), hostAccountLimits());
+    const usage = auth.accountUsage();
     const rows = accountUsageProviderRows(usage, agentStatus().providers, text);
     const now = Date.now();
     const held = usageLimitedModels().filter((limit) => {

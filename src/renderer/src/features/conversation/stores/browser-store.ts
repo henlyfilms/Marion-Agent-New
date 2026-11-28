@@ -18,7 +18,6 @@ import {
 } from "../../browser/browser-window-model";
 import { answerLocationRequest } from "../../browser/device-location";
 import { serverSupportsCapability } from "../../servers/server-capabilities";
-import { conversationPort } from "../conversation-port";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps, ConversationTarget, RightPanelMode } from "../conversation-types";
 
@@ -33,39 +32,6 @@ export interface BrowserTakeoverResolutionState {
   preview: BrowserPreview | null;
   previewStatus: BrowserTakeoverPreviewState["status"];
   messageMarker: string | null;
-  signInBlocked?: { server: string; signingIn: boolean } | undefined;
-}
-
-export interface LocalSignIn {
-  tabId: string;
-  url: string;
-  site: string;
-  windowOpen: boolean;
-  pending: boolean;
-  error?: string | undefined;
-}
-
-function webHost(url: string | undefined): string | null {
-  if (!url || !/^https?:\/\//iu.test(url)) return null;
-  try {
-    return new URL(url).hostname || null;
-  } catch {
-    return null;
-  }
-}
-
-const LOOPBACK_HOST = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/iu;
-
-function returnsToBrowserComputer(redirect: string): boolean {
-  if (!URL.canParse(redirect)) return false;
-  const { protocol, hostname } = new URL(redirect);
-  return !/^https?:$/iu.test(protocol) || LOOPBACK_HOST.test(hostname);
-}
-
-function isLoopbackOAuthPage(url: string): boolean {
-  if (!URL.canParse(url)) return false;
-  const redirect = new URL(url).searchParams.get("redirect_uri");
-  return redirect !== null && returnsToBrowserComputer(redirect);
 }
 
 function canonicalBrowserUrl(url: string): string {
@@ -246,7 +212,6 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       preview: browserTakeoverPreview().preview,
       previewStatus: browserTakeoverPreview().status,
       messageMarker: latestMessageMarker(),
-      signInBlocked: blockedTakeoverSignIn(),
     } satisfies BrowserTakeoverResolutionState;
     const sideThread = request.threadId === deps.props.threads?.open?.threadId;
     const completed = await deps.props.onRespondToBrowserTakeover(
@@ -356,127 +321,18 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     return browserTabOwner(tab) !== undefined && browserInteractionAvailable() && !closingBrowserTabIds.has(tab.id);
   };
 
-  const [localSignIn, setLocalSignIn] = createSignal<LocalSignIn | null>(null);
-  const canSendLocalSignIn = (tab: BrowserTab | undefined) =>
-    !deps.props.runtime &&
-    deps.props.server?.kind === "remote" &&
-    serverSupportsCapability(deps.props.server, "browser-sign-in") &&
-    webHost(tab?.url) !== null;
-
-  const canSignInLocally = (tab: BrowserTab | undefined) =>
-    canSendLocalSignIn(tab) && !isLoopbackOAuthPage(tab?.url ?? "");
-
-  const canSignInTakeoverLocally = () => {
-    const tab = browserTakeoverTab();
-    if (tab === undefined || !browserTabs().some((entry) => entry.id === tab.id)) return false;
-    return deps.props.browserTakeover?.reason === "sign-in-blocked" ? canSendLocalSignIn(tab) : canSignInLocally(tab);
-  };
-
-  const takeoverNeedsDesktopSignIn = () =>
-    deps.props.runtime !== undefined && deps.props.browserTakeover?.reason === "sign-in-blocked";
-
-  function blockedTakeoverSignIn() {
-    const tab = browserTakeoverTab();
-    if (deps.props.browserTakeover?.reason !== "sign-in-blocked" || !tab || !canSignInTakeoverLocally())
-      return undefined;
-    return { server: deps.props.server?.name ?? "", signingIn: localSignIn()?.tabId === tab.id };
-  }
-
   createEffect(
     () => {
       const request = deps.takeoverPageRequest();
       if (!request || request.agentId !== deps.props.agent?.id) return undefined;
-      const tab = browserTabs().find((entry) => entry.id === request.tabId);
-      if (!tab) return undefined;
-      const signInFromCard = deps.props.browserTakeover?.tabId === tab.id && blockedTakeoverSignIn() !== undefined;
-      return { tab, signInFromCard };
+      return browserTabs().find((entry) => entry.id === request.tabId);
     },
-    (target) => {
-      if (!target) return;
+    (tab) => {
+      if (!tab) return;
       deps.setTakeoverPageRequest(null);
-      if (!target.signInFromCard) {
-        untrack(() => openBrowserTakeoverTab(target.tab));
-        return;
-      }
-      if (untrack(deps.panels.activeRightPanel) === "browser-expanded") deps.panels.setActiveRightPanel("browser");
+      untrack(() => openBrowserTakeoverTab(tab));
     },
   );
-
-  function updateLocalSignIn(tabId: string, change: Partial<LocalSignIn>) {
-    setLocalSignIn((current) => (current?.tabId === tabId ? { ...current, ...change } : current));
-  }
-
-  function openLocalSignInWindow(tabId: string, url: string) {
-    updateLocalSignIn(tabId, { windowOpen: true, error: undefined });
-    waitForLocalSignIn(tabId, url);
-  }
-
-  function waitForLocalSignIn(tabId: string, url: string) {
-    conversationPort()
-      .browser.openLocalSignIn({ tabId, url })
-      .then(
-        ({ signedIn }) => {
-          if (!signedIn) updateLocalSignIn(tabId, { windowOpen: false });
-          else if (localSignIn()?.tabId === tabId) void finishLocalSignIn(true);
-        },
-        (error: unknown) =>
-          updateLocalSignIn(tabId, {
-            windowOpen: false,
-            error: currentText().errorMessage(error, currentText().t("browser.signIn.failed")),
-          }),
-      );
-  }
-
-  function startLocalSignIn(tabId: string) {
-    const tab = allBrowserTabs().find((entry) => entry.id === tabId);
-    const site = webHost(tab?.url);
-    if (!tab || !site) return;
-    setLocalSignIn({ tabId, url: tab.url, site, windowOpen: true, pending: false });
-    openLocalSignInWindow(tabId, tab.url);
-  }
-
-  function signInTakeoverTabLocally() {
-    const tab = browserTakeoverTab();
-    if (!tab) return;
-    openBrowserTakeoverTab();
-    startLocalSignIn(tab.id);
-  }
-
-  async function finishLocalSignIn(check = false) {
-    const current = localSignIn();
-    if (!current || current.pending) return;
-    const { t, errorMessage } = currentText();
-    const server = deps.props.server?.name ?? "";
-    updateLocalSignIn(current.tabId, { pending: true, error: undefined });
-    try {
-      const result = await conversationPort().browser.finishLocalSignIn({ send: true, check });
-      if (!result?.signedIn) {
-        updateLocalSignIn(current.tabId, {
-          pending: false,
-          windowOpen: result !== null && (check || current.windowOpen),
-          error:
-            result && result.cookies > 0
-              ? t("browser.signIn.stillSignedOut", { site: current.site, server })
-              : t("browser.signIn.notFound", { site: current.site }),
-        });
-        if (result && check) waitForLocalSignIn(current.tabId, current.url);
-        return;
-      }
-      setLocalSignIn(null);
-      toast.success(t("browser.signIn.sent", { site: current.site, server }));
-      if (deps.props.browserTakeover?.tabId === current.tabId) void respondToBrowserTakeover("complete");
-    } catch (error) {
-      updateLocalSignIn(current.tabId, { pending: false, error: errorMessage(error, t("browser.signIn.failed")) });
-    }
-  }
-
-  function cancelLocalSignIn() {
-    if (!localSignIn()) return;
-    setLocalSignIn(null);
-    void conversationPort()
-      .browser.finishLocalSignIn({ send: false })
-      .catch(() => undefined);
-  }
 
   const agentsByThreadId = createMemo(() => new Map(deps.props.agents.map((agent) => [agent.threadId, agent])));
 
@@ -890,18 +746,6 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     canOpenBrowserTakeoverTab,
     browserTabNotice,
     noticeBrowserTabs,
-    localSignIn: {
-      state: localSignIn,
-      canStart: canSignInLocally,
-      start: startLocalSignIn,
-      canStartForTakeover: canSignInTakeoverLocally,
-      startForTakeover: signInTakeoverTabLocally,
-      blockedTakeover: blockedTakeoverSignIn,
-      needsDesktopForTakeover: takeoverNeedsDesktopSignIn,
-      reopen: openLocalSignInWindow,
-      finish: () => finishLocalSignIn(),
-      cancel: cancelLocalSignIn,
-    },
     activeBrowserControl,
     actingBrowserControl,
     browserControlAgent,

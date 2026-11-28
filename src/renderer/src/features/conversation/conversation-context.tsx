@@ -37,7 +37,6 @@ import { appendLatestRuntimeMessages, attentionKey } from "../agents/agent-runti
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useServers } from "../servers/servers-context";
-import { notifyTeamTyping } from "../team/team-typing";
 import { useWindowPage } from "../window/window-page-context";
 import { takeAttachmentKinds } from "./attachment-analytics";
 import {
@@ -63,7 +62,6 @@ import {
   sameReadState,
 } from "./conversation-read-state";
 import type { ConversationMessagePins, SendMessageResult } from "./conversation-types";
-import { useDirectMessages } from "./direct-messages-context";
 import { noteAgentMessageSent } from "./github-star-prompt";
 import { noteSocialFollowMessageSent } from "./social-follow-prompt";
 
@@ -120,12 +118,11 @@ const Conversation = createSimpleContext({
   name: "Conversation",
   init: () => {
     const windowPage = useWindowPage();
-    const { appFocused, chatWindow } = usePlatform();
+    const { appFocused } = usePlatform();
     const { activeServerId, activeServer } = useServers();
     const { agentChatsToMarkRead, agentChatsToRetryRead, autoReadAgentMessages } = useAgentReadTracking();
     const scopeIsCurrent = createScopeGuard();
     const agentTasks = useAgentTasks();
-    const { activeDirectMemberId } = useDirectMessages();
     const channels = useChannels();
     const {
       activeAgent,
@@ -520,7 +517,6 @@ const Conversation = createSimpleContext({
     function isAgentChatOpen(agentId: string): boolean {
       return (
         !agentSetupOpen() &&
-        !activeDirectMemberId() &&
         !channels.state.selectedId &&
         !windowPage.conversationCovered() &&
         activeAgent()?.id === agentId
@@ -1456,7 +1452,7 @@ const Conversation = createSimpleContext({
       markAgentChatUnread,
       markAllAgentMessagesRead,
       presentPromptResolution,
-      setTeamTyping: chatWindow ? () => undefined : notifyTeamTyping,
+      setTeamTyping: () => undefined,
     };
   },
 });

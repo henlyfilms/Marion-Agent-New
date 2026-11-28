@@ -5,7 +5,6 @@ import { Marketplace } from "@openbot/ui/features/marketplace/Marketplace";
 import type { MarketplaceApp } from "@openbot/ui/features/marketplace/marketplace-model";
 import { createMarketplaceNavigation } from "@openbot/ui/features/marketplace/marketplace-view";
 import { McpConnectDialog } from "@openbot/ui/features/settings/McpConnectDialog";
-import { McpSignInPageDialog, McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPage";
 import { PluginUninstallDialog } from "@openbot/ui/features/settings/PluginUninstallDialog";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
@@ -218,39 +217,9 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
             onConnected={(config) => pending.settle(config)}
             onCancel={() => pending.settle(null)}
             onOpenUrl={controller.openPluginUrl}
-            hostName={props.pluginHostName}
-            signInHostName={props.pluginSignInRelay ? props.pluginHostName : undefined}
             onCancelSignIn={controller.cancelSignIn}
-            onCopySignInLink={props.pluginHostName ? undefined : controller.copySignInLink()}
-            onPasteSignInAddress={props.pluginHostName ? undefined : controller.pasteSignInAddress()}
-            signInExtra={
-              <>
-                <Show when={controller.signInHostPage()} keyed>
-                  {(page) => (
-                    <McpSignInPageDialog
-                      name={pending.subject.name}
-                      iconUrl={pending.subject.iconUrl}
-                      hostName={props.pluginHostName ?? ""}
-                      page={page}
-                      onCancel={controller.cancelSignIn}
-                    />
-                  )}
-                </Show>
-                <Show when={controller.signInRelayed()} keyed>
-                  {(relay) => (
-                    <McpSignInRelayDialog
-                      name={pending.subject.name}
-                      iconUrl={pending.subject.iconUrl}
-                      hostName={props.pluginHostName ?? ""}
-                      page={relay.page}
-                      onOpen={controller.openSignInRelay}
-                      onPaste={controller.pasteSignInRelay}
-                      onCancel={controller.cancelSignIn}
-                    />
-                  )}
-                </Show>
-              </>
-            }
+            onCopySignInLink={controller.copySignInLink()}
+            onPasteSignInAddress={controller.pasteSignInAddress()}
           />
         )}
       </Show>

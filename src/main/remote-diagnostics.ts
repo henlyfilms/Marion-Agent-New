@@ -3,9 +3,20 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { redactText } from "@openbot/logging";
-import { Deferred, Effect } from "effect";
+import { Deferred, Effect, Schema } from "effect";
 import { perfCount } from "../backend/perf-probe-hooks";
-import { desktopCall, desktopFailure, type RemoteDesktopOperationError } from "./remote-desktop-effects";
+
+class DiagnosticLogError extends Schema.TaggedError<DiagnosticLogError>()("DiagnosticLogError", {
+  cause: Schema.Defect(),
+}) {}
+
+function diagnosticFailure(cause: unknown): DiagnosticLogError {
+  return cause instanceof DiagnosticLogError ? cause : new DiagnosticLogError({ cause });
+}
+
+function diagnosticCall<A>(operation: () => A | Promise<A>): Effect.Effect<A, DiagnosticLogError> {
+  return Effect.tryPromise({ try: () => Promise.resolve(operation()), catch: diagnosticFailure });
+}
 
 const MAX_LOG_BYTES = 1024 * 1024;
 const MAX_LINE_CHARACTERS = 8_000;
@@ -77,12 +88,12 @@ const writeDiagnosticEffect = Effect.fn("RemoteDesktop.writeDiagnostic")(functio
   path: string,
   clean: string,
 ) {
-  yield* desktopCall(() => mkdir(directory, { recursive: true }));
+  yield* diagnosticCall(() => mkdir(directory, { recursive: true }));
   yield* Effect.gen(function* () {
-    if ((yield* desktopCall(() => stat(path))).size >= MAX_LOG_BYTES)
-      yield* desktopCall(() => rename(path, `${path}.1`));
+    if ((yield* diagnosticCall(() => stat(path))).size >= MAX_LOG_BYTES)
+      yield* diagnosticCall(() => rename(path, `${path}.1`));
   }).pipe(Effect.catch(() => Effect.void));
-  yield* desktopCall(() => appendFile(path, clean, { encoding: "utf8", mode: 0o600 }));
+  yield* diagnosticCall(() => appendFile(path, clean, { encoding: "utf8", mode: 0o600 }));
 });
 
 interface ManagedChildProcess {
@@ -99,7 +110,7 @@ export const stopRemoteProcess = Effect.fn("RemoteDesktop.stopProcess")(function
   graceMs = 2_000,
 ) {
   if (child.exitCode !== null || child.signalCode !== null || child.killed) return;
-  yield* Effect.callback<void, RemoteDesktopOperationError>((resume) => {
+  yield* Effect.callback<void, DiagnosticLogError>((resume) => {
     let complete = false;
     const finish = () => {
       if (complete) return;
@@ -113,7 +124,7 @@ export const stopRemoteProcess = Effect.fn("RemoteDesktop.stopProcess")(function
         finish();
       } catch (cause) {
         complete = true;
-        resume(Effect.fail(desktopFailure(cause)));
+        resume(Effect.fail(diagnosticFailure(cause)));
       }
     }, graceMs);
     child.once("exit", finish);
@@ -121,7 +132,7 @@ export const stopRemoteProcess = Effect.fn("RemoteDesktop.stopProcess")(function
       child.kill("SIGTERM");
     } catch (cause) {
       complete = true;
-      resume(Effect.fail(desktopFailure(cause)));
+      resume(Effect.fail(diagnosticFailure(cause)));
     }
     return Effect.sync(() => {
       clearTimeout(forceTimer);

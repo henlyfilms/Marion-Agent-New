@@ -2,7 +2,6 @@ import { BrowserTakeoverCard } from "@openbot/ui/features/conversation/Conversat
 import { useText } from "@openbot/ui/text";
 import { Loading, Show } from "solid-js";
 import { usePlatform } from "../../platform";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { browserSecretVault } from "./browser-secret-vault";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -17,14 +16,11 @@ export function ConversationBrowserTakeover() {
     browserTakeoverTab,
     openBrowserTakeoverTab,
     canOpenBrowserTakeoverTab,
-    localSignIn,
     respondToBrowserTakeover,
   } = useConversationViewScope();
   const { t } = useText();
   const runtime = conversationRuntime(props);
   const platform = usePlatform();
-  const signInStaysOffServer = () =>
-    localSignIn.blockedTakeover() !== undefined || localSignIn.needsDesktopForTakeover();
   const openPage = () => {
     const chatWindow = platform.chatWindow;
     const request = props.browserTakeover;
@@ -36,15 +32,8 @@ export function ConversationBrowserTakeover() {
           tabId: request.tabId,
         });
     }
-    return canOpenBrowserTakeoverTab() && !signInStaysOffServer() ? () => openBrowserTakeoverTab() : undefined;
+    return canOpenBrowserTakeoverTab() ? () => openBrowserTakeoverTab() : undefined;
   };
-  const completeHere = () =>
-    !(
-      platform.chatWindow &&
-      props.browserTakeover?.reason === "sign-in-blocked" &&
-      props.server?.kind === "remote" &&
-      serverSupportsCapability(props.server, "browser-sign-in")
-    );
   const agentName = () =>
     (channel ? channel.interactionAgentName() : props.agent?.name) ?? t("chat.message.agentFallback");
   return (
@@ -58,11 +47,8 @@ export function ConversationBrowserTakeover() {
             preview={browserTakeoverPreview().preview}
             previewStatus={browserTakeoverPreview().status}
             onOpen={openPage()}
-            onComplete={completeHere() ? () => respondToBrowserTakeover("complete") : undefined}
+            onComplete={() => respondToBrowserTakeover("complete")}
             onCancel={() => respondToBrowserTakeover("cancel")}
-            onSignInLocally={localSignIn.canStartForTakeover() ? localSignIn.startForTakeover : undefined}
-            signInBlocked={localSignIn.blockedTakeover()}
-            signInOnDesktop={localSignIn.needsDesktopForTakeover()}
             browserSecret={{
               loadPreview: runtime.browser.capturePreview,
               vault: browserSecretVault(props.server),
@@ -79,7 +65,6 @@ export function ConversationBrowserTakeover() {
             preview={resolution().preview}
             previewStatus={resolution().previewStatus}
             decision={resolution().decision}
-            signInBlocked={resolution().signInBlocked}
             onComplete={async () => false}
             onCancel={async () => false}
           />

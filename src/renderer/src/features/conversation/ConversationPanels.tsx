@@ -515,7 +515,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     };
   };
   createEffect(
-    () => ({ expanded: browserExpandedOpen(), suspended: props.globalOverlayOpen || props.remoteDesktopVisible }),
+    () => ({ expanded: browserExpandedOpen(), suspended: props.globalOverlayOpen }),
     ({ expanded, suspended }) => {
       if (!expanded || suspended) return;
       const frame = conversationPanelElement()?.closest<HTMLElement>(".app-frame");
@@ -762,7 +762,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       tabs={browserTabs()}
       busyTabIds={busyBrowserTabIds()}
       hidden={browserExpandedOpen()}
-      suspended={props.browserVisibilitySuspended || props.globalOverlayOpen || props.remoteDesktopVisible}
+      suspended={props.browserVisibilitySuspended || props.globalOverlayOpen}
       contextKey={`${props.server?.id ?? "local"}:${props.agent?.id ?? ""}`}
       maxWidth={sidePanelMaxWidth}
       onWidthChange={paneWidthChange(split)}

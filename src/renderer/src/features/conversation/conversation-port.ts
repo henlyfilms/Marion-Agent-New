@@ -27,30 +27,8 @@ export interface ConversationPort {
     | "setMessagePinned"
     | "withdrawFeedback"
   >;
-  browser: Pick<
-    OpenBotDesktopApi["browser"],
-    | "capturePreview"
-    | "closeWindow"
-    | "finishLocalSignIn"
-    | "onLiveViewEvent"
-    | "onWindowEvent"
-    | "openLocalSignIn"
-    | "sendLiveViewInput"
-    | "startLiveView"
-    | "stopLiveView"
-  >;
-  servers: Pick<
-    OpenBotDesktopApi["servers"],
-    | "listDirectThreads"
-    | "markDirectRead"
-    | "onDirectMessage"
-    | "onDirectTyping"
-    | "readDirectConversationPage"
-    | "sendDirectMessage"
-    | "setDirectTyping"
-  >;
+  browser: Pick<OpenBotDesktopApi["browser"], "capturePreview" | "closeWindow" | "onWindowEvent">;
   storage: Pick<OpenBotDesktopApi["storage"], "openLocation">;
-  hostAdmin: Pick<OpenBotDesktopApi["hostAdmin"], "getAgentAccess">;
   browserDock: Pick<OpenBotDesktopApi["browserDock"], "publishPresentation" | "onAction" | "onShown">;
 }
 

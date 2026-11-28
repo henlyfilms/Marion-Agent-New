@@ -169,12 +169,6 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
       "Use your own OpenAI-compatible voice server for dictation, spoken replies or both, with its address and an optional API key.",
     words: "openai compatible self hosted local whisper endpoint url address api key cloud transcription tts stt",
   },
-  "phones.devices": {
-    title: "Your phones",
-    place: `${APP} > Mobile Connect`,
-    about: "Connect the OpenBot phone app (iPhone, Android) to this computer, and see the connected phones.",
-    words: "mobile iphone android ios app pair qr code",
-  },
   "app.launch-at-login": {
     title: "Launch OpenBot at login",
     place: `${APP} > App behavior`,
@@ -186,12 +180,6 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     place: `${APP} > App behavior`,
     about: "Open the workspace and tasks of the previous session at start.",
     words: "reopen session tabs",
-  },
-  "app.fast-server-connection": {
-    title: "Fast connection to servers",
-    place: `${APP} > App behavior`,
-    about: "Keep the connections to joined servers open in the background.",
-    words: "remote server connection background",
   },
   "app.keep-awake": {
     title: "Keep this computer awake",

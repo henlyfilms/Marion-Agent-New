@@ -261,17 +261,8 @@
     transform: translateY(0) scale(1);
   }
 }
+
 @media (max-width: 800px) {
-  .direct-private-label {
-    display: none;
-  }
-
-  .direct-message-list,
-  .direct-composer-wrap {
-    padding-right: 14px;
-    padding-left: 14px;
-  }
-
   .direct-message > .ui-message-content {
     max-width: 88%;
   }

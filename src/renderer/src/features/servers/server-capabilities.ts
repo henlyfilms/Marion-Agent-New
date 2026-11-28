@@ -9,7 +9,6 @@ import {
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
-import { PROVIDER_HOST_SIGN_IN_PROVIDERS } from "@openbot/contracts/team-protocol/provider-host-sign-in-v1";
 import { providerSignInRelayProviders } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import { PROVIDERS_ADMIN_CODE_SIGN_IN_PROVIDERS } from "@openbot/contracts/team-protocol/providers-v1";
 import { PROVIDERS_SIGN_IN_V3_PROVIDERS } from "@openbot/contracts/team-protocol/providers-v3";
@@ -205,15 +204,6 @@ export function remoteMcpSignIn(server: ServerSummary | undefined): boolean {
   );
 }
 
-export function hostSignInProviders(server: ServerSummary | undefined): readonly AgentProviderId[] {
-  return server?.kind === "remote" &&
-    server.active &&
-    serverSupportsCapability(server, "provider-host-sign-in-v1") &&
-    serverSupportsCapability(server, "browser-view")
-    ? PROVIDER_HOST_SIGN_IN_PROVIDERS
-    : [];
-}
-
 export function relaySignInProviders(server: ServerSummary | undefined): readonly AgentProviderId[] {
   return server?.kind === "remote"
     ? providerSignInRelayProviders((capability) => serverSupportsCapability(server, capability))
@@ -305,11 +295,4 @@ export function olderAppSide(clientVersion: string, hostVersion: string): "clien
     if (difference !== 0) return difference > 0 ? "host" : "client";
   }
   return null;
-}
-
-export function remoteUpdateServer(server: ServerSummary | undefined): ServerSummary | undefined {
-  if (server?.kind !== "remote") return undefined;
-  return serverSupportsCapability(server, "host-member-update-v1")
-    ? server
-    : remoteAdminServer(server, "host-update-v1");
 }

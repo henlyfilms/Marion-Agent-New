@@ -38,15 +38,12 @@ import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
-import { withHostAccountUsage } from "../agents/host-provider-accounts";
 import { createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useChannels } from "../channels/channels-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
-import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
-import { useServerActions } from "../servers/server-actions";
 import {
   remoteMcpSignIn,
   serverCanAdminister,
@@ -57,7 +54,6 @@ import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
-import { serversPort } from "../servers/servers-port";
 import { appSettingRowOpener } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { isReaderAuthor } from "../team/reader-identity";
@@ -71,11 +67,7 @@ import { useConversationController } from "./conversation-controller-context";
 import { messagePromptRequestKey, promptRequestKey } from "./conversation-keys";
 import type { ConversationThreads } from "./conversation-types";
 import { useDesktopMediaApproval } from "./desktop-media-approval";
-import {
-  createAgentMessageDeleteAccess,
-  desktopAgentMessageDeleteAccess,
-  readerCanDeleteMessage,
-} from "./message-delete-access";
+import { readerCanDeleteMessage } from "./message-delete-access";
 import { trackUsageLimitShown, usageLimitAskFrom } from "./usage-limit-ask";
 
 export function WorkspaceConversation(props: { account: () => CentralAuthUser }) {
@@ -83,8 +75,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const serverScope = useServerScope();
   const platform = usePlatform();
   const connectors = useConnectors();
-  const { servers, serversLoaded, activeServer, activeServerSupportsCapability, joinServerOpen } = useServers();
-  const { select: selectServer } = useServerActions();
+  const { activeServer, activeServerSupportsCapability } = useServers();
   const { serverSettingsOpen, openServerSettings } = useServerSettings();
   const {
     appSettingsOpen,
@@ -120,7 +111,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const localEndpoints = useCustomProviders();
   const {
     agentStatus,
-    hostAccountLimits,
     agentList,
     agentListConnecting,
     activeAgent,
@@ -190,7 +180,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     closeBrowserTab,
   } = useBrowserTabs();
   const browserTabNoticeShown = () => !platform.landingPreview && activeServerSupportsCapability("browser-control");
-  const { activeRemoteDesktopSession, remoteDesktopWorkspaceVisible, openRemoteDesktopWorkspace } = useRemoteDesktop();
   const remoteLoading = () =>
     activeServer()?.kind === "remote" && (!serverScope.loaded() || !conversations[activeAgent()?.id ?? ""]?.loaded);
   const panelAgentStatus = () => (remoteLoading() ? { ...agentStatus(), phase: "starting" as const } : agentStatus());
@@ -248,7 +237,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     return () => turnsPort().agent.clearContext(agent.id, server.id);
   });
 
-  const deletesAnyAgentMessage = createAgentMessageDeleteAccess(desktopAgentMessageDeleteAccess(activeServer));
+  const deletesAnyAgentMessage = (_agentId: string | undefined) => true;
 
   const deleteActiveAgentHistory = createMemo(() => {
     const agent = activeAgent();
@@ -511,20 +500,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
           return known?.serverId === activeServer()?.id && known?.states[mcpServerId]?.signedIn === true;
         }}
         refreshMcpSignIns={() => refreshMcpSignIns(activeServer()?.id)}
-        serverInstall={{
-          get servers() {
-            return servers();
-          },
-          get loaded() {
-            return serversLoaded();
-          },
-          retryConnection: (serverId) => serversPort().servers.retryConnection(serverId),
-          onOpenServer: selectServer,
-        }}
         onOpenUsage={(trigger) => usage.openUsage(activeServer()?.id ?? "local", trigger, activeAgent()?.id)}
         agentStatus={panelAgentStatus()}
         agentsConnecting={agentListConnecting() || (remoteLoading() && activeServer()?.state === "online")}
-        accountUsage={withHostAccountUsage(auth.accountUsage(), hostAccountLimits())}
+        accountUsage={auth.accountUsage()}
         providerRuntimeStatuses={providerDownloads() ? providerRuntimeStatuses() : undefined}
         customProviders={activeCustomProviders()}
         onUpdateCustomProvider={activeServer()?.kind === "local" ? localEndpoints.updateCustomProvider : undefined}
@@ -579,11 +558,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
           !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("browser-control")
         }
         openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
-        remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}
-        remoteDesktopVisible={remoteDesktopWorkspaceVisible()}
-        remoteDesktopEnabled={
-          !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("remote-desktop")
-        }
         prompt={activePrompt()}
         promptUiBlock={activePromptUiBlock()}
         approval={activeApproval()}
@@ -605,7 +579,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         mcpSettingsOpen={skillsMarketplaceOpen()}
         globalOverlayOpen={
           globalSearchOpen() ||
-          joinServerOpen() ||
           serverSettingsOpen() ||
           appSettingsOpen() ||
           skillsMarketplaceOpen() ||
@@ -680,7 +653,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onReorderQueue={reorderQueue}
         onActivateBrowserTab={activateBrowserTab}
         onCloseBrowserTab={closeBrowserTab}
-        onOpenRemoteDesktop={openRemoteDesktopWorkspace}
         onStop={stopActiveTurn}
       />
       <ProviderSignInDialogs api={connection} opener="composer" />

@@ -2,7 +2,6 @@ import type {
   AddedAgent,
   InstallMarketplaceAgentInput,
   McpAccessSnapshot,
-  McpSignInRelayPage,
   SetMcpAccessInput,
 } from "@openbot/contracts/ipc";
 import type { PluginCatalog } from "@openbot/contracts/plugin-catalog";
@@ -32,7 +31,7 @@ export interface MarketplaceCalls {
   mcpAccess?: MarketplaceMcpAccessCalls | undefined;
   addAgent: (input: InstallMarketplaceAgentInput, serverId: string | undefined) => Promise<AddedAgent>;
   openUrl: (url: string) => Promise<void>;
-  signInRelay?: MarketplaceSignInRelay | undefined;
+  pasteSignInAddress?: ((url: string, address: string, serverId: string) => Promise<void>) | undefined;
   copySignInLink?: ((url: string, serverId: string) => Promise<void>) | undefined;
   macAutomation?: SkillsPort["macAutomation"]["request"] | undefined;
   shareOrigin?: string | undefined;
@@ -42,13 +41,6 @@ interface MarketplaceMcpAccessCalls {
   get: (serverId: string) => Promise<McpAccessSnapshot>;
   set: (input: SetMcpAccessInput, serverId: string) => Promise<McpAccessSnapshot>;
   roles: (serverId: string) => Promise<readonly { id: string; name: string }[]>;
-}
-
-export interface MarketplaceSignInRelay {
-  page: (url: string, serverId: string) => Promise<McpSignInRelayPage | null>;
-  open: (url: string, serverId: string) => Promise<void>;
-  paste: (url: string, address: string, serverId: string) => Promise<void>;
-  hostTab?: ((url: string, serverId: string) => Promise<string | null>) | undefined;
 }
 
 export function desktopMarketplaceCalls(): MarketplaceCalls {
@@ -62,17 +54,12 @@ export function desktopMarketplaceCalls(): MarketplaceCalls {
     mcpAccess: {
       get: (serverId) => port.agent.getMcpAccess(serverId),
       set: (input, serverId) => port.agent.setMcpAccess(input, serverId),
-      roles: async (serverId) => (await port.hostAdmin.getAgentAccess(serverId)).roles ?? [],
+      roles: async () => [],
     },
     addAgent: async (input, serverId) =>
       serverId ? port.agent.addMarketplaceAgent(input, serverId) : (await port.marketplaceAgents.install(input)).agent,
     openUrl: (url) => appPort().openUrl(url),
-    signInRelay: {
-      page: (url, serverId) => port.agent.mcpSignInRelay({ url }, serverId),
-      open: (url, serverId) => port.agent.openMcpSignInRelay({ url }, serverId),
-      paste: (url, address, serverId) => port.agent.completeMcpSignInRelay({ url, address }, serverId),
-      hostTab: (url, serverId) => port.agent.mcpSignInPage({ url }, serverId),
-    },
+    pasteSignInAddress: (url, address, serverId) => port.agent.completeMcpSignInRelay({ url, address }, serverId),
     copySignInLink: (url, serverId) => port.agent.copyMcpSignInLink({ url }, serverId),
     macAutomation: (targets) => port.macAutomation.request(targets),
   };

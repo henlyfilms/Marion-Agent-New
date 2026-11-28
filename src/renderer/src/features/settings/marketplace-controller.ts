@@ -17,7 +17,6 @@ import type {
   McpServerAccess,
   McpServerConfig,
   McpSignInAppState,
-  McpSignInRelayPage,
   McpSignInState,
   SaveMcpSignInAppInput,
 } from "@openbot/contracts/ipc";
@@ -41,7 +40,6 @@ import {
 import { type McpConnectFlow, mcpFlowFields, savedKeyFlow } from "@openbot/contracts/mcp-connect-flows";
 import { createPluginShareUrl } from "@openbot/contracts/plugin-links";
 import { TOAST_DURATION, toast } from "@openbot/ui";
-import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import { connectorSummary } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
 import { isConnectorId } from "@openbot/ui/features/connectors/connectors";
@@ -83,7 +81,7 @@ import type { AgentSkillCalls } from "../../skills-port";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { McpServerSignIn, McpServerTools } from "../servers/mcp-server-tools";
 import { mcpSignInRecord } from "../servers/mcp-servers";
-import { desktopMarketplaceCalls, type MarketplaceCalls, type MarketplaceSignInRelay } from "./marketplace-calls";
+import { desktopMarketplaceCalls, type MarketplaceCalls } from "./marketplace-calls";
 import { createPluginAppConfig } from "./marketplace-plugin-catalog";
 import { localizedPlugin } from "./marketplace-plugin-text";
 import { agentHomeCache, marketplaceErrorMessage, skillHomeCache } from "./marketplace-shared";
@@ -120,9 +118,6 @@ export interface MarketplaceControllerProps {
   plugins?: readonly MarketplacePluginDetail[] | undefined;
   pluginServerId?: string | undefined;
   pluginsBlocked?: MarketplaceAppsBlock | undefined;
-  pluginHostName?: string | undefined;
-  pluginSignInRelay?: boolean | undefined;
-  pluginHostView?: { runtime: BrowserViewRuntime; clipboard: boolean } | undefined;
   pluginAccounts?: boolean | undefined;
   pluginAccess?: boolean | undefined;
   hostServerId?: string | undefined;
@@ -211,13 +206,7 @@ const MAC_AUTOMATION_APP_NAME = {
   safari: "marketplace.app.automation.app.safari",
 } as const satisfies Record<MacAutomationTarget, string>;
 
-const SIGN_IN_RELAY_POLL_MS = 1_000;
 const GITHUB_READ_KEPT_MS = 5 * 60_000;
-
-export interface MarketplaceSignInRelayState {
-  url: string;
-  page: McpSignInRelayPage;
-}
 
 interface AddedRecord {
   agent: AddedAgent;
@@ -1070,9 +1059,6 @@ export function createMarketplaceController(
     return null;
   }
 
-  const signInRelay = () => (props.pluginSignInRelay ? calls().signInRelay : undefined);
-  const [relayed, setRelayed] = createSignal<MarketplaceSignInRelayState | null>(null);
-  const [hostTabbed, setHostTabbed] = createSignal<{ url: string; tabId: string } | null>(null);
   let stopSignIn: (() => void) | undefined;
   let copySignIn: (() => Promise<void>) | undefined;
   let pasteSignIn: ((address: string) => Promise<void>) | undefined;
@@ -1080,86 +1066,21 @@ export function createMarketplaceController(
   async function signInPluginApp(config: McpServerConfig) {
     const serverId = props.pluginServerId;
     if (!serverId) throw new Error(t("marketplace.error.connectNoServer"));
-    const relay = signInRelay();
-    let waiting = true;
     const { mcp } = calls();
     const signIn = mcp.signInMcpServer({ config }, serverId);
     const stop = () => void mcp.cancelMcpSignIn({ url: config.url }, serverId).catch(() => undefined);
     const copyLink = calls().copySignInLink;
     const copy = copyLink ? () => copyLink(config.url, serverId) : undefined;
-    const pasteAddress = calls().signInRelay?.paste;
+    const pasteAddress = calls().pasteSignInAddress;
     const paste = pasteAddress ? (address: string) => pasteAddress(config.url, address, serverId) : undefined;
     stopSignIn = stop;
     copySignIn = copy;
     pasteSignIn = paste;
-    if (relay) void followSignInRelay(relay, config.url, serverId, () => waiting);
-    if (relay?.hostTab && props.pluginHostView)
-      void followSignInHostTab(relay.hostTab, config.url, serverId, () => waiting);
     return signIn.finally(() => {
-      waiting = false;
       if (stopSignIn === stop) stopSignIn = undefined;
       if (copy && copySignIn === copy) copySignIn = undefined;
       if (paste && pasteSignIn === paste) pasteSignIn = undefined;
     });
-  }
-
-  async function followSignInRelay(
-    relay: MarketplaceSignInRelay,
-    url: string,
-    serverId: string,
-    waiting: () => boolean,
-  ): Promise<void> {
-    try {
-      while (waiting()) {
-        const page = await relay.page(url, serverId).catch(() => null);
-        if (!waiting()) return;
-        const current = relayed();
-        if (
-          current?.page.authorizeHost !== page?.authorizeHost ||
-          current?.page.url !== page?.url ||
-          current?.page.listening !== page?.listening
-        )
-          setRelayed(page ? { url, page } : null);
-        await new Promise((resolve) => setTimeout(resolve, SIGN_IN_RELAY_POLL_MS));
-      }
-    } finally {
-      setRelayed(null);
-    }
-  }
-
-  async function followSignInHostTab(
-    hostTab: NonNullable<MarketplaceSignInRelay["hostTab"]>,
-    url: string,
-    serverId: string,
-    waiting: () => boolean,
-  ): Promise<void> {
-    try {
-      while (waiting()) {
-        const tabId = await hostTab(url, serverId).catch(() => null);
-        if (!waiting()) return;
-        const current = hostTabbed();
-        if (current?.url !== url || current.tabId !== tabId) setHostTabbed(tabId ? { url, tabId } : null);
-        await new Promise((resolve) => setTimeout(resolve, SIGN_IN_RELAY_POLL_MS));
-      }
-    } finally {
-      setHostTabbed(null);
-    }
-  }
-
-  async function openSignInRelay(): Promise<void> {
-    const relay = signInRelay();
-    const current = relayed();
-    const serverId = props.pluginServerId;
-    if (!relay || !current || !serverId) throw new Error(t("error.mcp.relayEnded"));
-    await relay.open(current.url, serverId);
-  }
-
-  async function pasteSignInRelay(address: string): Promise<void> {
-    const relay = signInRelay();
-    const current = relayed();
-    const serverId = props.pluginServerId;
-    if (!relay || !current || !serverId) throw new Error(t("error.mcp.relayEnded"));
-    await relay.paste(current.url, address, serverId);
   }
 
   async function copySignInLink(): Promise<void> {
@@ -1183,7 +1104,7 @@ export function createMarketplaceController(
     if (!serverId) throw new Error(t("marketplace.error.connectNoServer"));
     return serverId;
   }
-  const mcpServerKind = () => (props.pluginHostName ? "remote" : "local");
+  const mcpServerKind = () => "local" as const;
 
   async function changeMcpServers(
     action: "mcp_server_saved" | "mcp_server_removed" | "mcp_server_toggled",
@@ -1250,7 +1171,7 @@ export function createMarketplaceController(
     },
     toolRuntimeNote: () => props.mcpToolRuntimeNote ?? null,
     signIn: () => {
-      if (!props.pluginServerId || (props.pluginHostName && !signInRelay())) return undefined;
+      if (!props.pluginServerId) return undefined;
       return mcpSignIn;
     },
     signInRequest: mcpSignInRequest,
@@ -1274,36 +1195,10 @@ export function createMarketplaceController(
       }
     },
     get copyLink() {
-      return props.pluginHostName || !calls().copySignInLink ? undefined : copySignInLink;
+      return calls().copySignInLink ? copySignInLink : undefined;
     },
     get pasteAddress() {
-      return props.pluginHostName || !calls().signInRelay ? undefined : pasteSignInAddress;
-    },
-    get relay() {
-      const relay = signInRelay();
-      if (!relay) return undefined;
-      return {
-        hostName: props.pluginHostName ?? "",
-        page: (url: string) => {
-          const current = relayed();
-          return current?.url === url ? current.page : undefined;
-        },
-        open: (url: string) => relay.open(url, mcpServerId()),
-        paste: (url: string, address: string) => relay.paste(url, address, mcpServerId()),
-      };
-    },
-    get hostTab() {
-      const view = props.pluginHostView;
-      if (!signInRelay()?.hostTab || !view) return undefined;
-      return {
-        hostName: props.pluginHostName ?? "",
-        page: (url: string) => {
-          const current = hostTabbed();
-          return current?.url === url
-            ? { runtime: view.runtime, tabId: current.tabId, clipboard: view.clipboard }
-            : undefined;
-        },
-      };
+      return calls().pasteSignInAddress ? pasteSignInAddress : undefined;
     },
     get app() {
       const serverId = props.pluginServerId;
@@ -1352,9 +1247,7 @@ export function createMarketplaceController(
   );
 
   function flowsHere(app: MarketplacePluginApp): McpConnectFlow[] {
-    const flows = app.server.auth ?? [];
-    if (!props.pluginHostName) return flows;
-    return flows.filter((flow) => flow.kind === "key" || (flow.kind === "link" && Boolean(signInRelay())));
+    return app.server.auth ?? [];
   }
 
   function canConnectHere(plugin: MarketplacePluginDetail, apps: readonly MarketplacePluginApp[]): boolean {
@@ -1464,7 +1357,7 @@ export function createMarketplaceController(
   }
 
   const [askAccessOnInstall, setAskAccessOnInstall] = createSignal(true);
-  const requestMacAutomation = () => (props.macOS && !props.pluginHostName ? calls().macAutomation : undefined);
+  const requestMacAutomation = () => (props.macOS ? calls().macAutomation : undefined);
 
   async function requestPluginAccess(plugin: MarketplacePluginDetail) {
     const request = requestMacAutomation();
@@ -1803,9 +1696,6 @@ export function createMarketplaceController(
       const entry = app.plugin.apps.find((candidate) => heldApps(candidate).some((row) => row.id === accountId));
       return entry ? removePluginAccount(app.plugin, entry, accountId) : Promise.resolve(false);
     },
-    get appHostName() {
-      return props.pluginHostName;
-    },
     get macAutomation() {
       return requestMacAutomation() ? macAutomation : undefined;
     },
@@ -1851,17 +1741,9 @@ export function createMarketplaceController(
     cancelUninstall: () => setUninstalling(null),
     testPluginApp,
     signInPluginApp,
-    signInRelayed: relayed,
-    signInHostPage: () => {
-      const current = hostTabbed();
-      const view = props.pluginHostView;
-      return current && view ? { runtime: view.runtime, tabId: current.tabId, clipboard: view.clipboard } : null;
-    },
-    openSignInRelay,
-    pasteSignInRelay,
     cancelSignIn,
     copySignInLink: () => (calls().copySignInLink ? copySignInLink : undefined),
-    pasteSignInAddress: () => (calls().signInRelay ? pasteSignInAddress : undefined),
+    pasteSignInAddress: () => (calls().pasteSignInAddress ? pasteSignInAddress : undefined),
     openPluginUrl,
     mcpServerApp,
     signInPluginServer,

@@ -1,13 +1,6 @@
-import type {
-  BrowserControlSession,
-  BrowserDockIsland,
-  BrowserLiveViewDialog,
-  BrowserLiveViewEvent,
-  BrowserTab,
-} from "@openbot/contracts/ipc";
+import type { BrowserControlSession, BrowserDockIsland, BrowserTab } from "@openbot/contracts/ipc";
 import { BrowserDock } from "@openbot/ui/features/browser/BrowserDock";
 import BrowserFullView from "@openbot/ui/features/browser/BrowserFullView";
-import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -77,14 +70,6 @@ const meta = {
     onNavigate: fn(),
     onOpenAddress: fn(),
     onSurface: fn(),
-    liveViewTabId: null,
-    liveViewRuntime: {
-      startLiveView: fn(async () => undefined),
-      stopLiveView: fn(async () => undefined),
-      sendLiveViewInput: fn(async () => undefined),
-      onLiveViewEvent: fn(() => () => undefined),
-    },
-    liveViewClipboard: false,
     shortcuts: "mac",
     onBack: fn(),
     onEnterPip: fn(),
@@ -258,75 +243,3 @@ export const TeachTask: Story = { args: { teach: { ...teach, startedAt: null } }
 export const TeachTaskRecording: Story = { args: { teach: { ...teach, startedAt: Date.now() - 6000 } } };
 
 export const Empty: Story = { args: { tabs: [], activeTab: undefined, canReopen: false } };
-
-function remoteLiveViewRuntime(
-  question?: { dialog: BrowserLiveViewDialog; showsPage: boolean } | undefined,
-): BrowserViewRuntime {
-  const listeners = new Set<(event: BrowserLiveViewEvent) => void>();
-  const emit = (event: BrowserLiveViewEvent) => {
-    for (const listener of listeners) listener(event);
-  };
-  return {
-    async startLiveView(tabId) {
-      if (question) emit({ type: "dialog", tabId, dialog: question.dialog });
-      if (question && !question.showsPage) return;
-      const width = 1024;
-      const height = 768;
-      const canvas = new OffscreenCanvas(width, height);
-      const context = canvas.getContext("2d");
-      const theme = getComputedStyle(document.documentElement);
-      if (context) {
-        context.fillStyle = theme.getPropertyValue("--openbot-bg-surface");
-        context.fillRect(0, 0, width, height);
-        context.fillStyle = theme.getPropertyValue("--openbot-text-primary");
-        context.font = "48px sans-serif";
-        context.fillText("Page on the host", 64, 128);
-      }
-      const image = new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer());
-      emit({ type: "frame", tabId, sequence: 1, width, height, image });
-    },
-    stopLiveView: async () => undefined,
-    async sendLiveViewInput(input) {
-      if (input.type === "dialog") emit({ type: "dialog", tabId: tab.id, dialog: null });
-    },
-    onLiveViewEvent(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-}
-
-export const RemoteLiveView: Story = {
-  args: {
-    liveViewTabId: tab.id,
-    liveViewRuntime: remoteLiveViewRuntime(),
-    canEnterPip: false,
-    shortcuts: undefined,
-  },
-};
-
-export const RemoteLiveViewPageDialog: Story = {
-  args: {
-    liveViewTabId: tab.id,
-    liveViewRuntime: remoteLiveViewRuntime({
-      dialog: { id: "dialog-1", type: "confirm", message: "Leave this page? The changes that you made are not saved." },
-      showsPage: true,
-    }),
-    canEnterPip: false,
-    shortcuts: undefined,
-  },
-};
-
-export const RemoteLiveViewPageAlertBeforeFirstFrame: Story = {
-  args: {
-    liveViewTabId: tab.id,
-    liveViewRuntime: remoteLiveViewRuntime({
-      dialog: { id: "dialog-2", type: "alert", message: "Your session ends in 2 minutes." },
-      showsPage: false,
-    }),
-    canEnterPip: false,
-    shortcuts: undefined,
-  },
-};

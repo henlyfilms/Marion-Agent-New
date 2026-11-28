@@ -1,4 +1,3 @@
-import type { McpSignInPageSource, McpSignInRelaySource } from "@openbot/ui/features/settings/McpSignInPage";
 import { useText } from "@openbot/ui/text";
 import type { McpPanelSignInApp } from "./McpSignInAppSection";
 import {
@@ -31,21 +30,7 @@ export interface McpServerSignIn {
   signOut: (id: string) => Promise<void>;
   copyLink?: (() => Promise<void>) | undefined;
   pasteAddress?: ((address: string) => Promise<void>) | undefined;
-  relay?: McpServerRelay | undefined;
-  hostTab?: McpServerHostTab | undefined;
   app?: McpPanelSignInApp | undefined;
-}
-
-interface McpServerRelay {
-  hostName: string;
-  page: (url: string) => McpSignInRelaySource | undefined;
-  open: (url: string) => Promise<void>;
-  paste: (url: string, address: string) => Promise<void>;
-}
-
-interface McpServerHostTab {
-  hostName: string;
-  page: (url: string) => McpSignInPageSource | undefined;
 }
 
 export type SettledTest = Exclude<McpTestState, { status: "testing" } | { status: "signing-in" }>;

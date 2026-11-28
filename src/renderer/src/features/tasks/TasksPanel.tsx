@@ -52,8 +52,6 @@ export function TasksPanel(props: TasksPanelProps) {
     serverId: () => props.serverId,
     calls: () => ({
       open: (input) => window.openbot.agent.openAttachment(input, props.serverId),
-      stop: (attachmentId) => window.openbot.agent.stopAttachmentDownload(attachmentId, props.serverId),
-      subscribe: window.openbot.agent.onAttachmentDownload,
     }),
     target: () => undefined,
     onError: (error) => {

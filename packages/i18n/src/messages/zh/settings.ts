@@ -183,9 +183,6 @@ export const messages = {
   "settings.backgroundProcesses.stop": "停止",
   "settings.backgroundProcesses.stopLabel": "停止进程 {pid}",
   "settings.backgroundProcesses.stopFailed": "无法停止该进程。",
-  "settings.keepRemoteSessions.title": "快速连接服务器",
-  "settings.keepRemoteSessions.description":
-    "在两次启动之间保持与已加入服务器的连接，OpenBot 启动约快一秒。退出 OpenBot 时，OpenBot 服务不会关闭该连接。",
   "settings.permissions.title": "权限",
   "settings.notifications.whatYouHear": "你会收到哪些通知",
   "settings.notifications.allDevices": "我的所有设备",

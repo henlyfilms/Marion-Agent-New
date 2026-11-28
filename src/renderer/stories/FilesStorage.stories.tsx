@@ -24,7 +24,7 @@ import {
   FILES_STATUS_ROWS,
 } from "./files-fixtures";
 import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
-import { ServerSettingsStory, STORY_REMOTE_SERVER, serverSettingsArgs } from "./server-settings-story";
+import { ServerSettingsStory, serverSettingsArgs } from "./server-settings-story";
 
 const meta = {
   title: "Files/Storage",
@@ -166,21 +166,6 @@ export const StorageInServerSettings: Story = {
   render: () => (
     <ServerSettingsStory
       settings={{ ...serverSettingsArgs(), storage: storageArgs("This Mac"), initialSection: "storage" }}
-    />
-  ),
-};
-
-export const StorageInRemoteServerSettings: Story = {
-  name: "Storage: Server settings, remote server",
-  render: () => (
-    <ServerSettingsStory
-      settings={{
-        ...serverSettingsArgs(),
-        server: { ...STORY_REMOTE_SERVER, role: "admin" },
-        hostStatus: null,
-        storage: storageArgs(STORY_REMOTE_SERVER.name),
-        initialSection: "storage",
-      }}
     />
   ),
 };

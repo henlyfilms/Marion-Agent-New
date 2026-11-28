@@ -6,17 +6,14 @@ import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
 import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/SidebarChromeExtensionCard";
 import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommunityCard";
-import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobileAppCard";
 import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
-import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
-import { DirectConversation } from "../../lazy-views";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
@@ -30,12 +27,10 @@ import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
-import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useServerActions } from "../servers/server-actions";
 import { serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
-import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { usePresence } from "../team/team-context";
@@ -47,10 +42,9 @@ import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards"
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { useSidebar } from "./sidebar-context";
 
-const MOBILE_APP_DISMISSED_STORAGE_KEY = "openbot:mobile-app-card-dismissed";
 const CHROME_EXTENSION_DISMISSED_STORAGE_KEY = "openbot:chrome-extension-card-dismissed";
 
-export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
+export function WorkspaceSidebar() {
   const { t } = useText();
   const layout = useLayout();
   const platform = usePlatform();
@@ -72,7 +66,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   );
   const { openServerSettings, serverSettingsOpen } = useServerSettings();
   const serverActions = useServerActions();
-  const { openMobileInstall, setSkillsMarketplaceOpen } = useSettings();
+  const { setSkillsMarketplaceOpen } = useSettings();
   const {
     agentList,
     agentListConnecting,
@@ -101,9 +95,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
   const { pendingPrompts, approvals } = useTurns();
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
-  const { directPeople, teamPresence } = usePresence();
-  const { activeDirectMember, activeDirectMemberId, directThreads } = useDirectMessages();
-  const { selectAgent, selectDirectMember, setGlobalSearchVisibility, chatHistory } = useNavigation();
+  const { teamPresence } = usePresence();
+  const { selectAgent, setGlobalSearchVisibility, chatHistory } = useNavigation();
   const agentTasks = useAgentTasks();
   const agentThreads = useAgentThreads();
   const unreadAgentIds = createMemo(
@@ -123,11 +116,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const chatName = (entry: ChatHistoryEntry | undefined): { name: string } | null => {
     if (!entry) return null;
     if (entry.kind === "agent") return { name: agentList().find((agent) => agent.id === entry.id)?.name ?? "" };
-    if (entry.kind === "channel") {
-      return { name: channels.state.channels.find((channel) => channel.id === entry.id)?.name ?? "" };
-    }
-    const member = directPeople().find((person) => person.id === entry.id);
-    return { name: member ? teamMemberName(member) : "" };
+    return { name: channels.state.channels.find((channel) => channel.id === entry.id)?.name ?? "" };
   };
   const {
     sidebarLayout,
@@ -143,10 +132,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
     reorderPinnedSidebarItems,
     reorderSidebarPeople,
   } = useSidebar();
-  const [mobileAppDismissed, setMobileAppDismissed] = createSignal(
-    window.localStorage.getItem(MOBILE_APP_DISMISSED_STORAGE_KEY) === "true",
-  );
-  const mobileAppCrew = createMemo(() =>
+  const promoCrew = createMemo(() =>
     sidebarAgentOrder(agentList(), {
       layout: sidebarLayout(),
       pinnedItems: pinnedSidebarItems(),
@@ -164,7 +150,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
     },
     content: () => (
       <SidebarChromeExtensionCard
-        agents={mobileAppCrew()}
+        agents={promoCrew()}
         onAdd={() => void appPort().openExternal("chrome-extension")}
         onDismiss={() => {
           window.localStorage.setItem(CHROME_EXTENSION_DISMISSED_STORAGE_KEY, "true");
@@ -173,29 +159,10 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
       />
     ),
   };
-  const mobileAppPromoCard: SidebarPromoCard = {
-    id: "mobile-app",
-    get label() {
-      return t("sidebar.mobileApp.pocketTitle");
-    },
-    content: () => (
-      <SidebarMobileAppCard
-        agents={mobileAppCrew()}
-        onInstall={(phone) => openMobileInstall(phone)}
-        onDismiss={() => {
-          window.localStorage.setItem(MOBILE_APP_DISMISSED_STORAGE_KEY, "true");
-          setMobileAppDismissed(true);
-        }}
-      />
-    ),
-  };
   const chromeExtensionCardShown = createMemo(
     () => centralAuth().status === "signed_in" && !chromeExtensionDismissed(),
   );
-  const promoCards = createMemo(() => [
-    ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),
-    ...(mobileAppDismissed() ? [] : [mobileAppPromoCard]),
-  ]);
+  const promoCards = createMemo(() => (chromeExtensionCardShown() ? [chromeExtensionCard] : []));
   const communityCard = createCommunityCardVisibility();
   const alertCards = createSidebarAlertCards(activeServer);
   createEffect(serverSettingsOpen, (open, wasOpen) => {
@@ -222,7 +189,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
     };
   });
   const channelWaits = createMemo(() => sidebarChannelWaits({ channels: visibleChannels(), ...waits() }));
-  const activeAgentId = () => (activeDirectMember() || channels.state.selectedId ? "" : (activeAgent()?.id ?? ""));
+  const activeAgentId = () => (channels.state.selectedId ? "" : (activeAgent()?.id ?? ""));
   const agentChatShown = (agentId: string) => agentId === activeAgentId() && !windowPage.conversationCovered();
   const sideThreads = createMemo(() =>
     platform.chatWindow
@@ -271,11 +238,6 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
           onBack: chatHistory.goBack,
           onForward: chatHistory.goForward,
         }}
-        serverUpdate={(() => {
-          const server = activeServer();
-          const badge = server ? serverUpdateBadge(server.id) : null;
-          return server && badge ? { ...badge, onOpen: () => void showServerUpdate(server.id) } : undefined;
-        })()}
         topbarDetail={<DevWorktreeLabel />}
         serverMenu={
           platform.appInfo()
@@ -284,11 +246,6 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
                 view: layout.serverView(),
                 onViewChange: layout.setServerView,
                 onSelect: serverActions.select,
-                onAdd: serverActions.add,
-                onCreateLocal: serverActions.addMenuCreateLocal(),
-                onInstallServer: serverActions.addMenuInstallServer(),
-                addCreatesServer: serverActions.addCreatesServer(),
-                hiddenServers: serverActions.hiddenServers(),
                 credits: windowPage.creditsMenu(),
                 ...serverActions.callbacks,
               }
@@ -296,10 +253,10 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         }
         agents={agentList()}
         activeAgentId={activeAgentId()}
-        showPeople={props.peopleEnabled}
-        people={directPeople()}
-        directThreads={directThreads()}
-        activeDirectMemberId={activeDirectMemberId()}
+        showPeople={false}
+        people={[]}
+        directThreads={[]}
+        activeDirectMemberId={null}
         agentStates={sidebarAgentStates()}
         channelWaits={channelWaits()}
         channelPreviewsPending={!channels.state.listed}
@@ -326,8 +283,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         onReorderPinned={reorderPinnedSidebarItems}
         onReorderPeople={reorderSidebarPeople}
         onSelectAgent={(agentId) => selectAgent(agentId, agentChatShown(agentId) ? MAIN_THREAD_ID : undefined)}
-        onSelectPerson={(memberId) => void selectDirectMember(memberId)}
-        onPreloadDirectConversation={props.peopleEnabled ? () => void DirectConversation.preload() : undefined}
+        onSelectPerson={() => undefined}
         onCreateAgent={() => {
           channels.close();
           openAgentSetup();

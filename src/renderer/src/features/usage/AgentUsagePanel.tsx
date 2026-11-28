@@ -144,15 +144,10 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
       )
         refresh.request();
     });
-    const reconnect = port().servers.onEvent((servers) => {
-      if (servers.some((server) => server.id === props.serverId && server.state === "online"))
-        void load(state.range, true);
-    });
     return () => {
       generation++;
       refresh.dispose();
       unsubscribe();
-      reconnect();
     };
   });
   const agentLabel = (id: string): UsageAgentLabel => {

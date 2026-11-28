@@ -1,8 +1,6 @@
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 
-export function routeToServer<T>(
-  serverId: string,
-  branches: { local: () => T | Promise<T>; remote: (serverId: string) => T | Promise<T> },
-): Promise<T> {
-  return Promise.resolve(serverId === LOCAL_SERVER_ID ? branches.local() : branches.remote(serverId));
+export function routeToServer<T>(serverId: string, local: () => T | Promise<T>): Promise<T> {
+  if (serverId !== LOCAL_SERVER_ID) return Promise.reject(new Error(`Unknown server: ${serverId}`));
+  return Promise.resolve(local());
 }

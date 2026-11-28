@@ -27,7 +27,6 @@ export interface AgentsPort {
     | "getSidebarPins"
     | "listModels"
     | "onEvent"
-    | "onSyncChanged"
     | "getRuntimeSnapshot"
     | "listPendingPrompts"
     | "setAgentHidden"
@@ -36,7 +35,6 @@ export interface AgentsPort {
     | "updateAgent"
     | "updateAgentAdminSettings"
   >;
-  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "accountUsage">;
 }
 
 export function agentsPort(): AgentsPort {

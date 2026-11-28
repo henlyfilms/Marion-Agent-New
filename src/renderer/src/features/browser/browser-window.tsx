@@ -15,8 +15,6 @@ const EMPTY_MODEL: BrowserWindowModel = {
   history: [],
   canReopen: false,
   canCloseTabs: true,
-  liveViewTabId: null,
-  liveViewClipboard: false,
   shortcuts: null,
 };
 
@@ -120,9 +118,6 @@ function BrowserWindowPage() {
         void send(tabId === undefined ? { type: "open-address", url } : { type: "open-address", url, tabId })
       }
       onSurface={setSurface}
-      liveViewTabId={model().liveViewTabId}
-      liveViewRuntime={browser}
-      liveViewClipboard={model().liveViewClipboard}
       canEnterPip={false}
       canOpenWindow={false}
       onBack={() => void browser.dockWindow()}

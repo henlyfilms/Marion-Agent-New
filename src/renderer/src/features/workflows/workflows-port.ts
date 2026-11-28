@@ -16,14 +16,8 @@ import {
   workflowAssetType,
 } from "@openbot/contracts/ipc";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
-import { WORKFLOWS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
 import { WORKFLOW_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/workflow-folders-v1";
-import {
-  WORKFLOW_PRESENCE_CAPABILITY,
-  WORKFLOW_SPOT_EVENT,
-  type WorkflowSpotEvent,
-  type WorkflowSpotInput,
-} from "@openbot/contracts/team-protocol/workflow-presence-v1";
+import type { WorkflowSpotEvent, WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import { WORKFLOWS_AGENT_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-agent-files-v1";
 import { WORKFLOWS_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-answers-v1";
 import { WORKFLOWS_MEDIA_ACCOUNT_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-media-account-v1";
@@ -46,7 +40,7 @@ import {
   githubConnectorPort,
   hostGitHubConnectorPort,
 } from "../connectors/github-connector-port";
-import { serverCanAdminister, serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import { serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 
 type WorkflowsApi = OpenBotDesktopApi["workflows"];
 type NoInputMethod = "list" | "githubCatalog" | "mediaProviders" | "mediaCredits" | "mediaCatalog" | "folders";
@@ -169,7 +163,6 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     mediaSupported() && (local() || serverSupportsCapability(server(), WORKFLOWS_MEDIA_SIZE_CAPABILITY));
   const agentFilesSupported = () => local() || serverSupportsCapability(server(), WORKFLOWS_AGENT_FILES_CAPABILITY);
   const foldersSupported = () => local() || serverSupportsCapability(server(), WORKFLOW_FOLDERS_CAPABILITY);
-  const presenceSupported = () => local() || serverSupportsCapability(server(), WORKFLOW_PRESENCE_CAPABILITY);
   const hostGitHub = hostGitHubConnectorPort(() => (githubSupported() ? serverId : undefined));
   const mediaUrl = (attachmentId: string) =>
     local()
@@ -215,7 +208,6 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       mediaPrice: (input) => api().mediaPrice(input, serverId),
       folders: () => api().folders(serverId),
       folderAction: (action) => api().folderAction(action, serverId),
-      setSpot: (input) => api().setSpot(input, serverId),
     },
     onChanged(changed) {
       const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
@@ -223,19 +215,8 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
         if (scoped.event.type === "workflows-changed") changed(scoped.event.workflowId, scoped.event.agentId);
         else if (scoped.event.type === "agent-access-changed") changed(null);
       });
-      const synced = window.openbot.agent.onSyncChanged((change) => {
-        if (change.serverId === serverId && change.name === WORKFLOWS_SYNC_COLLECTION.name) changed(null);
-      });
-      let online = true;
-      const reconnect = window.openbot.servers.onEvent((servers) => {
-        const now = servers.some((server) => server.id === serverId && server.state === "online");
-        if (now && !online) changed(null);
-        online = now;
-      });
       return () => {
         unsubscribe();
-        synced();
-        reconnect();
       };
     },
     foldersSupported,
@@ -245,17 +226,9 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       window.openbot.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && scoped.event.type === "workflow-folders-changed") changed();
       }),
-    presenceSupported,
-    setSpot(input) {
-      if (presenceSupported())
-        void api()
-          .setSpot(input, serverId)
-          .catch(() => undefined);
-    },
-    onSpot: (changed) =>
-      window.openbot.agent.onScopedEvent((scoped) => {
-        if (scoped.serverId === serverId && scoped.event.type === WORKFLOW_SPOT_EVENT) changed(scoped.event);
-      }),
+    presenceSupported: () => false,
+    setSpot: () => undefined,
+    onSpot: () => () => undefined,
     async places() {
       if (!placesSupported()) return [];
       const connections = await options();
@@ -317,8 +290,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
         }));
     },
     async agentLevels() {
-      if (local() || serverRoleCanAdminister(server())) return null;
-      return (await window.openbot.hostAdmin.getAgentAccess(serverId)).mine;
+      return null;
     },
     async pictures() {
       if (!mediaSupported() || !(local() || serverSupportsCapability(server(), STORAGE_CAPABILITY))) return [];

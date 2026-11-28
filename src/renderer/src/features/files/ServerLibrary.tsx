@@ -1,5 +1,4 @@
-import { agentAccessRank, canPreviewAttachment, type FilePreview, type ServerSummary } from "@openbot/contracts/ipc";
-import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
+import { canPreviewAttachment, type FilePreview, type ServerSummary } from "@openbot/contracts/ipc";
 import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
@@ -14,9 +13,7 @@ import {
   openedAttachmentUrl,
   remoteAttachmentUrlWith,
 } from "../conversation/attachment-preview";
-import { type AgentLevelsSource, createAgentLevels } from "../conversation/message-delete-access";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
-import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import type { FilesPort } from "./files-port";
 import { createLibraryFolders } from "./library-folders";
 import {
@@ -47,7 +44,6 @@ export interface ServerLibraryProps {
   serverId: string;
   server: ServerSummary | undefined;
   calls: () => FilesPort;
-  levels: Pick<AgentLevelsSource, "readLevels" | "onLevelsChanged">;
   onShowInChat: (agentId: string, messageId: string) => void;
   onOpenUrl: (url: string) => void;
   mediaSource?: AttachmentMediaSource | undefined;
@@ -65,20 +61,7 @@ export function ServerLibrary(props: ServerLibraryProps) {
   const fileAgents = createMemo(
     () => new Map((storage.state.usage?.files ?? []).map((file) => [file.id, file.agentId] as const)),
   );
-  const levelsServerId = () => {
-    const current = props.server;
-    return current?.kind === "remote" &&
-      !serverRoleCanAdminister(current) &&
-      serverSupportsCapability(current, AGENT_ACCESS_CAPABILITY)
-      ? current.id
-      : null;
-  };
-  const level = createAgentLevels({ levelsServerId, ...props.levels });
-  const canOrganize = (agentId: string) => {
-    if (levelsServerId() === null) return true;
-    const known = level(agentId);
-    return known !== undefined && agentAccessRank(known) >= agentAccessRank("chat");
-  };
+  const canOrganize = (_agentId: string) => true;
   const folders = createLibraryFolders(
     () => props.serverId,
     () => ({ agentIds: agentIds(), fileAgent: (fileId) => fileAgents().get(fileId) }),

@@ -3,7 +3,7 @@ import type { ShortcutKeyEvent } from "@openbot/ui/features/settings/keyboard-sh
 import { createStore } from "solid-js";
 import { matchesShortcut, shortcutLabel } from "./keyboard-shortcut-preference";
 
-export type ChatHistoryEntry = { kind: "agent" | "channel" | "person"; id: string; thread?: string };
+export type ChatHistoryEntry = { kind: "agent" | "channel"; id: string; thread?: string };
 
 const HISTORY_LIMIT = 50;
 

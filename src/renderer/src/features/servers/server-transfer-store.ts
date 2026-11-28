@@ -16,11 +16,8 @@ import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 
-export type ServerTransferCalls = Omit<
-  OpenBotDesktopApi["instanceTransfer"],
-  "showExport" | "copy" | "onUploadProgress"
-> &
-  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport" | "onUploadProgress">>;
+export type ServerTransferCalls = Omit<OpenBotDesktopApi["instanceTransfer"], "showExport"> &
+  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport">>;
 
 interface ServerTransferState {
   screen: InstanceTransferScreen;
@@ -74,14 +71,6 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
   onCleanup(() => {
     disposed = true;
   });
-
-  const stopProgress = calls.onUploadProgress?.(({ serverId: target, sent, total }) => {
-    if (target !== serverId || state.importPhase !== "reading") return;
-    setState((draft) => {
-      draft.importProgress = { sent, total };
-    });
-  });
-  if (stopProgress) onCleanup(stopProgress);
 
   createEffect(
     () => state.screen === "export" && state.exportPhase === "options",

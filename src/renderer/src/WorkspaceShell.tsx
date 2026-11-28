@@ -7,11 +7,8 @@ import {
   ServerPanelLoadNotice,
   serverWorkspacePhase,
 } from "@openbot/ui/features/servers/ServerConnectionNotice";
-import { createServerPaywall } from "@openbot/ui/features/servers/ServerPaywall";
-import { serverPlanBlocks, serverPlanScreenShown } from "@openbot/ui/features/servers/ServerPlanEnd";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
-import { appPort } from "./app-port";
 import { useAccountUsagePolling } from "./features/account/account-usage-polling";
 import { AgentDockHost, useAgentDockPlacement } from "./features/agent-dock/AgentDockHost";
 import { useAgents } from "./features/agents/agents-context";
@@ -20,29 +17,18 @@ import { useChannels } from "./features/channels/channels-context";
 import { WorkspaceChannelConversation } from "./features/channels/WorkspaceChannelConversation";
 import { ConnectorsProvider } from "./features/connectors/connectors-context";
 import { useConversation } from "./features/conversation/conversation-context";
-import { useDirectMessages } from "./features/conversation/direct-messages-context";
 import { WorkspaceConversation } from "./features/conversation/WorkspaceConversation";
-import { WorkspaceDirectConversation } from "./features/conversation/WorkspaceDirectConversation";
 import { useCustomAgentUsagePolling } from "./features/custom-agents/custom-agent-usage-polling";
 import { serverHasStorage } from "./features/files/storage-usage";
 import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServerOnboarding";
-import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
-import { createHostedUpsellOffline } from "./features/servers/hosted-server-upsell-controller";
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
-import { createRemoteSyncMarks } from "./features/servers/remote-sync-marks";
-import { renewServerPlan } from "./features/servers/server-actions";
 import { serverCanAdminister } from "./features/servers/server-capabilities";
-import { createServerConnectionToast } from "./features/servers/server-connection-toast";
 import { useServerScope } from "./features/servers/server-scope";
-import { followsServerUpdate, ServerUpdateDialogHost } from "./features/servers/server-update-flow";
 import { useServers } from "./features/servers/servers-context";
-import { serversPort } from "./features/servers/servers-port";
-import { WorkspaceServerRail } from "./features/servers/WorkspaceServerRail";
 import { useSettings } from "./features/settings/settings-context";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
 import { TasksPanel } from "./features/tasks/TasksPanel";
-import { createHostRestartToasts, type HostRestartView, noteServerAgents } from "./features/updates/host-restart-toast";
 import { useUsage } from "./features/usage/usage-context";
 import { finishRestartedStart, startsAfterRestart } from "./features/window/restarted-start";
 import { WindowBackdrop } from "./features/window/WindowBackdrop";
@@ -63,7 +49,7 @@ export function WorkspaceShell(props: {
 }) {
   const platform = usePlatform();
   const chatWindow = platform.chatWindow !== null;
-  const { sourceText, t, errorMessage } = useText();
+  const { t } = useText();
   const scope = useServerScope();
   const settings = useSettings();
   const channels = useChannels();
@@ -73,32 +59,19 @@ export function WorkspaceShell(props: {
   useAccountUsagePolling();
   useCustomAgentUsagePolling();
   const layout = useLayout();
-  const {
-    activeServer,
-    activeServerSupportsCapability,
-    retryServerConnection,
-    servers,
-    serversLoaded,
-    serversLoadFailed,
-    refreshServers,
-    refreshHostedServersAvailable,
-    planDeletesAt,
-  } = useServers();
+  const { activeServer, activeServerSupportsCapability, servers, serversLoaded } = useServers();
   const remoteChatContent = useRemoteChatContent();
-  const { remoteDesktopWorkspaceVisible } = useRemoteDesktop();
   const agentDockPlacement = useAgentDockPlacement();
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
   const { agentSetupOpen, serverOnboardingOpen, activeAgent, agentList, agentListSettled, openAgentSetup } =
     useAgents();
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
-  const { activeDirectMember } = useDirectMessages();
   const middlePane = createMemo(() => {
     if (chatWindow) return "agent";
     if (windowPage.page() === "tasks") return "tasks";
     if (agentSetupOpen()) return "agent-setup";
     if (channelOpen()) return "channel";
-    if (activeDirectMember()) return "direct";
     return "agent";
   });
   const agentChatOpen = () => middlePane() === "agent";
@@ -147,92 +120,19 @@ export function WorkspaceShell(props: {
       if (unsupported) usage.closeUsage();
     },
   );
-  const paywall = createServerPaywall({
-    server: activeServer,
-    subscribe: (request) => serversPort().hostedServers.openCustomCheckout(request),
-    billingDetails: appPort().billing,
-    errorMessage: (error) => errorMessage(error, t("server.paywall.checkoutFailed")),
-  });
-  const fullScreenServer = () => planScreenShown() || paywall.server() !== null;
-  const blockedRemoteServer = createMemo(() => {
-    const paywallServer = paywall.server();
-    if (paywallServer) return paywallServer;
-    const server = activeServer();
-    if (server?.kind !== "remote" || server.hostedSleep) return null;
-    return server.state === "incompatible" ||
-      serverPlanBlocks(server, planDeletesAt(server.id)) ||
-      (server.issue && server.issue.code !== "network_unavailable")
-      ? server
-      : null;
-  });
-  const planScreenShown = () => serverPlanScreenShown(blockedRemoteServer(), planDeletesAt);
-  const retryBlockedServer = (serverId: string) => {
-    void refreshHostedServersAvailable();
-    return retryServerConnection(serverId);
-  };
-  const activePeopleEnabled = createMemo(
-    () => platform.peopleEnabled && activeServerSupportsCapability("direct-messages"),
-  );
-
-  const remote = () => activeServer()?.kind === "remote";
-  createRemoteSyncMarks({
-    "workspace-shell": () => remote() && serversLoaded(),
-    "workspace-ready": () => remote() && scope.loaded(),
-    "conversation-ready": () => remote() && activeConversation()?.loaded === true,
-  });
-  const hostUnavailable = () => remote() && activeServer()?.issue?.reference === "signal/host_unavailable";
-  const offlineUpsell = createHostedUpsellOffline(hostUnavailable);
-  const connectionFailure = () => {
-    if (activeServer()?.hostRestart?.state === "restarting") return null;
-    const issue = activeServer()?.issue;
-    if (issue && hostUnavailable() && activeServer()?.hosted !== true)
-      return {
-        message: t("server.connection.computerOffline", { name: activeServer()?.name ?? "" }),
-        reference: issue.reference ?? null,
-      };
-    if (issue) return { message: sourceText(issue.message), reference: issue.reference ?? null };
-    return scope.connection.failed ? scope.connection.failure : null;
-  };
-  const checkRemoteConnection = () => {
-    const server = activeServer();
-    if (server?.kind === "remote" && server.state === "online") void retryServerConnection(server.id);
-  };
+  const connectionFailure = () => (scope.connection.failed ? scope.connection.failure : null);
   const retryConversationLoad = () => {
-    checkRemoteConnection();
     retryConversation();
   };
   const retry = () => {
-    const server = activeServer();
-    if (!serversLoaded()) {
-      void refreshServers();
-      return;
-    }
-    if (!server) return;
-    if (server.state === "online") {
-      checkRemoteConnection();
-      scope.retry();
-    } else void retryServerConnection(server.id);
+    scope.retry();
   };
-  if (!chatWindow)
-    createServerConnectionToast(() => {
-      const server = activeServer();
-      return server?.kind === "remote"
-        ? {
-            id: server.id,
-            name: server.name,
-            ready: scope.loaded(),
-            quiet: Boolean(server.hostedSleep || server.hostRestart?.state === "restarting" || blockedRemoteServer()),
-          }
-        : null;
-    });
-
-  const connectionShown = () =>
-    (!serversLoaded() || !scope.connection.synced || (remote() && !scope.loaded())) && !blockedRemoteServer();
+  const connectionShown = () => !scope.connection.synced;
   const connectionPhase = () =>
     serverWorkspacePhase({
       hostedSleep: activeServer()?.hostedSleep,
       updating: activeServer()?.hostRestart?.state === "restarting",
-      blocked: serversLoadFailed(),
+      blocked: false,
       waiting: scope.connection.failed,
       loading: activeServer()?.state === "online",
       hasContent: scope.connection.synced,
@@ -297,39 +197,9 @@ export function WorkspaceShell(props: {
       }
       onRetry={retry}
       onManage={() => settings.openAppSettings(null, "hosted-servers")}
-      upsell={offlineUpsell()}
     />
   );
 
-  createEffect(
-    () => {
-      const server = activeServer();
-      return server?.kind === "remote" && agentListSettled()
-        ? { id: server.id, empty: agentList().length === 0 }
-        : null;
-    },
-    (seen) => {
-      if (seen) noteServerAgents(seen.id, seen.empty);
-    },
-  );
-
-  const remoteHosts = (): HostRestartView[] =>
-    servers().flatMap((server) =>
-      server.kind === "remote"
-        ? [
-            {
-              id: server.id,
-              name: server.name,
-              online: server.id === activeServer()?.id ? scope.loaded() : server.state === "online",
-              restart: server.hostRestart?.state ?? null,
-              version: server.hostRestart?.version ?? null,
-              ...(server.id === activeServer()?.id
-                ? { firstRun: !agentListSettled() || agentList().length === 0 }
-                : {}),
-            },
-          ]
-        : [],
-    );
   if (!chatWindow) {
     useWorkspaceShortcuts({
       newAgent: () => {
@@ -348,7 +218,6 @@ export function WorkspaceShell(props: {
         return true;
       },
     });
-    createHostRestartToasts(() => remoteHosts().filter((host) => !followsServerUpdate(host.id)));
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
   }
 
@@ -356,7 +225,7 @@ export function WorkspaceShell(props: {
     <ConnectorsProvider>
       <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
       <div class="app-window">
-        <WorkspacePageRail hidden={chatWindow || remoteDesktopWorkspaceVisible()} />
+        <WorkspacePageRail hidden={chatWindow} />
         <WorkspaceFrame
           class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
           compact={layout.leftPanelCompact()}
@@ -376,26 +245,16 @@ export function WorkspaceShell(props: {
                 <ServerPanelLoadNotice
                   busy={scope.connection.panelsLoading}
                   onRetry={() => {
-                    checkRemoteConnection();
                     void scope.retryPanels();
                   }}
                 />
               </Show>
             </>
           }
-          hidden={remoteDesktopWorkspaceVisible()}
-          blockedServer={blockedRemoteServer()}
-          paywall={paywall}
-          onRetryServer={retryBlockedServer}
-          planDeletesAt={planDeletesAt}
-          onRenewPlan={renewServerPlan}
           windowPage={windowPage.page()}
           left={
             <Show when={!chatWindow}>
-              <WorkspaceServerRail />
-              <Show when={!fullScreenServer()}>
-                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} />
-              </Show>
+              <WorkspaceSidebar />
             </Show>
           }
           page={<WindowPageView />}
@@ -403,7 +262,6 @@ export function WorkspaceShell(props: {
             <>
               <WorkspaceOverlays account={props.account} />
               <Show when={!chatWindow}>
-                <ServerUpdateDialogHost hosts={remoteHosts()} />
                 <AgentDockHost />
               </Show>
             </>
@@ -423,9 +281,6 @@ export function WorkspaceShell(props: {
           </Show>
           <Show when={middlePane() === "agent-setup" && !serverOnboardingOpen()}>
             <WorkspaceAgentSetup />
-          </Show>
-          <Show when={activePeopleEnabled() && middlePane() === "direct" && activeDirectMember()?.id} keyed>
-            <Show when={activeDirectMember()}>{(member) => <WorkspaceDirectConversation member={member()} />}</Show>
           </Show>
           <Show when={agentChatOpen() && !chatHeld()}>
             <WorkspaceConversation account={props.account} />

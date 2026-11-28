@@ -449,32 +449,6 @@
   }
 }
 
-:is(.onboarding-provider, .setup-local-content) .provider-picker-list {
-  overflow: visible;
-}
-
-:is(.onboarding-provider, .setup-local-content) .provider-picker-list > :first-child,
-:is(.onboarding-provider, .setup-local-content)
-  .provider-picker-list
-  > :first-child
-  > .provider-picker-option:first-child {
-  border-top-left-radius: calc(var(--openbot-radius-md) - 1px);
-  border-top-right-radius: calc(var(--openbot-radius-md) - 1px);
-}
-
-:is(.onboarding-provider, .setup-local-content) .provider-picker-list > :last-child,
-:is(.onboarding-provider, .setup-local-content)
-  .provider-picker-list
-  > :last-child
-  > .provider-picker-option:last-child {
-  border-bottom-left-radius: calc(var(--openbot-radius-md) - 1px);
-  border-bottom-right-radius: calc(var(--openbot-radius-md) - 1px);
-}
-
-:is(.onboarding-provider, .setup-local-content) .provider-picker-option-with-callout {
-  position: relative;
-}
-
 .provider-picker-callout {
   position: absolute;
   inset-inline-end: calc(100% + 10px);
@@ -534,10 +508,6 @@
   transform: none;
 }
 
-:is(.setup-route-arrow, .first-run-choice-row-chevron):dir(rtl) {
-  transform: scaleX(-1);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .provider-picker-callout {
     animation: none;
@@ -546,12 +516,6 @@
 
 @media (max-width: 860px) {
   .provider-picker-callout {
-    display: none;
-  }
-}
-
-@media (max-width: 960px) {
-  .setup-local-content .provider-picker-callout {
     display: none;
   }
 }
@@ -916,19 +880,23 @@ html:active-view-transition-type(open)::view-transition-new(*) {
     translate: 0 14px;
     scale: 0.4;
   }
+
   20% {
     opacity: 1;
     translate: 0 -6px;
     scale: 1;
   }
+
   32% {
     translate: 0 0;
   }
+
   80% {
     opacity: 1;
     translate: 0 0;
     scale: 1;
   }
+
   100% {
     opacity: 0;
     translate: 0 14px;
@@ -1188,6 +1156,7 @@ html:active-view-transition-type(open)::view-transition-new(*) {
   100% {
     transform: translateY(0);
   }
+
   16% {
     transform: translateY(-12px);
   }
@@ -1197,6 +1166,7 @@ html:active-view-transition-type(open)::view-transition-new(*) {
   from {
     stroke-dashoffset: 0.35;
   }
+
   to {
     stroke-dashoffset: -1.2;
   }

@@ -73,7 +73,6 @@ import {
 } from "./provider-claude-compact-window";
 import { createProviderClaudeUserSetup, type ProviderClaudeUserSetupSource } from "./provider-claude-user-setup";
 import { createProviderEnvironment, type ProviderEnvironmentSource } from "./provider-environment";
-import { createHostDefaultProvider, type HostDefaultProviderSource } from "./provider-host-default";
 import { createProviderModelVisibility, type ProviderModelVisibilitySource } from "./provider-model-visibility";
 import { createProviderPromptCache, type ProviderPromptCacheSource } from "./provider-prompt-cache";
 import { createSettingsGeneralStore, type SettingsGeneralStore } from "./stores/general-store";
@@ -533,10 +532,8 @@ export function HostProviderSettingsPanel(
     claudeCompactWindow?: ProviderClaudeCompactWindowSource | undefined;
     providerEnvironment?: ProviderEnvironmentSource | undefined;
     modelVisibility?: ProviderModelVisibilitySource | undefined;
-    hostDefaultProvider?: HostDefaultProviderSource | undefined;
   },
 ) {
-  const hostDefaultProvider = createHostDefaultProvider(() => props.hostDefaultProvider);
   const promptCache = createProviderPromptCache(
     () => props.promptCache,
     () => props.agentStatus,
@@ -595,7 +592,7 @@ export function HostProviderSettingsPanel(
   return (
     <>
       <ProviderSettingsSection
-        defaultProvider={props.defaultProvider ?? hostDefaultProvider()}
+        defaultProvider={props.defaultProvider}
         store={store}
         selectMount={props.selectMount}
         onDownloadProvider={props.onDownloadProvider}

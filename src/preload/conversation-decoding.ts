@@ -7,7 +7,6 @@ import {
   type AgentTaskWindow,
   type AgentWaitsSnapshot,
   type ArchivedAgentTasksPage,
-  type AttachmentDownloadProgress,
   type AttachmentImportProgress,
   type ConversationFileSearchPage,
   type ConversationMessage,
@@ -56,16 +55,6 @@ import {
   type AgentActiveQueues,
   decodeAgentActiveQueues,
 } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-
-export function decodeAttachmentDownloadProgress(value: unknown): AttachmentDownloadProgress {
-  const progress = decodeRecord(value, "attachment download progress");
-  return {
-    serverId: requiredString(progress, "serverId"),
-    attachmentId: requiredString(progress, "attachmentId"),
-    received: requiredNumber(progress, "received"),
-    total: requiredNumber(progress, "total"),
-  };
-}
 
 export function decodeAttachmentImportProgress(value: unknown): AttachmentImportProgress {
   const progress = decodeRecord(value, "attachment import progress");

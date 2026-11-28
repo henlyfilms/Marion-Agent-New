@@ -11,40 +11,20 @@ import {
   type CustomProviderSummary,
   isManagedRuntimeProvider,
   LOCAL_SERVER_ID,
-  type ProviderAccountPoolStrategy,
   type ProviderRuntimeDownload,
   type ProviderRuntimeStatus,
 } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { CODEX_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/codex-api-key-v1";
 import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/custom-provider-edit-v1";
-import { LIVE_VOICE_ACCOUNT_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-account-v1";
-import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-code-v1";
-import { PROVIDER_ACCOUNT_KEYS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-keys-v1";
-import { PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-strategy-v1";
-import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
-import {
-  type ProviderAccountRelay,
-  providerAccountRelay,
-} from "@openbot/contracts/team-protocol/provider-account-relays";
-import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
-import {
-  PROVIDER_FROZEN_ACCOUNTS_LIMIT,
-  PROVIDER_MANY_ACCOUNTS_CAPABILITY,
-  PROVIDER_MANY_ACCOUNTS_LIMIT,
-} from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
-import { PROVIDER_SIGN_OUT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
-import { PROVIDER_USAGE_RESET_CAPABILITY } from "@openbot/contracts/team-protocol/provider-usage-reset-v1";
-import { PROVIDER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-use-v1";
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
-import { conversationPort } from "./features/conversation/conversation-port";
 import { hostCustomAgentsApi } from "./features/custom-agents/custom-agents-port";
 import { createCustomAgentsStore } from "./features/custom-agents/stores/custom-agents-store";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
@@ -65,7 +45,7 @@ type ProviderConnectMethod = Extract<DesktopAnalyticsProperties<"provider_action
 const Providers = createSimpleContext({
   name: "Providers",
   init: () => {
-    const { agentStatus, setAgentStatus, refreshHostAccounts, refreshHostAccountUsage } = useAgents();
+    const { agentStatus, setAgentStatus } = useAgents();
     const { activeServer } = useServers();
     const { appInfo } = usePlatform();
     const [refreshingProviders, setRefreshingProviders] = createSignal(false);
@@ -266,35 +246,8 @@ const Providers = createSimpleContext({
       }
     }
 
-    const providerUseServerId = createMemo(() => remoteAdminServer(activeServer(), PROVIDER_USE_CAPABILITY)?.id);
-    const [hostProviderUse, setHostProviderUse] = createSignal<{ serverId: string; off: AgentProviderId[] }>();
-    let providerUseVersion = 0;
-    function refreshHostProviderUse(): void {
-      const serverId = providerUseServerId();
-      if (!serverId) return;
-      const version = ++providerUseVersion;
-      void providersPort()
-        .providerAdmin.providerUse(serverId)
-        .then((off) => {
-          if (version === providerUseVersion) setHostProviderUse({ serverId, off });
-        })
-        .catch(() => undefined);
-    }
-    createEffect(providerUseServerId, () => untrack(refreshHostProviderUse));
-    function hostOffProviders(): AgentProviderId[] | undefined {
-      const serverId = providerUseServerId();
-      const use = hostProviderUse();
-      return serverId && use?.serverId === serverId ? use.off : undefined;
-    }
-
     async function setProviderOn(provider: AgentProviderId, on: boolean): Promise<void> {
       const server = activeServer();
-      if (server && server.kind !== "local" && server.id === providerUseServerId()) {
-        const version = ++providerUseVersion;
-        const off = await providersPort().providerAdmin.setProviderUse({ provider, on }, server.id);
-        if (version === providerUseVersion) setHostProviderUse({ serverId: server.id, off });
-        return;
-      }
       if (server?.kind !== "local") return;
       const status = await providersPort().setProviderOn({ provider, on });
       if (activeServer()?.id === server.id) flush(() => applyAgentStatus(status));
@@ -312,96 +265,7 @@ const Providers = createSimpleContext({
       if (activeServer()?.id === server.id) flush(() => runtimes.applyProviderRuntimeSnapshot(snapshot));
     }
 
-    const accountsAdminServerId = createMemo(() => remoteAdminServer(activeServer(), PROVIDER_ACCOUNTS_CAPABILITY)?.id);
-    const usageResetServerId = createMemo(() => remoteAdminServer(activeServer(), PROVIDER_USAGE_RESET_CAPABILITY)?.id);
-    const signOutServerId = createMemo(() => remoteAdminServer(activeServer(), PROVIDER_SIGN_OUT_CAPABILITY)?.id);
-    const accountPoolServerId = createMemo(
-      () => remoteAdminServer(activeServer(), PROVIDER_ACCOUNT_POOL_CAPABILITY)?.id,
-    );
-    const accountPoolStrategyServerId = createMemo(
-      () => remoteAdminServer(activeServer(), PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY)?.id,
-    );
-    const accountCodeServerId = createMemo(
-      () => remoteAdminServer(activeServer(), PROVIDER_ACCOUNT_CODE_CAPABILITY)?.id,
-    );
-    const liveVoiceAccountServerId = createMemo(
-      () => remoteAdminServer(activeServer(), LIVE_VOICE_ACCOUNT_CAPABILITY)?.id,
-    );
-    const accountKeysServerId = createMemo(
-      () => remoteAdminServer(activeServer(), PROVIDER_ACCOUNT_KEYS_CAPABILITY)?.id,
-    );
-
     const providerAccounts = createMemo<ProviderAccountActions | undefined>(() => {
-      const hostServerId = accountsAdminServerId();
-      if (hostServerId) {
-        const changed = async (request: Promise<void>) => {
-          await request;
-          await refreshHostAccounts();
-        };
-        return {
-          connect: async (provider, accountId) => connection.connectAccount(provider, accountId),
-          cancel: async (provider, accountId) => {
-            await accountSignIn(hostServerId).cancel(provider);
-            if (accountCodeServerId() === hostServerId) await accountCode(hostServerId).cancel(provider, accountId);
-          },
-          rename: (provider, accountId, label) =>
-            changed(providerAdmin().renameAccount({ provider, accountId, label }, hostServerId)),
-          remove: (provider, accountId) =>
-            changed(providerAdmin().removeAccount({ provider, accountId }, hostServerId)),
-          maxAccounts: serverSupportsCapability(activeServer(), PROVIDER_MANY_ACCOUNTS_CAPABILITY)
-            ? PROVIDER_MANY_ACCOUNTS_LIMIT
-            : PROVIDER_FROZEN_ACCOUNTS_LIMIT,
-          ...(usageResetServerId() === hostServerId
-            ? {
-                usageResets: (provider: AgentProviderId) => providerAdmin().usageResets(provider, hostServerId),
-                resetUsage: async (provider: AgentProviderId, accountId: string) => {
-                  const outcome = await providerAdmin().resetUsage({ provider, accountId }, hostServerId);
-                  await refreshHostAccountUsage().catch(() => undefined);
-                  return outcome;
-                },
-              }
-            : {}),
-          ...(signOutServerId() === hostServerId
-            ? { signOut: (provider: AgentProviderId) => changed(providerAdmin().signOut(provider, hostServerId)) }
-            : {}),
-          ...(accountPoolServerId() === hostServerId
-            ? {
-                setPool: (
-                  provider: AgentProviderId,
-                  enabled: boolean,
-                  leftOut: readonly string[],
-                  strategy?: ProviderAccountPoolStrategy,
-                ) =>
-                  changed(
-                    providerAdmin().setAccountPool(
-                      { provider, enabled, leftOut: [...leftOut], ...(strategy ? { strategy } : {}) },
-                      hostServerId,
-                    ),
-                  ),
-                poolStrategy: accountPoolStrategyServerId() === hostServerId,
-              }
-            : {}),
-          ...(liveVoiceAccountServerId() === hostServerId
-            ? {
-                setLiveVoiceAccount: (accountId: string | null) =>
-                  changed(providerAdmin().setLiveVoiceAccount({ accountId }, hostServerId)),
-              }
-            : {}),
-          ...(accountCodeServerId() === hostServerId
-            ? {
-                connectWithCode: async (provider: AgentProviderId, accountId: string | null) =>
-                  connection.connectAccountWithCode(provider, accountId),
-                pasteCodeSignIn: serverSupportsCapability(activeServer(), "providers-v3"),
-              }
-            : {}),
-          ...(accountKeysServerId() === hostServerId
-            ? {
-                connectKey: (provider: AgentProviderId, accountId: string | null, key: string) =>
-                  changed(providerAdmin().connectAccountKey({ provider, accountId, key }, hostServerId)),
-              }
-            : {}),
-        };
-      }
       if (activeServer()?.kind !== "local") return undefined;
       const apply = async (request: Promise<AgentStatus>) => {
         const serverId = activeServer()?.id;
@@ -476,29 +340,8 @@ const Providers = createSimpleContext({
       };
     });
 
-    function accountSignIn(serverId: string) {
-      return {
-        hostName: activeServer()?.name ?? "",
-        runtime: conversationPort().browser,
-        clipboard: serverSupportsCapability(activeServer(), "browser-view-clipboard"),
-        start: (provider: AgentProviderId, accountId: string | null) =>
-          providerAdmin().startAccountSignIn({ provider, accountId }, serverId),
-        status: async (provider: AgentProviderId) => {
-          const status = await providerAdmin().accountSignInStatus(provider, serverId);
-          if (status.result) await refreshHostAccounts().catch(() => undefined);
-          return status;
-        },
-        cancel: async (provider: AgentProviderId) => {
-          await providerAdmin().cancelAccountSignIn(provider, serverId);
-          await refreshHostAccounts().catch(() => undefined);
-          return agentStatus();
-        },
-      };
-    }
-
     function accountCode(serverId: string) {
-      const refresh = () =>
-        serverId === LOCAL_SERVER_ID ? Promise.resolve() : refreshHostAccounts().catch(() => undefined);
+      const refresh = () => Promise.resolve();
       return {
         start: async (provider: AgentProviderId, accountId: string | null) => {
           const started = await providerAdmin().startAccountCodeLogin({ provider, accountId }, serverId);
@@ -519,77 +362,17 @@ const Providers = createSimpleContext({
       };
     }
 
-    function accountRelay(serverId: string, relayed: ProviderAccountRelay) {
-      return {
-        providers: relayed.providers,
-        hostName: activeServer()?.name ?? "",
-        start: (provider: AgentProviderId, accountId: string | null) =>
-          providerAdmin().startAccountRelaySignIn({ provider, accountId }, serverId),
-        status: async (provider: AgentProviderId) => {
-          const status = await providerAdmin().relaySignInStatus(provider, serverId);
-          if (status.result) await refreshHostAccounts().catch(() => undefined);
-          return status;
-        },
-        open: (provider: AgentProviderId) => providerAdmin().openRelaySignIn(provider, serverId),
-        paste: (provider: AgentProviderId, address: string) =>
-          providerAdmin().pasteRelaySignIn({ provider, address }, serverId),
-        cancel: async (provider: AgentProviderId) => {
-          const status = await providerAdmin().cancelRelaySignIn(provider, serverId);
-          await refreshHostAccounts().catch(() => undefined);
-          return status;
-        },
-      };
-    }
-
     const connection = createProviderConnection({
       agentStatus,
       applyStatus: applyAgentStatus,
-      target: () => {
-        const serverId = providerAdminServerId();
-        const relayed =
-          serverId && accountsAdminServerId() === serverId
-            ? providerAccountRelay((capability) => serverSupportsCapability(activeServer(), capability))
-            : null;
-        return serverId
-          ? {
-              start: (provider) => providerAdmin().startCodeLogin(provider, serverId),
-              submit: (provider, code) => providerAdmin().submitCodeLogin({ provider, code }, serverId),
-              cancel: (provider) => providerAdmin().cancelCodeLogin(provider, serverId),
-              hostSignIn: {
-                hostName: activeServer()?.name ?? "",
-                runtime: conversationPort().browser,
-                clipboard: serverSupportsCapability(activeServer(), "browser-view-clipboard"),
-                start: (provider) => providerAdmin().startHostSignIn(provider, serverId),
-                status: (provider) => providerAdmin().hostSignInStatus(provider, serverId),
-                cancel: (provider) => providerAdmin().cancelHostSignIn(provider, serverId),
-              },
-              ...(accountsAdminServerId() === serverId ? { accountSignIn: accountSignIn(serverId) } : {}),
-              ...(relayed ? { accountRelay: accountRelay(serverId, relayed) } : {}),
-              ...(accountCodeServerId() === serverId ? { accountCode: accountCode(serverId) } : {}),
-              relay: {
-                hostName: activeServer()?.name ?? "",
-                start: (provider) => providerAdmin().startRelaySignIn(provider, serverId),
-                status: (provider) => providerAdmin().relaySignInStatus(provider, serverId),
-                open: (provider) => providerAdmin().openRelaySignIn(provider, serverId),
-                paste: (provider, address) => providerAdmin().pasteRelaySignIn({ provider, address }, serverId),
-                cancel: (provider) => providerAdmin().cancelRelaySignIn(provider, serverId),
-              },
-            }
-          : {
-              start: (provider) => providersPort().startProviderCodeLogin(provider),
-              submit: (provider, code) => providerAdmin().submitCodeLogin({ provider, code }, LOCAL_SERVER_ID),
-              cancel: (provider) => providersPort().cancelProviderCodeLogin(provider),
-              pasteAddress: (provider, address) =>
-                providerAdmin().pasteRelaySignIn({ provider, address }, LOCAL_SERVER_ID),
-              accountCode: accountCode(LOCAL_SERVER_ID),
-            };
-      },
-      place: () =>
-        providerAdminServerId()
-          ? { kind: "app-server", server: activeServer() }
-          : activeServer()?.kind === "remote"
-            ? null
-            : { kind: "computer", platform: appInfo()?.platform },
+      target: () => ({
+        start: (provider) => providersPort().startProviderCodeLogin(provider),
+        submit: (provider, code) => providerAdmin().submitCodeLogin({ provider, code }, LOCAL_SERVER_ID),
+        cancel: (provider) => providersPort().cancelProviderCodeLogin(provider),
+        pasteAddress: (provider, address) => providerAdmin().pasteRelaySignIn({ provider, address }, LOCAL_SERVER_ID),
+        accountCode: accountCode(LOCAL_SERVER_ID),
+      }),
+      place: () => ({ kind: "computer", platform: appInfo()?.platform }),
       connectInBrowser: connectProvider,
       connectInMainlandChina: connectProviderInMainlandChina,
       openVerificationUrl: (url) => void appPort().openUrl(url),
@@ -605,9 +388,6 @@ const Providers = createSimpleContext({
     return {
       ...runtimes,
       providerAdminServerId,
-      providerUseServerId,
-      hostOffProviders,
-      refreshHostProviderUse,
       providerKeys,
       hostCustomProviders,
       customAgentsServerId,

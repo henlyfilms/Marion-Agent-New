@@ -1,9 +1,7 @@
 import type { AgentEvent } from "./ipc-agent-events";
 import type { AgentFolderChange } from "./ipc-agent-folders";
 import type { AttachmentImportEvent } from "./ipc-attachments";
-import type { BrowserLiveViewInput } from "./ipc-browser";
 import type { BridgedDesktopApi, GroupApi, IpcEndpoints, PathApi } from "./ipc-endpoints";
-import type { DirectMessageRealtimeEvent, DirectTypingRealtimeEvent, TeamPresenceSnapshot } from "./ipc-team-host";
 
 export interface AgentDesktopApi extends PathApi<"agent"> {
   addDroppedAgentFolder: (agentId: string, folder: File) => Promise<AgentFolderChange>;
@@ -17,9 +15,7 @@ export type AgentTemplatesDesktopApi = GroupApi<IpcEndpoints["agentTemplates"]>;
 
 export type MarketplaceAgentsDesktopApi = GroupApi<IpcEndpoints["marketplaceAgents"]>;
 
-export interface BrowserDesktopApi extends GroupApi<IpcEndpoints["browser"]> {
-  sendLiveViewInput: (input: BrowserLiveViewInput) => Promise<void>;
-}
+export type BrowserDesktopApi = GroupApi<IpcEndpoints["browser"]>;
 
 export type ComputerUseDesktopApi = GroupApi<IpcEndpoints["computerUse"]>;
 
@@ -35,17 +31,7 @@ export type MaintenanceDesktopApi = GroupApi<IpcEndpoints["maintenance"]>;
 
 export type DynamicIslandDesktopApi = GroupApi<IpcEndpoints["dynamicIsland"]>;
 
-export interface ServersDesktopApi extends GroupApi<IpcEndpoints["servers"]> {
-  onPresence: (listener: (snapshot: TeamPresenceSnapshot) => void, serverId?: string) => () => void;
-  onDirectMessage: (listener: (event: DirectMessageRealtimeEvent) => void) => () => void;
-  onDirectTyping: (listener: (event: DirectTypingRealtimeEvent) => void) => () => void;
-}
-
 export type PluginsDesktopApi = GroupApi<IpcEndpoints["plugins"]>;
-
-export type HostDesktopApi = GroupApi<IpcEndpoints["host"]>;
-
-export type RemoteDesktopDesktopApi = GroupApi<IpcEndpoints["remoteDesktop"]>;
 
 export type VoiceDesktopApi = GroupApi<IpcEndpoints["voice"]>;
 
@@ -79,8 +65,7 @@ export type StorageDesktopApi = GroupApi<IpcEndpoints["storage"]>;
 
 export type AgentImportDesktopApi = GroupApi<IpcEndpoints["agentImport"]>;
 
-export interface OpenBotDesktopApi extends Omit<BridgedDesktopApi, "agent" | "browser" | "servers"> {
+export interface OpenBotDesktopApi extends Omit<BridgedDesktopApi, "agent" | "browser"> {
   agent: AgentDesktopApi;
   browser: BrowserDesktopApi;
-  servers: ServersDesktopApi;
 }

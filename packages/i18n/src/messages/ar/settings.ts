@@ -197,9 +197,6 @@ export const messages = {
   "settings.backgroundProcesses.stop": "إيقاف",
   "settings.backgroundProcesses.stopLabel": "إيقاف العملية {pid}",
   "settings.backgroundProcesses.stopFailed": "تعذّر إيقاف العملية.",
-  "settings.keepRemoteSessions.title": "اتصال سريع بالخوادم",
-  "settings.keepRemoteSessions.description":
-    "الإبقاء على الاتصال بالخوادم المنضم إليها بين مرات التشغيل. يبدأ OpenBot أسرع بنحو ثانية. عند إنهاء OpenBot، لا تغلق خدمة OpenBot الاتصال.",
   "settings.permissions.title": "الأذونات",
   "settings.notifications.whatYouHear": "ما تُبلَّغ به",
   "settings.notifications.allDevices": "كل أجهزتي",

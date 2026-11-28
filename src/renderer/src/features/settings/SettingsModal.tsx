@@ -10,12 +10,7 @@ import type {
   DynamicIslandGeometry,
   HostedServersDesktopApi,
   LicenseDesktopApi,
-  MobileConnectedDevice,
-  MobileConnectLink,
-  MobileConnectTicket,
   ReferralDesktopApi,
-  RemoteNetworkRoute,
-  RemoteNetworkRouteState,
   ServerNotificationLevel,
   ServerSummary,
   UpdateStatus,
@@ -45,12 +40,9 @@ import {
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
 } from "@openbot/ui/features/settings/SettingsDialogShell";
-import type { MobileInstallRequest } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
-import { SettingsMobileConnectTab } from "@openbot/ui/features/settings/SettingsMobileConnectTab";
 import { SettingsProfileTab } from "@openbot/ui/features/settings/SettingsProfileTab";
 import { SettingsUpdatesTab } from "@openbot/ui/features/settings/SettingsUpdatesTab";
 import { createSettingsHostedServersStore } from "@openbot/ui/features/settings/stores/hosted-servers-store";
-import { createSettingsMobileConnectStore } from "@openbot/ui/features/settings/stores/mobile-connect-store";
 import { createSettingsProfileStore } from "@openbot/ui/features/settings/stores/profile-store";
 import { createSettingsUpdatesStore } from "@openbot/ui/features/settings/stores/updates-store";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
@@ -96,15 +88,6 @@ export interface SettingsModalProps {
   onUpdateAccountName: (name: string) => Promise<void>;
   onUpdateAccountAvatar: (image: AvatarImageInput | null) => Promise<void>;
   onSetChatColor: (color: AvatarColor | null) => Promise<void>;
-  onCreateMobileConnect?: () => Promise<MobileConnectTicket>;
-  onCancelMobileConnect?: () => Promise<void>;
-  onGetMobileConnectLink?: () => Promise<MobileConnectLink | null>;
-  onCreateMobileConnectLink?: () => Promise<MobileConnectLink>;
-  onRevokeMobileConnectLink?: () => Promise<void>;
-  onListMobileConnectedDevices?: () => Promise<MobileConnectedDevice[]>;
-  onRevokeMobileConnectedDevice?: (sessionId: string) => Promise<void>;
-  onGetRemoteNetworkRoute?: () => Promise<RemoteNetworkRouteState>;
-  onSetRemoteNetworkRoute?: (route: RemoteNetworkRoute) => Promise<RemoteNetworkRouteState>;
   onListAccountSessions?: () => Promise<AccountSession[]>;
   onRevokeAccountSession?: (sessionId: string) => Promise<void>;
   onSignOut?: (() => Promise<void>) | undefined;
@@ -122,8 +105,6 @@ export interface SettingsModalProps {
   liveVoiceAccount?: LiveVoiceAccountChoice | undefined;
   onConnectCodex?: (() => void) | undefined;
   hostedServerDeleteRequest?: { serverId: string; nonce: number } | null;
-  mobileInstallRequest?: MobileInstallRequest | null;
-  onMobileInstallRequestHandled?: (() => void) | undefined;
   onTestNotification?: () => void | Promise<void>;
   onOpenNotificationSettings?: () => void | Promise<void>;
   restoreFocusTarget?: HTMLElement | null;
@@ -143,7 +124,6 @@ export function SettingsModal(props: SettingsModalProps) {
     () => props.open && activeTab() === "profile",
     (stats) => renderProfileShareImage(props.account, stats),
   );
-  const mobileConnect = createSettingsMobileConnectStore(props, () => activeTab() === "mobile-connect");
   const updates = createSettingsUpdatesStore(props);
   const billing = createBillingStore(
     () => props.billingApi,
@@ -222,7 +202,6 @@ export function SettingsModal(props: SettingsModalProps) {
         value === "profile" ||
         value === "billing" ||
         value === "referral" ||
-        value === "mobile-connect" ||
         value === "updates"
       ) {
         setActiveTab(value);
@@ -446,19 +425,6 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Tabs.Content value="referral" class="settings-modal-tab-panel" data-tab="referral">
           <ReferralPanel store={referral} available={props.referralApi !== undefined} />
-        </Tabs.Content>
-
-        <Tabs.Content value="mobile-connect" class="settings-modal-tab-panel" data-tab="mobile-connect">
-          <SettingsMobileConnectTab
-            store={mobileConnect}
-            canCreateTicket={Boolean(props.onCreateMobileConnect)}
-            canCancelTicket={Boolean(props.onCancelMobileConnect)}
-            canManageLink={Boolean(props.onCreateMobileConnectLink && props.onRevokeMobileConnectLink)}
-            canRevokeDevice={Boolean(props.onRevokeMobileConnectedDevice)}
-            canSetRoute={Boolean(props.onSetRemoteNetworkRoute)}
-            installRequest={props.open ? props.mobileInstallRequest : null}
-            onInstallRequestHandled={props.onMobileInstallRequestHandled}
-          />
         </Tabs.Content>
 
         <Tabs.Content value="updates" class="settings-modal-tab-panel" data-tab="updates">

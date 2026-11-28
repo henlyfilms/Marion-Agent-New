@@ -1,13 +1,5 @@
-import type {
-  AccountSession,
-  CentralAuthState,
-  CentralAuthUser,
-  CompanySignInSettings,
-  MobileConnectLink,
-  OpenBotDesktopApi,
-} from "@openbot/contracts/ipc";
+import type { AccountSession, CentralAuthState, CentralAuthUser, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import type { OwnerTransfer } from "@openbot/contracts/owner-transfer";
-import { sourceText } from "@openbot/i18n/source";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
 
 export interface MockAuthOptions {
@@ -26,7 +18,6 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
     },
   };
   let authState = clone<CentralAuthState>(options.authState ?? defaultAuthState);
-  let mobileConnectLink: MobileConnectLink | null = null;
   let accountSessions: AccountSession[] = [
     {
       sessionId: "22222222-2222-4222-8222-222222222222",
@@ -62,14 +53,6 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
       lastActiveAt: Date.now() - 60_000,
     },
   ];
-  let companySignIn: CompanySignInSettings = {
-    redirectUri: "https://api.openbot.run/v1/auth/company/callback",
-    scimUrl: "https://api.openbot.run/scim/v2",
-    domainRecord: { name: "_openbot", value: "openbot-domain=preview" },
-    domainCheck: false,
-    connection: null,
-  };
-  let incomingOwnerTransfers = clone(options.incomingOwnerTransfers ?? []);
   const authListeners = new Set<Listener<CentralAuthState>>();
   function emitAuthState(state: CentralAuthState): void {
     authState = clone(state);
@@ -122,39 +105,6 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
       emitAuthState(authState);
       return clone(authState);
     },
-    createMobileConnect: async () => ({
-      qrData:
-        "openbot://mobile-connect?api=https%3A%2F%2Fapi.openbot.run&ticket=preview-mobile-ticket_1234567890abcdef",
-      expiresAt: Date.now() + 120_000,
-    }),
-    cancelMobileConnect: async () => undefined,
-    getMobileConnectLink: async () => clone(mobileConnectLink),
-    createMobileConnectLink: async () => {
-      mobileConnectLink = {
-        url: `openbot://mobile-connect?api=https%3A%2F%2Fapi.openbot.run&ticket=preview-mobile-link_${crypto.randomUUID().replaceAll("-", "")}`,
-        createdAt: Date.now(),
-      };
-      return clone(mobileConnectLink);
-    },
-    revokeMobileConnectLink: async () => {
-      mobileConnectLink = null;
-    },
-    listMobileConnectedDevices: async () =>
-      accountSessions
-        .filter((session) => session.kind === "mobile")
-        .map((session) => ({
-          sessionId: session.sessionId,
-          name: session.name,
-          platform: "ios",
-          connectedAt: session.connectedAt,
-          lastActiveAt: session.lastActiveAt,
-          via: "code",
-        })),
-    revokeMobileConnectedDevice: async (sessionId) => {
-      accountSessions = accountSessions.filter(
-        (session) => session.kind !== "mobile" || session.sessionId !== sessionId,
-      );
-    },
     listAccountSessions: async () => clone(accountSessions),
     revokeAccountSession: async (sessionId) => {
       accountSessions = accountSessions.filter((session) => session.sessionId !== sessionId);
@@ -165,63 +115,10 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
       return clone(authState);
     },
     openCompanySignIn: async () => clone(authState),
-    getCompanySignIn: async () => clone(companySignIn),
-    testCompanySignIn: async (input) => {
-      companySignIn = {
-        ...companySignIn,
-        connection: {
-          issuer: input.issuer,
-          clientId: input.clientId,
-          domains: input.domains,
-          enabled: companySignIn.connection?.enabled ?? false,
-          testedAt: Date.now(),
-          scimTokenCreatedAt: companySignIn.connection?.scimTokenCreatedAt ?? null,
-        },
-      };
-      return { email: `admin@${input.domains[0] ?? "example.com"}` };
-    },
-    cancelCompanySignInTest: async () => undefined,
-    setCompanySignInEnabled: async ({ enabled }) => {
-      if (companySignIn.connection) {
-        companySignIn = { ...companySignIn, connection: { ...companySignIn.connection, enabled } };
-      }
-      return clone(companySignIn);
-    },
-    removeCompanySignIn: async () => {
-      companySignIn = { ...companySignIn, connection: null };
-      return clone(companySignIn);
-    },
-    createCompanySignInScimToken: async () => {
-      const createdAt = Date.now();
-      if (companySignIn.connection) {
-        companySignIn = {
-          ...companySignIn,
-          connection: { ...companySignIn.connection, scimTokenCreatedAt: createdAt },
-        };
-      }
-      return { token: `obscim_${crypto.randomUUID().replaceAll("-", "")}`, createdAt };
-    },
-    revokeCompanySignInScimToken: async () => {
-      if (companySignIn.connection) {
-        companySignIn = { ...companySignIn, connection: { ...companySignIn.connection, scimTokenCreatedAt: null } };
-      }
-      return clone(companySignIn);
-    },
-    listOwnerTransfers: async () => clone(incomingOwnerTransfers),
-    acceptOwnerTransfer: async (transferId) => {
-      const transfer = incomingOwnerTransfers.find((candidate) => candidate.transferId === transferId);
-      if (!transfer) throw new Error(sourceText("error.remote.ownerTransferInvalid"));
-      incomingOwnerTransfers = incomingOwnerTransfers.filter((candidate) => candidate.transferId !== transferId);
-      return { hostId: transfer.hostId, hostName: transfer.hostName };
-    },
-    declineOwnerTransfer: async (transferId) => {
-      incomingOwnerTransfers = incomingOwnerTransfers.filter((candidate) => candidate.transferId !== transferId);
-    },
     onEvent: (listener) => {
       authListeners.add(listener);
       return () => authListeners.delete(listener);
     },
-    onOwnerTransfersChanged: () => () => undefined,
   };
 
   return {

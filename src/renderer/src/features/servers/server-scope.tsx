@@ -26,11 +26,9 @@ import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
-import { useDirectMessages } from "../conversation/direct-messages-context";
 import { clearStorageUsageCache } from "../files/storage-usage";
 import { useSetup } from "../onboarding/onboarding-context";
 import { useSidebar } from "../sidebar/sidebar-context";
-import { usePresence } from "../team/team-context";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
 import {
   deleteRemoteWorkspaceFrame,
@@ -48,7 +46,7 @@ const ServerScope = createSimpleContext({
   init: () => {
     const { centralAuth } = useAuth();
     const { setupState } = useSetup();
-    const { servers, activeServerId, initialServersReady, serverLoadRequest, serversLoaded } = useServers();
+    const { servers, activeServerId, initialServersReady, serversLoaded } = useServers();
     const {
       pendingAgentSelection,
       setPendingAgentSelection,
@@ -59,15 +57,6 @@ const ServerScope = createSimpleContext({
     } = useServerSwitch();
     const agentThreads = useAgentThreads();
     const channels = useChannels();
-    const { setTeamPresence } = usePresence();
-    const {
-      activeDirectMemberId,
-      directConversations,
-      refreshDirectThreads,
-      refreshDirectConversation,
-      markDirectMessagesRead,
-      conversationVisible,
-    } = useDirectMessages();
     const {
       setModelOptions,
       activeAgent,
@@ -167,16 +156,8 @@ const ServerScope = createSimpleContext({
     let loadedAccount: string | null | undefined;
 
     let loadGeneration = 0;
-    let loadingSequence: number | undefined;
     async function loadWorkspace(): Promise<void> {
-      loadingSequence = undefined;
-      try {
-        await readWorkspace((sequence) => {
-          loadingSequence = sequence;
-        });
-      } finally {
-        loadingSequence = undefined;
-      }
+      await readWorkspace(() => undefined);
     }
 
     async function readWorkspace(started: (sequence: number | undefined) => void): Promise<void> {
@@ -217,14 +198,6 @@ const ServerScope = createSimpleContext({
       });
       if (server?.kind === "remote" && loadedAccount)
         saveRemoteWorkspaceFrame(loadedAccount, serverId, { agents, models });
-      void serversPort()
-        .servers.getPresenceFor(serverId)
-        .then((value) => {
-          if (isCurrent()) setTeamPresence(value);
-        })
-        .catch(() => undefined);
-      void refreshDirectThreads();
-      void refreshDirectConversation();
     }
 
     async function loadPanels() {
@@ -321,10 +294,6 @@ const ServerScope = createSimpleContext({
           const agentId = activeAgent()?.id;
           if (agentId && isAgentChatOpen(agentId) && (conversations[agentId]?.read?.unreadCount ?? 0) > 0) {
             requestConversationRead(agentId);
-          }
-          const memberId = activeDirectMemberId();
-          if (memberId && conversationVisible() && (directConversations()[memberId]?.readState?.unreadCount ?? 0) > 0) {
-            void markDirectMessagesRead(memberId).catch(() => undefined);
           }
         });
       };
@@ -425,16 +394,6 @@ const ServerScope = createSimpleContext({
         deleteRemoteWorkspaceFrame(account, serverId);
         deleteCachedWorkflows(serverId);
       },
-    );
-
-    createEffect(
-      () => serverLoadRequest(),
-      (request) =>
-        untrack(() => {
-          if (request?.serverId !== activeServerId()) return;
-          if (request.connectionSequence !== undefined && request.connectionSequence === loadingSequence) return;
-          recovery.refresh();
-        }),
     );
 
     createEffect(signedInAccount, (account) =>

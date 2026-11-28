@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID, type OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import type { EventRoutineOwner, SaveEventRoutineInput } from "@openbot/contracts/ipc-events";
-import { WEBHOOK_TESTS_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-tests-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { Page } from "playwright-core";
 import { assertMutationAllowed, connectToDevApp } from "./dev-automation/cdp-client";
@@ -141,33 +140,9 @@ try {
     ownerPid: host.pid,
   });
   try {
-    const servers = await hostSession.page.evaluate(() => window.openbot.servers.list());
-    const local = servers.find((item) => item.kind === "local");
-    assert.ok(local, "The host app has no local server.");
-    await runChecks(hostSession.page, local.id, "local IPC");
+    await runChecks(hostSession.page, LOCAL_SERVER_ID, "local IPC");
   } finally {
     await hostSession.close();
-  }
-
-  const client = worktreeInstance("test-client");
-  const clientSession = await connectToDevApp(client.remoteDebuggingPort, logger, {
-    expectedRendererPort: client.rendererPort,
-    ownerPid: client.pid,
-  });
-  try {
-    const servers = await clientSession.page.evaluate(() => window.openbot.servers.list());
-    const remote = servers.find(
-      (item) => item.kind === "remote" && item.compatibility?.capabilities.includes(WEBHOOK_TESTS_CAPABILITY) === true,
-    );
-    check(
-      "the joined host advertises webhook-tests-v1",
-      remote !== undefined,
-      servers.map((item) => ({ kind: item.kind, capabilities: item.compatibility?.capabilities.length ?? null })),
-    );
-    assert.ok(remote, "No joined server advertises webhook-tests-v1. Start the host from this worktree.");
-    await runChecks(clientSession.page, remote.id, "Team API");
-  } finally {
-    await clientSession.close();
   }
 } finally {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify({ checks }, null, 2)}\n`);

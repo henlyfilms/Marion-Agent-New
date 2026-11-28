@@ -196,9 +196,6 @@ export const messages = {
   "settings.backgroundProcesses.stop": "Detener",
   "settings.backgroundProcesses.stopLabel": "Detener el proceso {pid}",
   "settings.backgroundProcesses.stopFailed": "No se pudo detener el proceso.",
-  "settings.keepRemoteSessions.title": "Conexión rápida a servidores",
-  "settings.keepRemoteSessions.description":
-    "Mantener la conexión con los servidores entre inicios. OpenBot se abre aproximadamente un segundo más rápido. Al cerrar OpenBot, el servicio de OpenBot no cierra la conexión.",
   "settings.permissions.title": "Permisos",
   "settings.notifications.whatYouHear": "Sobre qué te avisamos",
   "settings.notifications.allDevices": "Todos mis dispositivos",

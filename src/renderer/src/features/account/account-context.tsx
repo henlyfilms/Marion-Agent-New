@@ -9,11 +9,9 @@ import {
 } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
 import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
-import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
+import { desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { accountPort } from "./account-port";
-
-type MobileConnectAction = DesktopAnalyticsProperties<"mobile_connect_action">["action"];
 
 const AUTH_SUCCESS_HOLD_MS = 600;
 
@@ -52,7 +50,6 @@ const Auth = createSimpleContext({
     let accountUsageTarget: string | null = null;
     let accountUsageEventIds = new Set<string>();
     let authSuccessTimer: ReturnType<typeof setTimeout> | undefined;
-    let knownMobileDevices: ReadonlySet<string> | null = null;
 
     onCleanup(() => {
       if (authSuccessTimer !== undefined) clearTimeout(authSuccessTimer);
@@ -60,7 +57,6 @@ const Auth = createSimpleContext({
 
     function applyCentralAuthState(state: CentralAuthState): void {
       desktopAnalytics.setUser(state.status === "signed_in" ? state.user : null);
-      if (state.status !== "signed_in") knownMobileDevices = null;
       const completedCodeChallenge = centralAuth().status === "code_sent" && state.status === "signed_in";
       if (state.status !== "signed_in") {
         if (authSuccessTimer !== undefined) clearTimeout(authSuccessTimer);
@@ -230,41 +226,6 @@ const Auth = createSimpleContext({
       return usage;
     }
 
-    function trackMobileConnect<Result>(action: MobileConnectAction, call: () => Promise<Result>): Promise<Result> {
-      return call().then(
-        (result) => {
-          desktopAnalytics.track("mobile_connect_action", { action, result: "succeeded" });
-          return result;
-        },
-        (error: unknown) => {
-          desktopAnalytics.track("mobile_connect_action", { action, result: "failed" });
-          throw error;
-        },
-      );
-    }
-
-    function createMobileConnect() {
-      return trackMobileConnect("code_shown", () => accountPort().auth.createMobileConnect());
-    }
-
-    async function listMobileConnectedDevices() {
-      const devices = await accountPort().auth.listMobileConnectedDevices();
-      const ids = new Set(devices.map((device) => device.sessionId));
-      const known = knownMobileDevices;
-      if (known) {
-        for (const id of ids) {
-          if (!known.has(id))
-            desktopAnalytics.track("mobile_connect_action", { action: "connected", result: "succeeded" });
-        }
-      }
-      knownMobileDevices = ids;
-      return devices;
-    }
-
-    function revokeMobileConnectedDevice(sessionId: string) {
-      return trackMobileConnect("revoked", () => accountPort().auth.revokeMobileConnectedDevice(sessionId));
-    }
-
     const signedInAccount = createMemo(() => {
       const state = centralAuth();
       return state.status === "signed_in" ? state.user : null;
@@ -290,15 +251,6 @@ const Auth = createSimpleContext({
       updateAccountName,
       updateAccountAvatar,
       setChatColor,
-      createMobileConnect,
-      cancelMobileConnect: () => trackMobileConnect("cancelled", () => accountPort().auth.cancelMobileConnect()),
-      getMobileConnectLink: () => accountPort().auth.getMobileConnectLink(),
-      createMobileConnectLink: () =>
-        trackMobileConnect("link_created", () => accountPort().auth.createMobileConnectLink()),
-      revokeMobileConnectLink: () =>
-        trackMobileConnect("link_revoked", () => accountPort().auth.revokeMobileConnectLink()),
-      listMobileConnectedDevices,
-      revokeMobileConnectedDevice,
       listAccountSessions: () => accountPort().auth.listAccountSessions(),
       revokeAccountSession: (sessionId: string) => accountPort().auth.revokeAccountSession(sessionId),
     };

@@ -21,16 +21,8 @@ export const ServerLibrary = lazy(() =>
 export const AccountLogin = lazy(() =>
   import("@openbot/ui/features/account/AccountLogin").then((module) => ({ default: module.AccountLogin })),
 );
-export const DirectConversation = lazy(() =>
-  import("@openbot/ui/features/conversation/DirectConversation").then((module) => ({
-    default: module.DirectConversation,
-  })),
-);
 export const GlobalSearch = lazy(() =>
   import("@openbot/ui/components/GlobalSearch").then((module) => ({ default: module.GlobalSearch })),
-);
-export const InitialSetup = lazy(() =>
-  import("./features/onboarding/InitialSetup").then((module) => ({ default: module.InitialSetup })),
 );
 export const AddServerDialog = lazy(() =>
   import("@openbot/ui/features/servers/AddServerDialog").then((module) => ({ default: module.AddServerDialog })),
@@ -38,29 +30,11 @@ export const AddServerDialog = lazy(() =>
 export const HostedPricingPage = lazy(() =>
   import("@openbot/ui/features/servers/HostedPricingPage").then((module) => ({ default: module.HostedPricingPage })),
 );
-export const CreateLocalServerDialog = lazy(() =>
-  import("@openbot/ui/features/servers/CreateLocalServerDialog").then((module) => ({
-    default: module.CreateLocalServerDialog,
-  })),
-);
-export const InstallServerDialog = lazy(() =>
-  import("@openbot/ui/features/servers/InstallServerDialog").then((module) => ({
-    default: module.InstallServerDialog,
-  })),
-);
-export const JoinServerDialog = lazy(() =>
-  import("@openbot/ui/features/servers/JoinServerDialog").then((module) => ({ default: module.JoinServerDialog })),
-);
 export const FirstRunFlow = lazy(() =>
   import("./features/onboarding/FirstRunFlow").then((module) => ({ default: module.FirstRunFlow })),
 );
 export const LanguageStep = lazy(() =>
   import("./features/onboarding/LanguageStep").then((module) => ({ default: module.LanguageStep })),
-);
-export const RemoteDesktopWorkspace = lazy(() =>
-  import("@openbot/ui/features/remote-desktop/RemoteDesktopWorkspace").then((module) => ({
-    default: module.RemoteDesktopWorkspace,
-  })),
 );
 export const ServerSettingsModal = lazy(() =>
   import("./features/servers/ServerSettingsModal").then((module) => ({ default: module.ServerSettingsModal })),

@@ -25,12 +25,7 @@ const LOOPBACK_REDIRECT_URL = `http://127.0.0.1:${MCP_OAUTH_REDIRECT_PORT}/mcp-a
 interface Delivery {
   state: string;
   code: string;
-  result: boolean | "relayed";
-}
-
-interface Refusal {
-  state: string;
-  query: string;
+  result: boolean;
 }
 
 interface RelayResult {
@@ -56,7 +51,7 @@ interface Report {
   };
   store?: { client: McpOAuthRecord["client"] | null; issuer: string | null };
   grant?: RelayResult & { delivered: Delivery[] };
-  refusal?: RelayResult & { refused: Refusal[] };
+  refusal?: RelayResult;
   impostor?: { pages: { origin: string; clientId: string | null }[]; error: string | null };
   savedApp?: {
     clientId: string | null;
@@ -136,7 +131,6 @@ site.stderr?.on("data", (chunk: Buffer) => {
 const origin = `http://127.0.0.1:${port}`;
 
 const delivered: Delivery[] = [];
-const refused: Refusal[] = [];
 const listener = await startMcpOAuthRedirectServer({
   language: { locale: "en", translate: translateFor("en") },
   preferredPort: MCP_OAUTH_REDIRECT_PORT,
@@ -144,9 +138,6 @@ const listener = await startMcpOAuthRedirectServer({
     const result = oauth.receiveAuthorizationCode(state, code);
     delivered.push({ state, code, result });
     return result;
-  },
-  relayRefusal: (state, query) => {
-    refused.push({ state, query });
   },
 });
 
@@ -209,13 +200,12 @@ try {
 
   const refusalQuery = "error=access_denied&error_reason=user_denied&state=e2e-refused";
   const refusal = await relay(refusalQuery);
-  report.refusal = { ...refusal, refused };
+  report.refusal = refusal;
   check(
     refusal.location === `${LOOPBACK_REDIRECT_URL}?${refusalQuery}`,
     `the relay sent a refusal to ${refusal.location}`,
   );
   check(refusal.listenerStatus === 400, `the listener answered a refusal with ${refusal.listenerStatus}`);
-  check(refused.length === 1 && refused[0]?.state === "e2e-refused", "the listener did not see the refusal");
 
   oauth.cancelSignIn(META_ADS_MCP_URL);
 

@@ -15,18 +15,14 @@ export interface BrowserPort {
     | "hidePictureInPicture"
     | "navigate"
     | "onDisplayState"
-    | "onLiveViewEvent"
     | "onWindowEvent"
     | "onWindowModel"
     | "open"
     | "publishWindowModel"
     | "reload"
-    | "sendLiveViewInput"
     | "sendWindowAction"
     | "setVisible"
-    | "startLiveView"
     | "stop"
-    | "stopLiveView"
   >;
 }
 

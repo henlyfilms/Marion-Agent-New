@@ -28,7 +28,6 @@ import type { JSX } from "@solidjs/web";
 import { type Accessor, createStore, Show, snapshot } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { ServerRemoteChatContentSetting } from "./ServerRemoteChatContentSetting";
-import { ServerSignalHomeSetting } from "./ServerSignalHomeSetting";
 import { serverCanAdminister } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
@@ -67,7 +66,7 @@ interface ServerGeneralSection {
 
 export function createServerGeneralSection(host: ServerSettingsSectionHost): ServerGeneralSection {
   const { t, errorMessage, format } = useText();
-  const { props, local, configured, published, actionsAvailable, busy, run, menuMount } = host;
+  const { props, local, configured, published, actionsAvailable, busy, run } = host;
   const [panels, setPanels] = createStore<GeneralPanels>({
     confirmLeave: false,
     confirmRotateKey: false,
@@ -88,7 +87,8 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   let logoInput: HTMLInputElement | undefined;
   let nameInput: HTMLInputElement | undefined;
 
-  const canEditIdentity = () => serverCanAdminister(props.server, "host-admin-v1") && actionsAvailable();
+  const canEditIdentity = () =>
+    Boolean(props.onSaveIdentity) && serverCanAdminister(props.server, "host-admin-v1") && actionsAvailable();
   const canEditAppearance = () =>
     Boolean(props.onSaveAppearance) &&
     serverCanAdminister(props.server, "host-appearance-v1") &&
@@ -114,10 +114,6 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const keyChangedAt = () => props.server.keyChangedAt;
   const canSetRemoteChatContent = () =>
     serverCanAdminister(props.server, REMOTE_CHAT_CONTENT_CAPABILITY) && (local() || actionsAvailable());
-  const signalHome = () =>
-    serverCanAdminister(props.server, "host-signal-home-v1") && (local() ? published() : actionsAvailable())
-      ? props.hostSignalHome
-      : undefined;
   const identityDirty = () =>
     canEditIdentity() &&
     (trimmedName() !== panels.identity.savedName ||
@@ -193,8 +189,10 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     if (!identityDirty()) return;
     const logo = panels.identity.logo;
     const serverName = trimmedName();
+    const saveIdentity = props.onSaveIdentity;
+    if (!saveIdentity) return;
     const saved = await run("identity", () =>
-      props.onSaveIdentity({
+      saveIdentity({
         serverName,
         ...(logo === undefined ? {} : { logo: snapshot(logo) }),
       }),
@@ -446,17 +444,6 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
             </Item>
           </ItemGroup>
         </SettingsSection>
-        <Show when={signalHome()}>
-          {(options) => (
-            <ServerSignalHomeSetting
-              {...options()}
-              serverId={props.server.id}
-              disabled={Boolean(busy())}
-              menuMount={menuMount()}
-              run={run}
-            />
-          )}
-        </Show>
         <Show when={canSetRemoteChatContent()}>
           <ServerRemoteChatContentSetting serverId={props.server.id} disabled={Boolean(busy())} run={run} />
         </Show>

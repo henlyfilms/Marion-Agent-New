@@ -1,14 +1,11 @@
 import BrowserFullView from "@openbot/ui/features/browser/BrowserFullView";
-import BrowserLocalSignInDialog from "@openbot/ui/features/browser/BrowserLocalSignInDialog";
 import type { BrowserPageMenu } from "@openbot/ui/features/browser/browser-page-cover";
 import { useText } from "@openbot/ui/text";
 import { createMemo, onCleanup, Show } from "solid-js";
 import { browserSessionHistory, canReopenBrowserTab } from "../browser/browser-tab-session";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { BrowserDockAdapter } from "./BrowserDockAdapter";
 import { createBrowserFullViewControls } from "./browser-full-view-controls";
 import { browserTeachFile, browserTeachSteps } from "./browser-teach-message";
-import { conversationPort } from "./conversation-port";
 import { useConversationViewScope } from "./conversation-scope";
 
 export interface BrowserPaneMode {
@@ -36,7 +33,6 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     setBrowserPaneSurfaceElement,
     releaseBrowserPaneSurface,
     showBrowserPip,
-    localSignIn,
     browserTeach,
     closeBrowserTeach,
     startBrowserTeach,
@@ -75,7 +71,6 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     setBrowserPaneSurfaceElement(element);
   };
   if (adapter.pane) onCleanup(() => releaseBrowserPaneSurface(paneSurface));
-  else onCleanup(localSignIn.cancel);
   const full = () => adapter.pane === undefined;
 
   return (
@@ -106,44 +101,15 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       canEnterPip={browserCanDetach()}
       canOpenWindow={browserCanDetach()}
       onSurface={full() ? setBrowserSurfaceElement : setPaneSurface}
-      liveViewTabId={
-        props.server?.kind === "remote" && serverSupportsCapability(props.server, "browser-view")
-          ? (activeBrowserTab()?.id ?? null)
-          : null
-      }
-      liveViewRuntime={props.browserRuntime ?? conversationPort().browser}
-      liveViewClipboard={serverSupportsCapability(props.server, "browser-view-clipboard")}
       onBack={() => setActiveRightPanel("browser")}
       onOpenFullView={full() ? undefined : () => setActiveRightPanel("browser-expanded")}
       onEnterPip={props.runtime ? () => undefined : showBrowserPip}
       onOpenWindow={windowOpener()}
-      onSignInLocally={full() && localSignIn.canStart(activeBrowserTab()) ? localSignIn.start : undefined}
-      onHttpSignIn={
-        props.server?.kind !== "remote" || serverSupportsCapability(props.server, "browser-http-sign-in")
-          ? answerBrowserHttpSignIn
-          : undefined
-      }
+      onHttpSignIn={answerBrowserHttpSignIn}
       teach={full() ? teach() : undefined}
       dock={
         <Show when={full()}>
           <BrowserDockAdapter tab={activeBrowserTab()} overlay={!props.runtime && props.server?.kind === "local"} />
-        </Show>
-      }
-      dialogs={
-        <Show when={full() && localSignIn.state()}>
-          {(current) => (
-            <BrowserLocalSignInDialog
-              open
-              site={current().site}
-              server={props.server?.name ?? ""}
-              windowOpen={current().windowOpen}
-              pending={current().pending}
-              error={current().error}
-              onReopen={() => localSignIn.reopen(current().tabId, current().url)}
-              onCancel={localSignIn.cancel}
-              onDone={localSignIn.finish}
-            />
-          )}
         </Show>
       }
     />

@@ -12,7 +12,6 @@ import { Conversation } from "../conversation/Conversation";
 import { creditsHoldControls } from "../conversation/credits-hold-controls";
 import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
-import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import {
   remoteMcpSignIn,
   remoteRoutineRecovery,
@@ -51,7 +50,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
   const { serverSettingsOpen } = useServerSettings();
   const {
     appSettingsOpen,
@@ -73,7 +72,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     activateBrowserTab,
     closeBrowserTab,
   } = useBrowserTabs();
-  const { activeRemoteDesktopSession, remoteDesktopWorkspaceVisible, openRemoteDesktopWorkspace } = useRemoteDesktop();
   const windowPage = useWindowPage();
   const isOwnSender = (senderId: string) => {
     const state = auth.centralAuth();
@@ -164,9 +162,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       isOwnSender={isOwnSender}
       browserEnabled={!platform.landingPreview && activeServerSupportsCapability("browser-control")}
       openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
-      remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}
-      remoteDesktopVisible={remoteDesktopWorkspaceVisible()}
-      remoteDesktopEnabled={!platform.landingPreview && activeServerSupportsCapability("remote-desktop")}
       prompt={view.prompt()}
       promptUiBlock={view.promptUiBlock()}
       approval={view.approval()}
@@ -177,7 +172,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       mcpSettingsOpen={skillsMarketplaceOpen()}
       globalOverlayOpen={
         globalSearchOpen() ||
-        joinServerOpen() ||
         serverSettingsOpen() ||
         appSettingsOpen() ||
         skillsMarketplaceOpen() ||
@@ -213,7 +207,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       onReorderQueue={() => {}}
       onActivateBrowserTab={activateBrowserTab}
       onCloseBrowserTab={closeBrowserTab}
-      onOpenRemoteDesktop={openRemoteDesktopWorkspace}
       onStop={view.onStop}
       onDeleteMessage={view.deleteMessageAction()}
       canDeleteMessage={view.canDeleteMessage}

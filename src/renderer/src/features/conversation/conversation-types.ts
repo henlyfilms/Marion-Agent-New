@@ -35,7 +35,6 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
 import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@openbot/ui/data";
-import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import type { ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
 import type { AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
@@ -51,7 +50,6 @@ import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
-import type { ServerInstallWatch } from "./ServerInstallChatCard";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface AgentSettingsRequest {
@@ -118,7 +116,6 @@ export interface ConversationProps {
   onOpenMcpSignIn?: ((mcpServerId: string, trigger: HTMLElement | null) => void) | undefined;
   mcpSignedIn?: ((mcpServerId: string) => boolean) | undefined;
   refreshMcpSignIns?: (() => void) | undefined;
-  serverInstall?: ServerInstallWatch | undefined;
   platform?: import("@openbot/contracts/ipc").AppInfo["platform"] | undefined;
 
   agentStatus: AgentStatus;
@@ -176,7 +173,6 @@ export interface ConversationProps {
   browserVisibilitySuspended: boolean;
   workspaceCovered?: boolean | undefined;
   browserControlState: BrowserControlState;
-  browserRuntime?: BrowserViewRuntime | undefined;
   server: ServerSummary | undefined;
   responseStyle?: ResponseStyle | undefined;
   presence: TeamPresenceSnapshot;
@@ -185,9 +181,6 @@ export interface ConversationProps {
   isOwnSender: (senderId: string) => boolean;
   browserEnabled?: boolean | undefined;
   openLinksInBrowser?: boolean | undefined;
-  remoteDesktopEnabled?: boolean | undefined;
-  remoteDesktopSessionActive: boolean;
-  remoteDesktopVisible: boolean;
   prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
   promptUiBlock?: ConversationUiBlock | undefined;
   approval: Extract<AgentEvent, { type: "approval" }>["approval"] | undefined;
@@ -257,7 +250,6 @@ export interface ConversationProps {
   onReorderQueue: (deliveryIds: string[]) => void;
   onActivateBrowserTab: (tabId: string) => void;
   onCloseBrowserTab: (tabId: string) => void | Promise<void>;
-  onOpenRemoteDesktop: (serverId: string, trigger: HTMLElement) => Promise<void>;
   onStop: () => void;
 }
 

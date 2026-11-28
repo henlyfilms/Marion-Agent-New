@@ -1,7 +1,6 @@
 import type { AddedAgent, McpSignInState, ServerSummary } from "@openbot/contracts/ipc";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
-import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import type { MarketplaceAppsBlock } from "@openbot/ui/features/marketplace/marketplace-model";
 import type { ComponentProps } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Loading, omit, Show } from "solid-js";
@@ -10,14 +9,11 @@ import { ChannelCreateDialog } from "./features/channels/ChannelCreateDialog";
 import { useChannels } from "./features/channels/channels-context";
 import type { ConnectorRegistry } from "./features/connectors/connector-registry";
 import { useConversationController } from "./features/conversation/conversation-controller-context";
-import { conversationPort } from "./features/conversation/conversation-port";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
 import { canManageStorage, serverHasBackgroundProcesses, serverHasStorage } from "./features/files/storage-usage";
 import type { ServerSettingsModalProps } from "./features/servers/ServerSettingsModal";
-import type { ServerUpdateOptions } from "./features/servers/ServerUpdatePanel";
 import {
   remoteAdminServer,
-  remoteUpdateServer,
   serverCanAdminister,
   serverCanManageMcp,
   serverRoleCanAdminister,
@@ -31,24 +27,7 @@ import {
   marketplacePlugins,
   marketplacePluginsForServer,
 } from "./features/settings/marketplace-plugin-source";
-import {
-  AgentTemplateInstall,
-  GlobalSearch,
-  JoinServerDialog,
-  MarketplaceModal,
-  ServerSettingsModal,
-} from "./lazy-views";
-
-export function JoinServerOverlay(props: { open: boolean } & ComponentProps<typeof JoinServerDialog>) {
-  const dialog = omit(props, "open");
-  return (
-    <Show when={props.open}>
-      <Loading>
-        <JoinServerDialog {...dialog} />
-      </Loading>
-    </Show>
-  );
-}
+import { AgentTemplateInstall, GlobalSearch, MarketplaceModal, ServerSettingsModal } from "./lazy-views";
 
 export function MarketplaceOverlay(props: {
   open: boolean;
@@ -66,7 +45,6 @@ export function MarketplaceOverlay(props: {
   onMarketplaceListingConsumed?: (() => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
   calls?: MarketplaceCalls | undefined;
-  browserRuntime?: BrowserViewRuntime | undefined;
   macOS?: boolean | undefined;
   mcpToolRuntimeNote?: string | null | undefined;
   mcpSignInRequest?: string | null | undefined;
@@ -76,22 +54,6 @@ export function MarketplaceOverlay(props: {
   const controller = useConversationController();
   const manage = createMemo(() => serverCanAdminister(props.server, "skills-admin-v1"));
   const pluginServerId = createMemo(() => (serverCanManageMcp(props.server) ? props.server.id : undefined));
-  const pluginHostName = createMemo(() =>
-    props.server?.kind === "remote" && serverCanManageMcp(props.server) ? props.server.name : undefined,
-  );
-  const pluginSignInRelay = createMemo(
-    () => props.server?.kind === "remote" && serverSupportsCapability(props.server, "sign-in-relay-v1"),
-  );
-  const pluginHostView = createMemo(() =>
-    props.server?.kind === "remote" &&
-    serverSupportsCapability(props.server, "mcp-sign-in-v1") &&
-    serverSupportsCapability(props.server, "browser-view")
-      ? {
-          runtime: props.browserRuntime ?? conversationPort().browser,
-          clipboard: serverSupportsCapability(props.server, "browser-view-clipboard"),
-        }
-      : undefined,
-  );
   const pluginsBlocked = createMemo((): MarketplaceAppsBlock | undefined => {
     const server = props.server;
     if (server?.kind !== "remote" || pluginServerId()) return undefined;
@@ -184,9 +146,6 @@ export function MarketplaceOverlay(props: {
           mcpSignInRequest={props.mcpSignInRequest}
           onMcpSignInRequestHandled={props.onMcpSignInRequestHandled}
           onMcpSignIns={props.onMcpSignIns}
-          pluginHostName={pluginHostName()}
-          pluginSignInRelay={pluginSignInRelay()}
-          pluginHostView={pluginHostView()}
           pluginAccounts={serverSupportsCapability(props.server, "mcp-accounts-v1")}
           pluginAccess={serverCanAdminister(props.server, "mcp-access-v1")}
           onRunPluginPrompt={
@@ -228,12 +187,11 @@ export function SharedAgentInstallOverlay(props: {
 }
 
 export function ServerSettingsOverlay(
-  props: Omit<ServerSettingsModalProps, "storage" | "hostUpdate"> & {
+  props: Omit<ServerSettingsModalProps, "storage"> & {
     storage: Omit<ServerStorageOptions, "canManage">;
-    hostUpdate: ServerUpdateOptions;
   },
 ) {
-  const modal = omit(props, "storage", "hostUpdate");
+  const modal = omit(props, "storage");
   return (
     <Loading>
       <ServerSettingsModal
@@ -245,11 +203,6 @@ export function ServerSettingsOverlay(
                 canManage: canManageStorage(props.server),
                 backgroundProcesses: serverHasBackgroundProcesses(props.server),
               }
-            : undefined
-        }
-        hostUpdate={
-          remoteUpdateServer(props.server)
-            ? { ...props.hostUpdate, canManage: serverRoleCanAdminister(props.server) }
             : undefined
         }
       />

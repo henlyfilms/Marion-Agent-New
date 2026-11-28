@@ -5,9 +5,7 @@ import {
   type CentralAuthState,
   type ChatWindowTarget,
   type ComputerUseHighlightPlacement,
-  type HostStatus,
   IPC_ENDPOINTS,
-  LOCAL_SERVER_ID,
   type MacPermissionId,
   type QuitGuard,
 } from "@openbot/contracts/ipc";
@@ -44,10 +42,8 @@ import {
 } from "../backend/browser-shortcuts";
 import { allowPinchZoom } from "../backend/pinch-zoom";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
-import { shouldShowDevelopmentWindow } from "./development-profile";
 import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
-import { withLocalHostSummary } from "./ipc/team-handlers";
 import { desktopLayoutZoomFactor, onTilingLinuxDesktop, windowMinimumSize } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
 import { hidePanelFromWindowSwitchers, keepPanelThroughAppHide, preventPanelActivation } from "./mac-panel-activation";
@@ -59,7 +55,6 @@ import {
   writeMainWindowBounds,
 } from "./main-window-state";
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
-import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
@@ -85,8 +80,6 @@ const RELOADABLE_RENDERER_EXITS: ReadonlySet<RenderProcessGoneDetails["reason"]>
 interface MainWindowApplicationServices {
   browser: BrowserHost;
   centralAuth: { getState(): CentralAuthState };
-  host: { getStatus(): HostStatus };
-  remoteServers: RemoteServerManager;
   interfaceSize: InterfaceSizeService;
 }
 
@@ -126,8 +119,6 @@ export interface MainWindowContext {
   statePath: string;
   appIconPath: string;
   developmentProfile: string | null;
-  developmentRemoteRole: "host" | "client" | null;
-  developmentTestClientEnabled: boolean;
   stopsFirstRenderer: boolean;
   isQuitting: () => boolean;
   keepRunningInBackground: () => boolean;
@@ -164,8 +155,6 @@ export function createMainWindowController({
   statePath,
   appIconPath,
   developmentProfile,
-  developmentRemoteRole,
-  developmentTestClientEnabled,
   stopsFirstRenderer,
   isQuitting,
   keepRunningInBackground,
@@ -324,13 +313,7 @@ export function createMainWindowController({
 
     window.once("ready-to-show", () => {
       performance.mark("openbot:window-ready");
-      if (
-        !windowsKeptHidden &&
-        shouldShowDevelopmentWindow({
-          remoteRole: developmentRemoteRole,
-          testClientEnabled: developmentTestClientEnabled,
-        })
-      ) {
+      if (!windowsKeptHidden) {
         if (backgroundWindows) window.showInactive();
         else window.show();
       }
@@ -392,21 +375,10 @@ export function createMainWindowController({
     window.webContents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
-    window.webContents.on("did-finish-load", () => {
-      const services = getServices();
-      if (services) {
-        Effect.runFork(services.remoteServers.refreshRuntimeSnapshots());
-      }
-    });
     window.webContents.on("did-stop-loading", () => {
       const services = getServices();
       if (!services) return;
       sendToRenderer(window, IPC_ENDPOINTS.auth.event, services.centralAuth.getState());
-      sendToRenderer(
-        window,
-        IPC_ENDPOINTS.servers.event,
-        withLocalHostSummary(services.remoteServers.list(), services.host.getStatus()),
-      );
     });
 
     return window;
@@ -421,7 +393,6 @@ export function createMainWindowController({
   function announceChatWindows(): void {
     const targets = chatWindowTargets();
     sendToRenderer(holder.current, IPC_ENDPOINTS.app.chatWindows, targets);
-    getServices()?.remoteServers.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
   }
 
   function openChatWindow(target: ChatWindowTarget): void {
@@ -635,14 +606,7 @@ function attachAppInput(
     }
     const services = getServices();
     const tabId = services?.browser.activeTabId;
-    if (
-      !closesBrowserTabs ||
-      !services ||
-      !tabId ||
-      services.remoteServers.activeServerId !== LOCAL_SERVER_ID ||
-      !services.browser.visible ||
-      !isCloseBrowserTabShortcut(input)
-    ) {
+    if (!closesBrowserTabs || !services || !tabId || !services.browser.visible || !isCloseBrowserTabShortcut(input)) {
       return;
     }
     event.preventDefault();
@@ -931,13 +895,11 @@ function helperRendererUrl(developmentUrl: string | undefined): URL {
 export function loadComputerUsePermissionHelpRenderer(
   window: BrowserWindow,
   permission: MacPermissionId,
-  sunshine = false,
 ): Promise<void> {
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const url = helperRendererUrl(developmentUrl);
   url.searchParams.set("surface", "computer-use-permission-help");
   url.searchParams.set("permission", permission);
-  if (sunshine) url.searchParams.set("application", "sunshine");
   return window.loadURL(url.toString());
 }
 

@@ -10,23 +10,14 @@ import type {
   ConversationMessage,
   ConversationReadState,
   ConversationSnapshot,
-  DirectConversationSnapshot,
-  DirectMessage,
-  DirectThreadSummary,
   Routine,
   RoutineRun,
   RoutineSchedule,
-  ServerSummary,
   SidebarLayoutSnapshot,
-  TeamPresenceSnapshot,
   UpdateStatus,
 } from "@openbot/contracts/ipc";
 import { SIDEBAR_UNASSIGNED_SECTION_ID } from "@openbot/contracts/ipc";
-import { TEAM_CURRENT_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
-import { TEAM_PROTOCOL_V6 } from "@openbot/contracts/team-protocol/v6";
-import developmentLogoUrl from "../assets/openbot-logo-dev.png";
-import productionLogoUrl from "../assets/openbot-logo-production.png";
-import { STORY_AGENT_STATUS, STORY_PRESENCE } from "./fixtures";
+import { STORY_AGENT_STATUS } from "./fixtures";
 import type { MockChannelSeed } from "./mock-channels";
 import type { MockOpenBotOptions } from "./mock-openbot";
 
@@ -255,130 +246,6 @@ function landingHistory(at: (minutesAgo: number) => string): Record<string, Conv
       ),
     ],
   };
-}
-
-function landingServers(): ServerSummary[] {
-  return [
-    {
-      id: "local",
-      name: "Local",
-      logoUrl: developmentLogoUrl,
-      notificationsMuted: false,
-      notificationsMutedUntil: null,
-      notificationLevel: "all",
-      kind: "local",
-      state: "online",
-      apiUrl: null,
-      remoteDesktopAvailable: false,
-      role: null,
-      active: false,
-    },
-    {
-      id: "team",
-      name: "OpenBot team",
-      logoUrl: productionLogoUrl,
-      notificationsMuted: false,
-      notificationsMutedUntil: null,
-      notificationLevel: "all",
-      kind: "remote",
-      state: "online",
-      apiUrl: "https://team.example.com",
-      remoteDesktopAvailable: true,
-      role: "owner",
-      active: true,
-      compatibility: {
-        localAppVersion: "preview",
-        hostAppVersion: "preview",
-        localProtocol: { minimum: TEAM_PROTOCOL_V6, maximum: TEAM_PROTOCOL_V6 },
-        hostProtocol: { minimum: TEAM_PROTOCOL_V6, maximum: TEAM_PROTOCOL_V6 },
-        negotiatedProtocol: TEAM_PROTOCOL_V6,
-        capabilities: [...TEAM_CURRENT_CAPABILITIES],
-      },
-    },
-  ];
-}
-
-const LANDING_MEMBER_IDS = new Set(["member-self", "member-alice", "member-maya"]);
-
-function landingPresence(at: (minutesAgo: number) => string): TeamPresenceSnapshot {
-  return {
-    ...STORY_PRESENCE,
-    updatedAt: at(0),
-    members: STORY_PRESENCE.members
-      .filter((member) => LANDING_MEMBER_IDS.has(member.id))
-      .map((member) => ({
-        ...member,
-        typingAgentId: null,
-        ...(member.id === "member-self" ? { email: LANDING_PREVIEW_EMAIL } : {}),
-      })),
-  };
-}
-
-type LandingDirectLine = [sender: "self" | "other", text: string, minutesAgo: number];
-
-function landingDirectSnapshots(at: (minutesAgo: number) => string): Record<string, DirectConversationSnapshot> {
-  const thread = (
-    memberId: string,
-    threadId: string,
-    lines: LandingDirectLine[],
-    unreadCount: number,
-  ): DirectConversationSnapshot => {
-    const messages: DirectMessage[] = lines.map(([sender, text, minutesAgo], index) => ({
-      id: `landing-${threadId}-${index + 1}`,
-      threadId,
-      senderMemberId: sender === "self" ? "member-self" : memberId,
-      recipientMemberId: sender === "self" ? memberId : "member-self",
-      text,
-      createdAt: at(minutesAgo),
-      sequence: index + 1,
-    }));
-    return {
-      threadId,
-      otherMemberId: memberId,
-      revision: 1,
-      readState: {
-        unreadCount,
-        firstUnreadMessageId: unreadCount > 0 ? (messages.at(-unreadCount)?.id ?? null) : null,
-        throughSequence: messages.length - unreadCount,
-      },
-      messages,
-    };
-  };
-  return {
-    "member-alice": thread(
-      "member-alice",
-      "direct-alice",
-      [
-        ["other", "Atlas says Friday works for everyone. Should I book the launch slot?", 34],
-        ["self", "Yes, please. I will ask Atlas for the full plan this morning.", 31],
-        ["other", "Booked for 10:00. I can own the launch post too.", 12],
-      ],
-      1,
-    ),
-    "member-maya": thread(
-      "member-maya",
-      "direct-maya",
-      [
-        ["self", "Can you cover support during the launch window?", 52],
-        ["other", "Yes. Pulse will flag anything urgent to me first.", 49],
-      ],
-      0,
-    ),
-  };
-}
-
-function landingDirectThreads(snapshots: Record<string, DirectConversationSnapshot>): DirectThreadSummary[] {
-  return Object.values(snapshots).map((snapshot) => {
-    const lastMessage = snapshot.messages.at(-1);
-    if (!lastMessage) throw new Error(`Landing direct thread ${snapshot.threadId} has no messages.`);
-    return {
-      threadId: snapshot.threadId,
-      otherMemberId: snapshot.otherMemberId,
-      lastMessage,
-      unreadCount: snapshot.readState?.unreadCount ?? 0,
-      updatedAt: lastMessage.createdAt,
-    };
-  });
 }
 
 function landingAgentStatus(): AgentStatus {
@@ -624,7 +491,6 @@ export function createLandingPreviewOptions(now: Date): MockOpenBotOptions {
       },
     ]),
   );
-  const directSnapshots = landingDirectSnapshots(at);
   const contextBefore = Object.fromEntries(
     Object.entries(LANDING_CONTEXT_TOKENS).map(([agentId, tokens]) => [agentId, tokens.before]),
   );
@@ -641,26 +507,10 @@ export function createLandingPreviewOptions(now: Date): MockOpenBotOptions {
     snapshots,
     conversationReads: landingConversationReads(snapshots),
     runtimeSnapshot: landingRuntimeSnapshot(agents, contextBefore),
-    servers: landingServers(),
-    directThreads: landingDirectThreads(directSnapshots),
-    directSnapshots,
-    presence: landingPresence(at),
     channels: landingChannels(at),
     sidebarLayout: landingSidebarLayout(),
     browserTabs: [],
     browserControlState: { sessions: [] },
-    remoteDesktopSessions: [],
-    hostUpdate: {
-      phase: "idle",
-      currentVersion: "0.49.0",
-      availableVersion: null,
-      progress: null,
-      errorCode: null,
-      remoteUpdates: "allowed",
-      autoDownload: true,
-      autoInstall: false,
-      restart: null,
-    },
     ...landingRoutines(at, Intl.DateTimeFormat().resolvedOptions().timeZone),
   };
 }

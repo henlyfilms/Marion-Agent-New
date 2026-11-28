@@ -87,15 +87,6 @@
   color: var(--openbot-text-muted);
 }
 
-.mcp-sign-in-page {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-}
-
 .mcp-sign-in-page-note {
   min-width: 0;
   margin: 0;

@@ -192,9 +192,6 @@ export const messages = {
   "settings.backgroundProcesses.stop": "중지",
   "settings.backgroundProcesses.stopLabel": "프로세스 {pid} 중지",
   "settings.backgroundProcesses.stopFailed": "프로세스를 중지할 수 없어요.",
-  "settings.keepRemoteSessions.title": "서버에 빠르게 연결",
-  "settings.keepRemoteSessions.description":
-    "참여 중인 서버와의 연결을 실행 사이에도 유지해요. OpenBot이 약 1초 더 빨리 시작돼요. OpenBot을 종료해도 OpenBot 서비스가 연결을 닫지 않아요.",
   "settings.permissions.title": "권한",
   "settings.notifications.whatYouHear": "알림 받을 내용",
   "settings.notifications.allDevices": "내 모든 기기",

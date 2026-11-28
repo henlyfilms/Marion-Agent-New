@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
-import type { AgentEvent, BrowserTab } from "@openbot/contracts/ipc";
+import type { BrowserTab } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
 import { Effect, Exit } from "effect";
 import { app, BrowserWindow, type WebContents, webContents } from "electron";
@@ -12,7 +12,6 @@ import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { DynamicToolCallParams, DynamicToolResult } from "../src/backend/protocol";
 import type { UserBrowsingStep } from "../src/backend/user-browsing-log";
-import { RemoteEventRefresh } from "../src/main/remote-server-event-refresh";
 
 const argument = (name: string) => {
   const value = process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -380,73 +379,6 @@ async function main(): Promise<void> {
       const after = success(await routed(params("snapshot", { tabId: tab.id, image: "never" }), never));
       assert.equal(after.success, true, "The tab did not work after a stop.");
       recordCases("stop-ends-load-as-done", "stop-of-idle-tab-is-noop", "tab-works-after-stop");
-    }
-
-    {
-      const emitted: AgentEvent[] = [];
-      const refresh = new RemoteEventRefresh({
-        request: () => Effect.die(new Error("This fixture makes no request.")),
-        hasServer: () => true,
-        emit: (_serverId, event) => emitted.push(event),
-      });
-      const tab = {
-        id: "remote-tab",
-        title: "Remote",
-        url: "https://remote.test",
-        loading: false,
-        ownerThreadId: null,
-        ownerAgentId: null,
-      };
-      await Effect.runPromise(
-        refresh.forward("server-1", { type: "browser-changed", tabs: [tab], activeTabId: tab.id }),
-      );
-      await Effect.runPromise(refresh.forward("server-1", { type: "browser-user-control-changed", tabIds: [tab.id] }));
-      const merged = emitted.at(-1);
-      assert(merged?.type === "browser-changed" && merged.tabs[0]?.userControl === true, "Remote hold was not merged.");
-      await Effect.runPromise(
-        refresh.forward("server-1", { type: "browser-changed", tabs: [tab], activeTabId: tab.id }),
-      );
-      const kept = emitted.at(-1);
-      assert(
-        kept?.type === "browser-changed" && kept.tabs[0]?.userControl === true,
-        "A tab change lost the remote hold.",
-      );
-      await Effect.runPromise(refresh.forward("server-1", { type: "browser-user-control-changed", tabIds: [] }));
-      const released = emitted.at(-1);
-      assert(
-        released?.type === "browser-changed" && released.tabs[0]?.userControl === undefined,
-        "Remote release was not merged.",
-      );
-      await Effect.runPromise(
-        refresh.forward("server-1", {
-          type: "browser-page-state-changed",
-          tabs: [{ tabId: tab.id, canGoBack: true, canGoForward: false }],
-        }),
-      );
-      const paged = emitted.at(-1);
-      assert(
-        paged?.type === "browser-changed" && paged.tabs[0]?.canGoBack === true && paged.tabs[0].canGoForward === false,
-        "Remote page state was not merged.",
-      );
-      await Effect.runPromise(
-        refresh.forward("server-1", { type: "browser-changed", tabs: [tab], activeTabId: tab.id }),
-      );
-      const pageKept = emitted.at(-1);
-      assert(
-        pageKept?.type === "browser-changed" && pageKept.tabs[0]?.canGoBack === true,
-        "A tab change lost the remote page state.",
-      );
-      refresh.forget("server-1");
-      await Effect.runPromise(refresh.forward("server-1", { type: "browser-user-control-changed", tabIds: [tab.id] }));
-      assert.equal(emitted.at(-1)?.type, "browser-user-control-changed", "A forgotten server kept its tab list.");
-      recordCases(
-        "remote-event-merges-hold",
-        "remote-tab-change-keeps-hold",
-        "remote-release-clears-hold",
-        "remote-event-merges-page-state",
-        "remote-tab-change-keeps-page-state",
-        "remote-forget-clears-state",
-      );
     }
 
     {

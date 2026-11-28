@@ -21,12 +21,8 @@ export function desktopScheduleSource(): ScheduleSource {
       const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
         if (scoped.serverId === serverId && changesSchedule(scoped.event)) stale();
       });
-      const reconnect = window.openbot.servers.onEvent((servers) => {
-        if (servers.some((server) => server.id === serverId && server.state === "online")) stale();
-      });
       return () => {
         unsubscribe();
-        reconnect();
       };
     },
   };

@@ -100,9 +100,6 @@ import {
   isElevenLabsSpeechVoice,
   isPlanStartAfterMs,
   isProviderDetectionSettings,
-  isRemoteDesktopSetupStatus,
-  isRemoteDesktopTestStatus,
-  isRemoteNetworkRoute,
   isSpeechModelId,
   isSpeechSpeed,
   isSpeechVoice,
@@ -113,9 +110,6 @@ import {
   isVoiceTurnPause,
   isXaiSpeechVoice,
   type LinkAccountStatus,
-  type MobileConnectedDevice,
-  type MobileConnectLink,
-  type MobileConnectTicket,
   type NearDepositAddress,
   type NearWalletStatus,
   type NotificationOpenedEvent,
@@ -129,10 +123,6 @@ import {
   parseNearWalletStatus,
   parseOnePasswordConnectorStatus,
   QUIT_GUARDS,
-  type RemoteDesktopSetupStatus,
-  type RemoteDesktopTestStatus,
-  type RemoteNetworkRouteState,
-  type RemoteSessionReusePreference,
   type SentMessageStats,
   type SpeechAudio,
   type SpeechModelStatus,
@@ -170,7 +160,6 @@ import {
   isMarketplaceSkillSlug,
   type MarketplaceListingLink,
 } from "@openbot/contracts/marketplace-links";
-import { decodeOwnerTransfer, type OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { isPluginSlug } from "@openbot/contracts/plugin-links";
 import { parseReferralState, type ReferralState } from "@openbot/contracts/referral";
 import {
@@ -417,40 +406,6 @@ function decodeCentralAuthIssue(value: unknown): CentralAuthIssue {
   };
 }
 
-export function decodeMobileConnectTicket(value: unknown): MobileConnectTicket {
-  const ticket = decodeRecord(value, "Mobile Connect ticket");
-  return { qrData: requiredString(ticket, "qrData"), expiresAt: requiredNumber(ticket, "expiresAt") };
-}
-
-export function decodeMobileConnectLink(value: unknown): MobileConnectLink {
-  const link = decodeRecord(value, "Mobile Connect link");
-  return { url: requiredString(link, "url"), createdAt: requiredNumber(link, "createdAt") };
-}
-
-export function decodeOwnerTransferOrNull(value: unknown): OwnerTransfer | null {
-  return value === null ? null : decodeOwnerTransfer(value);
-}
-
-export function decodeOwnerTransferList(value: unknown): OwnerTransfer[] {
-  if (!Array.isArray(value)) throw new Error("Invalid ownership transfers.");
-  return value.map(decodeOwnerTransfer);
-}
-
-export function decodeMobileConnectedDevices(value: unknown): MobileConnectedDevice[] {
-  return decodeList(value, "connected device list", (device) => {
-    const { platform } = device;
-    if (!isOneOf(["ios", "android", "unknown"] as const, platform)) throw new Error("Invalid platform.");
-    return {
-      sessionId: requiredString(device, "sessionId"),
-      name: requiredString(device, "name"),
-      platform,
-      connectedAt: requiredNumber(device, "connectedAt"),
-      lastActiveAt: requiredNumber(device, "lastActiveAt"),
-      via: device.via === "link" ? "link" : "code",
-    };
-  });
-}
-
 export function decodeAccountSessions(value: unknown): AccountSession[] {
   return decodeList(value, "account session list", (session) => {
     const { kind, hostedServer } = session;
@@ -555,18 +510,6 @@ export function decodeExternalLinkBrowsers(value: unknown): ExternalLinkBrowsers
 
 export function decodeExternalLinkFallback(value: unknown): ExternalLinkFallback {
   return { name: requiredString(decodeRecord(value, "external link fallback"), "name") };
-}
-
-export function decodeRemoteSessionReusePreference(value: unknown): RemoteSessionReusePreference {
-  return {
-    keepBetweenRuns: requiredBoolean(decodeRecord(value, "remote session preference"), "keepBetweenRuns"),
-  };
-}
-
-export function decodeRemoteNetworkRouteState(value: unknown): RemoteNetworkRouteState {
-  const state = decodeRecord(value, "remote network route");
-  if (!isRemoteNetworkRoute(state.route)) throw new Error("Invalid remote network route.");
-  return { route: state.route, tailscaleConnected: requiredBoolean(state, "tailscaleConnected") };
 }
 
 export function decodeNotificationPreference(value: unknown): NotificationPreference {
@@ -922,18 +865,14 @@ export function decodeProviderDetectionSettings(value: unknown): ProviderDetecti
   return value;
 }
 
-export function decodeNullablePath(value: unknown): string | null {
-  if (value !== null && !isString(value)) throw new Error("Invalid directory response.");
+export function decodeReaderMemberId(value: unknown): string | null {
+  if (value !== null && !isString(value)) throw new Error("Invalid reader response.");
   return value;
 }
 
-export function decodeRemoteDesktopSetupFromMain(value: unknown): RemoteDesktopSetupStatus {
-  if (!isRemoteDesktopSetupStatus(value)) throw new Error("Invalid remote desktop setup response.");
-  return { ...value };
-}
-export function decodeRemoteDesktopTestFromMain(value: unknown): RemoteDesktopTestStatus {
-  if (!isRemoteDesktopTestStatus(value)) throw new Error("Invalid remote desktop test response.");
-  return { ...value };
+export function decodeNullablePath(value: unknown): string | null {
+  if (value !== null && !isString(value)) throw new Error("Invalid directory response.");
+  return value;
 }
 
 export function decodeBitwardenConnectorStatus(value: unknown): BitwardenConnectorStatus {

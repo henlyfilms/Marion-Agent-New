@@ -11,7 +11,6 @@ import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { useSetup } from "../onboarding/onboarding-context";
 import { remoteAdminServer } from "../servers/server-capabilities";
-import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { hostBitwardenConnectorPort } from "./bitwarden-connector-port";
@@ -31,8 +30,7 @@ import { hostWhatsAppPort, whatsappPort } from "./whatsapp-connector";
 const context = createSimpleContext({
   name: "ConnectorsProvider",
   init: () => {
-    const { activeServer, hostStatus } = useServers();
-    const { publishLocalServer } = useServerSettings();
+    const { activeServer } = useServers();
     const { agentList, agentStatus, modelOptions, serverSetupChoice, developmentCreation } = useAgents();
     const { setupState } = useSetup();
     const endpoints = useCustomProviders();
@@ -54,25 +52,7 @@ const context = createSimpleContext({
         customAgents: localAgents.customAgents(),
       };
     };
-    const localMessaging = localMessagingApi();
-    const publishFirst = async () => {
-      if (hostStatus().phase !== "online") await publishLocalServer().catch(() => undefined);
-    };
-    const messaging: MessagingApi = {
-      ...localMessaging,
-      connect: async (target) => {
-        await publishFirst();
-        await localMessaging.connect(target);
-      },
-      reconnect: async (platform, workspaceId) => {
-        await publishFirst();
-        await localMessaging.reconnect(platform, workspaceId);
-      },
-      setEnabled: async (platform, workspaceId, enabled) => {
-        if (enabled) await publishFirst();
-        await localMessaging.setEnabled(platform, workspaceId, enabled);
-      },
-    };
+    const messaging: MessagingApi = localMessagingApi();
     const computer = createConnectorSet(
       { github: githubConnectorPort, ...LOCAL_CONNECTOR_TRANSPORTS, messaging, whatsapp: whatsappPort },
       {

@@ -154,11 +154,6 @@
   margin-top: 24px;
 }
 
-.account-login-footer {
-  display: grid;
-  gap: 4px;
-}
-
 .account-login-local-data {
   margin: 4px 0 0;
   color: var(--openbot-text-muted);
@@ -443,289 +438,6 @@
   transform: scale(0.98);
 }
 
-.initial-setup {
-  width: min(100%, 620px);
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  text-align: start;
-  -webkit-app-region: no-drag;
-}
-
-.initial-setup-header {
-  max-width: 560px;
-}
-
-.initial-setup-account-row {
-  min-height: 28px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 28px;
-}
-
-.initial-setup-account {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.initial-setup-account i {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-success);
-  box-shadow: 0 0 0 3px var(--openbot-success-soft);
-}
-
-.initial-setup-signout,
-.initial-setup-back {
-  border: 0;
-  background: transparent;
-  color: var(--openbot-text-muted);
-}
-
-.initial-setup-signout {
-  margin-inline-start: 2px;
-  padding: 5px 7px;
-  font-size: var(--openbot-text-sm);
-}
-
-.initial-setup-signout:hover,
-.initial-setup-back:hover {
-  color: var(--openbot-text-secondary);
-}
-
-.initial-setup-back {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  margin-inline-end: 3px;
-  border-radius: var(--openbot-radius-pill);
-  padding: 0;
-}
-
-.initial-setup-back:hover {
-  background: var(--openbot-hover);
-}
-
-.initial-setup-back svg {
-  width: 18px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: var(--openbot-icon-stroke-lg);
-}
-
-.initial-setup-eyebrow {
-  margin: 0 0 9px;
-  color: var(--text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.initial-setup h1 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--openbot-text-display);
-  font-weight: 560;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-}
-
-.initial-setup-intro {
-  max-width: 540px;
-  margin: 12px 0 0;
-  color: var(--text-secondary);
-  font-size: var(--openbot-text-lg);
-  line-height: 1.55;
-}
-
-.setup-route-list {
-  display: grid;
-  gap: 10px;
-  margin-top: 30px;
-  padding: 0;
-  list-style: none;
-}
-
-.setup-route-button {
-  width: 100%;
-  min-height: 96px;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 20px;
-  align-items: center;
-  gap: 15px;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-canvas);
-  padding: 15px 17px;
-  color: var(--openbot-text-primary);
-  text-align: start;
-  transition:
-    border-color var(--openbot-duration-hover) ease,
-    background-color var(--openbot-duration-hover) ease,
-    transform var(--openbot-duration-hover) ease;
-}
-
-.setup-route-button:hover {
-  border-color: var(--openbot-text-dim);
-  background: var(--openbot-bg-sidebar);
-  transform: translateY(-1px);
-}
-
-.setup-route-button:active {
-  transform: translateY(0);
-  transition-duration: var(--openbot-duration-hover), var(--openbot-duration-hover), var(--openbot-duration-fast);
-}
-
-.setup-route-icon {
-  position: relative;
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-hover);
-  color: var(--openbot-text-secondary);
-}
-
-.setup-route-icon svg {
-  width: 23px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: var(--openbot-icon-stroke-lg);
-}
-
-.setup-route-icon i {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--openbot-bg-canvas);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
-}
-
-.setup-route-icon-local i {
-  background: var(--openbot-success);
-}
-
-.setup-route-copy {
-  display: grid;
-  gap: 4px;
-}
-
-.setup-route-copy strong {
-  font-size: var(--openbot-text-lg);
-  font-weight: 600;
-}
-
-.setup-route-copy small {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: 17px;
-}
-
-.setup-route-arrow {
-  width: 19px;
-  fill: none;
-  stroke: var(--openbot-text-muted);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform var(--openbot-duration-hover) ease;
-}
-
-.setup-route-button:hover .setup-route-arrow {
-  transform: translateX(2px);
-}
-
-.setup-route-button:hover .setup-route-arrow:dir(rtl) {
-  transform: translateX(-2px) scaleX(-1);
-}
-
-.setup-local-content {
-  margin-top: 28px;
-}
-
-.setup-remote-form {
-  display: grid;
-  gap: 15px;
-  margin-top: 28px;
-}
-
-.setup-remote-form label {
-  display: grid;
-  gap: 7px;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: 560;
-}
-
-.setup-remote-form input,
-.setup-remote-form textarea {
-  width: 100%;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  outline: 0;
-  background: var(--openbot-bg-canvas);
-  padding: 11px 12px;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  line-height: 18px;
-  resize: none;
-}
-
-.setup-remote-form input {
-  min-height: 43px;
-}
-
-.setup-remote-form input:focus,
-.setup-remote-form textarea:focus {
-  border-color: var(--openbot-text-dim);
-  background: var(--openbot-bg-sidebar);
-}
-
-.setup-remote-form input::placeholder,
-.setup-remote-form textarea::placeholder {
-  color: var(--openbot-text-dim);
-}
-
-.setup-remote-note {
-  margin: -2px 1px 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: 16px;
-}
-
-.setup-remote-change {
-  width: fit-content;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-}
-
-.setup-remote-change:hover:not(:disabled) {
-  color: var(--openbot-text-secondary);
-}
-
 .provider-picker {
   min-width: 0;
   margin: 0;
@@ -735,10 +447,6 @@
 
 .provider-picker-standalone {
   margin-top: 24px;
-}
-
-.setup-local-content .provider-picker-standalone {
-  margin-top: 0;
 }
 
 .provider-picker-label {
@@ -1224,51 +932,6 @@
   font-size: var(--openbot-text-sm);
 }
 
-.initial-setup-error {
-  margin: 12px 2px 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-md);
-  line-height: 1.45;
-}
-
-.initial-setup-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 9px;
-  margin-top: 20px;
-}
-
-.initial-setup-save {
-  min-height: 40px;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-md);
-  padding: 12px 18px;
-  font-size: var(--openbot-text-md);
-  font-weight: 620;
-}
-
-.initial-setup-save {
-  min-width: 180px;
-  background: var(--openbot-text-primary);
-  color: var(--openbot-bg-sidebar);
-  transition:
-    transform var(--openbot-duration-normal) ease,
-    background var(--openbot-duration-hover) ease;
-}
-
-.initial-setup-save:hover:not(:disabled) {
-  background: var(--openbot-text-primary);
-}
-
-.initial-setup-save:disabled {
-  cursor: default;
-  opacity: 0.48;
-}
-
-.initial-setup-save:active:not(:disabled) {
-  transform: scale(0.992);
-}
-
 @media (max-width: 620px) {
   .initial-setup-screen {
     place-items: start center;
@@ -1277,30 +940,6 @@
 
   .account-login-screen {
     padding-inline: 18px;
-  }
-
-  .initial-setup-actions,
-  .initial-setup-save {
-    width: 100%;
-  }
-
-  .initial-setup-actions {
-    flex-direction: column-reverse;
-  }
-
-  .setup-route-button {
-    grid-template-columns: 42px minmax(0, 1fr) 18px;
-    gap: 12px;
-    padding-inline: 13px;
-  }
-
-  .setup-route-icon {
-    width: 42px;
-    height: 42px;
-  }
-
-  .initial-setup-account {
-    max-width: 55vw;
   }
 }
 
@@ -1315,8 +954,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .account-login,
-  .initial-setup {
+  .account-login {
     animation: setup-enter var(--openbot-duration-overlay) cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
@@ -1487,29 +1125,22 @@ body,
 .account-login-screen,
 .initial-setup-screen,
 .app-frame,
-.conversation-panel,
-.direct-conversation {
+.conversation-panel {
   background: var(--openbot-bg-canvas);
 }
 
 .panel-edge,
-.direct-conversation-header,
-.remote-desktop-header,
 .settings-panel,
 .browser-panel,
-.remote-desktop-workspace,
 .provider-picker-list {
   border-color: var(--openbot-border);
 }
 
 .search-field,
 .composer,
-.direct-composer,
 .settings-field input,
 .settings-field textarea,
 .settings-field select,
-.setup-remote-form input,
-.setup-remote-form textarea,
 .account-login-form input {
   border-color: var(--openbot-border);
   background: var(--openbot-bg-surface);
@@ -1518,12 +1149,9 @@ body,
 
 .search-field:focus-within,
 .composer:focus-within,
-.direct-composer:focus-within,
 .settings-field input:focus,
 .settings-field textarea:focus,
 .settings-field select:focus,
-.setup-remote-form input:focus,
-.setup-remote-form textarea:focus,
 .account-login-form input:focus {
   border-color: var(--openbot-border-focus);
   background: var(--openbot-bg-surface-raised);
@@ -1531,11 +1159,8 @@ body,
 
 .search-field input::placeholder,
 .composer-editor-placeholder,
-.direct-composer textarea::placeholder,
 .settings-field input::placeholder,
 .settings-field textarea::placeholder,
-.setup-remote-form input::placeholder,
-.setup-remote-form textarea::placeholder,
 .account-login-form input::placeholder {
   color: var(--openbot-text-placeholder);
 }
@@ -1564,7 +1189,6 @@ body,
 
 .voice-button,
 .voice-button-active,
-.initial-setup-save,
 .account-login-primary {
   background: var(--openbot-surface-light);
   color: var(--openbot-text-on-light);
@@ -1572,45 +1196,17 @@ body,
 
 .voice-button:hover,
 .voice-button-active:hover,
-.initial-setup-save:hover:not(:disabled),
 .account-login-primary:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--openbot-text-primary);
   color: var(--openbot-text-on-light);
 }
 
-.remote-desktop-overlay > button,
-.remote-desktop-overlay > button:hover {
-  border-color: var(--openbot-border-strong);
-  background: var(--openbot-bg-control-hover);
-  color: var(--openbot-text-primary);
-}
-
-.remote-desktop-overlay > button:hover {
-  background: var(--openbot-bg-control-active);
-}
-
-.account-login-error,
-.initial-setup-error {
+.account-login-error {
   border-color: var(--openbot-danger-soft);
   background: var(--openbot-danger-soft);
   color: var(--openbot-danger);
 }
 
-.setup-route-button,
-.setup-route-icon,
-.setup-remote-form input,
-.setup-remote-form textarea {
-  border-color: var(--openbot-border);
-  background: var(--openbot-bg-surface);
-}
-
-.setup-route-button:hover,
-.setup-route-button:focus-visible {
-  border-color: var(--openbot-border-focus);
-  background: var(--openbot-bg-surface-raised);
-}
-
-.setup-route-icon-local i,
 .provider-picker-status-available i {
   color: var(--openbot-success);
 }

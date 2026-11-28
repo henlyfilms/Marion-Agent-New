@@ -1,4 +1,4 @@
-import { BookMarked, Bot, CalendarClock, Hash, Server, Sparkles, Store, UsersRound } from "@openbot/ui";
+import { BookMarked, Bot, CalendarClock, Hash, Server, Sparkles, Store } from "@openbot/ui";
 import type {
   GlobalSearchAction,
   GlobalSearchFile,
@@ -161,24 +161,14 @@ export function useGlobalSearchSources(open: () => boolean) {
         });
       }
       if (server) {
-        list.push(
-          {
-            id: "server:general",
-            label: t("server.settings.generalTitle"),
-            detail: server.name,
-            group: "settings",
-            icon: Server,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "general"),
-          },
-          {
-            id: "server:members",
-            label: t("server.settings.membersTitle"),
-            detail: server.name,
-            group: "settings",
-            icon: UsersRound,
-            run: () => openServerSettings(server.id, globalSearchOpener(), "members"),
-          },
-        );
+        list.push({
+          id: "server:general",
+          label: t("server.settings.generalTitle"),
+          detail: server.name,
+          group: "settings",
+          icon: Server,
+          run: () => openServerSettings(server.id, globalSearchOpener(), "general"),
+        });
         if (
           serverCanAdminister(server, "agent-memory-limit-v1") &&
           (server.kind === "local" || server.state === "online")

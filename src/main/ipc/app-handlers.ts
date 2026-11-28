@@ -37,10 +37,6 @@ import { aboveAppsScreenSupport } from "../linux-wayland-output";
 import type { LogoColorService } from "../logo-color-service";
 import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
 import { exportDiagnostics, exportOpenBotData } from "../maintenance-service";
-import { isTailscaleConnected } from "../private-network-detection";
-import type { RemoteNetworkRoutePreferenceStore } from "../remote-network-route-preference-store";
-import type { RemoteSessionCache } from "../remote-session-cache";
-import type { RemoteSessionReusePreferenceStore } from "../remote-session-reuse-preference-store";
 import { readSetupState, writeSetupState } from "../setup-store";
 import { systemHourCycle } from "../system-hour-cycle";
 import type { UpdateService } from "../update-service";
@@ -54,8 +50,6 @@ import {
   parseChatWindowTarget,
   parseExternalDestination,
   parseExternalLinkPreference,
-  parseRemoteNetworkRoutePreference,
-  parseRemoteSessionReusePreference,
   parseRendererTimingReport,
   parseSetup,
 } from "./app-inputs";
@@ -121,10 +115,6 @@ export interface AppIpcDependencies {
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
-  remoteSessionReuse: RemoteSessionReusePreferenceStore;
-  remoteNetworkRoute: RemoteNetworkRoutePreferenceStore;
-  applyRemoteNetworkRoute: () => Promise<void>;
-  remoteSessionCache: RemoteSessionCache;
   externalLinkPreference: ExternalLinkPreferenceStore;
   externalLinks: ExternalLinkOpener;
   openLink: (url: string) => Promise<void>;
@@ -142,6 +132,7 @@ export interface AppIpcDependencies {
   isMainWindow: (sender: WebContents) => boolean;
   openChatWindow: (target: ChatWindowTarget) => void;
   chatWindowTargets: () => ChatWindowTarget[];
+  readerMemberId: () => string | null;
   trace: TraceFile;
   resources: ResourceMonitor;
   startup: StartupTiming | null;
@@ -158,10 +149,6 @@ export function appIpcHandlers({
   busyMessageMode,
   agentDefaults,
   agentMemoryLimit,
-  remoteSessionReuse,
-  remoteNetworkRoute,
-  applyRemoteNetworkRoute,
-  remoteSessionCache,
   externalLinkPreference,
   externalLinks,
   openLink,
@@ -179,6 +166,7 @@ export function appIpcHandlers({
   isMainWindow,
   openChatWindow,
   chatWindowTargets,
+  readerMemberId,
   trace,
   resources,
   startup,
@@ -231,25 +219,6 @@ export function appIpcHandlers({
       getBusyMessageModePreference: handler(() => busyMessageMode.get()),
       getAgentDefaults: handler(() => agentDefaults.get()),
       getAgentMemoryLimitPreference: handler(() => agentMemoryLimit.get()),
-      getRemoteSessionReusePreference: handler(() => remoteSessionReuse.get()),
-      setRemoteSessionReusePreference: payloadHandler(parseRemoteSessionReusePreference, async (parsed) => {
-        const saved = await runCauseEffect(remoteSessionReuse.set(parsed));
-        await Effect.runPromise(remoteSessionCache.setEnabled(saved.keepBetweenRuns));
-        return saved;
-      }),
-      getRemoteNetworkRoute: handler(() => ({
-        ...remoteNetworkRoute.get(),
-        tailscaleConnected: isTailscaleConnected(),
-      })),
-      setRemoteNetworkRoute: payloadHandler(parseRemoteNetworkRoutePreference, async (parsed) => {
-        const previous = remoteNetworkRoute.get();
-        const saved = await runCauseEffect(remoteNetworkRoute.set(parsed));
-        await applyRemoteNetworkRoute().catch(async (error: unknown) => {
-          await runCauseEffect(remoteNetworkRoute.set(previous));
-          throw error;
-        });
-        return { ...saved, tailscaleConnected: isTailscaleConnected() };
-      }),
       getAppBehaviorPreference: handler(() => runCauseEffect(appBehavior.get())),
       setAppBehaviorPreference: payloadHandler(parseAppBehaviorPreferenceChange, (parsed) =>
         runCauseEffect(appBehavior.set(parsed)),
@@ -284,6 +253,7 @@ export function appIpcHandlers({
         return openLink(typeof target === "string" ? target : target(language.translate));
       }),
       getSentMessageStats: handler(() => service.readSentMessageStats()),
+      getReaderMemberId: handler(readerMemberId),
       openUrl: payloadHandler(stringPayload("URL", INPUT_LIMITS.browserUrl), (url) => openHttpLink(url, openLink)),
       getExternalLinkPreference: handler(() => externalLinkPreference.get()),
       setExternalLinkPreference: payloadHandler(parseExternalLinkPreference, (parsed) =>

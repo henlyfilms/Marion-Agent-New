@@ -11,11 +11,10 @@ import {
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_HIDDEN_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/current";
-import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
 import { createFirstAgentDraft, type FirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createMemo, createSignal, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_STATUS } from "../../app-defaults";
 import { agentProfilesEqual, toAgentProfile } from "../../app-message-projection";
@@ -25,24 +24,16 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useUiErrors } from "../../ui-errors";
 import type { AgentSettingsRequest } from "../conversation/conversation-types";
-import { useDirectMessages } from "../conversation/direct-messages-context";
 import { remoteAdminServer } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
 import { AGENT_SELECTION_STORAGE_KEY, readAgentSelection, writeAgentSelection } from "./agent-selection";
 import { agentsPort } from "./agents-port";
-import {
-  createHostAccounts,
-  withHostAccounts,
-  withHostAgentAccount,
-  withHostProfileAccount,
-} from "./host-provider-accounts";
 
 const Agents = createSimpleContext({
   name: "Agents",
   init: () => {
     const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
-    const { activeDirectMember, setDirectTyping } = useDirectMessages();
     const windowPage = useWindowPage();
     const { uiErrors, setUiErrors, appendUiError } = useUiErrors();
 
@@ -82,18 +73,7 @@ const Agents = createSimpleContext({
     });
     const [settingsRequest, setSettingsRequest] = createSignal<AgentSettingsRequest | null>(null);
     const [providerStatus, setAgentStatus] = createSignal<AgentStatus>(FALLBACK_STATUS);
-    const hostAccounts = createHostAccounts({
-      serverId: createMemo(() => remoteAdminServer(activeServer(), PROVIDER_ACCOUNTS_CAPABILITY)?.id),
-      accounts: (serverId) => agentsPort().providerAdmin.accounts(serverId),
-      usage: (serverId) => agentsPort().providerAdmin.accountUsage(serverId),
-      applied: (host) => {
-        for (const profile of agentList()) {
-          const next = withHostProfileAccount(profile, host);
-          if (next !== profile) updateStored(profile, next);
-        }
-      },
-    });
-    const agentStatus = createMemo(() => withHostAccounts(providerStatus(), hostAccounts.host()));
+    const agentStatus = createMemo(() => providerStatus());
     const platform = usePlatform();
     const developmentCreation = createMemo((): DevelopmentCreation | null => {
       if (activeServer()?.kind !== "local" || platform.appInfo()?.variant !== "dev") return null;
@@ -104,7 +84,6 @@ const Agents = createSimpleContext({
       );
       return { providerAvailable: (provider) => available.has(provider) };
     });
-    createEffect(providerStatus, hostAccounts.schedule);
     let openedAgentChatId: string | null = null;
     const hiddenAgentIds = new Set<string>();
     const [userHiddenAgents, setUserHiddenAgents] = createSignal<HiddenAgent[]>([]);
@@ -131,7 +110,6 @@ const Agents = createSimpleContext({
     }
 
     const activeAgent = createMemo(() => {
-      if (activeDirectMember()) return undefined;
       const agentId = activeAgentId() || savedAgentId;
       return agentList().find((agent) => agent.id === agentId) ?? agentList()[0];
     });
@@ -167,10 +145,9 @@ const Agents = createSimpleContext({
 
     function applyStoredAgents(storedAgents: ClientAgentSummary[]): void {
       const currentById = new Map(agentList().map((agent) => [agent.id, agent]));
-      const host = untrack(hostAccounts.host);
       const profiles = storedAgents.flatMap((stored) => {
         if (hiddenAgentIds.has(stored.id)) return [];
-        const next = toAgentProfile(withHostAgentAccount(stored, host));
+        const next = toAgentProfile(stored);
         const existing = currentById.get(next.id);
         if (!existing) return [createStoredProfile(next)];
         if (!agentProfilesEqual(existing, next)) updateStored(existing, next);
@@ -193,17 +170,11 @@ const Agents = createSimpleContext({
         setAgentSetupError(null);
         setAgentSetupOpen(true);
       }
-      hostAccounts.schedule();
     }
 
     function applyFrameAgents(storedAgents: ClientAgentSummary[]): void {
       if (agentListSettled()) return;
-      const host = untrack(hostAccounts.host);
-      setAgentList(
-        storedAgents.map((stored) =>
-          createStoredProfile({ ...toAgentProfile(withHostAgentAccount(stored, host)), preview: "" }),
-        ),
-      );
+      setAgentList(storedAgents.map((stored) => createStoredProfile({ ...toAgentProfile(stored), preview: "" })));
     }
 
     function hideAgent(agentId: string): (() => void) | null {
@@ -234,7 +205,6 @@ const Agents = createSimpleContext({
     function openAgentSetup(): void {
       windowPage.showAgents();
       if (agentSetupOpen()) return;
-      setDirectTyping(false);
       resetAgentSetupDraft();
       setAgentSetupError(null);
       openedAgentChatId = null;
@@ -258,7 +228,6 @@ const Agents = createSimpleContext({
           ...updates,
         });
         const next = toAgentProfile(stored);
-        if (updates.provider !== undefined || updates.providerAccountId !== undefined) hostAccounts.schedule();
         setAgentList((current) => {
           const existingIndex = current.findIndex((agent) => agent.id === agentId);
           if (existingIndex === -1) return [...current, createStoredProfile(next)];
@@ -350,9 +319,6 @@ const Agents = createSimpleContext({
       agentStatus,
       setAgentStatus,
       developmentCreation,
-      hostAccountLimits: hostAccounts.limits,
-      refreshHostAccounts: hostAccounts.refresh,
-      refreshHostAccountUsage: hostAccounts.refreshUsage,
       explicitlyOpenedAgentChatId,
       setExplicitlyOpenedAgentChatId,
       analyticsAgentProperties,

@@ -13,9 +13,7 @@ import {
 } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import {
-  McpSignInPage,
   McpSignInPageNote,
-  type McpSignInPageSource,
   McpSignInRelayControls,
   type McpSignInRelaySource,
   relayDescriptionKey,
@@ -45,11 +43,6 @@ export type ProviderCodeLoginState =
       onThisComputer?: true;
     }
   | {
-      phase: "page";
-      hostName: string;
-      page: McpSignInPageSource | null;
-    }
-  | {
       phase: "relay";
       hostName: string;
       page: McpSignInRelaySource | null;
@@ -75,7 +68,6 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
   const pasting = () => (props.state.phase === "paste" ? props.state : null);
   const linking = () => (props.state.phase === "link" ? props.state : null);
   const linkOnThisComputer = () => linking()?.onThisComputer === true;
-  const hostPage = () => (props.state.phase === "page" ? props.state : null);
   const relay = () => (props.state.phase === "relay" ? props.state : null);
   const addressPaste = () => props.state.phase === "address";
   const [pastedCode, setPastedCode] = createSignal("");
@@ -87,8 +79,6 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
   );
   const descriptionText = () => {
     if (addressPaste()) return t("provider.codeLogin.addressDescription");
-    const host = hostPage();
-    if (host) return t("provider.codeLogin.pageDescription", { host: host.hostName });
     if (linkOnThisComputer()) return t("provider.codeLogin.thisComputerDescription");
     const relayed = relay();
     if (!relayed) return t("provider.codeLogin.description");
@@ -107,12 +97,12 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
     >
       <Dialog.Portal>
         <Dialog.Overlay class="provider-code-login-backdrop">
-          <Dialog.Content class="provider-code-login-dialog" data-page={hostPage() ? "" : undefined} as="section">
+          <Dialog.Content class="provider-code-login-dialog" as="section">
             <header class="provider-code-login-header">
               <Dialog.Title class="provider-code-login-title">
                 {linking() && !linkOnThisComputer()
                   ? t("provider.codeLogin.linkTitle", { name: props.providerName })
-                  : hostPage() || relay() || linking() || addressPaste()
+                  : relay() || linking() || addressPaste()
                     ? t("provider.codeLogin.pageTitle", { name: props.providerName })
                     : t("provider.codeLogin.title", { name: props.providerName })}
               </Dialog.Title>
@@ -291,29 +281,6 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
                       </Show>
                     </Text>
                   </div>
-                )}
-              </Show>
-
-              <Show when={hostPage()}>
-                {(host) => (
-                  <Show
-                    when={host().page}
-                    fallback={
-                      <div class="provider-code-login-pending" role="status">
-                        <Spinner size="sm" />
-                        <Text as="span" tone="muted">
-                          {t("provider.codeLogin.pageOpening", { name: props.providerName, host: host().hostName })}
-                        </Text>
-                      </div>
-                    }
-                  >
-                    {(page) => (
-                      <>
-                        <McpSignInPage page={page()} />
-                        <McpSignInPageNote hostName={host().hostName} />
-                      </>
-                    )}
-                  </Show>
                 )}
               </Show>
 

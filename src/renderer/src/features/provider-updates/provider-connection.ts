@@ -6,11 +6,9 @@ import {
   type ProviderAccountCodeLoginStart,
   type ProviderAccountCodeLoginStatus,
   type ProviderCodeLoginStart,
-  type ProviderHostSignInStatus,
   type ProviderRelaySignInStatus,
 } from "@openbot/contracts/ipc";
 import type { ProviderCodeLoginState } from "@openbot/ui/components/ProviderCodeLoginDialog";
-import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, flush, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -31,9 +29,7 @@ interface ProviderCodeLoginTarget {
   submit?: (provider: AgentProviderId, code: string) => Promise<AgentStatus>;
   cancel: (provider: AgentProviderId) => Promise<AgentStatus>;
   pasteAddress?: (provider: AgentProviderId, address: string) => Promise<void>;
-  hostSignIn?: ProviderHostSignInTarget;
   relay?: ProviderRelayTarget;
-  accountSignIn?: ProviderAccountSignInTarget;
   accountRelay?: ProviderAccountRelayTarget;
   accountCode?: ProviderAccountCodeTarget;
 }
@@ -52,19 +48,6 @@ interface ProviderRelayTarget {
   open: (provider: AgentProviderId) => Promise<void>;
   paste: (provider: AgentProviderId, address: string) => Promise<void>;
   cancel: (provider: AgentProviderId) => Promise<AgentStatus>;
-}
-
-interface ProviderHostSignInTarget {
-  hostName: string;
-  runtime: BrowserViewRuntime;
-  clipboard: boolean;
-  start: (provider: AgentProviderId) => Promise<void>;
-  status: (provider: AgentProviderId) => Promise<ProviderHostSignInStatus>;
-  cancel: (provider: AgentProviderId) => Promise<AgentStatus>;
-}
-
-interface ProviderAccountSignInTarget extends Omit<ProviderHostSignInTarget, "start"> {
-  start: (provider: AgentProviderId, accountId: string | null) => Promise<void>;
 }
 
 interface ProviderAccountRelayTarget extends Omit<ProviderRelayTarget, "start"> {
@@ -95,7 +78,6 @@ export interface ProviderConnectionOptions {
 }
 
 export interface ProviderConnectionController extends ProviderConnectionApi {
-  connectAccount: (provider: AgentProviderId, accountId: string | null) => void;
   connectAccountWithCode: (provider: AgentProviderId, accountId: string | null) => void;
 }
 
@@ -121,8 +103,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     if (method === "browser") return options.connectInBrowser?.(provider) ?? Promise.resolve();
     if (method === "use-app") setUseApp({ provider, opener });
     else if (method === "address") openAddressPaste(provider, opener);
-    else if (method === "relay" || method === "host-page" || method === "code")
-      void startProviderCodeLogin(provider, method, opener);
+    else if (method === "relay" || method === "code") void startProviderCodeLogin(provider, method, opener);
     return Promise.resolve();
   }
 
@@ -184,18 +165,6 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
           return;
         }
         await followRelaySignIn(provider, relay, generation);
-        return;
-      }
-      if (method === "host-page") {
-        const host = target.hostSignIn;
-        if (!host) throw failed();
-        setCodeLoginState({ phase: "page", hostName: host.hostName, page: null });
-        await host.start(provider);
-        if (generation !== codeLoginGeneration) {
-          if (codeLoginProvider() !== provider) void host.cancel(provider).catch(() => undefined);
-          return;
-        }
-        await followHostSignIn(provider, host, generation);
         return;
       }
       if (accountId !== undefined) {
@@ -324,38 +293,6 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     }
   }
 
-  async function followHostSignIn(
-    provider: AgentProviderId,
-    host: ProviderHostSignInTarget,
-    generation: number,
-  ): Promise<void> {
-    while (generation === codeLoginGeneration) {
-      const status = await readSignInStatus(
-        () => host.status(provider),
-        () => host.cancel(provider),
-        generation,
-      );
-      if (generation !== codeLoginGeneration) return;
-      if (status.result) {
-        if (status.result.error) {
-          endProviderCodeLogin(provider, { kind: "failed", message: status.result.error });
-        } else {
-          endProviderCodeLogin(provider, { kind: "connected", accountLabel: signedInLabel(provider) });
-        }
-        return;
-      }
-      const state = codeLoginState();
-      const shown = state.phase === "page" ? (state.page?.tabId ?? null) : null;
-      if (status.tabId !== shown)
-        setCodeLoginState({
-          phase: "page",
-          hostName: host.hostName,
-          page: status.tabId ? { runtime: host.runtime, tabId: status.tabId, clipboard: host.clipboard } : null,
-        });
-      await waitForNextPoll();
-    }
-  }
-
   function signedInLabel(provider: AgentProviderId): string | null {
     const row = options.agentStatus().providers?.find((candidate) => candidate.id === provider);
     if (codeLoginAccount === undefined) return row?.email ?? null;
@@ -459,12 +396,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
         codeLoginCancellation = target.accountCode.cancel(provider, accountId).catch(() => undefined);
       return;
     }
-    const cancel =
-      codeLoginMethod === "relay" && target.relay
-        ? target.relay.cancel
-        : codeLoginMethod === "host-page" && target.hostSignIn
-          ? target.hostSignIn.cancel
-          : target.cancel;
+    const cancel = codeLoginMethod === "relay" && target.relay ? target.relay.cancel : target.cancel;
     codeLoginCancellation = cancel(provider)
       .then((status) => {
         if (generation === codeLoginGeneration) flush(() => options.applyStatus(status));
@@ -579,10 +511,6 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     state: codeLoginState,
     opener: codeLoginOpener,
     connect: (provider, opener) => run(provider, route(provider).connect, opener ?? null),
-    connectAccount: (provider, accountId) => {
-      const relay = options.target().accountRelay?.providers.includes(provider);
-      void startProviderCodeLogin(provider, relay ? "relay" : "host-page", null, accountId);
-    },
     connectAccountWithCode: (provider, accountId) => void startProviderCodeLogin(provider, "code", null, accountId),
     alternative: (provider, opener) => run(provider, route(provider).alternative, opener ?? null),
     mainlandChinaSite: (provider) =>
@@ -616,7 +544,6 @@ function isWaitingPhase(state: ProviderCodeLoginState): boolean {
     state.phase === "waiting" ||
     state.phase === "paste" ||
     state.phase === "link" ||
-    state.phase === "page" ||
     state.phase === "relay" ||
     state.phase === "address" ||
     state.phase === "verifying"
@@ -634,12 +561,9 @@ function samePage(shown: McpSignInRelayPage | null, page: McpSignInRelayPage): b
 
 function accountTarget(target: ProviderCodeLoginTarget, accountId: string | null | undefined): ProviderCodeLoginTarget {
   if (accountId === undefined) return target;
-  const { hostSignIn: _ownSignIn, relay: _ownRelay, accountSignIn, accountRelay, ...rest } = target;
+  const { relay: _ownRelay, accountRelay, ...rest } = target;
   return {
     ...rest,
-    ...(accountSignIn
-      ? { hostSignIn: { ...accountSignIn, start: (provider) => accountSignIn.start(provider, accountId) } }
-      : {}),
     ...(accountRelay
       ? { relay: { ...accountRelay, start: (provider) => accountRelay.start(provider, accountId) } }
       : {}),

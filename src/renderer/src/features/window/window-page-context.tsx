@@ -1,3 +1,4 @@
+import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { type CreditsMenu, createCreditsSummary } from "@openbot/ui/features/credits/credits-store";
 import type { SettingsPageBack, SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
@@ -44,7 +45,7 @@ const context = createSimpleContext({
     const settings = useSettings();
     const serverSettings = useServerSettings();
     const usage = useUsage();
-    const { activeServerId, hostStatus } = useServers();
+    const { activeServerId } = useServers();
     const { signedInAccount } = useAuth();
     const credits = createCreditsSummary(
       () => appPort().credits,
@@ -187,7 +188,7 @@ const context = createSimpleContext({
       adoptCredits: credits.adopt,
       creditsMenu: (): CreditsMenu => ({
         state: credits.state(),
-        localServerId: hostStatus().serverId,
+        localServerId: LOCAL_SERVER_ID,
         onOpen: openCredits,
         onRefresh: credits.refresh,
       }),

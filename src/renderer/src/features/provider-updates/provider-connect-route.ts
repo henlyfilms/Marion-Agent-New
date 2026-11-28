@@ -1,15 +1,14 @@
 import { browserAddressPasteSupported } from "@openbot/contracts/agent-providers";
 import { type AgentProviderId, agentProviderDescriptor, type ServerSummary } from "@openbot/contracts/ipc";
 import {
-  hostSignInProviders,
   localCodeSignInProviders,
   relaySignInProviders,
   serverCodeRouteProviders,
 } from "../servers/server-capabilities";
 
-export type ProviderSignInMethod = "browser" | "relay" | "host-page" | "code" | "use-app" | "address";
+export type ProviderSignInMethod = "browser" | "relay" | "code" | "use-app" | "address";
 
-export type ProviderCodeLoginMethod = Extract<ProviderSignInMethod, "relay" | "host-page" | "code" | "address">;
+export type ProviderCodeLoginMethod = Extract<ProviderSignInMethod, "relay" | "code" | "address">;
 
 export type ProviderConnectPlace =
   | { kind: "computer"; platform: string | undefined }
@@ -35,20 +34,17 @@ export function providerConnectRoute(
     };
   }
   const code = serverCodeRouteProviders(place.server).includes(provider);
-  const hostPage = hostSignInProviders(place.server).includes(provider);
   const relay = relaySignInProviders(place.server).includes(provider);
   if (place.kind === "app-server") {
-    const connect = relay ? "relay" : hostPage ? "host-page" : code ? "code" : null;
+    const connect = relay ? "relay" : code ? "code" : null;
     return { connect, alternative: connect !== "code" && code ? "code" : null };
   }
   const connect = code
     ? "code"
-    : hostPage
-      ? "host-page"
-      : relay && agentProviderDescriptor(provider).signInPageEnd === "page"
-        ? "relay"
-        : relay
-          ? "use-app"
-          : null;
+    : relay && agentProviderDescriptor(provider).signInPageEnd === "page"
+      ? "relay"
+      : relay
+        ? "use-app"
+        : null;
   return { connect, alternative: connect !== "relay" && relay ? "relay" : null };
 }

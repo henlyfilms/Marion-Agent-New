@@ -16,7 +16,6 @@ import { McpSignInLinkCopy } from "@openbot/ui/features/settings/McpSignInDialog
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createStore, For, onCleanup, Show, untrack } from "solid-js";
-import { McpRelaySignIn } from "./McpRelaySignIn";
 import { McpSignInAppSection } from "./McpSignInAppSection";
 import { type McpServerTools, mcpTestTone, type SettledTest, useMcpRuns } from "./mcp-server-tools";
 import {
@@ -98,7 +97,6 @@ export function McpServerForm(props: McpServerFormProps) {
   let urlInput: HTMLInputElement | undefined;
   let commandInput: HTMLInputElement | undefined;
   let headerKeyInput: HTMLInputElement | undefined;
-  let testButton: HTMLButtonElement | undefined;
 
   async function measure(
     pending: "testing" | "signing-in",
@@ -560,8 +558,6 @@ export function McpServerForm(props: McpServerFormProps) {
                 api={app()}
                 mcpServerId={props.id}
                 urlChanged={state.draft.url.trim() !== state.baseline.url.trim()}
-                hostName={props.tools.signIn()?.relay?.hostName}
-                relayed={props.tools.signIn()?.relay !== undefined}
                 disabled={disabled()}
               />
             )}
@@ -588,9 +584,6 @@ export function McpServerForm(props: McpServerFormProps) {
               </Button>
             </Show>
             <Button
-              ref={(element: HTMLButtonElement) => {
-                testButton = element;
-              }}
               type="button"
               size="sm"
               variant="outline"
@@ -683,13 +676,6 @@ export function McpServerForm(props: McpServerFormProps) {
           {t("common.save")}
         </Button>
       </div>
-
-      <McpRelaySignIn
-        tools={props.tools}
-        pending={signingIn()}
-        onCancel={cancelSignIn}
-        returnFocus={() => testButton}
-      />
     </SlidingTabs.Root>
   );
 }

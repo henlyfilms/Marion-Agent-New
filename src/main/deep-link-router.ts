@@ -1,10 +1,8 @@
 import { parseAgentTemplateUrl } from "@openbot/contracts/agent-template-links";
-import { type InviteLinkOptions, parseInviteUrl } from "@openbot/contracts/invite-links";
 import { type MarketplaceListingLink, parseMarketplaceUrl } from "@openbot/contracts/marketplace-links";
 import { parsePluginUrl } from "@openbot/contracts/plugin-links";
 
 export type DeepLink =
-  | { kind: "invite"; url: string }
   | { kind: "plugin"; slug: string }
   | { kind: "agent-template"; id: string }
   | { kind: "marketplace"; link: MarketplaceListingLink }
@@ -20,12 +18,7 @@ const SLACK_WORKSPACE_HOST = "slack-workspace";
 const NEAR_SIGNATURE_HOST = "near-signature";
 const DISCORD_GUILD_HOST = "discord-guild";
 
-export function parseDeepLink(value: string, options: InviteLinkOptions = {}): DeepLink | null {
-  try {
-    parseInviteUrl(value, options);
-    return { kind: "invite", url: value };
-  } catch {}
-
+export function parseDeepLink(value: string): DeepLink | null {
   try {
     return { kind: "plugin", slug: parsePluginUrl(value) };
   } catch {}
@@ -81,9 +74,9 @@ function parseMcpAuthUrl(value: string): DeepLink | null {
   return { kind: "mcp-auth", state, code };
 }
 
-export function findDeepLink(values: string[], options: InviteLinkOptions = {}): DeepLink | null {
+export function findDeepLink(values: string[]): DeepLink | null {
   for (const value of values) {
-    const link = parseDeepLink(value, options);
+    const link = parseDeepLink(value);
     if (link) return link;
   }
   return null;

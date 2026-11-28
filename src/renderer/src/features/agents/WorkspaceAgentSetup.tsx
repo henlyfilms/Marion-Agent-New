@@ -12,7 +12,6 @@ import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useAgentActions } from "./agent-actions";
 import { useAgents } from "./agents-context";
-import { withHostAccountUsage } from "./host-provider-accounts";
 
 export function WorkspaceAgentSetup() {
   const {
@@ -27,7 +26,6 @@ export function WorkspaceAgentSetup() {
     modelOptions,
     agentStatus,
     serverSetupChoice,
-    hostAccountLimits,
     developmentCreation,
   } = useAgents();
   const { createAgent } = useAgentActions();
@@ -95,7 +93,7 @@ export function WorkspaceAgentSetup() {
       modelOptions={createModelSupported() ? modelOptions() : undefined}
       agentStatus={agentStatus()}
       accountChoice={accountChoice()}
-      accountUsage={accountChoice() ? withHostAccountUsage(auth.accountUsage(), hostAccountLimits()) : undefined}
+      accountUsage={accountChoice() ? auth.accountUsage() : undefined}
       runtimeStatuses={localProviderDownloads() ? providerRuntimeStatuses() : undefined}
       customProviders={activeCustomProviders()}
       customAgents={activeServer()?.kind === "local" ? customAgents() : undefined}

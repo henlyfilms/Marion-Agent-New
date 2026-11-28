@@ -20,7 +20,6 @@ const Setup = createSimpleContext({
   init: () => {
     const [setupState, setSetupState] = createSignal<AppSetupState | null>(null);
     const [read, setRead] = createStore<SetupRead>({ loaded: false, failed: false, retrying: false, reference: null });
-    const [pendingInviteUrl, setPendingInviteUrl] = createSignal("");
 
     async function readSetupState(): Promise<void> {
       try {
@@ -42,7 +41,6 @@ const Setup = createSimpleContext({
 
     onSettled(() => {
       void readSetupState();
-      return onboardingPort().onSetupState(setSetupState);
     });
 
     async function retrySetupRead(): Promise<void> {
@@ -90,10 +88,6 @@ const Setup = createSimpleContext({
       }
     }
 
-    async function previewInvite(input: { inviteUrl: string }) {
-      return onboardingPort().servers.previewInvite(input);
-    }
-
     return {
       setupState,
       setupLoaded: () => read.loaded,
@@ -102,10 +96,7 @@ const Setup = createSimpleContext({
       setupReadReference: () => read.reference,
       retrySetupRead,
       setUpAgain,
-      pendingInviteUrl,
-      setPendingInviteUrl,
       saveSetup,
-      previewInvite,
     };
   },
 });

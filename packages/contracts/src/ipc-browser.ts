@@ -286,8 +286,6 @@ export interface BrowserWindowModel {
   history: BrowserWindowHistoryEntry[];
   canReopen: boolean;
   canCloseTabs: boolean;
-  liveViewTabId: string | null;
-  liveViewClipboard: boolean;
   shortcuts: "mac" | "pc" | null;
 }
 

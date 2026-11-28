@@ -45,7 +45,6 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     respondToBrowserTakeover,
     takeBrowserControl,
     releaseBrowserControl,
-    localSignIn,
     openExternalMessageUrl,
     setActiveRightPanel,
   } = useConversationViewScope();
@@ -144,7 +143,6 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     const content = island();
     if (!tab || content?.kind !== "activity") return undefined;
     if (content.control === "request") {
-      if (takeover()?.reason === "sign-in-blocked" && localSignIn.canStart(tab)) return undefined;
       return async () => void (await respondToBrowserTakeover("complete"));
     }
     if (content.control === "user") return () => releaseBrowserControl(tab.id);

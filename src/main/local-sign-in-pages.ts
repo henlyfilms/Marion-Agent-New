@@ -2,7 +2,7 @@ import { browserAddressPasteSupported } from "@openbot/contracts/agent-providers
 import { type AgentProviderId, loopbackCallback, relayCallbackQuery } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
-import { replaySignInCallback } from "./sign-in-relay-host";
+import { replaySignInCallback } from "./sign-in-callback-replay";
 
 class LocalSignInPasteRefused extends Schema.TaggedError<LocalSignInPasteRefused>()("LocalSignInPasteRefused", {
   cause: Schema.Defect(),

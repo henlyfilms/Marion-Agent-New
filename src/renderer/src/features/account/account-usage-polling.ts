@@ -6,7 +6,7 @@ import { createUsageRefreshPoll } from "./usage-refresh-poll";
 
 export function useAccountUsagePolling() {
   const auth = useAuth();
-  const { agentStatus, refreshHostAccountUsage } = useAgents();
+  const { agentStatus } = useAgents();
   const { activeServerId } = useServers();
   const usageReady = createMemo(() => {
     const status = agentStatus();
@@ -57,7 +57,6 @@ export function useAccountUsagePolling() {
     target: () => (usageReady() && !(hasReading() && providersLoading()) ? usageTargetKey() : null),
     refreshAtStart: true,
     refresh: (targetKey) => {
-      void refreshHostAccountUsage().catch(() => undefined);
       void auth.refreshAccountUsage(targetKey).catch(() => undefined);
     },
   });

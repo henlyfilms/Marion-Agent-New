@@ -6,10 +6,6 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
-import {
-  AGENTS_SYNC_COLLECTION,
-  NOTIFICATION_LEVELS_SYNC_COLLECTION,
-} from "@openbot/contracts/team-protocol/sync-collections";
 import type {
   NotificationMatrixAgents,
   NotificationMatrixServer,
@@ -47,15 +43,6 @@ export function createNotificationLevelsStore(options: {
         const entry = draft[scoped.serverId];
         if (entry) entry.levels = levels;
       });
-    }),
-  );
-
-  onSettled(() =>
-    settingsPort().agent.onSyncChanged((change) => {
-      if (change.name !== AGENTS_SYNC_COLLECTION.name && change.name !== NOTIFICATION_LEVELS_SYNC_COLLECTION.name)
-        return;
-      const server = options.servers().find((candidate) => candidate.id === change.serverId);
-      if (server && entries[server.id]?.status === "ready") void load(server, false);
     }),
   );
 

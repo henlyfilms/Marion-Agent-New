@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { WorkflowGitHubHistory, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { EXTERNAL_EVENT_END } from "../src/backend/webhook-trigger";
 import type { WorkflowGitHubApi, WorkflowGitHubChange } from "../src/backend/workflows/workflow-github-api";
@@ -19,9 +19,25 @@ import {
   type WorkflowsDependencies,
   type WorkflowsHandle,
 } from "../src/backend/workflows/workflows";
-import { receiveGitHubDelivery } from "../src/main/github-relay";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-workflow-e2e");
+
+const receiveGitHubDelivery = Effect.fn("receiveGitHubDelivery")(function* (
+  workflows: Pick<WorkflowsHandle, "receiveGitHub">,
+  delivery: { event: string; deliveryId: string; body: Uint8Array },
+) {
+  const body = yield* Effect.try({
+    try: (): unknown => JSON.parse(new TextDecoder().decode(delivery.body)),
+    catch: () => "invalid",
+  }).pipe(Effect.result);
+  if (Result.isFailure(body)) return { status: 400 };
+  const result = yield* workflows.receiveGitHub({
+    event: delivery.event,
+    deliveryId: delivery.deliveryId,
+    body: body.success,
+  });
+  return { status: result.kind === "saved" ? 202 : 404 };
+});
 const BOT = "openbotgit";
 
 interface Report {

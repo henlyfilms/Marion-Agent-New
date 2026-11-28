@@ -1,5 +1,4 @@
 import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import type { CompanySignInCalls } from "./features/servers/ServerCompanySignInSection";
 
 export interface AppPort {
   getAppInfo: OpenBotDesktopApi["getAppInfo"];
@@ -40,20 +39,11 @@ export interface AppPort {
   credits: OpenBotDesktopApi["credits"];
   referral: OpenBotDesktopApi["referral"];
   license: OpenBotDesktopApi["license"];
-  auth: CompanySignInCalls &
-    Pick<
-      OpenBotDesktopApi["auth"],
-      "listOwnerTransfers" | "acceptOwnerTransfer" | "declineOwnerTransfer" | "onOwnerTransfersChanged"
-    >;
   hostedServers: OpenBotDesktopApi["hostedServers"];
   routineFeed: OpenBotDesktopApi["routineFeed"];
   events: OpenBotDesktopApi["events"];
   plugins: Pick<OpenBotDesktopApi["plugins"], "onOpenListing" | "takePendingListing">;
   marketplace: Pick<OpenBotDesktopApi["marketplace"], "onOpenListing" | "takePendingListing">;
-  servers: Pick<
-    OpenBotDesktopApi["servers"],
-    "onInvite" | "takePendingInvite" | "getOwnerTransfer" | "startOwnerTransfer" | "cancelOwnerTransfer"
-  >;
 }
 
 export function appPort(): AppPort {

@@ -11,6 +11,7 @@ import {
   type BrowserLocalSignInInput,
   type BrowserNavigateInput,
   type BrowserOpenInput,
+  type BrowserTab,
   type BrowserTabAgent,
   type BrowserTabLabel,
   type BrowserTeachStopInput,
@@ -21,13 +22,12 @@ import {
   type BrowserWindowTabDetails,
   isAvatarColor,
 } from "@openbot/contracts/ipc";
-import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import {
   BROWSER_HTTP_SIGN_IN_PASSWORD_LIMIT,
   BROWSER_HTTP_SIGN_IN_USERNAME_LIMIT,
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { decodeBrowserTabs } from "../remote-device-decoding";
 import { isObject, requireString } from "./validation";
 
 export function parseBrowserOpen(value: unknown): BrowserOpenInput {
@@ -137,9 +137,28 @@ export function parseHttpSignInAnswer(value: unknown): BrowserHttpSignInInput {
 const BROWSER_WINDOW_LIST_LIMIT = 1_000;
 const BROWSER_WINDOW_AVATAR_URL_LIMIT = Math.ceil((AVATAR_IMAGE_LIMITS.storedBytes * 4) / 3) + INPUT_LIMITS.avatarUrl;
 
+function decodeBrowserTabs(value: unknown): BrowserTab[] {
+  if (!Array.isArray(value) || !value.every(isBrowserTabValue)) {
+    throw new Error("Invalid remote browser tabs.");
+  }
+  return value;
+}
+
+function isBrowserTabValue(value: unknown): value is BrowserTab {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    isString(value.url) &&
+    isBoolean(value.loading) &&
+    (value.ownerThreadId === null || isString(value.ownerThreadId)) &&
+    (value.ownerAgentId === null || isString(value.ownerAgentId))
+  );
+}
+
 export function parseBrowserWindowModel(value: unknown): BrowserWindowModel {
   if (!isObject(value)) throw new Error("Invalid browser window model.");
-  if (!isBoolean(value.canReopen) || !isBoolean(value.canCloseTabs) || !isBoolean(value.liveViewClipboard)) {
+  if (!isBoolean(value.canReopen) || !isBoolean(value.canCloseTabs)) {
     throw new Error("Invalid browser window model.");
   }
   if (value.shortcuts !== null && value.shortcuts !== "mac" && value.shortcuts !== "pc") {
@@ -152,8 +171,6 @@ export function parseBrowserWindowModel(value: unknown): BrowserWindowModel {
     history: boundedList(value.history, "history").map(parseHistoryEntry),
     canReopen: value.canReopen,
     canCloseTabs: value.canCloseTabs,
-    liveViewTabId: nullableIdentifier(value.liveViewTabId, "liveViewTabId"),
-    liveViewClipboard: value.liveViewClipboard,
     shortcuts: value.shortcuts,
   };
 }

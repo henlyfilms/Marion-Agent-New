@@ -587,7 +587,6 @@ export function createConversationViewScope(props: ConversationProps) {
     canOpenBrowserTakeoverTab,
     browserTabNotice,
     noticeBrowserTabs,
-    localSignIn,
     activeBrowserControl,
     actingBrowserControl,
     browserControlAgent,
@@ -2313,11 +2312,7 @@ export function createConversationViewScope(props: ConversationProps) {
   );
 
   const browserPageVisible = () =>
-    Boolean(shownBrowserSurface()) &&
-    !props.browserVisibilitySuspended &&
-    !props.globalOverlayOpen &&
-    !dialogShown() &&
-    !props.remoteDesktopVisible;
+    Boolean(shownBrowserSurface()) && !props.browserVisibilitySuspended && !props.globalOverlayOpen && !dialogShown();
   createEffect(
     () =>
       props.browserEnabled !== false &&
@@ -2761,7 +2756,6 @@ export function createConversationViewScope(props: ConversationProps) {
     canOpenBrowserTakeoverTab,
     browserTabNotice,
     noticeBrowserTabs,
-    localSignIn,
     activeChatSearchIndex,
     agentActivity,
     runningTurnRuntime,

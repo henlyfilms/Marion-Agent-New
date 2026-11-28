@@ -194,9 +194,6 @@ export const messages = {
   "settings.backgroundProcesses.stop": "Durdur",
   "settings.backgroundProcesses.stopLabel": "{pid} işlemini durdur",
   "settings.backgroundProcesses.stopFailed": "İşlem durdurulamadı.",
-  "settings.keepRemoteSessions.title": "Sunuculara hızlı bağlantı",
-  "settings.keepRemoteSessions.description":
-    "Katıldığınız sunuculara olan bağlantıyı açılışlar arasında koruyun. OpenBot yaklaşık bir saniye daha hızlı başlar. OpenBot'tan çıktığınızda OpenBot hizmeti bağlantıyı kapatmaz.",
   "settings.permissions.title": "İzinler",
   "settings.notifications.whatYouHear": "Neler hakkında bildirim alırsın",
   "settings.notifications.allDevices": "Tüm cihazlarım",

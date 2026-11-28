@@ -43,9 +43,6 @@ try {
     await whatsNew.waitFor({ state: "detached", timeout: UI_WAIT_MS });
   }
 
-  const server = await page.evaluate(async () => (await window.openbot.servers.list()).find((entry) => entry.active));
-  assert.ok(server, "No active server.");
-  assert.notEqual(server.kind, "remote", "Select a local server: a joined server sends no agent id.");
   const agents = await page.evaluate(() => window.openbot.agent.listAgents());
   const wanted = argument("agent");
   const agent = wanted ? agents.find((entry) => entry.name === wanted) : agents[0];
@@ -94,7 +91,7 @@ try {
   const opened = await waitFor(
     page,
     "the Workflows page opens the agent's workflow",
-    () => page.evaluate((serverId) => window.localStorage.getItem(`openbot:last-workflow:${serverId}`), server.id),
+    () => page.evaluate((serverId) => window.localStorage.getItem(`openbot:last-workflow:${serverId}`), "local"),
     (value) => value === made.id,
     UI_WAIT_MS * 2,
   );

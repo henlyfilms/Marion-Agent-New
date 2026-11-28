@@ -10,7 +10,6 @@ import { ProviderAccounts, type ProviderAccountsHost } from "../src/backend/agen
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CLAUDE_API_KEY_ACCOUNT_TYPE } from "../src/backend/protocol";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { ProviderAccountsHost as PeerAccountsHost } from "../src/main/provider-accounts-host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/claude-api-key-e2e");
 const KEY = "sk-ant-e2e-0f3c9a71";
@@ -223,36 +222,6 @@ try {
   assert.ok(store.get("claude", CLAUDE_API_KEY_ACCOUNT_ID), "a refused sign-in removed the key account");
   report.keyAccountSignIn = "refused";
 
-  const peerAccounts = new PeerAccountsHost({
-    service: {
-      getStatus: unused("getStatus"),
-      getProviderAccountUsage: unused("getProviderAccountUsage"),
-      listAgents: unused("listAgents"),
-      updateAgent: unused("updateAgent"),
-      signInProviderAccountOnHost: unused("signInProviderAccountOnHost"),
-      connectProviderAccountKey: unused("connectProviderAccountKey"),
-      startProviderAccountCodeLogin: unused("startProviderAccountCodeLogin"),
-      submitProviderAccountCodeLogin: unused("submitProviderAccountCodeLogin"),
-      providerAccountCodeLoginStatus: unused("providerAccountCodeLoginStatus"),
-      cancelProviderAccountSignIn: unused("cancelProviderAccountSignIn"),
-      renameProviderAccount: unused("renameProviderAccount"),
-      removeProviderAccount: unused("removeProviderAccount"),
-      setProviderAccountPool: unused("setProviderAccountPool"),
-      setLiveVoiceAccount: unused("setLiveVoiceAccount"),
-      liveVoiceAccount: () => null,
-    },
-    browser: { openPrivate: unused("openPrivate"), privateTab: unused("privateTab"), close: unused("close") },
-  });
-  const removal = await runCauseEffect(
-    peerAccounts
-      .remove("claude", CLAUDE_API_KEY_ACCOUNT_ID)
-      .pipe(Effect.match({ onFailure: (failure) => failure.cause, onSuccess: () => null })),
-  );
-  assert.ok(
-    removal instanceof Error && removal.message.includes("saved API key"),
-    "a peer removal of the key account was not refused",
-  );
-  report.keyAccountRemoval = "refused";
   report.result = "pass";
 } catch (error) {
   report.result = "fail";
