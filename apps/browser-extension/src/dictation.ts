@@ -118,7 +118,7 @@ async function microphoneProblem(cause: unknown): Promise<string> {
     .query({ name: "microphone" })
     .then((status) => status.state)
     .catch(() => "prompt");
-  if (permission === "denied") return t("extension.chat.dictation.microphoneBlocked");
+  if (permission === "denied" || typeof chrome === "undefined") return t("extension.chat.dictation.microphoneBlocked");
   await chrome.tabs.create({ url: chrome.runtime.getURL(MICROPHONE_PAGE) });
   return t("extension.chat.dictation.allowInTab");
 }

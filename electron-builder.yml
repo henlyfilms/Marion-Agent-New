@@ -50,6 +50,8 @@ extraResources:
     to: cli
   - from: resources/agent-runtime
     to: agent-runtime
+  - from: apps/browser-extension/dist-phone
+    to: personal-web
   - from: build/icon-production.png
     to: icons/icon-production.png
   - from: build/icon-dev.png

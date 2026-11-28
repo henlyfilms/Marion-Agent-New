@@ -11,9 +11,15 @@ const OPEN_CHAT_KEY = "openbot.open-chat.v1";
 const X_CHATS_KEY = "openbot.x-chats.v1";
 const X_CHATS_KEPT = 20;
 
-let area: chrome.storage.StorageArea | null = null;
+export interface ExtensionStorageArea {
+  get(keys: string | string[] | null): Promise<{ [key: string]: unknown }>;
+  set(items: { [key: string]: unknown }): Promise<void>;
+  remove(keys: string | string[]): Promise<void>;
+}
 
-export function useStorageArea(next: chrome.storage.StorageArea): void {
+let area: ExtensionStorageArea | null = null;
+
+export function useStorageArea(next: ExtensionStorageArea): void {
   area = next;
 }
 

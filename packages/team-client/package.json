@@ -12,6 +12,7 @@
     "./account-bookmark": "./src/account-bookmark.ts",
     "./ice-diagnostics": "./src/ice-diagnostics.ts",
     "./remote-peer": "./src/remote-peer.ts",
+    "./forwarded-client-codec": "./src/forwarded-client-codec.ts",
     "./remote-recovery": "./src/remote-recovery.ts",
     "./request-id": "./src/request-id.ts",
     "./retry-operation-id": "./src/retry-operation-id.ts",

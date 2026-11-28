@@ -17,10 +17,7 @@ import {
   decodeTeamProtocolV2EventFrame,
   decodeTeamProtocolV2Json,
   decodeTeamProtocolV2RpcFrame,
-  decodeTeamProtocolV8CurrentEvent,
-  decodeTeamProtocolV10WebRtcHttpResponse,
   encodeTeamProtocolV2Frame,
-  encodeTeamProtocolV9WebRtcHttpRequest,
   TEAM_BOOTSTRAP_CAPABILITIES,
   TEAM_PROTOCOL_V2_CHANNELS,
   TEAM_PROTOCOL_V2_MAX_FILE_BYTES,
@@ -34,21 +31,8 @@ import {
   teamProtocolV2AuthenticationTranscript,
   teamWebRtcClientProtocol,
 } from "@openbot/contracts/team-protocol";
-import { addAttachmentDimensions } from "@openbot/contracts/team-protocol/attachment-dimensions-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
-import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
-import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
-import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
-import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
-import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
-import {
-  decodeSyncServerMessage,
-  type SyncClientMessage,
-  type SyncServerMessage,
-} from "@openbot/contracts/team-protocol/sync-v1";
-import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
-import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
-import { addUiBlockVaultRequests } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
+import type { SyncClientMessage, SyncServerMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   type TeamProtocolV1CurrentEventControl,
   toWireTeamProtocolV1ClientEvent,
@@ -64,6 +48,7 @@ import { errorReference, referenceFrom } from "@openbot/user-errors/reference";
 import { Context, Deferred, Effect, Exit, Layer, ManagedRuntime, Result, Schema, Scope, Semaphore } from "effect";
 import { base64ToBytes, base64UrlToBytes, bytesToBase64Url } from "./base64";
 import { createEd25519Identity, type Ed25519Identity, signEd25519, verifyEd25519Pem } from "./ed25519";
+import { decodeClientEventFrame, decodeClientResponseBody, encodeClientRequestBody } from "./forwarded-client-codec";
 
 class RemotePeerError extends Schema.TaggedError<RemotePeerError>()("RemotePeerError", {
   message: Schema.String,
@@ -1697,7 +1682,6 @@ export function createRemoteTeamPeer(
             (error: unknown) => pending.reject(error instanceof Error ? error : peerError(error)),
           );
         } else {
-          const sideRoute = teamSideRouteCodec(pending.path);
           const status = frame.result.status;
           const body = frame.result.body;
           if (pending.method === "GET" && pending.path === TEAM_API_ROUTES.compatibility && status === 200) {
@@ -1707,33 +1691,9 @@ export function createRemoteTeamPeer(
           }
           pending.resolve({
             status: frame.result.status,
-            body: sideRoute
-              ? yield* peerDecode(() =>
-                  withWireAttachmentDimensions(
-                    sideRoute.response(pending.path, status, body, {
-                      historyExtent: true,
-                      channelAttention: true,
-                      agentTaskUiBlocks: true,
-                      channelIsolation: true,
-                      channelPicture: true,
-                      channelBrowser: true,
-                      channelSeenSubtasks: true,
-                      channelTaskWaits: true,
-                      mcpManyServers: true,
-                      providerManyAccounts: true,
-                      routineResultsWhatsApp: true,
-                      storageWorkflowFiles: true,
-                    }),
-                    body,
-                  ),
-                )
-              : yield* peerDecode(() =>
-                  withWireBlockExtensions(
-                    state,
-                    decodeTeamProtocolV10WebRtcHttpResponse(pending.method, pending.path, status, body),
-                    body,
-                  ),
-                ),
+            body: yield* peerDecode(() =>
+              decodeClientResponseBody(pending.method, pending.path, status, body, sendsBlockExtensions(state)),
+            ),
           });
         }
         clearTimeout(pending.timer);
@@ -1766,32 +1726,12 @@ export function createRemoteTeamPeer(
         diagnose(state, "event-gap", `expected ${state.lastEventSequence + 1}, got ${frame.sequence}`);
         return yield* new RemotePeerError({ message: sourceText("error.remote.eventStreamGap") });
       }
-      const sync = yield* peerDecode(() => decodeSyncServerMessage(frame.payload));
-      if (sync) {
-        state.lastEventSequence = frame.sequence;
-        yield* RemotePeerIO.use((io) => io.syncEvent(state.hostId, sync));
-        scheduleEventAck(state);
-        return;
-      }
-      const channel = yield* peerDecode(() => optionalTeamEvent(frame.payload, { agentTaskUiBlocks: true }));
-      const decoded = channel
-        ? { status: "known" as const, event: optionalTeamEventToCurrent(channel) }
-        : yield* peerDecode(() => decodeTeamProtocolV8CurrentEvent(frame));
+      const decoded = yield* peerDecode(() => decodeClientEventFrame(frame, sendsBlockExtensions(state)));
       if (decoded.status === "invalid")
         return yield* new RemotePeerError({ message: sourceText("error.remote.malformedEvent") });
       state.lastEventSequence = frame.sequence;
-      if (decoded.status === "known") {
-        if (sendsBlockExtensions(state)) {
-          addUiBlockAutoAnswers(decoded.event, frame.payload);
-          addUiBlockVaultRequests(decoded.event, frame.payload);
-          addUiBlockLocationRequests(decoded.event, frame.payload);
-          addNearPayments(decoded.event, frame.payload);
-          addSkillSuggestionNames(decoded.event, frame.payload);
-          addPromptQuestionDetails(decoded.event, frame.payload);
-        }
-        addAttachmentDimensions(decoded.event, frame.payload);
-        yield* RemotePeerIO.use((io) => io.teamEvent(state.hostId, decoded.event));
-      }
+      if (decoded.status === "sync") yield* RemotePeerIO.use((io) => io.syncEvent(state.hostId, decoded.message));
+      if (decoded.status === "known") yield* RemotePeerIO.use((io) => io.teamEvent(state.hostId, decoded.event));
       scheduleEventAck(state);
     })();
   }
@@ -1894,25 +1834,7 @@ export function createRemoteTeamPeer(
         const bodyTransferId = upload ? yield* files.upload(upload, delivery?.queued) : null;
         if (peer !== state || !isPeerOnline(state))
           return yield* new RemotePeerError({ message: sourceText("error.remote.attachmentConnectionChanged") });
-        const sideRoute = teamSideRouteCodec(path);
-        const payloadBody = upload
-          ? null
-          : sideRoute
-            ? yield* peerDecode(() =>
-                sideRoute.request(path, body, {
-                  channelIsolation: true,
-                  channelPicture: true,
-                  channelBrowser: true,
-                  providerManyAccounts: true,
-                }),
-              )
-            : // A caller names a provider and model on agent creation only when the host advertises
-              yield* peerDecode(() =>
-                encodeTeamProtocolV9WebRtcHttpRequest(method, path, body, {
-                  preserveSemanticTags: true,
-                  agentCreateModel: true,
-                }),
-              );
+        const payloadBody = upload ? null : yield* peerDecode(() => encodeClientRequestBody(method, path, body));
         const requestId = createTeamRequestId((size) => crypto.getRandomValues(new Uint8Array(size)));
         const capabilityProtocol =
           !checksConnection || (state.hostProtocol !== undefined && state.hostProtocol >= TEAM_PROTOCOL_V10)
@@ -2610,21 +2532,4 @@ function signalErrorCode(data: string): string | null {
 
 function sendsBlockExtensions(state: PeerState): boolean {
   return (state.hostProtocol ?? 0) >= TEAM_PROTOCOL_V9;
-}
-
-function withWireAttachmentDimensions<T>(decoded: T, wire: unknown): T {
-  addAttachmentDimensions(decoded, wire);
-  return decoded;
-}
-
-function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown): T {
-  if (sendsBlockExtensions(state)) {
-    addUiBlockAutoAnswers(decoded, wire);
-    addUiBlockVaultRequests(decoded, wire);
-    addUiBlockLocationRequests(decoded, wire);
-    addNearPayments(decoded, wire);
-    addSkillSuggestionNames(decoded, wire);
-    addPromptQuestionDetails(decoded, wire);
-  }
-  return withWireAttachmentDimensions(decoded, wire);
 }

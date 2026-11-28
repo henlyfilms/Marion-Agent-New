@@ -1,0 +1,248 @@
+html,
+body {
+  height: 100dvh;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+.pa-app {
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.pa-app input,
+.pa-app textarea,
+.pa-app select {
+  font-size: 16px;
+}
+
+.pa-app .ch-topbar {
+  min-height: 52px;
+}
+
+.pa-app .ch-back,
+.pa-app .ph-create {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.pa-app .ch-bubble {
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.pp-code {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  text-align: center;
+  color: var(--openbot-text-secondary);
+}
+
+.pp-code strong {
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  color: var(--openbot-text-primary);
+}
+
+.pp-problem,
+.pv-voice-problem {
+  margin: 12px 0 0;
+  color: var(--openbot-text-danger, #ff6b6b);
+  text-align: center;
+}
+
+.ps-body {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.ps-rows {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--ext-control);
+}
+
+.ps-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  background: var(--ext-canvas);
+}
+
+.ps-rows dt {
+  color: var(--openbot-text-secondary);
+}
+
+.ps-rows dd {
+  margin: 0;
+  text-align: end;
+}
+
+.ps-install h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.ps-install p {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+}
+
+.ps-forget {
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ext-control);
+  color: var(--openbot-text-danger, #ff6b6b);
+  font-weight: 600;
+}
+
+.pv-voice {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 16px)
+    calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+  background: var(--ext-canvas);
+  color: var(--openbot-text-primary);
+}
+
+.pv-voice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.pv-voice-name {
+  font-size: 20px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pa-app .pv-voice-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 24px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.pv-voice-body {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+
+.pv-voice-orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 220px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ext-control);
+  transition:
+    transform 300ms var(--ext-ease-push),
+    box-shadow 300ms ease;
+}
+
+.pv-voice-orb[data-phase="listening"] {
+  box-shadow: 0 0 0 10px color-mix(in srgb, #3e9bff 35%, transparent);
+  animation: pv-breathe 1.6s ease-in-out infinite;
+}
+
+.pv-voice-orb[data-phase="waiting"] {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--openbot-text-secondary) 30%, transparent);
+}
+
+.pv-voice-orb[data-phase="speaking"] {
+  box-shadow: 0 0 0 10px color-mix(in srgb, #46c46a 35%, transparent);
+}
+
+.pv-voice-orb:active {
+  transform: scale(0.96);
+}
+
+.pv-voice-mic {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #3e9bff;
+  color: #fff;
+}
+
+.pv-voice-status {
+  margin: 8px 0 0;
+  font-size: 24px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.pv-voice-hint {
+  margin: 0;
+  font-size: 16px;
+  color: var(--openbot-text-secondary);
+}
+
+.pv-voice-transcript {
+  display: grid;
+  gap: 10px;
+  max-height: 34dvh;
+  overflow-y: auto;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.pv-voice-you,
+.pv-voice-reply {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.pv-voice-you {
+  color: var(--openbot-text-secondary);
+}
+
+@keyframes pv-breathe {
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-voice-orb[data-phase="listening"] {
+    animation: none;
+  }
+}

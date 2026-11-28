@@ -26,6 +26,7 @@ interface HomeScreenProps {
   onOpenSettings: () => void;
   sharing: boolean;
   canShare: boolean;
+  outbox?: boolean;
 }
 
 type ChatItem = { kind: "agent"; agent: ClientAgentSummary } | { kind: "channel"; channel: ChannelSummary };
@@ -230,7 +231,9 @@ export function HomeScreen(props: HomeScreenProps) {
         <Show when={props.sharing && !props.canShare}>
           <p class="ph-offline">{t("extension.browser.unsupported", { server: props.serverName })}</p>
         </Show>
-        <XOutboxCard />
+        <Show when={props.outbox ?? true}>
+          <XOutboxCard />
+        </Show>
         <Show
           when={!query().trim()}
           fallback={

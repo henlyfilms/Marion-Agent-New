@@ -396,6 +396,9 @@ import { EncryptedRecordStore } from "./password-managers/encrypted-record-store
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
+import { PersonalWebDevices } from "./personal-web-devices";
+import { PERSONAL_WEB_DEFAULT_PORT, PersonalWebGateway } from "./personal-web-gateway";
+import { createPersonalWebPairingQuestion } from "./personal-web-pairing-question";
 import { PluginCatalogService } from "./plugin-catalog-service";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
 import { ProcessLauncher } from "./process-launcher";
@@ -582,6 +585,7 @@ const MESSAGING_CREDENTIAL_FILE = "openbot-messaging-credentials-v1.json";
 const INGRESS_QUEUE_KEY_FILE = "openbot-ingress-queue-key-v1.json";
 const WATCH_RELAY_KEY_FILE = "openbot-watch-relay-key-v1.json";
 const WATCH_RELAY_WANTED_FILE = "openbot-watch-relay-v1.json";
+const PERSONAL_WEB_DEVICES_FILE = "openbot-personal-web-devices-v1.json";
 const MCP_OAUTH_FILE = "openbot-mcp-oauth-v1.json";
 const MCP_OAUTH_PROXY_FILE = "openbot-mcp-oauth-proxy-v1.json";
 const GITHUB_CONNECTOR_FILE = "openbot-github-connector-v1.json";
@@ -635,6 +639,7 @@ const TEARDOWN_ORDER = {
   routineResults: 84,
   messaging: 85,
   hostEvents: 85.5,
+  personalWeb: 85.65,
   watchWidgetPush: 85.7,
   watchRelay: 85.75,
   signalIngress: 86,
@@ -3754,6 +3759,41 @@ export async function createApplicationServices({
     Effect.runPromise(watchWidgetPush.dispose()),
   );
   watchCommands = new WatchRelayCommands(watchTeamApi, { widgetPush: watchWidgetPush });
+  if (!hostedServer && !serverModeEnvironment && !localServerChild && process.env.OPENBOT_PERSONAL_WEB !== "0") {
+    const personalWeb = new PersonalWebGateway({
+      port: Number(process.env.OPENBOT_PERSONAL_WEB_PORT) || PERSONAL_WEB_DEFAULT_PORT,
+      staticRoot: app.isPackaged
+        ? join(process.resourcesPath, "personal-web")
+        : join(app.getAppPath(), "apps", "browser-extension", "dist-phone"),
+      devices: new PersonalWebDevices(join(app.getPath("userData"), PERSONAL_WEB_DEVICES_FILE)),
+      teamApi: {
+        port: watchTeamApi.port,
+        appVersion: () => app.getVersion(),
+        serverName: watchTeamApi.serverName,
+        owner: () => {
+          const membershipId = teamStore.getOwnerMemberId();
+          if (!membershipId) return null;
+          const userId = teamStore.getMemberAccountId(membershipId) ?? teamStore.getMember(membershipId)?.username;
+          return userId ? { membershipId, userId } : null;
+        },
+        openSession: watchTeamApi.openSession,
+        closeSession: watchTeamApi.closeSession,
+      },
+      approvePairing: createPersonalWebPairingQuestion({
+        translate: language.translate,
+        ensureMainWindow: windows.ensureMainWindow,
+        presentMainWindow: showMainWindow,
+      }),
+      logger: createOpenBotLogger("personal-web"),
+    });
+    Effect.runFork(
+      personalWeb.start().pipe(
+        Effect.tap((port) => Effect.sync(() => logger.info("The personal web gateway is ready.", { port }))),
+        Effect.catch(() => Effect.sync(() => logger.warn("The personal web gateway could not start."))),
+      ),
+    );
+    teardown.push(TEARDOWN_ORDER.personalWeb, "the personal web gateway", () => Effect.runPromise(personalWeb.stop()));
+  }
   signalIngress.handleWatch((delivery) => watchRelay.deliver(delivery));
   Effect.runFork(watchRelay.start());
   const signedInState = centralAuth.getState();

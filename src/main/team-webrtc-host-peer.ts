@@ -2,85 +2,16 @@ import { createHash, randomBytes, verify } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { BROWSER_SECRET_RESPONSE_PATH } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { AGENT_BACKGROUND_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-background-work-v1";
-import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
-import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-ui-blocks-v1";
-import {
-  addAttachmentDimensions,
-  TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY,
-  withAttachmentDimensions,
-} from "@openbot/contracts/team-protocol/attachment-dimensions-v1";
 import { browserViewStreamSessionId } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
 import {
-  AGENT_ERROR_LINK_CAPABILITY,
-  BROWSER_SIGN_IN_CAPABILITY,
-  BROWSER_VAULT_SKIP_CAPABILITY,
-  CHANNEL_BROWSER_CAPABILITY,
-  CHANNEL_ISOLATION_CAPABILITY,
-  CHANNEL_PICTURE_CAPABILITY,
-  CHANNEL_SEEN_SUBTASKS_CAPABILITY,
-  CHANNEL_TASK_WAITS_CAPABILITY,
   encodeTeamCapabilitiesV10,
   expandTeamCapabilitiesV10,
-  isAgentProfileRoute,
-  supportsTeamSemanticTags,
-  TEAM_AGENT_CREATE_MODEL_CAPABILITY,
-  TEAM_CHANNEL_ATTENTION_CAPABILITY,
-  TEAM_CONTEXT_USAGE_CAPABILITY,
   TEAM_CURRENT_CAPABILITIES,
-  TEAM_HISTORY_EXTENT_CAPABILITY,
-  TEAM_MEMORY_CHANGES_CAPABILITY,
-  TEAM_PROMPT_MULTI_SELECT_CAPABILITY,
-  TEAM_SUBAGENTS_CAPABILITY,
-  TEAM_UI_BLOCKS_CAPABILITY,
-  TEAM_USAGE_GROUPS_CAPABILITY,
-  TEAM_USAGE_READ_FAILED_CAPABILITY,
-  TEAM_USAGE_TERTIARY_CAPABILITY,
-  TEAM_VIDEO_GENERATION_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
-import { toWireAgentKeysObjectForPath } from "@openbot/contracts/team-protocol/current-agent-keys";
-import { MCP_MANY_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-many-servers-v1";
-import {
-  addNearPayments,
-  TEAM_NEAR_PAYMENT_CAPABILITY,
-  withNearPayments,
-} from "@openbot/contracts/team-protocol/near-payment-v1";
-import { optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
-import {
-  addPromptQuestionDetails,
-  TEAM_PROMPT_DETAIL_CAPABILITY,
-  withPromptQuestionDetails,
-} from "@openbot/contracts/team-protocol/prompt-detail-v1";
-import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
-import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-whatsapp-v1";
-import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
-import {
-  addSkillSuggestionNames,
-  SKILL_LEARNING_CAPABILITY,
-  withSkillSuggestionNames,
-} from "@openbot/contracts/team-protocol/skill-learning-v1";
-import { STORAGE_WORKFLOW_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-workflow-files-v1";
-import { decodeSyncServerMessage, isSyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
-import {
-  addUiBlockAutoAnswers,
-  TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
-  withUiBlockAutoAnswers,
-} from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
-import {
-  addUiBlockLocationRequests,
-  TEAM_UI_BLOCK_LOCATION_CAPABILITY,
-  withUiBlockLocationRequests,
-} from "@openbot/contracts/team-protocol/ui-block-location-v1";
-import {
-  addUiBlockVaultRequests,
-  TEAM_UI_BLOCK_VAULT_CAPABILITY,
-  withUiBlockVaultRequests,
-} from "@openbot/contracts/team-protocol/ui-block-vault-v1";
+import { isSyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import { encodeTeamProtocolV1ClientEvent } from "@openbot/contracts/team-protocol/v1";
 import {
   decodeTeamProtocolV2AuthFrame,
@@ -92,43 +23,10 @@ import {
   type TeamProtocolV2RpcFrame,
   teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol/v2";
-import { createTeamProtocolV2Event } from "@openbot/contracts/team-protocol/v2-adapter";
-import {
-  createTeamProtocolV4Event,
-  decodeTeamProtocolV4WebRtcHttpRequest,
-  encodeTeamProtocolV4WebRtcHttpResponse,
-} from "@openbot/contracts/team-protocol/v4-webrtc-adapter";
-import { TEAM_LOCAL_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v5";
-import {
-  createTeamProtocolV5Event,
-  decodeTeamProtocolV5WebRtcHttpRequest,
-  encodeTeamProtocolV5WebRtcHttpResponse,
-} from "@openbot/contracts/team-protocol/v5-webrtc-adapter";
-import { TEAM_CURSOR_CLINE_CAPABILITY } from "@openbot/contracts/team-protocol/v6";
-import {
-  createTeamProtocolV6Event,
-  decodeTeamProtocolV6WebRtcHttpRequest,
-  encodeTeamProtocolV6WebRtcHttpResponse,
-} from "@openbot/contracts/team-protocol/v6-webrtc-adapter";
 import { TEAM_PI_MUSE_CAPABILITY } from "@openbot/contracts/team-protocol/v7";
-import {
-  createTeamProtocolV7Event,
-  decodeTeamProtocolV7WebRtcHttpRequest,
-  encodeTeamProtocolV7WebRtcHttpResponse,
-} from "@openbot/contracts/team-protocol/v7-webrtc-adapter";
 import { TEAM_OPEN_PROVIDERS_CAPABILITY } from "@openbot/contracts/team-protocol/v8";
+import { TEAM_LONG_CAPABILITY_LISTS_CAPABILITY } from "@openbot/contracts/team-protocol/v9";
 import {
-  createTeamProtocolV8Event,
-  decodeTeamProtocolV8WebRtcHttpRequest,
-  encodeTeamProtocolV8WebRtcHttpResponse,
-} from "@openbot/contracts/team-protocol/v8-webrtc-adapter";
-import {
-  decodeTeamProtocolSupportV9,
-  TEAM_LONG_CAPABILITY_LISTS_CAPABILITY,
-} from "@openbot/contracts/team-protocol/v9";
-import { decodeTeamProtocolV9WebRtcHttpRequest } from "@openbot/contracts/team-protocol/v9-webrtc-adapter";
-import {
-  decodeTeamProtocolSupportV10,
   readTeamCapabilitiesV10,
   TEAM_ABSENT_CAPABILITIES_HEADER,
   TEAM_CAPABILITY_BASELINE_CAPABILITY,
@@ -150,6 +48,12 @@ import {
   encodeRemoteDesktopSignalControl,
 } from "./remote-desktop-signal";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+import {
+  forwardedEventFrame,
+  forwardedPeerProtocol,
+  forwardedRequestBody,
+  forwardedResponseBody,
+} from "./team-forwarded-codec";
 import type { TeamStore } from "./team-store";
 import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { type ReceivedWebRtcFile, TeamFileTooLargeError, TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
@@ -728,7 +632,7 @@ export class TeamWebRtcHostPeer {
         cause: new GatewayError(400, "protocol_error", "Invalid Team API protocol headers."),
       });
     const peerCapabilities = new Set(lists ? expandTeamCapabilitiesV10(lists) : (input.capabilities ?? []));
-    const protocol = webRtcPeerProtocol(peerCapabilities);
+    const protocol = forwardedPeerProtocol(peerCapabilities);
     if (protocol === null)
       return yield* new RemoteWorkflowError({
         cause: new GatewayError(426, "client_update_required", sourceText("error.team.clientUpdateRequired")),
@@ -743,7 +647,6 @@ export class TeamWebRtcHostPeer {
       peerId,
       peerCapabilities,
       protocol,
-      preserveSemanticTags: supportsTeamSemanticTags(peerCapabilities),
     };
     if (input.bodyTransferId) {
       return yield* this.#files.useReceived(peerId, input.bodyTransferId, (uploaded) =>
@@ -761,23 +664,9 @@ export class TeamWebRtcHostPeer {
       peerId,
       peerCapabilities,
       protocol,
-      preserveSemanticTags,
-    }: { url: URL; peerId: string; peerCapabilities: Set<string>; protocol: number; preserveSemanticTags: boolean },
+    }: { url: URL; peerId: string; peerCapabilities: Set<string>; protocol: number },
     uploaded: ReceivedWebRtcFile | null,
   ): Effect.fn.Return<TeamProtocolV2Json, RemoteWorkflowError, HostPeerTransport> {
-    const sideRoute = teamSideRouteCodec(input.path);
-    const decodeRequest =
-      protocol >= 9
-        ? decodeTeamProtocolV9WebRtcHttpRequest
-        : protocol === 8
-          ? decodeTeamProtocolV8WebRtcHttpRequest
-          : protocol === 7
-            ? decodeTeamProtocolV7WebRtcHttpRequest
-            : protocol === 6
-              ? decodeTeamProtocolV6WebRtcHttpRequest
-              : protocol === 5
-                ? decodeTeamProtocolV5WebRtcHttpRequest
-                : decodeTeamProtocolV4WebRtcHttpRequest;
     const requestBody =
       input.method === "GET"
         ? undefined
@@ -785,29 +674,9 @@ export class TeamWebRtcHostPeer {
           ? yield* remoteCall(() => openAsBlob(uploaded.path))
           : input.body === null
             ? undefined
-            : yield* remoteDecode(() => {
-                if (sideRoute)
-                  return JSON.stringify(
-                    sideRoute.request(input.path, input.body, {
-                      channelIsolation: peerCapabilities.has(CHANNEL_ISOLATION_CAPABILITY),
-                      channelPicture: peerCapabilities.has(CHANNEL_PICTURE_CAPABILITY),
-                      channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
-                      providerManyAccounts: peerCapabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
-                    }),
-                  );
-                const decoded = decodeRequest(input.method, input.path, input.body, {
-                  preserveSemanticTags,
-                  agentCreateModel: peerCapabilities.has(TEAM_AGENT_CREATE_MODEL_CAPABILITY),
-                });
-                const currentKeysOnWire =
-                  (input.method === "POST" && input.path === BROWSER_SECRET_RESPONSE_PATH) ||
-                  isAgentProfileRoute(input.method, input.path);
-                return JSON.stringify(
-                  decoded !== null && typeof decoded === "object" && !Array.isArray(decoded) && !currentKeysOnWire
-                    ? toWireAgentKeysObjectForPath(input.path, decoded)
-                    : decoded,
-                );
-              });
+            : yield* remoteDecode(() =>
+                forwardedRequestBody(input.method, input.path, input.body, peerCapabilities, protocol),
+              );
     const forwarded =
       protocol >= TEAM_PROTOCOL_V10
         ? encodeTeamCapabilitiesV10([...this.#peerCapabilities])
@@ -861,47 +730,9 @@ export class TeamWebRtcHostPeer {
               file: { transferId, name, mimeType: contentType || "application/octet-stream", size },
             };
           }
-          const responseOptions = {
-            preserveSemanticTags,
-            historyExtent: peerCapabilities.has(TEAM_HISTORY_EXTENT_CAPABILITY),
-            channelAttention: peerCapabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY),
-            channelIsolation: peerCapabilities.has(CHANNEL_ISOLATION_CAPABILITY),
-            channelPicture: peerCapabilities.has(CHANNEL_PICTURE_CAPABILITY),
-            channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
-            channelSeenSubtasks: peerCapabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
-            channelTaskWaits: peerCapabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
-            mcpManyServers: peerCapabilities.has(MCP_MANY_SERVERS_CAPABILITY),
-            providerManyAccounts: peerCapabilities.has(PROVIDER_MANY_ACCOUNTS_CAPABILITY),
-            routineResultsWhatsApp: peerCapabilities.has(ROUTINE_RESULTS_WHATSAPP_CAPABILITY),
-            storageWorkflowFiles: peerCapabilities.has(STORAGE_WORKFLOW_FILES_CAPABILITY),
-            agentTaskUiBlocks: peerCapabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
-            uiBlocks: peerCapabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
-            subagents: peerCapabilities.has(TEAM_SUBAGENTS_CAPABILITY),
-            promptMultiSelect: peerCapabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
-            videoGeneration: peerCapabilities.has(TEAM_VIDEO_GENERATION_CAPABILITY),
-            memoryChanges: peerCapabilities.has(TEAM_MEMORY_CHANGES_CAPABILITY),
-            usageTertiary: peerCapabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
-            usageGroups: peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
-            usageReadFailed: peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
-            agentPendingRuntime: peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
-            queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
-            queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
-          };
           return yield* remoteDecode(() => ({
             status: response.status,
-            body: withBlockExtensions(
-              peerCapabilities,
-              body,
-              sideRoute
-                ? sideRoute.response(input.path, response.status, body, responseOptions)
-                : // A protocol 9 peer reads more capabilities than the protocol 7 and 8 encoders allow.
-                  protocol >= TEAM_PROTOCOL_V10 && isCompatibilityRead(input.method, input.path, response.status)
-                  ? { ...decodeTeamProtocolSupportV10(body) }
-                  : peerCapabilities.has(TEAM_LONG_CAPABILITY_LISTS_CAPABILITY) &&
-                      isCompatibilityRead(input.method, input.path, response.status)
-                    ? { ...decodeTeamProtocolSupportV9(body) }
-                    : webRtcResponseEncoder(protocol)(input.method, input.path, response.status, body, responseOptions),
-            ),
+            body: forwardedResponseBody(input.method, input.path, response.status, body, peerCapabilities, protocol),
           }));
         }),
       (response) =>
@@ -935,62 +766,7 @@ export class TeamWebRtcHostPeer {
       if (binary || !this.#peerId) return;
       let frame: string;
       try {
-        const event = JSON.parse(data.toString());
-        const sync = decodeSyncServerMessage(event);
-        const channel =
-          sync ??
-          optionalTeamEvent(event, {
-            agentTaskUiBlocks: this.#peerCapabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
-          });
-        frame = encodeTeamProtocolV2Frame(
-          channel
-            ? decodeTeamProtocolV2EventFrame({
-                version: 2,
-                type: "event",
-                sequence: this.#nextEventSequence,
-                payload: channel,
-              })
-            : (this.#peerCapabilities.has(TEAM_OPEN_PROVIDERS_CAPABILITY)
-                ? createTeamProtocolV8Event
-                : this.#peerCapabilities.has(TEAM_PI_MUSE_CAPABILITY)
-                  ? createTeamProtocolV7Event
-                  : this.#peerCapabilities.has(TEAM_CURSOR_CLINE_CAPABILITY)
-                    ? createTeamProtocolV6Event
-                    : this.#peerCapabilities.has(TEAM_LOCAL_PROVIDERS_CAPABILITY)
-                      ? createTeamProtocolV5Event
-                      : this.#peerCapabilities.has("opencode")
-                        ? createTeamProtocolV4Event
-                        : createTeamProtocolV2Event)(this.#nextEventSequence, event, {
-                preserveSemanticTags: supportsTeamSemanticTags(this.#peerCapabilities),
-                preserveBrowserSecrets: this.#peerCapabilities.has("browser-secret-handoff"),
-                browserSignIn: this.#peerCapabilities.has(BROWSER_SIGN_IN_CAPABILITY),
-                browserVaultSkip: this.#peerCapabilities.has(BROWSER_VAULT_SKIP_CAPABILITY),
-                contextUsage: this.#peerCapabilities.has(TEAM_CONTEXT_USAGE_CAPABILITY),
-                backgroundWork: this.#peerCapabilities.has(AGENT_BACKGROUND_WORK_CAPABILITY),
-                usageTertiary: this.#peerCapabilities.has(TEAM_USAGE_TERTIARY_CAPABILITY),
-                usageGroups: this.#peerCapabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
-                usageReadFailed: this.#peerCapabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
-                agentPendingRuntime: this.#peerCapabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
-                queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
-                queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
-                errorLink: this.#peerCapabilities.has(AGENT_ERROR_LINK_CAPABILITY),
-                uiBlocks: this.#peerCapabilities.has(TEAM_UI_BLOCKS_CAPABILITY),
-                subagents: this.#peerCapabilities.has(TEAM_SUBAGENTS_CAPABILITY),
-                promptMultiSelect: this.#peerCapabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
-                videoGeneration: this.#peerCapabilities.has(TEAM_VIDEO_GENERATION_CAPABILITY),
-                memoryChanges: this.#peerCapabilities.has(TEAM_MEMORY_CHANGES_CAPABILITY),
-              }),
-        );
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY))
-          frame = withUiBlockAutoAnswers(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) frame = withUiBlockVaultRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY))
-          frame = withUiBlockLocationRequests(frame, event);
-        if (this.#peerCapabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) frame = withNearPayments(frame, event);
-        if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
-        if (this.#peerCapabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) frame = withPromptQuestionDetails(frame, event);
-        if (this.#peerCapabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY))
-          frame = withAttachmentDimensions(frame, event);
+        frame = forwardedEventFrame(JSON.parse(data.toString()), this.#nextEventSequence, this.#peerCapabilities);
       } catch {
         return;
       }
@@ -1282,30 +1058,8 @@ interface HttpRequestPayload {
   absent?: string[];
 }
 
-function webRtcPeerProtocol(capabilities: ReadonlySet<string>): number | null {
-  if (capabilities.has(TEAM_CAPABILITY_BASELINE_CAPABILITY)) return TEAM_PROTOCOL_V10;
-  if (capabilities.has(TEAM_LONG_CAPABILITY_LISTS_CAPABILITY)) return 9;
-  if (capabilities.has(TEAM_OPEN_PROVIDERS_CAPABILITY)) return 8;
-  if (capabilities.has(TEAM_PI_MUSE_CAPABILITY)) return 7;
-  if (capabilities.has(TEAM_CURSOR_CLINE_CAPABILITY)) return 6;
-  if (capabilities.has(TEAM_LOCAL_PROVIDERS_CAPABILITY)) return 5;
-  return capabilities.has("opencode") ? 4 : null;
-}
-
-function webRtcResponseEncoder(protocol: number) {
-  if (protocol >= 8) return encodeTeamProtocolV8WebRtcHttpResponse;
-  if (protocol === 7) return encodeTeamProtocolV7WebRtcHttpResponse;
-  if (protocol === 6) return encodeTeamProtocolV6WebRtcHttpResponse;
-  if (protocol === 5) return encodeTeamProtocolV5WebRtcHttpResponse;
-  return encodeTeamProtocolV4WebRtcHttpResponse;
-}
-
 function isReadRequest(request: Extract<TeamProtocolV2RpcFrame, { type: "request" }>): boolean {
   return request.operation === "http.request" && isHttpRequest(request.payload) && request.payload.method === "GET";
-}
-
-function isCompatibilityRead(method: string, path: string, status: number): boolean {
-  return method === "GET" && path === TEAM_API_ROUTES.compatibility && status === 200;
 }
 
 function isHttpRequest(value: TeamProtocolV2Json): value is TeamProtocolV2Json & HttpRequestPayload {
@@ -1383,19 +1137,4 @@ class GatewayError extends Error {
   ) {
     super(message);
   }
-}
-
-function withBlockExtensions(
-  capabilities: ReadonlySet<string>,
-  source: unknown,
-  encoded: TeamProtocolV2Json,
-): TeamProtocolV2Json {
-  if (capabilities.has(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)) addUiBlockAutoAnswers(encoded, source);
-  if (capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) addUiBlockVaultRequests(encoded, source);
-  if (capabilities.has(TEAM_UI_BLOCK_LOCATION_CAPABILITY)) addUiBlockLocationRequests(encoded, source);
-  if (capabilities.has(TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(encoded, source);
-  if (capabilities.has(SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(encoded, source);
-  if (capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(encoded, source);
-  if (capabilities.has(TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY)) addAttachmentDimensions(encoded, source);
-  return encoded;
 }

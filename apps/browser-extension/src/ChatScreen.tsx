@@ -1,5 +1,5 @@
 import type { ClientAgentSummary } from "@openbot/contracts/ipc";
-import { ArrowLeft, Check, ChevronDown, Plus, Settings } from "@openbot/ui";
+import { ArrowLeft, AudioLines, Check, ChevronDown, Plus, Settings } from "@openbot/ui";
 import { QuestionPromptBubble } from "@openbot/ui/components/QuestionPromptBubble";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
@@ -23,6 +23,7 @@ interface ChatScreenProps {
   onBack: () => void;
   onOpenSettings: (agentId: string) => void;
   onOpen: (agentId: string, taskId: string | null) => void;
+  onVoice?: (agentId: string) => void;
 }
 
 export function ChatScreen(props: ChatScreenProps) {
@@ -136,6 +137,21 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
             <ChevronDown size={14} aria-hidden="true" class="ch-title-chevron ext-menu-chevron" />
           </Show>
         </button>
+        <Show when={props.onVoice}>
+          {(startVoice) => (
+            <button
+              type="button"
+              class="ph-create ch-settings"
+              aria-label={t("extension.phone.voice.start")}
+              onClick={() => {
+                setMenuOpen(false);
+                startVoice()(props.agent.id);
+              }}
+            >
+              <AudioLines size={16} aria-hidden="true" />
+            </button>
+          )}
+        </Show>
         <button
           type="button"
           class="ph-create ch-settings"
