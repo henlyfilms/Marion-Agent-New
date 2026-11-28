@@ -22,11 +22,6 @@
       "!!storybook-static",
       "!!**/dist",
       "!!**/.wrangler",
-      "!!apps/mobile/.expo",
-      "!!apps/mobile/android",
-      "!!apps/mobile/ios",
-      "!apps/mobile/expo-env.d.ts",
-      "!apps/mobile/src/uniwind-types.d.ts",
       "!**/routeTree.gen.ts",
       "!tools/biome/anti-slop",
       "!tools/ui-foundation/fixtures",
@@ -215,39 +210,9 @@
                       "**/src/main/**",
                       "**/src/backend/**",
                       "**/src/preload/**",
-                      "**/src/renderer/**",
-                      "**/apps/**"
-                    ],
-                    "message": "Contracts are shared by every surface. Keep them free of Electron, SolidJS, provider, Cloudflare and application code."
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "includes": ["apps/auth-api/src/server/**/*.ts", "apps/auth-api/src/worker-entry.ts"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": [
-                      "electron",
-                      "electron/**",
-                      "@openbot/renderer-preview",
-                      "@openbot/renderer-web",
-                      "**/src/main/**",
-                      "**/src/backend/**",
-                      "**/src/preload/**",
                       "**/src/renderer/**"
                     ],
-                    "message": "The account server does not import desktop implementation files. Share the type through packages/contracts."
+                    "message": "Contracts are shared by every surface. Keep them free of Electron, SolidJS, provider, Cloudflare and application code."
                   }
                 ]
               }
@@ -274,7 +239,7 @@
       ]
     },
     {
-      "includes": ["src/renderer/**", "packages/ui/**", "packages/brand/**", "apps/auth-api/**", ".storybook/**"],
+      "includes": ["src/renderer/**", "packages/ui/**", "packages/brand/**", ".storybook/**"],
       "plugins": [
         "./tools/biome/anti-slop/rules/no-collections-in-stores.grit",
         "./tools/biome/anti-slop/rules/no-cleanup-in-effect-callbacks.grit"
@@ -294,8 +259,6 @@
         "src/renderer/src/**/*.tsx",
         "packages/ui/src/**/*.ts",
         "packages/ui/src/**/*.tsx",
-        "apps/mobile/src/**/*.ts",
-        "apps/mobile/src/**/*.tsx",
         "!**/*.test.ts",
         "!**/*.test.tsx",
         "!**/*.stories.tsx",
@@ -319,26 +282,6 @@
                     "message": "Shared UI receives data and actions through props; do not import application or platform implementations."
                   }
                 ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "includes": ["apps/mobile/src/**/*.ts", "apps/mobile/src/**/*.tsx"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "paths": {
-                  "lucide-react-native": {
-                    "allowImportNames": ["LucideIcon", "LucideProps"],
-                    "message": "Metro does not remove unused exports, so this index adds every icon to the mobile bundle. Import one icon from \"lucide-react-native/icons/<name>\"."
-                  }
-                }
               }
             }
           }

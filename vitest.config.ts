@@ -30,7 +30,6 @@ export default defineConfig({
             "src/renderer/**/*.test.ts",
             "scripts/**/*.test.ts",
             "packages/logging/**/*.test.ts",
-            "apps/mobile/src/**/*.test.ts",
           ],
           exclude: [...configDefaults.exclude, "**/*.dom.test.ts"],
         },
@@ -50,7 +49,6 @@ export default defineConfig({
     ],
     exclude: [
       ...configDefaults.exclude,
-      "apps/auth-api/**",
       "tests/visual/**",
       ".openbot-build/**",
       "**/.worktrees/**",

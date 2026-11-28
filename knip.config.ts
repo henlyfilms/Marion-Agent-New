@@ -13,7 +13,6 @@ const config: KnipConfig = {
     "packages/contracts/src/team-protocol/*-v*.ts": ["exports", "types"],
     "packages/contracts/src/team-protocol/provider-aware-codec.ts": ["exports", "types"],
     "src/backend/migrations/[0-9]*.ts": ["exports"],
-    "apps/auth-api/src/lib/plugin-catalog.generated.ts": ["exports", "types"],
   },
   ignoreBinaries: [
     "xterm",
@@ -61,7 +60,6 @@ const config: KnipConfig = {
         "marked",
         "solid-recharts",
         "solid-sonner",
-        "expo",
         "@noble/hashes",
         "@cacheable/node-cache",
         "@hapi/boom",
@@ -75,42 +73,6 @@ const config: KnipConfig = {
         "protobufjs",
       ],
       ignoreUnresolved: ["scripts/.+\\.ts"],
-    },
-    "apps/auth-api": {
-      entry: ["*.ts", "src/email-relay-entry.ts", "scripts/*.ts"],
-      project: ["src/**/*.{ts,tsx,css}", "test/**/*.ts", "scripts/**/*.ts", "*.ts"],
-      ignoreDependencies: ["cloudflare"],
-    },
-    "apps/browser-extension": {
-      entry: ["src/x-content.ts"],
-    },
-    "apps/site-router": {
-      project: ["src/**/*.ts"],
-    },
-    "apps/mobile-updates": {
-      entry: ["scripts/*.ts"],
-      project: ["src/**/*.ts", "scripts/**/*.ts"],
-    },
-    "apps/mobile": {
-      entry: [
-        "src/app/**/*.{ts,tsx}",
-        "plugins/**/*.{js,ts}",
-        "src/shims/*.{ts,js}",
-        "global.css",
-        "src/features/share/extension/share-sender.ts",
-      ],
-      project: ["src/**/*.{ts,tsx}", "plugins/**/*.{js,ts}"],
-      ignoreDependencies: [
-        "openbot-original-react-native",
-        "@expo/config-plugins",
-        "expo-device-hub",
-        "@expo/plist",
-        "expo-symbols",
-      ],
-    },
-    "remote/api": {
-      entry: ["src/capacity-report.ts"],
-      project: ["src/**/*.ts"],
     },
     "packages/i18n": {
       entry: ["src/lazy-catalogs.ts", "src/mobile-catalogs.native.ts"],
