@@ -64,6 +64,8 @@ export interface BootRecoveryOptions {
   hooks: BootRecoveryHooks;
 }
 
+export const RESTART_RESUME_LIMIT = 2;
+
 export class BootRecovery {
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
@@ -316,9 +318,15 @@ export class BootRecovery {
       }
       return [...ids];
     });
+    const waitedForApproval = yield* recoveryStep(() => deliveryIds.some((id) => this.#mailbox.waitedForApproval(id)));
+    const resumes = yield* recoveryStep(() =>
+      Math.max(0, ...deliveryIds.map((id) => this.#mailbox.restartResumes(id))),
+    );
     const continuation = yield* recoveryStep(() => {
       if (
         !cut ||
+        waitedForApproval ||
+        resumes >= RESTART_RESUME_LIMIT ||
         !ownChat?.turnId ||
         !this.#hooks.continuesAfterProviderExit?.(ownChat.agent.id, ownChat.turnId, deliveryIds)
       )
@@ -336,11 +344,13 @@ export class BootRecovery {
       });
     });
     const { terminal, reason } =
-      cut && !continuation
-        ? { terminal: "failed" as const, reason: sourceText("error.agent.answerCutOff") }
-        : stoppedBeforeAnswer !== null
-          ? { terminal: "failed" as const, reason: stoppedBeforeAnswer }
-          : recovered;
+      waitedForApproval && recovered.terminal === "interrupted"
+        ? { terminal: "interrupted" as const, reason: sourceText("error.agent.restartedDuringApproval") }
+        : cut && !continuation
+          ? { terminal: "failed" as const, reason: sourceText("error.agent.answerCutOff") }
+          : stoppedBeforeAnswer !== null
+            ? { terminal: "failed" as const, reason: stoppedBeforeAnswer }
+            : recovered;
     const routineRetries = yield* recoveryStep(
       () => new Set(deliveryIds.filter((id) => this.#hooks.retriesAfterRestart?.(id) === true)),
     );
@@ -358,6 +368,7 @@ export class BootRecovery {
       if (id !== delivery.id) this.#orphanedDeliveryIds.delete(id);
       this.#lostToProviderExit.delete(id);
     }
+    if (waitedForApproval) yield* recoveryStep(() => this.#mailbox.markApprovalWait(deliveryIds, false));
     if (!continuation) {
       for (const id of deliveryIds) {
         if (requeued.has(id)) continue;

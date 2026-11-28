@@ -112,6 +112,7 @@ import {
 } from "../workflows/workflow-tools";
 import { AgentInterruptTool } from "./agent-interrupt-tool";
 import type { AgentMemories } from "./agent-memories";
+import { type AgentMessageBlock, AgentMessageLimits } from "./agent-message-limits";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
@@ -238,6 +239,8 @@ import {
 } from "./tool-catalog";
 import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-operation";
 import type { AgentBrowserHost } from "./turn-lifecycle";
+import type { UniversalTeamSource } from "./universal-team-source";
+import { handleUniversalTeamTool, isUniversalTeamToolCall } from "./universal-team-tools";
 import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
@@ -401,6 +404,8 @@ export interface OpenBotToolRouterHooks {
 }
 
 export interface OpenBotToolRouterOptions {
+  messageLimits?: AgentMessageLimits;
+  universalTeam?: UniversalTeamSource | null;
   capturedSteps?: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
   store: AgentStore;
   mailbox: MailboxStore;
@@ -452,6 +457,8 @@ export class OpenBotToolRouter {
   readonly #history: HistoryTools;
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
+  readonly #messageLimits: AgentMessageLimits;
+  readonly #universalTeam: UniversalTeamSource | null;
   readonly #mailboxSync: MailboxSync;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
@@ -515,6 +522,8 @@ export class OpenBotToolRouter {
     });
     this.#store = options.store;
     this.#mailbox = options.mailbox;
+    this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
+    this.#universalTeam = options.universalTeam ?? null;
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#attention = options.attention;
@@ -567,6 +576,7 @@ export class OpenBotToolRouter {
       hooks: {
         listAgents: () => options.hooks.listAgents(),
         interrupt: (agentId, turnId, mayStop) => options.hooks.interrupt(agentId, turnId, mayStop),
+        waitsForOwnerApproval: (agentId, turnId) => options.attention.approvalPendingForTurn(agentId, turnId),
       },
     });
   }
@@ -1592,6 +1602,11 @@ export class OpenBotToolRouter {
     }
 
     if (params.tool === "list_agents") {
+      const messagesFrom = new Set(
+        (listAgentsToolSchema.parse(params.arguments ?? {}).messagesFrom ?? []).map((name) =>
+          name.replace(/^@/u, "").trim().toLowerCase(),
+        ),
+      );
       const unresolved = new Set(this.#mailbox.unresolvedDeliveries().map(({ delivery }) => delivery.recipientAgentId));
       const openWaits = this.#waits.countByAgent();
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
@@ -1610,11 +1625,25 @@ export class OpenBotToolRouter {
           (latest, delivery) => Math.max(latest, Date.parse(delivery.createdAt) || 0),
           Math.max(lastEventAt ?? 0, startedAt ?? 0),
         );
+        const excerpt =
+          messagesFrom.has(agent.name.toLowerCase()) || messagesFrom.has(agent.id.toLowerCase())
+            ? { lastMessage: this.#hooks.redactMcpForAgent(agent.preview).slice(0, TEAM_MESSAGE_EXCERPT) }
+            : {};
         return {
           id: agent.id,
           name: agent.name,
           title: agent.title,
           description: listedDescription(agent.description),
+          ...(agent.executive ? { executive: true } : {}),
+          provider: agent.provider,
+          model: agent.model,
+          state:
+            waitingFor.includes("approval") || waitingFor.includes("answer")
+              ? "waiting on owner"
+              : working
+                ? "working"
+                : "idle",
+          ...excerpt,
           status: working ? "working" : queuedMessages > 0 ? "queued" : "ready",
           queuedMessages,
           ...(working && startedAt !== null ? { turnStartedAt: new Date(startedAt).toISOString() } : {}),
@@ -1879,6 +1908,11 @@ export class OpenBotToolRouter {
             ),
       );
       if (workflowResult) return workflowResult;
+    }
+
+    if (isUniversalTeamToolCall(params)) {
+      const universal = yield* handleUniversalTeamTool(params, senderAgentId, this.#universalTeam);
+      if (universal) return universal;
     }
 
     if (
@@ -3119,6 +3153,14 @@ export class OpenBotToolRouter {
       }
 
       const turnDeliveries = this.#mailbox.findDeliveriesByTurn(senderAgentId, params.turnId);
+      const hop = this.#messageLimits.nextHop(
+        turnDeliveries.map(({ delivery }) => ({
+          messageId: delivery.messageId,
+          fromAgent: delivery.sender.kind === "agent",
+        })),
+      );
+      const blocked = this.#messageLimits.check(senderAgentId, recipientValues, hop);
+      if (blocked) return openBotToolFailure(agentMessageBlockText(blocked, known));
       const messagingReturn = turnDeliveries
         .map(({ delivery }) => this.#mailbox.messagingOrigin(delivery.id))
         .find((origin) => origin !== null);
@@ -3185,6 +3227,7 @@ export class OpenBotToolRouter {
           idempotencyKey: toolCallIdempotencyKey(params),
         })
         .pipe(toToolOperationFailed);
+      this.#messageLimits.record(senderAgentId, recipientValues, receipt.messageId, hop);
       const deliveries = yield* Effect.forEach(
         receipt.deliveries,
         (delivery) =>
@@ -3229,4 +3272,16 @@ function sentDelivery(delivery: QueuedMessageReceipt["deliveries"][number], stee
   if (steer === "recipient-queues")
     return { ...delivery, outcome: "queued", queuedBecause: steer, note: RECIPIENT_QUEUES_NOTE };
   return { ...delivery, outcome: "queued", ...(steer ? { queuedBecause: steer } : {}) };
+}
+
+const TEAM_MESSAGE_EXCERPT = 200;
+
+const listAgentsToolSchema = z.object({ messagesFrom: z.array(z.string()).max(20).optional() });
+
+function agentMessageBlockText(block: AgentMessageBlock, agents: ReadonlyMap<string, AgentSummary>): string {
+  if (block.reason === "self") return sourceText("error.backend.agentMessageSelf");
+  if (block.reason === "hops") return sourceText("error.backend.agentMessageHops", { hops: block.hops });
+  return sourceText("error.backend.agentMessagePairRate", {
+    name: agents.get(block.recipientAgentId)?.name ?? block.recipientAgentId,
+  });
 }

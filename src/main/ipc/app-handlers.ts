@@ -9,7 +9,9 @@ import {
   type ExternalLinkBrowser,
   externalLinkAppName,
   GROK_BOT_EXPORT_URL,
+  UNIVERSAL_SKILL_LIMIT,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions } from "electron";
 import { version as developmentVersion } from "../../../package.json";
 import type { AgentService } from "../../backend/agent-service";
@@ -44,6 +46,8 @@ import {
   parseModelDefaultsChange,
   parseRendererTimingReport,
   parseSetup,
+  parseUniversalMemoryChange,
+  parseUniversalSkillChange,
 } from "./app-inputs";
 import { stringPayload } from "./validation";
 
@@ -58,10 +62,12 @@ const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string> = {
   "mac-screen-recording": MAC_PERMISSION_URLS["screen-recording"],
 };
 
+import { universalMemoryRefusalText } from "../../backend/agent/universal-team-tools";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { openHttpLink } from "../message-link-relay";
 import type { ResourceMonitor } from "../resource-monitor";
 import type { TraceFile } from "../trace-file";
+import type { UniversalTeamPreferenceStore } from "../universal-team-preference-store";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 
 export interface AppIpcDependencies {
@@ -91,6 +97,7 @@ export interface AppIpcDependencies {
   readerMemberId: () => string | null;
   trace: TraceFile;
   resources: ResourceMonitor;
+  universalTeam: UniversalTeamPreferenceStore;
 }
 
 export function appIpcHandlers({
@@ -120,6 +127,7 @@ export function appIpcHandlers({
   readerMemberId,
   trace,
   resources,
+  universalTeam,
 }: AppIpcDependencies): Pick<IpcGroupHandlers, "app" | "maintenance"> {
   return {
     app: {
@@ -154,6 +162,19 @@ export function appIpcHandlers({
       setModelDefaults: payloadHandler(parseModelDefaultsChange, (change) =>
         runCauseEffect(service.setModelDefaults(change)),
       ),
+      getUniversalMemories: handler(() => universalTeam.memoriesSnapshot()),
+      changeUniversalMemories: payloadHandler(parseUniversalMemoryChange, async (change) => {
+        const edit = await runCauseEffect(universalTeam.changeMemory(change, { byOwner: true }));
+        if (!edit.ok) throw new Error(universalMemoryRefusalText(edit.refusal));
+        return universalTeam.memoriesSnapshot();
+      }),
+      getUniversalSkills: handler(() => universalTeam.skillsSnapshot()),
+      setUniversalSkill: payloadHandler(parseUniversalSkillChange, async (change) => {
+        const result = await runCauseEffect(universalTeam.setSkill(change));
+        if ("refusal" in result)
+          throw new Error(sourceText("error.backend.universalSkillFull", { limit: UNIVERSAL_SKILL_LIMIT }));
+        return result;
+      }),
       getAgentMemoryLimitPreference: handler(() => agentMemoryLimit.get()),
       getAppBehaviorPreference: handler(() => runCauseEffect(appBehavior.get())),
       setAppBehaviorPreference: payloadHandler(parseAppBehaviorPreferenceChange, (parsed) =>

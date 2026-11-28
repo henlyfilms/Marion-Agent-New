@@ -92,6 +92,8 @@ export const messages = defineMessages("sidebar", {
   "sidebar.agentMenu.openWindow": "Open in new window",
   "sidebar.agentMenu.newThread": "New thread",
   "sidebar.agentMenu.inWindow": "Open in its own window",
+  "sidebar.agentRow.executive": "Executive",
+  "sidebar.agentRow.executiveHint": "Executive agent. It leads the team and shows first.",
   "sidebar.threads.label": "Threads of {name}",
   "sidebar.threads.show": "Show threads",
   "sidebar.threads.hide": "Hide threads",

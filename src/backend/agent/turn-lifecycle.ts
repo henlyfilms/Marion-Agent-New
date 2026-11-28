@@ -61,6 +61,7 @@ import {
   type ThreadItem,
 } from "../protocol";
 import type { AgentMemories } from "./agent-memories";
+import { AgentMessageLimits } from "./agent-message-limits";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
@@ -343,6 +344,7 @@ function keepBounded<V>(map: Map<string, V>, key: string, value: V): void {
 }
 
 export interface TurnLifecycleOptions {
+  messageLimits?: AgentMessageLimits;
   store: AgentStore;
   mailbox: MailboxStore;
   mailboxSync: MailboxSync;
@@ -363,6 +365,7 @@ export interface TurnLifecycleOptions {
 export class TurnLifecycle {
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
+  readonly #messageLimits: AgentMessageLimits;
   readonly #mailboxSync: MailboxSync;
   readonly #conversation: ConversationRuntime;
   readonly #providers: ProviderRuntime;
@@ -456,6 +459,7 @@ export class TurnLifecycle {
   constructor(options: TurnLifecycleOptions) {
     this.#store = options.store;
     this.#mailbox = options.mailbox;
+    this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#providers = options.providers;
@@ -3319,6 +3323,7 @@ export class TurnLifecycle {
     text: string,
   ) {
     if (delivery.sender.kind !== "agent" || !this.#store.has(delivery.sender.agentId)) return false;
+    if (!this.#mailbox.expectsReply(delivery.messageId)) return false;
     if (this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, delivery.sender.agentId, new Set())) return false;
     yield* this.#sendResult(agentId, turnId, delivery.messageId, delivery.sender.agentId, text);
     return true;
@@ -3379,6 +3384,12 @@ export class TurnLifecycle {
         idempotencyKey: `${AUTO_RESULT_KEY_PREFIX}${turnId}:${messageId}`,
       })
       .pipe(toTurnOperationFailed);
+    this.#messageLimits.record(
+      agentId,
+      [recipientAgentId],
+      receipt.messageId,
+      this.#messageLimits.nextHop([{ messageId, fromAgent: true }]),
+    );
     const senderSnapshot = this.#conversation.snapshotToUpdate(agentId);
     if (senderSnapshot) {
       this.#mailboxSync.syncMailboxMessages(senderSnapshot);

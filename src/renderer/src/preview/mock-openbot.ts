@@ -47,6 +47,7 @@ import {
   type ArchivedAgentTasksPage,
   type AttachmentImportEvent,
   type AvatarHue,
+  addUniversalMemory,
   agentAutoApprovalEnabled,
   agentAutomationAllowed,
   agentBrowserProfile,
@@ -82,6 +83,7 @@ import {
   type ConversationTurnTrace,
   type CustomAgentSummary,
   type CustomProviderSummary,
+  changeUniversalMemory,
   channelFolderCoverage,
   createMcpServerId,
   DEFAULT_AGENT_ACCESS,
@@ -182,6 +184,9 @@ import {
   type SteerQueuedMessageInput,
   sameCustomProviderOrigin,
   savedCustomModelId,
+  toggleUniversalSkill,
+  type UniversalMemoriesSnapshot,
+  type UniversalSkillsSnapshot,
   type UpdateAgentInput,
   type UpdatePreference,
   type UpdateQueuedMessageInput,
@@ -492,6 +497,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const languageListeners = new Set<(preference: AppLanguagePreference) => void>();
   let modelDefaults: ModelDefaults = clone(DEFAULT_MODEL_DEFAULTS);
   const modelDefaultsListeners = new Set<(defaults: ModelDefaults) => void>();
+  let universalMemories: UniversalMemoriesSnapshot = { memories: [] };
+  const universalMemoryListeners = new Set<(snapshot: UniversalMemoriesSnapshot) => void>();
+  let universalSkills: UniversalSkillsSnapshot = { skillIds: [] };
+  const universalSkillListeners = new Set<(snapshot: UniversalSkillsSnapshot) => void>();
   let logoColorPreference: AppLogoColorPreference = { color: DEFAULT_APP_LOGO_COLOR };
   const logoColorListeners = new Set<(preference: AppLogoColorPreference) => void>();
   let appearancePreference: AppAppearancePreference = {
@@ -1318,6 +1327,41 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     onModelDefaults: (listener) => {
       modelDefaultsListeners.add(listener);
       return () => modelDefaultsListeners.delete(listener);
+    },
+    getUniversalMemories: async () => clone(universalMemories),
+    changeUniversalMemories: async (change) => {
+      const edit =
+        change.action === "add"
+          ? addUniversalMemory(universalMemories.memories, {
+              text: change.text,
+              source: "owner",
+              id: `umem-${crypto.randomUUID()}`,
+              now: new Date().toISOString(),
+            })
+          : changeUniversalMemory(universalMemories.memories, change, {
+              now: new Date().toISOString(),
+              byOwner: true,
+            });
+      if (!edit.ok) throw new Error(`Universal memory change refused: ${edit.refusal}`);
+      universalMemories = { memories: edit.memories };
+      for (const listener of universalMemoryListeners) listener(clone(universalMemories));
+      return clone(universalMemories);
+    },
+    onUniversalMemories: (listener) => {
+      universalMemoryListeners.add(listener);
+      return () => universalMemoryListeners.delete(listener);
+    },
+    getUniversalSkills: async () => clone(universalSkills),
+    setUniversalSkill: async (change) => {
+      const result = toggleUniversalSkill(universalSkills.skillIds, change);
+      if (!result.ok) throw new Error("Universal skill limit reached.");
+      universalSkills = { skillIds: result.skillIds };
+      for (const listener of universalSkillListeners) listener(clone(universalSkills));
+      return clone(universalSkills);
+    },
+    onUniversalSkills: (listener) => {
+      universalSkillListeners.add(listener);
+      return () => universalSkillListeners.delete(listener);
     },
     getAgentMemoryLimitPreference: async () => clone(agentMemoryLimit),
     onAgentMemoryLimitPreference: (listener) => {
@@ -2610,7 +2654,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         else if (avatarStemColor) updated.avatarStemColor = avatarStemColor;
         if (updates.fastMode !== undefined && !(updates.fastMode && updates.ultrafast)) delete updated.ultrafast;
         if (!updated.fastMode) delete updated.ultrafast;
-        agents = agents.map((agent) => (agent.id === updated.id ? updated : agent));
+        if (updates.executive === false) delete updated.executive;
+        agents = agents.map((agent) => {
+          if (agent.id === updated.id) return updated;
+          if (updates.executive !== true || !agent.executive) return agent;
+          const { executive: _executive, ...rest } = agent;
+          return rest;
+        });
         emitAgentEvent({ type: "agents-changed", agents });
         emitTasks(updated.id);
         return clone(updated);

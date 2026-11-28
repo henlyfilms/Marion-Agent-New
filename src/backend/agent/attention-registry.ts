@@ -95,6 +95,13 @@ import { type ApprovalAutomationPolicy, approvesWithoutAsking, NO_APPROVAL_AUTOM
 import type { ConversationRuntime } from "./conversation-runtime";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "./inactive-attention-request";
 import {
+  approvalTextReason,
+  commandReason,
+  OWNER_APPROVAL_REQUIRED_PARAM,
+  type OwnerApprovalContext,
+  requiresOwnerApproval,
+} from "./owner-approval-rules";
+import {
   API_KEY_FIELD_ID,
   API_KEY_SCOPE_AGENT,
   API_KEY_SCOPE_FIELD_ID,
@@ -544,6 +551,8 @@ export interface AttentionRegistryOptions {
     sender: ConversationMessageSender | undefined,
   ): void;
   userAnswerLimitMs?: number;
+  ownerApprovalContext?(agentId: string): OwnerApprovalContext;
+  approvalWaits?(agentId: string, turnId: string, waiting: boolean): void;
 }
 
 export interface CodexSubagentParent {
@@ -585,6 +594,8 @@ export class AttentionRegistry {
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #userAnswerLimitMs: number;
+  readonly #ownerApprovalContext: (agentId: string) => OwnerApprovalContext;
+  readonly #approvalWaits: (agentId: string, turnId: string, waiting: boolean) => void;
   readonly #prompts = new Map<RequestId, PendingPrompt>();
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
@@ -613,6 +624,8 @@ export class AttentionRegistry {
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
     this.#userAnswerLimitMs = options.userAnswerLimitMs ?? USER_ANSWER_LIMIT_MS;
     this.#codexSubagentParent = options.codexSubagentParent ?? (() => undefined);
+    this.#ownerApprovalContext = options.ownerApprovalContext ?? (() => ({}));
+    this.#approvalWaits = options.approvalWaits ?? (() => undefined);
   }
 
   #vaultAgent(agentId: string): VaultAgent {
@@ -1102,6 +1115,7 @@ export class AttentionRegistry {
         throw new ForbiddenAttentionAnswer(sourceText("error.backend.feedbackNeedsPhone"));
       if (responder?.phone && !value.needsPhone)
         throw new InactiveAttentionRequest(sourceText("error.backend.approvalInactive"));
+      this.#approvals.delete(input.requestId);
       return value;
     });
     this.#routines.markRunningForTurn(getString(pending.params, "turnId"));
@@ -1114,10 +1128,19 @@ export class AttentionRegistry {
         approvalReply(pending.method, pending.params, input.decision, "The user declined this action."),
       );
     }
-    this.#approvals.delete(input.requestId);
     this.#emitInputResolved("approval", input.requestId, pending.approval.agentId);
+    if (!this.approvalPendingForTurn(pending.approval.agentId, pending.approval.turnId))
+      this.#noteApprovalWait(pending.approval.agentId, pending.approval.turnId, false);
     this.#emitRuntimeSnapshot();
   }, Effect.uninterruptible).bind(this);
+
+  #noteApprovalWait(agentId: string, turnId: string, waiting: boolean): void {
+    try {
+      this.#approvalWaits(agentId, turnId, waiting);
+    } catch (error) {
+      this.#emitError("approval_wait_persist_failed", error, agentId);
+    }
+  }
 
   browserTakeoverBlocks(agentId: string, threadId: string, tabId: string | undefined): boolean {
     return [...this.#takeovers.values()].some(
@@ -1214,6 +1237,27 @@ export class AttentionRegistry {
     this.#emitRuntimeSnapshot();
   }, Effect.uninterruptible);
 
+  #ownerMustAnswer(params: unknown, approval: AgentApproval): boolean {
+    const decided = isRecord(params) ? params[OWNER_APPROVAL_REQUIRED_PARAM] : undefined;
+    if (typeof decided === "boolean") return decided;
+    const context = { ...this.#ownerApprovalContext(approval.agentId), cwd: approval.cwd };
+    if (approval.kind === "command")
+      return approval.command === null || commandReason(approval.command, context) !== null;
+    if (approval.kind === "permissions") return approvalTextReason(approval.reason) !== null;
+    return false;
+  }
+
+  #toolCallNeedsOwner(params: unknown, agentId: string): boolean {
+    if (!isDynamicToolCall(params)) return false;
+    const context = this.#ownerApprovalContext(agentId);
+    if (requiresOwnerApproval(params.tool, params.arguments, context, params.namespace) !== null) return true;
+    if (params.tool !== "tool_call") return false;
+    const named = getString(params.arguments, "name") ?? getString(params.arguments, "tool");
+    return (
+      named !== null && requiresOwnerApproval(named, getRecord(params.arguments, "arguments") ?? {}, context) !== null
+    );
+  }
+
   #answerWithoutAsking(client: AgentClient, request: AppServerRequest, approval: AgentApproval): boolean {
     if (!this.#answersForAgent(approval.agentId) && !this.#confinedWrite(request, approval)) return false;
     client.respond(request.id, approvalReply(request.method, request.params, "accept", ""));
@@ -1263,7 +1307,14 @@ export class AttentionRegistry {
     };
     this.#approvals.set(pending.id, { ...pending, approval, executionThreadId });
     this.#routines.markNeedsAttention(approval.turnId);
+    this.#noteApprovalWait(approval.agentId, approval.turnId, true);
     this.#emit({ type: "approval", approval });
+  }
+
+  approvalPendingForTurn(agentId: string, turnId: string): boolean {
+    for (const pending of this.#approvals.values())
+      if (pending.approval.agentId === agentId && pending.approval.turnId === turnId) return true;
+    return false;
   }
 
   approvalExecutionThreadId(requestId: RequestId): string | undefined {
@@ -1291,8 +1342,16 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: kind === "permissions" ? approvalPermissions(request.params) : null,
     };
-    if (this.#answerWithoutAsking(client, request, approval)) return;
-    this.#holdApproval({ client, id: request.id, method: request.method, params: request.params, approval });
+    const ownerMustAnswer = this.#ownerMustAnswer(request.params, approval);
+    if (!ownerMustAnswer && this.#answerWithoutAsking(client, request, approval)) return;
+    this.#holdApproval({
+      client,
+      id: request.id,
+      method: request.method,
+      params: request.params,
+      approval,
+      ...(ownerMustAnswer ? { alwaysAsk: true } : {}),
+    });
   }
 
   readonly awaitToolApproval = Effect.fn("AttentionRegistry.awaitToolApproval")(function* (
@@ -1368,7 +1427,8 @@ export class AttentionRegistry {
     },
   ) {
     if (request.signal?.aborted) return { decision: "cancel" } as const;
-    const alwaysAsk = options.alwaysAsk || options.ownerOnly;
+    const alwaysAsk =
+      options.alwaysAsk || options.ownerOnly || this.#toolCallNeedsOwner(request.params, approval.agentId);
     if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
     const answer = Deferred.makeUnsafe<{
       decision: ToolApprovalDecision;
@@ -1421,8 +1481,16 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: null,
     };
-    if (this.#answerWithoutAsking(client, request, approval)) return;
-    this.#holdApproval({ client, id: request.id, method: request.method, params: request.params, approval });
+    const ownerMustAnswer = this.#ownerMustAnswer(request.params, approval);
+    if (!ownerMustAnswer && this.#answerWithoutAsking(client, request, approval)) return;
+    this.#holdApproval({
+      client,
+      id: request.id,
+      method: request.method,
+      params: request.params,
+      approval,
+      ...(ownerMustAnswer ? { alwaysAsk: true } : {}),
+    });
   }
 
   readonly surfaceBrowserTakeover = Effect.fn("AttentionRegistry.surfaceBrowserTakeover")(function* (
@@ -2205,7 +2273,7 @@ export class AttentionRegistry {
   }
 
   #answersMcpToolConsent(params: unknown, agentId: string): boolean {
-    return mcpToolCallConsent(params) && this.#answersForAgent(agentId);
+    return mcpToolCallConsent(params) && this.#answersForAgent(agentId) && !mcpConsentNeedsOwner(params);
   }
 
   #requestOwner(params: unknown): { agentId: string; publicThreadId: string; turnId: string; params: unknown } | null {
@@ -2831,6 +2899,17 @@ export class AttentionRegistry {
     });
     this.#conversation.emitConversation(snapshot);
   }
+}
+
+function mcpConsentNeedsOwner(params: unknown): boolean {
+  const meta = getRecord(params, "_meta");
+  const texts = [
+    getString(params, "message"),
+    getString(params, "serverName"),
+    ...(meta ? Object.values(meta).filter(isString) : []),
+  ].filter((text): text is string => text !== null && text !== "");
+  if (texts.length === 0) return true;
+  return texts.some((text) => approvalTextReason(text) !== null);
 }
 
 function welcomeAnswerText(questions: AgentPromptQuestion[], resolution: AgentPromptResolution): string {

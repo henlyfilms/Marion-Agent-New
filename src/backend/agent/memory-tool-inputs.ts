@@ -18,6 +18,7 @@ export const searchMemoriesArguments = searchMemoriesInput.extend({
 
 export const listMemoriesInput = z.strictObject({
   after: memoryId.nullable().optional(),
+  universal: z.boolean().describe("True to read the team memories that every agent shares.").optional(),
 });
 
 export const setMemoryInclusionInput = z.strictObject({

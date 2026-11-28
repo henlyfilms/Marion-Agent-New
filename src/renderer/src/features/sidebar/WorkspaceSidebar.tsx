@@ -8,6 +8,7 @@ import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/Sidebar
 import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import { withExecutiveFirst, withoutUnpinnedExecutive } from "@openbot/ui/features/sidebar/sidebar-pins";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
 import { appPort } from "../../app-port";
@@ -128,6 +129,8 @@ export function WorkspaceSidebar() {
     reorderPinnedSidebarItems,
     reorderSidebarPeople,
   } = useSidebar();
+  const executiveAgentId = createMemo(() => agentList().find((agent) => agent.executive === true)?.id ?? null);
+  const shownPinnedItems = createMemo(() => withExecutiveFirst(pinnedSidebarItems(), executiveAgentId()));
   const promoCrew = createMemo(() =>
     sidebarAgentOrder(agentList(), {
       layout: sidebarLayout(),
@@ -265,11 +268,13 @@ export function WorkspaceSidebar() {
       duplicatingSectionIds={duplicatingSectionIds()}
       onDuplicateSection={duplicateSection}
       onToggleSection={toggleSidebarSection}
-      pinnedItems={pinnedSidebarItems()}
+      pinnedItems={shownPinnedItems()}
       peopleOrder={sidebarPeopleOrder()}
       onPin={pinSidebarItem}
       onUnpin={unpinSidebarItem}
-      onReorderPinned={reorderPinnedSidebarItems}
+      onReorderPinned={(items) =>
+        reorderPinnedSidebarItems(withoutUnpinnedExecutive(items, pinnedSidebarItems(), executiveAgentId()))
+      }
       onReorderPeople={reorderSidebarPeople}
       onSelectAgent={(agentId) => selectAgent(agentId, agentChatShown(agentId) ? MAIN_THREAD_ID : undefined)}
       onSelectPerson={() => undefined}

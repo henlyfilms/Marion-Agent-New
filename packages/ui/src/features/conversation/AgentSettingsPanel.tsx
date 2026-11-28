@@ -1802,6 +1802,18 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   </Button>
                 </div>
               </Show>
+              <div class="agent-settings-notifications">
+                <div>
+                  <strong>{t("agentSettings.executive.title")}</strong>
+                  <span>{t("agentSettings.executive.description")}</span>
+                </div>
+                <Switch
+                  size="sm"
+                  aria-label={t("agentSettings.executive.title")}
+                  checked={props.agent.executive === true}
+                  onChange={(next) => void saveAgentPatch({ executive: next })}
+                />
+              </div>
               <Show when={props.newChatEditable}>
                 <div class="agent-settings-notifications">
                   <div>

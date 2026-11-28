@@ -73,6 +73,8 @@ import {
   isSpeechModelId,
   isSpeechSpeed,
   isSpeechVoice,
+  isUniversalMemoriesSnapshot,
+  isUniversalSkillsSnapshot,
   isVoiceLanguage,
   isVoiceModelId,
   isVoiceServerProbe,
@@ -95,6 +97,8 @@ import {
   type SpeechAudio,
   type SpeechModelStatus,
   type SpeechSettings,
+  type UniversalMemoriesSnapshot,
+  type UniversalSkillsSnapshot,
   UPDATE_PHASES,
   type UpdatePreference,
   type UpdateStatus,
@@ -218,6 +222,16 @@ export function decodeAppLogoColorPreference(value: unknown): AppLogoColorPrefer
   const preference = decodeRecord(value, "logo color preference");
   if (!isAppLogoColor(preference.color)) throw new Error("Invalid logo color.");
   return { color: preference.color };
+}
+
+export function decodeUniversalMemoriesSnapshot(value: unknown): UniversalMemoriesSnapshot {
+  if (!isUniversalMemoriesSnapshot(value)) throw new Error("Invalid universal memories.");
+  return value;
+}
+
+export function decodeUniversalSkillsSnapshot(value: unknown): UniversalSkillsSnapshot {
+  if (!isUniversalSkillsSnapshot(value)) throw new Error("Invalid universal skills.");
+  return value;
 }
 
 export function decodeModelDefaults(value: unknown): ModelDefaults {

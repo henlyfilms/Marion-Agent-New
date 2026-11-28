@@ -312,6 +312,8 @@ import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store
 import type { TeardownRegistry } from "./teardown-registry";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import { TraceFile } from "./trace-file";
+import { UniversalSkillSync } from "./universal-skill-sync";
+import { UniversalTeamPreferenceStore } from "./universal-team-preference-store";
 import {
   macShipItDirectory,
   readNotInstalledUpdate,
@@ -370,6 +372,7 @@ const NOTIFICATION_PREFERENCE_FILE = "openbot-notification-preference-v1.json";
 const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "openbot-busy-message-mode-v1.json";
 const AGENT_DEFAULTS_PREFERENCE_FILE = "openbot-agent-defaults-v1.json";
 const MODEL_DEFAULTS_PREFERENCE_FILE = "marion-model-defaults-v1.json";
+const UNIVERSAL_TEAM_PREFERENCE_FILE = "marion-universal-team-v1.json";
 const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
 const MEMORY_REVIEW_PREFERENCE_FILE = "openbot-memory-review-v1.json";
 const SKILL_LEARNING_PREFERENCE_FILE = "openbot-skill-learning-v1.json";
@@ -543,6 +546,7 @@ export interface ApplicationServices {
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   modelDefaults: ModelDefaultsPreferenceStore;
+  universalTeam: UniversalTeamPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
   memoryReview: MemoryReviewPreferenceStore;
   skillLearning: SkillLearningPreferenceStore;
@@ -779,6 +783,8 @@ export async function createApplicationServices({
   await runCauseEffect(agentDefaults.load());
   const modelDefaults = new ModelDefaultsPreferenceStore(join(app.getPath("userData"), MODEL_DEFAULTS_PREFERENCE_FILE));
   await runCauseEffect(modelDefaults.load());
+  const universalTeam = new UniversalTeamPreferenceStore(join(app.getPath("userData"), UNIVERSAL_TEAM_PREFERENCE_FILE));
+  await runCauseEffect(universalTeam.load());
   const store = new AgentStore(
     app.getPath("userData"),
     homedir(),
@@ -1551,6 +1557,7 @@ export async function createApplicationServices({
     mcpAgentAccess: (mcpServerId, agentId) => mcpAccessStore.allowsAgent(mcpServerId, agentId),
     hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
     modelDefaults,
+    universalTeam,
     prepareMcpTest: (config) =>
       prepareToolRuntimeForTest(config, {
         startToolRuntimes: () => {
@@ -2007,6 +2014,16 @@ export async function createApplicationServices({
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
   );
+  const universalSkillSync = new UniversalSkillSync({
+    skills,
+    agentIds: () => service.listAgents().map((agent) => agent.id),
+    universalSkillIds: () => universalTeam.skillIds(),
+  });
+  universalTeam.onSkills(() => universalSkillSync.request());
+  service.on("event", (event) => {
+    if (event.type === "agents-changed") universalSkillSync.agentsChanged();
+  });
+  universalSkillSync.agentsChanged();
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(
     offlineCatalog,
@@ -2625,6 +2642,7 @@ export async function createApplicationServices({
     busyMessageMode,
     agentDefaults,
     modelDefaults,
+    universalTeam,
     agentMemoryLimit: agentMemoryLimitSetting,
     memoryReview,
     skillLearning,

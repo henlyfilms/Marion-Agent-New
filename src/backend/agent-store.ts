@@ -741,6 +741,15 @@ export class AgentStore {
         if (input.followsDefaultEffort) next.followsDefaultEffort = true;
         else delete next.followsDefaultEffort;
       }
+      if (input.executive !== undefined) {
+        if (!isBoolean(input.executive)) throw new Error("Invalid executive choice.");
+        if (input.executive) next.executive = true;
+        else delete next.executive;
+      }
+      const formerExecutives =
+        input.executive === true
+          ? this.#state.agents.filter((other) => other.id !== agent.id && other.executive === true)
+          : [];
       if (input.access !== undefined) {
         if (!isAgentAccess(input.access)) throw new Error("Invalid agent access.");
         next.access = input.access;
@@ -926,10 +935,14 @@ export class AgentStore {
       if (next.avatarStemColor === undefined) delete agent.avatarStemColor;
       if (next.followsDefaultModel === undefined) delete agent.followsDefaultModel;
       if (next.followsDefaultEffort === undefined) delete agent.followsDefaultEffort;
+      if (next.executive === undefined) delete agent.executive;
+      for (const other of formerExecutives) delete other.executive;
       try {
         this.#persist(modelChange ? "agent.model-changed" : "agent.updated", modelChange);
       } catch (error) {
+        for (const other of formerExecutives) other.executive = true;
         Object.assign(agent, previous);
+        if (previous.executive === undefined) delete agent.executive;
         if (previous.busyMessageMode === undefined) delete agent.busyMessageMode;
         if (previous.taskLimit === undefined) delete agent.taskLimit;
         if (previous.providerAccountId === undefined) delete agent.providerAccountId;
@@ -1945,6 +1958,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.provider === undefined || isOneOf(AGENT_PROVIDERS, record.provider)) &&
     (record.followsDefaultModel === undefined || isBoolean(record.followsDefaultModel)) &&
     (record.followsDefaultEffort === undefined || isBoolean(record.followsDefaultEffort)) &&
+    (record.executive === undefined || isBoolean(record.executive)) &&
     (record.sessionSettingOverrides === undefined || isAgentSessionSettingOverrides(record.sessionSettingOverrides)) &&
     (record.sessionSettingResets === undefined || isAgentSessionSettingResets(record.sessionSettingResets)) &&
     (record.access === undefined || isAgentAccess(record.access)) &&
@@ -2076,6 +2090,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.followsDefaultEffort === undefined || isBoolean(value.followsDefaultEffort)
       ? value.followsDefaultEffort === true
       : reset("followsDefaultEffort", false);
+  const executive =
+    value.executive === undefined || isBoolean(value.executive) ? value.executive === true : reset("executive", false);
   const pinnedAccountId =
     value.pinnedAccountId === undefined || isProviderAccountId(value.pinnedAccountId)
       ? value.pinnedAccountId
@@ -2143,6 +2159,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(provider === undefined ? {} : { provider }),
     ...(followsDefaultModel ? { followsDefaultModel } : {}),
     ...(followsDefaultEffort ? { followsDefaultEffort } : {}),
+    ...(executive ? { executive } : {}),
     ...(access === undefined ? {} : { access }),
     ...(additionalFolders === undefined || additionalFolders.length === 0 ? {} : { additionalFolders }),
     ...(excludedFolders === undefined || excludedFolders.length === 0 ? {} : { excludedFolders }),

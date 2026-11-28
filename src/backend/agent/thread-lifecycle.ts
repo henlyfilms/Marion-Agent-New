@@ -15,6 +15,7 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
   type ResponseStyle,
+  type UniversalMemory,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -81,6 +82,7 @@ import { isProviderTimeout } from "./provider-status";
 import { sessionSettingsIdentity } from "./session-settings";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
+import { universalMemoryPromptEntries } from "./universal-team-source";
 import {
   AGENT_INSTRUCTIONS_FILE_BYTES,
   missingInstructionFileNames,
@@ -193,7 +195,7 @@ export interface ThreadLifecycleOptions {
   branchThread?: (threadId: string) => boolean;
   importedHistory?: (threadId: string) => boolean;
   routineThread?: (threadId: string) => boolean;
-  asksFirst?: (agentId: string) => boolean;
+  universalMemories?: () => readonly UniversalMemory[];
 }
 
 export class ThreadLifecycle {
@@ -228,7 +230,7 @@ export class ThreadLifecycle {
   readonly #branchThread: (threadId: string) => boolean;
   readonly #importedHistory: (threadId: string) => boolean;
   readonly #routineThread: (threadId: string) => boolean;
-  readonly #asksFirst: (agentId: string) => boolean;
+  readonly #universalMemories: () => readonly UniversalMemory[];
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #givenTurnContext = new Map<string, string>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
@@ -272,11 +274,11 @@ export class ThreadLifecycle {
     this.#branchThread = options.branchThread ?? (() => false);
     this.#importedHistory = options.importedHistory ?? (() => false);
     this.#routineThread = options.routineThread ?? (() => false);
-    this.#asksFirst = options.asksFirst ?? (() => false);
+    this.#universalMemories = options.universalMemories ?? (() => []);
   }
 
   approvalPolicy(agent: Pick<AgentSummary, "id" | "access">): CodexApprovalPolicy {
-    return codexApprovalPolicy(agent, this.#asksFirst(agent.id));
+    return codexApprovalPolicy(agent);
   }
 
   #toolRuntimes(): McpToolRuntimes {
@@ -1199,8 +1201,10 @@ export class ThreadLifecycle {
     workspaceSkills: readonly string[] = [],
   ): DynamicRecord {
     const memoryEnabled = agentMemoryEnabled(agent);
-    const memories = memoryEnabled ? this.#memories.essentialFor(agent.id) : [];
+    const universal = universalMemoryPromptEntries(this.#universalMemories());
+    const memories = memoryEnabled ? [...universal, ...this.#memories.essentialFor(agent.id)] : [];
     const options = {
+      universalMemories: memoryEnabled ? [] : universal.map((memory) => memory.text),
       computerUseInOwnChat,
       computerUseNotReady:
         agentComputerUseEnabled(agent) && !mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID),
@@ -1217,7 +1221,7 @@ export class ThreadLifecycle {
       memoryReview: this.#memoryReview(),
       skillRevision: this.#skillRevision(),
       memoryLimit: this.#memories.limit(),
-      storedMemoryCount: this.#memories.listFor(agent.id).length,
+      storedMemoryCount: this.#memories.listFor(agent.id).length + (memoryEnabled ? universal.length : 0),
       memoriesInTurns: memoryEnabled && client.turnContext === true,
       teammatesInTurns: client.turnContext === true,
       savedLoginsInTurns: client.turnContext === true,

@@ -5,6 +5,13 @@ export interface SettingsPort {
   getModelDefaults: OpenBotDesktopApi["getModelDefaults"];
   setModelDefaults: OpenBotDesktopApi["setModelDefaults"];
   onModelDefaults: OpenBotDesktopApi["onModelDefaults"];
+  getUniversalMemories: OpenBotDesktopApi["getUniversalMemories"];
+  changeUniversalMemories: OpenBotDesktopApi["changeUniversalMemories"];
+  onUniversalMemories: OpenBotDesktopApi["onUniversalMemories"];
+  getUniversalSkills: OpenBotDesktopApi["getUniversalSkills"];
+  setUniversalSkill: OpenBotDesktopApi["setUniversalSkill"];
+  onUniversalSkills: OpenBotDesktopApi["onUniversalSkills"];
+  skills: Pick<OpenBotDesktopApi["skills"], "localList">;
   getAgentMemoryLimitPreference: OpenBotDesktopApi["getAgentMemoryLimitPreference"];
   getAppBehaviorPreference: OpenBotDesktopApi["getAppBehaviorPreference"];
   getApprovalAutomation: OpenBotDesktopApi["getApprovalAutomation"];

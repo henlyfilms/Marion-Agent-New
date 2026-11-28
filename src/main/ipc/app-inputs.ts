@@ -51,6 +51,8 @@ import type {
   SubmitMarketplaceAgentInput,
   SubmitSkillInput,
   UninstallSkillInput,
+  UniversalMemoryChange,
+  UniversalSkillChange,
   UpdatePreferenceChange,
 } from "@openbot/contracts/ipc";
 import {
@@ -88,6 +90,8 @@ import {
   isMemoryReviewInterval,
   isModelDefaultsChange,
   isSkillCategory,
+  isUniversalMemoryChange,
+  isUniversalSkillChange,
   MAC_AUTOMATION_TARGETS,
   MODEL_DEFAULT_PROVIDERS,
   QUIT_GUARDS,
@@ -181,6 +185,16 @@ export function parseExternalLinkPreference(input: unknown): ExternalLinkPrefere
 export function parseAppLanguagePreference(input: unknown): SetAppLanguagePreferenceInput {
   if (!isDynamicRecord(input) || !isAppLanguage(input.language)) throw new Error("Language preference is required.");
   return { language: input.language };
+}
+
+export function parseUniversalMemoryChange(input: unknown): UniversalMemoryChange {
+  if (!isUniversalMemoryChange(input)) throw new Error("Universal memory change is invalid.");
+  return input;
+}
+
+export function parseUniversalSkillChange(input: unknown): UniversalSkillChange {
+  if (!isUniversalSkillChange(input)) throw new Error("Universal skill change is invalid.");
+  return input;
 }
 
 export function parseModelDefaultsChange(input: unknown): ModelDefaultsChange {

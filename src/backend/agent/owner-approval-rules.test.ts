@@ -1,0 +1,130 @@
+import { homedir } from "node:os";
+import { describe, expect, it } from "vitest";
+import {
+  approvalTextReason,
+  claudeToolOwnerApproval,
+  commandReason,
+  requiresOwnerApproval,
+} from "./owner-approval-rules";
+
+const workspace = { cwd: "/Users/henly/Marion/agents/daniel", workspaceRoots: ["/Users/henly/Marion/agents/daniel"] };
+
+describe("requiresOwnerApproval for shell commands", () => {
+  it.each([
+    ["git push origin main", "publishing"],
+    ["cd repo && git -C . push --force", "publishing"],
+    ["gh release create v1.2.0 --notes x", "publishing"],
+    ["gh pr merge 12 --squash", "publishing"],
+    ["gh repo delete me/x --yes", "deletion"],
+    ["npm publish --access public", "publishing"],
+    ["bun publish", "publishing"],
+    ["yarn npm publish", "publishing"],
+    ["npm unpublish pkg@1.0.0", "deletion"],
+    ["vercel deploy --prod", "publishing"],
+    ["npx vercel --prod", "publishing"],
+    ["bunx wrangler deploy", "publishing"],
+    ["npm run deploy", "publishing"],
+    ["bun run release:mac", "publishing"],
+    ["bun run build", null],
+    ["vercel", "publishing"],
+    ["wrangler pages deploy dist", "publishing"],
+    ["firebase deploy", "publishing"],
+    ["docker push ghcr.io/x/y", "publishing"],
+    ["cargo publish", "publishing"],
+    ["terraform apply -auto-approve", "publishing"],
+    ["rm -rf ~/Documents", "deletion"],
+    ["rm -rf /", "deletion"],
+    ["rm -rf ../other-agent", "deletion"],
+    ["rm $HOME/file", "deletion"],
+    ["rm -rf build", null],
+    ["rm -rf /Users/henly/Marion/agents/daniel/tmp", null],
+    ["find /Users/henly/Desktop -name '*.log' -delete", "deletion"],
+    ["osascript -e 'tell application \"Safari\" to quit'", "app-quit"],
+    ["osascript -e 'tell application \"Mail\" to send newMessage'", "external-send"],
+    ["killall Safari", "app-quit"],
+    ["pkill -f Electron", "app-quit"],
+    ["kill -9 4123", "app-quit"],
+    ["kill %1", null],
+    ["kill $SERVER_PID", null],
+    ["sudo shutdown -h now", "app-quit"],
+    ["launchctl bootout gui/501/com.example", "app-quit"],
+    ["echo hi | sendmail bob@example.com", "external-send"],
+    ["bash -c 'git push'", "publishing"],
+    ['sh -lc "npm publish"', "publishing"],
+    ["FOO=1 env BAR=2 git push", "publishing"],
+    ["stripe payment_intents create --amount 500", "spending"],
+    ["git status && git log --oneline -5", null],
+    ["ls -la; cat README.md | head", null],
+    ["npm test", null],
+    ["echo 'git push is not run here'", null],
+  ])("%s", (command, reason) => {
+    expect(requiresOwnerApproval("Bash", { command }, workspace)).toBe(reason);
+  });
+
+  it("fails closed when the command cannot be read", () => {
+    expect(requiresOwnerApproval("Bash", {}, workspace)).toBe("unreadable");
+    expect(requiresOwnerApproval("shell", { command: 42 }, workspace)).toBe("unreadable");
+    expect(commandReason("echo 'unclosed", workspace)).toBe("unreadable");
+    expect(requiresOwnerApproval("exec_command", null, workspace)).toBe("unreadable");
+  });
+
+  it("reads an argv command", () => {
+    expect(requiresOwnerApproval("shell", { command: ["git", "push"] }, workspace)).toBe("publishing");
+    expect(requiresOwnerApproval("shell", { command: ["ls", "-la"] }, workspace)).toBeNull();
+  });
+
+  it("treats a home path as outside the workspace when no workspace is known", () => {
+    expect(commandReason("rm -rf ~/Library/Caches/x")).toBe("deletion");
+    expect(commandReason(`rm -rf ${homedir()}`)).toBe("deletion");
+    expect(commandReason("rm -rf node_modules")).toBeNull();
+  });
+});
+
+describe("requiresOwnerApproval for tool names", () => {
+  it.each([
+    ["mcp__gmail__send_email", "external-send"],
+    ["mcp__google__gmail_send_message", "external-send"],
+    ["mcp__gmail__send_draft", "external-send"],
+    ["mcp__slack__chat_post_message", "external-send"],
+    ["sendEmail", "external-send"],
+    ["mcp__shop__purchase", "spending"],
+    ["mcp__stripe__create_payment", "spending"],
+    ["mcp__drive__delete_file", "deletion"],
+    ["mcp__vercel__deploy_project", "publishing"],
+    ["mcp__npm__publish", "publishing"],
+    ["mcp__github__create_release", "publishing"],
+    ["mcp__github__merge_pull_request", "publishing"],
+    ["mcp__system__quit_app", "app-quit"],
+    ["mcp__gmail__list_messages", null],
+    ["mcp__drive__read_file", null],
+    ["mcp__stripe__list_payments", null],
+    ["mcp__github__get_deployment", null],
+  ])("%s", (name, reason) => {
+    expect(requiresOwnerApproval(name, {})).toBe(reason);
+  });
+
+  it("keeps app tools to the app list", () => {
+    expect(requiresOwnerApproval("send_message", {}, {}, "openbot")).toBeNull();
+    expect(requiresOwnerApproval("send_to_channel", {}, {}, "openbot")).toBeNull();
+    expect(requiresOwnerApproval("delete_agent", {}, {}, "openbot")).toBe("deletion");
+    expect(requiresOwnerApproval("mcp__openbot__delete_agent", {})).toBe("deletion");
+    expect(requiresOwnerApproval("mcp__openbot__send_message", {})).toBeNull();
+  });
+
+  it("asks only for Claude shell and MCP tools", () => {
+    expect(claudeToolOwnerApproval("SendMessage", { to: "x" })).toBeNull();
+    expect(claudeToolOwnerApproval("Write", { file_path: "/etc/hosts" })).toBeNull();
+    expect(claudeToolOwnerApproval("Bash", { command: "git push" })).toBe("publishing");
+    expect(claudeToolOwnerApproval("mcp__gmail__send_email", {})).toBe("external-send");
+    expect(claudeToolOwnerApproval("mcp__openbot__delete_agent", {})).toBeNull();
+    expect(claudeToolOwnerApproval("mcp__editor_openbot_a1__delete_routine", {})).toBeNull();
+  });
+
+  it("reads approval text", () => {
+    expect(approvalTextReason("Send email to Bob")).toBe("external-send");
+    expect(approvalTextReason('Allow the gmail server to run tool "send_email"?')).toBe("external-send");
+    expect(approvalTextReason("Read the calendar")).toBeNull();
+    expect(approvalTextReason(null)).toBeNull();
+    expect(approvalTextReason("mcp__openbot__delete_agent")).toBeNull();
+  });
+});

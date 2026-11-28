@@ -2,6 +2,7 @@ import type { AppInfo } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Bell,
+  Brain,
   CircleArrowDown,
   Cpu,
   Keyboard,
@@ -19,6 +20,7 @@ import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/setting
 export type SettingsTab =
   | "general"
   | "models"
+  | "team"
   | "appearance"
   | "app-behavior"
   | "notifications"
@@ -77,6 +79,16 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.models.defaultProvider.description",
       },
       { titleKey: "settings.models.quotaFallback.title", descriptionKey: "settings.models.quotaFallback.description" },
+    ],
+  },
+  {
+    value: "team",
+    titleKey: "settings.tab.team.title",
+    descriptionKey: "settings.tab.team.description",
+    icon: Brain,
+    rows: [
+      { titleKey: "settings.team.memories.title", descriptionKey: "settings.team.memories.rowDescription" },
+      { titleKey: "settings.team.skills.title", descriptionKey: "settings.team.skills.rowDescription" },
     ],
   },
   {

@@ -6,7 +6,14 @@ import {
   CHAT_VISUAL_TITLE_LIMIT,
 } from "@openbot/contracts/chat-visual";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { API_KEY_NAME_PATTERN, CONNECTOR_IDS, VAULT_API_KEY_LIMIT, VAULT_NOTES_LIMIT } from "@openbot/contracts/ipc";
+import {
+  API_KEY_NAME_PATTERN,
+  CONNECTOR_IDS,
+  UNIVERSAL_MEMORY_LIMIT,
+  UNIVERSAL_MEMORY_TEXT_LIMIT,
+  VAULT_API_KEY_LIMIT,
+  VAULT_NOTES_LIMIT,
+} from "@openbot/contracts/ipc";
 import { isUiBlockId, UI_BLOCK_LIMITS } from "@openbot/contracts/ui-blocks";
 import { z } from "zod";
 import pluginCatalog from "../../resources/plugin-catalog/catalog.json";
@@ -44,6 +51,7 @@ import {
   renameSectionToolSchema,
 } from "./agent/sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS } from "./agent/skill-tools";
+import { SET_UNIVERSAL_SKILL_TOOL, setUniversalSkillSchema } from "./agent/universal-team-tools";
 import { readVideoToolShape } from "./agent/video-reader";
 import { CREATE_WEBHOOK_ROUTINE_TOOL, UPDATE_WEBHOOK_ROUTINE_TOOL } from "./agent/webhook-routine-tool";
 import {
@@ -394,8 +402,14 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_agents",
     description:
-      "List local OpenBot agents: name, title, description (300 characters; read_agent has all), status (working, queued or ready), queuedMessages, turnStartedAt, waitingFor (approval, answer, browser) while working, lastActivityAt, openWaits. Changed files are not tracked.",
-    shape: {},
+      "The team roster, read live: name, title, description (300 characters; read_agent has all), executive (the agent that leads the team), provider, model, state (idle, working or waiting on owner), status (working, queued or ready), queuedMessages, turnStartedAt, waitingFor (approval, answer, browser) while working, lastActivityAt, openWaits. Name agents in messagesFrom to also get the start of their latest message. Changed files are not tracked.",
+    shape: {
+      messagesFrom: z
+        .array(z.string().trim().min(1).max(200))
+        .max(20)
+        .describe("Names or ids of agents whose latest message start you need. Omit it for a small roster.")
+        .optional(),
+    },
   },
   {
     name: "list_models",
@@ -475,7 +489,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "create_routine",
     description:
-      "Create a scheduled routine, one agent's instruction, for this agent or for another local agent when agentId is provided. For several steps in one graph, use edit_workflow. It is active by default. Without a timezone, it uses the timezone of the person whose message this turn answers, or the server timezone when that is unknown. Interval, advanced-every, and custom schedules must not run more often than every 3 minutes. For a one-time reminder or task, use a once schedule: it runs one time and then pauses the routine.",
+      'Create a scheduled routine, one agent\'s instruction, for this agent or for another local agent when agentId is provided. For several steps in one graph, use edit_workflow. It is active by default. Without a timezone, it uses the timezone of the person whose message this turn answers, or the server timezone when that is unknown. Interval, advanced-every, and custom schedules must not run more often than every 3 minutes. For a one-time reminder or task, use a once schedule: it runs one time and then pauses the routine. For a proactive check-in, name the routine "Check-in …" and give it fixed daily times: a check-in is skipped while the owner chatted in the last 20 minutes and runs at most 6 times a day, and in a run with nothing useful to say, call routine_no_update to stay silent.',
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       name: z.string().min(1).max(INPUT_LIMITS.routineName),
@@ -612,10 +626,16 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     name: "remember",
     description: `Stage one durable memory for this agent, up to ${INPUT_LIMITS.agentMemoryText} characters. memoryId corrects or merges a saved memory. New entries are searchable unless inclusion is essential. A site, host or URL, shows it on its pages. Commits only if the turn completes.`,
     shape: {
-      text: z.string().min(1).max(INPUT_LIMITS.agentMemoryText),
+      text: z.string().min(1).max(UNIVERSAL_MEMORY_TEXT_LIMIT),
       memoryId: z.string().optional(),
       inclusion: z.enum(["essential", "searchable"]).optional(),
       site: z.string().max(2048).optional(),
+      universal: z
+        .boolean()
+        .describe(
+          `True only when the owner asks for a fact that every agent must know: saves a team memory (up to ${UNIVERSAL_MEMORY_TEXT_LIMIT} characters, ${UNIVERSAL_MEMORY_LIMIT} in all) for all agents now and later. memoryId umem-… updates one.`,
+        )
+        .optional(),
     },
   },
   {
@@ -778,6 +798,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         )
         .optional(),
     },
+  },
+  {
+    name: SET_UNIVERSAL_SKILL_TOOL,
+    description:
+      "Share a local skill with the whole team when the owner asks: every agent, also agents made later, gets it installed. At most 30 team skills. False stops sharing it; installed copies stay.",
+    shape: setUniversalSkillSchema.shape,
   },
 ];
 

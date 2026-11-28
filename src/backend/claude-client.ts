@@ -37,6 +37,11 @@ import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import {
+  claudeToolOwnerApproval,
+  OWNER_APPROVAL_REQUIRED_PARAM,
+  withOwnerApprovalHook,
+} from "./agent/owner-approval-rules";
+import {
   PLAN_APPROVE,
   PLAN_MODE_OFF,
   PLAN_STOP,
@@ -1522,6 +1527,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#decideApiKey();
     const input = new AsyncMessageQueue();
     const appliedEffort = this.#resolveEffort(config.model, config.effort);
+    const ownerApprovalContext = () => ({
+      cwd: config.cwd,
+      workspaceRoots: [config.cwd, ...config.additionalDirectories],
+    });
     const canUseTool: CanUseTool = (toolName, toolInput, options) =>
       runCauseEffect(
         Effect.gen({ self: this }, function* () {
@@ -1552,8 +1561,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               options.signal,
             );
           if (toolName !== "AskUserQuestion") {
+            const ownerApprovalRequired = claudeToolOwnerApproval(toolName, toolInput, ownerApprovalContext()) !== null;
             return yield* decideUndecidedClaudeTool(toolName, toolInput, (call) =>
-              this.#requestToolApprovalEffect(threadId, call, options.toolUseID ?? randomUUID()),
+              this.#requestToolApprovalEffect(threadId, call, options.toolUseID ?? randomUUID(), ownerApprovalRequired),
             );
           }
           return yield* this.#requestUserInputEffect(threadId, toolInput, options.toolUseID ?? randomUUID());
@@ -1723,17 +1733,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               ? { settings: flagSettings }
               : {}),
           ...(sandbox && !settingsFile ? { sandbox } : {}),
-          ...(config.workspaceOnly
-            ? {
-                hooks: claudeWorkspaceHooks(
+          hooks: withOwnerApprovalHook(
+            config.workspaceOnly
+              ? claudeWorkspaceHooks(
                   config.cwd,
                   config.additionalDirectories,
                   config.excludedFolders,
                   () => config.writeAreas,
-                ),
-                managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS,
-              }
-            : {}),
+                )
+              : undefined,
+            ownerApprovalContext,
+          ),
+          ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
           ...(plugins.length ? { plugins } : {}),
           mcpServers,
           env: {
@@ -3230,6 +3241,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     threadId: string,
     call: UndecidedClaudeTool,
     toolUseId: string,
+    ownerApprovalRequired: boolean,
   ): Effect.fn.Return<boolean, ProviderClientOperationError> {
     const result = yield* this.#awaitPerson(
       threadId,
@@ -3239,6 +3251,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         itemId: toolUseId,
         command: call.command,
         reason: sourceText("status.agent.claudeToolApproval", { tool: call.tool }),
+        [OWNER_APPROVAL_REQUIRED_PARAM]: ownerApprovalRequired,
       }),
     ).pipe(toProviderClientOperationError);
     return isRecord(result) && result.decision === "accept";

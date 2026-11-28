@@ -190,6 +190,24 @@ export const messages = defineMessages("error.backend", {
   "error.backend.routineRunNoSession":
     "Marion Agent cannot interrupt the active routine run because its provider session is unavailable.",
   "error.backend.interruptSelf": "An agent cannot interrupt itself.",
+  "error.backend.agentMessageSelf": "An agent cannot send a message to itself.",
+  "error.backend.universalTeamUnavailable": "Team memories and team skills are not available here.",
+  "error.backend.universalMemoryEmpty": "Write the team memory first.",
+  "error.backend.universalMemoryTooLong": "A team memory has at most {limit} characters. Save a shorter fact.",
+  "error.backend.universalMemoryFull":
+    "There are already {limit} team memories. Ask the owner to delete one in Settings, or update an existing one.",
+  "error.backend.universalMemoryLocked": "The owner locked this team memory. Only the owner can change or delete it.",
+  "error.backend.universalMemoryMissing":
+    "This team memory does not exist. Read the current list with list_memories and universal true.",
+  "error.backend.universalMemoryDuplicate": "Another team memory already has this text.",
+  "error.backend.universalSkillFull":
+    "There are already {limit} team skills. Ask the owner to stop sharing one in Settings > Skills.",
+  "error.backend.agentMessageHops":
+    "Not sent: this request already went between agents {hops} times. Do the work yourself, or tell the owner.",
+  "error.backend.agentMessagePairRate":
+    "Not sent: you and {name} sent 30 messages to each other in the last 10 minutes. Stop the exchange, do the work yourself, or tell the owner.",
+  "error.backend.interruptWaitsForOwnerApproval":
+    "This agent waits for the owner to answer an approval card in this turn. Agents cannot stop or answer it. Wait, or ask the owner.",
   "error.backend.interruptOtherWork":
     "This agent works on a task that your message did not start. Only the user or the sender of that task can stop it.",
   "error.backend.interruptSharedWork":

@@ -246,6 +246,7 @@ export interface AgentProfile {
   reasoningEffort: AgentReasoningEffort;
   followsDefaultModel?: boolean | undefined;
   followsDefaultEffort?: boolean | undefined;
+  executive?: boolean | undefined;
   providerAccountId?: string | undefined;
   access?: AgentAccess | undefined;
   computerUse?: boolean | undefined;

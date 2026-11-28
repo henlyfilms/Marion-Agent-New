@@ -23,6 +23,7 @@ export const interruptAgentToolSchema = z.strictObject({
 export interface AgentInterruptHooks {
   listAgents(): AgentSummary[];
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
+  waitsForOwnerApproval(agentId: string, turnId: string): boolean;
 }
 
 export interface AgentInterruptToolOptions {
@@ -97,6 +98,9 @@ export class AgentInterruptTool {
             ? sourceText("error.backend.interruptSharedWork")
             : sourceText("error.backend.interruptOtherWork"),
         );
+      }
+      if (this.#hooks.waitsForOwnerApproval(agentId, turnId)) {
+        return refuse(sourceText("error.backend.interruptWaitsForOwnerApproval"));
       }
       if (!this.#store.activeProviderSession(agentId) && !this.#conversation.hasRoutineSession(agentId)) {
         return refuse(sourceText("error.backend.interruptNoSession"));

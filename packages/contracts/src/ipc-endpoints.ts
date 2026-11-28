@@ -546,6 +546,12 @@ import type { ModelDefaults, ModelDefaultsChange } from "./model-defaults";
 import type { PluginCatalog } from "./plugin-catalog";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
+import type {
+  UniversalMemoriesSnapshot,
+  UniversalMemoryChange,
+  UniversalSkillChange,
+  UniversalSkillsSnapshot,
+} from "./universal-team";
 
 declare const payloadType: unique symbol;
 declare const resultType: unique symbol;
@@ -622,6 +628,14 @@ export const IPC_ENDPOINTS = {
     getModelDefaults: request<undefined, ModelDefaults>()("app:get-model-defaults"),
     setModelDefaults: request<ModelDefaultsChange, ModelDefaults>()("app:set-model-defaults"),
     modelDefaults: event<ModelDefaults>()("app:model-defaults"),
+    getUniversalMemories: request<undefined, UniversalMemoriesSnapshot>()("app:get-universal-memories"),
+    changeUniversalMemories: request<UniversalMemoryChange, UniversalMemoriesSnapshot>()(
+      "app:change-universal-memories",
+    ),
+    universalMemories: event<UniversalMemoriesSnapshot>()("app:universal-memories"),
+    getUniversalSkills: request<undefined, UniversalSkillsSnapshot>()("app:get-universal-skills"),
+    setUniversalSkill: request<UniversalSkillChange, UniversalSkillsSnapshot>()("app:set-universal-skill"),
+    universalSkills: event<UniversalSkillsSnapshot>()("app:universal-skills"),
     getAgentMemoryLimitPreference: request<undefined, AgentMemoryLimitPreference>()("app:get-agent-memory-limit"),
     agentMemoryLimitPreference: event<AgentMemoryLimitPreference>()("app:agent-memory-limit"),
     getAppBehaviorPreference: request<undefined, AppBehaviorPreference>()("app:get-behavior-preference"),

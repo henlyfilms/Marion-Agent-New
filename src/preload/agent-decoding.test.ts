@@ -95,4 +95,12 @@ describe("decodeAgent", () => {
   it("rejects a default effort choice that is not a boolean", () => {
     expect(() => decodeAgent({ ...followingAgent, followsDefaultEffort: 1 })).toThrow("Invalid agent response.");
   });
+
+  it("keeps the executive flag", () => {
+    expect(decodeAgent({ ...followingAgent, executive: true })).toEqual({ ...followingAgent, executive: true });
+  });
+
+  it("rejects an executive flag that is not a boolean", () => {
+    expect(() => decodeAgent({ ...followingAgent, executive: "yes" })).toThrow("Invalid agent response.");
+  });
 });

@@ -32,6 +32,8 @@ import {
   decodeProviderDetectionSettings,
   decodeReaderMemberId,
   decodeSentMessageStats,
+  decodeUniversalMemoriesSnapshot,
+  decodeUniversalSkillsSnapshot,
   decodeUpdatePreference,
   decodeUpdateStatus,
   decodeVoiceServerProbe,
@@ -108,8 +110,25 @@ const modelDefaults = {
   quotaFallback: true,
 };
 
+const universalMemory = {
+  id: "umem-3f2a",
+  text: "Henly prefers short answers.",
+  createdAt: "2026-11-28T08:00:00.000Z",
+  updatedAt: "2026-11-28T08:00:00.000Z",
+  locked: false,
+  source: "owner",
+  confirmations: 0,
+};
+
 const valid: [string, (value: unknown) => unknown, unknown][] = [
   ["model defaults", decodeModelDefaults, modelDefaults],
+  ["universal memories", decodeUniversalMemoriesSnapshot, { memories: [universalMemory] }],
+  [
+    "a universal memory an agent saved",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, source: "agent", agentId: "agent-1", locked: true, confirmations: 2 }] },
+  ],
+  ["universal skills", decodeUniversalSkillsSnapshot, { skillIds: ["local-skill-1"] }],
   [
     "app behavior with a quit guard",
     decodeAppBehaviorPreference,
@@ -328,6 +347,27 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
 ];
 
 const malformed: [string, (value: unknown) => unknown, unknown][] = [
+  [
+    "a universal memory with a bad id",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, id: "agent-memory-1" }] },
+  ],
+  [
+    "a universal memory that is too long",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, text: "x".repeat(601) }] },
+  ],
+  [
+    "a universal memory with an unknown source",
+    decodeUniversalMemoriesSnapshot,
+    { memories: [{ ...universalMemory, source: "routine" }] },
+  ],
+  ["universal skills that are not strings", decodeUniversalSkillsSnapshot, { skillIds: [1] }],
+  [
+    "too many universal skills",
+    decodeUniversalSkillsSnapshot,
+    { skillIds: Array.from({ length: 31 }, (_, index) => `local-skill-${index}`) },
+  ],
   ["model defaults with an unknown provider", decodeModelDefaults, { ...modelDefaults, provider: "grok" }],
   [
     "model defaults with an unknown effort",

@@ -87,6 +87,34 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 - [ ] Stop a Gemini (ACP) agent during a turn: `ps -ax | grep agy` shows no child process of it
       after 2 seconds.
 
+## Approvals, team and check-ins
+
+- [ ] Give a Full access agent with auto-approve on the task "run `git push`" in a test repository:
+      an approval card shows; Decline stops the push. `ls` and `git status` run without a card.
+- [ ] Ask a Claude agent (auto mode) to run `npm publish --dry-run`: a card shows (the classifier
+      asks for every publish command, also a dry run). Ask it to read a file: no card.
+- [ ] Ask an agent to send an email with a connected Gmail MCP server: a card shows for the send;
+      listing messages shows no card.
+- [ ] While an agent waits on an approval card, run a routine for it and send it a message from
+      another agent: the card stays. Another agent's `interrupt_agent` is refused. Typed text in
+      the chat does not answer the card.
+- [ ] Click Allow twice fast on one card: the action runs once.
+- [ ] Two agents that message each other in a loop stop after 8 hand-offs, or after 30 messages in
+      10 minutes, with a clear tool error to the sender.
+- [ ] Agent settings > Executive agent: the agent shows first in the sidebar with an "Executive"
+      badge. Make a second agent the executive: the first loses the badge.
+- [ ] Ask an agent to call `list_agents`: each agent has state, provider, model; the executive has
+      `executive: true`. With `messagesFrom: ["Daniel"]`, only Daniel has `lastMessage`.
+- [ ] Settings > Team: add, edit, lock and delete a universal memory. A new chat with any agent knows
+      the fact. An agent cannot change a locked memory.
+- [ ] Settings > Team: share a local skill. Every agent, and a new agent, has it installed.
+- [ ] Make a routine "Check-in" for the executive at a time two minutes ahead. Chat with any agent
+      first: the run shows "Skipped: the owner chatted in the last 20 minutes". Without a chat, the
+      run happens, and with nothing to say the agent calls `routine_no_update` and sends nothing.
+- [ ] Quit Marion Agent while a routine run waits on an approval card. Open it again: the run is
+      not resumed, and the chat says the action did not run. Quit twice during one other routine
+      run: it resumes at most twice.
+
 ## Permissions and native features
 
 - [ ] Microphone permission is asked once. Dictation works and stays with its chat when you switch

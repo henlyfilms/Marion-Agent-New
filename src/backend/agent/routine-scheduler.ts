@@ -47,6 +47,7 @@ import type {
 } from "../routine-store";
 import type { RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { WorkflowRunStore } from "../workflows/workflow-run-store";
+import { CHECK_IN_DAILY_LIMIT, checkInSkip, isCheckInRoutine } from "./check-in-rules";
 import {
   type ConversationRuntime,
   type ConversationTransaction,
@@ -101,6 +102,7 @@ export interface RoutineHooks {
   excludedAgents(): ReadonlySet<string>;
   isRunning(): boolean;
   usageLimited(agentId: string): boolean;
+  ownerMessageAt?(): number | null;
   routineThread(agentId: string, routineId: string, routineName: string): { taskId: string; threadId: string } | null;
   waitThread(agentId: string, taskId: string): { taskId: string; threadId: string } | null;
   queueHold(agentId: string, taskId: string | null): string | null;
@@ -986,7 +988,7 @@ export class RoutineScheduler implements RoutineDueSource {
             ? sourceText("status.agent.routineSkippedRunOpen")
             : current.limitPolicy === "skip" && this.#hooks.usageLimited(current.agentId)
               ? sourceText("status.agent.routineSkippedUsageLimit")
-              : null;
+              : this.#checkInSkipText(current.agentId, current.id, current.name, now);
           changedAgents.add(current.agentId);
           if (skipReason) {
             const due = new Date(current.trigger.nextRunAt);
@@ -1013,6 +1015,20 @@ export class RoutineScheduler implements RoutineDueSource {
       ),
     );
   });
+
+  #checkInSkipText(agentId: string, routineId: string, routineName: string, now: Date): string | null {
+    if (!isCheckInRoutine(routineName)) return null;
+    const skip = checkInSkip({
+      routineName,
+      now,
+      ownerMessageAt: this.#hooks.ownerMessageAt?.() ?? null,
+      runTimes: this.#routines.listRuns(agentId, routineId, CHECK_IN_DAILY_LIMIT * 2).map((run) => run.scheduledFor),
+    });
+    if (skip === "owner-active") return sourceText("status.agent.checkInSkippedOwnerActive");
+    if (skip === "daily-limit")
+      return sourceText("status.agent.checkInSkippedDailyLimit", { limit: CHECK_IN_DAILY_LIMIT });
+    return null;
+  }
 
   #hasLiveRun(agentId: string, routineId: string): boolean {
     return this.#routines.activeRuns(agentId, routineId).some((run) => {

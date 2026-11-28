@@ -1,5 +1,5 @@
 import { SIDEBAR_UNASSIGNED_SECTION_ID, type SidebarLayoutSnapshot } from "@openbot/contracts/ipc";
-import type { SidebarPinnedItem } from "./sidebar-pins";
+import { type SidebarPinnedItem, withExecutiveFirst } from "./sidebar-pins";
 
 export function sortByLayoutOrder<T extends { id: string }>(items: readonly T[], agentOrder: readonly string[]): T[] {
   const orderIndex = new Map(agentOrder.map((chatId, index) => [chatId, index]));
@@ -19,7 +19,7 @@ export function sidebarSectionResolver(layout: SidebarLayoutSnapshot): (chatId: 
   };
 }
 
-export function sidebarAgentOrder<T extends { id: string }>(
+export function sidebarAgentOrder<T extends { id: string; executive?: boolean | undefined }>(
   agents: readonly T[],
   view: {
     layout: SidebarLayoutSnapshot;
@@ -30,7 +30,8 @@ export function sidebarAgentOrder<T extends { id: string }>(
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
   const pinned: T[] = [];
   const pinnedIds = new Set<string>();
-  for (const ref of view.pinnedItems) {
+  const executiveId = agents.find((agent) => agent.executive === true)?.id ?? null;
+  for (const ref of withExecutiveFirst(view.pinnedItems, executiveId)) {
     const agent = ref.kind === "agent" ? byId.get(ref.id) : undefined;
     if (!agent || view.hiddenAgentIds.has(agent.id) || pinnedIds.has(agent.id)) continue;
     pinned.push(agent);

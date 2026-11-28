@@ -717,6 +717,7 @@ function registerIpcHandlers({
   workflows,
   workflowGitHub,
   crm,
+  universalTeam,
 }: ApplicationServices): void {
   const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
@@ -748,6 +749,7 @@ function registerIpcHandlers({
       readerMemberId: () => person.readerMemberId(),
       trace,
       resources: resourceMonitor,
+      universalTeam,
     }),
     ...dynamicIslandIpcHandlers({
       dynamicIsland,
@@ -1340,6 +1342,16 @@ if (!hasSingleInstanceLock) {
       modelDefaults.subscribe((defaults) => {
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.modelDefaults, defaults);
+        }
+      });
+      built.universalTeam.onMemories((snapshot) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          sendToRenderer(window, IPC_ENDPOINTS.app.universalMemories, snapshot);
+        }
+      });
+      built.universalTeam.onSkills((snapshot) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          sendToRenderer(window, IPC_ENDPOINTS.app.universalSkills, snapshot);
         }
       });
       setWindowAppearance(appearance.preference);

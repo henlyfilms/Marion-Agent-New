@@ -105,6 +105,8 @@ export const messages = defineMessages("error.agent", {
     "{provider} repeated a failed step many times, so Marion Agent stopped this turn. Send the message again, or choose another model.",
   "error.agent.answerCutOff":
     "The agent stopped before it finished its answer, so the answer is not complete. Send the message again.",
+  "error.agent.restartedDuringApproval":
+    "Marion Agent stopped while this turn waited for the owner's approval. The action did not run. Send the request again to continue.",
   "error.agent.compactionConnectionLost":
     "The connection stopped while the agent compacted its context, so the task stopped. Check your internet connection, then send a message to continue.",
   "error.agent.compactionConnectionLostAddress":

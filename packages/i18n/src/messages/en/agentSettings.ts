@@ -266,6 +266,9 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.automation.title": "Local scripts",
   "agentSettings.automation.description":
     "Let scripts on the host send messages, run routines, answer questions, and accept or decline approvals",
+  "agentSettings.executive.title": "Executive agent",
+  "agentSettings.executive.description":
+    "This agent leads the team. It shows first in the sidebar, and other agents see it as the executive. Only one agent can be the executive.",
   "agentSettings.agentNewChat.title": "Agent starts new chats",
   "agentSettings.agentNewChat.description":
     "Let the agent start a new chat when its chat gets long. It saves notes first.",

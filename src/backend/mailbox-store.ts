@@ -68,6 +68,8 @@ const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
+const RESTARTED_AGAIN_KEY_PREFIX = "restarted-again:";
+const APPROVAL_WAIT_KEY_PREFIX = "approval-wait:";
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
 export interface MessagingOrigin {
   linkId: string;
@@ -3429,7 +3431,9 @@ export class MailboxStore {
   ): Effect.fn.Return<boolean, StoredStateFailure> {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery && this.#messageById(delivery.messageId);
-    const key = `${RESTARTED_RESULT_KEY_PREFIX}${deliveryId}`;
+    const key = [`${RESTARTED_RESULT_KEY_PREFIX}${deliveryId}`, `${RESTARTED_AGAIN_KEY_PREFIX}${deliveryId}`].find(
+      (candidate) => this.#state.idempotency[candidate] === undefined,
+    );
     const teammateResult =
       message?.sender.kind === "agent" &&
       message.replyToMessageId !== null &&
@@ -3440,7 +3444,8 @@ export class MailboxStore {
       !message ||
       (delivery.status !== "starting" && delivery.status !== "running") ||
       !(routineRetry ? message.sender.kind === "routine" : teammateResult) ||
-      this.#state.idempotency[key] !== undefined
+      key === undefined ||
+      this.waitedForApproval(deliveryId)
     )
       return false;
     this.#rememberIdempotencyKey(key, message.id);
@@ -3449,6 +3454,45 @@ export class MailboxStore {
     yield* this.requeueRefused(deliveryId);
     return true;
   }, Effect.uninterruptible).bind(this);
+
+  restartResumes(deliveryId: string): number {
+    const restarts = [RESTARTED_RESULT_KEY_PREFIX, RESTARTED_AGAIN_KEY_PREFIX].filter(
+      (prefix) => this.#state.idempotency[`${prefix}${deliveryId}`] !== undefined,
+    ).length;
+    return restarts + (this.#deliveryById(deliveryId)?.planContinuation?.turnIds.length ?? 0);
+  }
+
+  waitedForApproval(deliveryId: string): boolean {
+    return this.#state.idempotency[`${APPROVAL_WAIT_KEY_PREFIX}${deliveryId}`] !== undefined;
+  }
+
+  markApprovalWait(deliveryIds: readonly string[], waiting: boolean): void {
+    const changed: Array<{ key: string; previous: string | undefined }> = [];
+    for (const deliveryId of deliveryIds) {
+      const delivery = this.#deliveryById(deliveryId);
+      const key = `${APPROVAL_WAIT_KEY_PREFIX}${deliveryId}`;
+      const previous = this.#state.idempotency[key];
+      if (waiting && delivery && previous === undefined) {
+        this.#rememberIdempotencyKey(key, delivery.messageId);
+        changed.push({ key, previous });
+      } else if (!waiting && previous !== undefined) {
+        delete this.#state.idempotency[key];
+        changed.push({ key, previous });
+      }
+    }
+    if (changed.length === 0) return;
+    this.#idempotencyChanged();
+    try {
+      this.#persist(waiting ? "delivery.approval-wait" : "delivery.approval-settled");
+    } catch (error) {
+      for (const { key, previous } of changed) {
+        if (previous === undefined) delete this.#state.idempotency[key];
+        else this.#state.idempotency[key] = previous;
+      }
+      this.#idempotencyChanged();
+      throw error;
+    }
+  }
 
   requeueForPlan = Effect.fn("MailboxStore.requeueForPlan")(function* (
     this: MailboxStore,

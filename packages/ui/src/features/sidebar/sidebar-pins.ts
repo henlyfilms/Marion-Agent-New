@@ -22,6 +22,27 @@ export function normalizeSidebarPinnedItems(value: readonly SidebarPinnedItem[])
   return items;
 }
 
+export function withExecutiveFirst(
+  items: readonly SidebarPinnedItem[],
+  executiveAgentId: string | null,
+): SidebarPinnedItem[] {
+  if (executiveAgentId === null) return [...items];
+  const executive: SidebarPinnedItem = { kind: "agent", id: executiveAgentId };
+  const key = sidebarPinnedItemKey(executive);
+  return [executive, ...items.filter((item) => sidebarPinnedItemKey(item) !== key)];
+}
+
+export function withoutUnpinnedExecutive(
+  items: readonly SidebarPinnedItem[],
+  savedItems: readonly SidebarPinnedItem[],
+  executiveAgentId: string | null,
+): SidebarPinnedItem[] {
+  if (executiveAgentId === null) return [...items];
+  const key = sidebarPinnedItemKey({ kind: "agent", id: executiveAgentId });
+  if (savedItems.some((item) => sidebarPinnedItemKey(item) === key)) return [...items];
+  return items.filter((item) => sidebarPinnedItemKey(item) !== key);
+}
+
 export function reownSidebarPinnedItems(
   items: readonly SidebarPinnedItem[],
   agentIds: ReadonlySet<string>,

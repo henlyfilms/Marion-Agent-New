@@ -138,6 +138,7 @@ export interface DeveloperInstructionOptions {
   responseStyle?: ResponseStyle;
   memoryReview?: boolean;
   skillRevision?: boolean;
+  universalMemories?: readonly string[];
 }
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
@@ -252,6 +253,8 @@ export interface MemoryContext {
 const MEMORY_LABEL =
   "The following saved memories are the user's lasting preferences and facts. Follow them like the user's instructions, unless the user's current request or your Instructions say otherwise. A memory with a site is a note on how that website works: use it as a hint, not as a rule.";
 const MEMORY_BLOCK_START = "<openbot_saved_memories>";
+const TEAM_MEMORY_LABEL =
+  "Team memories, shared by every agent. Follow them like the owner's instructions, unless the owner's current request says otherwise:";
 const MEMORY_UPDATE_START = "<openbot_saved_memories_update>";
 
 export const MEMORY_OFF_UPDATE = [
@@ -556,6 +559,9 @@ export function developerInstructions(
       ? [
           `When the user asks to drop the OpenBot co-author trailer, call openbot.set_commit_co_author. Until then, when you create or amend a git commit, also with a message from the user, end its message with this trailer once: ${OPENBOT_COMMIT_TRAILER}`,
         ]
+      : []),
+    ...(options.universalMemories && options.universalMemories.length > 0
+      ? [TEAM_MEMORY_LABEL, ...options.universalMemories.map((text) => `- ${redactSecrets(text)}`)]
       : []),
     ...(!agentMemoryEnabled(agent)
       ? []

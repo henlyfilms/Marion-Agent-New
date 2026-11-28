@@ -42,6 +42,7 @@ import { SettingsGeneralTab } from "./SettingsGeneralTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsModelsTab } from "./SettingsModelsTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
+import { SettingsTeamTab } from "./SettingsTeamTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
 import { dynamicIslandSettingsShown, navItem, navItems, type SettingsTab, settingsTabShown } from "./settings-tabs";
 import { createSettingsVoiceStore } from "./settings-voice-store";
@@ -289,6 +290,10 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Tabs.Content value="models" class="settings-modal-tab-panel" data-tab="models">
           <SettingsModelsTab selectMount={modalElement} />
+        </Tabs.Content>
+
+        <Tabs.Content value="team" class="settings-modal-tab-panel" data-tab="team">
+          <SettingsTeamTab />
         </Tabs.Content>
 
         <Tabs.Content value="keyboard" class="settings-modal-tab-panel" data-tab="keyboard">

@@ -797,6 +797,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (!isBoolean(choice)) throw new Error("Invalid default model choice.");
     result[field] = choice;
   }
+  if (value.executive !== undefined) {
+    if (!isBoolean(value.executive)) throw new Error("Invalid executive choice.");
+    result.executive = value.executive;
+  }
   if (value.access !== undefined) {
     if (!isAgentAccess(value.access)) throw new Error("Invalid agent access.");
     result.access = value.access;
