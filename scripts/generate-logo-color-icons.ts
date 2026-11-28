@@ -1,157 +1,179 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { crc32, deflateSync, inflateSync } from "node:zlib";
+import {
+  APP_LOGO_EYES,
+  APP_LOGO_LOBES,
+  APP_LOGO_SIZE,
+  APP_LOGO_STEM_LEAF,
+  APP_LOGO_STEM_STALK,
+  APP_LOGO_STEM_TRANSFORM,
+  appLogoSvg,
+} from "@marion/brand/app-logo-shape";
 import {
   APP_LOGO_COLOR_HEX,
   APP_LOGO_COLORS,
   APP_LOGO_EYE_HEX,
-  DEFAULT_APP_LOGO_COLOR,
-  DEFAULT_APP_LOGO_EYE_HEX,
+  type AppLogoColor,
 } from "@marion/contracts/app-logo-color";
 import { createMarionLogger } from "@marion/logging";
+import { chromium, type Page } from "playwright-core";
 
-type Rgb = readonly [number, number, number];
-
-interface RgbaImage {
-  width: number;
-  height: number;
-  pixels: Buffer;
-}
-
-const SOURCES = ["icon-production.png", "icon-production-macos-safe-area.png"] as const;
 const BUILD = resolve(import.meta.dirname, "../build");
-const OUTPUT = join(BUILD, "logo-colors");
+const LOGO_COLORS = join(BUILD, "logo-colors");
+const ICONSET = join(BUILD, "macos", "icon-production.iconset");
+const TRAY = join(BUILD, "macos", "tray");
+const ICON_SIZE = 1600;
+const SAFE_AREA_TILE = 1288;
+const SAFE_AREA_TOP = 150;
+const LIGHT_EYE = "#040007";
 const logger = createMarionLogger("generate-logo-color-icons");
-const ICON_EYE = hexToRgb(DEFAULT_APP_LOGO_EYE_HEX);
 
-function hexToRgb(hex: string): Rgb {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+const VARIANT_COLORS = {
+  production: { berry: APP_LOGO_COLOR_HEX.marionberry, eye: APP_LOGO_EYE_HEX.marionberry },
+  dev: { berry: "#5eead4", eye: LIGHT_EYE },
+  preview: { berry: "#fbbf24", eye: LIGHT_EYE },
+} as const;
+
+const ICNS_ENTRIES = [
+  { type: "icp4", size: 16 },
+  { type: "icp5", size: 32 },
+  { type: "ic11", size: 32 },
+  { type: "ic12", size: 64 },
+  { type: "ic07", size: 128 },
+  { type: "ic13", size: 256 },
+  { type: "ic08", size: 256 },
+  { type: "ic14", size: 512 },
+  { type: "ic09", size: 512 },
+  { type: "ic10", size: 1024 },
+] as const;
+
+const ICONSET_ENTRIES = [
+  { name: "icon_16x16.png", size: 16 },
+  { name: "icon_16x16@2x.png", size: 32 },
+  { name: "icon_32x32.png", size: 32 },
+  { name: "icon_32x32@2x.png", size: 64 },
+  { name: "icon_128x128.png", size: 128 },
+  { name: "icon_128x128@2x.png", size: 256 },
+  { name: "icon_256x256.png", size: 256 },
+  { name: "icon_256x256@2x.png", size: 512 },
+  { name: "icon_512x512.png", size: 512 },
+  { name: "icon_512x512@2x.png", size: 1024 },
+] as const;
+
+function fullBleedPage(svg: string, size: number): string {
+  return `<!doctype html><html><body style="margin:0;background:transparent"><div style="width:${size}px;height:${size}px">${svg.replace("<svg ", `<svg style="display:block;width:${size}px;height:${size}px" `)}</div></body></html>`;
 }
 
-const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-function decodePng(file: Buffer): RgbaImage {
-  if (!file.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error("The file is not a PNG.");
-  let width = 0;
-  let height = 0;
-  const data: Buffer[] = [];
-  for (let offset = 8; offset < file.length; ) {
-    const length = file.readUInt32BE(offset);
-    const type = file.toString("latin1", offset + 4, offset + 8);
-    const body = file.subarray(offset + 8, offset + 8 + length);
-    if (type === "IHDR") {
-      width = body.readUInt32BE(0);
-      height = body.readUInt32BE(4);
-      if (body[8] !== 8 || body[9] !== 6 || body[12] !== 0) {
-        throw new Error("The icon must be an 8-bit RGBA PNG with no interlace.");
-      }
-    } else if (type === "IDAT") data.push(body);
-    offset += 12 + length;
-  }
-  const rows = inflateSync(Buffer.concat(data));
-  const stride = width * 4;
-  const pixels = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y += 1) {
-    const filter = rows[y * (stride + 1)];
-    for (let x = 0; x < stride; x += 1) {
-      const raw = rows[y * (stride + 1) + 1 + x] ?? 0;
-      const left = x >= 4 ? (pixels[y * stride + x - 4] ?? 0) : 0;
-      const up = y > 0 ? (pixels[(y - 1) * stride + x] ?? 0) : 0;
-      const upLeft = x >= 4 && y > 0 ? (pixels[(y - 1) * stride + x - 4] ?? 0) : 0;
-      pixels[y * stride + x] = (raw + unfilter(filter, left, up, upLeft)) & 255;
-    }
-  }
-  return { width, height, pixels };
+function safeAreaPage(svg: string, size: number): string {
+  const tile = Math.round((SAFE_AREA_TILE / ICON_SIZE) * size);
+  const left = Math.round((size - tile) / 2);
+  const top = Math.round((SAFE_AREA_TOP / ICON_SIZE) * size);
+  const shadow = Math.round(size * 0.012);
+  return `<!doctype html><html><body style="margin:0;background:transparent"><div style="position:relative;width:${size}px;height:${size}px"><div style="position:absolute;left:${left}px;top:${top}px;width:${tile}px;height:${tile}px;filter:drop-shadow(0 ${shadow}px ${shadow * 2}px rgba(0,0,0,.35))">${svg.replace("<svg ", `<svg style="display:block;width:${tile}px;height:${tile}px" `)}</div></div></body></html>`;
 }
 
-function unfilter(filter: number | undefined, left: number, up: number, upLeft: number): number {
-  switch (filter) {
-    case 0:
-      return 0;
-    case 1:
-      return left;
-    case 2:
-      return up;
-    case 3:
-      return Math.floor((left + up) / 2);
-    case 4: {
-      const estimate = left + up - upLeft;
-      const toLeft = Math.abs(estimate - left);
-      const toUp = Math.abs(estimate - up);
-      const toUpLeft = Math.abs(estimate - upLeft);
-      if (toLeft <= toUp && toLeft <= toUpLeft) return left;
-      return toUp <= toUpLeft ? up : upLeft;
-    }
-    default:
-      throw new Error(`Unknown PNG filter ${filter}.`);
-  }
+function traySvg(): string {
+  const lobes = APP_LOGO_LOBES.map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}"/>`).join("");
+  const { rx, ry, tilt } = APP_LOGO_EYES;
+  const eyes = [APP_LOGO_EYES.left, APP_LOGO_EYES.right]
+    .map(
+      (eye) =>
+        `<ellipse cx="${eye.cx}" cy="${eye.cy}" rx="${rx * 1.15}" ry="${ry * 1.15}" transform="rotate(${tilt} ${eye.cx} ${eye.cy})"/>`,
+    )
+    .join("");
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="10 0 220 220">`,
+    "<title>Marion Agent menu bar icon</title>",
+    `<defs><mask id="eyes" maskUnits="userSpaceOnUse" x="0" y="0" width="${APP_LOGO_SIZE}" height="${APP_LOGO_SIZE}"><rect width="${APP_LOGO_SIZE}" height="${APP_LOGO_SIZE}" fill="#fff"/><g fill="#000">${eyes}</g></mask></defs>`,
+    `<g mask="url(#eyes)"><g transform="${APP_LOGO_STEM_TRANSFORM}"><path d="${APP_LOGO_STEM_STALK}" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/><path d="${APP_LOGO_STEM_LEAF}" fill="#000"/></g><g fill="#000">${lobes}</g></g>`,
+    "</svg>",
+  ].join("");
 }
 
-function encodePng(image: RgbaImage): Buffer {
-  const stride = image.width * 4;
-  const rows = Buffer.alloc((stride + 1) * image.height);
-  for (let y = 0; y < image.height; y += 1) {
-    rows[y * (stride + 1)] = 2;
-    for (let x = 0; x < stride; x += 1) {
-      const up = y > 0 ? (image.pixels[(y - 1) * stride + x] ?? 0) : 0;
-      rows[y * (stride + 1) + 1 + x] = ((image.pixels[y * stride + x] ?? 0) - up) & 255;
-    }
-  }
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(image.width, 0);
-  header.writeUInt32BE(image.height, 4);
-  header.set([8, 6, 0, 0, 0], 8);
-  return Buffer.concat([
-    PNG_SIGNATURE,
-    pngChunk("IHDR", header),
-    pngChunk("IDAT", deflateSync(rows, { level: 9 })),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
+async function render(page: Page, html: string, size: number): Promise<Buffer> {
+  await page.setViewportSize({ width: size, height: size });
+  await page.setContent(html);
+  return page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
 }
 
-function pngChunk(type: string, body: Buffer): Buffer {
-  const chunk = Buffer.alloc(12 + body.length);
-  chunk.writeUInt32BE(body.length, 0);
-  chunk.write(type, 4, "latin1");
-  body.copy(chunk, 8);
-  chunk.writeUInt32BE(crc32(chunk.subarray(4, 8 + body.length)), 8 + body.length);
-  return chunk;
+function icns(entries: ReadonlyArray<{ type: string; png: Buffer }>): Buffer {
+  const chunks = entries.map(({ type, png }) => {
+    const header = Buffer.alloc(8);
+    header.write(type, 0, "latin1");
+    header.writeUInt32BE(png.length + 8, 4);
+    return Buffer.concat([header, png]);
+  });
+  const body = Buffer.concat(chunks);
+  const header = Buffer.alloc(8);
+  header.write("icns", 0, "latin1");
+  header.writeUInt32BE(body.length + 8, 4);
+  return Buffer.concat([header, body]);
 }
 
-function recolor(pixels: Buffer, source: Rgb, target: Rgb, targetEye: Rgb): Buffer {
-  const result = Buffer.from(pixels);
-  const axis = [0, 1, 2].map((channel) => (source[channel] ?? 0) - (ICON_EYE[channel] ?? 0));
-  const axisLength = axis.reduce((sum, value) => sum + value ** 2, 0);
-  for (let offset = 0; offset + 3 < result.length; offset += 4) {
-    if (result[offset + 3] === 0) continue;
-    let along = 0;
-    for (let channel = 0; channel < 3; channel += 1) {
-      along += ((result[offset + channel] ?? 0) - (ICON_EYE[channel] ?? 0)) * (axis[channel] ?? 0);
-    }
-    const position = Math.min(1, Math.max(0, along / axisLength));
-    for (let channel = 0; channel < 3; channel += 1) {
-      const eye = targetEye[channel] ?? 0;
-      result[offset + channel] = Math.round(eye + position * ((target[channel] ?? 0) - eye));
-    }
-  }
-  return result;
+function colorsFor(color: AppLogoColor) {
+  return { berry: APP_LOGO_COLOR_HEX[color], eye: APP_LOGO_EYE_HEX[color] };
 }
 
-await mkdir(OUTPUT, { recursive: true });
-const source = hexToRgb(APP_LOGO_COLOR_HEX[DEFAULT_APP_LOGO_COLOR]);
-for (const file of SOURCES) {
-  const image = decodePng(await readFile(join(BUILD, file)));
-  for (const color of APP_LOGO_COLORS) {
-    if (color === DEFAULT_APP_LOGO_COLOR) continue;
-    const name = file.replace("production", color);
-    const pixels = recolor(
-      image.pixels,
-      source,
-      hexToRgb(APP_LOGO_COLOR_HEX[color]),
-      hexToRgb(APP_LOGO_EYE_HEX[color]),
+const browser = await chromium.launch({ executablePath: process.env.MARION_ICON_CHROMIUM });
+try {
+  const page = await browser.newPage({ deviceScaleFactor: 1 });
+  await mkdir(LOGO_COLORS, { recursive: true });
+  await mkdir(ICONSET, { recursive: true });
+  await mkdir(TRAY, { recursive: true });
+
+  await writeFile(join(BUILD, "icon.svg"), `${appLogoSvg(VARIANT_COLORS.production)}\n`);
+  logger.info("Wrote build/icon.svg");
+
+  for (const [variant, colors] of Object.entries(VARIANT_COLORS)) {
+    const svg = appLogoSvg(colors);
+    await writeFile(join(BUILD, `icon-${variant}.png`), await render(page, fullBleedPage(svg, ICON_SIZE), ICON_SIZE));
+    await writeFile(
+      join(BUILD, `icon-${variant}-macos-safe-area.png`),
+      await render(page, safeAreaPage(svg, ICON_SIZE), ICON_SIZE),
     );
-    await writeFile(join(OUTPUT, name), encodePng({ ...image, pixels }));
-    logger.info(`Wrote build/logo-colors/${name}`);
+    logger.info(`Wrote build/icon-${variant}.png and its macOS safe-area icon`);
   }
+
+  for (const color of APP_LOGO_COLORS) {
+    if (color === "marionberry") continue;
+    const svg = appLogoSvg(colorsFor(color));
+    await writeFile(
+      join(LOGO_COLORS, `icon-${color}.png`),
+      await render(page, fullBleedPage(svg, ICON_SIZE), ICON_SIZE),
+    );
+    await writeFile(
+      join(LOGO_COLORS, `icon-${color}-macos-safe-area.png`),
+      await render(page, safeAreaPage(svg, ICON_SIZE), ICON_SIZE),
+    );
+    logger.info(`Wrote build/logo-colors/icon-${color}.png`);
+  }
+
+  const productionSvg = appLogoSvg(VARIANT_COLORS.production);
+  const pngBySize = new Map<number, Buffer>();
+  for (const size of new Set([...ICNS_ENTRIES, ...ICONSET_ENTRIES].map((entry) => entry.size))) {
+    pngBySize.set(size, await render(page, safeAreaPage(productionSvg, size), size));
+  }
+  const pngOf = (size: number): Buffer => {
+    const png = pngBySize.get(size);
+    if (!png) throw new Error(`No ${size} px icon was drawn.`);
+    return png;
+  };
+  for (const entry of ICONSET_ENTRIES) await writeFile(join(ICONSET, entry.name), pngOf(entry.size));
+  await writeFile(
+    join(BUILD, "icon-production.icns"),
+    icns(ICNS_ENTRIES.map((entry) => ({ type: entry.type, png: pngOf(entry.size) }))),
+  );
+  logger.info("Wrote build/icon-production.icns and build/macos/icon-production.iconset");
+
+  const tray = traySvg();
+  await writeFile(join(TRAY, "tray-template.svg"), `${tray}\n`);
+  for (const [name, size] of [
+    ["trayTemplate.png", 18],
+    ["trayTemplate@2x.png", 36],
+  ] as const) {
+    await writeFile(join(TRAY, name), await render(page, fullBleedPage(tray, size), size));
+  }
+  logger.info("Wrote the menu bar templates");
+} finally {
+  await browser.close();
 }

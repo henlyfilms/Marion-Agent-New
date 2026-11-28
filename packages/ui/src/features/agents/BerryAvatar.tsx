@@ -1,6 +1,7 @@
 import { BERRY_AVATAR_GEOMETRY } from "@marion/brand/berry-avatar-geometry";
 import type { AgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
 import { createUniqueId, For, Show } from "solid-js";
+import { createWorkFx, WorkFxLayer } from "./WorkFx";
 
 export interface BerryAvatarAppearance {
   shape: AgentAvatarShape;
@@ -10,6 +11,8 @@ export interface BerryAvatarAppearance {
 
 export interface BerryAvatarProps extends BerryAvatarAppearance {
   color: string;
+  working?: boolean | undefined;
+  seed?: string | undefined;
   class?: string | undefined;
   style?: Record<string, string> | undefined;
 }
@@ -20,6 +23,11 @@ export function BerryAvatar(props: BerryAvatarProps) {
   const gradientId = `berry-${createUniqueId()}`;
   const geometry = () => BERRY_AVATAR_GEOMETRY[props.shape];
   const style = () => ({ ...props.style, "--berry-avatar-glow": props.color });
+  const fx = createWorkFx(
+    () => props.working === true,
+    () => props.seed ?? `${props.shape}${props.color}`,
+    () => props.color,
+  );
   return (
     <span
       class={`${props.class ?? ""} berry-avatar`}
@@ -27,8 +35,11 @@ export function BerryAvatar(props: BerryAvatarProps) {
       data-avatar="berry"
       data-berry-shape={props.shape}
       data-glow={props.glow ? "true" : undefined}
+      data-working={fx() ? "true" : undefined}
+      data-eyes={fx()?.eyes}
       aria-hidden="true"
     >
+      <Show when={fx()}>{(state) => <WorkFxLayer fx={state()} layer="back" />}</Show>
       <svg class="berry-avatar-svg" viewBox="0 0 100 100" aria-hidden="true">
         <defs>
           <radialGradient id={gradientId} gradientUnits="userSpaceOnUse" cx="38" cy="30" r="71" fx="33" fy="24">
@@ -64,6 +75,7 @@ export function BerryAvatar(props: BerryAvatarProps) {
           </For>
         </g>
       </svg>
+      <Show when={fx()}>{(state) => <WorkFxLayer fx={state()} layer="front" />}</Show>
     </span>
   );
 }

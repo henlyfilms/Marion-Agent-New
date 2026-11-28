@@ -19,16 +19,18 @@ its items here. Tick an item only after you saw the result in the installed app.
 
 ## Icons
 
-The icons come from `build/icon.svg`. A Linux session made the PNG files, the `.icns` file (Pillow)
-and `build/macos/icon-production.iconset`. These checks need a Mac:
+The icons come from `appLogoSvg` in `packages/brand/src/app-logo-shape.ts`.
+`bun scripts/generate-logo-color-icons.ts` writes `build/icon.svg`, the PNG files, the `.icns` file
+and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chromium binary). These checks need a Mac:
 
 - [ ] Rebuild the `.icns` with Apple's tool and compare:
       `iconutil -c icns build/macos/icon-production.iconset -o /tmp/marion.icns`. If it differs from
       `build/icon-production.icns` in Finder Get Info, copy it over and commit it.
-- [ ] The Dock, Finder, Launchpad, the About panel and Cmd+Tab show the blue rounded square with a
-      white M. Nothing shows the old Marion Agent logo.
-- [ ] The menu bar (tray) icon shows the M and follows the light and dark menu bar.
-- [ ] Settings > Logo color changes the Dock icon in a release build (Cobalt is the default).
+- [ ] The Dock, Finder, Launchpad, the About panel and Cmd+Tab show the purple Marion berry on a
+      dark rounded tile. Nothing shows the blue M or the OpenBot logo.
+- [ ] The menu bar (tray) icon shows the berry with its eyes cut out and follows the light and dark
+      menu bar.
+- [ ] Settings > Logo color changes the Dock icon in a release build (Marionberry is the default).
 - [ ] The DMG window shows the app icon and the Applications link.
 
 ## Themes

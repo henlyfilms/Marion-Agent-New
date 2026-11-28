@@ -168,6 +168,8 @@ export function AgentAvatar(props: AgentAvatarProps) {
               glow={appearance().glow}
               stemColor={appearance().stemColor}
               color={berryColor()}
+              working={PLUSH_MOODS[mood()].busy && ambientMotion()}
+              seed={props.agent?.id ?? seed()}
               class={className()}
               style={props.style}
             />

@@ -70,7 +70,6 @@ import {
   ShieldCheck,
   Shuffle,
   SlidersHorizontal,
-  SlidingTabs,
   Switch,
   SwitchField,
   Text,
@@ -80,7 +79,6 @@ import { normalizeAvatarFile } from "@marion/ui/avatar-image";
 import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
-  AVATAR_STYLES,
   type AvatarColorChoice,
   type AvatarStyle,
   avatarDefaultSeed,
@@ -1260,24 +1258,8 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     </Show>
                     <div class="avatar-editor-divider" />
                     <div class="avatar-editor-heading">
-                      <span>{t("agentSettings.avatar.shape")}</span>
+                      <span>{t("agentSettings.avatar.color")}</span>
                       <div class="avatar-editor-heading-end">
-                        <SlidingTabs.Root
-                          value={avatarStyle()}
-                          onChange={(value) => {
-                            const style = AVATAR_STYLES.find((option) => option === value);
-                            if (style && style !== avatarStyle()) void selectAvatarFace({ style });
-                          }}
-                        >
-                          <SlidingTabs.List class="avatar-style-tabs" aria-label={t("agentSettings.avatar.style")}>
-                            <SlidingTabs.Trigger value="plush">
-                              {t("agentSettings.avatar.stylePlush")}
-                            </SlidingTabs.Trigger>
-                            <SlidingTabs.Trigger value="flat">
-                              {t("agentSettings.avatar.styleFlat")}
-                            </SlidingTabs.Trigger>
-                          </SlidingTabs.List>
-                        </SlidingTabs.Root>
                         <div class="avatar-editor-actions">
                           <Show when={draft.avatar.seed !== avatarResetSeed()}>
                             <IconButton
@@ -1304,69 +1286,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                           </IconButton>
                         </div>
                       </div>
-                    </div>
-                    <fieldset class="avatar-face-grid avatar-shape-grid" aria-label={t("agentSettings.avatar.shapes")}>
-                      <For each={SUPPORTED_AVATAR_SILHOUETTES}>
-                        {(shape, index) => (
-                          <Button
-                            variant="ghost"
-                            type="button"
-                            class={[
-                              "avatar-face-choice",
-                              { "avatar-choice-selected": !avatarUrl() && avatarFace().shape === shape },
-                            ]}
-                            aria-label={t("agentSettings.avatar.shapeOption", { number: index() + 1 })}
-                            aria-pressed={!avatarUrl() && avatarFace().shape === shape ? "true" : "false"}
-                            data-cuelume-tap="select"
-                            onClick={() => void selectAvatarFace({ shape })}
-                          >
-                            <AgentAvatar
-                              seed={draft.avatar.seed}
-                              hue={draft.avatar.hue}
-                              color={draft.avatar.color}
-                              shape={shape}
-                              transition="cut"
-                            />
-                          </Button>
-                        )}
-                      </For>
-                    </fieldset>
-                    <div class="avatar-editor-divider" />
-                    <div class="avatar-editor-heading">
-                      <span>{t("agentSettings.avatar.eyes")}</span>
-                    </div>
-                    <fieldset
-                      class="avatar-face-grid avatar-eyes-grid"
-                      aria-label={t("agentSettings.avatar.eyesLabel")}
-                    >
-                      <For each={AVATAR_EXPRESSIONS}>
-                        {(expression, index) => (
-                          <Button
-                            variant="ghost"
-                            type="button"
-                            class={[
-                              "avatar-face-choice",
-                              { "avatar-choice-selected": !avatarUrl() && avatarFace().expression === expression },
-                            ]}
-                            aria-label={t("agentSettings.avatar.eyesOption", { number: index() + 1 })}
-                            aria-pressed={!avatarUrl() && avatarFace().expression === expression ? "true" : "false"}
-                            data-cuelume-tap="select"
-                            onClick={() => void selectAvatarFace({ expression })}
-                          >
-                            <AgentAvatar
-                              seed={draft.avatar.seed}
-                              hue={draft.avatar.hue}
-                              color={draft.avatar.color}
-                              expression={expression}
-                              transition="cut"
-                            />
-                          </Button>
-                        )}
-                      </For>
-                    </fieldset>
-                    <div class="avatar-editor-divider" />
-                    <div class="avatar-editor-heading">
-                      <span>{t("agentSettings.avatar.color")}</span>
                     </div>
                     <fieldset class="avatar-color-grid" aria-label={t("agentSettings.avatar.colorLabel")}>
                       <Button

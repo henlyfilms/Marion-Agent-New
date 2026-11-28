@@ -1,4 +1,5 @@
 export const APP_LOGO_COLORS = [
+  "marionberry",
   "cobalt",
   "rose",
   "terracotta",
@@ -14,9 +15,10 @@ export const APP_LOGO_COLORS = [
 
 export type AppLogoColor = (typeof APP_LOGO_COLORS)[number];
 
-export const DEFAULT_APP_LOGO_COLOR: AppLogoColor = "cobalt";
+export const DEFAULT_APP_LOGO_COLOR: AppLogoColor = "marionberry";
 
 export const APP_LOGO_COLOR_HEX = {
+  marionberry: "#6233d9",
   cobalt: "#2f6fed",
   lavender: "#d6adf2",
   green: "#7cc68a",
@@ -30,11 +32,12 @@ export const APP_LOGO_COLOR_HEX = {
   white: "#fefdff",
 } as const satisfies Record<AppLogoColor, `#${string}`>;
 
-export const DEFAULT_APP_LOGO_EYE_HEX = "#ffffff";
+export const DEFAULT_APP_LOGO_EYE_HEX = "#fff9fc";
 
 const LIGHT_BODY_EYE_HEX = "#040007";
 
 export const APP_LOGO_EYE_HEX = {
+  marionberry: DEFAULT_APP_LOGO_EYE_HEX,
   cobalt: DEFAULT_APP_LOGO_EYE_HEX,
   lavender: LIGHT_BODY_EYE_HEX,
   green: LIGHT_BODY_EYE_HEX,

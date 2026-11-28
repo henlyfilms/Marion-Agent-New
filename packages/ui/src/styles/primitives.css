@@ -2101,6 +2101,9 @@ html.ui-textarea-resizing {
 .ui-plush-ball {
   display: block;
   width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  overflow: visible;
   max-width: none;
   user-select: none;
   -webkit-user-drag: none;
@@ -2112,18 +2115,19 @@ html.ui-textarea-resizing {
   inset: 0;
   display: block;
   width: 100%;
+  height: 100%;
   max-width: none;
   user-select: none;
   -webkit-user-drag: none;
 }
 
 .ui-plush-eye {
-  transform-origin: 35.6% 48.1%;
+  transform-origin: 39% 53.4%;
   transition: scale var(--marion-duration-overlay) var(--marion-ease-out);
 }
 
 .ui-plush-eye[data-side="right"] {
-  transform-origin: 64.4% 48.1%;
+  transform-origin: 65% 53.4%;
 }
 
 .ui-plush-mascot[data-face="wide"] .ui-plush-eye {

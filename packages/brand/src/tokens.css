@@ -138,13 +138,24 @@
   --marion-felt-amber-bottom: rgb(203 104 12);
   --marion-felt-cream: #f6efe2;
   --marion-felt-cream-stroke: #efe4d2;
-  --marion-logo-production: #2f6fed;
+  --marion-logo-production: #6233d9;
   --marion-logo-eye: #040007;
 
-  --marion-logo-production-eye: #ffffff;
+  --marion-logo-production-eye: #fff9fc;
 
   --marion-logo-dev: #5eead4;
   --marion-berry-eye: #fff9fc;
+  --marion-berry-plum-light: #8f66ee;
+  --marion-berry-plum: #6233d9;
+  --marion-berry-plum-shade: #43209f;
+  --marion-berry-blue-light: #7fa2ff;
+  --marion-berry-blue: #3d63e0;
+  --marion-berry-blue-shade: #26389a;
+  --marion-berry-raspberry-light: #ff86a8;
+  --marion-berry-raspberry: #e0436f;
+  --marion-berry-raspberry-shade: #9c1f45;
+  --marion-work-fx-spark: #ffffff;
+  --marion-mask-opaque: #000000;
   --marion-logo-preview: #fbbf24;
   --marion-unread-surface: #74b9ff;
   --marion-unread-text: #07131f;

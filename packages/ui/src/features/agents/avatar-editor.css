@@ -61,11 +61,6 @@
   gap: var(--marion-space-2);
 }
 
-.avatar-style-tabs {
-  text-transform: none;
-  letter-spacing: normal;
-}
-
 .avatar-editor-actions {
   display: flex;
   align-items: center;
@@ -243,17 +238,6 @@
   --server-plush-logo-size: 30px;
 
   max-width: none;
-}
-
-.avatar-eyes-grid .avatar-face-choice {
-  height: 46px;
-}
-
-.avatar-eyes-grid .agent-avatar {
-  --agent-avatar-optical-offset: calc(38px * -0.14);
-
-  width: 38px;
-  height: 38px;
 }
 
 .avatar-color-grid {
