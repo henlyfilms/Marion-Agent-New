@@ -1,12 +1,10 @@
 import type { MarketplaceSkillSummary } from "@openbot/contracts/ipc";
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import {
   ArrowRight,
   Button,
   Check,
   ErrorReference,
   IconButton,
-  Link2,
   Plug,
   Puzzle,
   Skeleton,
@@ -22,7 +20,7 @@ import { CONNECTOR_LISTINGS } from "../connectors/connector-catalog";
 import { XTile } from "../settings/brand-marks";
 import { LogoTile } from "../settings/IntegrationLayout";
 import type { MarketplaceListing } from "./marketplace-listing";
-import type { MarketplaceApp, MarketplaceModel } from "./marketplace-model";
+import type { MarketplaceApp } from "./marketplace-model";
 
 export function DetailState(props: {
   status: "loading" | "loaded" | "failed";
@@ -52,16 +50,6 @@ export function DetailState(props: {
       </Match>
       <Match when={props.status === "loaded"}>{props.children}</Match>
     </Switch>
-  );
-}
-
-export function CopyListingLink(props: { model: MarketplaceModel; link: MarketplaceListingLink }) {
-  const { t } = useText();
-  return (
-    <Button type="button" variant="outline" size="sm" onClick={() => props.model.copyListingLink(props.link)}>
-      <Link2 aria-hidden="true" />
-      {t("plugin.copyLink")}
-    </Button>
   );
 }
 

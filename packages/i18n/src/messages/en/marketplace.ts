@@ -112,10 +112,6 @@ export const messages = defineMessages("marketplace", {
   "marketplace.app.custom": "MCP server",
   "marketplace.app.githubTagline": "Repositories, issues and pull requests",
   "marketplace.app.onePasswordTagline": "Sign in to sites with logins you share",
-  "marketplace.app.slackTagline": "Mentions and direct messages in Slack",
-  "marketplace.app.discordTagline": "Mentions and direct messages in Discord",
-  "marketplace.app.telegramTagline": "Groups and direct chats in Telegram",
-  "marketplace.app.whatsappTagline": "Your own chat and the people you allow in WhatsApp",
   "marketplace.app.bitwardenTagline": "Sign in to sites with logins from a shared folder",
   "marketplace.app.protonPassTagline": "Sign in to sites with logins from a shared vault",
   "marketplace.xApp.title": "X",
@@ -685,7 +681,6 @@ export const messages = defineMessages("marketplace", {
   "marketplace.error.skillPartial": "{name} did not change on these agents: {agents}. {reason}",
 
   "marketplace.error.openLink": "Could not open the link.",
-  "marketplace.error.copyLink": "Could not copy the link.",
   "marketplace.error.connectNoServer": "Select a local server to connect this app.",
   "marketplace.error.installNoServer": "Select a local server to install a plugin.",
   "marketplace.error.installNoAgent": "Choose an agent to install this plugin's skills.",

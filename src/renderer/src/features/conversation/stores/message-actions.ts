@@ -13,7 +13,6 @@ import type { ConversationReaction, InstalledSkill, MessageReaction } from "@ope
 import type { AgentMessage } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
-import { desktopAnalytics } from "../../../analytics";
 import { writeClipboardText } from "../../../clipboard";
 import { copiedFileRead, copyMessageWithAttachments } from "../composer-clipboard";
 import type { StoredQueueEdit } from "../composer-draft";
@@ -149,7 +148,6 @@ export function createMessageActions(deps: MessageActionsDeps) {
     const agentId = deps.props.agent?.id;
     if (!agentId) return;
     const target = { agentId, serverId: deps.props.server?.id ?? "local" };
-    const analytics = desktopAnalytics.scope();
     deps.setOpenReactionMessageId(null);
     deps.setExpandedEmojiMessageId(null);
     const request = holdReaction(message.id, emoji, reactionState(serverMessage(message.id) ?? message));
@@ -160,14 +158,8 @@ export function createMessageActions(deps: MessageActionsDeps) {
         emoji,
       });
       settleReaction(message.id, request, false);
-      analytics.track("reaction_action", { action: emoji ? "add" : "remove", result: "succeeded" });
     } catch (error) {
       settleReaction(message.id, request, true);
-      analytics.track("reaction_action", {
-        action: emoji ? "add" : "remove",
-        result: "failed",
-        failure_code: "reaction_failed",
-      });
       deps.setComposerError(errorMessage(error, t("chat.actions.reactionFailed")), target);
     }
   }

@@ -34,7 +34,6 @@ export interface MarketplaceCalls {
   pasteSignInAddress?: ((url: string, address: string, serverId: string) => Promise<void>) | undefined;
   copySignInLink?: ((url: string, serverId: string) => Promise<void>) | undefined;
   macAutomation?: SkillsPort["macAutomation"]["request"] | undefined;
-  shareOrigin?: string | undefined;
 }
 
 interface MarketplaceMcpAccessCalls {

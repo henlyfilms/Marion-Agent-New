@@ -25,7 +25,6 @@ import {
   type UpdateHostIdentityInput,
   WORKFLOW_UNLINKED_CONNECTION,
 } from "@openbot/contracts/ipc";
-import { copiedTransferUpload } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 
@@ -415,12 +414,10 @@ try {
   const target = profile("target");
   const released = profile("released");
   const copied = profile("copied");
-  const copiedOnPhone = profile("copied-on-phone");
   await runCauseEffect(source.agents.initialize());
   await runCauseEffect(target.agents.initialize());
   await runCauseEffect(released.agents.initialize());
   await runCauseEffect(copied.agents.initialize());
-  await runCauseEffect(copiedOnPhone.agents.initialize());
 
   const create = (name: string) =>
     runCauseEffect(
@@ -1265,17 +1262,8 @@ try {
       name.startsWith("library/"),
     ) && Object.keys(unzipSync(exportedCopy)).some((name) => name.startsWith("library/")),
   );
-  const phoneUpload = copiedTransferUpload({
-    name: "copy.zip",
-    mimeType: "application/zip",
-    base64: Buffer.from(exportedCopy).toString("base64"),
-  });
-  assert.ok(phoneUpload, "The mobile copy could not read the file.");
-  const phoneFile = join(root, "copy-on-phone.zip");
-  await writeFile(phoneFile, Buffer.from(phoneUpload.base64, "base64"));
   await runCauseEffect(source.transfer.keepCopiedSettings(copyFile));
   const copiedBytes = new Uint8Array(await readFile(copyFile));
-  pass("desktop and mobile make the same copy", sha(copiedBytes) === sha(new Uint8Array(await readFile(phoneFile))));
   pass("the copy does not copy the files again", copiedBytes.length < exportedCopy.length + 64 * 1024);
   const copyEntries = unzipSync(copiedBytes);
   const copyManifest: {
@@ -1304,10 +1292,7 @@ try {
     "the copy leaves the shared skills out",
     copyManifest.sharedSkills === undefined && !Object.keys(copyEntries).some((name) => name.startsWith("library/")),
   );
-  for (const [label, destination, path] of [
-    ["desktop", copied, copyFile],
-    ["mobile", copiedOnPhone, phoneFile],
-  ] as const) {
+  for (const [label, destination, path] of [["desktop", copied, copyFile]] as const) {
     const copyPreview = await runCauseEffect(destination.transfer.stage(path));
     await runCauseEffect(
       destination.transfer.apply({

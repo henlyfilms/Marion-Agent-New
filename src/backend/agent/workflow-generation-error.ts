@@ -1,6 +1,6 @@
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { type CauseCode, classifyFailure } from "@openbot/telemetry";
+import { type CauseCode, classifyFailure } from "@openbot/user-errors/failure-cause";
 import type { AgentProvider } from "../agent-client";
 import { isSpentBalanceDiagnostic } from "./provider-diagnostics";
 import { providerLabel } from "./thread-items";

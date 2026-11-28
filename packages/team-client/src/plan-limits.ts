@@ -6,21 +6,12 @@ import {
   accountUsageCoversModel,
   agentProviderDescriptor,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  decodeUsageCredits,
   type HostProviderAccounts,
-  isAccountUsage,
   isAgentProvider,
   keepUsageCredits,
-  type UsageCredits,
   usageQuotaForModel,
-  withUsageCredits,
 } from "@openbot/contracts/ipc";
-import { decodeRecord } from "@openbot/contracts/ipc-decoding";
-import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
-import { USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
-import { Effect, Schema } from "effect";
-import { listProviderAccounts, providerAccountUsage } from "./team-admin-requests";
-import type { TeamApiRequest } from "./team-api-requests";
+import { Schema } from "effect";
 
 export type PlanLimitTone = "neutral" | "warning" | "critical";
 
@@ -184,52 +175,6 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
 function withoutReadFailed({ readFailed: _readFailed, ...limit }: AccountUsageLimit): AccountUsageLimit {
   return limit;
 }
-
-function decodeAccountUsage(value: unknown): AccountUsage {
-  if (!isAccountUsage(value)) throw new Error("The server returned invalid usage limits.");
-  return value;
-}
-
-export function readUsageCredits(request: TeamApiRequest): Effect.Effect<UsageCredits[]> {
-  return Effect.tryPromise(() =>
-    request(
-      "POST",
-      USAGE_CREDITS_ROUTES.list,
-      (value) => decodeUsageCredits(decodeRecord(value, "usage credits").accounts),
-      {},
-    ),
-  ).pipe(Effect.orElseSucceed(() => []));
-}
-
-export const readPlanLimits = Effect.fn("TeamClient.readPlanLimits")(function* (
-  request: TeamApiRequest,
-  accounts: boolean,
-  credits = false,
-): Effect.fn.Return<PlanLimits, PlanLimitsRequestError> {
-  const signIns = Effect.tryPromise({
-    try: () => request("GET", TEAM_API_ROUTES.agents.usage, decodeAccountUsage),
-    catch: (cause) => new PlanLimitsRequestError({ cause }),
-  });
-  const creditRows = credits ? readUsageCredits(request) : Effect.succeed([]);
-  if (!accounts) {
-    const [signInUsage, rows] = yield* Effect.all([signIns, creditRows], { concurrency: "unbounded" });
-    return { usage: withUsageCredits(withSignInUsage(null, signInUsage), rows), accounts: null };
-  }
-  const [signInUsage, extra, rows] = yield* Effect.all(
-    [
-      signIns,
-      Effect.all([providerAccountUsage(request), listProviderAccounts(request)], {
-        concurrency: "unbounded",
-      }).pipe(Effect.orElseSucceed(() => null)),
-      creditRows,
-    ],
-    { concurrency: "unbounded" },
-  );
-  return {
-    usage: withUsageCredits(withSignInUsage(extra?.[0], signInUsage), rows),
-    accounts: extra?.[1].providers ?? null,
-  };
-});
 
 export interface SpentUsageWindow {
   slot: "primary" | "secondary";

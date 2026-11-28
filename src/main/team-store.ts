@@ -14,7 +14,6 @@ import { promisify } from "node:util";
 import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import { type HostKeyHandover, hostKeyHandoverStatement } from "@openbot/contracts/host-key-handover";
 import { DEFAULT_TEAM_MEMBER_LIMIT, INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { permanentInviteExpiresAt } from "@openbot/contracts/invite-links";
 import {
   type AvatarColor,
   type AvatarImageInput,
@@ -77,6 +76,7 @@ class TeamStoreFiles extends Context.Service<
   );
 }
 
+const PERMANENT_INVITE_EXPIRES_AT = new Date(8_640_000_000_000_000).toISOString();
 const scrypt = promisify(scryptCallback);
 export const TEAM_STORE_FILE = "openbot-team-server-v2.json";
 export const LEGACY_TEAM_STORE_FILE = "openbot-team-server-v1.json";
@@ -1109,7 +1109,7 @@ export class TeamStore {
         id: randomUUID(),
         tokenHash: hashToken(token),
         role,
-        expiresAt: permanent ? permanentInviteExpiresAt() : new Date(Date.now() + INVITE_TTL_MS).toISOString(),
+        expiresAt: permanent ? PERMANENT_INVITE_EXPIRES_AT : new Date(Date.now() + INVITE_TTL_MS).toISOString(),
         usedAt: null,
         email,
         permanent,

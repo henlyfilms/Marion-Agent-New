@@ -31,7 +31,7 @@ import { CATALOG_PIN_MOVES, McpServerStore } from "../src/backend/mcp-server-sto
 import { startStdioMcpRelay } from "../src/backend/mcp-stdio-relay";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
-import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/analytics-plugin-catalog";
+import { catalogPluginSlug, loadCatalogPluginServers } from "../src/main/plugin-catalog-servers";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/agent-mcp-tools-e2e");
 const URL_SECRET = "url-secret-7f3a91";

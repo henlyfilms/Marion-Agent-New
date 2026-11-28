@@ -64,9 +64,7 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { desktopAnalytics } from "../../analytics";
 import { writeClipboardText } from "../../clipboard";
-import { trackRoutineAction } from "./routine-analytics";
 import { isEventRoutine, routineListSummary, routinePausedByRunLabel, routineScheduleOf } from "./routine-summary";
 import type { RoutineEditorRecord, RoutinesPort } from "./routines-port";
 
@@ -506,9 +504,6 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     const savingRevision = draftRevision;
     setSaving(true);
     setError(null);
-    const startedAt = performance.now();
-    const action = current.id ? "update" : "create";
-    const analytics = desktopAnalytics.scope();
     try {
       const result = await props.port.save({
         routineId: current.id,
@@ -548,9 +543,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
           state.secret = secret;
         });
       }
-      trackRoutineAction(analytics, action, current, startedAt, "succeeded");
     } catch (caught) {
-      trackRoutineAction(analytics, action, current, startedAt, "failed", caught);
       setError(errorMessage(caught, t("routine.settings.saveFailed")));
     } finally {
       setSaving(false);
@@ -564,8 +557,6 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       closeEditor();
       return;
     }
-    const startedAt = performance.now();
-    const analytics = desktopAnalytics.scope();
     setDeleting(true);
     setError(null);
     try {
@@ -576,9 +567,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         return next;
       });
       closeEditor();
-      trackRoutineAction(analytics, "delete", current, startedAt, "succeeded");
     } catch (caught) {
-      trackRoutineAction(analytics, "delete", current, startedAt, "failed", caught);
       setError(errorMessage(caught, t("routine.settings.deleteFailed")));
     } finally {
       setDeleting(false);
@@ -596,27 +585,18 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
 
   async function saveRoutineActive(routine: RoutineEditorRecord, active: boolean): Promise<RoutineEditorRecord> {
     const schedule = routineScheduleOf(routine);
-    const tracked = { triggerKind: routineTriggerKind(routine), schedule };
-    const startedAt = performance.now();
-    const analytics = desktopAnalytics.scope();
-    try {
-      const { routine: saved } = await props.port.save({
-        routineId: routine.id,
-        name: routine.name,
-        instruction: routine.instruction,
-        active,
-        timezone: routine.timezone,
-        schedule,
-        trigger: webhookTriggerOf(routine) ?? { kind: "schedule", schedule },
-        ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
-        ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
-      });
-      trackRoutineAction(analytics, "update", tracked, startedAt, "succeeded");
-      return saved.runIn === undefined && routine.runIn !== undefined ? { ...saved, runIn: routine.runIn } : saved;
-    } catch (caught) {
-      trackRoutineAction(analytics, "update", tracked, startedAt, "failed", caught);
-      throw caught;
-    }
+    const { routine: saved } = await props.port.save({
+      routineId: routine.id,
+      name: routine.name,
+      instruction: routine.instruction,
+      active,
+      timezone: routine.timezone,
+      schedule,
+      trigger: webhookTriggerOf(routine) ?? { kind: "schedule", schedule },
+      ...(routine.limitPolicy ? { limitPolicy: routine.limitPolicy } : {}),
+      ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
+    });
+    return saved.runIn === undefined && routine.runIn !== undefined ? { ...saved, runIn: routine.runIn } : saved;
   }
 
   async function setRoutineActive(routine: RoutineEditorRecord, active: boolean): Promise<void> {
@@ -655,16 +635,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     if (!current?.id || testing()) return;
     setTesting(true);
     setError(null);
-    const startedAt = performance.now();
-    const analytics = desktopAnalytics.scope();
     try {
       await props.port.test(current.id);
-      trackRoutineAction(analytics, "test", current, startedAt, "succeeded");
       await loadRuns(current.id);
       if (props.onOpenThread && draftBase?.runIn === "thread")
         requestExit({ kind: "routine-thread", routineId: current.id });
     } catch (caught) {
-      trackRoutineAction(analytics, "test", current, startedAt, "failed");
       setError(errorMessage(caught, t("routine.settings.testFailed")));
     } finally {
       setTesting(false);

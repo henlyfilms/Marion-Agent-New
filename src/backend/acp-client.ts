@@ -30,8 +30,8 @@ import type { AgentSessionSettingsSnapshot, AgentSessionSettingValue, McpServerC
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
+import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/user-errors/failure-cause";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
 import {
   AcpConfiguration,

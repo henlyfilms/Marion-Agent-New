@@ -498,7 +498,7 @@ export class McpGateway {
     const config = this.#httpRow(input.mcpServerId);
     const oauth = this.#oauth;
     return {
-      redirectUrl: oauth && config ? oauth.signInAppRedirectUrl(config.url) : (oauth?.redirectUrl ?? null),
+      redirectUrl: oauth?.redirectUrl ?? null,
       app: config && oauth ? oauth.signInApp(config.url) : null,
     };
   }

@@ -1,6 +1,5 @@
 import type { UpdateStatus } from "@openbot/contracts/ipc";
 import { createSignal, flush, onSettled } from "solid-js";
-import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_UPDATE_STATUS } from "../../app-defaults";
 import { createSimpleContext } from "../../simple-context";
 import { useSettings } from "../settings/settings-context";
@@ -25,50 +24,20 @@ const Updates = createSimpleContext({
     });
 
     async function runAction(): Promise<void> {
-      const analytics = desktopAnalytics.scope();
       const current = status();
       if (current.managedByHost === true) return;
       const phase = current.phase;
       if (phase === "ready") {
-        try {
-          const next = await updatesPort().update.install();
-          setStatus(next);
-          analytics.track("update_action", { action: "install", result: "succeeded", phase: next.phase });
-        } catch (error) {
-          analytics.track("update_action", {
-            action: "install",
-            result: "failed",
-            failure_code: "install_failed",
-          });
-          throw error;
-        }
+        const next = await updatesPort().update.install();
+        setStatus(next);
         return;
       }
       const action =
         phase === "available" || (phase === "error" && current.errorCode === "download_failed")
           ? ("download" as const)
           : ("check" as const);
-      try {
-        const next = action === "download" ? await updatesPort().update.download() : await updatesPort().update.check();
-        setStatus(next);
-        const succeeded =
-          action === "download"
-            ? next.phase === "downloading" || next.phase === "ready"
-            : next.phase !== "error" && next.phase !== "unsupported";
-        analytics.track("update_action", {
-          action,
-          result: succeeded ? "succeeded" : "failed",
-          phase: next.phase,
-          ...(succeeded ? {} : { failure_code: action === "download" ? "download_failed" : "check_failed" }),
-        });
-      } catch (error) {
-        analytics.track("update_action", {
-          action,
-          result: "failed",
-          failure_code: action === "download" ? "download_failed" : "check_failed",
-        });
-        throw error;
-      }
+      const next = action === "download" ? await updatesPort().update.download() : await updatesPort().update.check();
+      setStatus(next);
     }
 
     async function cancelScheduledRestart(): Promise<void> {

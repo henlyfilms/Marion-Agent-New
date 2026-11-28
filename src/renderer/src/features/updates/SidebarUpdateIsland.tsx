@@ -1,4 +1,3 @@
-import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { AccountUpdateIsland } from "@openbot/ui/features/account/AccountUpdateIsland";
 import { useText } from "@openbot/ui/text";
@@ -70,7 +69,6 @@ export function SidebarUpdateIsland() {
         error: cause,
         fallback: title,
         duration: Number.POSITIVE_INFINITY,
-        report: { operation: "update", source: "action", cause_code: classifyFailure(cause) },
       });
     }
   }

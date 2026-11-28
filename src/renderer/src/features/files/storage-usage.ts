@@ -7,7 +7,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
-import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
 import { currentText } from "@openbot/ui/text";
@@ -195,7 +194,6 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
         ...{
           description: text.errorMessage(error, text.t("files.storage.tryAgain")),
         },
-        report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
       });
     }
   }

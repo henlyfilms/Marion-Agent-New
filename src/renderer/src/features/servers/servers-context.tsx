@@ -5,7 +5,6 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
-import { classifyFailure } from "@openbot/telemetry";
 import { currentText } from "@openbot/ui/text";
 import { createMemo, createSignal, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -63,7 +62,6 @@ const Servers = createSimpleContext({
         actionToast.error(text.t("server.notifications.changeFailedTitle"), {
           error,
           fallback: text.t("server.notifications.changeFailedDescription"),
-          report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
         });
       }
     }

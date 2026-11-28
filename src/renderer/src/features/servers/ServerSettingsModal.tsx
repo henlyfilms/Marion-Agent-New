@@ -1,7 +1,6 @@
 import type { AvatarImageInput, ServerAppearance, ServerSummary } from "@openbot/contracts/ipc";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import type { AppTextKey } from "@openbot/i18n";
-import { classifyFailure } from "@openbot/telemetry";
 import {
   Alert,
   AlertActions,
@@ -287,7 +286,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         ...{
           description: errorMessage(error, t("server.settings.actionFailed")),
         },
-        report: { operation: "settings", source: "action", cause_code: classifyFailure(error) },
       });
       return false;
     } finally {
@@ -307,7 +305,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     showCopyError() {
       actionToast.error(t("server.settings.copyFailedTitle"), {
         ...{ description: t("server.settings.copyFailed") },
-        report: { operation: "settings", source: "action", cause_code: "unknown" },
       });
     },
   };

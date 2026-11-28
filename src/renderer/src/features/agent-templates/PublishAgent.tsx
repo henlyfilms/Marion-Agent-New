@@ -1,26 +1,12 @@
 import { type AgentTemplatePreview, isAgentTemplateCardPng } from "@openbot/contracts/ipc";
-import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { PublishAgentDialog } from "@openbot/ui/features/agents/PublishAgentDialog";
 import { currentText } from "@openbot/ui/text";
 import { createStore } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { writeClipboardText } from "../../clipboard";
 import { renderAgentTemplateCard } from "./agent-template-card";
 import { type AgentTemplatePublishCalls, agentTemplatesPort } from "./agent-templates-port";
-
-type TemplateAction = DesktopAnalyticsProperties<"agent_template_action">["action"];
-
-async function tracked(action: TemplateAction, run: () => Promise<void>): Promise<void> {
-  try {
-    await run();
-    desktopAnalytics.track("agent_template_action", { action, result: "succeeded", entry_point: "in_app" });
-  } catch (error) {
-    desktopAnalytics.track("agent_template_action", { action, result: "failed", entry_point: "in_app" });
-    throw error;
-  }
-}
 
 interface PublishState {
   open: boolean;
@@ -56,9 +42,7 @@ export function createPublishAgent(
         draft.loading = false;
       });
       const { t, errorMessage } = currentText();
-      actionToast.error(errorMessage(error, t("agentTemplate.publish.readFailed")), {
-        report: { operation: "agent", source: "action", cause_code: classifyFailure(error) },
-      });
+      actionToast.error(errorMessage(error, t("agentTemplate.publish.readFailed")), {});
     }
   }
 
@@ -92,7 +76,7 @@ export function createPublishAgent(
     const preview = state.preview;
     if (!agentId || !preview) return;
     const update = preview.publication !== null;
-    await tracked(update ? "updated" : "published", () => publishTemplate(agentId, preview, update));
+    await publishTemplate(agentId, preview, update);
   }
 
   async function publishTemplate(agentId: string, preview: AgentTemplatePreview, update: boolean): Promise<void> {
@@ -113,7 +97,7 @@ export function createPublishAgent(
   async function unpublish(): Promise<void> {
     const agentId = state.agentId;
     if (!agentId) return;
-    await tracked("unpublished", () => calls().unpublish(agentId));
+    await calls().unpublish(agentId);
     if (state.agentId !== agentId) return;
     setState((draft) => {
       if (draft.preview) draft.preview.publication = null;
@@ -137,7 +121,7 @@ export function createPublishAgent(
       loading={state.loading}
       onPublish={publish}
       onUnpublish={unpublish}
-      onCopyLink={() => tracked("link_copied", copyLink)}
+      onCopyLink={copyLink}
       onOpenLink={openLink}
     />
   );

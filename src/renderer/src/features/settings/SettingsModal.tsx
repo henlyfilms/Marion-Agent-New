@@ -145,7 +145,7 @@ export function SettingsModal(props: SettingsModalProps) {
 
   const preferencesLoadError = () => (
     <Show when={props.preferencesLoadFailed}>
-      <Alert tone="danger" role="alert" report={{ operation: "settings", source: "system", cause_code: "unknown" }}>
+      <Alert tone="danger" role="alert">
         <AlertIcon>
           <TriangleAlert aria-hidden="true" />
         </AlertIcon>

@@ -16,8 +16,7 @@ import {
   type WebContents,
 } from "electron";
 import { providerProcessIds } from "../backend/provider-processes";
-import type { AnalyticsResourceSource } from "./analytics";
-import { AnalyticsOperationFailure, toAnalyticsOperationFailure } from "./analytics-effects";
+import { DiagnosticsOperationFailure, toDiagnosticsOperationFailure } from "./diagnostics-effects";
 import {
   MainLoopProfiler,
   type MainLoopProfileSummary,
@@ -114,7 +113,7 @@ interface ResourceSample {
   providerTreeSupported: boolean;
 }
 
-export class ResourceMonitor implements AnalyticsResourceSource {
+export class ResourceMonitor {
   readonly #options: ResourceMonitorOptions;
   readonly #summaryPath: string;
   readonly #samplesFile: { directory: string; path: string; maxBytes: number };
@@ -222,11 +221,11 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     return { day: previous.day, properties: resourceEventProperties(previous, this.#device) };
   }
 
-  clearPreviousDay(day: string): Effect.Effect<void, AnalyticsOperationFailure> {
+  clearPreviousDay(day: string): Effect.Effect<void, DiagnosticsOperationFailure> {
     return Effect.suspend(() => {
       if (this.#previous?.day !== day || this.#previousHandled) return Effect.void;
       this.#previousHandled = true;
-      return this.#persist().pipe(toAnalyticsOperationFailure);
+      return this.#persist().pipe(toDiagnosticsOperationFailure);
     });
   }
 
@@ -363,7 +362,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
     this.#previousHandled = previousHandled;
   });
 
-  #persist(): Effect.Effect<void, AnalyticsOperationFailure> {
+  #persist(): Effect.Effect<void, DiagnosticsOperationFailure> {
     return this.#writes
       .withPermit(
         Effect.suspend(() => {
@@ -376,7 +375,7 @@ export class ResourceMonitor implements AnalyticsResourceSource {
           });
         }),
       )
-      .pipe(toAnalyticsOperationFailure, Effect.uninterruptible);
+      .pipe(toDiagnosticsOperationFailure, Effect.uninterruptible);
   }
 
   readonly #profileStalls = Effect.fn("ResourceMonitor.profileStalls")(function* (
@@ -714,7 +713,7 @@ const readWindowHeap = (page: WebContents) =>
             page.debugger.attach("1.3");
             return page.debugger;
           },
-          catch: (cause) => new AnalyticsOperationFailure({ cause }),
+          catch: (cause) => new DiagnosticsOperationFailure({ cause }),
         }),
         (session) =>
           Effect.sync(() => {
@@ -724,7 +723,7 @@ const readWindowHeap = (page: WebContents) =>
       const command = (method: string) =>
         Effect.tryPromise({
           try: (): Promise<unknown> => session.sendCommand(method),
-          catch: (cause) => new AnalyticsOperationFailure({ cause }),
+          catch: (cause) => new DiagnosticsOperationFailure({ cause }),
         });
       const usage = decodeHeapUsage(yield* command("Runtime.getHeapUsage"));
       if (Option.isNone(usage)) return Option.none();
@@ -740,7 +739,7 @@ function loopDelayMs(nanoseconds: number): number {
   return Math.max(0, nanoseconds / 1e6 - LOOP_RESOLUTION_MS);
 }
 
-const listProcesses = Effect.callback<{ text: string; pid: number | undefined }, AnalyticsOperationFailure>(
+const listProcesses = Effect.callback<{ text: string; pid: number | undefined }, DiagnosticsOperationFailure>(
   (resume) => {
     const child = execFile(
       "ps",
@@ -749,7 +748,7 @@ const listProcesses = Effect.callback<{ text: string; pid: number | undefined },
       (error, stdout) => {
         resume(
           error
-            ? Effect.fail(new AnalyticsOperationFailure({ cause: error }))
+            ? Effect.fail(new DiagnosticsOperationFailure({ cause: error }))
             : Effect.succeed({ text: stdout, pid: child.pid }),
         );
       },

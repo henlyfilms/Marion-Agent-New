@@ -61,7 +61,6 @@ function showSaveFailure(error: unknown): void {
   const { t, errorMessage } = currentText();
   actionToast.error(errorMessage(error, t("agent.error.settingsFailed")), {
     id: "server-settings-agent-defaults-save-failed",
-    report: { operation: "settings", source: "action", cause_code: "unknown" },
   });
 }
 

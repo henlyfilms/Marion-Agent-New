@@ -625,7 +625,7 @@ tasks and free text. The answered question card keeps that text, so the welcome 
 after the answer; text written before a question goes back into the turn's steps. When the iPhone
 onboarding has a first task, the setup message asks only for a welcome, and the task follows as the
 user's own message. A local create always marks the message; a remote host does
-it when the client sends `agent-welcome-v1` (see [Team API](team-api.md)). Agents that other agents
+it when the client sends `agent-welcome-v1` (see Team API). Agents that other agents
 create keep a visible first message.
 
 ## Exact agent colours
@@ -929,7 +929,7 @@ about to start the next message and no work has started, `AgentService` applies 
 sessions of the chat and of each task thread, so each one gets a handoff on the new provider. A
 queued change that fails on an idle agent, such as for a provider that is now off, is removed. A
 joined server's client queues the same change on `agent-pending-runtime-v1` (see
-[team-api.md](team-api.md)). An update that also changes other fields, a move to a backup model, a
+team-api.md). An update that also changes other fields, a move to a backup model, a
 request on the released agent route (its released protocol has no `pendingRuntime`), and the
 automatic usage-limit, provider-error and endpoint moves still wait for idle work
 (`error.agent.waitForTasksBeforeProviderChange` / `error.agent.waitBeforeProviderChange`). A model or

@@ -67,7 +67,6 @@ export function SkillSuggestionChatCard(props: SkillSuggestionChatCardProps) {
       setPress(null);
       toast.error(t("chat.suggestion.saveFailed"), {
         id: `skill-suggestion-save:${props.messageId}`,
-        report: { operation: "memory", source: "action", cause_code: "unknown" },
       });
     }
   };

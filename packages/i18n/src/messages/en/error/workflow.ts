@@ -80,15 +80,8 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.runMissing": "This run no longer exists.",
   "error.workflow.notRetryable": "Only a step that failed or stopped can run again.",
   "error.workflow.noDecision": "This step does not wait for a decision.",
-  "error.workflow.outputPlaceMissing": "Choose a messaging place for this output.",
   "error.workflow.outputChannelMissing": "Choose a channel for this output.",
   "error.workflow.outputChannelFailed": "OpenBot could not post the result in the channel. Run the step again.",
-  "error.workflow.discordNoMessage":
-    "This output acts on the Discord message that started the run. Start the run from a Discord mention, or choose Post in channel.",
-  "error.workflow.slackNoMessage":
-    "This output acts on the Slack message that started the run. Start the run from a Slack mention, or choose Post in channel.",
-  "error.workflow.telegramNoMessage":
-    "This output acts on the Telegram message that started the run. Start the run from a Telegram mention, or choose Post in chat.",
   "error.workflow.outputConnectionOff":
     "The messaging connection of this output is off or removed. Choose a place again.",
   "error.workflow.outputNotRunning": "The messaging connection does not run now. Try again when it runs.",
@@ -96,8 +89,6 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.outputUncertain":
     "The post stopped on its way. Part of it can be in the place. Look there before you try again.",
   "error.workflow.tooLarge": "This workflow is too large to save. Remove some drawings or long texts, then try again.",
-  "error.workflow.tooLargeToSend":
-    "This workflow is too large to send to another computer. Open it on the computer that runs the server.",
   "error.workflow.webhookMissing": "This step is not a webhook trigger. Save the workflow, then try again.",
   "error.workflow.githubActionMissing": "Choose what this output does on GitHub.",
   "error.workflow.githubRepositoryMissing": "Choose a repository for this output.",

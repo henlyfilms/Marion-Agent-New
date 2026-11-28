@@ -1,6 +1,6 @@
 import type { PluginCatalog } from "@openbot/contracts/plugin-catalog";
 import { Effect } from "effect";
-import type { CatalogPluginServer } from "./analytics-plugin-catalog";
+import type { CatalogPluginServer } from "./plugin-catalog-servers";
 
 export interface PluginCatalogOptions {
   bundled: readonly CatalogPluginServer[];

@@ -1,6 +1,6 @@
 import { Session } from "node:inspector";
 import { Effect, Option, Schema } from "effect";
-import { AnalyticsOperationFailure } from "./analytics-effects";
+import { DiagnosticsOperationFailure } from "./diagnostics-effects";
 
 export const PROFILE_STALL_MS = 2_000;
 const PROFILE_TOP_COUNT = 20;
@@ -194,13 +194,13 @@ export function summarizeCpuProfile(profile: CpuProfile, appRoot: string): MainL
 }
 
 const post = (session: Session, method: string, params?: { interval: number }) =>
-  Effect.callback<unknown, AnalyticsOperationFailure>((resume) => {
+  Effect.callback<unknown, DiagnosticsOperationFailure>((resume) => {
     try {
       session.post(method, params, (error, result) => {
-        resume(error ? Effect.fail(new AnalyticsOperationFailure({ cause: error })) : Effect.succeed(result));
+        resume(error ? Effect.fail(new DiagnosticsOperationFailure({ cause: error })) : Effect.succeed(result));
       });
     } catch (cause) {
-      resume(Effect.fail(new AnalyticsOperationFailure({ cause })));
+      resume(Effect.fail(new DiagnosticsOperationFailure({ cause })));
     }
   });
 
@@ -235,7 +235,7 @@ export class MainLoopProfiler {
     yield* Effect.gen(function* () {
       yield* Effect.try({
         try: () => session.connect(),
-        catch: (cause) => new AnalyticsOperationFailure({ cause }),
+        catch: (cause) => new DiagnosticsOperationFailure({ cause }),
       });
       yield* post(session, "Profiler.enable");
       yield* post(session, "Profiler.setSamplingInterval", { interval: SAMPLING_INTERVAL_US });

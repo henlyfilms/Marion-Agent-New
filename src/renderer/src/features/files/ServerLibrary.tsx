@@ -1,5 +1,4 @@
 import { canPreviewAttachment, type FilePreview, type ServerSummary } from "@openbot/contracts/ipc";
-import { classifyFailure } from "@openbot/telemetry";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
 import type { StoredFileAction, StoredFileRow } from "@openbot/ui/features/files/files-view";
@@ -112,7 +111,6 @@ export function ServerLibrary(props: ServerLibraryProps) {
     } catch (error) {
       actionToast.error(t("files.storage.openFailed", { name: file.name }), {
         description: errorMessage(error, t("files.storage.tryAgain")),
-        report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
       });
     }
   }

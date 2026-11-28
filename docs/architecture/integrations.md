@@ -639,7 +639,7 @@ first sign-in can download `bw` and sync the vault for longer than the 15-second
 client reads `status` every 2 seconds until the state changes. The host stores the record only after
 it unlocks the vault and finds the folder `Shared with OpenBot`, and unlocks again from it after a
 restart. The host must reach the server address over HTTPS; the instance firewall of
-[several instances on one host](../docker.md#several-instances-on-one-host) blocks private
+several instances on one host blocks private
 addresses. A host older than this capability hides Bitwarden.
 
 The phone uses the same routes in Marketplace › Apps › Bitwarden
@@ -716,7 +716,7 @@ agent processes never get the partner key, the grant token or a signature.
 ## Add a Team API capability
 
 A new remote feature is a new optional capability. Do not change a shipped capability: released
-Team API adapters stay while a release in the support window speaks them (see [Team API compatibility](team-api.md)). Worked example:
+Team API adapters stay while a release in the support window speaks them (see Team API compatibility). Worked example:
 `sign-in-relay-v1`, which follows `mcp-sign-in-app-v1`.
 
 1. **Frozen codec.** Add `packages/contracts/src/team-protocol/<name>-v1.ts`. Build each route with
@@ -751,7 +751,7 @@ Team API adapters stay while a release in the support window speaks them (see [T
 ## Test a sign-in through a joined server
 
 1. Two clients: `bun run dev:test-client` starts the services, the app and a second client with its
-   own profile (see [README.md: Commands](../../README.md#commands)). Join the app from the second
+   own profile (see README.md: Commands). Join the app from the second
    client as an admin. Add a URL MCP server with OAuth on the host, and press Sign in on the client.
    The page must open in the client's browser, and the host must show the server as signed in.
 2. Paste fallback: hold port 28417 on the client with another program, and sign in again. The dialog

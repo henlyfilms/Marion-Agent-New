@@ -39,8 +39,6 @@ import { isValidSemver } from "@openbot/contracts/release-version";
 import { localeDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
-import { ANALYTICS_GENERATIONS, openPanelTransport, ReportQueue } from "@openbot/telemetry";
-import { fileReportStorage } from "@openbot/telemetry/node";
 import { Effect, Fiber, Schema } from "effect";
 import {
   app,
@@ -124,13 +122,6 @@ import {
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { AgentTemplateService } from "./agent-template-service";
-import { HostAnalytics } from "./analytics";
-import { readAnalyticsInstallId } from "./analytics-install-id";
-import { analyticsInventoryDayStore, collectAnalyticsInventory } from "./analytics-inventory";
-import { catalogPluginSlug, isReportedMcpServerName, loadCatalogPluginServers } from "./analytics-plugin-catalog";
-import { AnalyticsPreferenceService } from "./analytics-preference-service";
-import { readAnalyticsPreference } from "./analytics-preference-store";
-import { providerAuthKind } from "./analytics-provider-auth";
 import { AppBehaviorService } from "./app-behavior-service";
 import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
@@ -208,12 +199,7 @@ import { githubSkillSource } from "./github-skill-source";
 import { HermesImportService } from "./hermes-import-service";
 import { HermesInstaller } from "./hermes-installer";
 import { HostEventsRuntime } from "./host-events-runtime";
-import {
-  agentWebhookRoutineWriter,
-  HostEventsService,
-  hostAgentWebhookKeys,
-  type WebhookDeliveryReport,
-} from "./host-events-service";
+import { agentWebhookRoutineWriter, HostEventsService, hostAgentWebhookKeys } from "./host-events-service";
 import { HostTurnLimitsPreferenceStore } from "./host-turn-limits-preference-store";
 import { HostUpdateCoordinator } from "./host-update-coordinator";
 import { IdleRestart } from "./idle-restart";
@@ -280,6 +266,7 @@ import { EncryptedRecordStore } from "./password-managers/encrypted-record-store
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
+import { catalogPluginSlug, loadCatalogPluginServers } from "./plugin-catalog-servers";
 import { PluginCatalogService } from "./plugin-catalog-service";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
 import { ProcessLauncher } from "./process-launcher";
@@ -304,7 +291,6 @@ import { ResourceMonitor } from "./resource-monitor";
 import { StatementTimings } from "./resource-summary";
 import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
-import type { UncleanExitProperties } from "./run-marker";
 import { ScreenCapturer } from "./screen-capture";
 import { safeStorageCipher } from "./secret-storage-cipher";
 import { AGENT_PROCESS_VARIABLE } from "./server-memory";
@@ -320,7 +306,6 @@ import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
 import { SkillLearningPreferenceStore } from "./skill-learning-preference-store";
 import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SpeechPreferenceStore } from "./speech-preference-store";
-import { StartupTiming } from "./startup-timing";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store";
@@ -373,9 +358,6 @@ import { sizeWorkflowPicture } from "./workflow-picture-size";
 
 const logger = createOpenBotLogger("application-services");
 const SETUP_FILE = "openbot-setup-v2.json";
-const ANALYTICS_PREFERENCE_FILE = "openbot-analytics-preference-v1.json";
-const ANALYTICS_INVENTORY_FILE = "openbot-analytics-inventory-v1.json";
-const ANALYTICS_INSTALL_ID_FILE = "openbot-analytics-install-id-v1.json";
 const APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v3.json";
 const V2_APPROVAL_AUTOMATION_FILE = "openbot-approval-automation-v2.json";
 const ROUTINE_FEED_FILE = "openbot-routine-feed-v1.json";
@@ -427,7 +409,6 @@ const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
   resourceMonitor: 9,
-  startupTiming: 9.5,
   updater: 10,
   idleRestart: 11,
   hostUpdateCoordinator: 12,
@@ -486,7 +467,6 @@ const TEARDOWN_ORDER = {
   processLauncher: 110.25,
   cuaDriver: 110.5,
   mcpOAuth: 111,
-  analytics: 112,
   centralAuth: 115,
   trace: 120,
   providerLog: 121,
@@ -500,9 +480,7 @@ export interface ApplicationServiceContext {
   windows: MainWindowController;
   appIconPath: string;
   appVariant: AppVariant;
-  analyticsCaptureUrl: string | null;
   systemTimezone: () => string;
-  previousUncleanExit: UncleanExitProperties | null;
   macHapticFeedback: MacHapticFeedback;
   teardown: TeardownRegistry;
   forwardOwnerProfile: (profile: OwnerProfile) => void;
@@ -547,8 +525,6 @@ export interface ApplicationServices {
   requestedUpdate: RequestedUpdate;
   idleRestart: IdleRestart;
   setupFile: string;
-  analyticsPreferences: AnalyticsPreferenceService;
-  analyticsInstallId: string | null;
   updatePreferenceFile: string;
   approvalAutomation: ApprovalAutomation;
   agentAdminSettings: AgentAdminSettingsService;
@@ -615,11 +591,9 @@ export interface ApplicationServices {
   cuaDriver: CuaDriverRuntime;
   computerUseHighlight: ComputerUseHighlightController;
   computerUsePermissionHelp: ComputerUsePermissionHelpWindowController;
-  analytics: HostAnalytics;
   prewarmAgentDatabase: Effect.Effect<void>;
   trace: TraceFile;
   resourceMonitor: ResourceMonitor;
-  startup: StartupTiming | null;
   machineAlerts: MachineAlertMonitor;
   teamStore: TeamStore;
 }
@@ -635,9 +609,7 @@ export async function createApplicationServices({
   windows,
   appIconPath,
   appVariant,
-  analyticsCaptureUrl,
   systemTimezone,
-  previousUncleanExit,
   macHapticFeedback,
   teardown,
   forwardOwnerProfile,
@@ -813,11 +785,6 @@ export async function createApplicationServices({
   await runCauseEffect(store.initialize());
   performance.mark("openbot:services.store");
   teardown.push(TEARDOWN_ORDER.database, "the database", () => store.database.close(), { afterAbandonedSteps: true });
-  const managedSkills = new ManagedSkillService(
-    app.isPackaged
-      ? join(process.resourcesPath, "managed-skills", "openbot-site-hosting", "SKILL.md")
-      : resolve(__dirname, "../../resources/managed-skills/openbot-site-hosting/SKILL.md"),
-  );
   const skillCreator = new ManagedSkillService(
     app.isPackaged
       ? join(process.resourcesPath, "managed-skills", "openbot-skill-creator", "SKILL.md")
@@ -836,7 +803,7 @@ export async function createApplicationServices({
   );
   await Effect.runPromise(
     Effect.all(
-      [managedSkills, skillCreator, dataSkill].map((skill) => skill.syncAll(store.list())),
+      [skillCreator, dataSkill].map((skill) => skill.syncAll(store.list())),
       {
         concurrency: "unbounded",
         discard: true,
@@ -966,7 +933,6 @@ export async function createApplicationServices({
   });
   browser.onChanged((tabs, activeTabId) => forwardBrowserDisplayState(LOCAL_SERVER_ID, { tabs, activeTabId }));
   const setupFile = join(app.getPath("userData"), SETUP_FILE);
-  const analyticsPreferenceFile = join(app.getPath("userData"), ANALYTICS_PREFERENCE_FILE);
   const updatePreferenceFile = join(app.getPath("userData"), UPDATE_PREFERENCE_FILE);
   const routineHoldFile = join(app.getPath("userData"), ROUTINE_HOLD_FILE);
   const logoColor = new LogoColorService({ path: join(app.getPath("userData"), LOGO_COLOR_PREFERENCE_FILE) });
@@ -1064,9 +1030,6 @@ export async function createApplicationServices({
     runCauseEffect(mcpAccessStore.load()),
     runCauseEffect(loadPreferences),
   ]);
-  const analyticsPreference = await Effect.runPromise(
-    readAnalyticsPreference(analyticsPreferenceFile, setupState.completed),
-  );
   teardown.push(TEARDOWN_ORDER.themePalettes, "the theme palette watch", palettesWatch);
   if (!mcpAccessLoaded)
     logger.warn(
@@ -1631,7 +1594,6 @@ export async function createApplicationServices({
     bundledExecutables: providerRuntimes.bundledExecutables(),
     prepareAgentWorkspace: (agent) =>
       Effect.gen(function* () {
-        yield* managedSkills.syncAgent(agent);
         yield* skillCreator.syncAgent(agent);
         yield* dataSkill.syncAgent(agent);
       }),
@@ -2078,7 +2040,6 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.machineAlerts, "the machine alert check", () => machineAlerts.close());
   const webhookPrincipal = (): string => LOCAL_OWNER_ID;
-  let reportWebhookDelivery: ((report: WebhookDeliveryReport) => void) | null = null;
   const events = new HostEventsService({
     routines: service.routineRecords,
     agentKeys: hostAgentWebhookKeys(
@@ -2091,7 +2052,6 @@ export async function createApplicationServices({
     },
     cipher: secretCipher,
     accountPrincipal: webhookPrincipal,
-    onDelivery: (report) => reportWebhookDelivery?.(report),
   });
   const eventsRuntime = new HostEventsRuntime(events);
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
@@ -2366,33 +2326,7 @@ export async function createApplicationServices({
     remove: (mcpServerId) => mcpAccessStore.remove(mcpServerId),
   };
   const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
-  const analyticsPlatform = process.platform;
-  if (analyticsPlatform !== "darwin" && analyticsPlatform !== "win32" && analyticsPlatform !== "linux") {
-    throw new Error(`Unsupported analytics platform: ${analyticsPlatform}`);
-  }
   performance.mark("openbot:services.remote-desktop");
-  const analyticsEnabled = (app.isPackaged && appVariant === "production") || analyticsCaptureUrl !== null;
-  const analyticsInstallId = analyticsEnabled
-    ? await Effect.runPromise(
-        readAnalyticsInstallId(join(app.getPath("userData"), ANALYTICS_INSTALL_ID_FILE), Date.now()),
-      )
-    : null;
-  const failureReports = analyticsEnabled
-    ? new ReportQueue(
-        fileReportStorage(join(app.getPath("userData"), "openbot-error-reports-v1.json")),
-        openPanelTransport({
-          clientId: "6c989975-87ef-4f0c-857e-ab449a65b5c2",
-          origin: "openbot-app://app",
-          ...(analyticsCaptureUrl ? { endpoint: `${analyticsCaptureUrl}/track` } : {}),
-        }),
-        {
-          surface: "desktop_host",
-          app_version: app.getVersion(),
-          platform: analyticsPlatform,
-          event_schema_version: ANALYTICS_GENERATIONS.desktop_host,
-        },
-      )
-    : undefined;
   const trace = new TraceFile({ directory: join(app.getPath("userData"), "logs") });
   teardown.push(TEARDOWN_ORDER.trace, "the trace file", () => Effect.runPromise(trace.close()));
   const resourceMonitor = new ResourceMonitor({
@@ -2409,81 +2343,7 @@ export async function createApplicationServices({
     Effect.runPromise(resourceMonitor.close()),
   );
   service.on("event", (event) => resourceMonitor.observeAgentEvent(event));
-  const analytics = new HostAnalytics({
-    ...(failureReports ? { reports: failureReports } : {}),
-    enabled: analyticsEnabled,
-    ...(analyticsCaptureUrl ? { apiUrl: analyticsCaptureUrl } : {}),
-    trackingEnabled: analyticsPreference.enabled,
-    installId: analyticsInstallId,
-    appVersion: app.getVersion(),
-    platform: analyticsPlatform,
-    resolveOwner: () => null,
-    resolveAgent: (agentId) => service.listAgents().find((agent) => agent.id === agentId) ?? null,
-    resolveProviderAuth: (agent) =>
-      providerAuthKind(agent, {
-        account: (provider) => service.getProviderAccountKind(provider),
-        hasApiKey: (provider) => providerCredentials.status(provider) === "saved",
-        customProviderIds: () => customProviders.list().map((provider) => provider.id),
-        envKey: (name) => Boolean(process.env[name]?.trim()),
-      }),
-    resolveTurnUsage: (agentId, turnId, since) => service.getTurnUsage(agentId, turnId, since),
-    resolveTurnTiming: (turnId) => service.takeTurnTiming(turnId),
-    resolveMcpServer: (name) => {
-      const configs = service.listMcpServers().filter((server) => isReportedMcpServerName(server.name, name));
-      if (configs.length === 0) return null;
-      const slugs = new Set(configs.map((config) => catalogPluginSlug(config, pluginCatalog.servers(), homedir())));
-      const [slug] = slugs;
-      return { slug: slugs.size === 1 && slug ? slug : null };
-    },
-    resolveRoutineRun: (agentId, routineId, runId) => {
-      const run = service.listRoutineRuns({ agentId, routineId }).find((item) => item.id === runId);
-      const routine = service.routineRecords.get({ kind: "agent", id: agentId }, routineId);
-      if (!run || !routine) return null;
-      return {
-        runKind: run.kind,
-        runSource: run.source ?? null,
-        triggerType: routine.trigger.kind === "webhook" ? "webhook" : routine.trigger.schedule.kind,
-      };
-    },
-    resolveInventory: () =>
-      collectAnalyticsInventory({
-        agents: () => service.listAgents(),
-        routines: (agentId) => service.listRoutines(agentId),
-        enabledWebhookRoutineCount: (agentId) =>
-          service.routineRecords
-            .list({ kind: "agent", id: agentId })
-            .filter((routine) => routine.active && routine.trigger.kind === "webhook").length,
-        webhookRouteCount: () => service.routineRecords.routes.list().length,
-        workflowCount: () => workflowStore.list().length,
-        skills: (agentId) => skills.listInstalledForChatTags(agentId),
-        mcpServers: () => service.listMcpServers(),
-        pluginSlug: (config) => catalogPluginSlug(config, pluginCatalog.servers(), homedir()),
-        computerUseEnabled: () => cuaDriver.mcpServerForProviders() !== null,
-      }),
-    inventoryDay: analyticsInventoryDayStore(join(app.getPath("userData"), ANALYTICS_INVENTORY_FILE)),
-    resources: resourceMonitor,
-    uncleanExit: previousUncleanExit,
-  });
-  teardown.push(TEARDOWN_ORDER.analytics, "host analytics", () => Effect.runPromise(analytics.close()));
-  const analyticsPreferences = new AnalyticsPreferenceService({
-    path: analyticsPreferenceFile,
-    setTrackingEnabled: (enabled) => analytics.setTrackingEnabled(enabled),
-  });
-  analytics.flushPending();
-  service.on("failure", (failure) => analytics.handleFailure(failure));
-  reportWebhookDelivery = (report) => analytics.handleWebhookDelivery(report);
-  resourceMonitor.start(
-    () => analytics.checkResources(),
-    (profile) => analytics.handleMainLoopProfile(profile),
-  );
-  const startup = new StartupTiming({
-    userDataPath: app.getPath("userData"),
-    appVersion: app.getVersion(),
-    server: false,
-    send: (properties) => analytics.handleStartup(properties),
-  });
-  Effect.runFork(startup.recordStart());
-  teardown.push(TEARDOWN_ORDER.startupTiming, "the startup timing", () => startup.dispose());
+  resourceMonitor.start(() => {});
   performance.mark("openbot:services.plugin-catalog");
   criticalActionTargets = { agents: service, person };
   configureAttachmentProtocol({ mailbox, agents: service, attachmentPreviews });
@@ -2744,8 +2604,6 @@ export async function createApplicationServices({
     browserDock,
     updater,
     setupFile,
-    analyticsPreferences,
-    analyticsInstallId,
     updatePreferenceFile,
     approvalAutomation,
     agentAdminSettings,
@@ -2815,11 +2673,9 @@ export async function createApplicationServices({
     cuaDriver,
     computerUseHighlight,
     computerUsePermissionHelp,
-    analytics,
     prewarmAgentDatabase: tables.prewarm(),
     trace,
     resourceMonitor,
-    startup,
     machineAlerts,
     teamStore,
   };

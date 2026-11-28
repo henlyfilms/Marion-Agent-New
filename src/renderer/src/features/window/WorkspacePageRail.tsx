@@ -130,12 +130,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         </Show>
       }
       help={
-        <RailHelpMenu
-          version={whatsNew.state.version}
-          onOpenWhatsNew={whatsNew.reopen}
-          onOpenLink={(destination) => void appPort().openExternal(destination)}
-          onOpenUrl={appPort().openUrl}
-        />
+        <RailHelpMenu version={whatsNew.state.version} onOpenWhatsNew={whatsNew.reopen} onOpenUrl={appPort().openUrl} />
       }
     />
   );

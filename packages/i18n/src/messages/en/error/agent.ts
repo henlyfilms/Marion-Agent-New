@@ -28,13 +28,9 @@ export const messages = defineMessages("error.agent", {
   "error.agent.routineScheduleArgumentsInvalid":
     "The routine schedule is invalid: {detail} Correct the schedule and try again. openbot.tool_describe gives the schema.",
   "error.agent.approvalWhileDeleting": "Cannot grant approval while the agent is being deleted.",
-  "error.agent.accessLocalOnly": "Agent access can only be changed on the computer that runs the agent.",
   "error.agent.duplicateCleanupFailed": "Agent duplication failed and the incomplete copy could not be removed.",
   "error.agent.commitEffectsFailed": "The transaction committed, but its saved effects failed.",
   "error.agent.settingsLocalOnly": "Agent settings can only be changed on the computer that runs the agent.",
-  "error.agent.skillsLocalOnly": "Skills can only be changed on the computer that runs the agent.",
-  "error.agent.addLocalOnly": "Agents can only be added on the computer that runs them.",
-  "error.agent.joinedServerUpdate": "An agent on a joined server cannot be updated from here.",
   "error.agent.searchQueryRequired": "A search query is required.",
   "error.agent.messageTooLong": "Message is too long.",
   "error.agent.messageOrAttachmentRequired": "A message or attachment is required.",
@@ -143,21 +139,13 @@ export const messages = defineMessages("error.agent", {
   "error.agent.storedProfileUnreadableId":
     'Stored agent profile {id} has an unreadable "{field}" value; update the data before starting OpenBot.',
   "error.agent.queueEditRejected": "Queue edit rejected: {reason}",
-  "error.agent.computerUseLocalOnly": "Computer Use can only be changed on the computer that runs the agent.",
-  "error.agent.automationLocalOnly": "Local scripts can only be allowed on the computer that runs the agent.",
-  "error.agent.newChatLocalOnly": "Only the computer that runs the agent can let it start new chats.",
-  "error.agent.quickAcknowledgementLocalOnly": "Only the computer that runs the agent can change this setting.",
   "error.agent.sideQuestionBusy": "Too many side questions are running. Try again shortly.",
   "error.agent.sideQuestionFailed": "The agent could not answer the side question. Try again.",
   "error.agent.webSearchSignIn": "Web search needs a Codex sign-in with a ChatGPT account.",
   "error.agent.webSearchBusy": "Too many searches and side questions are running. Try again shortly.",
   "error.agent.webSearchFailed": "The web search did not finish. Try again.",
-  "error.agent.busyMessageModeLocalOnly":
-    "What messages do while the agent works can only be set on the computer that runs the agent.",
-  "error.agent.backupModelsLocalOnly": "Backup models can only be set on the computer that runs the agent.",
   "error.agent.backupModelsAtLimit":
     "No backup model can take over now: each one reached its usage limit or failed a short time ago. Models of one account can share one limit. To continue now, add a backup model from another provider or another account, or wait for the reset.",
-  "error.agent.taskLimitLocalOnly": "The task limit can only be set on the computer that runs the agent.",
   "error.agent.localScriptsOff": "This agent does not allow local scripts.",
   "error.agent.localScriptsRateLimited":
     "Local scripts sent this agent {limit} message or routine requests in the last hour. Try again later.",
@@ -184,8 +172,6 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureOff":
     "Screen capture is off for this agent. The user can turn on Computer Use in the agent settings.",
   "error.agent.screenCaptureUnavailable": "Screen capture is not available on this computer.",
-  "error.agent.screenCaptureShared":
-    "Screen capture does not work in a Slack, Discord or Telegram conversation, because other people get its files.",
   "error.agent.screenCaptureDeclined": "The user did not allow this screen capture. Nothing was captured.",
   "error.agent.creditMediaDeclined": "The user did not allow this generation. No credits were spent.",
   "error.agent.creditMediaNotSaved": "The file was made, but OpenBot could not save it in the chat.",

@@ -11,7 +11,7 @@ import {
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { classifyFailure } from "@openbot/telemetry";
+import { classifyFailure } from "@openbot/user-errors/failure-cause";
 import {
   type AgentProvider,
   MissingClaudeSessionError,

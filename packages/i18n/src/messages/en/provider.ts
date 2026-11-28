@@ -94,9 +94,7 @@ export const messages = defineMessages("provider", {
   "provider.codeLogin.pageTitle": "Sign in to {name}",
   "provider.codeLogin.addressDescription":
     "Finish the sign-in in your browser. This window closes when the sign-in is complete.",
-  "provider.codeLogin.pageDescription": "This page is open in the browser on {host}. Sign in here.",
   "provider.codeLogin.relayStarting": "Starting the {name} sign-in on {host}…",
-  "provider.codeLogin.pageOpening": "Opening the {name} sign-in page on {host}…",
   "provider.codeLogin.linkStep": "Log in to {name}. OpenBot continues by itself.",
   "provider.codeLogin.thisComputerDescription": "Open this link in a browser on this computer. OpenBot waits here.",
   "provider.codeLogin.copyLink": "Copy link",

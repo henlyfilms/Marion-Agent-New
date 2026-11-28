@@ -1,5 +1,4 @@
 import type { DynamicIslandAction } from "@openbot/contracts/ipc";
-import { classifyFailure } from "@openbot/telemetry";
 import { useText } from "@openbot/ui/text";
 import { createEffect, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -97,7 +96,6 @@ export function DynamicIslandBridge() {
           ...{
             description: errorMessage(error, t("island.error.openRemote")),
           },
-          report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
         });
       });
     });

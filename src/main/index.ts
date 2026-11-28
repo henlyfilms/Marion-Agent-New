@@ -54,7 +54,6 @@ import { requestNotificationPermission, showRetainedNotification } from "./deskt
 import {
   developmentUserDataName,
   developmentWorktreeColor,
-  readAnalyticsCaptureUrl,
   readDevelopmentInstanceId,
   readDevelopmentProfile,
   readDevelopmentRemoteDebuggingPort,
@@ -248,7 +247,6 @@ if (developmentProfile && process.env.OPENBOT_DEV_WINDOW_FOCUS === "background")
 const developmentRemoteDebuggingPort = !app.isPackaged
   ? readDevelopmentRemoteDebuggingPort(process.env.OPENBOT_DEV_REMOTE_DEBUGGING_PORT)
   : null;
-const analyticsCaptureUrl = !app.isPackaged ? readAnalyticsCaptureUrl(process.env.OPENBOT_ANALYTICS_CAPTURE_URL) : null;
 app.commandLine.appendSwitch("disable-features", "FedCm");
 if (developmentRemoteDebuggingPort) {
   app.commandLine.appendSwitch("remote-debugging-port", developmentRemoteDebuggingPort);
@@ -474,7 +472,6 @@ const {
   chatWindowTarget: (window) => windows.chatWindowTarget(window),
   getAgentService: () => services?.service ?? null,
   getLocalPerson: () => services?.person ?? null,
-  getHostAnalytics: () => services?.analytics ?? null,
   localServerName: () => services?.teamStore.getIdentity()?.serverName ?? null,
   localServerNotificationLevel: () => services?.agentNotificationLevels.serverLevel(OWNER_NOTIFICATION_KEY) ?? "all",
   showMainWindow,
@@ -637,8 +634,6 @@ function registerIpcHandlers({
   browserDock,
   updater,
   setupFile,
-  analyticsPreferences,
-  analyticsInstallId,
   updatePreferenceFile,
   requestedUpdate,
   idleRestart,
@@ -717,7 +712,6 @@ function registerIpcHandlers({
   machineAlerts,
   trace,
   resourceMonitor,
-  startup,
   workflows,
   workflowGitHub,
   crm,
@@ -731,7 +725,6 @@ function registerIpcHandlers({
       browser,
       updater,
       setupFile,
-      analyticsPreferences,
       approvalAutomation,
       busyMessageMode,
       agentDefaults,
@@ -746,20 +739,13 @@ function registerIpcHandlers({
       interfaceSize,
       initializeAgent: () => runCauseEffect(agentInitialization.start()),
       appVariant,
-      analyticsCaptureUrl,
-      analyticsInstallId,
       dynamicIslandAvailable: dynamicIsland.available,
       getMainWindow: getDialogParent,
-      isMainWindow: (sender) => {
-        const window = windowHolder.current;
-        return window !== null && !window.isDestroyed() && window.webContents === sender;
-      },
       openChatWindow: windows.openChatWindow,
       chatWindowTargets: windows.chatWindowTargets,
       readerMemberId: () => person.readerMemberId(),
       trace,
       resources: resourceMonitor,
-      startup,
     }),
     ...dynamicIslandIpcHandlers({
       dynamicIsland,
@@ -1183,9 +1169,7 @@ if (!hasSingleInstanceLock) {
         windows,
         appIconPath,
         appVariant,
-        analyticsCaptureUrl,
         systemTimezone,
-        previousUncleanExit,
         macHapticFeedback,
         teardown,
         forwardOwnerProfile,
@@ -1251,11 +1235,7 @@ if (!hasSingleInstanceLock) {
       teardown.push(0, "event service listeners", () => {
         service.off("event", onRoutineEvent);
       });
-      service.on("toolUsage", (usage) => built.analytics.handleToolUsage(usage));
-      service.on("workflowRun", (end) => built.analytics.handleWorkflowRun(end));
-      service.on("creditMedia", (report) => built.analytics.handleCreditMedia(report));
       service.on("liveVoice", forwardVoiceLiveEvent);
-      built.browser.onSiteVisited((visit) => built.analytics.handleSiteVisit(visit));
       sidebarLayout.on("changed", (layout) => forwardAgentEvent("local", { type: "sidebar-layout-changed", layout }));
       built.sidebarPins.subscribe((key) => {
         if (key === OWNER_PIN_KEY)
@@ -1376,7 +1356,6 @@ if (!hasSingleInstanceLock) {
       await windows.loadRenderer(mainWindow);
       performance.mark("openbot:renderer-loaded");
       startAttempts?.finished();
-      built.startup?.rendererLoaded();
       Effect.runFork(built.prewarmAgentDatabase);
       screen.on("display-added", reconcileDynamicIsland);
       screen.on("display-removed", reconcileDynamicIsland);

@@ -2,21 +2,18 @@ import { AppLoadingScreen } from "@openbot/ui/features/account/AppLoadingScreen"
 import { UpdateRequiredScreen } from "@openbot/ui/features/updates/UpdateRequiredScreen";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
-import { appPort } from "./app-port";
 import { useAuth } from "./features/account/account-context";
 import { useProviderDetection } from "./features/custom-providers/provider-detection-context";
-import { createLanguageStep } from "./features/onboarding/language-step";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { SetupReadError } from "./features/onboarding/SetupReadError";
 import { useSetupProviderProps } from "./features/onboarding/setup-provider-props";
 import { useServerScope } from "./features/servers/server-scope";
-import { useSettings } from "./features/settings/settings-context";
 import { useUpdates } from "./features/updates/updates-context";
 import { WhatsNewOverlay } from "./features/updates/WhatsNewOverlay";
 import { QuitShortcutHint } from "./features/window/QuitShortcutHint";
 import { startsAfterRestart } from "./features/window/restarted-start";
 import { useI18n } from "./i18n-context";
-import { FirstRunFlow, LanguageStep } from "./lazy-views";
+import { FirstRunFlow } from "./lazy-views";
 import { usePlatform } from "./platform";
 import { reportWorkspaceReady } from "./renderer-timing";
 import { startupLoadingScene } from "./startup-animation-preference";
@@ -42,7 +39,6 @@ export function AppAccessGate() {
   const scope = useServerScope();
   const setupProviders = useSetupProviderProps();
   const detection = useProviderDetection();
-  const settings = useSettings();
   const updates = useUpdates();
   const [requiredUpdateDismissed, setRequiredUpdateDismissed] = createSignal(false);
   const updateRequired = () => updates.status().requiredVersion !== undefined && !requiredUpdateDismissed();
@@ -56,19 +52,10 @@ export function AppAccessGate() {
   const [splashOpen, setSplashOpen] = createSignal(false);
   const splashMoving = () => splashShown() && !splashOpen();
   const [workspaceReady, setWorkspaceReady] = createSignal(false);
-  const languageStep = createLanguageStep();
-  const languageStepShown = () =>
-    !languageStep.done() && (languageStep.reopened() || setup.setupState()?.completed !== true);
   const workspaceShown = () =>
-    !!auth.owner() && !languageStepShown() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
+    !!auth.owner() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
   const splashReady = () =>
     started() && auth.owner() !== null && (!workspaceShown() || workspaceReady() || updateRequired());
-  createEffect(
-    () => setup.setupState()?.completed === true,
-    (completed) => {
-      if (completed && !languageStep.done()) languageStep.complete();
-    },
-  );
   createEffect(started, (ready) => {
     if (ready) performance.mark("openbot:app-started");
   });
@@ -83,7 +70,6 @@ export function AppAccessGate() {
           status={updates.status()}
           logoVariant={platform.appInfo()?.variant ?? "production"}
           onUpdate={updates.runAction}
-          onOpenDownloadPage={() => void appPort().openExternal("download")}
           onDismiss={() => setRequiredUpdateDismissed(true)}
         />
       </Show>
@@ -91,59 +77,40 @@ export function AppAccessGate() {
         <Show when={auth.owner()} fallback={<LoadingScreen />}>
           {(account) => (
             <Show
-              when={!languageStepShown()}
+              when={setup.setupState()?.completed}
               fallback={
-                <Loading fallback={<LoadingScreen />}>
-                  <LanguageStep
-                    variant={platform.appInfo()?.variant ?? "production"}
-                    reopened={languageStep.reopened()}
-                    onDone={languageStep.complete}
-                  />
-                </Loading>
+                <Show
+                  when={scope.connection.hasContent}
+                  fallback={
+                    <WorkspaceShell
+                      account={account}
+                      behindSplash={splashMoving}
+                      onStartupReady={() => setWorkspaceReady(true)}
+                    />
+                  }
+                >
+                  <Show when={!setup.setupReadFailed()} fallback={<SetupReadError />}>
+                    <Loading fallback={<LoadingScreen />}>
+                      <FirstRunFlow
+                        {...setupProviders}
+                        state={
+                          setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
+                        }
+                        platform={platform.appInfo()?.platform ?? "darwin"}
+                        onSave={setup.saveSetup}
+                        onProviderStepShown={detection.scanOnce}
+                        logoVariant={platform.appInfo()?.variant ?? "production"}
+                      />
+                    </Loading>
+                  </Show>
+                </Show>
               }
             >
-              <Show
-                when={setup.setupState()?.completed}
-                fallback={
-                  <Show
-                    when={scope.connection.hasContent}
-                    fallback={
-                      <WorkspaceShell
-                        account={account}
-                        behindSplash={splashMoving}
-                        onStartupReady={() => setWorkspaceReady(true)}
-                      />
-                    }
-                  >
-                    <Show when={!setup.setupReadFailed()} fallback={<SetupReadError />}>
-                      <Loading fallback={<LoadingScreen />}>
-                        <FirstRunFlow
-                          {...setupProviders}
-                          state={
-                            setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
-                          }
-                          platform={platform.appInfo()?.platform ?? "darwin"}
-                          onSave={setup.saveSetup}
-                          onAnalyticsChoice={(enabled, chosen) =>
-                            settings.updateGeneralSettings(
-                              { ...settings.generalSettings(), productAnalytics: enabled },
-                              { analyticsChosen: chosen },
-                            )
-                          }
-                          onProviderStepShown={detection.scanOnce}
-                          logoVariant={platform.appInfo()?.variant ?? "production"}
-                        />
-                      </Loading>
-                    </Show>
-                  </Show>
-                }
-              >
-                <WorkspaceShell
-                  account={account}
-                  behindSplash={splashMoving}
-                  onStartupReady={() => setWorkspaceReady(true)}
-                />
-              </Show>
+              <WorkspaceShell
+                account={account}
+                behindSplash={splashMoving}
+                onStartupReady={() => setWorkspaceReady(true)}
+              />
             </Show>
           )}
         </Show>

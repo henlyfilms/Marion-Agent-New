@@ -56,9 +56,7 @@ export function changeSpeechSpeed(next: SpeechSpeed): void {
     },
     () => {
       if (speed() === next) apply(saved);
-      toast.error(currentText().t("settings.voice.saveFailed"), {
-        report: { operation: "settings", source: "system", cause_code: "unknown" },
-      });
+      toast.error(currentText().t("settings.voice.saveFailed"), {});
     },
   );
 }

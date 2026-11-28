@@ -22,7 +22,7 @@ import { routineScheduleSummary } from "@openbot/ui/features/conversation/routin
 import { useText } from "@openbot/ui/text";
 import { For, Show } from "solid-js";
 import { IntegrationPage, type IntegrationStatus, LogoTile } from "../settings/IntegrationLayout";
-import { CopyListingLink, DetailState, SkillIcon } from "./MarketplaceParts";
+import { DetailState, SkillIcon } from "./MarketplaceParts";
 import { VerifiedMark } from "./MarketplaceSkills";
 import { CATEGORY_LABELS } from "./marketplace-listing";
 import type { MarketplaceModel } from "./marketplace-model";
@@ -244,12 +244,7 @@ export function MarketplaceAgentPage(props: {
         status={current().status}
         statusLabel={current().label}
         subtitle={subtitle()}
-        actions={
-          <>
-            <CopyListingLink model={model()} link={{ kind: "agent", id: props.listing.id }} />
-            <AgentPageActions model={model()} listing={props.listing} add={add} />
-          </>
-        }
+        actions={<AgentPageActions model={model()} listing={props.listing} add={add} />}
         alert={<TrustLine model={model()} agent={agent()} />}
         details={<AgentInformation agent={agent()} />}
       >

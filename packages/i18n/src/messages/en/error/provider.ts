@@ -107,7 +107,6 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexReleaseNoDownload": "The Codex release has no verifiable download for this computer.",
   "error.provider.claudeReleaseShape": "The Claude release has an unexpected shape.",
   "error.provider.grokReleaseVersion": "The Grok release has an unexpected version.",
-  "error.provider.blockedListShape": "The blocked version list has an unexpected shape.",
   "error.provider.releaseNoDownload": "The {name} release has no verifiable download.",
   "error.provider.releaseSizeUnknown": "The release download has no known size.",
   "error.provider.releaseMetadataNotObject": "The release metadata is not a JSON object.",
@@ -134,7 +133,6 @@ export const messages = defineMessages("error.provider", {
   "error.provider.headerValueInvalid": "A header value is missing or too long.",
   "error.provider.headerValueMissing": "The header {name} needs a value.",
   "error.provider.apiKeyTooLong": "The API key is too long.",
-  "error.provider.localOnly": "Providers can only be changed on the computer that runs the agents.",
   "error.provider.keyRequired": "A provider key is required.",
   "error.provider.keyTooLong": "The provider key is too long.",
   "error.provider.keyInvalidCharacters": "The provider key contains a space or a character that a key cannot contain.",
@@ -210,7 +208,6 @@ export const messages = defineMessages("error.provider", {
   "error.provider.codexModelProvider":
     "Codex on this computer uses a different model provider, and that provider does not use a ChatGPT sign-in or an OpenAI API key. ChatGPT agents can use that provider now. To use your ChatGPT account, set the Codex model provider back to OpenAI.",
   "error.provider.signInExpired": "Your {provider} sign-in expired. Sign in again to continue.",
-  "error.provider.cliActivateFailed": "OpenBot could not activate the managed CLI.",
   "error.provider.noMainlandChinaSignIn": "{provider} has no sign-in for mainland China.",
   "error.provider.cliNewVersionNotStarted": "The new version did not start.",
   "error.provider.cliBusyReconnect": "The {provider} CLI is working on a turn. Wait for it to finish, then reconnect.",
@@ -516,7 +513,6 @@ export const messages = defineMessages("error.provider", {
   "error.provider.customAgentRemoveBusy":
     "Wait for the active turn and queue to finish before you remove this custom agent.",
   "error.provider.customAgentNone": "No custom agent is saved.",
-  "error.provider.customAgentsUnavailable": "This server cannot change its custom agents. Update OpenBot on it.",
   "error.provider.customAgentMissing": "This custom agent is not saved now. Choose another model.",
   "error.provider.customAgentSignIn": "Sign in with the agent's own command, then try again.",
   "error.provider.customAgentsReadOnly":

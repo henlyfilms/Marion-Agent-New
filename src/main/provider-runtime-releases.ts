@@ -1,4 +1,4 @@
-import { MANAGED_RUNTIME_PROVIDERS, type ManagedProviderId } from "@openbot/contracts/ipc";
+import type { ManagedProviderId } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -21,9 +21,6 @@ export interface LatestReleaseContext {
   lock: AgentRuntimeLock;
   fetch: Fetch;
 }
-
-const BLOCKED_VERSIONS_URL =
-  "https://raw.githubusercontent.com/nightly-labs/openbot/main/provider-runtime-blocklist.json";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_METADATA_BYTES = 4 * 1024 * 1024;
@@ -381,20 +378,10 @@ export function latestRelease(
 ): Effect.Effect<RuntimeSpec, ProviderRuntimeFailure> {
   return LATEST_RELEASES[provider](context);
 }
-export const fetchBlockedVersions = Effect.fn("ProviderRelease.fetchBlockedVersions")(function* (
-  fetch: Fetch,
-): Effect.fn.Return<BlockedVersions, ProviderRuntimeFailure> {
-  const value = yield* fetchJsonEffect(fetch, BLOCKED_VERSIONS_URL);
-  if (!(value.schemaVersion === 1 && isDynamicRecord(value.blocked))) {
-    return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.blockedListShape")) });
-  }
-  const blocked = new Map<ManagedProviderId, ReadonlySet<string>>();
-  for (const provider of MANAGED_RUNTIME_PROVIDERS) {
-    const versions = value.blocked[provider];
-    if (Array.isArray(versions)) blocked.set(provider, new Set(versions.filter(isString)));
-  }
-  return blocked;
-});
+export const BUNDLED_BLOCKED_VERSIONS: BlockedVersions = new Map<ManagedProviderId, ReadonlySet<string>>([
+  ["opencode", new Set(["2.3.0", "2.3.1", "2.3.2"])],
+  ["mistral", new Set(["3.1.5"])],
+]);
 
 const npmArtifactEffect = Effect.fn("ProviderRelease.npmArtifact")(function* (
   fetch: Fetch,

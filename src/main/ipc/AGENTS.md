@@ -86,4 +86,4 @@ Each branch gets the decoded payload, and `remote` also gets the server. Use `pa
 A `remote` branch sends the request to the joined server. It throws only for a host that does not
 have the capability (`remoteServers.supportsCapability`). A branch that always throws, or that
 returns empty data, needs a reason that the feature cannot work on a server, written beside it. See
-[Joined servers](../../../AGENTS.md#joined-servers).
+Joined servers.

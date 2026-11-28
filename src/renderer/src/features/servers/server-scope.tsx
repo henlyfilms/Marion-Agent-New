@@ -3,7 +3,6 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-pr
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { SIDEBAR_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { createRemoteConnectionRecovery, type RemoteRecoveryStatus } from "@openbot/team-client/remote-recovery";
-import { markRemoteSync } from "@openbot/team-client/sync-profile";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import {
@@ -165,7 +164,6 @@ const ServerScope = createSimpleContext({
         scopeIsCurrent() && generation === loadGeneration && sequence === selectedServer()?.connectionSequence;
       if (!isCurrent() || !transportReady()) return;
       if (server?.kind === "remote" && server.compatibility?.hostAppVersion) started(sequence);
-      if (server?.kind === "remote") markRemoteSync("workspace-load");
       loadedAccount = untrack(signedInAccount);
       setConnection((draft) => {
         draft.failed = false;
@@ -329,7 +327,6 @@ const ServerScope = createSimpleContext({
           setConnection((draft) => {
             draft.hasContent = true;
           });
-          markRemoteSync("workspace-frame");
         }),
     );
 

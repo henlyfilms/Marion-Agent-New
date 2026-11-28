@@ -196,18 +196,7 @@ function RailPreview(props: {
               onOpenSettings={fn()}
             />
           }
-          help={
-            <HelpMenu
-              news={[]}
-              triggerClass="window-rail-button"
-              onOpenWhatsNew={fn()}
-              onOpenChangelog={fn()}
-              onOpenGuides={fn()}
-              onOpenDiscord={fn()}
-              onReportProblem={fn()}
-              onSendFeedback={fn()}
-            />
-          }
+          help={<HelpMenu news={[]} triggerClass="window-rail-button" onOpenWhatsNew={fn()} />}
         />
       </div>
     </div>

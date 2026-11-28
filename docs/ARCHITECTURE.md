@@ -14,8 +14,8 @@ The architecture notes are in one file for each topic:
   - [Effect service execution](architecture/change-rules.md#effect-service-execution)
   - [Change rules](architecture/change-rules.md#change-rules)
   - [Required verification](architecture/change-rules.md#required-verification)
-- [Team API compatibility](architecture/team-api.md)
-  - [Team API compatibility boundary](architecture/team-api.md#team-api-compatibility-boundary)
+- Team API compatibility
+  - Team API compatibility boundary
 - [Browser](architecture/browser.md)
   - [Browser client](architecture/browser.md#browser-client)
   - [Browser tool execution](architecture/browser.md#browser-tool-execution)
@@ -36,10 +36,10 @@ The architecture notes are in one file for each topic:
   - [Agent import](architecture/agents.md#agent-import)
   - [Instance transfer](architecture/agents.md#instance-transfer)
   - [Agent templates](architecture/agents.md#agent-templates)
-- [Analytics](architecture/analytics.md)
-  - [Mobile product analytics](architecture/analytics.md#mobile-product-analytics)
-  - [Website analytics](architecture/analytics.md#website-analytics)
-  - [Agent usage analytics](architecture/analytics.md#agent-usage-analytics)
+- Analytics
+  - Mobile product analytics
+  - Website analytics
+  - Agent usage analytics
 - [Servers, storage, and billing](architecture/servers.md)
   - [Storage and files](architecture/servers.md#storage-and-files)
   - [Desktop server notifications](architecture/servers.md#desktop-server-notifications)

@@ -126,7 +126,7 @@ does not learn about these. It makes the APNs alert itself, with "OpenBot" as th
 the Worker or Apple, removes the registration.
 
 The same APNs relay sends the empty watch widget pushes (`POST /v2/remote/hosts/:hostId/widget-push`);
-see [Widget push](watch-relay.md#widget-push).
+see Widget push.
 
 The Notification Service Extension of the app (`apps/mobile/plugins/with-notification-service.js`,
 `NotificationService.swift`) opens the seal with the keys that the app writes into the App Group
@@ -670,7 +670,7 @@ No account API, Signal, IPC contract, or database migration changes are required
 ## Messaging connections
 
 The agents of a computer can answer in an external chat platform: Slack, Discord (see **Discord**
-below), Telegram and WhatsApp (see **WhatsApp** below). [messaging.md](../messaging.md) has the setup, the limits and how to add a
+below), Telegram and WhatsApp (see **WhatsApp** below). messaging.md has the setup, the limits and how to add a
 platform. Every workspace
 installs the one OpenBot Slack app (`apps/slack-app`), and the workspace is linked to the host that
 connected it. People mention @OpenBot or send it a direct message. The workspace's Slack Orchestrator,
@@ -864,7 +864,7 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   because the install returns to the host's own browser. A live connection does not count as use:
   a hosted server sleeps, and Signal starts it for the next message that addresses OpenBot and keeps
   that message, sealed to the host, until the host connects
-  ([Connector events](../hosted-servers.md#connector-events)). **Apps → Discord** is the same page for Discord
+  (Connector events). **Apps → Discord** is the same page for Discord
   (`SlackIntegrationPanel` with `platform="discord"`). **Apps → Telegram** has its own page
   (`TelegramIntegrationPanel`), with one row per chat and one orchestrator for all chats.
 
@@ -917,7 +917,7 @@ is one linked number (`workspace_id` is the number in digits).
 - **Client.** `packages/whatsapp` vendors Baileys v7.0.0-rc14 (MIT) without its copyleft parts
   (`libsignal`, `whatsapp-rust-bridge`); `src/signal/` is OpenBot's clean-room Signal code, and
   `signal-repository.ts` gives it to Baileys as its `SignalRepository`. See
-  [packages/whatsapp/README.md](../../packages/whatsapp/README.md). The main bundle includes the
+  packages/whatsapp/README.md. The main bundle includes the
   vendor; type checks read it only through its generated declarations.
 - **Store.** `WhatsAppAuthStore` keeps one SQLite file per number in `<userData>/whatsapp/`: the
   device's creds and Signal keys, the posts of the last day (for WhatsApp's retry receipts), a journal

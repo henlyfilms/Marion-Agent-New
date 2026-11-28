@@ -24,7 +24,6 @@ import {
 import type { WorkflowPresence } from "@openbot/ui/features/workflows/workflow-presence";
 import { currentText, useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
-import { desktopAnalytics } from "../../analytics";
 import { mediaServiceAccountName, noteMediaStepEnded } from "./workflow-media-credits";
 import { createWorkflowsController, type WorkflowRequest } from "./workflows-controller";
 import type { WorkflowHost } from "./workflows-port";
@@ -46,7 +45,6 @@ export function WorkflowsCanvas(props: {
   const { t } = useText();
   const workflows = createWorkflowsController(
     untrack(() => props.host),
-    () => desktopAnalytics.scope(),
     untrack(() => props.request),
     untrack(() => props.serverId),
   );

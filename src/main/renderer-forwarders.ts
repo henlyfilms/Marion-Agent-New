@@ -40,7 +40,6 @@ import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { WorkflowNotice } from "../backend/workflows/workflows";
-import type { HostAnalytics } from "./analytics";
 import {
   closeRetainedNotification,
   desktopAgentEventLevel,
@@ -63,7 +62,6 @@ export interface RendererForwarderDependencies {
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
   getAgentService: () => Pick<AgentService, "listAgents" | "listHiddenAgents" | "readTask" | "channels"> | null;
   getLocalPerson: () => LocalPerson | null;
-  getHostAnalytics: () => HostAnalytics | null;
   localServerName: () => string | null;
   localServerNotificationLevel: () => ServerNotificationLevel;
   ownAgentNotificationLevels: () => ReadonlyMap<string, ServerNotificationLevel>;
@@ -84,7 +82,6 @@ export function createRendererForwarders({
   chatWindowTarget,
   getAgentService,
   getLocalPerson,
-  getHostAnalytics,
   localServerName,
   localServerNotificationLevel,
   showMainWindow,
@@ -111,7 +108,6 @@ export function createRendererForwarders({
   }
 
   function forwardAgentEvent(serverId: string, event: AgentEvent, bufferedLive = false): void {
-    if (serverId === LOCAL_SERVER_ID) getHostAnalytics()?.handleAgentEvent(event);
     const window = getMainWindow();
     if (!window || window.isDestroyed()) return;
     const scoped = bufferedLive ? { serverId, event, bufferedLive } : { serverId, event };

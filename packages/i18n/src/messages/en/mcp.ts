@@ -26,7 +26,6 @@ export const messages = defineMessages("mcp", {
     "Sign in to your {name} account. OpenBot gets the tools that account can reach, and no password.",
   "mcp.signIn.waiting": "Waiting for the browser…",
   "mcp.signIn.continue": "Continue to {name}",
-  "mcp.signIn.pageDescription": "This page is open in the browser on {host}. Sign in here.",
   "mcp.signIn.copyHint": "If the page does not load, copy the link and open it in another browser.",
   "mcp.signIn.copyLink": "Copy link",
   "mcp.signIn.pasteHint":
@@ -119,8 +118,6 @@ export const messages = defineMessages("mcp", {
   "mcp.panel.appLoadFailed": "Could not read the sign-in app.",
   "mcp.panel.callbackUrl": "Callback URL",
   "mcp.panel.callbackUrlDescription": "Add this exact URL to the allowed redirect URLs of the app.",
-  "mcp.panel.callbackUrlOnHost":
-    "{host} signs in with its own browser, so this URL is on {host}. Add this exact URL to the allowed redirect URLs of the app.",
   "mcp.panel.callbackUrlUnavailable": "No callback URL is available.",
   "mcp.panel.copyCallbackUrl": "Copy callback URL",
   "mcp.panel.clientId": "Client ID",
@@ -149,6 +146,4 @@ export const messages = defineMessages("mcp", {
     "OpenBot cannot get the sign-in from the browser by itself. When you finish, copy the address that the browser shows and paste it here.",
   "mcp.signIn.relayAddress": "Browser address",
   "mcp.signIn.relaySend": "Send",
-  "mcp.panel.callbackUrlRelayed":
-    "The sign-in page opens in your browser, and OpenBot on your computer sends the sign-in to {host}. Add this exact URL to the allowed redirect URLs of the app.",
 });

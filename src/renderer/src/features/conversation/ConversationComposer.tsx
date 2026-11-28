@@ -52,7 +52,6 @@ import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRe
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
-import { reportErrorBanner, reportNotification } from "../../error-reports";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
@@ -517,16 +516,6 @@ export function ConversationComposer() {
         {(provider) => (
           <ComposerSignInNotice
             provider={provider}
-            onShown={() =>
-              reportNotification({
-                operation: "provider",
-                source: "provider",
-                cause_code: "authentication",
-                severity: "warning",
-                presentation: "banner",
-                provider,
-              })
-            }
             signingIn={signInRequired()?.connectionState === "connecting"}
             onSignIn={(provider) => props.onSignInProvider?.(provider)}
             onSignInWithCode={props.onSignInWithCodeProvider}
@@ -745,16 +734,6 @@ export function ConversationComposer() {
                   });
                   setComposerFocusRequest((current) => current + 1);
                 }}
-                onShown={() =>
-                  reportNotification({
-                    operation: "turn",
-                    source: "provider",
-                    cause_code: "usage_limit",
-                    severity: spent().onCredits ? "warning" : "error",
-                    presentation: "banner",
-                    provider: spent().provider,
-                  })
-                }
               />
             )}
           </ComposerStackCard>
@@ -786,7 +765,6 @@ export function ConversationComposer() {
                 title={currentChatErrorRun() ?? undefined}
                 tone={chatErrorTone()}
                 reference={currentChatErrorReference()}
-                onShown={() => reportErrorBanner(message(), "turn")}
                 conversationKey={currentChatConversationKey()}
                 onDismiss={() => {
                   dismissCurrentChatErrors();

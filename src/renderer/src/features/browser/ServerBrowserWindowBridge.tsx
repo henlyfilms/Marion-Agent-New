@@ -1,5 +1,4 @@
 import { TEAM_BROWSER_NAVIGATION_CAPABILITY } from "@openbot/contracts/team-protocol/current";
-import { classifyFailure } from "@openbot/telemetry";
 import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@openbot/ui/features/browser/browser-suggestions";
 import { currentText } from "@openbot/ui/text";
 import { createMemo, Show } from "solid-js";
@@ -50,7 +49,6 @@ function ServerBrowserWindowRelay() {
     actionToast.error(title, {
       error,
       fallback: title,
-      report: { operation: "browser", source: "action", cause_code: classifyFailure(error) },
     });
   };
 

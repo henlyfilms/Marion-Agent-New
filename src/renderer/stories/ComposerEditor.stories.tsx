@@ -74,7 +74,7 @@ const installedSkills: InstalledSkill[] = [
   },
   {
     skillId: "skill-site-hosting",
-    slug: "openbot-site-hosting",
+    slug: "openbot-data",
     name: "Site Hosting",
     installedVersion: 1,
     availableVersion: 1,

@@ -11,7 +11,6 @@ import type {
   McpServerConfig,
   SkillCategory,
 } from "@openbot/contracts/ipc";
-import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
 import type { JSX } from "@solidjs/web";
 import type { ConnectorDetail } from "../connectors/ConnectorDetailPanel";
@@ -206,8 +205,6 @@ export interface MarketplaceModel {
   mcpAccess?: MarketplaceMcpAccess | undefined;
   servers?: MarketplaceServerSlots | undefined;
   runPrompt?: ((prompt: MarketplacePluginPrompt) => void) | undefined;
-  copyLink: (slug: string) => void;
-  copyListingLink: (link: MarketplaceListingLink) => void;
   openUrl: (url: string) => void;
   connector: (id: ConnectorId) => MarketplaceConnector | undefined;
 

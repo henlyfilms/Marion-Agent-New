@@ -30,7 +30,6 @@ import { ChatBackgroundSetting } from "@openbot/ui/features/settings/ChatBackgro
 import { ChatBubbleStyleSelect } from "@openbot/ui/features/settings/ChatBubbleStyleSelect";
 import { OwnChatColorTrigger } from "@openbot/ui/features/settings/ChatColorSetting";
 import { FontSelect } from "@openbot/ui/features/settings/FontSelect";
-import { LanguageSelect } from "@openbot/ui/features/settings/LanguageSelect";
 import { LogoColorPicker } from "@openbot/ui/features/settings/LogoColorPicker";
 import { SendShortcutSelect } from "@openbot/ui/features/settings/SendShortcutSelect";
 import { SidebarChatOrderSelect } from "@openbot/ui/features/settings/SidebarChatOrderSelect";
@@ -138,18 +137,6 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
                 />
               </ItemActions>
             </Item>
-          </ItemGroup>
-        </SettingsSection>
-
-        <SettingsSection title={i18n.t("settings.permissions.title")}>
-          <ItemGroup class="settings-modal-card">
-            <SwitchField
-              data-settings-row="settings.analytics.title"
-              checked={props.value.productAnalytics}
-              onChange={(checked) => props.onUpdateSetting("productAnalytics", checked)}
-              label={i18n.t("settings.analytics.title")}
-              description={i18n.t("settings.analytics.description")}
-            />
           </ItemGroup>
         </SettingsSection>
       </Show>
@@ -347,15 +334,6 @@ function AppearanceRows(props: SettingsGeneralTabProps) {
       </SettingsSection>
       <SettingsSection title={i18n.t("settings.appearance.textTitle")}>
         <ItemGroup class="settings-modal-card">
-          <Item data-settings-row="settings.language.title" class="settings-modal-row">
-            <ItemContent>
-              <ItemTitle>{i18n.t("settings.language.title")}</ItemTitle>
-              <ItemDescription>{i18n.t("settings.language.description")}</ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <LanguageSelect value={i18n.language()} onChange={i18n.changeLanguage} mount={props.selectMount} />
-            </ItemActions>
-          </Item>
           <Item data-settings-row="settings.interfaceSize.title" class="settings-modal-row">
             <ItemContent>
               <ItemTitle>{i18n.t("settings.interfaceSize.title")}</ItemTitle>

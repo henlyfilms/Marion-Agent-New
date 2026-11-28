@@ -1,23 +1,7 @@
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { HourCycle } from "@openbot/contracts/ipc";
 
-export const TRANSLATED_LOCALES = [
-  "en",
-  "ar",
-  "de",
-  "es",
-  "fr",
-  "he",
-  "it",
-  "ja",
-  "ko",
-  "nl",
-  "pl",
-  "pt",
-  "ru",
-  "tr",
-  "zh",
-] as const;
+export const TRANSLATED_LOCALES = ["en"] as const;
 
 export type TranslatedLocale = (typeof TRANSLATED_LOCALES)[number];
 
@@ -57,10 +41,8 @@ function dateLocale(language: AppLanguage, systemLocale: string): string {
   }
 }
 
-const RIGHT_TO_LEFT_LOCALES: ReadonlySet<TranslatedLocale> = new Set(["ar", "he"]);
-
 export type LayoutDirection = "ltr" | "rtl";
 
-export function localeDirection(locale: TranslatedLocale): LayoutDirection {
-  return RIGHT_TO_LEFT_LOCALES.has(locale) ? "rtl" : "ltr";
+export function localeDirection(_locale: TranslatedLocale): "ltr" {
+  return "ltr";
 }

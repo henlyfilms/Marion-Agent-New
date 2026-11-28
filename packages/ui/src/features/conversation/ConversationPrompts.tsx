@@ -9,7 +9,6 @@ import type {
 import { browserPermissionSite } from "@openbot/contracts/team-protocol/browser-permissions-v1";
 import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
-import { classifyFailure } from "@openbot/telemetry";
 import { Button, LogIn, Maximize2, Monitor, toast } from "@openbot/ui";
 import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
 import { BrowserSecretCard, type BrowserSecretVault } from "@openbot/ui/features/conversation/BrowserSecretCard";
@@ -41,9 +40,7 @@ export function ApprovalCard(props: {
       const completed = await (decision === "decline" ? props.onReject() : props.onApprove());
       if (!completed) setSubmitting(false);
     } catch (error) {
-      toast.error(errorMessage(error, t("prompt.approval.answerFailed")), {
-        report: { operation: "turn", source: "system", cause_code: classifyFailure(error) },
-      });
+      toast.error(errorMessage(error, t("prompt.approval.answerFailed")), {});
       setSubmitting(false);
     }
   };
@@ -56,9 +53,7 @@ export function ApprovalCard(props: {
       const completed = await grant();
       if (!completed) setSubmitting(false);
     } catch (error) {
-      toast.error(errorMessage(error, t("prompt.approval.grantFailed")), {
-        report: { operation: "turn", source: "system", cause_code: classifyFailure(error) },
-      });
+      toast.error(errorMessage(error, t("prompt.approval.grantFailed")), {});
       setSubmitting(false);
     }
   };

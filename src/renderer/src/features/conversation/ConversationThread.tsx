@@ -1,6 +1,5 @@
 import { canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
 import type { AgentMessage } from "@openbot/ui/data";
 import { ChatSearch } from "@openbot/ui/features/conversation/ChatSearch";
@@ -85,9 +84,7 @@ export function ConversationThread() {
   const [picker, setPicker] = createSignal<HTMLInputElement>();
   const failureToast = (fallback: AppTextKey) => ({
     onError: (error: unknown) => {
-      actionToast.error(errorMessage(error, t(fallback)), {
-        report: { operation: "turn", source: "action", cause_code: classifyFailure(error) },
-      });
+      actionToast.error(errorMessage(error, t(fallback)), {});
     },
   });
   const takeoverShown = () => props.browserTakeover !== undefined || browserTakeoverResolution() !== null;

@@ -82,7 +82,6 @@ export function createServerBackgroundProcesses(target: () => ServerBackgroundPr
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("settings.backgroundProcesses.stopFailed")), {
           id: "server-background-process-stop-failed",
-          report: { operation: "settings", source: "action", cause_code: "unknown" },
         });
       })
       .finally(() => {

@@ -37,9 +37,7 @@ const ServerSelection = createSimpleContext({
       try {
         if (!(await selectServer(serverId, false))) return;
       } catch {
-        actionToast.error(currentText().t("server.select.openAgentFailed", { name: agent.name }), {
-          report: { operation: "team", source: "action", cause_code: "unknown" },
-        });
+        actionToast.error(currentText().t("server.select.openAgentFailed", { name: agent.name }), {});
         return;
       }
       setPendingAgentSelection(agent.id);

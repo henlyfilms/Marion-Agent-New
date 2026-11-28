@@ -757,8 +757,6 @@ export function MarketplaceStory(props: StoryProps) {
           controls: (controls) => <McpServerControls tools={serverTools} id={controls.id} />,
         },
     runPrompt: fn(),
-    copyLink: fn(),
-    copyListingLink: fn(),
     openUrl: fn(),
     connector: (id) => connectors[id],
     macAutomation: macOS

@@ -24,9 +24,6 @@ export const GlobalSearch = lazy(() =>
 export const FirstRunFlow = lazy(() =>
   import("./features/onboarding/FirstRunFlow").then((module) => ({ default: module.FirstRunFlow })),
 );
-export const LanguageStep = lazy(() =>
-  import("./features/onboarding/LanguageStep").then((module) => ({ default: module.LanguageStep })),
-);
 export const ServerSettingsModal = lazy(() =>
   import("./features/servers/ServerSettingsModal").then((module) => ({ default: module.ServerSettingsModal })),
 );

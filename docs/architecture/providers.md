@@ -425,8 +425,8 @@ registry date, and keep the pinned command. An upstream install writes `openbot-
 file it installed, and every start verifies that record and the binary's `--version` before the
 install is used. The newest version in the store that verifies is the one that runs.
 
-`provider-runtime-blocklist.json` on `main` names versions no installation may offer. It stops a
-broken upstream release without an OpenBot release. When the OpenBot copy of a provider runs a blocked
+`BUNDLED_BLOCKED_VERSIONS` in `src/main/provider-runtime-releases.ts` names versions no installation
+may offer. The list ships with the app; the app does not download it. When the OpenBot copy of a provider runs a blocked
 version, the automatic update installs the version that the check offers, also when it is older, and then
 removes the blocked copy. Each update check also removes a blocked copy that is not active. A copy that
 another OpenBot process stamped in the retention time stays. A CLI that the user installed or configured stays. A list

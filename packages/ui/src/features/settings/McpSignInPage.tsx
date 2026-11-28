@@ -81,7 +81,7 @@ export function McpSignInRelayControls(
         fallback={
           <Show when={error()}>
             {(message) => (
-              <Alert tone="danger" report={false} role="alert">
+              <Alert tone="danger" role="alert">
                 <AlertDescription>{message()}</AlertDescription>
               </Alert>
             )}

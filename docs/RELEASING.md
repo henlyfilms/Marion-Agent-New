@@ -1,9 +1,9 @@
 # Releasing OpenBot
 
 For iOS builds uploaded to TestFlight through GitHub Actions, see
-[the mobile release guide](../apps/mobile/README.md#github-actions-testflight-release). For Android
+the mobile release guide. For Android
 builds uploaded to Google Play, see
-[the Google Play release guide](../apps/mobile/README.md#github-actions-google-play-release).
+the Google Play release guide.
 The mobile workflows are separate from the desktop tag release described below.
 
 OpenBot updates are published through GitHub Releases and installed with `electron-updater`.
@@ -25,7 +25,7 @@ SHA-256 and version only.
 Installed apps do not wait for a release to get a new provider CLI: they offer the latest upstream
 release (see [Provider CLI updates](architecture/providers.md#provider-cli-updates)). The pinned version is the
 first-install fallback. To stop a broken upstream release, add its version to the provider's list in
-`provider-runtime-blocklist.json` and merge it to `main`. Apps read the list at their next check. A
+`BUNDLED_BLOCKED_VERSIONS` in `src/main/provider-runtime-releases.ts` and ship a release. A
 blocked version is no longer offered. An OpenBot copy that already runs a blocked version moves to the
 newest version that is not blocked, also when that version is older. A CLI that the user installed stays.
 
@@ -455,7 +455,7 @@ A fix with no native change can go to the phones of a store version with no stor
 over-the-air update: `bun run mobile:ota:publish`. Its notes get a section with a fourth number, such
 as `1.5.0.1`, from `bun run mobile:release:ota`; the store version and `app.json` do not change.
 Merge the notes before the publish, so that the update banner shows them. The steps, the limits and
-the rollback are in [the mobile README](../apps/mobile/README.md#over-the-air-updates). The
+the rollback are in the mobile README. The
 `release-mobile-ota` skill does the full delivery with its checks.
 
 The same step sets that version for the store in `MOBILE_LATEST_VERSIONS` and in the `upTo` of each
@@ -467,7 +467,7 @@ The Android version in `MOBILE_LATEST_VERSIONS` is also the version of the APK t
 offers for a phone with no Google Play. The APK of a store build is a draft GitHub release, which is
 not public. The merge of this step makes it public (the `Publish the Android APK` workflow), before
 the account service deploys. That workflow fails when the version has no draft
-`android-v<version>`: see [Android APK](../apps/mobile/README.md#android-apk).
+`android-v<version>`: see Android APK.
 
 `scripts/check-release-notes.ts` stops a release when the section is missing, empty or appears two
 times, or when it has an unknown group, a group with no items, an item with no text or outside a
@@ -561,7 +561,7 @@ One-time setup:
    select Copy Role ID. Add the ID as the repository variable `DISCORD_RELEASE_ROLE_ID`.
 
 The mobile app has its own post, file, webhook and workflow. It waits until both stores have the
-version. See [the mobile Discord announcement](../apps/mobile/README.md#discord-announcement).
+version. See the mobile Discord announcement.
 
 ## Publish a version
 
@@ -639,7 +639,7 @@ The workflow:
 11. after the GitHub Release is published, pushes both images to `ghcr.io/nightly-labs/openbot`
     with the tags `<version>-amd64` and `<version>-arm64`, joins them under `<version>`, `v<version>`,
     `latest` and `sha-<commit>`, and attests the build provenance of that image. It then checks
-    anonymous access to both architectures. See [Docker](docker.md).
+    anonymous access to both architectures. See Docker.
 
 Users can verify a downloaded artifact with
 `gh attestation verify <file> --repo nightly-labs/openbot`.
@@ -757,7 +757,7 @@ such as the SHA-512 or the size of a file.
 
 1. Push the tag. The release goes to 10% of the installs.
 2. Wait about one day. Then examine the release:
-   - Run the [release regression report](../.agents/skills/openpanel/SKILL.md#release-regression-report):
+   - Run the release regression report:
      `gh workflow run release-regression.yml`. It posts to the private Discord channel. It compares
      the two newest releases that each have 30 computers in the last 14 days. For some hours, a
      10% stage can have fewer. When the report says that there is nothing to compare, or it does not
@@ -994,7 +994,7 @@ Before creating the first tag or any later release:
     finds changes for either commit, deploy Signal from the local tag before you push the tag. Compare with the running
     commit, not with the previous tag: an earlier release can have left Signal behind. Pushing the tag starts the
     release workflow, and nothing in it waits for Signal. Use the Signal-only procedure in
-    [remote-session-deployment.md](remote-session-deployment.md#deployment-procedure--requires-separate-approval);
+    remote-session-deployment.md;
     the `.agents/skills/signal-deploy/` skill adds the checks before and after it.
     Confirm that `/health/live` of `signal1.openbot.run` and of `signal2.openbot.run` shows the tag commit. A client
     that needs a newer Signal fails until then: v0.33.0 shipped webhook routines while Signal was older
@@ -1090,6 +1090,6 @@ and never uploaded as a release asset.
 CI does not install the root daemon or create tenant accounts on the runner. Package expansion,
 BOM ownership/mode verification, plist/signature checks, standalone smoke checks, and mocked CLI
 checks run there. Actual signed PKG installation/upgrade, new-account login, private-home isolation,
-and two-user Aqua relaunch remain the [target-host acceptance gate](multi-tenant-hosting.md#target-host-acceptance-required-before-paying-client-use).
+and two-user Aqua relaunch remain the target-host acceptance gate.
 No tenant-data backup is made. Infrastructure updates require administrator installation of a
 newer signed Host PKG; the daemon never replaces itself.

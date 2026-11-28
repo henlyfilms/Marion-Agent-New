@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
-import type { CauseCode } from "@openbot/telemetry";
+import type { CauseCode } from "@openbot/user-errors/failure-cause";
 import { type AcpFlavor, shownFailureDetail } from "./acp-flavor";
 import {
   GEMINI_INVALID_ARGUMENT,

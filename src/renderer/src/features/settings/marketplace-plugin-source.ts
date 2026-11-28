@@ -5,7 +5,6 @@ import {
   pluginsForHost,
   withBundledPlugins,
 } from "@openbot/contracts/plugin-catalog";
-import { createPluginShareUrl } from "@openbot/contracts/plugin-links";
 import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
 import { createSignal } from "solid-js";
 import { serverSupportsCapability } from "../servers/server-capabilities";
@@ -64,6 +63,5 @@ function marketplacePluginDetail(plugin: CatalogPlugin): MarketplacePluginDetail
     installs: 0,
     featured: plugin.featured,
     updatedAt: plugin.updatedAt,
-    shareUrl: createPluginShareUrl(plugin.slug),
   };
 }

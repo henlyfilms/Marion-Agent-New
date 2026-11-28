@@ -47,8 +47,6 @@ import { EMPTY_WORKFLOW_RUN_VIEW, sameWorkflowStep } from "@openbot/ui/features/
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
 import { agentAskedHere } from "../../agent-requests";
-import type { DesktopAnalyticsScope, WorkflowAnalyticsAction } from "../../analytics";
-import { webhookFailureCode } from "../../webhook-failure-code";
 import { createGitHubConnector } from "../connectors/github-connector";
 import { workflowCache as cache, type StoredWorkflow } from "./workflow-cache";
 import type { WorkflowHost } from "./workflows-port";
@@ -76,21 +74,6 @@ const autoVersionDue = (versions: readonly { at: string }[]) => {
 };
 
 const NO_OPTIONS: WorkflowGitHubRepositoryOptions = { labels: [], people: [] };
-
-const FAILURE_CODES = {
-  create: "create_failed",
-  rename: "update_failed",
-  delete: "delete_failed",
-  run: "request_failed",
-  run_step: "request_failed",
-  stop_step: "cancel_failed",
-  stop_run: "cancel_failed",
-  retry_step: "request_failed",
-  approve: "response_failed",
-  reject: "response_failed",
-  restore_version: "update_failed",
-  rotate_webhook_secret: "update_failed",
-} as const satisfies Record<WorkflowAnalyticsAction, string>;
 
 export interface WorkflowRequest {
   workflowId: () => string | undefined;
@@ -173,37 +156,8 @@ function rememberTabs(hostKey: string | undefined, ids: readonly string[]): void
   } catch {}
 }
 
-export function createWorkflowsController(
-  host: WorkflowHost,
-  analytics?: () => DesktopAnalyticsScope,
-  requested?: WorkflowRequest,
-  hostKey?: string,
-) {
+export function createWorkflowsController(host: WorkflowHost, requested?: WorkflowRequest, hostKey?: string) {
   const { t, errorMessage } = useText();
-  const tracked = async <T>(
-    action: WorkflowAnalyticsAction,
-    call: () => Promise<T>,
-    nodeKind?: WorkflowNodeKind,
-  ): Promise<T> => {
-    const scope = analytics?.();
-    const startedAt = performance.now();
-    const send = (result: "succeeded" | "failed", error?: unknown) =>
-      scope?.track("workflow_action", {
-        action,
-        ...(nodeKind ? { node_kind: nodeKind } : {}),
-        duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
-        result,
-        ...(result === "failed" ? { failure_code: webhookFailureCode(error, FAILURE_CODES[action]) } : {}),
-      });
-    try {
-      const value = await call();
-      send("succeeded");
-      return value;
-    } catch (error) {
-      send("failed", error);
-      throw error;
-    }
-  };
   const report = (error: unknown) => {
     toast.error(errorMessage(error, t("workflow.page.failed")));
   };
@@ -944,14 +898,10 @@ export function createWorkflowsController(
     if (token && reason) toast.info(t(reason));
   });
 
-  const start = (
-    action: WorkflowAnalyticsAction,
-    call: (workflowId: string) => Promise<unknown>,
-    nodeKind?: WorkflowNodeKind,
-  ) => {
+  const start = (call: (workflowId: string) => Promise<unknown>) => {
     flush();
     const workflowId = current;
-    write(() => tracked(action, () => call(workflowId), nodeKind));
+    write(() => call(workflowId));
   };
 
   const github: WorkflowGitHubCanvas = {
@@ -987,9 +937,7 @@ export function createWorkflowsController(
       host.openUrl(githubItemUrl(item)).catch(report);
     },
     runLastEvent: (nodeId) => {
-      start("run", (workflowId) =>
-        host.workflows.githubRunLastEvent({ workflowId, nodeId, requestId: crypto.randomUUID() }),
-      );
+      start((workflowId) => host.workflows.githubRunLastEvent({ workflowId, nodeId, requestId: crypto.randomUUID() }));
     },
   };
 
@@ -1030,7 +978,7 @@ export function createWorkflowsController(
       timer = setTimeout(flush, SAVE_DELAY_MS);
     },
     onRun: (input) => {
-      start("run", (workflowId) =>
+      start((workflowId) =>
         host.workflows.startRun({
           workflowId,
           requestId: crypto.randomUUID(),
@@ -1039,33 +987,25 @@ export function createWorkflowsController(
       );
     },
     onRunStep: (nodeId, takes = 1) => {
-      const kind = stored()?.detail.graph.nodes.find((node) => node.id === nodeId)?.kind;
-      start(
-        "run_step",
-        async (workflowId) => {
-          for (let take = 0; take < takes; take += 1)
-            await host.workflows.runStep({ workflowId, nodeId, requestId: crypto.randomUUID() });
-        },
-        kind,
-      );
+      start(async (workflowId) => {
+        for (let take = 0; take < takes; take += 1)
+          await host.workflows.runStep({ workflowId, nodeId, requestId: crypto.randomUUID() });
+      });
     },
     onStopStep: (stepId) => {
-      tracked("stop_step", () => host.workflows.stopStep(stepId)).catch(report);
+      host.workflows.stopStep(stepId).catch(report);
     },
     onStopRun: (runId) => {
-      tracked("stop_run", () => host.workflows.stopRun(runId)).catch(report);
+      host.workflows.stopRun(runId).catch(report);
     },
     onRetry: (stepId) => {
-      tracked("retry_step", () => host.workflows.retryStep({ stepId, requestId: crypto.randomUUID() })).catch(report);
+      host.workflows.retryStep({ stepId, requestId: crypto.randomUUID() }).catch(report);
     },
-    onDecide: (stepId, approved) =>
-      reported(tracked(approved ? "approve" : "reject", () => host.workflows.decide({ stepId, approved }))),
+    onDecide: (stepId, approved) => reported(host.workflows.decide({ stepId, approved })),
     onRotateWebhookSecret: (nodeId) => {
       flush();
       const workflowId = current;
-      return queued(() =>
-        tracked("rotate_webhook_secret", () => host.workflows.rotateWebhookSecret({ workflowId, nodeId })),
-      ).then((result) => result.secret);
+      return queued(() => host.workflows.rotateWebhookSecret({ workflowId, nodeId })).then((result) => result.secret);
     },
     onLoadOlderRuns: () => {
       limit += RUN_PAGE;
@@ -1075,7 +1015,7 @@ export function createWorkflowsController(
       flush();
       const workflowId = current;
       write(async () => {
-        reset(await tracked("restore_version", () => host.workflows.restoreVersion({ workflowId, versionId })));
+        reset(await host.workflows.restoreVersion({ workflowId, versionId }));
       });
     },
     onPreviewVersion: (versionId) => {
@@ -1093,7 +1033,7 @@ export function createWorkflowsController(
     onCreate: (input) => {
       flush();
       return queued(async () => {
-        const created = await tracked("create", () => host.workflows.create(input));
+        const created = await host.workflows.create(input);
         await load(created.summary.id).catch(report);
       }).then(
         () => true,
@@ -1101,7 +1041,7 @@ export function createWorkflowsController(
       );
     },
     onRename: (workflowId, title) => {
-      tracked("rename", () => host.workflows.rename({ workflowId, title })).catch(report);
+      host.workflows.rename({ workflowId, title }).catch(report);
     },
     get onSetPaused() {
       if (!host.pauseSupported()) return undefined;
@@ -1121,7 +1061,7 @@ export function createWorkflowsController(
       return queued(async () => {
         const before = await host.workflows.list();
         const index = before.findIndex((summary) => summary.id === workflowId);
-        await tracked("delete", () => host.workflows.delete(workflowId));
+        await host.workflows.delete(workflowId);
         if (hostKey !== undefined) cache.get(hostKey)?.workflows.delete(workflowId);
         if (disposed || workflowId !== current) return;
         const rest = before.filter((summary) => summary.id !== workflowId);
