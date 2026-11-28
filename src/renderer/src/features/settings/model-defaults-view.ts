@@ -4,6 +4,7 @@ import {
   type ClientAgentSummary,
   isKnownAgentProvider,
   type ModelDefaults,
+  modelLabelOrId,
   providerDefaultEffort,
   resolveAgentRuntime,
 } from "@openbot/contracts/ipc";
@@ -59,8 +60,10 @@ export function agentRuntimeDefaultsView(
   return {
     followsDefaultModel: resolved.followsDefaultModel,
     effortSource: resolved.source,
-    defaultModelName:
-      models.find((model) => model.provider === defaults.provider && model.id === defaultModel)?.name ?? defaultModel,
+    defaultModelName: modelLabelOrId(
+      defaultModel,
+      models.find((model) => model.provider === defaults.provider && model.id === defaultModel)?.name,
+    ),
     defaultEffortName: t(EFFORT_LABEL[providerDefaultEffort(defaults, provider)]),
   };
 }

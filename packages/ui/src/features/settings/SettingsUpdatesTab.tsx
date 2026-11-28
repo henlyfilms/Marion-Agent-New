@@ -251,13 +251,6 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
                 label={t("settings.updates.autoInstall.title")}
                 description={t("settings.updates.autoInstall.description")}
               />
-              <SwitchField
-                data-settings-row="settings.updates.allowRemote.title"
-                checked={props.value.allowRemoteUpdates}
-                onChange={(checked) => props.onUpdateSetting("allowRemoteUpdates", checked)}
-                label={t("settings.updates.allowRemote.title")}
-                description={t("settings.updates.allowRemote.description")}
-              />
             </>
           }
         >

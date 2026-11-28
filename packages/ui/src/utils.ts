@@ -80,3 +80,10 @@ export function createPressedPopupCue(): { ref: (element: HTMLElement) => void; 
     cue: () => (closing() ? "close" : ""),
   };
 }
+
+const REMOTE_IMAGE_SCHEME = /^(?:https?:)?\/\//iu;
+
+export function bundledImageUrl(url: string | null | undefined): string | null {
+  if (!url || REMOTE_IMAGE_SCHEME.test(url.trim())) return null;
+  return url;
+}

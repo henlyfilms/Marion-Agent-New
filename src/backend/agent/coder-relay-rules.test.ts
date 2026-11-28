@@ -1,13 +1,18 @@
-import { homedir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   CODER_PROVIDERS,
   type CoderProviderState,
   coderNeedsApproval,
   coderRunLabel,
   decideCoderRun,
+  type RealPath,
   resolveCoderFolder,
 } from "./coder-relay-rules";
+
+const lexicalPath: RealPath = (path) => path;
 
 const READY: CoderProviderState = {
   status: { id: "claude", state: "available", message: null },
@@ -67,16 +72,18 @@ describe("resolveCoderFolder", () => {
   };
 
   it("accepts a path inside a granted folder or the workspace", () => {
-    expect(resolveCoderFolder("/Users/henly/Code/Marion Agent/src", roots)).toEqual({
+    expect(resolveCoderFolder("/Users/henly/Code/Marion Agent/src", roots, lexicalPath)).toEqual({
       folder: "/Users/henly/Code/Marion Agent/src",
     });
-    expect(resolveCoderFolder("/Users/henly/Marion/agents/quinn", roots)).toEqual({
+    expect(resolveCoderFolder("/Users/henly/Marion/agents/quinn", roots, lexicalPath)).toEqual({
       folder: "/Users/henly/Marion/agents/quinn",
     });
   });
 
   it("accepts the name of a granted folder", () => {
-    expect(resolveCoderFolder("marion agent", roots)).toEqual({ folder: "/Users/henly/Code/Marion Agent" });
+    expect(resolveCoderFolder("marion agent", roots, lexicalPath)).toEqual({
+      folder: "/Users/henly/Code/Marion Agent",
+    });
   });
 
   it.each([
@@ -86,13 +93,71 @@ describe("resolveCoderFolder", () => {
     ["Downloads", "No folder named"],
     ["", "Name a folder"],
   ])("refuses %s", (requested, text) => {
-    const resolved = resolveCoderFolder(requested, roots);
+    const resolved = resolveCoderFolder(requested, roots, lexicalPath);
     expect("error" in resolved && resolved.error).toContain(text);
   });
 
   it("expands ~ to the home folder", () => {
-    const resolved = resolveCoderFolder("~/Sites/blog", { workspace: "/w", granted: [`${homedir()}/Sites`] });
+    const resolved = resolveCoderFolder(
+      "~/Sites/blog",
+      { workspace: "/w", granted: [`${homedir()}/Sites`] },
+      lexicalPath,
+    );
     expect(resolved).toEqual({ folder: `${homedir()}/Sites/blog` });
+  });
+});
+
+describe("resolveCoderFolder on disk", () => {
+  const made: string[] = [];
+  afterEach(() => {
+    for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+  const disk = () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "coder-relay-")));
+    made.push(base);
+    const workspace = join(base, "workspace");
+    const outside = join(base, "outside");
+    mkdirSync(join(workspace, "project"), { recursive: true });
+    mkdirSync(outside);
+    return { base, workspace, outside };
+  };
+
+  it("accepts a real folder inside the workspace", () => {
+    const { workspace } = disk();
+    expect(resolveCoderFolder(join(workspace, "project"), { workspace, granted: [] })).toEqual({
+      folder: join(workspace, "project"),
+    });
+  });
+
+  it("refuses a symlink in the workspace that leaves the allowed roots", () => {
+    const { workspace, outside } = disk();
+    symlinkSync(outside, join(workspace, "escape"));
+    const resolved = resolveCoderFolder(join(workspace, "escape"), { workspace, granted: [] });
+    expect("error" in resolved && resolved.error).toContain("not given");
+  });
+
+  it("resolves a granted symlink folder to its real path and refuses its parent", () => {
+    const { base, workspace, outside } = disk();
+    const linked = join(base, "Linked");
+    symlinkSync(outside, linked);
+    expect(resolveCoderFolder("Linked", { workspace, granted: [linked] })).toEqual({ folder: outside });
+    const resolved = resolveCoderFolder(join(linked, ".."), { workspace, granted: [linked] });
+    expect("error" in resolved && resolved.error).toContain("not given");
+  });
+
+  it("gives the real path when a root is reached through a symlink", () => {
+    const { base, workspace } = disk();
+    const alias = join(base, "alias");
+    symlinkSync(workspace, alias);
+    expect(resolveCoderFolder(join(alias, "project"), { workspace: alias, granted: [] })).toEqual({
+      folder: join(workspace, "project"),
+    });
+  });
+
+  it("says that a missing folder inside the roots does not exist", () => {
+    const { workspace } = disk();
+    const resolved = resolveCoderFolder(join(workspace, "missing"), { workspace, granted: [] });
+    expect("error" in resolved && resolved.error).toContain("does not exist");
   });
 });
 

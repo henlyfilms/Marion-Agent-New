@@ -24,6 +24,7 @@ import {
   defaultProviderModel,
   isCustomProviderHarness,
   isReasoningEffort,
+  modelLabelOrId,
   PICKER_PROVIDERS,
   providerDisplayName,
 } from "@openbot/contracts/ipc";
@@ -1385,7 +1386,7 @@ function providerStatusLabel(state: AgentProviderStatus["state"], t: AppTranslat
 }
 
 function displayModelName(name: string | undefined, fallback: string): string {
-  return name?.replace(/^[\s:–—-]+/, "") || fallback;
+  return name?.replace(/^[\s:–—-]+/, "") || modelLabelOrId(fallback);
 }
 
 interface FixedModelSettings {

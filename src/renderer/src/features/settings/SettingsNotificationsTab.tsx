@@ -31,7 +31,6 @@ interface SettingsNotificationsTabProps {
   onOpenNotificationSettings?: (() => void | Promise<void>) | undefined;
   levels: NotificationLevelsStore;
   onSetServerLevel: (serverId: string, level: ServerNotificationLevel) => Promise<void>;
-  onSetServerMuted: (serverId: string, muted: boolean, durationMs?: number) => Promise<void>;
   focusRequest?: { serverId: string; nonce: number } | null | undefined;
   menuMount?: HTMLElement | undefined;
 }
@@ -58,16 +57,12 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
       >
         <NotificationMatrix
           data-settings-row="settings.notifications.whatYouHear"
-          servers={props.levels.matrixServers()}
+          servers={props.levels
+            .matrixServers()
+            .map((server) => ({ ...server, name: i18n.t("settings.notifications.allAgents") }))}
           device="computer"
           onSetServerLevel={props.onSetServerLevel}
           onSetAgentLevel={props.levels.setAgentLevel}
-          onMute={(serverId, durationMs) =>
-            durationMs === null
-              ? props.onSetServerMuted(serverId, true)
-              : props.onSetServerMuted(serverId, true, durationMs)
-          }
-          onUnmute={(serverId) => props.onSetServerMuted(serverId, false)}
           onRetry={props.levels.retry}
           focusRequest={props.focusRequest}
           menuMount={props.menuMount}

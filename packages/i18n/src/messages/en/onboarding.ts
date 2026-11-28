@@ -60,7 +60,7 @@ export const messages = defineMessages("onboarding", {
   "onboarding.existing.openDetail": "Opens its agents and chats here.",
   "onboarding.existing.offlineDetail": "Offline now. It opens when it is on.",
   "onboarding.existing.startNew": "Start new on this computer",
-  "onboarding.existing.startNewDetail": "Make a new team here. Your servers keep their agents and chats.",
+  "onboarding.existing.startNewDetail": "Make a new team here.",
   "onboarding.existing.openFailed": "Marion Agent could not open {name}.",
   "onboarding.plan.title": "Connect your plan",
   "onboarding.plan.description": "Sign in once. Your agents use your plan.",
@@ -72,8 +72,8 @@ export const messages = defineMessages("onboarding", {
   "onboarding.action.next": "Next",
   "onboarding.server.title": "Welcome to {server}",
   "onboarding.server.description":
-    "Marion Agent does not include an AI subscription. Connect your own provider to this server before you make an agent.",
-  "onboarding.server.label": "Choose the AI provider of this server",
+    "Marion Agent does not include an AI subscription. Connect your own provider before you make an agent.",
+  "onboarding.server.label": "Choose your AI provider",
   "onboarding.server.hint": "The sign-in stays on the server. You can change the provider of each agent later.",
   "onboarding.server.continue": "Continue",
 });

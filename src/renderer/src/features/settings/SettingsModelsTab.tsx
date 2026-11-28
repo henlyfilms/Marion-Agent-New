@@ -6,6 +6,7 @@ import {
   type ModelDefaultProvider,
   type ModelDefaults,
   type ModelDefaultsChange,
+  modelLabelOrId,
 } from "@openbot/contracts/ipc";
 import {
   Alert,
@@ -80,7 +81,7 @@ export function SettingsModelsTab(props: SettingsModelsTabProps) {
   };
 
   const modelName = (provider: ModelDefaultProvider, id: string): string =>
-    models().find((model) => model.provider === provider && model.id === id)?.name ?? id;
+    modelLabelOrId(id, models().find((model) => model.provider === provider && model.id === id)?.name);
 
   const efforts = (provider: ModelDefaultProvider, id: string, current: AgentReasoningEffort) => {
     const supported =

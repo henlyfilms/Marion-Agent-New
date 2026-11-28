@@ -36,8 +36,6 @@ import {
   saveSidePanelWidth,
 } from "../../components/side-panel-width";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
-import { type AgentTemplatePublishCalls, agentTemplatesPort } from "../agent-templates/agent-templates-port";
-import { createPublishAgent } from "../agent-templates/PublishAgent";
 import { desktopBrowserProfileCalls } from "../browser/browser-profiles-port";
 import { moveBrowserTab, orderedBrowserTabs } from "../browser/browser-tab-session";
 import type { AgentFilesOptions } from "../files/AgentFilesSettings";
@@ -300,18 +298,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       }
     },
   );
-  const publishCalls = (): AgentTemplatePublishCalls => {
-    if (props.runtime?.admin) return props.runtime.admin.agentTemplates;
-    const server = props.server;
-    if (server?.kind !== "remote") return agentTemplatesPort().agentTemplates;
-    const { agent } = agentTemplatesPort();
-    return {
-      preview: (agentId) => agent.previewAgentTemplate(agentId, server.id),
-      publish: (input) => agent.publishAgentTemplate(input, server.id),
-      unpublish: (agentId) => agent.unpublishAgentTemplate(agentId, server.id),
-    };
-  };
-  const publishAgent = createPublishAgent((url) => void conversationRuntime(props).openUrl(url), publishCalls);
   const localAgentDefaults = () => (props.server?.kind === "local" ? props.agentDefaults : undefined);
   const localFolderCalls = agentFolderCalls();
   const [folderPick, setFolderPick] = createSignal<
@@ -402,11 +388,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const remote = remoteMemoryLimit();
     return remote && remote.serverId === memoryLimitServerId() ? remote.limit : undefined;
   };
-  const canPublish = () =>
-    props.runtime
-      ? props.runtime.admin !== undefined && serverCanAdminister(props.server, "agent-publish-v1")
-      : props.server?.kind === "local" ||
-        (props.server?.kind === "remote" && serverCanAdminister(props.server, "agent-publish-v1"));
   const browserProfileServerId = createMemo(() =>
     props.server && serverSupportsCapability(props.server, BROWSER_PROFILES_CAPABILITY) ? props.server.id : undefined,
   );
@@ -877,7 +858,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               }
               onOpenUsage={panelProps.onOpenUsage}
               onOpenApps={serverCanManageMcp(props.server) ? props.onOpenMarketplace : undefined}
-              onPublish={canPublish() ? () => publishAgent.open(agent().id) : undefined}
               agent={agent()}
               runtimeSettings={{
                 provider: settingsProvider(),
@@ -1181,7 +1161,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         </BrowserPageCover>
       </Show>
 
-      {publishAgent.dialog()}
       <Show when={messageLinkRelay()} keyed>
         {(relay) => (
           <McpSignInRelayDialog

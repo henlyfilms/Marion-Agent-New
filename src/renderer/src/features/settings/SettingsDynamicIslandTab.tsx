@@ -140,30 +140,32 @@ export function SettingsDynamicIslandTab(props: SettingsDynamicIslandTabProps) {
         </ItemGroup>
       </SettingsSection>
 
-      <SettingsSection
-        data-settings-row="settings.notch.servers.title"
-        title={i18n.t("settings.notch.servers.title")}
-        description={i18n.t("settings.notch.servers.description")}
-      >
-        <ItemGroup class="settings-modal-card">
-          <For each={props.servers}>
-            {(server) => (
-              <IslandServerRow
-                server={server}
-                shown={serverShown(server.id)}
-                disabled={!props.value.macBookNotch}
-                onChange={(shown) => saveServerChoices({ [server.id]: shown }, props.value.macBookNotchNewServers)}
-              />
-            )}
-          </For>
-          <SwitchField
-            checked={props.value.macBookNotchNewServers}
-            disabled={!props.value.macBookNotch}
-            onChange={(checked) => saveServerChoices({}, checked)}
-            label={i18n.t("settings.notch.servers.later")}
-          />
-        </ItemGroup>
-      </SettingsSection>
+      <Show when={props.servers.length > 1}>
+        <SettingsSection
+          data-settings-row="settings.notch.servers.title"
+          title={i18n.t("settings.notch.servers.title")}
+          description={i18n.t("settings.notch.servers.description")}
+        >
+          <ItemGroup class="settings-modal-card">
+            <For each={props.servers}>
+              {(server) => (
+                <IslandServerRow
+                  server={server}
+                  shown={serverShown(server.id)}
+                  disabled={!props.value.macBookNotch}
+                  onChange={(shown) => saveServerChoices({ [server.id]: shown }, props.value.macBookNotchNewServers)}
+                />
+              )}
+            </For>
+            <SwitchField
+              checked={props.value.macBookNotchNewServers}
+              disabled={!props.value.macBookNotch}
+              onChange={(checked) => saveServerChoices({}, checked)}
+              label={i18n.t("settings.notch.servers.later")}
+            />
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
 
       <SettingsSection
         data-settings-row="settings.notch.size.title"

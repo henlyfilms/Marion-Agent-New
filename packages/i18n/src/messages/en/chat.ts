@@ -476,7 +476,7 @@ export const messages = defineMessages("chat", {
   "chat.suggestion.dismissed": "{name} suggestion dismissed.",
   "chat.suggestion.undo": "Undo",
   "chat.suggestion.localOnly": "Connect {name} in Marion Agent on your own computer.",
-  "chat.suggestion.unavailable": "This server cannot connect {name}.",
+  "chat.suggestion.unavailable": "Marion Agent cannot connect {name}.",
   "chat.suggestion.notAllowed": "Only the server owner or an admin can connect {name}.",
   "chat.mcpSignIn.signIn": "Sign in",
   "chat.mcpSignIn.signInNamed": "Sign in to {name}",
@@ -531,13 +531,11 @@ export const messages = defineMessages("chat", {
   "chat.feedbackWithdrawn.title": "Report removed",
   "chat.feedbackWithdrawn.badge": "Removed",
   "chat.feedbackWithdrawn.body": "Your report is not on GitHub anymore. To send a corrected report, ask the agent.",
-  "chat.remoteContent.pictureNotLoaded":
-    "Picture from {host}. It was not loaded, because remote content is off on this server.",
+  "chat.remoteContent.pictureNotLoaded": "Picture from {host}. It was not loaded, because remote content is off.",
   "chat.remoteContent.loadPicture": "Load picture",
   "chat.remoteContent.diagramNotDrawn":
-    "This diagram can load a picture from another web site. It was not drawn, because remote content is off on this server.",
+    "This diagram can load a picture from another web site. It was not drawn, because remote content is off.",
   "chat.remoteContent.loadDiagram": "Load diagram",
-  "chat.remoteContent.pageStatic":
-    "Shown without scripts and remote content, because remote content is off on this server.",
+  "chat.remoteContent.pageStatic": "Shown without scripts and remote content, because remote content is off.",
   "chat.remoteContent.runPage": "Run page",
 });

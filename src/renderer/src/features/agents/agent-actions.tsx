@@ -42,6 +42,7 @@ const AgentActions = createSimpleContext({
       setAgentList,
       agentSetupOpen,
       agentSetupDraft,
+      agentSetupModelTouched,
       setAgentSetupError,
       creatingAgent,
       setCreatingAgent,
@@ -67,11 +68,13 @@ const AgentActions = createSimpleContext({
     const { selectAgent, openCreatedAgent } = useNavigation();
     const [duplicatingSectionIds, setDuplicatingSectionIds] = createSignal<Set<string>>(new Set());
 
-    function requestNewAgent(draft: NewAgentDraft) {
+    function requestNewAgent(draft: NewAgentDraft, followsDefaults: boolean) {
       const local = activeServer()?.kind !== "remote";
       const createModelSupported = local || activeServerSupportsCapability(TEAM_AGENT_CREATE_MODEL_CAPABILITY);
       const welcomeSupported = local || activeServerSupportsCapability(AGENT_WELCOME_CAPABILITY);
-      return agentsPort().agent.createAgent(newAgentInput(draft, createModelSupported, welcomeSupported));
+      return agentsPort().agent.createAgent(
+        newAgentInput(draft, createModelSupported, welcomeSupported, followsDefaults),
+      );
     }
 
     function addNewAgent(stored: ClientAgentSummary): AgentProfile {
@@ -84,10 +87,11 @@ const AgentActions = createSimpleContext({
     async function createAgent(draft: FirstAgentDraft = agentSetupDraft()) {
       if (creatingAgent()) return;
       const submitted = { ...draft };
+      const followsDefaults = !agentSetupModelTouched();
       setCreatingAgent(true);
       setAgentSetupError(null);
       try {
-        const newAgent = addNewAgent(await requestNewAgent(submitted));
+        const newAgent = addNewAgent(await requestNewAgent(submitted, followsDefaults));
         openCreatedAgent(newAgent.id);
       } catch (error) {
         const { t, errorMessage } = currentText();

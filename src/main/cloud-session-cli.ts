@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { Effect } from "effect";
 import type { CloudSessionHost } from "../backend/agent/marion-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
@@ -7,6 +7,7 @@ const HELP_TIMEOUT_MS = 15_000;
 const LAUNCH_TIMEOUT_MS = 120_000;
 const OUTPUT_TAIL = 8000;
 const REMOTE_TIMEOUT_MS = 10_000;
+const GROUP_KILL_GRACE_MS = 5_000;
 
 const CLOUD_URL = /https:\/\/claude\.ai\/code\/(?:session|cse)_[A-Za-z0-9_-]+/u;
 
@@ -38,41 +39,76 @@ function execText(program: string, args: string[], cwd: string | undefined, time
   });
 }
 
+function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    return;
+  }
+}
+
+function endProcessGroup(child: ChildProcess): void {
+  if (child.pid === undefined) return;
+  signalGroup(child, "SIGTERM");
+  const force = setTimeout(() => signalGroup(child, "SIGKILL"), GROUP_KILL_GRACE_MS);
+  force.unref();
+  child.once("exit", () => {
+    signalGroup(child, "SIGKILL");
+    clearTimeout(force);
+  });
+}
+
+export function launchCloudSession(
+  program: string,
+  args: readonly string[],
+  folder: string,
+  timeoutMs: number = LAUNCH_TIMEOUT_MS,
+): Effect.Effect<string, Error> {
+  return Effect.callback<string, Error>((resume) => {
+    let output = "";
+    let done = false;
+    const child = spawn(program, [...args], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const finish = (effect: Effect.Effect<string, Error>) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      endProcessGroup(child);
+      resume(effect);
+    };
+    const timer = setTimeout(
+      () => finish(Effect.fail(new Error("The Claude CLI gave no cloud session link in 2 minutes."))),
+      timeoutMs,
+    );
+    const read = (chunk: string) => {
+      output = (output + chunk).slice(-OUTPUT_TAIL);
+      const url = cloudSessionUrl(output);
+      if (url) finish(Effect.succeed(url));
+    };
+    child.stdout?.setEncoding("utf8").on("data", read);
+    child.stderr?.setEncoding("utf8").on("data", read);
+    child.once("error", (error) => finish(Effect.fail(error)));
+    child.once("close", (code) => {
+      const url = cloudSessionUrl(output);
+      finish(
+        url
+          ? Effect.succeed(url)
+          : Effect.fail(new Error(output.trim().split("\n").at(-1) || `The Claude CLI ended with code ${code}.`)),
+      );
+    });
+    return Effect.sync(() => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      endProcessGroup(child);
+    });
+  });
+}
+
 export const claudeCloudProcess: CloudSessionProcess = {
   help: () => execText("claude", ["--help"], undefined, HELP_TIMEOUT_MS),
   originRemote: (folder) => execText("git", ["remote", "get-url", "origin"], folder, REMOTE_TIMEOUT_MS),
-  launch: (folder, goal) =>
-    Effect.callback<string, Error>((resume) => {
-      let output = "";
-      let done = false;
-      const finish = (effect: Effect.Effect<string, Error>) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        resume(effect);
-      };
-      const child = spawn("claude", ["--cloud", goal], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] });
-      const timer = setTimeout(
-        () => finish(Effect.fail(new Error("The Claude CLI gave no cloud session link in 2 minutes."))),
-        LAUNCH_TIMEOUT_MS,
-      );
-      const read = (chunk: string) => {
-        output = (output + chunk).slice(-OUTPUT_TAIL);
-        const url = cloudSessionUrl(output);
-        if (url) finish(Effect.succeed(url));
-      };
-      child.stdout.setEncoding("utf8").on("data", read);
-      child.stderr.setEncoding("utf8").on("data", read);
-      child.once("error", (error) => finish(Effect.fail(error)));
-      child.once("close", (code) => {
-        const url = cloudSessionUrl(output);
-        finish(
-          url
-            ? Effect.succeed(url)
-            : Effect.fail(new Error(output.trim().split("\n").at(-1) || `The Claude CLI ended with code ${code}.`)),
-        );
-      });
-    }),
+  launch: (folder, goal) => launchCloudSession("claude", ["--cloud", goal], folder),
 };
 
 export function cloudSessionHost(cli: CloudSessionProcess): CloudSessionHost {

@@ -128,7 +128,6 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.avatar.resetToId": "Reset to ID",
   "agentSettings.avatar.shape": "Shape",
   "agentSettings.avatar.berry": "Marion berry",
-  "agentSettings.avatar.berryNone": "Use plush",
   "agentSettings.avatar.berryShapes": "Marion berry shapes",
   "agentSettings.avatar.berryGlow": "Glow",
   "agentSettings.avatar.berryStem": "Stem",

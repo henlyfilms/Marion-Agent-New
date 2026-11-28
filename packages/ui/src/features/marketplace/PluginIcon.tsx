@@ -1,10 +1,11 @@
 import { Blocks, Puzzle } from "@openbot/ui";
+import { bundledImageUrl } from "@openbot/ui/utils";
 import { createMemo, createSignal, Show } from "solid-js";
 
 export function PluginIcon(props: { iconUrl: string | null; fallback?: "plugin" | "skill"; class?: string }) {
   const [failedUrl, setFailedUrl] = createSignal<string | null>(null);
   const iconUrl = createMemo(() => {
-    const url = props.iconUrl;
+    const url = bundledImageUrl(props.iconUrl);
     return url && failedUrl() !== url ? url : null;
   });
   return (

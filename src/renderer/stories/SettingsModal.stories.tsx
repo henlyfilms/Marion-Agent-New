@@ -155,12 +155,6 @@ function SettingsModalStory(props: {
               onSetServerNotificationLevel={async (serverId, level) =>
                 updateServer(serverId, { notificationLevel: level })
               }
-              onSetServerMuted={async (serverId, muted, durationMs) =>
-                updateServer(serverId, {
-                  notificationsMuted: muted,
-                  notificationsMutedUntil: muted && durationMs !== undefined ? Date.now() + durationMs : null,
-                })
-              }
               updateStatus={updateStatus()}
               onCancelScheduledRestart={async () => {
                 const { scheduledRestart: _cancelled, ...rest } = updateStatus();

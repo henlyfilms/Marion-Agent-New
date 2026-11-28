@@ -97,7 +97,7 @@ export const FIXED_SHORTCUT_TITLES: Record<FixedShortcut, AppTextKey> = {
 };
 
 export function fixedShortcuts(environment: ShortcutEnvironment): readonly FixedShortcut[] {
-  return environment.browser ? ["openSettings"] : ["openSettings", "stopAllAgents", "switchServer", "zoom"];
+  return environment.browser ? ["openSettings"] : ["openSettings", "stopAllAgents", "zoom"];
 }
 
 export function fixedShortcutChords(fixed: FixedShortcut, environment: ShortcutEnvironment): readonly ShortcutChord[] {

@@ -44,6 +44,10 @@ Marion Agent connects only to these destinations:
   installs or updates a provider.
 - **The app update feed**, to find and download new versions of Marion Agent.
 
+Pictures in chats follow the same list: a picture or a site icon in an agent's reply loads from the
+page that the agent cites, only when remote content is on. The Marketplace loads no remote icons:
+catalog apps and skills show a neutral icon, and the online Agents and Skills catalogs are off.
+
 ## No telemetry
 
 Marion Agent sends no product analytics, error reports, crash reports or usage data to any service.

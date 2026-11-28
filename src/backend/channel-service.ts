@@ -42,6 +42,7 @@ import { isFixedSourceText, matchingSourceKeys, type SourceMessages, sourceText 
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/user-errors/failure-cause";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
+import { type ChangeRequester, changeMayStopTurn } from "./agent/owner-approval-rules";
 import { isTextAnswer } from "./agent/routine-quiet-runs";
 import { setChannelFolderSource } from "./agent/workspace-sandbox";
 import { type ChannelOperationError, channelFailure, channelResult, channelSync } from "./channel-effects";
@@ -87,6 +88,7 @@ export interface ChannelHooks {
   schedule(agentId: string): void;
   awaitDrain?(agentId: string): Effect.Effect<void, ChannelOperationError> | undefined;
   interrupt(agentId: string, turnId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
+  turnAwaitsOwnerApproval?(agentId: string, turnId: string): boolean;
   settleUnconfirmedStart?(deliveryId: string): Effect.Effect<void>;
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
@@ -646,6 +648,7 @@ export class ChannelService {
     command: ChannelServiceCommand,
     actor: { id: string; name: string },
     notes: ChannelMessage[] = [],
+    requestedBy: ChangeRequester = "owner",
   ): Effect.fn.Return<Channel, ChannelOperationError> {
     const operationId = `${actor.id}:${command.operationId}`;
     const receipt = yield* channelSync(() => this.store.database.commandResult(`channels:${operationId}`));
@@ -716,7 +719,7 @@ export class ChannelService {
         ),
       );
       this.publish(channel.id);
-      yield* this.interruptTasks(channel.id, tasks);
+      yield* this.interruptTasks(channel.id, tasks, { requestedBy });
       yield* this.wake(channel.id);
       return result;
     }
@@ -2954,9 +2957,12 @@ export class ChannelService {
             task ? channelWorkOwners(task, tasks) : new Set([agentId]),
           ),
         );
-        return yield* this.apply({ type: "save", operationId, channelId, draft: change.draft, update: true }, agent, [
-          note(change.note),
-        ]);
+        return yield* this.apply(
+          { type: "save", operationId, channelId, draft: change.draft, update: true },
+          agent,
+          [note(change.note)],
+          "agent",
+        );
       }),
     );
     return {
@@ -3475,7 +3481,7 @@ export class ChannelService {
         ),
       );
       this.publish(channelId);
-      yield* this.interruptTasks(channelId, descendants(tasks, root.id));
+      yield* this.interruptTasks(channelId, descendants(tasks, root.id), { requestedBy: "agent" });
       return { accepted: false, reason: "The user must continue or reassign the task." };
     }
     const resources = Array.isArray(args.resources) && args.resources.every(isString) ? args.resources : [];
@@ -3689,12 +3695,25 @@ export class ChannelService {
     this: ChannelService,
     channelId: string,
     tasks: ChannelTask[],
-    options: { staleOnly?: boolean } = {},
+    options: { staleOnly?: boolean; requestedBy?: ChangeRequester } = {},
   ): Effect.fn.Return<void, ChannelOperationError> {
     for (let assignment of yield* channelSync(() => this.store.assignments(channelId))) {
       const task = tasks.find((item) => item.id === assignment.taskId);
       if (!task || !activeAssignment(assignment)) continue;
       if (options.staleOnly && assignment.taskRevision >= task.revision) continue;
+      if (
+        assignment.turnId &&
+        !changeMayStopTurn(
+          options.requestedBy ?? "owner",
+          this.hooks.turnAwaitsOwnerApproval?.(assignment.agentId, assignment.turnId) ?? false,
+        )
+      ) {
+        logger.info("An agent change kept a channel turn that waits for the owner's approval.", {
+          channelId,
+          agentId: assignment.agentId,
+        });
+        continue;
+      }
       if (assignment.pendingRevision !== null) {
         const pendingOutcome = assignment.pendingOutcome;
         assignment = { ...assignment, pendingRevision: null, pendingOutcome: null };

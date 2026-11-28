@@ -1,5 +1,6 @@
 import {
   AGENT_REASONING_EFFORTS,
+  modelLabelOrId,
   WORKFLOW_RUNTIME_FIELDS,
   type WorkflowFields,
   type WorkflowNodeKind,
@@ -67,7 +68,7 @@ function settingLines(
             ? (imageModel()?.name ?? value)
             : value === undefined
               ? undefined
-              : (modelOption(catalogs.models, value)?.name ?? value),
+              : modelLabelOrId(value, modelOption(catalogs.models, value)?.name),
         );
       case "effort": {
         const effort = AGENT_REASONING_EFFORTS.find((choice) => choice === value);

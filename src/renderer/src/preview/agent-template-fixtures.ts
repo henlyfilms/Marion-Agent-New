@@ -50,7 +50,7 @@ const STORY_AGENT_TEMPLATE_SNAPSHOT: AgentTemplateSnapshot = {
 
 export const STORY_AGENT_TEMPLATE_PUBLICATION: AgentTemplatePublication = {
   templateId: STORY_AGENT_TEMPLATE_ID,
-  shareUrl: createAgentTemplateShareUrl(STORY_AGENT_TEMPLATE_ID),
+  shareUrl: createAgentTemplateShareUrl(STORY_AGENT_TEMPLATE_ID, "http://127.0.0.1:4000"),
   publishedAt: "2026-09-25T09:06:00.000Z",
 };
 

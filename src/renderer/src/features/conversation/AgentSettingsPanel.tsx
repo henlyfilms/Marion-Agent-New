@@ -11,18 +11,7 @@ import {
   type TestRoutineInput,
   userAssignedSkills,
 } from "@openbot/contracts/ipc";
-import {
-  Blocks,
-  BookMarked,
-  CalendarClock,
-  FileText,
-  Folder,
-  Gauge,
-  Monitor,
-  Puzzle,
-  Table2,
-  Upload,
-} from "@openbot/ui";
+import { Blocks, BookMarked, CalendarClock, FileText, Folder, Gauge, Monitor, Puzzle, Table2 } from "@openbot/ui";
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
@@ -83,7 +72,6 @@ interface AgentSettingsPanelProps
   sessionSettingsEditable?: boolean;
   memoryLimit?: number | undefined;
   adminCalls?: ConversationRuntime["admin"] | undefined;
-  onPublish?: (() => void) | undefined;
   onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
   onOpenApps?: (() => void) | undefined;
   onWidthChange: (width: number) => void;
@@ -586,7 +574,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
               </Show>
             </SettingsLinkGroup>
           </Show>
-          <Show when={routinesShown() || props.onOpenUsage || props.onOpenApps || props.onPublish || props.localHost}>
+          <Show when={routinesShown() || props.onOpenUsage || props.onOpenApps || props.localHost}>
             <SettingsLinkGroup inset title={t("agentSettings.groups.does")}>
               <Show when={props.localHost}>
                 <SettingsLinkRow
@@ -624,13 +612,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   label={t("agentSettings.links.apps")}
                   value={t("agentSettings.links.appsScope")}
                   onClick={() => props.onOpenApps?.()}
-                />
-              </Show>
-              <Show when={props.onPublish}>
-                <SettingsLinkRow
-                  icon={<Upload aria-hidden="true" />}
-                  label={t("conversation.header.publish")}
-                  onClick={() => props.onPublish?.()}
                 />
               </Show>
             </SettingsLinkGroup>

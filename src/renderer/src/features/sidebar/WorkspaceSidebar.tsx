@@ -23,7 +23,6 @@ import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
-import { useServerActions } from "../servers/server-actions";
 import { serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
@@ -57,7 +56,6 @@ export function WorkspaceSidebar() {
     () => new Set(chatWindows().flatMap((target) => (target.serverId === activeServerId() ? [target.agentId] : []))),
   );
   const { openServerSettings, serverSettingsOpen } = useServerSettings();
-  const serverActions = useServerActions();
   const { setSkillsMarketplaceOpen, openAppSettings } = useSettings();
   const [learningCount, setLearningCount] = createSignal(0);
   onSettled(() => {
@@ -200,10 +198,6 @@ export function WorkspaceSidebar() {
         channels.hasUnread()
       }
       serverName={activeServer()?.name ?? t("sidebar.topbar.localServer")}
-      onOpenServerSettings={(trigger) => {
-        const server = activeServer();
-        if (server) openServerSettings(server.id, trigger);
-      }}
       chatHistory={{
         back: backTarget(),
         forward: chatName(chatHistory.next()),
@@ -212,17 +206,6 @@ export function WorkspaceSidebar() {
         onForward: chatHistory.goForward,
       }}
       topbarDetail={<DevWorktreeLabel />}
-      serverMenu={
-        platform.appInfo()
-          ? {
-              servers: serverActions.orderedServers(),
-              view: layout.serverView(),
-              onViewChange: layout.setServerView,
-              onSelect: serverActions.select,
-              ...serverActions.callbacks,
-            }
-          : undefined
-      }
       agents={agentList()}
       activeAgentId={activeAgentId()}
       showPeople={false}

@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, resolve } from "node:path";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
@@ -83,24 +84,45 @@ function expandHome(path: string): string {
   return path;
 }
 
-export function resolveCoderFolder(requested: string, roots: FolderRoots): FolderResolution {
+export type RealPath = (path: string) => string | null;
+
+export function existingRealPath(path: string): string | null {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return null;
+  }
+}
+
+const FOLDER_NOT_GIVEN =
+  "The owner has not given you this folder. Use your workspace or a folder from your folder list, or ask the owner to add it in your agent settings.";
+
+export function resolveCoderFolder(
+  requested: string,
+  roots: FolderRoots,
+  realPath: RealPath = existingRealPath,
+): FolderResolution {
   const text = requested.trim();
   if (!text) return { error: "Name a folder." };
   const allowed = [roots.workspace, ...roots.granted];
+  const confined = (candidate: string): FolderResolution => {
+    const real = realPath(candidate);
+    if (real === null)
+      return allowed.some((root) => folderInside(root, candidate))
+        ? { error: `The folder ${candidate} does not exist.` }
+        : { error: FOLDER_NOT_GIVEN };
+    const realRoots = allowed.flatMap((root) => {
+      const resolvedRoot = realPath(root);
+      return resolvedRoot === null ? [] : [resolvedRoot];
+    });
+    return realRoots.some((root) => folderInside(root, real)) ? { folder: real } : { error: FOLDER_NOT_GIVEN };
+  };
   const expanded = expandHome(text);
-  if (isAbsolute(expanded)) {
-    const absolute = resolve(expanded);
-    return allowed.some((root) => folderInside(root, absolute))
-      ? { folder: absolute }
-      : {
-          error:
-            "The owner has not given you this folder. Use your workspace or a folder from your folder list, or ask the owner to add it in your agent settings.",
-        };
-  }
+  if (isAbsolute(expanded)) return confined(resolve(expanded));
   if (text.includes("/") || text.includes("\\") || text === "." || text === "..")
     return { error: "Give an absolute path or the name of one of your folders." };
   const named = roots.granted.filter((root) => basename(root).toLowerCase() === text.toLowerCase());
-  if (named.length === 1 && named[0] !== undefined) return { folder: named[0] };
+  if (named.length === 1 && named[0] !== undefined) return confined(named[0]);
   if (named.length > 1) return { error: `Several of your folders are named ${text}. Give the absolute path.` };
   return { error: `No folder named ${text} is in your folder list.` };
 }

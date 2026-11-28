@@ -17,7 +17,7 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { normalizeAgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
+import { agentAvatarShapeForId, normalizeAgentAvatarShape } from "@openbot/contracts/agent-berry-avatar";
 import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProfileDraft } from "@openbot/contracts/ipc";
@@ -360,6 +360,7 @@ export class AgentStore {
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
       record.avatarSeed = input.avatarSeed;
+      record.avatarShape = agentAvatarShapeForId(input.avatarSeed);
       record.avatarHue = input.avatarHue;
       applyAvatarColor(record, input.avatarHue, input.avatarColor);
       if (profileOperationId) yield* this.#profileCreationRecovery.begin(record.id, profileOperationId);
@@ -1672,6 +1673,7 @@ export class AgentStore {
       updatedAt: null,
       avatarSeed: id,
       avatarHue: null,
+      avatarShape: agentAvatarShapeForId(id),
       avatarGlow: true,
       avatarUrl: null,
     };

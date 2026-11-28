@@ -3,7 +3,7 @@ import { defineMessages } from "../../message";
 export const messages = defineMessages("customProvider", {
   "customProvider.registry.title": "ACP registry",
   "customProvider.registry.description":
-    "Install agents on this server. Remove runtime keeps agent settings, credentials, and conversations.",
+    "Install agents on this Mac. Remove runtime keeps agent settings, credentials, and conversations.",
   "customProvider.registry.search": "Search registry",
   "customProvider.registry.empty": "No agents match this search.",
   "customProvider.registry.agentId": "Custom agent ID",

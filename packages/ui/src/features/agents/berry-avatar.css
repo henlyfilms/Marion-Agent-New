@@ -18,8 +18,8 @@
 }
 
 .berry-avatar[data-glow="true"] .berry-avatar-svg {
-  filter: drop-shadow(0 0 0.08em color-mix(in srgb, var(--berry-avatar-glow) 85%, transparent))
-    drop-shadow(0 0 0.22em color-mix(in srgb, var(--berry-avatar-glow) 50%, transparent));
+  filter: drop-shadow(0 0 max(1.5px, 0.08em) color-mix(in srgb, var(--berry-avatar-glow) 85%, transparent))
+    drop-shadow(0 0 max(4px, 0.22em) color-mix(in srgb, var(--berry-avatar-glow) 55%, transparent));
 }
 
 .avatar-berry-grid {

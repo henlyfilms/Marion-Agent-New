@@ -1,6 +1,7 @@
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
 import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
+import { agentAvatarShapeForId } from "@openbot/contracts/agent-berry-avatar";
 import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
@@ -82,7 +83,7 @@ const HOVER_GROUP = "[data-avatar-hover], button, a, [role='button'], [role='lin
 interface AgentAvatarProps {
   agent?:
     | (Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl"> &
-        Partial<Pick<AgentProfile, "avatarShape" | "avatarGlow" | "avatarStemColor">>)
+        Partial<Pick<AgentProfile, "id" | "avatarShape" | "avatarGlow" | "avatarStemColor">>)
     | undefined;
   berry?: BerryAvatarAppearance | null | undefined;
   seed?: string | undefined;
@@ -114,9 +115,11 @@ export function AgentAvatar(props: AgentAvatarProps) {
   const mood = (): AvatarMood => props.mood ?? "idle";
   const berry = createMemo((): BerryAvatarAppearance | null => {
     if (props.berry !== undefined) return props.berry;
-    const shape = props.agent?.avatarShape;
-    if (!shape) return null;
-    return { shape, glow: props.agent?.avatarGlow !== false, stemColor: props.agent?.avatarStemColor ?? null };
+    return {
+      shape: props.agent?.avatarShape ?? agentAvatarShapeForId(props.agent?.id ?? seed()),
+      glow: props.agent?.avatarGlow !== false,
+      stemColor: props.agent?.avatarStemColor ?? null,
+    };
   });
   const berryColor = createMemo(() => bloubAvatarProfile(seed(), hue(), color()).color);
   const [imageFailed, setImageFailed] = createSignal(false);

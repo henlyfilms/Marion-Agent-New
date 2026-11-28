@@ -8,6 +8,7 @@ import {
   type AgentStatus,
   type ClientAgentModelOption,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  modelLabelOrId,
   sameAgentModelChoice,
 } from "@openbot/contracts/ipc";
 import {
@@ -71,7 +72,7 @@ export function backupModelOption(choice: AgentModelChoice, source: BackupModelS
   return {
     key: `${choice.provider}\u0000${accountId}\u0000${choice.model}`,
     choice,
-    model: model?.name ?? choice.model,
+    model: modelLabelOrId(choice.model, model?.name),
     account: accounts && accounts.length > 1 ? providerAccountName(currentText().t, accounts, accountId) : null,
     state: !usable ? "unavailable" : source.limited?.(choice) ? "limit" : "ready",
   };

@@ -33,10 +33,12 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
+`bun run dev` starts this worktree's app with its own profile. `bun run dev:stop` stops it.
+
 Checks (Linux or macOS):
 
 ```bash
-bun run check:migrations && bun run check:ui && bun run lint
+bun run check:migrations && bun run check:ui && bun run i18n:check && bun run lint
 ```
 
 ```bash
@@ -44,17 +46,32 @@ bun run typecheck:node && bun run typecheck:renderer
 ```
 
 ```bash
-bun run test:desktop && bun run build
-```
-
-Package the app on the Mac:
-
-```bash
-bun run dist:mac
+bun run test:desktop && bun run build && bun run verify:preload
 ```
 
 Checks that need a real Mac are in [docs/mac-verification.md](docs/mac-verification.md).
 Repository rules for coding agents are in [AGENTS.md](AGENTS.md).
+
+## Package the app on the Mac
+
+1. Install the dependencies: `bun install --frozen-lockfile`.
+2. Build the app: `bun run dist:mac`. The result is in `dist/` (`Marion Agent.app` and a DMG).
+3. Copy `Marion Agent.app` to `/Applications`. It keeps its data in
+   `~/Library/Application Support/Marion Agent Next`, apart from the old Marion Agent app.
+
+`bun run dist:mac` does not sign with a developer identity and does not notarize. On Apple silicon
+the binaries get an ad-hoc signature only. macOS ties permissions (Microphone, Screen Recording,
+Accessibility, Keychain) to the signature, so each new ad-hoc build can ask for them again.
+
+To keep the permissions after an update, sign every build with one stable identity. A self-signed
+code-signing certificate is enough for a personal app:
+
+1. In Keychain Access, choose Certificate Assistant > Create a Certificate. Give it a name (for
+   example `Marion Agent Local`), set Identity Type to Self Signed Root and Certificate Type to Code
+   Signing.
+2. Build with that identity (the same steps as `dist:mac`, with your identity):
+   `bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run build && bunx electron-builder --mac --config.mac.identity="Marion Agent Local" --config.mac.notarize=false`.
+3. Use the same certificate for every later build. Do not delete it from the keychain.
 
 ## Data and network
 

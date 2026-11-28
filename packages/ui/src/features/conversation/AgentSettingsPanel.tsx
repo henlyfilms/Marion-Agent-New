@@ -24,6 +24,7 @@ import {
   type AvatarHue,
   type AvatarImageInput,
   agentAutomationAllowed,
+  agentAvatarShapeForId,
   agentBrowserProfile,
   agentComputerUseEnabled,
   agentMemoryEnabled,
@@ -41,6 +42,7 @@ import {
   DEFAULT_AGENT_AVATAR_STEM_COLOR,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_BUSY_MESSAGE_MODE,
+  modelLabelOrId,
   type ProviderRuntimeStatus,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
@@ -552,7 +554,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.avatar.seed = agent.avatarSeed;
           state.avatar.hue = agent.avatarHue;
           state.avatar.color = agent.avatarColor ?? null;
-          state.avatar.berryShape = agent.avatarShape ?? null;
+          state.avatar.berryShape = agent.avatarShape ?? agentAvatarShapeForId(agent.id);
           state.avatar.berryGlow = agent.avatarGlow !== false;
           state.avatar.berryStem = agent.avatarStemColor ?? null;
           if (agentChanged) state.avatar.pickerOpen = false;
@@ -958,7 +960,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   const ownModelName = () => {
     const own = ownModel();
-    return findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name ?? own.model;
+    return modelLabelOrId(
+      own.model,
+      findModelOption(props.modelOptions, props.agentStatus.providers, own.provider, own.model)?.name,
+    );
   };
 
   const backupModelsSummary = () => {
@@ -1195,13 +1200,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     <div class="avatar-editor-divider" />
                     <div class="avatar-editor-heading">
                       <span>{t("agentSettings.avatar.berry")}</span>
-                      <div class="avatar-editor-actions">
-                        <Show when={draft.avatar.berryShape !== null}>
-                          <Button variant="outline" type="button" onClick={() => void selectBerryShape(null)}>
-                            {t("agentSettings.avatar.berryNone")}
-                          </Button>
-                        </Show>
-                      </div>
                     </div>
                     <fieldset class="avatar-berry-grid" aria-label={t("agentSettings.avatar.berryShapes")}>
                       <For each={AGENT_AVATAR_SHAPES}>

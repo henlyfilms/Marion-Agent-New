@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentClient } from "../agent-client";
 import type { AppServerRequest, RequestId } from "../protocol";
 import { AttentionRegistry } from "./attention-registry";
-import { OWNER_APPROVAL_REQUIRED_PARAM } from "./owner-approval-rules";
+import { changeMayStopTurn, OWNER_APPROVAL_REQUIRED_PARAM } from "./owner-approval-rules";
 
 const AGENT = "agent-daniel";
 const THREAD = "thread-1";
@@ -224,5 +224,26 @@ describe("what supersedes a pending approval", () => {
     attention.answerGrantedRequests();
     expect(attention.pendingApproval(21)).toBeDefined();
     expect(client.replies).toEqual([]);
+  });
+});
+
+describe("channel task changes and a turn that waits for an approval", () => {
+  it("a lead agent's task change does not stop a turn with a pending approval card", () => {
+    const { attention, agentClient, client } = registry(false);
+    attention.surfaceApproval(agentClient, commandRequest(30, "touch a"), "command");
+    const waits = attention.approvalPendingForTurn(AGENT, TURN);
+    expect(waits).toBe(true);
+    expect(changeMayStopTurn("agent", waits)).toBe(false);
+    expect(attention.pendingApproval(30)).toBeDefined();
+    expect(client.replies).toEqual([]);
+  });
+
+  it("a lead agent's task change can stop a turn with no pending approval", () => {
+    const { attention } = registry(false);
+    expect(changeMayStopTurn("agent", attention.approvalPendingForTurn(AGENT, TURN))).toBe(true);
+  });
+
+  it("the owner's change can stop a turn that waits for an approval", () => {
+    expect(changeMayStopTurn("owner", true)).toBe(true);
   });
 });

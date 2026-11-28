@@ -638,6 +638,7 @@ function AppSettings(props: AccountProps) {
         notificationFocusRequest={notificationFocusRequest()}
         restoreFocusTarget={appSettingsRestoreTarget()}
         openTab={appSettingsTab()}
+        onOpenAgentsAndData={() => openServerSettings(LOCAL_SERVER_ID, appSettingsRestoreTarget())}
       />
     </Loading>
   );

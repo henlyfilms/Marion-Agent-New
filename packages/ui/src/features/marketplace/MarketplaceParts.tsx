@@ -14,6 +14,7 @@ import {
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { SkillGradient } from "@openbot/ui/skill-gradient";
 import { useText } from "@openbot/ui/text";
+import { bundledImageUrl } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { CONNECTOR_LISTINGS } from "../connectors/connector-catalog";
@@ -94,7 +95,10 @@ export function SkillMark(props: { skill: Pick<MarketplaceSkillSummary, "iconUrl
 
 export function SkillIcon(props: { url: string | null | undefined; onError?: (url: string) => void }) {
   const [failed, setFailed] = createSignal<string | null>(null);
-  const url = () => (props.url && props.url !== failed() ? props.url : null);
+  const url = () => {
+    const local = bundledImageUrl(props.url);
+    return local && local !== failed() ? local : null;
+  };
   return (
     <Show when={url()} fallback={<Sparkles />} keyed>
       {(src) => (
@@ -115,7 +119,7 @@ export function AppMark(props: { app: MarketplaceApp }) {
   const [failed, setFailed] = createSignal<string | null>(null);
   const url = () => {
     const app = props.app;
-    const icon = app.kind === "plugin" ? app.plugin.iconUrl : null;
+    const icon = app.kind === "plugin" ? bundledImageUrl(app.plugin.iconUrl) : null;
     return icon && icon !== failed() ? icon : null;
   };
   return (

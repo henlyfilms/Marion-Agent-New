@@ -1,17 +1,14 @@
 import { isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
-import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
-import { Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasStorage } from "../files/storage-usage";
-import { useServerActions } from "../servers/server-actions";
 import {
   activeServerHasProviderSettings,
   serverCanAdminister,
@@ -39,7 +36,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const whatsNew = useWhatsNew();
   const { activeServer } = useServers();
   const platform = usePlatform();
-  const serverActions = useServerActions();
   const { openServerSettings, serverSettingsTarget, serverSettingsShownSection } = useServerSettings();
   const logo = () => {
     const info = platform.appInfo();
@@ -116,19 +112,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onSettings={(button) => (updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button))}
       settingsNotice={updateNotice()}
       logo={logo()}
-      server={
-        <Show when={platform.appInfo()}>
-          <ServerMenu
-            rail
-            serverName={activeServer()?.name ?? text.t("sidebar.topbar.localServer")}
-            servers={serverActions.orderedServers()}
-            view={layout.serverView()}
-            onViewChange={layout.setServerView}
-            onSelect={serverActions.select}
-            {...serverActions.callbacks}
-          />
-        </Show>
-      }
       help={
         <RailHelpMenu version={whatsNew.state.version} onOpenWhatsNew={whatsNew.reopen} onOpenUrl={appPort().openUrl} />
       }

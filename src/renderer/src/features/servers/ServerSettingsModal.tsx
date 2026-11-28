@@ -200,9 +200,13 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
 ];
 
+function defaultSectionFor(server: ServerSummary): Section {
+  return server.kind === "local" ? "providers" : "general";
+}
+
 export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const { t, errorMessage } = useText();
-  const [section, setSection] = createSignal<Section>("general");
+  const [section, setSection] = createSignal<Section>(untrack(() => defaultSectionFor(props.server)));
   createEffect(
     () => ({ shown: section(), notify: props.onSectionChange }),
     ({ shown, notify }) => {
@@ -315,7 +319,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   const sectionSupported = (value: Section): boolean => {
     switch (value) {
       case "general":
-        return true;
+        return !local();
       case "personality":
         return Boolean(personalityOptions());
       case "agents":
@@ -409,7 +413,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       if (!open) return;
       if (syncedServerId !== id) {
         syncedServerId = id;
-        setSection(untrack(availableInitialSection) ?? "general");
+        setSection(untrack(availableInitialSection) ?? defaultSectionFor(props.server));
         general.resetForServer();
         agents.resetForServer();
       }
@@ -420,21 +424,21 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   createEffect(
     () => section() === "agents" && !agents.available(),
     (gone) => {
-      if (gone) setSection("general");
+      if (gone) setSection(defaultSectionFor(props.server));
     },
   );
 
   createEffect(
     () => section() === "memory" && !memory.available(),
     (gone) => {
-      if (gone) setSection("general");
+      if (gone) setSection(defaultSectionFor(props.server));
     },
   );
 
   createEffect(
     () => section() === "vault" && !props.vault,
     (gone) => {
-      if (gone) setSection("general");
+      if (gone) setSection(defaultSectionFor(props.server));
     },
   );
 
@@ -491,7 +495,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         restoreFocusTarget={props.restoreFocusTarget}
         onContentElement={(element) => setModalElement(element)}
         floatingContent={
-          <Show when={props.loadError && section() === "general"}>
+          <Show when={props.loadError && section() === defaultSectionFor(props.server)}>
             <Alert
               ref={measureToast}
               class="server-settings-error-toast"

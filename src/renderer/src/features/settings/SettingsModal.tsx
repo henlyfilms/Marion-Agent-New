@@ -15,6 +15,7 @@ import {
   AlertDescription,
   AlertIcon,
   Button,
+  HardDrive,
   Tabs,
   TriangleAlert,
 } from "@openbot/ui";
@@ -63,7 +64,6 @@ export interface SettingsModalProps {
   agentDock?: AgentDockSettingsModel | undefined;
   servers?: readonly ServerSummary[];
   onSetServerNotificationLevel?: ((serverId: string, level: ServerNotificationLevel) => Promise<void>) | undefined;
-  onSetServerMuted?: ((serverId: string, muted: boolean, durationMs?: number) => Promise<void>) | undefined;
   notificationFocusRequest?: { serverId: string; nonce: number } | null | undefined;
   updateStatus: UpdateStatus;
   onUpdateAction: () => Promise<void>;
@@ -85,6 +85,7 @@ export interface SettingsModalProps {
   restoreFocusTarget?: HTMLElement | null;
   initialTab?: SettingsTab | undefined;
   openTab?: SettingsTab | undefined;
+  onOpenAgentsAndData?: (() => void) | undefined;
   page: SettingsPagePlacement | undefined;
 }
 
@@ -215,6 +216,22 @@ export function SettingsModal(props: SettingsModalProps) {
                 </>
               );
             })}
+            <Show when={props.onOpenAgentsAndData}>
+              {(open) => (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  class="settings-modal-nav-item"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    open()();
+                  }}
+                >
+                  <HardDrive aria-hidden="true" />
+                  <span>{i18n.t("settings.tab.agentsAndData.title")}</span>
+                </Button>
+              )}
+            </Show>
           </Tabs.List>
         }
       >
@@ -278,9 +295,6 @@ export function SettingsModal(props: SettingsModalProps) {
             levels={notificationLevels}
             onSetServerLevel={(serverId, level) =>
               props.onSetServerNotificationLevel?.(serverId, level) ?? Promise.resolve()
-            }
-            onSetServerMuted={(serverId, muted, durationMs) =>
-              props.onSetServerMuted?.(serverId, muted, durationMs) ?? Promise.resolve()
             }
             focusRequest={props.notificationFocusRequest}
             menuMount={modalElement}

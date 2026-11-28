@@ -23,8 +23,6 @@ import { navItem, navItems, type SettingsTab, settingsRowShown, settingsTabShown
 import {
   openFirstSettingsSection,
   PersonalSettingsLink,
-  ServerSettingsLink,
-  ServerSettingsPageTitle,
   SettingsPageFrame,
   SettingsSearchField,
 } from "./SettingsPageFrame";
@@ -214,38 +212,17 @@ export function SettingsPage(props: { kind: SettingsKind }) {
   return (
     <SettingsPageFrame
       heading={
-        <Show
-          when={props.kind === "personal"}
-          fallback={
-            <Show when={serverSettings.serverSettingsTarget()}>
-              {(server) => <ServerSettingsPageTitle server={server()} />}
-            </Show>
-          }
-        >
-          <h1 class="settings-page-title" tabindex={-1}>
-            {i18n.t("app.settingsPage.title")}
-          </h1>
-        </Show>
+        <h1 class="settings-page-title" tabindex={-1}>
+          {i18n.t(props.kind === "personal" ? "app.settingsPage.title" : "settings.tab.agentsAndData.title")}
+        </h1>
       }
       sectionsHidden={results() !== null}
       footer={
-        <Show
-          when={props.kind === "personal"}
-          fallback={
-            <PersonalSettingsLink
-              account={owner()}
-              onOpen={() => settings.openAppSettings(serverSettings.serverSettingsRestoreTarget())}
-            />
-          }
-        >
-          <Show when={activeServer()}>
-            {(server) => (
-              <ServerSettingsLink
-                server={server()}
-                onOpen={() => serverSettings.openServerSettings(server().id, settings.appSettingsRestoreTarget())}
-              />
-            )}
-          </Show>
+        <Show when={props.kind === "server"}>
+          <PersonalSettingsLink
+            account={owner()}
+            onOpen={() => settings.openAppSettings(serverSettings.serverSettingsRestoreTarget())}
+          />
         </Show>
       }
       onMounts={(mounts) => {
@@ -293,7 +270,7 @@ export function SettingsPage(props: { kind: SettingsKind }) {
                         ? i18n.t(tab.titleKey)
                         : marketplace
                           ? i18n.t("marketplace.title")
-                          : (activeServer()?.name ?? "");
+                          : i18n.t("settings.tab.agentsAndData.title");
                     const titleKey =
                       "section" in row || "app" in row || row.anchor ? row.titleKey : navItem(row.tab).descriptionKey;
                     return (

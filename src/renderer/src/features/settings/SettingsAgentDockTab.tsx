@@ -205,7 +205,7 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
           <SettingsSection
             data-settings-row="settings.agentDock.agents.title"
             title={i18n.t("settings.agentDock.agents.title")}
-            description={i18n.t("settings.agentDock.agents.description", { server: server().name })}
+            description={i18n.t("settings.agentDock.agents.description")}
           >
             <ItemGroup class="settings-modal-card">
               <For

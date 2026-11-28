@@ -160,7 +160,7 @@ export const messages = defineMessages("server", {
   "server.settings.unsavedChanges": "Unsaved changes",
   "server.settings.changesNotSaved": "Changes not saved",
   "server.settings.group.agents": "Agents",
-  "server.settings.group.server": "Server",
+  "server.settings.group.server": "Data",
   "server.settings.experimentalTitle": "Experimental",
   "server.settings.experimentalDescription": "Turn on features that are not complete yet.",
   "server.settings.experimentalFeatures": "Features",

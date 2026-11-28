@@ -16,6 +16,12 @@ export type OwnerApprovalReason =
   | "connected-app"
   | "unreadable";
 
+export type ChangeRequester = "owner" | "agent";
+
+export function changeMayStopTurn(requestedBy: ChangeRequester, turnAwaitsOwnerApproval: boolean): boolean {
+  return requestedBy === "owner" || !turnAwaitsOwnerApproval;
+}
+
 export interface OwnerApprovalContext {
   readonly cwd?: string | null | undefined;
   readonly workspaceRoots?: readonly string[] | undefined;

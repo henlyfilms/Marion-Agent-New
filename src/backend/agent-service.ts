@@ -1703,6 +1703,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         }),
       releaseQuestions: (agentId, threadId, turnId) => this.#attention.releaseForUserMessage(agentId, threadId, turnId),
       interrupt: (agentId, turnId, threadId) => this.interrupt(agentId, turnId, threadId).pipe(toChannelOperationError),
+      turnAwaitsOwnerApproval: (agentId, turnId) => this.#attention.approvalPendingForTurn(agentId, turnId),
 
       changed: (channelId, revision, messagesOnly) => {
         if (!messagesOnly) {

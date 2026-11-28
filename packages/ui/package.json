@@ -90,7 +90,6 @@
     "./features/agents/agent-initial-message": "./src/features/agents/agent-initial-message.ts",
     "./features/agents/agent-profile": "./src/features/agents/agent-profile.ts",
     "./features/agents/InstructionsLimit": "./src/features/agents/InstructionsLimit.tsx",
-    "./features/agents/PublishAgentDialog": "./src/features/agents/PublishAgentDialog.tsx",
     "./features/channels/ChannelActivityIndicator": "./src/features/channels/ChannelActivityIndicator.tsx",
     "./features/channels/ChannelAvatar": "./src/features/channels/ChannelAvatar.tsx",
     "./features/channels/ChannelContextActions": "./src/features/channels/ChannelContextActions.tsx",

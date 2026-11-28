@@ -8,5 +8,4 @@ export const messages = defineMessages("webClient", {
   "webClient.loadingLine.prompts": "Untangling the prompts…",
   "webClient.loadingLine.sleepy": "Asking the sleepy one nicely…",
   "webClient.loadingLine.almost": "Almost there. Probably.",
-  "webClient.extension.allow": "Allow",
 });

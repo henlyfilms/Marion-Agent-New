@@ -72,7 +72,6 @@
     "remote:env:validate": "cd remote && bin/dotenvx validate -f .env.production -fk .env.keys",
     "dev:prepare": "bun scripts/prepare-dev-environment.ts",
     "dev:bootstrap": "bun scripts/prepare-dev-environment.ts",
-    "dev:extension": "bun scripts/dev-extension.ts",
     "mobile:release:patch": "bun scripts/prepare-release.ts patch --mobile",
     "mobile:release:minor": "bun scripts/prepare-release.ts minor --mobile",
     "mobile:release:major": "bun scripts/prepare-release.ts major --mobile",

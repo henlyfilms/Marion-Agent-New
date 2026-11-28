@@ -5,6 +5,7 @@ import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownM
 import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { SkillGradient } from "@openbot/ui/skill-gradient";
+import { bundledImageUrl } from "@openbot/ui/utils";
 import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
@@ -37,7 +38,10 @@ export function SkillPreview(props: {
   const [linkError, setLinkError] = createSignal<UserErrorDetails | null>(null);
   const [iconTint, setIconTint] = createSignal<{ url: string; color: string } | null>(null);
   const [failedIcon, setFailedIcon] = createSignal<string | null>(null);
-  const iconUrl = () => (props.skill.iconUrl && failedIcon() !== props.skill.iconUrl ? props.skill.iconUrl : null);
+  const iconUrl = () => {
+    const local = bundledImageUrl(props.skill.iconUrl);
+    return local && failedIcon() !== local ? local : null;
+  };
   const readIconTint = (image: HTMLImageElement, url: string) => {
     try {
       const canvas = document.createElement("canvas");

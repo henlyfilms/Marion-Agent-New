@@ -74,7 +74,7 @@ export const messages = defineMessages("provider", {
   },
 
   "provider.codeLogin.title": "Log in to {name} with a code",
-  "provider.codeLogin.description": "Finish on your phone or another browser. Marion Agent waits here.",
+  "provider.codeLogin.description": "Finish in your browser. Marion Agent waits here.",
   "provider.codeLogin.starting": "Getting a code from {name}…",
   "provider.codeLogin.qrLabel": "QR code for the {name} login page",
   "provider.codeLogin.open": "Open",
@@ -348,11 +348,11 @@ export const messages = defineMessages("provider", {
     "How long Claude and Pi keep the context of an agent in the cache between turns.",
   "provider.settings.promptCacheHour": "1 hour",
   "provider.settings.promptCacheDefault": "Provider default",
-  "provider.settings.promptCacheLoadFailed": "Could not load the prompt cache time of this server.",
+  "provider.settings.promptCacheLoadFailed": "Could not load the prompt cache time.",
   "provider.settings.cacheExpiryCompaction": "Compact before the cache expires",
   "provider.settings.cacheExpiryCompactionDescription":
     "When a chat with 200K or more tokens of context is idle with a 1 hour cache, the agent compacts the context before the cache expires. Then the next message does not read the full context again with no cache.",
-  "provider.settings.cacheExpiryCompactionLoadFailed": "Could not load the compaction setting of this server.",
+  "provider.settings.cacheExpiryCompactionLoadFailed": "Could not load the compaction setting.",
   "provider.settings.claudeSetup": "Claude Code",
   "provider.settings.claudeUserSetup": "Use my Claude Code setup",
   "provider.settings.claudeUserSetupDescription":
@@ -366,7 +366,7 @@ export const messages = defineMessages("provider", {
     "Claude Code sums up the older turns of a chat when the chat reaches this size. Lower keeps turns fast and cheap. Higher keeps more detail. A model with a smaller window compacts at its own limit.",
   "provider.settings.compactWindowDefault": "Claude Code default",
   "provider.settings.compactWindowTokens": "{size} tokens",
-  "provider.settings.compactWindowLoadFailed": "Could not load the compaction size of this server.",
+  "provider.settings.compactWindowLoadFailed": "Could not load the compaction size.",
   "provider.settings.environment": "Environment",
   "provider.settings.environmentVariables": "Variables",
   "provider.settings.environmentDescription":
@@ -401,7 +401,7 @@ export const messages = defineMessages("provider", {
   "provider.settings.modelsShowAll": "Show all",
   "provider.settings.modelShow": "Show {name} ({id}) in the model picker",
   "provider.settings.modelsNoMatch": "No models match your search.",
-  "provider.settings.modelsLoadFailed": "Could not load the models of this server.",
+  "provider.settings.modelsLoadFailed": "Could not load the models.",
   "provider.settings.use": "Use",
   "provider.settings.defaultForNew": "Default for new agents",
   "provider.settings.startsWith": "New agents start with {name}.",

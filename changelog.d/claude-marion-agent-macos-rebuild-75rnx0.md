@@ -74,6 +74,20 @@
   you" with the count. A weekly cleanup (off by default) proposes merges, team facts and the
   removal of expired facts. Learning works only on this Mac.
 
+
+- Every agent shows a Marion berry with glow: in the sidebar, the chat header, the empty chat and
+  the new agent form. A new agent keeps the berry that the form showed. Agents from older versions
+  show a berry that comes from their id. "Use plush" is gone.
+- A new agent follows the default model and effort when you do not change the model in the form.
+- Marion default models show their names (Gemini 4 Neon, GPT 6.2 Sol, Claude Opus 5.5, Claude Sonnet
+  5.5) also when the provider is not installed.
+- Settings: "Local server settings" is now "Agents and data" under This computer. Text about
+  servers, members, phones, the browser extension and the web client is gone. Notifications show
+  "All agents" and no mute menu. The server menu is gone from the rail and the sidebar.
+- `ask_coder` resolves real paths and refuses a symlink that leads outside your folders.
+- A cloud session (`claude --cloud`) ends its process group after the link shows.
+- A lead agent's change to channel tasks no longer stops a turn that waits for your approval.
+
 ### Fixed
 
 - The app no longer stops on "Loading Marion Agent" at start.
@@ -85,3 +99,7 @@
 - The "Your agents, in Chrome" card in the sidebar.
 - The mobile app, the browser extension, the web client, the account service and the chat-app
   bridges (Slack, Discord, Telegram, WhatsApp).
+
+
+- Remote icons in the Marketplace (they now show a neutral icon), the X app, agent publishing, and
+  the last openbot.run links.

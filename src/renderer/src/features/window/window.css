@@ -869,18 +869,6 @@
   font-size: var(--openbot-text-sm);
 }
 
-.settings-page-server {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--openbot-space-2);
-}
-
-.settings-page-server .server-menu-mark {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-}
-
 .settings-page-footer {
   flex: none;
   margin-inline: calc(-1 * var(--openbot-space-2));

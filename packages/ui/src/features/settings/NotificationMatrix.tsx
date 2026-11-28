@@ -57,8 +57,8 @@ export interface NotificationMatrixProps {
   device: "computer" | "browser";
   onSetServerLevel: (serverId: string, level: ServerNotificationLevel) => Promise<void>;
   onSetAgentLevel: (serverId: string, agentId: string, level: ServerNotificationLevel | null) => Promise<void>;
-  onMute: (serverId: string, durationMs: number | null) => Promise<void>;
-  onUnmute: (serverId: string) => Promise<void>;
+  onMute?: ((serverId: string, durationMs: number | null) => Promise<void>) | undefined;
+  onUnmute?: ((serverId: string) => Promise<void>) | undefined;
   onRetry?: ((serverId: string) => void) | undefined;
   focusRequest?: { serverId: string; nonce: number } | null | undefined;
   menuMount?: HTMLElement | undefined;
@@ -210,13 +210,17 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
                       </Button>
                     )}
                   </Show>
-                  <MuteMenu
-                    name={server().name}
-                    muted={server().muted}
-                    menuMount={props.menuMount}
-                    onMute={(durationMs) => runMute(() => props.onMute(server().id, durationMs))}
-                    onUnmute={() => runMute(() => props.onUnmute(server().id))}
-                  />
+                  <Show when={props.onMute && props.onUnmute ? { mute: props.onMute, unmute: props.onUnmute } : null}>
+                    {(actions) => (
+                      <MuteMenu
+                        name={server().name}
+                        muted={server().muted}
+                        menuMount={props.menuMount}
+                        onMute={(durationMs) => runMute(() => actions().mute(server().id, durationMs))}
+                        onUnmute={() => runMute(() => actions().unmute(server().id))}
+                      />
+                    )}
+                  </Show>
                   <LevelSegments
                     name={server().name}
                     value={serverLevel(server())}

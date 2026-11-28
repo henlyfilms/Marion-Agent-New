@@ -9,6 +9,7 @@ export function newAgentInput(
   draft: NewAgentDraft,
   createModelSupported: boolean,
   welcomeSupported: boolean,
+  followsDefaults = false,
 ): CreateAgentInput {
   return {
     name: draft.name.trim(),
@@ -16,7 +17,7 @@ export function newAgentInput(
     avatarSeed: draft.avatarSeed,
     avatarHue: draft.avatarHue,
     avatarColor: draft.avatarColor ?? null,
-    ...(createModelSupported && draft.provider && draft.model
+    ...(createModelSupported && !followsDefaults && draft.provider && draft.model
       ? {
           provider: draft.provider,
           model: draft.model,

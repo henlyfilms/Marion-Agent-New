@@ -29,6 +29,15 @@ export type AgentAvatarShape = (typeof AGENT_AVATAR_SHAPES)[number];
 
 export const DEFAULT_AGENT_AVATAR_SHAPE: AgentAvatarShape = "marionberry";
 
+export function agentAvatarShapeForId(id: string): AgentAvatarShape {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < id.length; index += 1) {
+    hash ^= id.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return AGENT_AVATAR_SHAPES[(hash >>> 0) % AGENT_AVATAR_SHAPES.length] ?? DEFAULT_AGENT_AVATAR_SHAPE;
+}
+
 export const DEFAULT_AGENT_AVATAR_STEM_COLOR = "#69864a";
 
 export const AGENT_AVATAR_STEM_PRESETS = [

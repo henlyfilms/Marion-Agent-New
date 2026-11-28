@@ -1,5 +1,4 @@
 import { isAgentTemplateId } from "@openbot/contracts/agent-template-links";
-import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
 import {
   AGENT_DEFAULT_KEYS,
   type AgentDefaults,
@@ -38,7 +37,6 @@ import {
   type ExternalLinkPreference,
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
-  type HostedSiteList,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
   isAgentMemoryLimit,
@@ -568,12 +566,6 @@ export function decodeAgentImportSkill(value: unknown): string {
 }
 
 export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
-
-export function decodeHostedSiteList(value: unknown): HostedSiteList {
-  const list = parseHostedSiteList(value);
-  if (!list) throw new Error("Invalid hosted site list response.");
-  return list;
-}
 
 export function decodeGitHubConnectorStatus(value: unknown): GitHubConnectorStatus {
   const status = parseGitHubConnectorStatus(value);
