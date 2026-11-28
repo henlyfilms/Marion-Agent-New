@@ -12,6 +12,7 @@ import {
   agentComputerUseEnabled,
   isAvatarHue,
   isProviderAccountId,
+  MODEL_DEFAULT_PROVIDERS,
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -116,6 +117,38 @@ const backupModelsToolSchema = z
   })
   .strict();
 
+const defaultChoiceFields = {
+  useDefaultModel: z
+    .literal(true)
+    .describe(
+      "true makes the agent follow the owner's default chat provider and model (Settings > Models) again. Not with provider or model. Applies from the agent's next turn.",
+    )
+    .optional(),
+  useDefaultEffort: z
+    .literal(true)
+    .describe(
+      "true removes the agent's own effort, so it uses the default effort of its provider. Not with reasoningEffort. Applies from the agent's next turn.",
+    )
+    .optional(),
+};
+
+export function defaultChoiceInput(request: {
+  useDefaultModel?: true | undefined;
+  useDefaultEffort?: true | undefined;
+  provider?: unknown;
+  model?: unknown;
+  reasoningEffort?: unknown;
+}): Pick<UpdateAgentInput, "followsDefaultModel" | "followsDefaultEffort"> {
+  if (request.useDefaultModel && (request.provider !== undefined || request.model !== undefined))
+    throw new Error("Use useDefaultModel or provider and model, not both.");
+  if (request.useDefaultEffort && request.reasoningEffort !== undefined)
+    throw new Error("Use useDefaultEffort or reasoningEffort, not both.");
+  return {
+    ...(request.useDefaultModel ? { followsDefaultModel: true } : {}),
+    ...(request.useDefaultEffort ? { followsDefaultEffort: true } : {}),
+  };
+}
+
 export const updateProfileToolSchema = z
   .object({
     agentId: z.string().trim().min(1).max(INPUT_LIMITS.identifier),
@@ -165,6 +198,7 @@ export const updateProfileToolSchema = z
       .describe("false turns Computer Use off for the agent. Only the user can turn it on.")
       .optional(),
     notifications: z.boolean().describe("Whether the user gets notifications for the agent.").optional(),
+    ...defaultChoiceFields,
   })
   .strict();
 
@@ -186,6 +220,40 @@ export const updateAgentsToolSchema = z
     access: updateProfileFields.access,
     computerUse: updateProfileFields.computerUse,
     notifications: updateProfileFields.notifications,
+    ...defaultChoiceFields,
+  })
+  .strict();
+
+export const modelDefaultsToolSchema = z
+  .object({
+    action: z
+      .enum(["read", "set"])
+      .describe(
+        "read shows the owner's default chat provider, the default model and effort of each provider, the quota fallback chain, and the effective model and effort of each agent with its source. set changes the defaults.",
+      ),
+    defaultProvider: z
+      .enum(MODEL_DEFAULT_PROVIDERS)
+      .describe("For set: the provider that agents which follow the default model use.")
+      .optional(),
+    provider: z
+      .enum(MODEL_DEFAULT_PROVIDERS)
+      .describe("For set: the provider whose default model or effort changes.")
+      .optional(),
+    model: z
+      .string()
+      .trim()
+      .min(1)
+      .max(INPUT_LIMITS.modelName)
+      .describe("For set with provider: the new default model id from list_models.")
+      .optional(),
+    effort: z
+      .enum(AGENT_REASONING_EFFORTS)
+      .describe("For set with provider: the new default effort of that provider.")
+      .optional(),
+    quotaFallback: z
+      .boolean()
+      .describe("For set: true turns the quota fallback chain on, false turns it off.")
+      .optional(),
   })
   .strict();
 
@@ -207,6 +275,7 @@ export const PROFILE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "create_agent",
   "update_profile",
   "update_agents",
+  "model_defaults",
   "set_browser_profile",
   "set_commit_co_author",
   "delete_agent",
@@ -251,6 +320,7 @@ const PROFILE_TOOL_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ["create_agent", Object.keys(createAgentToolSchema.shape)],
   ["update_profile", Object.keys(updateProfileToolSchema.shape)],
   ["update_agents", Object.keys(updateAgentsToolSchema.shape)],
+  ["model_defaults", Object.keys(modelDefaultsToolSchema.shape)],
 ]);
 const BACKUP_MODELS_FIELDS = Object.keys(backupModelsToolSchema.shape).join(", ");
 const BACKUP_MODEL_FIELDS = Object.keys(backupModelToolSchema.shape).join(", ");

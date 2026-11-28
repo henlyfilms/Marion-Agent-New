@@ -542,6 +542,7 @@ import type {
   WorkflowWebhookSecret,
 } from "./ipc-workflows";
 import type { MarketplaceListingLink } from "./marketplace-links";
+import type { ModelDefaults, ModelDefaultsChange } from "./model-defaults";
 import type { PluginCatalog } from "./plugin-catalog";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
@@ -618,6 +619,9 @@ export const IPC_ENDPOINTS = {
     approvalAutomation: event<ApprovalAutomationPreference>()("app:approval-automation"),
     getBusyMessageModePreference: request<undefined, BusyMessageModePreference>()("app:get-busy-message-mode"),
     getAgentDefaults: request<undefined, AgentDefaults>()("app:get-agent-defaults"),
+    getModelDefaults: request<undefined, ModelDefaults>()("app:get-model-defaults"),
+    setModelDefaults: request<ModelDefaultsChange, ModelDefaults>()("app:set-model-defaults"),
+    modelDefaults: event<ModelDefaults>()("app:model-defaults"),
     getAgentMemoryLimitPreference: request<undefined, AgentMemoryLimitPreference>()("app:get-agent-memory-limit"),
     agentMemoryLimitPreference: event<AgentMemoryLimitPreference>()("app:agent-memory-limit"),
     getAppBehaviorPreference: request<undefined, AppBehaviorPreference>()("app:get-behavior-preference"),

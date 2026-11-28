@@ -85,6 +85,8 @@ import type {
   McpSignInState,
   McpTestResult,
   MessagePinner,
+  ModelDefaults,
+  ModelDefaultsChange,
   PasswordManagerId,
   PinnedMessagesSnapshot,
   ProviderAccountCodeLoginStart,
@@ -100,6 +102,7 @@ import type {
   RemoveMcpServerInput,
   ReorderQueueInput,
   ResetAgentSessionSettingInput,
+  ResolvedAgentRuntime,
   RespondToApprovalInput,
   RespondToBrowserTakeoverInput,
   RespondToPromptInput,
@@ -158,6 +161,7 @@ import {
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  effortWithin,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   isContextResetMarker,
   isCustomProviderHarness,
@@ -165,10 +169,12 @@ import {
   type MediaApprovalOffer,
   MODEL_SWITCH_ITEM_TYPES,
   type ModelSwitchReason,
+  providerDefaultEffort,
   type QueueSteerFallback,
   type RespondToCreditsHoldInput,
   type RespondToMediaApprovalInput,
   type ResponseStyle,
+  resolveAgentRuntime,
   type SkillLearningMode,
   sameAgentBrowserProfile,
   sameAgentModelChoice,
@@ -267,6 +273,8 @@ import {
   startingModel,
   workflowProvider,
 } from "./agent/model-choice";
+import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
+import { providerCanRun } from "./agent/model-tools";
 import {
   type AgentFeedback,
   type AgentMessageSteer,
@@ -288,6 +296,7 @@ import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
+import { decideQuotaFallback, type QuotaFallbackDecision, quotaFallbackCandidates } from "./agent/quota-fallback";
 import {
   type FollowsUpOwnAnswer,
   quietRoutineRun,
@@ -451,6 +460,7 @@ export interface AgentServiceOptions {
   mcpAgentAccess?: (mcpServerId: string, agentId: string | null) => boolean;
   usageReportWorkerPath?: string | null;
   hiddenModels?: (provider: AgentProvider) => ReadonlySet<string> | undefined;
+  modelDefaults?: ModelDefaultsSource;
   marketplaceAppServer?: (appId: string) => MarketplaceAppServer | null;
   passwordManagerConnected?: (manager: PasswordManagerId) => boolean;
   feedback?: AgentFeedback | null;
@@ -581,6 +591,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #mcpAgentAccess: AgentServiceOptions["mcpAgentAccess"];
   readonly #usageReportWorkerPath: string | null;
   readonly #hiddenModels: AgentServiceOptions["hiddenModels"];
+  readonly #modelDefaults: ModelDefaultsSource;
+  readonly #followFailures = new Map<string, string>();
   readonly #clearPictureBackground: AgentServiceOptions["clearPictureBackground"];
   readonly #providers: ProviderRuntime;
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
@@ -636,6 +648,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#mcpAgentAccess = options.mcpAgentAccess;
     this.#usageReportWorkerPath = options.usageReportWorkerPath ?? null;
     this.#hiddenModels = options.hiddenModels;
+    this.#modelDefaults = options.modelDefaults ?? memoryModelDefaults();
     this.#clearPictureBackground = options.clearPictureBackground;
     const {
       store,
@@ -1951,6 +1964,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
         backupsAtLimit: (agentId) => this.#backupsAtLimit(agentId),
+        quotaChainExhausted: (agentId) => this.#quotaChainExhaustedText(agentId),
         poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),
         mayContinueOnBackup: (agentId) => this.#mayContinueStoppedWork(agentId),
         requeueChannelDelivery: (deliveryId, continueWork) => this.#requeueChannelDelivery(deliveryId, continueWork),
@@ -2146,6 +2160,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             };
           }),
         preferredProvider: () => this.preferredProvider(),
+        modelDefaults: () => this.modelDefaults(),
+        setModelDefaults: (change) => this.setModelDefaults(change).pipe(toToolOperationFailed),
+        resolvedRuntime: (agent) => this.resolvedRuntime(agent),
         createAgent: (input, configure) =>
           this.createAgent(
             input,
@@ -3537,6 +3554,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               models: [requested.model],
               providerAvailable: () => true,
             });
+            const followsEffort = input.reasoningEffort === undefined && !development;
             return yield* this.#store.updateAgent({
               agentId: agent.id,
               provider: requested.provider,
@@ -3544,10 +3562,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               reasoningEffort:
                 input.reasoningEffort && requested.model.supportedReasoningEfforts.includes(input.reasoningEffort)
                   ? input.reasoningEffort
-                  : (development?.model ?? requested.model).defaultReasoningEffort,
+                  : followsEffort
+                    ? effortWithin(
+                        providerDefaultEffort(this.#modelDefaults.get(), requested.provider),
+                        requested.model,
+                      )
+                    : (development?.model ?? requested.model).defaultReasoningEffort,
+              ...(followsEffort ? { followsDefaultEffort: true } : {}),
               ...(account ? { providerAccountId: account } : {}),
             });
           }
+          const followed = this.#newAgentDefaults(agent, startOnRunnableProvider);
+          if (followed) return yield* this.#store.updateAgent(followed);
           const starting = startOnRunnableProvider ? this.#runnableStartingChoice() : this.#startingChoice();
           if (starting) return yield* this.#landOnStartingChoice(agent, starting);
           yield* lifecycleStep("check starting model", () => {
@@ -3567,6 +3593,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "assignNewAgentModel", cause: failure.cause }),
         ),
       );
+  }
+
+  #newAgentDefaults(agent: AgentSummary, runnableOnly: boolean): UpdateAgentInput | null {
+    if (developmentDefaultsApply(this.#preference(), this.#developmentDefaults)) return null;
+    const resolved = resolveAgentRuntime(
+      { ...agent, followsDefaultModel: true, followsDefaultEffort: true },
+      this.#modelDefaults.get(),
+    );
+    const option = this.#listedModel(agent, resolved.provider, resolved.model);
+    if (!option || !this.#providerAvailable(resolved.provider)) return null;
+    if (runnableOnly && !providerCanRun(resolved.provider, this.getStatus().providers ?? [])) return null;
+    return {
+      agentId: agent.id,
+      provider: resolved.provider,
+      model: option.id,
+      reasoningEffort: effortWithin(resolved.effort, option),
+      followsDefaultModel: true,
+      followsDefaultEffort: true,
+    };
   }
 
   #startingModels(): AgentModelOption[] {
@@ -3758,11 +3803,101 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#endpoints
       .runExclusive(() => {
         const before = this.#store.get(input.agentId);
-        return this.#applyAgentUpdate(this.#withAccountModel(input), initiatingAgentId, null, queueWhileBusy).pipe(
+        return lifecycleStep("choose default model", () =>
+          this.#withDefaultsChoice(this.#withAccountModel(input)),
+        ).pipe(
+          Effect.flatMap((chosen) => this.#applyAgentUpdate(chosen, initiatingAgentId, null, queueWhileBusy)),
           Effect.tap((agent) => Effect.sync(() => this.#modelChosen(before, agent))),
         );
       })
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "updateAgent", cause: failure.cause })));
+  }
+
+  modelDefaults(): ModelDefaults {
+    return this.#modelDefaults.get();
+  }
+
+  readonly setModelDefaults = Effect.fn("AgentService.setModelDefaults")(function* (
+    this: AgentService,
+    change: ModelDefaultsChange,
+  ) {
+    const defaults = yield* this.#modelDefaults
+      .update(change)
+      .pipe(
+        Effect.mapError(
+          (failure) => new AgentLifecycleFailed({ operation: "set model defaults", cause: failure.cause }),
+        ),
+      );
+    this.#followFailures.clear();
+    for (const agent of this.#store.list()) {
+      if (this.#runsTurn(agent.id) || this.#mailbox.hasStartedDelivery(agent.id)) continue;
+      if (!this.#followedRuntime(agent)) continue;
+      yield* this.#followPendingRuntime(agent.id);
+    }
+    this.#emitRuntimeSnapshot();
+    return defaults;
+  });
+
+  resolvedRuntime(agent: AgentSummary): ResolvedAgentRuntime {
+    return resolveAgentRuntime(agent, this.#modelDefaults.get());
+  }
+
+  #listedModel(
+    agent: Pick<AgentSummary, "provider" | "providerAccountId">,
+    provider: AgentProvider,
+    model: AgentModelId,
+  ): AgentModelOption | undefined {
+    return this.#agentModels({
+      provider,
+      providerAccountId: provider === agent.provider ? agent.providerAccountId : undefined,
+    }).find((option) => option.provider === provider && option.id === model);
+  }
+
+  #withDefaultsChoice(input: AgentUpdate): AgentUpdate {
+    const agent = this.#store.get(input.agentId);
+    if (!agent) return input;
+    const defaults = this.#modelDefaults.get();
+    const choosesModel = input.provider !== undefined || input.model !== undefined;
+    const next: AgentUpdate = { ...input };
+    if (input.followsDefaultModel === undefined && choosesModel) next.followsDefaultModel = false;
+    if (input.followsDefaultEffort === undefined && input.reasoningEffort !== undefined && !choosesModel)
+      next.followsDefaultEffort = false;
+    if (input.followsDefaultModel === true) {
+      const resolved = resolveAgentRuntime({ ...agent, followsDefaultModel: true }, defaults);
+      const option = this.#listedModel(agent, resolved.provider, resolved.model);
+      if (!option)
+        throw new AgentSettingsRefused(sourceText("error.agent.defaultModelUnavailable", { model: resolved.model }));
+      next.provider = resolved.provider;
+      next.model = option.id;
+      if (next.reasoningEffort === undefined) next.reasoningEffort = effortWithin(agent.reasoningEffort, option);
+    }
+    const followsEffort = next.followsDefaultEffort ?? agent.followsDefaultEffort === true;
+    if (
+      followsEffort &&
+      (input.followsDefaultEffort === true || next.provider !== undefined || next.model !== undefined)
+    ) {
+      const provider = next.provider ?? agent.provider;
+      const option = this.#listedModel(agent, provider, next.model ?? agent.model);
+      const effort = providerDefaultEffort(defaults, provider);
+      next.reasoningEffort = option ? effortWithin(effort, option) : effort;
+    }
+    return next;
+  }
+
+  #followedRuntime(agent: AgentSummary): AgentPendingRuntime | null {
+    if (agent.pendingRuntime || agent.usageLimitReturn) return null;
+    if (agent.followsDefaultModel !== true && agent.followsDefaultEffort !== true) return null;
+    const resolved = resolveAgentRuntime(agent, this.#modelDefaults.get());
+    const option = this.#listedModel(agent, resolved.provider, resolved.model);
+    if (!option) return null;
+    const reasoningEffort =
+      option.reasoningEffortConfigurable === false
+        ? option.defaultReasoningEffort
+        : effortWithin(resolved.effort, option);
+    if (resolved.provider === agent.provider && option.id === agent.model && reasoningEffort === agent.reasoningEffort)
+      return null;
+    const target = { provider: resolved.provider, model: option.id, reasoningEffort };
+    return this.#followFailures.get(agent.id) === followKey(target) ? null : target;
   }
 
   #modelChosen(before: AgentSummary | undefined, after: AgentSummary): void {
@@ -4032,7 +4167,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       input.reasoningEffort !== undefined ||
       input.providerAccountId !== undefined;
     const queueable = queueWhileBusy && previous !== undefined && !input.leaveUsageLimit;
-    const runtimeOnly = Object.keys(input).every((key) => RUNTIME_UPDATE_KEYS.has(key));
+    const runtimeOnly = Object.keys(input).every((key) => RUNTIME_UPDATE_KEYS.has(key) || DEFAULT_CHOICE_KEYS.has(key));
+    const defaultChoices = {
+      ...(input.followsDefaultModel === undefined ? {} : { followsDefaultModel: input.followsDefaultModel }),
+      ...(input.followsDefaultEffort === undefined ? {} : { followsDefaultEffort: input.followsDefaultEffort }),
+    };
     const providerBound = Object.keys(input).some((key) => PROVIDER_BOUND_UPDATE_KEYS.has(key));
     const pinnedAccountId = this.#accountPin(
       input,
@@ -4048,14 +4187,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     const pin = pinnedAccountId === undefined ? {} : { pinnedAccountId };
     const queue = (pendingRuntime: AgentPendingRuntime) =>
-      this.#store.updateAgent({ agentId: input.agentId, pendingRuntime, ...pin }, initiatingAgentId).pipe(
-        Effect.tap(() =>
-          Effect.sync(() => {
-            this.#emit({ type: "agents-changed", agents: this.listAgents() });
-            this.#drain.scheduleDrain(input.agentId);
-          }),
-        ),
-      );
+      this.#store
+        .updateAgent({ agentId: input.agentId, pendingRuntime, ...pin, ...defaultChoices }, initiatingAgentId)
+        .pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              this.#emit({ type: "agents-changed", agents: this.listAgents() });
+              this.#drain.scheduleDrain(input.agentId);
+            }),
+          ),
+        );
     const queuedEffort = (effort: AgentReasoningEffort, model = requestedModel) =>
       model && !model.supportedReasoningEfforts.includes(effort) ? model.defaultReasoningEffort : effort;
     if (
@@ -4250,7 +4391,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         move: "pool",
       };
-    if (!agent.usageLimitReturn && !agent.backupModels) return null;
+    if (!agent.usageLimitReturn && !agent.backupModels && !this.#ownerChainApplies(agent)) return null;
     if (this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId)) return null;
     const move = (choice: AgentModelChoice, reasoningEffort = agent.reasoningEffort) =>
       this.#moveInput(agentId, choice, reasoningEffort);
@@ -4270,7 +4411,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!limited && !failed) return null;
     if (!this.#hasWaitingWork(agentId)) return null;
     const next = this.#usageLimitBackup(agentId, this.#queuedContinuation(agentId));
-    return next ? { input: { ...move(next), leaveUsageLimit: true }, move: failed ? "provider-error" : null } : null;
+    if (!next) return null;
+    const effort = agent.backupModels ? agent.reasoningEffort : this.#ownerChainEffort(agent, next);
+    return { input: { ...move(next, effort), leaveUsageLimit: true }, move: failed ? "provider-error" : null };
   }
 
   #returnWithChosenEffort(
@@ -4491,8 +4634,60 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #usageLimitBackup(agentId: string, startedWork = false): AgentModelChoice | undefined {
     const agent = this.#store.get(agentId);
-    if (!agent?.backupModels || (!agent.backupModels.automatic && !startedWork)) return undefined;
+    if (!agent) return undefined;
+    if (!agent.backupModels) {
+      const decision = this.#ownerChainDecision(
+        agent,
+        this.#usageLimits.isLimited(usageLimitOf(agentModelChoice(agent))),
+      );
+      return decision.kind === "switch" ? decision.candidate.choice : undefined;
+    }
+    if (!agent.backupModels.automatic && !startedWork) return undefined;
     return this.#readyBackup(agent);
+  }
+
+  #ownerChainApplies(agent: AgentSummary): boolean {
+    return !agent.backupModels && this.#modelDefaults.get().quotaFallback;
+  }
+
+  #ownerChainDecision(agent: AgentSummary, currentLimited: boolean): QuotaFallbackDecision {
+    if (agent.backupModels) return { kind: "stay" };
+    const enforced = workspaceAccessEnforced(agent);
+    return decideQuotaFallback({
+      current: agentModelChoice(agent),
+      currentLimited,
+      defaults: this.#modelDefaults.get(),
+      state: {
+        ready: (choice) =>
+          this.#usageLimitReady(choice) &&
+          !this.#paidKeyPath(choice) &&
+          !(enforced && workspaceOnlyUnavailable(choice.provider)),
+        resetsAt: (choice) => this.#usageLimits.resetsAt(usageLimitOf(choice)),
+      },
+    });
+  }
+
+  #paidKeyPath(choice: AgentModelChoice): boolean {
+    if (choice.providerAccountId === CLAUDE_API_KEY_ACCOUNT_ID) return true;
+    return this.getStatus().providers?.find((status) => status.id === choice.provider)?.apiKeyInUse === true;
+  }
+
+  #ownerChainEffort(agent: AgentSummary, choice: AgentModelChoice): AgentReasoningEffort {
+    const step = quotaFallbackCandidates(agentModelChoice(agent), this.#modelDefaults.get()).find(
+      (candidate) => candidate.choice.provider === choice.provider && candidate.choice.model === choice.model,
+    );
+    return step?.effort ?? agent.reasoningEffort;
+  }
+
+  #quotaChainExhaustedText(agentId: string): string | null {
+    const agent = this.#store.get(agentId);
+    if (!agent || !this.#ownerChainApplies(agent)) return null;
+    const decision = this.#ownerChainDecision(agent, true);
+    if (decision.kind !== "exhausted") return null;
+    const providers = decision.providers
+      .map(({ provider, model, resetsAt }) => `${providerLabel(provider)} ${model} (${quotaResetText(resetsAt)})`)
+      .join(", ");
+    return sourceText("error.agent.quotaFallbackExhausted", { providers });
   }
 
   #readyBackup(agent: AgentSummary): AgentModelChoice | undefined {
@@ -4568,7 +4763,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #pendingRuntimeDue(agentId: string): boolean {
     const agent = this.#store.get(agentId);
-    return Boolean(agent?.pendingRuntime) && !this.#runtimeHandoverBusy(agentId);
+    return (
+      Boolean(agent && (agent.pendingRuntime || this.#followedRuntime(agent))) && !this.#runtimeHandoverBusy(agentId)
+    );
   }
 
   #startPendingRuntime(agentId: string): boolean {
@@ -4592,19 +4789,33 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .runExclusive(() =>
         Effect.gen({ self: this }, function* () {
           const agent = this.#store.get(agentId);
-          const pending = agent?.pendingRuntime;
+          const followed = agent && !agent.pendingRuntime ? this.#followedRuntime(agent) : null;
+          const pending = agent?.pendingRuntime ?? followed;
           if (!pending || this.#runtimeHandoverBusy(agentId) || this.#removal.deleting().has(agentId)) return false;
-          yield* this.#applyAgentUpdate(
-            {
-              agentId,
-              provider: pending.provider,
-              model: pending.model,
-              reasoningEffort: pending.reasoningEffort,
-              providerAccountId: pending.providerAccountId ?? null,
-            },
-            undefined,
-            "next-turn",
+          const applied = yield* Effect.exit(
+            this.#applyAgentUpdate(
+              {
+                agentId,
+                provider: pending.provider,
+                model: pending.model,
+                reasoningEffort: pending.reasoningEffort,
+                ...(followed ? {} : { providerAccountId: pending.providerAccountId ?? null }),
+              },
+              undefined,
+              "next-turn",
+            ),
           );
+          if (followed) {
+            const after = this.#store.get(agentId);
+            if (Exit.isFailure(applied) || (after && this.#followedRuntime(after)))
+              this.#followFailures.set(agentId, followKey(followed));
+            if (Exit.isFailure(applied)) {
+              this.#emitError("model_defaults_follow_failed", Cause.squash(applied.cause), agentId);
+              return false;
+            }
+            return true;
+          }
+          if (Exit.isFailure(applied)) return yield* Effect.failCause(applied.cause);
           return true;
         }),
       )
@@ -4716,8 +4927,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const accountName = account?.label || (email ? account?.email : null);
       return accountName ? `${accountName} · ${model}` : model;
     };
+    const ownerChain = reason === "usage-limit" && left !== undefined && !agent.backupModels;
     const note = (email: boolean) => {
       const model = name(joined, email);
+      if (ownerChain && left && !spent)
+        return sourceText("status.agent.modelSwitchedForQuota", {
+          previous: name(left, email),
+          model,
+          reset: quotaResetText(this.#usageLimits.resetsAt(usageLimitOf(left))),
+        });
       if (spent && left)
         return sourceText("status.agent.modelSwitchedForSpentBalance", { previous: name(left, email), model });
       if (reason === "model-removed")
@@ -7814,6 +8032,8 @@ const RUNTIME_UPDATE_KEYS: ReadonlySet<string> = new Set([
   "leaveUsageLimit",
 ]);
 
+const DEFAULT_CHOICE_KEYS: ReadonlySet<string> = new Set(["followsDefaultModel", "followsDefaultEffort"]);
+
 const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fastMode", "ultrafast"]);
 
 function withoutRuntimeFields(update: AgentUpdate): AgentUpdate {
@@ -7867,6 +8087,17 @@ function usageLimitOf(choice: AgentModelChoice): UsageLimitKey {
 
 function stopKey(agentId: string, taskId: string | null): string {
   return taskId === null ? agentId : `${agentId}\u0000${taskId}`;
+}
+
+function quotaResetText(resetsAt: number | null): string {
+  if (resetsAt === null) return sourceText("status.agent.quotaResetUnknown");
+  return sourceText("status.agent.quotaResetsAt", {
+    time: new Date(resetsAt * 1_000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
+  });
+}
+
+function followKey(runtime: AgentPendingRuntime): string {
+  return `${runtime.provider}\u0000${runtime.model}\u0000${runtime.reasoningEffort}`;
 }
 
 function lifecycleStep<A>(operation: string, run: () => A): Effect.Effect<A, AgentLifecycleFailed> {

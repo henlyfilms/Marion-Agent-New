@@ -2,6 +2,9 @@ import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
 
 export interface SettingsPort {
   getAgentDefaults: OpenBotDesktopApi["getAgentDefaults"];
+  getModelDefaults: OpenBotDesktopApi["getModelDefaults"];
+  setModelDefaults: OpenBotDesktopApi["setModelDefaults"];
+  onModelDefaults: OpenBotDesktopApi["onModelDefaults"];
   getAgentMemoryLimitPreference: OpenBotDesktopApi["getAgentMemoryLimitPreference"];
   getAppBehaviorPreference: OpenBotDesktopApi["getAppBehaviorPreference"];
   getApprovalAutomation: OpenBotDesktopApi["getApprovalAutomation"];
@@ -18,7 +21,12 @@ export interface SettingsPort {
   setExternalLinkPreference: OpenBotDesktopApi["setExternalLinkPreference"];
   agent: Pick<
     OpenBotDesktopApi["agent"],
-    "listAgents" | "updateAgent" | "listAgentNotificationLevels" | "setAgentNotificationLevel" | "onScopedEvent"
+    | "listAgents"
+    | "listModels"
+    | "updateAgent"
+    | "listAgentNotificationLevels"
+    | "setAgentNotificationLevel"
+    | "onScopedEvent"
   >;
   dynamicIsland: Pick<
     OpenBotDesktopApi["dynamicIsland"],

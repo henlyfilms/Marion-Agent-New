@@ -34,6 +34,7 @@ import type {
   MarketplaceSkillQuery,
   MarketplaceSkillSort,
   MemoryReviewPreference,
+  ModelDefaultsChange,
   NotificationPreference,
   PublishHostedSiteInput,
   RendererTimingReport,
@@ -85,8 +86,10 @@ import {
   isDynamicIslandPreference,
   isDynamicIslandPresentation,
   isMemoryReviewInterval,
+  isModelDefaultsChange,
   isSkillCategory,
   MAC_AUTOMATION_TARGETS,
+  MODEL_DEFAULT_PROVIDERS,
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
 } from "@openbot/contracts/ipc";
@@ -178,6 +181,34 @@ export function parseExternalLinkPreference(input: unknown): ExternalLinkPrefere
 export function parseAppLanguagePreference(input: unknown): SetAppLanguagePreferenceInput {
   if (!isDynamicRecord(input) || !isAppLanguage(input.language)) throw new Error("Language preference is required.");
   return { language: input.language };
+}
+
+export function parseModelDefaultsChange(input: unknown): ModelDefaultsChange {
+  if (!isModelDefaultsChange(input)) throw new Error("Model defaults change is invalid.");
+  const providers = input.providers;
+  return {
+    ...(input.provider === undefined ? {} : { provider: input.provider }),
+    ...(input.quotaFallback === undefined ? {} : { quotaFallback: input.quotaFallback }),
+    ...(providers === undefined
+      ? {}
+      : {
+          providers: Object.fromEntries(
+            MODEL_DEFAULT_PROVIDERS.flatMap((provider) => {
+              const entry = providers[provider];
+              if (!entry) return [];
+              return [
+                [
+                  provider,
+                  {
+                    ...(entry.model === undefined ? {} : { model: entry.model }),
+                    ...(entry.effort === undefined ? {} : { effort: entry.effort }),
+                  },
+                ],
+              ];
+            }),
+          ),
+        }),
+  };
 }
 
 export function parseAppLogoColorPreference(input: unknown): SetAppLogoColorPreferenceInput {

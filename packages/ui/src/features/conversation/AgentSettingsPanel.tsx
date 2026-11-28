@@ -13,6 +13,7 @@ import {
   type AgentBackupModels,
   type AgentBrowserProfile,
   type AgentDefaults,
+  type AgentEffortSource,
   type AgentModelChoice,
   type AgentModelId,
   type AgentPermissionLevel,
@@ -151,9 +152,17 @@ export type AgentRuntimeSettingsPatch =
   | (AgentRuntimeSettings & Pick<UpdateAgentInput, "providerAccountId">)
   | Pick<AgentRuntimeSettings, "reasoningEffort">;
 
+export interface AgentRuntimeDefaultsView {
+  followsDefaultModel: boolean;
+  effortSource: AgentEffortSource;
+  defaultModelName: string;
+  defaultEffortName: string;
+}
+
 export interface AgentSettingsPanelProps {
   agent: AgentProfile;
   runtimeSettings: AgentRuntimeSettings;
+  runtimeDefaults?: AgentRuntimeDefaultsView | undefined;
   agentStatus: AgentStatus;
   modelOptions: ClientAgentModelOption[];
   working: boolean;
@@ -855,6 +864,16 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     });
   }
 
+  async function useDefaults(
+    choice: Pick<UpdateAgentInput, "followsDefaultModel" | "followsDefaultEffort">,
+  ): Promise<void> {
+    try {
+      await props.onUpdateAgent(props.agent.id, choice);
+    } catch (error) {
+      props.onUnshownSaveError?.(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async function selectReasoning(nextReasoning: AgentReasoningEffort): Promise<void> {
     const agentId = props.agent.id;
     const previousReasoning = draft.runtime.reasoningEffort;
@@ -1482,6 +1501,42 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   ultrafast={props.ultrafast}
                   onFastModeChange={props.onFastModeChange}
                 />
+                <Show when={props.runtimeDefaults}>
+                  {(defaults) => (
+                    <>
+                      <Show
+                        when={!defaults().followsDefaultModel}
+                        fallback={
+                          <Text>
+                            {t("agentSettings.runtime.followsDefaultModel", { model: defaults().defaultModelName })}
+                          </Text>
+                        }
+                      >
+                        <SettingsLinkRow
+                          icon={<RotateCcw aria-hidden="true" />}
+                          label={t("agentSettings.runtime.useDefaultModel")}
+                          value={defaults().defaultModelName}
+                          onClick={() => void useDefaults({ followsDefaultModel: true })}
+                        />
+                      </Show>
+                      <Show
+                        when={defaults().effortSource === "agent_override"}
+                        fallback={
+                          <Text>
+                            {t("agentSettings.runtime.effortFromDefault", { effort: defaults().defaultEffortName })}
+                          </Text>
+                        }
+                      >
+                        <SettingsLinkRow
+                          icon={<RotateCcw aria-hidden="true" />}
+                          label={t("agentSettings.runtime.useDefaultEffort")}
+                          value={defaults().defaultEffortName}
+                          onClick={() => void useDefaults({ followsDefaultEffort: true })}
+                        />
+                      </Show>
+                    </>
+                  )}
+                </Show>
               </SettingsLinkGroup>
               <Show when={props.backupModelsEditable}>
                 <SettingsLinkGroup inset>

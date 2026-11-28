@@ -254,6 +254,7 @@ import { McpOAuthProxySettingsFile } from "./mcp-oauth-proxy-store";
 import { MCP_OAUTH_REDIRECT_PORT, startMcpOAuthRedirectServer } from "./mcp-oauth-redirect-server";
 import { McpOAuthStore } from "./mcp-oauth-store";
 import { MemoryReviewPreferenceStore } from "./memory-review-preference-store";
+import { ModelDefaultsPreferenceStore } from "./model-defaults-preference-store";
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
 import { NotificationPreferenceStore } from "./notification-preference-store";
@@ -368,6 +369,7 @@ const INTERFACE_SIZE_PREFERENCE_FILE = "openbot-interface-size-preference-v1.jso
 const NOTIFICATION_PREFERENCE_FILE = "openbot-notification-preference-v1.json";
 const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "openbot-busy-message-mode-v1.json";
 const AGENT_DEFAULTS_PREFERENCE_FILE = "openbot-agent-defaults-v1.json";
+const MODEL_DEFAULTS_PREFERENCE_FILE = "marion-model-defaults-v1.json";
 const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
 const MEMORY_REVIEW_PREFERENCE_FILE = "openbot-memory-review-v1.json";
 const SKILL_LEARNING_PREFERENCE_FILE = "openbot-skill-learning-v1.json";
@@ -540,6 +542,7 @@ export interface ApplicationServices {
   notificationPreference: NotificationPreferenceStore;
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
+  modelDefaults: ModelDefaultsPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
   memoryReview: MemoryReviewPreferenceStore;
   skillLearning: SkillLearningPreferenceStore;
@@ -774,6 +777,8 @@ export async function createApplicationServices({
     join(app.getPath("userData"), AGENT_DEFAULTS_PREFERENCE_FILE),
   );
   await runCauseEffect(agentDefaults.load());
+  const modelDefaults = new ModelDefaultsPreferenceStore(join(app.getPath("userData"), MODEL_DEFAULTS_PREFERENCE_FILE));
+  await runCauseEffect(modelDefaults.load());
   const store = new AgentStore(
     app.getPath("userData"),
     homedir(),
@@ -1545,6 +1550,7 @@ export async function createApplicationServices({
     },
     mcpAgentAccess: (mcpServerId, agentId) => mcpAccessStore.allowsAgent(mcpServerId, agentId),
     hiddenModels: (provider) => modelVisibility.hiddenIn(provider),
+    modelDefaults,
     prepareMcpTest: (config) =>
       prepareToolRuntimeForTest(config, {
         startToolRuntimes: () => {
@@ -2618,6 +2624,7 @@ export async function createApplicationServices({
     notificationPreference,
     busyMessageMode,
     agentDefaults,
+    modelDefaults,
     agentMemoryLimit: agentMemoryLimitSetting,
     memoryReview,
     skillLearning,

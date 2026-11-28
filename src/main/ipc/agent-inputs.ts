@@ -791,6 +791,12 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (!isReasoningEffort(value.reasoningEffort)) throw new Error("Invalid reasoning effort.");
     result.reasoningEffort = value.reasoningEffort;
   }
+  for (const field of ["followsDefaultModel", "followsDefaultEffort"] as const) {
+    const choice = value[field];
+    if (choice === undefined) continue;
+    if (!isBoolean(choice)) throw new Error("Invalid default model choice.");
+    result[field] = choice;
+  }
   if (value.access !== undefined) {
     if (!isAgentAccess(value.access)) throw new Error("Invalid agent access.");
     result.access = value.access;

@@ -3,6 +3,7 @@ import type { AppTextKey } from "@openbot/i18n";
 import {
   Bell,
   CircleArrowDown,
+  Cpu,
   Keyboard,
   Mic,
   MousePointer2,
@@ -17,6 +18,7 @@ import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/setting
 
 export type SettingsTab =
   | "general"
+  | "models"
   | "appearance"
   | "app-behavior"
   | "notifications"
@@ -62,6 +64,19 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.compactMessageActions.description",
       },
       { titleKey: "settings.externalLinks.title", descriptionKey: "settings.externalLinks.description" },
+    ],
+  },
+  {
+    value: "models",
+    titleKey: "settings.tab.models.title",
+    descriptionKey: "settings.tab.models.description",
+    icon: Cpu,
+    rows: [
+      {
+        titleKey: "settings.models.defaultProvider.title",
+        descriptionKey: "settings.models.defaultProvider.description",
+      },
+      { titleKey: "settings.models.quotaFallback.title", descriptionKey: "settings.models.quotaFallback.description" },
     ],
   },
   {

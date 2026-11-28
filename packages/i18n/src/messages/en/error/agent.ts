@@ -145,6 +145,10 @@ export const messages = defineMessages("error.agent", {
   "error.agent.webSearchSignIn": "Web search needs a Codex sign-in with a ChatGPT account.",
   "error.agent.webSearchBusy": "Too many searches and side questions are running. Try again shortly.",
   "error.agent.webSearchFailed": "The web search did not finish. Try again.",
+  "error.agent.defaultModelUnavailable":
+    "The default model {model} is not available now. Sign in to its provider, or choose a model for this agent.",
+  "error.agent.quotaFallbackExhausted":
+    "Each provider in your quota fallback chain reached its usage limit: {providers}. The agent continues after a reset.",
   "error.agent.backupModelsAtLimit":
     "No backup model can take over now: each one reached its usage limit or failed a short time ago. Models of one account can share one limit. To continue now, add a backup model from another provider or another account, or wait for the reset.",
   "error.agent.localScriptsOff": "This agent does not allow local scripts.",

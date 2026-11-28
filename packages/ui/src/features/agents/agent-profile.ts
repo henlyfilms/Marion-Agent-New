@@ -14,6 +14,8 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     provider: stored.provider,
     model: stored.model,
     reasoningEffort: stored.reasoningEffort,
+    ...(stored.followsDefaultModel ? { followsDefaultModel: true } : {}),
+    ...(stored.followsDefaultEffort ? { followsDefaultEffort: true } : {}),
     ...(stored.providerAccountId === undefined ? {} : { providerAccountId: stored.providerAccountId }),
     ...(stored.access === undefined ? {} : { access: stored.access }),
     ...(stored.computerUse === undefined ? {} : { computerUse: stored.computerUse }),

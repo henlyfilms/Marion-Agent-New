@@ -278,6 +278,7 @@ export interface TurnHooks {
   mayFailOver(agentId: string): boolean;
   backupReadyAt(agentId: string): number | null;
   backupsAtLimit(agentId: string): boolean;
+  quotaChainExhausted?(agentId: string): string | null;
   poolHasOtherAccount(agentId: string): boolean;
   mayContinueOnBackup(agentId: string): boolean;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean): Effect.Effect<boolean>;
@@ -1918,7 +1919,11 @@ export class TurnLifecycle {
             model: context.model,
             message: this.#hooks.redactMcp(message),
           });
-        const shown = backupsAtLimit ? sourceText("error.agent.backupModelsAtLimit") : shownMessage;
+        const chainExhausted =
+          notification.method === "error" && context.causeCode === "usage_limit" && agentId !== undefined
+            ? (this.#hooks.quotaChainExhausted?.(agentId) ?? null)
+            : null;
+        const shown = chainExhausted ?? (backupsAtLimit ? sourceText("error.agent.backupModelsAtLimit") : shownMessage);
         if (taskId !== null) {
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId ? { agentId } : {}), ...context });
           this.#hooks.taskFailed(taskId, shown);

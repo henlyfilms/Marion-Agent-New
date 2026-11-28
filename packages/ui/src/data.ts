@@ -244,6 +244,8 @@ export interface AgentProfile {
   provider: AgentProviderRef;
   model: AgentModelId;
   reasoningEffort: AgentReasoningEffort;
+  followsDefaultModel?: boolean | undefined;
+  followsDefaultEffort?: boolean | undefined;
   providerAccountId?: string | undefined;
   access?: AgentAccess | undefined;
   computerUse?: boolean | undefined;

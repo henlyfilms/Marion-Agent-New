@@ -41,6 +41,7 @@ import {
   parseChatWindowTarget,
   parseExternalDestination,
   parseExternalLinkPreference,
+  parseModelDefaultsChange,
   parseRendererTimingReport,
   parseSetup,
 } from "./app-inputs";
@@ -149,6 +150,10 @@ export function appIpcHandlers({
       getApprovalAutomation: handler(() => approvalAutomation.current()),
       getBusyMessageModePreference: handler(() => busyMessageMode.get()),
       getAgentDefaults: handler(() => agentDefaults.get()),
+      getModelDefaults: handler(() => service.modelDefaults()),
+      setModelDefaults: payloadHandler(parseModelDefaultsChange, (change) =>
+        runCauseEffect(service.setModelDefaults(change)),
+      ),
       getAgentMemoryLimitPreference: handler(() => agentMemoryLimit.get()),
       getAppBehaviorPreference: handler(() => runCauseEffect(appBehavior.get())),
       setAppBehaviorPreference: payloadHandler(parseAppBehaviorPreferenceChange, (parsed) =>

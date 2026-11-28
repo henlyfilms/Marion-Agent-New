@@ -225,6 +225,8 @@ export interface AgentSummary {
   provider: AgentProviderId;
   model: AgentModelId;
   reasoningEffort: AgentReasoningEffort;
+  followsDefaultModel?: boolean;
+  followsDefaultEffort?: boolean;
   sessionSettingOverrides?: AgentSessionSettingOverrides;
   sessionSettingResets?: string[];
   access?: AgentAccess;
@@ -287,6 +289,8 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     isBoolean(value.notifications) &&
     isAgentModel(value.model) &&
     isReasoningEffort(value.reasoningEffort) &&
+    (value.followsDefaultModel === undefined || isBoolean(value.followsDefaultModel)) &&
+    (value.followsDefaultEffort === undefined || isBoolean(value.followsDefaultEffort)) &&
     (value.sessionSettingOverrides === undefined || isAgentSessionSettingOverrides(value.sessionSettingOverrides)) &&
     (value.sessionSettingResets === undefined || isAgentSessionSettingResets(value.sessionSettingResets)) &&
     (value.access === undefined || isAgentAccess(value.access)) &&
@@ -348,6 +352,8 @@ export interface UpdateAgentInput {
   provider?: AgentProviderId;
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;
+  followsDefaultModel?: boolean;
+  followsDefaultEffort?: boolean;
   access?: AgentAccess;
   computerUse?: boolean;
   memory?: boolean;

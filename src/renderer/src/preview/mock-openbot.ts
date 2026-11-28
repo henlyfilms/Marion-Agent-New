@@ -58,6 +58,7 @@ import {
   agentNewChatAllowed,
   agentQuickAcknowledgementEnabled,
   agentTaskLimit,
+  applyModelDefaultsChange,
   type BackgroundProcess,
   type BrowserProfileSummary,
   type BrowserProxySummary,
@@ -100,6 +101,7 @@ import {
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   DEFAULT_MACHINE_ALERT_SETTINGS,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
+  DEFAULT_MODEL_DEFAULTS,
   DEFAULT_PROMPT_CACHE_TTL,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   DEFAULT_PROVIDER_DETECTION_SETTINGS,
@@ -137,6 +139,7 @@ import {
   MESSAGE_PINS_LIST_LIMIT,
   type MemoryReviewPreference,
   type MessagePinner,
+  type ModelDefaults,
   nextBrowserProfileHue,
   normalizeMcpConfig,
   type OpenAttachmentInput,
@@ -487,6 +490,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   };
   let languagePreference = clone<AppLanguagePreference>(options.languagePreference ?? { language: "system" });
   const languageListeners = new Set<(preference: AppLanguagePreference) => void>();
+  let modelDefaults: ModelDefaults = clone(DEFAULT_MODEL_DEFAULTS);
+  const modelDefaultsListeners = new Set<(defaults: ModelDefaults) => void>();
   let logoColorPreference: AppLogoColorPreference = { color: DEFAULT_APP_LOGO_COLOR };
   const logoColorListeners = new Set<(preference: AppLogoColorPreference) => void>();
   let appearancePreference: AppAppearancePreference = {
@@ -1304,6 +1309,16 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     chooseExternalLinkApp: async () => ({ name: "Orion", path: "/Applications/Orion.app" }),
     onExternalLinkFallback: () => () => undefined,
     getAgentDefaults: async () => clone(agentDefaults),
+    getModelDefaults: async () => clone(modelDefaults),
+    setModelDefaults: async (change) => {
+      modelDefaults = applyModelDefaultsChange(modelDefaults, change);
+      for (const listener of modelDefaultsListeners) listener(clone(modelDefaults));
+      return clone(modelDefaults);
+    },
+    onModelDefaults: (listener) => {
+      modelDefaultsListeners.add(listener);
+      return () => modelDefaultsListeners.delete(listener);
+    },
     getAgentMemoryLimitPreference: async () => clone(agentMemoryLimit),
     onAgentMemoryLimitPreference: (listener) => {
       agentMemoryLimitListeners.add(listener);

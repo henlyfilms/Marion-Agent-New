@@ -91,6 +91,7 @@ import {
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
+import { CLAUDE_PERMISSION_MODE, decideUndecidedClaudeTool, type UndecidedClaudeTool } from "./claude-tool-permission";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -1551,8 +1552,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               options.signal,
             );
           if (toolName !== "AskUserQuestion") {
-            return yield* providerCall(
-              () => ({ behavior: "allow", updatedInput: toolInput }) satisfies PermissionResult,
+            return yield* decideUndecidedClaudeTool(toolName, toolInput, (call) =>
+              this.#requestToolApprovalEffect(threadId, call, options.toolUseID ?? randomUUID()),
             );
           }
           return yield* this.#requestUserInputEffect(threadId, toolInput, options.toolUseID ?? randomUUID());
@@ -1710,7 +1711,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
           settingSources,
           strictMcpConfig: true,
-          permissionMode: "default",
+          permissionMode: CLAUDE_PERMISSION_MODE,
           includePartialMessages: true,
           persistSession: config.persistSession,
           additionalDirectories: config.additionalDirectories,
@@ -3157,7 +3158,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (answer === PLAN_APPROVE) return { behavior: "allow", updatedInput: input };
     if (answer && answer !== PLAN_STOP)
       return { behavior: "deny", message: `The user wants changes to the plan: ${answer}` };
-    yield* providerCall(() => runtime.query.setPermissionMode("default")).pipe(
+    yield* providerCall(() => runtime.query.setPermissionMode(CLAUDE_PERMISSION_MODE)).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
           queryLogger.warn("Claude stays in plan mode after the plan approval.", { error: error.cause }),
@@ -3222,6 +3223,25 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     ).pipe(toProviderClientOperationError);
     if (isRecord(result) && result.decision === "accept") return { behavior: "allow", updatedInput: toolInput };
     return { behavior: "deny", message: "The user did not allow this write outside the workspace." };
+  });
+
+  readonly #requestToolApprovalEffect = Effect.fn("ClaudeAgentClient.requestToolApproval")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    call: UndecidedClaudeTool,
+    toolUseId: string,
+  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+    const result = yield* this.#awaitPerson(
+      threadId,
+      this.#serverRequests.call("item/commandExecution/requestApproval", {
+        threadId,
+        turnId: this.#threads.get(threadId)?.activeTurn?.id ?? randomUUID(),
+        itemId: toolUseId,
+        command: call.command,
+        reason: sourceText("status.agent.claudeToolApproval", { tool: call.tool }),
+      }),
+    ).pipe(toProviderClientOperationError);
+    return isRecord(result) && result.decision === "accept";
   });
 
   #requireThread(threadId: string): ThreadRuntime {

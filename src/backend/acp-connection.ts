@@ -16,10 +16,10 @@ import {
   providerFailure,
   providerSync,
 } from "./provider-client-effects";
+import { endProcessGroup, endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
 import { type ProviderTempOptions, spawnWithProviderTemp } from "./provider-temp";
 import { createDiagnosticStream } from "./stderr-diagnostics";
-import { endProcessTree } from "./windows-process-tree";
 
 const EXIT_REPORT_WAIT_MS = 2_000;
 const CRASH_LINE = /^(?:F\d{4} \d\d:\d\d:\d\d|FATAL ERROR:|Fatal Python error:|\*\*\* SIG[A-Z]+ .*received)/u;
@@ -88,9 +88,11 @@ export class AcpConnection {
         },
         windowsVerbatimArguments: target.windowsVerbatimArguments,
         windowsHide: true,
+        detached: PROVIDER_PROCESS_GROUP,
       }),
     );
     this.#process = child;
+    endProcessGroupOnExit(child);
     this.#lastOutputAt = Date.now();
     const wrote = () => {
       this.#lastOutputAt = Date.now();
@@ -277,5 +279,5 @@ function isClosedConnection(error: unknown): boolean {
 
 const endProcess = Effect.fn("AcpAgentClient.endProcess")(function* (child: ChildProcessWithoutNullStreams) {
   if (process.platform !== "win32") child.stdin.end();
-  yield* endProcessTree(child).pipe(Effect.mapError((failure) => providerFailure(failure.cause)));
+  yield* endProcessGroup(child);
 });

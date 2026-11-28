@@ -79,6 +79,7 @@ const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
 import { type HostFolderPick, HostFolderPicker } from "@openbot/ui/features/conversation/HostFolderPicker";
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Loading, lazy, onSettled, Show, untrack } from "solid-js";
+import { agentRuntimeDefaultsView, createModelDefaults } from "../settings/model-defaults-view";
 import {
   agentFolderCalls,
   agentInstructionsCalls,
@@ -270,6 +271,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const { t, errorMessage } = useText();
+  const modelDefaults = createModelDefaults();
+  const runtimeDefaults = () => {
+    const defaults = modelDefaults();
+    const agent = props.agent;
+    if (!defaults || !agent || props.server?.kind === "remote") return undefined;
+    return agentRuntimeDefaultsView(agent, defaults, props.modelOptions, t);
+  };
   const sidePanelToggle = useSidePanelToggle();
   const chatAgentKey = () => {
     const ownerId = conversationOwnerId(props);
@@ -876,6 +884,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 model: settingsModel(),
                 reasoningEffort: settingsReasoning(),
               }}
+              runtimeDefaults={runtimeDefaults()}
               agentStatus={props.agentStatus}
               providerRuntimeStatuses={props.providerRuntimeStatuses}
               customProviders={props.customProviders}

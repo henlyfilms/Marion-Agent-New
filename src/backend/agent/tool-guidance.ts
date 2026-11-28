@@ -86,6 +86,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "create_agent":
     case "update_profile":
     case "update_agents":
+    case "model_defaults":
     case "set_browser_profile":
     case "delete_agent":
     case "read_agent":

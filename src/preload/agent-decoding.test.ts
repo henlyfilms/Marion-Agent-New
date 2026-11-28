@@ -1,6 +1,6 @@
 import type { AgentModelOption } from "@openbot/contracts/ipc";
 import { describe, expect, it } from "vitest";
-import { decodeAgentStatusFromMain, decodeQuitShortcutHint } from "./agent-decoding";
+import { decodeAgent, decodeAgentStatusFromMain, decodeQuitShortcutHint } from "./agent-decoding";
 
 const proModel = {
   provider: "antigravity",
@@ -60,5 +60,39 @@ describe("decodeQuitShortcutHint", () => {
     for (const value of [undefined, {}, [{ id: 1 }]]) {
       expect(() => decodeQuitShortcutHint(value)).toThrow("Invalid agent list response.");
     }
+  });
+});
+
+const followingAgent = {
+  id: "agent-0f8fad5b-d9cb-469f-a165-70867728950e",
+  name: "Scout",
+  title: "",
+  description: "",
+  notifications: true,
+  provider: "codex",
+  model: "gpt-6.2-sol",
+  reasoningEffort: "medium",
+  followsDefaultModel: true,
+  followsDefaultEffort: true,
+  threadId: null,
+  workspacePath: "/Users/owner/Marion/Agents/scout",
+  preview: "No messages yet",
+  updatedAt: null,
+  avatarSeed: "scout",
+  avatarHue: null,
+  avatarUrl: null,
+};
+
+describe("decodeAgent", () => {
+  it("keeps the default model and effort choices", () => {
+    expect(decodeAgent(followingAgent)).toEqual(followingAgent);
+  });
+
+  it("rejects a default model choice that is not a boolean", () => {
+    expect(() => decodeAgent({ ...followingAgent, followsDefaultModel: "yes" })).toThrow("Invalid agent response.");
+  });
+
+  it("rejects a default effort choice that is not a boolean", () => {
+    expect(() => decodeAgent({ ...followingAgent, followsDefaultEffort: 1 })).toThrow("Invalid agent response.");
   });
 });

@@ -24,6 +24,7 @@ import {
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
   decodeInstalledFonts,
+  decodeModelDefaults,
   decodeNotificationOpenedEvent,
   decodeNotificationPreference,
   decodeOwnerProfile,
@@ -97,7 +98,18 @@ const voiceServer = {
   },
 };
 
+const modelDefaults = {
+  provider: "codex",
+  providers: {
+    codex: { model: "gpt-6.2-sol", effort: "medium" },
+    antigravity: { model: "gemini-4-neon", effort: "medium" },
+    claude: { model: "claude-opus-5-5", effort: "high" },
+  },
+  quotaFallback: true,
+};
+
 const valid: [string, (value: unknown) => unknown, unknown][] = [
+  ["model defaults", decodeModelDefaults, modelDefaults],
   [
     "app behavior with a quit guard",
     decodeAppBehaviorPreference,
@@ -316,6 +328,16 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
 ];
 
 const malformed: [string, (value: unknown) => unknown, unknown][] = [
+  ["model defaults with an unknown provider", decodeModelDefaults, { ...modelDefaults, provider: "grok" }],
+  [
+    "model defaults with an unknown effort",
+    decodeModelDefaults,
+    {
+      ...modelDefaults,
+      providers: { ...modelDefaults.providers, claude: { model: "claude-opus-5-5", effort: "huge" } },
+    },
+  ],
+  ["model defaults without a fallback switch", decodeModelDefaults, { ...modelDefaults, quotaFallback: "yes" }],
   [
     "an unknown quit guard",
     decodeAppBehaviorPreference,

@@ -91,7 +91,7 @@ import {
   type VaultTypedLogin,
   vaultClosedText,
 } from "../vault-items";
-import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION, shouldAutoApprove } from "./approval-automation";
+import { type ApprovalAutomationPolicy, approvesWithoutAsking, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "./inactive-attention-request";
 import {
@@ -1227,7 +1227,7 @@ export class AttentionRegistry {
   }
 
   #answersForAgent(agentId: string): boolean {
-    return !this.#workspaceSandboxed(agentId) && shouldAutoApprove(this.#approvalAutomation, { agentId });
+    return approvesWithoutAsking(this.#approvalAutomation, this.#workspaceSandboxed, agentId);
   }
 
   answerGrantedRequests(): void {

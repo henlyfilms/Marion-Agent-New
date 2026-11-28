@@ -175,6 +175,10 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.avatar.processFailed": "Could not process the agent avatar.",
 
   "agentSettings.runtime.model": "Agent model",
+  "agentSettings.runtime.followsDefaultModel": "Follows the default model: {model}.",
+  "agentSettings.runtime.useDefaultModel": "Use the default model",
+  "agentSettings.runtime.effortFromDefault": "Effort: {effort}, the default of this provider.",
+  "agentSettings.runtime.useDefaultEffort": "Use the default effort",
   "agentSettings.runtime.modelUnavailable": "Models are available after an agent CLI connects.",
   "agentSettings.runtime.access": "Access",
   "agentSettings.runtime.accessLabel": "Agent access",

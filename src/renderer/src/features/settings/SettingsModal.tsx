@@ -40,6 +40,7 @@ import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAge
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
+import { SettingsModelsTab } from "./SettingsModelsTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
 import { dynamicIslandSettingsShown, navItem, navItems, type SettingsTab, settingsTabShown } from "./settings-tabs";
@@ -284,6 +285,10 @@ export function SettingsModal(props: SettingsModalProps) {
             liveVoiceAccount={props.liveVoiceAccount}
             platform={props.appInfo?.platform}
           />
+        </Tabs.Content>
+
+        <Tabs.Content value="models" class="settings-modal-tab-panel" data-tab="models">
+          <SettingsModelsTab selectMount={modalElement} />
         </Tabs.Content>
 
         <Tabs.Content value="keyboard" class="settings-modal-tab-panel" data-tab="keyboard">

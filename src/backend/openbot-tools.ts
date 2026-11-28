@@ -30,6 +30,7 @@ import { MEMORY_RECALL_TOOL_DEFINITIONS } from "./agent/memory-tool-inputs";
 import {
   createAgentToolSchema,
   listModelsToolSchema,
+  modelDefaultsToolSchema,
   readAgentToolSchema,
   updateAgentsToolSchema,
   updateProfileToolSchema,
@@ -431,6 +432,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description:
       "Give several local OpenBot agents the same provider, model, reasoning effort, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile and its own change, one after the other. A failure for one agent does not stop the others and does not undo the earlier changes. The result has updated and failed counts and, for each agent id, ok with its new settings or the error. A provider or model that list_models does not list fails the whole call. Tell the user which agents failed and why. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. Call list_models before you change a model.",
     shape: updateAgentsToolSchema.shape,
+  },
+  {
+    name: "model_defaults",
+    description:
+      "Read or change the owner's chat model defaults (Settings > Models) when the user asks. read shows the default provider, each provider's default model and effort, the quota fallback chain (Codex, then Gemini, then Claude Sonnet, only after a confirmed usage limit), and each agent's effective model and effort with its source: agent_override or provider_default. set changes the default provider, the default model or effort of one provider, or turns the quota fallback chain on or off. Agents that follow the defaults get the change from their next turn. To give one agent its own effort or model, or to let it follow the defaults again, use update_profile with reasoningEffort, useDefaultEffort, or useDefaultModel.",
+    shape: modelDefaultsToolSchema.shape,
   },
   {
     name: "set_browser_profile",

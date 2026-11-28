@@ -1205,6 +1205,7 @@ if (!hasSingleInstanceLock) {
         interfaceSize,
         trace,
         appBehavior,
+        modelDefaults,
       } = built;
 
       crashTrace = trace;
@@ -1334,6 +1335,11 @@ if (!hasSingleInstanceLock) {
         applyAppIconColor(preference.color, logoColor.chosen);
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appLogoColorPreference, preference);
+        }
+      });
+      modelDefaults.subscribe((defaults) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          sendToRenderer(window, IPC_ENDPOINTS.app.modelDefaults, defaults);
         }
       });
       setWindowAppearance(appearance.preference);

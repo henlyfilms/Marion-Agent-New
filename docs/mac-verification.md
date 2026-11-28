@@ -62,6 +62,31 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 - [ ] A sign-in problem shows the sign-in card for that provider only.
 - [ ] Quit, Stop and an app update leave no provider process behind (`ps -ax | grep -E 'claude|codex|agy'`).
 
+## Models and quota fallback (Phase 4)
+
+- [ ] Settings > Models shows Codex as the default provider, and `gpt-6.2-sol`, `gemini-4-neon` and
+      `claude-opus-5-5`, each at Medium. A change stays after a restart
+      (`~/Library/Application Support/Marion Agent Next/marion-model-defaults-v1.json`).
+- [ ] A new agent shows "Follows the default model" and "Effort: Medium, the default of this provider".
+- [ ] An agent from before Phase 4 keeps its provider, model and effort, and shows "Use the default
+      model" and "Use the default effort".
+- [ ] Change the default effort while an agent works: the running turn keeps its effort, and the next
+      turn uses the new effort.
+- [ ] Ask an agent "set your effort to high" and "use the default effort again": it uses
+      `update_profile`, and the settings panel shows the source change. Ask it to read the model
+      defaults: it uses `model_defaults`.
+- [ ] Real Claude auto mode: give a Claude agent with Workspace only access a task that runs a
+      shell command. When the classifier cannot decide, an approval card shows the exact tool name
+      and input. Allow runs the call; Decline denies it. A Full access agent with auto-approve on
+      shows no card.
+- [ ] Quota fallback notice: when Codex reports a real usage limit, the chat shows "… reached its
+      usage limit (resets …). Switched to Gemini 4 Neon." and the next turn runs on Gemini at
+      Medium. A network error (Wi-Fi off) does not switch the provider.
+- [ ] When Codex, Gemini and Claude are all at their limits, the turn ends with one error that names
+      each provider and its reset time, when known.
+- [ ] Stop a Gemini (ACP) agent during a turn: `ps -ax | grep agy` shows no child process of it
+      after 2 seconds.
+
 ## Permissions and native features
 
 - [ ] Microphone permission is asked once. Dictation works and stays with its chat when you switch

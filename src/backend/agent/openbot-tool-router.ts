@@ -19,8 +19,11 @@ import type {
   CreateAgentInput,
   ImageGenerationInfo,
   McpServerConfig,
+  ModelDefaults,
+  ModelDefaultsChange,
   PasswordManagerId,
   QueuedMessageReceipt,
+  ResolvedAgentRuntime,
   SidebarLayoutSnapshot,
   UpdateAgentInput,
   VideoGenerationInfo,
@@ -165,9 +168,11 @@ import {
   searchSignIns,
 } from "./mcp-tools";
 import type { AgentPinRefusal, MessagePins } from "./message-pins";
+import { handleModelDefaultsTool } from "./model-defaults-tool";
 import {
   agentAccountSetup,
   agentReasoningEffort,
+  effectiveRuntimeView,
   type ListedCustomEndpoint,
   listModelsPayload,
   modelList,
@@ -182,6 +187,7 @@ import {
 } from "./model-tools";
 import {
   createAgentToolSchema,
+  defaultChoiceInput,
   listModelsToolSchema,
   PROFILE_TOOL_NAMES,
   profileAgentToolErrorMessage,
@@ -360,6 +366,9 @@ export interface OpenBotToolRouterHooks {
   providerStatuses(): readonly ProviderStatusRow[];
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
+  modelDefaults(): ModelDefaults;
+  setModelDefaults(change: ModelDefaultsChange): Effect.Effect<ModelDefaults, ToolOperationFailed>;
+  resolvedRuntime(agent: AgentSummary): ResolvedAgentRuntime;
   createAgent(
     input: CreateAgentInput,
     configure?: (agent: AgentSummary) => Effect.Effect<AgentSummary, ToolOperationFailed>,
@@ -1351,6 +1360,7 @@ export class OpenBotToolRouter {
         this.#hooks.agentModels({ provider: agent.provider, providerAccountId: agent.providerAccountId }),
       ),
       ...(agent.pendingRuntime ? { pendingRuntime: agent.pendingRuntime } : {}),
+      ...effectiveRuntimeView(this.#hooks.resolvedRuntime(agent)),
       ...agentAccountSetup(agent),
       access,
       permissions,
@@ -1659,6 +1669,8 @@ export class OpenBotToolRouter {
     if (params.tool === "update_profile") return yield* this.#updateProfile(params, senderAgentId);
 
     if (params.tool === "update_agents") return yield* handleUpdateAgentsTool(params, senderAgentId, this.#hooks);
+
+    if (params.tool === "model_defaults") return yield* handleModelDefaultsTool(params, senderAgentId, this.#hooks);
 
     if (params.tool === "start_new_chat") {
       const agent = this.#store.list().find((candidate) => candidate.id === senderAgentId);
@@ -2855,8 +2867,17 @@ export class OpenBotToolRouter {
         backupModels,
         access,
         computerUse,
+        useDefaultModel,
+        useDefaultEffort,
         ...fields
       } = args;
+      const defaultChoices = defaultChoiceInput({
+        useDefaultModel,
+        useDefaultEffort,
+        provider,
+        model,
+        reasoningEffort,
+      });
       if (avatarPath !== undefined && args.avatarSeed !== undefined) {
         throw new Error("Use avatarPath or avatarSeed, not both.");
       }
@@ -2864,6 +2885,7 @@ export class OpenBotToolRouter {
       if (
         Object.values(fields).every((value) => value === undefined) &&
         Object.values(runtimeRequest).every((value) => value === undefined) &&
+        Object.keys(defaultChoices).length === 0 &&
         providerAccountId === undefined &&
         backupModels === undefined &&
         access === undefined &&
@@ -2925,6 +2947,7 @@ export class OpenBotToolRouter {
         ...(fields.avatarSeed === undefined ? {} : { avatarSeed: fields.avatarSeed }),
         ...(fields.notifications === undefined ? {} : { notifications: fields.notifications }),
         ...runtime,
+        ...defaultChoices,
         ...(providerAccountId === undefined ? {} : { providerAccountId }),
         ...(backups === undefined ? {} : { backupModels: backups }),
         ...restrictionInput(access, computerUse),
@@ -2956,6 +2979,7 @@ export class OpenBotToolRouter {
                 this.#hooks.agentModels({ provider: updated.provider, providerAccountId: updated.providerAccountId }),
               ),
               ...(updated.pendingRuntime ? { pendingRuntime: updated.pendingRuntime } : {}),
+              ...effectiveRuntimeView(this.#hooks.resolvedRuntime(updated)),
               ...agentAccountSetup(updated),
               access: workspaceAccessEnforced(updated) ? "workspace" : "full",
               computerUse: agentComputerUseEnabled(updated),

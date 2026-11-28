@@ -8,6 +8,7 @@ import type {
   AgentSummary,
   CustomProviderHarness,
   ProviderAccountStatus,
+  ResolvedAgentRuntime,
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
@@ -492,4 +493,16 @@ export function requestedRuntime(
   }
   requireReasoningEffort(current, request.reasoningEffort);
   return { reasoningEffort: request.reasoningEffort };
+}
+
+export function effectiveRuntimeView(resolved: ResolvedAgentRuntime) {
+  return {
+    effectiveRuntime: {
+      provider: resolved.provider,
+      model: resolved.model,
+      reasoningEffort: resolved.effort,
+      effortSource: resolved.source,
+      followsDefaultModel: resolved.followsDefaultModel,
+    },
+  };
 }

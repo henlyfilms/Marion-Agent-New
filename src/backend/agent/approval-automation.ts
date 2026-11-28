@@ -17,3 +17,11 @@ export const NO_APPROVAL_AUTOMATION: ApprovalAutomationPolicy = {
 export function shouldAutoApprove(policy: ApprovalAutomationPolicy, approval: Pick<AgentApproval, "agentId">): boolean {
   return policy.autoApproves(approval.agentId);
 }
+
+export function approvesWithoutAsking(
+  policy: ApprovalAutomationPolicy,
+  workspaceSandboxed: (agentId: string) => boolean,
+  agentId: string,
+): boolean {
+  return !workspaceSandboxed(agentId) && shouldAutoApprove(policy, { agentId });
+}

@@ -37,10 +37,12 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
+  BUILT_IN_REASONING_EFFORT,
   type BusyMessageMode,
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
+  DEFAULT_MODEL_DEFAULTS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type DuplicateAgentResult,
   decodeAgentProfileDraft,
@@ -143,9 +145,9 @@ const LEGACY_AVATAR_COLORS = [
 
 const NEW_AGENT_PREVIEW = "No messages yet";
 const AGENT_PREVIEW_MAX_LENGTH = 180;
-const DEFAULT_AGENT_MODEL: AgentModelId = "gpt-6-luna";
-export const DEFAULT_AGENT_PROVIDER: AgentProviderId = "codex";
-const DEFAULT_REASONING_EFFORT: AgentReasoningEffort = "low";
+const DEFAULT_AGENT_MODEL: AgentModelId = DEFAULT_MODEL_DEFAULTS.providers.codex.model;
+export const DEFAULT_AGENT_PROVIDER: AgentProviderId = DEFAULT_MODEL_DEFAULTS.provider;
+const DEFAULT_REASONING_EFFORT: AgentReasoningEffort = BUILT_IN_REASONING_EFFORT;
 
 const LEGACY_AGENTS_STATE_FILE = "bots.json";
 const LEGACY_AGENTS_STATE_KEY = "bots";
@@ -409,6 +411,8 @@ export class AgentStore {
       record.provider = source.provider;
       record.model = source.model;
       record.reasoningEffort = source.reasoningEffort;
+      if (source.followsDefaultModel) record.followsDefaultModel = true;
+      if (source.followsDefaultEffort) record.followsDefaultEffort = true;
       if (source.sessionSettingOverrides)
         record.sessionSettingOverrides = structuredClone(source.sessionSettingOverrides);
       record.access = source.access;
@@ -727,6 +731,16 @@ export class AgentStore {
         if (!isReasoningEffort(input.reasoningEffort)) throw new Error("Invalid reasoning effort.");
         next.reasoningEffort = input.reasoningEffort;
       }
+      if (input.followsDefaultModel !== undefined) {
+        if (!isBoolean(input.followsDefaultModel)) throw new Error("Invalid default model choice.");
+        if (input.followsDefaultModel) next.followsDefaultModel = true;
+        else delete next.followsDefaultModel;
+      }
+      if (input.followsDefaultEffort !== undefined) {
+        if (!isBoolean(input.followsDefaultEffort)) throw new Error("Invalid default effort choice.");
+        if (input.followsDefaultEffort) next.followsDefaultEffort = true;
+        else delete next.followsDefaultEffort;
+      }
       if (input.access !== undefined) {
         if (!isAgentAccess(input.access)) throw new Error("Invalid agent access.");
         next.access = input.access;
@@ -910,6 +924,8 @@ export class AgentStore {
       if (next.chatColor === undefined) delete agent.chatColor;
       if (next.avatarShape === undefined) delete agent.avatarShape;
       if (next.avatarStemColor === undefined) delete agent.avatarStemColor;
+      if (next.followsDefaultModel === undefined) delete agent.followsDefaultModel;
+      if (next.followsDefaultEffort === undefined) delete agent.followsDefaultEffort;
       try {
         this.#persist(modelChange ? "agent.model-changed" : "agent.updated", modelChange);
       } catch (error) {
@@ -934,6 +950,8 @@ export class AgentStore {
         if (previous.avatarShape === undefined) delete agent.avatarShape;
         if (previous.avatarGlow === undefined) delete agent.avatarGlow;
         if (previous.avatarStemColor === undefined) delete agent.avatarStemColor;
+        if (previous.followsDefaultModel === undefined) delete agent.followsDefaultModel;
+        if (previous.followsDefaultEffort === undefined) delete agent.followsDefaultEffort;
         throw error;
       }
       return { ...agent };
@@ -1925,6 +1943,8 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
   const record = value;
   return (
     (record.provider === undefined || isOneOf(AGENT_PROVIDERS, record.provider)) &&
+    (record.followsDefaultModel === undefined || isBoolean(record.followsDefaultModel)) &&
+    (record.followsDefaultEffort === undefined || isBoolean(record.followsDefaultEffort)) &&
     (record.sessionSettingOverrides === undefined || isAgentSessionSettingOverrides(record.sessionSettingOverrides)) &&
     (record.sessionSettingResets === undefined || isAgentSessionSettingResets(record.sessionSettingResets)) &&
     (record.access === undefined || isAgentAccess(record.access)) &&
@@ -2048,6 +2068,14 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.pendingRuntime === undefined || isAgentPendingRuntime(value.pendingRuntime)
       ? value.pendingRuntime
       : reset("pendingRuntime", undefined);
+  const followsDefaultModel =
+    value.followsDefaultModel === undefined || isBoolean(value.followsDefaultModel)
+      ? value.followsDefaultModel === true
+      : reset("followsDefaultModel", false);
+  const followsDefaultEffort =
+    value.followsDefaultEffort === undefined || isBoolean(value.followsDefaultEffort)
+      ? value.followsDefaultEffort === true
+      : reset("followsDefaultEffort", false);
   const pinnedAccountId =
     value.pinnedAccountId === undefined || isProviderAccountId(value.pinnedAccountId)
       ? value.pinnedAccountId
@@ -2113,6 +2141,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(avatarStemColor === undefined ? {} : { avatarStemColor }),
     avatarUrl: isString(value.avatarUrl) ? value.avatarUrl : null,
     ...(provider === undefined ? {} : { provider }),
+    ...(followsDefaultModel ? { followsDefaultModel } : {}),
+    ...(followsDefaultEffort ? { followsDefaultEffort } : {}),
     ...(access === undefined ? {} : { access }),
     ...(additionalFolders === undefined || additionalFolders.length === 0 ? {} : { additionalFolders }),
     ...(excludedFolders === undefined || excludedFolders.length === 0 ? {} : { excludedFolders }),

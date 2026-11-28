@@ -131,6 +131,10 @@ export class UsageLimitGate {
     return this.#limits.has(key) || this.#returnHolds.get(key)?.spent === true;
   }
 
+  resetsAt(limit: UsageLimitKey): number | null {
+    return this.#limits.get(limitKey(limit.provider, limit.accountId, limit.model))?.resetsAt ?? null;
+  }
+
   returnPending(limit: UsageLimitKey): boolean {
     return this.#returnHolds.get(limitKey(limit.provider, limit.accountId, limit.model))?.spent === false;
   }

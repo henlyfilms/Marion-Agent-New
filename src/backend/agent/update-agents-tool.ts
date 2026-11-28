@@ -3,15 +3,23 @@ import {
   type AgentModelOption,
   type AgentSummary,
   agentComputerUseEnabled,
+  type ResolvedAgentRuntime,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import type { DynamicToolCallParams } from "../protocol";
-import { agentReasoningEffort, requestedRuntime, requestedToolModel, requireRunnableChange } from "./model-tools";
+import {
+  agentReasoningEffort,
+  effectiveRuntimeView,
+  requestedRuntime,
+  requestedToolModel,
+  requireRunnableChange,
+} from "./model-tools";
 import type { OpenBotToolRouterHooks } from "./openbot-tool-router";
 import {
+  defaultChoiceInput,
   profileToolErrorMessage,
   restrictionInput,
   updateAgentsToolSchema,
@@ -23,13 +31,14 @@ import { unknownAgentMessage } from "./unknown-agent";
 
 const logger = createOpenBotLogger("update-agents-tool");
 
-function agentSettings(agent: AgentSummary, models: AgentModelOption[]) {
+function agentSettings(agent: AgentSummary, models: AgentModelOption[], resolved: ResolvedAgentRuntime) {
   return {
     name: agent.name,
     provider: agent.provider,
     model: agent.model,
     ...agentReasoningEffort(agent, models),
     ...(agent.pendingRuntime ? { pendingRuntime: agent.pendingRuntime } : {}),
+    ...effectiveRuntimeView(resolved),
     access: workspaceAccessEnforced(agent) ? "workspace" : "full",
     computerUse: agentComputerUseEnabled(agent),
     notifications: agent.notifications,
@@ -53,12 +62,27 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       | "providerStatuses"
       | "updateAgent"
       | "redactMcp"
+      | "resolvedRuntime"
     >,
   ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
-    const { agentIds, provider, model, reasoningEffort, access, computerUse, notifications } =
-      updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
+    const {
+      agentIds,
+      provider,
+      model,
+      reasoningEffort,
+      access,
+      computerUse,
+      notifications,
+      useDefaultModel,
+      useDefaultEffort,
+    } = updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
     const runtimeRequest = { provider, model, reasoningEffort };
-    if ([provider, model, reasoningEffort, access, computerUse, notifications].every((value) => value === undefined)) {
+    const defaultChoices = defaultChoiceInput({ useDefaultModel, useDefaultEffort, provider, model, reasoningEffort });
+    if (
+      [provider, model, reasoningEffort, access, computerUse, notifications, useDefaultModel, useDefaultEffort].every(
+        (value) => value === undefined,
+      )
+    ) {
       throw new Error("At least one setting is required.");
     }
     if (!hooks.listAgents().some((agent) => agent.id === senderAgentId)) {
@@ -98,6 +122,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
             agentId,
             ...(notifications === undefined ? {} : { notifications }),
             ...runtime,
+            ...defaultChoices,
             ...restrictionInput(access, computerUse),
           },
           senderAgentId,
@@ -106,7 +131,11 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
           provider: updated.provider,
           providerAccountId: updated.providerAccountId,
         });
-        return { agentId, ok: true, ...agentSettings(updated, updatedModels) } satisfies AgentResult;
+        return {
+          agentId,
+          ok: true,
+          ...agentSettings(updated, updatedModels, hooks.resolvedRuntime(updated)),
+        } satisfies AgentResult;
       }).pipe(
         Effect.catch((error) => failure(agentId, error.cause)),
         Effect.catchDefect((defect) => failure(agentId, defect)),

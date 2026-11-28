@@ -67,6 +67,7 @@ import {
   isDetectedModelServer,
   isDiscoverModelsResult,
   isElevenLabsSpeechVoice,
+  isModelDefaults,
   isPlanStartAfterMs,
   isProviderDetectionSettings,
   isSpeechModelId,
@@ -79,6 +80,7 @@ import {
   isVoiceTurnPause,
   isXaiSpeechVoice,
   type LinkAccountStatus,
+  type ModelDefaults,
   type NotificationOpenedEvent,
   type NotificationPreference,
   type OnePasswordConnectorStatus,
@@ -216,6 +218,19 @@ export function decodeAppLogoColorPreference(value: unknown): AppLogoColorPrefer
   const preference = decodeRecord(value, "logo color preference");
   if (!isAppLogoColor(preference.color)) throw new Error("Invalid logo color.");
   return { color: preference.color };
+}
+
+export function decodeModelDefaults(value: unknown): ModelDefaults {
+  if (!isModelDefaults(value)) throw new Error("Invalid model defaults.");
+  return {
+    provider: value.provider,
+    providers: {
+      codex: { model: value.providers.codex.model, effort: value.providers.codex.effort },
+      antigravity: { model: value.providers.antigravity.model, effort: value.providers.antigravity.effort },
+      claude: { model: value.providers.claude.model, effort: value.providers.claude.effort },
+    },
+    quotaFallback: value.quotaFallback,
+  };
 }
 
 function decodeThemePalette(palette: DynamicRecord): AppThemePalette {
