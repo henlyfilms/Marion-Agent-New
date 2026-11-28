@@ -1,4 +1,4 @@
-import type { AppInfo, CentralAuthUser } from "@openbot/contracts/ipc";
+import type { AppInfo } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isNumber } from "@openbot/contracts/runtime-values";
 import {
   ANALYTICS_GENERATIONS,
@@ -32,7 +32,7 @@ const WEB_INSTALL_ID = "openbot:web:analytics-install-id";
 export function configureDesktopReports(
   info: AppInfo,
   tracking: boolean,
-  user: Pick<CentralAuthUser, "id" | "email"> | null,
+  user: { id: string; email: string } | null,
 ): void {
   const capture = info.analyticsCaptureUrl;
   if (capture === undefined && (!import.meta.env.PROD || info.variant !== "production")) return;
@@ -107,7 +107,7 @@ function webAnalyticsDefault(): boolean {
   }
 }
 
-export function configureWebReports(user: Pick<CentralAuthUser, "id" | "email"> | null): void {
+export function configureWebReports(user: { id: string; email: string } | null): void {
   webSignedIn = user !== null;
   if (!import.meta.env.PROD || window.location.origin !== "https://openbot.run") return;
   queue ??= new ReportQueue(

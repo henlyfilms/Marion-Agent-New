@@ -77,7 +77,6 @@ import { browserSecretVault } from "../conversation/browser-secret-vault";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
-import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import { narrationRows, placeTurnRowsByTime } from "../conversation/narration-rows";
 import { usageLimitAskFrom } from "../conversation/usage-limit-ask";
 import { serverSupportsCapability } from "../servers/server-capabilities";
@@ -326,10 +325,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   );
 
   const isOwnSender = (senderId: string) => {
-    const state = auth.centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
-      accountUserId: state.status === "signed_in" ? state.user.id : null,
+      accountUserId: auth.owner()?.id ?? null,
       onOwnComputer: activeServer()?.kind === "local",
     });
   };
@@ -844,7 +842,6 @@ function WindowAgentDock(props: { serverId: string }) {
   const channels = useChannels();
   const { openAppSettings } = useSettings();
   const dock = createServerDock(props.serverId, { readWhenHidden: false });
-  const media = useDesktopMediaApproval();
   const voice = createAgentDockVoice(() => props.serverId);
   const openTakeoverPage = useTakeoverPageOpener((agentId) => dock.mainTabOf(agentId));
   const answers: AgentDockChatAnswers = {
@@ -857,7 +854,6 @@ function WindowAgentDock(props: { serverId: string }) {
     secret: (_takeover, input) => agentDockPort().agent.respondToBrowserSecret(input, props.serverId),
     usageLimitSend: (limit, option, remember) => dock.sendOnBackup(limit.agentId, option.key, remember),
     usageLimitWait: (limit) => dock.waitForReset(limit.agentId),
-    media,
   };
 
   return (

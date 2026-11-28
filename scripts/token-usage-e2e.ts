@@ -25,7 +25,7 @@ const home = join(root, "home");
 mkdirSync(home, { recursive: true });
 
 interface TurnReport {
-  kind: "chat" | "routine" | "discord";
+  kind: "chat" | "routine";
   index: number;
   messageCharacters: number;
   uncachedInput: number | null;
@@ -188,30 +188,6 @@ try {
   assert.ok(run.deliveryId, "the routine run has no delivery");
   await measure(agent.id, run.deliveryId, "routine", 1, instruction.length);
 
-  const threads = agents.messaging;
-  const connection = threads.store.ensureConnection("discord", "guild-1", "Test server");
-  threads.store.updateConnection(connection.connectionId, { enabled: true });
-  for (const [index, messageId] of ["101", "102", "103"].entries()) {
-    const text = `Discord message ${index + 1}. ${PROMPT}`;
-    const received = await runCauseEffect(
-      threads.receive({
-        connectionId: connection.connectionId,
-        agentId: agent.id,
-        platformChannelId: "channel-1",
-        threadKey: "100",
-        isDirect: false,
-        title: "#general",
-        text,
-        sourcePaths: [],
-        origin: { authorId: "user-1", authorName: "Ada", platformMessageId: messageId },
-        idempotencyKey: `discord:${messageId}`,
-      }),
-    );
-    assert.equal(received.status, "queued");
-    if (received.status !== "queued") break;
-    await measure(agent.id, received.deliveryId, "discord", index + 1, text.length);
-  }
-
   const chat = report.turns.filter((turn) => turn.kind === "chat");
   const later = chat.slice(2);
   report.summary = {
@@ -222,7 +198,6 @@ try {
     chatAverageCacheWriteAfterTurn2: average(later.map((turn) => turn.cacheCreation)),
     chatAverageCacheReadAfterTurn2: average(later.map((turn) => turn.cachedInput)),
     routinePrompt: report.turns.find((turn) => turn.kind === "routine")?.prompt ?? null,
-    discordAveragePrompt: average(report.turns.filter((turn) => turn.kind === "discord").map((turn) => turn.prompt)),
   };
   assert.ok(
     later.every((turn) => (turn.cachedInput ?? 0) > 0),

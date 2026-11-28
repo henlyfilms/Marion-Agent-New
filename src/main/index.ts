@@ -4,10 +4,10 @@ import {
   type AgentEvent,
   type AgentSummary,
   type AppLogoColor,
-  type CentralAuthState,
   DEFAULT_QUIT_GUARD,
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
+  type OwnerProfile,
   type QuitGuard,
 } from "@openbot/contracts/ipc";
 import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@openbot/i18n";
@@ -34,7 +34,6 @@ import {
 } from "electron";
 import { localTimezone } from "../backend/agent/routine-tools";
 import { replaceInvalidLinuxSystemLanguages } from "../backend/browser-policy";
-import { setDiskRestoreProbe } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
 import { perfTime } from "../backend/perf-probe-hooks";
@@ -64,9 +63,6 @@ import { tintDevelopmentIcon } from "./development-worktree-icon";
 import { stopStuckExitAfterLimit } from "./exit-watchdog";
 import { filePreviewPages } from "./file-preview-pages";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
-import { hostedDiskRestoreProbe, takeHostedServerEnvironment } from "./hosted-server-bootstrap";
-import { takeHostingDeveloperKey } from "./hosted-server-service";
-import { accountIpcHandlers } from "./ipc/account-handlers";
 import { acpRegistryIpcHandlers } from "./ipc/acp-registry-handlers";
 import { agentAdminIpcHandlers } from "./ipc/agent-admin-handlers";
 import { agentDockIpcHandlers } from "./ipc/agent-dock-handlers";
@@ -78,7 +74,6 @@ import { agentTemplateIpcHandlers } from "./ipc/agent-template-handlers";
 import { appIpcHandlers } from "./ipc/app-handlers";
 import { attachmentIpcHandlers } from "./ipc/attachment-handlers";
 import { backgroundProcessIpcHandlers } from "./ipc/background-process-handlers";
-import { billingIpcHandlers } from "./ipc/billing-handlers";
 import { bitwardenConnectorIpcHandlers } from "./ipc/bitwarden-connector-handlers";
 import { browserDockIpcHandlers } from "./ipc/browser-dock-handlers";
 import { browserIpcHandlers } from "./ipc/browser-handlers";
@@ -86,7 +81,6 @@ import { channelFolderIpcHandlers } from "./ipc/channel-folder-handlers";
 import { channelMemoryIpcHandlers } from "./ipc/channel-memory-handlers";
 import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
-import { creditsIpcHandlers } from "./ipc/credits-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
 import { customAgentIpcHandlers } from "./ipc/custom-agent-handlers";
 import { customProviderIpcHandlers } from "./ipc/custom-provider-handlers";
@@ -95,29 +89,23 @@ import { dynamicIslandIpcHandlers } from "./ipc/dynamic-island-handlers";
 import { eventsIpcHandlers } from "./ipc/events-handlers";
 import { githubConnectorIpcHandlers } from "./ipc/github-connector-handlers";
 import { hostAdminIpcHandlers } from "./ipc/host-admin-handlers";
-import { hostedServerIpcHandlers } from "./ipc/hosted-server-handlers";
-import { hostedSiteIpcHandlers } from "./ipc/hosted-site-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
-import { licenseIpcHandlers } from "./ipc/license-handlers";
 import { linkAccountIpcHandlers } from "./ipc/link-account-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
 import { marketplaceAgentIpcHandlers } from "./ipc/marketplace-agent-handlers";
 import { marketplaceLinkIpcHandlers } from "./ipc/marketplace-link-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
-import { messagingIpcHandlers } from "./ipc/messaging-handlers";
-import { nearWalletIpcHandlers } from "./ipc/near-wallet-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
 import { passwordManagersIpcHandlers } from "./ipc/password-managers-handlers";
 import { pluginIpcHandlers } from "./ipc/plugin-handlers";
+import { profileIpcHandlers } from "./ipc/profile-handlers";
 import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
 import { providerDetectionIpcHandlers } from "./ipc/provider-detection-handlers";
 import { providerIpcHandlers } from "./ipc/provider-handlers";
-import { referralIpcHandlers } from "./ipc/referral-handlers";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
-import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
@@ -145,7 +133,6 @@ import {
   createMainWindowController,
   createMainWindowHolder,
   hideWindowsForQuit,
-  keepWindowsHidden,
   openWindowsInBackground,
   showMainWindow,
   windowsOpenInBackground,
@@ -167,7 +154,6 @@ import {
   takeStartHalt,
   writeStartHalt,
 } from "./server-start-halt";
-import { applyServerTimezone, SERVER_TIMEZONE_PREFERENCE_FILE } from "./server-timezone-preference-store";
 import { configureContentSecurityPolicy, configureRendererPermissions } from "./session-configuration";
 import { OWNER_PIN_KEY } from "./sidebar-pin-store";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
@@ -255,14 +241,9 @@ const commandLineUserDataDirectory = app.commandLine.getSwitchValue("user-data-d
 const developmentProfile = !app.isPackaged ? readDevelopmentProfile(process.env.OPENBOT_DEV_PROFILE) : null;
 removeClaudeCodeSessionEnvironment(process.env);
 removeOrcaPaneEnvironment(process.env);
-const hostedServer = takeHostedServerEnvironment(process.env, app.isPackaged, process.platform);
-if (hostedServer) setDiskRestoreProbe(hostedDiskRestoreProbe());
-const hostingDeveloperKey = takeHostingDeveloperKey(process.env, app.isPackaged);
 const forcedStartFailure = takeForcedStartFailure(process.env, app.isPackaged);
 const forcedRendererStop = takeForcedRendererStop(process.env, app.isPackaged);
-const serverStartGuard = hostedServer !== null || takeServerStartGuardTest(process.env, app.isPackaged);
-if (hostedServer) hideExceptionErrorBox();
-if (hostedServer) keepWindowsHidden();
+const serverStartGuard = takeServerStartGuardTest(process.env, app.isPackaged);
 if (developmentProfile && process.env.OPENBOT_DEV_WINDOW_FOCUS === "background") openWindowsInBackground();
 const developmentRemoteDebuggingPort = !app.isPackaged
   ? readDevelopmentRemoteDebuggingPort(process.env.OPENBOT_DEV_REMOTE_DEBUGGING_PORT)
@@ -290,15 +271,12 @@ if (commandLineUserDataDirectory) {
   );
 }
 app.setName("OpenBot");
-const systemTimezone = hostedServer
-  ? applyServerTimezone(join(app.getPath("userData"), SERVER_TIMEZONE_PREFERENCE_FILE), process.env)
-  : localTimezone;
+const systemTimezone = localTimezone;
 app.enableSandbox();
 const WINDOWS_APP_USER_MODEL_ID = app.isPackaged ? "app.openbot.desktop" : "app.openbot.desktop.dev";
 if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 if (
   app.isPackaged &&
-  !hostedServer &&
   (await Effect.runPromise(
     restartOutsideWindowsPackage(process.env, process.argv, (value) => parseDeepLink(value) !== null),
   ))
@@ -307,7 +285,6 @@ if (
 const startedOnXWayland = takeXWaylandRestartMarker(process.env, process.argv);
 if (
   app.isPackaged &&
-  !hostedServer &&
   ((await Effect.runPromise(restartOnXWaylandForAboveApps(process.env, app.getPath("userData")))) ||
     (await Effect.runPromise(
       restartOnXWaylandForSoftwareRendering(
@@ -321,7 +298,6 @@ if (
 if (
   process.platform === "darwin" &&
   app.isPackaged &&
-  !hostedServer &&
   Effect.runSync(
     shipItInstallInProgress({
       userDataPath: app.getPath("userData"),
@@ -340,7 +316,7 @@ if (hasSingleInstanceLock) {
     userDataPath: app.getPath("userData"),
     crashDumpsPath: app.getPath("crashDumps"),
     appVersion: app.getVersion(),
-    server: hostedServer !== null,
+    server: false,
     now: Date.now(),
     bootedAt: Date.now() - uptime() * 1_000,
   }));
@@ -384,7 +360,7 @@ if (hasSingleInstanceLock) {
 configureLinuxGpu({
   userDataPath: app.getPath("userData"),
   ownsInstance: hasSingleInstanceLock,
-  server: hostedServer !== null,
+  server: false,
 });
 const appVariant = readAppVariant(process.env.OPENBOT_APP_VARIANT, app.isPackaged);
 const appIconPath = resolveAppIconPath({
@@ -438,7 +414,6 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let services: ApplicationServices | null = null;
-let activeAnalyticsPrincipalId: string | null = null;
 const macHapticFeedback = new MacHapticFeedback();
 let isQuitting = false;
 let shutdownStarted = false;
@@ -489,7 +464,6 @@ const {
   forwardProviderRuntimeStatus,
   forwardGitHubConnectorStatus,
   forwardLinkAccountStatus,
-  forwardNearWalletStatus,
   forwardOnePasswordConnectorStatus,
   forwardBitwardenConnectorStatus,
   forwardPasswordManagerStatus,
@@ -656,7 +630,6 @@ function registerIpcHandlers({
   localSignInPages,
   providerRuntimes,
   providerCredentials,
-  messaging,
   mailbox,
   browser,
   browserPictureInPicture,
@@ -697,8 +670,6 @@ function registerIpcHandlers({
   promptCacheTtl,
   claudeUserSetup,
   cacheExpiryCompaction,
-  mediaApprovalCredits,
-  creditAsks,
   claudeCompactWindow,
   providerEnvironment,
   modelVisibility,
@@ -711,22 +682,15 @@ function registerIpcHandlers({
   sidebarPins,
   agentNotificationLevels,
   person,
-  centralAuth,
+  ownerProfile,
   skills,
   pluginCatalog,
-  hostedSites,
   githubConnector,
   linkAccount,
-  nearWallet,
   onePasswordConnector,
   bitwardenConnector,
   passwordManagers,
   vault,
-  billing,
-  referral,
-  license,
-  credits,
-  hostedServers,
   routineFeed,
   events,
   customProviderChanges,
@@ -757,7 +721,6 @@ function registerIpcHandlers({
   workflows,
   workflowGitHub,
   crm,
-  routineResults,
 }: ApplicationServices): void {
   const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
@@ -832,7 +795,7 @@ function registerIpcHandlers({
       server: voiceServer,
       service,
     }),
-    ...accountIpcHandlers({ centralAuth }),
+    ...profileIpcHandlers({ profile: ownerProfile }),
     ...skillIpcHandlers({ skills, pluginCatalog, getMainWindow: getDialogParent, translate: language.translate }),
     ...agentFolderIpcHandlers({
       folders: agentFolders,
@@ -845,25 +808,14 @@ function registerIpcHandlers({
       translate: language.translate,
     }),
     ...agentInstructionsIpcHandlers({ files: agentInstructions }),
-    ...hostedSiteIpcHandlers({
-      hostedSites,
-      getMainWindow: getDialogParent,
-      translate: language.translate,
-    }),
     ...githubConnectorIpcHandlers({ githubConnector }),
     ...linkAccountIpcHandlers({ linkAccount }),
-    ...nearWalletIpcHandlers({ nearWallet }),
     ...onePasswordConnectorIpcHandlers({ onePasswordConnector }),
     ...bitwardenConnectorIpcHandlers({ bitwardenConnector }),
     ...passwordManagersIpcHandlers({ passwordManagers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate }),
-    ...billingIpcHandlers({ billing }),
-    ...referralIpcHandlers({ referral }),
-    ...licenseIpcHandlers({ license }),
-    ...creditsIpcHandlers({ credits }),
     ...routineFeedIpcHandlers({ routineFeed }),
     ...eventsIpcHandlers({ events }),
-    ...hostedServerIpcHandlers({ hostedServers }),
     ...customProviderIpcHandlers(customProviderChanges),
     ...customAgentIpcHandlers({ changes: customAgentChanges }),
     ...acpRegistryIpcHandlers(acpRegistry),
@@ -922,7 +874,6 @@ function registerIpcHandlers({
       translate: language.translate,
     }),
     ...crmIpcHandlers({ crm }),
-    ...routineResultIpcHandlers({ routineResults }),
     ...channelMemoryIpcHandlers({ service }),
     ...channelRoutineIpcHandlers({ service }),
     ...agentAdminIpcHandlers({
@@ -947,7 +898,6 @@ function registerIpcHandlers({
       promptCacheTtl,
       claudeUserSetup,
       cacheExpiryCompaction,
-      mediaApprovalCredits,
       claudeCompactWindow,
       providerEnvironment,
       modelVisibility,
@@ -958,9 +908,6 @@ function registerIpcHandlers({
       runtimes: providerRuntimes,
       customProviders: customProviderChanges,
       signInPages: localSignInPages,
-    }),
-    ...messagingIpcHandlers({
-      messaging,
     }),
     ...mcpServerIpcHandlers({
       service,
@@ -1000,7 +947,6 @@ function registerIpcHandlers({
       openExternal: openLink,
       modelVisibility,
       closeChatNotifications,
-      creditAsks,
     }),
     ...browserIpcHandlers({
       browserPictureInPicture,
@@ -1096,37 +1042,16 @@ async function presentApplication(): Promise<void> {
   }
 }
 
-function centralAuthPrincipalId(state: CentralAuthState): string | null {
-  return state.status === "signed_in" ? state.user.id : null;
-}
-
-function forwardCentralAuth(state: CentralAuthState): void {
-  if (state.status === "signed_in") {
-    if (activeAnalyticsPrincipalId && activeAnalyticsPrincipalId !== state.user.id) services?.analytics.clear();
-    activeAnalyticsPrincipalId = state.user.id;
-    services?.analyticsPreferences.followAccount(state.user);
-    services?.analytics.flushPending();
-  } else if (state.status === "signed_out") {
-    if (activeAnalyticsPrincipalId) services?.analytics.clear();
-    activeAnalyticsPrincipalId = null;
-  }
-  for (const chatWindow of windows.getChatWindows()) sendToRenderer(chatWindow, IPC_ENDPOINTS.auth.event, state);
+function forwardOwnerProfile(profile: OwnerProfile): void {
+  for (const chatWindow of windows.getChatWindows()) sendToRenderer(chatWindow, IPC_ENDPOINTS.profile.changed, profile);
   const window = windowHolder.current;
   if (!window || window.isDestroyed()) return;
-  sendToRenderer(window, IPC_ENDPOINTS.auth.event, state);
+  sendToRenderer(window, IPC_ENDPOINTS.profile.changed, profile);
 }
 
 function acceptDeepLink(link: DeepLink): void {
   if (link.kind === "mcp-auth") {
     receiveMcpAuthorizationCode(link.state, link.code);
-    return;
-  }
-  if (link.kind === "slack-workspace" || link.kind === "discord-guild") {
-    receiveMessagingInstall(link);
-    return;
-  }
-  if (link.kind === "near-signature") {
-    receiveNearSignature(link);
     return;
   }
   pendingDeepLink = link;
@@ -1165,46 +1090,7 @@ function isDeepLinkKind<Kind extends RendererDeepLink["kind"]>(
 }
 
 function takeRendererDeepLink(link: DeepLink | null): RendererDeepLink | null {
-  return link &&
-    link.kind !== "mcp-auth" &&
-    link.kind !== "slack-workspace" &&
-    link.kind !== "discord-guild" &&
-    link.kind !== "near-signature"
-    ? link
-    : null;
-}
-
-function receiveNearSignature(link: Extract<DeepLink, { kind: "near-signature" }>): void {
-  const current = services;
-  if (!current) return;
-  if (!current.nearWallet.receiveSignature(link.nonce, link.data)) {
-    logger.warn("A NEAR signature link was not accepted: no signature of this run waits for it.");
-    return;
-  }
-  const window = windowHolder.current;
-  if (window && !window.isDestroyed()) showMainWindow(window);
-}
-
-function receiveMessagingInstall(link: Extract<DeepLink, { kind: "slack-workspace" | "discord-guild" }>): void {
-  const current = services;
-  if (!current) return;
-  const platform = link.kind === "slack-workspace" ? "slack" : "discord";
-  const completed =
-    platform === "slack"
-      ? current.messaging.completeSlackWorkspace(link.nonce, link.grant)
-      : current.messaging.completeDiscordGuild(link.nonce, link.grant);
-  void Effect.runPromise(completed)
-    .then((accepted) => {
-      if (!accepted) {
-        logger.warn(`A ${platform} install link was not accepted: no install of this run waits for it.`);
-        return;
-      }
-      const window = windowHolder.current;
-      if (window && !window.isDestroyed()) showMainWindow(window);
-    })
-    .catch((error: unknown) => {
-      logger.error(`Unable to finish the ${platform} install:`, toLogValue(error));
-    });
+  return link && link.kind !== "mcp-auth" ? link : null;
 }
 
 function receiveMcpAuthorizationCode(state: string, code: string): void {
@@ -1269,10 +1155,8 @@ if (!hasSingleInstanceLock) {
         app.quit();
         return;
       }
-      if (!hostedServer) {
-        clearEarlierWindowsNotifications(WINDOWS_APP_USER_MODEL_ID);
-        await presentApplication();
-      }
+      clearEarlierWindowsNotifications(WINDOWS_APP_USER_MODEL_ID);
+      await presentApplication();
       const recovery = await recoverFromStartLoop();
       if (recovery === "quit") {
         quitFor("quit");
@@ -1300,13 +1184,11 @@ if (!hasSingleInstanceLock) {
         appIconPath,
         appVariant,
         analyticsCaptureUrl,
-        hostedServer,
-        hostingDeveloperKey,
         systemTimezone,
         previousUncleanExit,
         macHapticFeedback,
         teardown,
-        forwardCentralAuth,
+        forwardOwnerProfile,
         forwardBrowserDisplayState,
         forwardProviderRuntimeStatus,
         forwardVoiceModelStatus,
@@ -1320,19 +1202,8 @@ if (!hasSingleInstanceLock) {
       services = built;
       performance.mark("openbot:services-built");
       placeWindowButtons(BrowserWindow.getAllWindows());
-      if (app.isPackaged && !hostedServer) {
+      if (app.isPackaged) {
         teardown.push(0, "app archive watch", watchAppArchive(process.resourcesPath, built.language.translate));
-      }
-      const appliedAccount = built.appliedAccount;
-      activeAnalyticsPrincipalId = centralAuthPrincipalId(appliedAccount);
-      const currentAccount = built.centralAuth.getState();
-      if (
-        currentAccount.status !== appliedAccount.status ||
-        centralAuthPrincipalId(currentAccount) !== centralAuthPrincipalId(appliedAccount)
-      ) {
-        forwardCentralAuth(currentAccount);
-      } else if (currentAccount.status === "signed_in") {
-        built.analyticsPreferences.followAccount(currentAccount.user);
       }
       const {
         service,
@@ -1375,20 +1246,10 @@ if (!hasSingleInstanceLock) {
             return;
         }
       };
-      let webhookPrincipalId = built.webhookPrincipal();
-      built.eventsRuntime.setAccountPrincipal(webhookPrincipalId);
-      const refreshWebhookRoutes = (): void => {
-        const principalId = built.webhookPrincipal();
-        if (principalId === webhookPrincipalId) return;
-        webhookPrincipalId = principalId;
-        built.eventsRuntime.setAccountPrincipal(principalId);
-        if (principalId !== null) built.eventsRuntime.syncRoutes({ all: true });
-      };
+      built.eventsRuntime.setAccountPrincipal(built.webhookPrincipal());
       service.on("event", onRoutineEvent);
-      built.centralAuth.on("changed", refreshWebhookRoutes);
       teardown.push(0, "event service listeners", () => {
         service.off("event", onRoutineEvent);
-        built.centralAuth.off("changed", refreshWebhookRoutes);
       });
       service.on("toolUsage", (usage) => built.analytics.handleToolUsage(usage));
       service.on("workflowRun", (end) => built.analytics.handleWorkflowRun(end));
@@ -1423,7 +1284,6 @@ if (!hasSingleInstanceLock) {
       });
       built.githubConnector.onChanged(forwardGitHubConnectorStatus);
       built.linkAccount.onChanged(forwardLinkAccountStatus);
-      built.nearWallet.onChanged(forwardNearWalletStatus);
       built.onePasswordConnector.onChanged(forwardOnePasswordConnectorStatus);
       built.bitwardenConnector.onChanged(forwardBitwardenConnectorStatus);
       built.passwordManagers.onChanged(forwardPasswordManagerStatus);
@@ -1436,7 +1296,6 @@ if (!hasSingleInstanceLock) {
       });
       built.requestedUpdate.on("preference", forwardUpdatePreference);
       updater.start();
-      built.requiredUpdate?.start();
       built.hostUpdateCoordinator.setStopHandler(async () => {
         await prepareForUpdateInstall(SHUTDOWN_DEADLINE_MS);
         app.quit();
@@ -1531,7 +1390,6 @@ if (!hasSingleInstanceLock) {
       screen.on("display-removed", reconcileAgentDock);
       screen.on("display-metrics-changed", reconcileAgentDock);
       powerMonitor.on("resume", reconcileAgentDock);
-      powerMonitor.on("resume", () => built.messaging.resume());
       const routineWake = new RoutineWake({ routines: service, isOnline: () => net.isOnline() });
       powerMonitor.on("suspend", () => routineWake.suspend());
       powerMonitor.on("resume", () => routineWake.resume());
@@ -1592,26 +1450,24 @@ if (!hasSingleInstanceLock) {
           });
         return;
       }
-      if (!hostedServer) {
-        const locale = services?.language.locale ?? resolveLocale("system", app.getLocale());
-        const translate = services?.language.translate ?? translateFor(locale);
-        if (error instanceof NewerDatabaseError) {
-          recoverFromNewerDatabase({
-            window: windowHolder.current,
-            translate,
-            beforeInstall: prepareForUpdateInstall,
-            loopVersion: startAttempts?.summary().loopVersion ?? null,
-          }).catch((recoveryError) => {
-            logger.error("The update over newer data failed:", toLogValue(recoveryError));
-            app.quit();
-          });
-          return;
-        }
-        dialog.showErrorBox(
-          translate("startup.failedTitle"),
-          translate("startup.failedBody", { message: localizeSourceText(message, locale) }),
-        );
+      const locale = services?.language.locale ?? resolveLocale("system", app.getLocale());
+      const translate = services?.language.translate ?? translateFor(locale);
+      if (error instanceof NewerDatabaseError) {
+        recoverFromNewerDatabase({
+          window: windowHolder.current,
+          translate,
+          beforeInstall: prepareForUpdateInstall,
+          loopVersion: startAttempts?.summary().loopVersion ?? null,
+        }).catch((recoveryError) => {
+          logger.error("The update over newer data failed:", toLogValue(recoveryError));
+          app.quit();
+        });
+        return;
       }
+      dialog.showErrorBox(
+        translate("startup.failedTitle"),
+        translate("startup.failedBody", { message: localizeSourceText(message, locale) }),
+      );
       app.quit();
     });
 }

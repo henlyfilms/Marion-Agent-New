@@ -18,17 +18,8 @@ export const CrmScreen = lazy(() =>
 export const ServerLibrary = lazy(() =>
   import("./features/files/ServerLibrary").then((module) => ({ default: module.ServerLibrary })),
 );
-export const AccountLogin = lazy(() =>
-  import("@openbot/ui/features/account/AccountLogin").then((module) => ({ default: module.AccountLogin })),
-);
 export const GlobalSearch = lazy(() =>
   import("@openbot/ui/components/GlobalSearch").then((module) => ({ default: module.GlobalSearch })),
-);
-export const AddServerDialog = lazy(() =>
-  import("@openbot/ui/features/servers/AddServerDialog").then((module) => ({ default: module.AddServerDialog })),
-);
-export const HostedPricingPage = lazy(() =>
-  import("@openbot/ui/features/servers/HostedPricingPage").then((module) => ({ default: module.HostedPricingPage })),
 );
 export const FirstRunFlow = lazy(() =>
   import("./features/onboarding/FirstRunFlow").then((module) => ({ default: module.FirstRunFlow })),

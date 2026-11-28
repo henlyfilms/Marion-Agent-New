@@ -1,18 +1,16 @@
 import type {
-  AccountSession,
   AppAppearancePreference,
   AppInfo,
   ApprovalAutomationPreference,
   AppSetupState,
   AppThemePalette,
-  CentralAuthState,
   NotificationOpenedEvent,
+  OwnerProfile,
   UpdateStatus,
   WorkflowNotificationOpenedEvent,
 } from "@openbot/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import {
-  decodeAccountSessions,
   decodeAnalyticsPreference,
   decodeAppAppearancePreference,
   decodeAppBehaviorPreference,
@@ -20,19 +18,16 @@ import {
   decodeAppLanguagePreference,
   decodeApprovalAutomationPreference,
   decodeAppSetupState,
-  decodeBillingState,
-  decodeCentralAuthState,
   decodeChatWindowTargets,
   decodeCustomAgentResult,
   decodeCustomAgents,
   decodeCustomAgentUsage,
-  decodeCustomServerCheckoutResult,
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
-  decodeHostedServer,
   decodeInstalledFonts,
   decodeNotificationOpenedEvent,
   decodeNotificationPreference,
+  decodeOwnerProfile,
   decodePendingMarketplaceListing,
   decodeProviderDetectionSettings,
   decodeReaderMemberId,
@@ -91,14 +86,6 @@ const customAgent = {
   resolvedCommand: "/opt/homebrew/bin/goose",
 };
 
-const codeSent = {
-  status: "code_sent",
-  challengeId: "challenge-1",
-  email: "user@example.com",
-  expiresAt: 2,
-  resendAvailableAt: 1,
-} satisfies CentralAuthState;
-
 const voiceServer = {
   address: "http://studio.local:8000/v1",
   hasApiKey: true,
@@ -112,8 +99,6 @@ const voiceServer = {
 };
 
 const valid: [string, (value: unknown) => unknown, unknown][] = [
-  ["an opened custom server checkout", decodeCustomServerCheckoutResult, { opened: true }],
-  ["a custom server checkout with no link", decodeCustomServerCheckoutResult, { opened: false }],
   [
     "app behavior with a quit guard",
     decodeAppBehaviorPreference,
@@ -278,65 +263,20 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     } satisfies AppAppearancePreference,
   ],
   ["installed fonts", decodeInstalledFonts, ["Al Bayan", "DejaVu Sans", "Noto Kufi Arabic"]],
-  ["signed out", decodeCentralAuthState, { status: "signed_out" } satisfies CentralAuthState],
   [
-    "signed out after a keyring change",
-    decodeCentralAuthState,
-    { status: "signed_out", reason: "keyring_changed" } satisfies CentralAuthState,
+    "an owner profile",
+    decodeOwnerProfile,
+    { id: "owner", name: null, avatarUrl: null, chatColor: null } satisfies OwnerProfile,
   ],
-  ["code sent", decodeCentralAuthState, codeSent],
   [
-    "code sent with every option",
-    decodeCentralAuthState,
+    "an owner profile with a name, a picture and a chat color",
+    decodeOwnerProfile,
     {
-      ...codeSent,
-      developmentCode: "123456",
-      issue: { code: "rate_limited", message: "Wait.", retryAfterSeconds: 30 },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in with an analytics answer",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, analyticsEnabled: true },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in with a chat color",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: "#3b82f6" },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "signed in with no chat color",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: null },
-    } satisfies CentralAuthState,
-  ],
-  [
-    "account error",
-    decodeCentralAuthState,
-    { status: "error", issue: { code: "offline", message: "No network." } } satisfies CentralAuthState,
-  ],
-  [
-    "account sessions",
-    decodeAccountSessions,
-    [
-      { sessionId: "session-1", name: "Mac", kind: "desktop", current: true, connectedAt: 1, lastActiveAt: 2 },
-    ] satisfies AccountSession[],
+      id: "owner",
+      name: "Ada",
+      avatarUrl: "data:image/png;base64,iVBORw0KGgo=",
+      chatColor: "#3b82f6",
+    } satisfies OwnerProfile,
   ],
   ["update status", decodeUpdateStatus, updateStatus],
   ["host-managed update status", decodeUpdateStatus, { ...updateStatus, managedByHost: true } satisfies UpdateStatus],
@@ -389,8 +329,6 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
 ];
 
 const malformed: [string, (value: unknown) => unknown, unknown][] = [
-  ["a custom server checkout without a result", decodeCustomServerCheckoutResult, {}],
-  ["a custom server checkout with a text result", decodeCustomServerCheckoutResult, { opened: "yes" }],
   [
     "an unknown quit guard",
     decodeAppBehaviorPreference,
@@ -557,11 +495,8 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
       chatBackgroundDark: null,
     },
   ],
-  ["an unknown account status", decodeCentralAuthState, { status: "banned" }],
-  ["signed out with an unknown reason", decodeCentralAuthState, { status: "signed_out", reason: "expired" }],
-  ["signed in without a user", decodeCentralAuthState, { status: "signed_in" }],
-  ["code sent with a text expiry", decodeCentralAuthState, { ...codeSent, expiresAt: "soon" }],
-  ["account sessions that are not a list", decodeAccountSessions, { sessionId: "s" }],
+  ["an owner profile without an id", decodeOwnerProfile, { name: null, avatarUrl: null, chatColor: null }],
+  ["an owner profile without a chat color", decodeOwnerProfile, { id: "owner", name: null, avatarUrl: null }],
   ["update status in an unknown phase", decodeUpdateStatus, { ...updateStatus, phase: "done" }],
   ["update status with an unknown failure", decodeUpdateStatus, { ...updateStatus, errorCode: "boom" }],
   ["update status with a staged release that is not text", decodeUpdateStatus, { ...updateStatus, stagedVersion: 68 }],
@@ -590,28 +525,14 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["custom agent usage of an invalid id", decodeCustomAgentUsage, [{ id: "Not An Id", text: "42%" }]],
   ["custom agent usage with no text", decodeCustomAgentUsage, [{ id: "devin", text: null }]],
   [
-    "an account analytics answer that is not a yes or a no",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, analyticsEnabled: "yes" },
-    },
+    "an owner chat color that is not a lower-case hex color",
+    decodeOwnerProfile,
+    { id: "owner", name: null, avatarUrl: null, chatColor: "#3B82F6" },
   ],
   [
-    "an account chat color that is not a lower-case hex color",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: "#3B82F6" },
-    },
-  ],
-  [
-    "an account chat color that is a CSS expression",
-    decodeCentralAuthState,
-    {
-      status: "signed_in",
-      user: { id: "user-1", email: "user@example.com", name: null, avatarUrl: null, chatColor: "red;x:url(a)" },
-    },
+    "an owner chat color that is a CSS expression",
+    decodeOwnerProfile,
+    { id: "owner", name: null, avatarUrl: null, chatColor: "red;x:url(a)" },
   ],
   ["a model list with an empty id", decodeDiscoverModelsResult, { models: [{ id: "" }] }],
   [
@@ -664,60 +585,5 @@ describe("pending Marketplace listing", () => {
     ["an id that is not text", { kind: "agent", id: 42 }],
   ])("refuses %s", (_name, value) => {
     expect(decodePendingMarketplaceListing(value)).toBeNull();
-  });
-});
-
-describe("server storage", () => {
-  const server = {
-    deletionScheduledAt: null,
-    serverId: "server-1",
-    name: "Server",
-    size: "small",
-    plan: "starter",
-    interval: "month",
-    currency: "eur",
-    state: "running",
-    error: null,
-    createdAt: "2026-11-11T12:00:00.000Z",
-    updatedAt: "2026-11-11T12:00:00.000Z",
-  };
-  const plan = {
-    subscriptionId: "sub_1",
-    serverId: "server-1",
-    serverName: "Server",
-    plan: "starter",
-    interval: "month",
-    currency: "eur",
-    amount: 900,
-    status: "active",
-    currentPeriodEnd: null,
-    cancelAtPeriodEnd: false,
-  };
-  const state = (storageGb?: unknown) => ({
-    available: true,
-    hasCustomer: true,
-    servers: [storageGb === undefined ? plan : { ...plan, storageGb }],
-  });
-
-  it("keeps the storage of a hosted server and of a plan", () => {
-    expect(decodeHostedServer({ ...server, storageGb: 25 })).toEqual({ ...server, storageGb: 25 });
-    expect(decodeBillingState(state(25))).toEqual(state(25));
-  });
-
-  it("keeps a server and a plan from an account server that sends no storage", () => {
-    expect(decodeHostedServer(server)).toEqual(server);
-    expect(decodeBillingState(state())).toEqual(state());
-  });
-
-  it.each([
-    ["zero", 0],
-    ["a negative number", -25],
-    ["a fraction", 25.5],
-    ["text", "25"],
-    ["null", null],
-    ["a number that is not safe", 2 ** 60],
-  ])("leaves out a storage that is %s", (_name, storageGb) => {
-    expect(decodeHostedServer({ ...server, storageGb })).toEqual(server);
-    expect(decodeBillingState(state(storageGb))).toEqual(state());
   });
 });

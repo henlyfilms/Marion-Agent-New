@@ -177,7 +177,6 @@ function createVerificationCommandPlan(
     if (!runnableCommandArgs.some((candidate) => formatBunCommand(candidate) === command))
       runnableCommandArgs.push(args);
   }
-  if (surfaces.includes("api")) commands.push("bun run check:api");
   if (surfaces.includes("renderer")) {
     commands.push("bun run check:ui");
     runnableCommandArgs.push(["run", "check:ui"]);

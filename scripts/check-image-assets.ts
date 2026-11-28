@@ -11,7 +11,6 @@ const ALLOWED_DIRECTORIES = [
   "apps/auth-api/public/",
   "apps/auth-api/content-art/",
   "apps/auth-api/src/content/guides/media/",
-  "scripts/hosting/desktop/",
   "docs/store-assets/",
 ] as const;
 

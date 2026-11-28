@@ -1,4 +1,4 @@
-import type { AvatarImageInput, CentralAuthUser, ServerSummary, UpdateStatus } from "@openbot/contracts/ipc";
+import type { AvatarImageInput, OwnerProfile, ServerSummary, UpdateStatus } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Button, Toaster, toast } from "@openbot/ui";
 import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
@@ -11,7 +11,6 @@ import type { CodexLiveAccess } from "../src/features/speech/codex-live-access";
 import { LayoutProvider } from "../src/layout";
 import { PlatformProvider } from "../src/platform";
 import { STORY_AGENTS, STORY_SERVERS } from "../src/preview/fixtures";
-import { createMockBilling } from "../src/preview/mock-billing";
 import type { MockVoiceOptions } from "../src/preview/mock-voice";
 import { createMockOpenBot } from "./mock-openbot";
 import { SettingsPageStory } from "./settings-page-story";
@@ -27,11 +26,11 @@ const storyGeneralSettings: GeneralSettingsValue = {
 };
 
 const storyAppInfo = { name: "OpenBot", version: "0.2.1", platform: "darwin", variant: "dev" } as const;
-const storyAccount: CentralAuthUser = {
-  id: "user-1",
-  email: "person@example.com",
+const storyAccount: OwnerProfile = {
+  id: "owner",
   name: "Norbert",
   avatarUrl: null,
+  chatColor: null,
 };
 const storyUpdateStatus: UpdateStatus = {
   phase: "idle",
@@ -81,8 +80,6 @@ const storyAgentDock = {
 
 function SettingsModalStory(props: {
   initialOpen: boolean;
-  hostedServers?: boolean;
-  hostedServersDelayMs?: number;
   initialTab?: SettingsTab;
   openTab?: SettingsTab;
   scheduledRestart?: UpdateStatus["scheduledRestart"];
@@ -93,7 +90,6 @@ function SettingsModalStory(props: {
   agentDock?: boolean;
 }) {
   const previousApi = window.openbot;
-  const billingApi = createMockBilling();
   const mock = createMockOpenBot(props.voice);
   window.openbot = mock.api;
   onCleanup(() => {
@@ -101,17 +97,10 @@ function SettingsModalStory(props: {
     toast.dismiss();
     if (window.openbot === mock.api) window.openbot = previousApi;
   });
-  const hostedServersApi = {
-    ...mock.api.hostedServers,
-    list: async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, props.hostedServersDelayMs ?? 0));
-      return mock.api.hostedServers.list();
-    },
-  };
   const [open, setOpen] = createSignal(props.initialOpen);
   const [value, setValue] = createSignal({ ...storyGeneralSettings });
   const [updateStatus, setUpdateStatus] = createSignal<UpdateStatus>(storyInitialUpdateStatus(props));
-  const [account, setAccount] = createSignal<CentralAuthUser>({ ...storyAccount });
+  const [account, setAccount] = createSignal<OwnerProfile>({ ...storyAccount });
   const [servers, setServers] = createSignal<readonly ServerSummary[]>(STORY_SERVERS);
   const updateServer = (serverId: string, change: Partial<ServerSummary>): void => {
     setServers((list) => list.map((server) => (server.id === serverId ? { ...server, ...change } : server)));
@@ -183,13 +172,7 @@ function SettingsModalStory(props: {
               onSetChatColor={async (chatColor) => {
                 setAccount((current) => ({ ...current, chatColor }));
               }}
-              onListAccountSessions={mock.api.auth.listAccountSessions}
-              onRevokeAccountSession={mock.api.auth.revokeAccountSession}
               onUpdateAction={runUpdateAction}
-              billingApi={billingApi}
-              referralApi={mock.api.referral}
-              hostedServersApi={props.hostedServers ? hostedServersApi : undefined}
-              onAddHostedServer={props.hostedServers ? fn() : undefined}
               agentDock={props.agentDock ? storyAgentDock : undefined}
             />
           )}
@@ -320,26 +303,6 @@ export const VoiceCodexSignIn: Story = {
 
 export const AgentDock: Story = {
   render: () => <SettingsModalStory initialOpen agentDock initialTab="agent-dock" />,
-};
-
-export const Billing: Story = {
-  render: () => <SettingsModalStory initialOpen initialTab="billing" />,
-};
-
-export const InviteFriends: Story = {
-  render: () => <SettingsModalStory initialOpen initialTab="referral" />,
-};
-
-export const HostedServers: Story = {
-  render: () => <SettingsModalStory initialOpen hostedServers initialTab="hosted-servers" />,
-};
-
-export const HostedServersFastList: Story = {
-  render: () => <SettingsModalStory initialOpen hostedServers hostedServersDelayMs={300} openTab="hosted-servers" />,
-};
-
-export const HostedServersSlowList: Story = {
-  render: () => <SettingsModalStory initialOpen hostedServers hostedServersDelayMs={3_000} openTab="hosted-servers" />,
 };
 
 export const ScheduledRemoteUpdate: Story = {

@@ -154,11 +154,12 @@ import {
   browserHttpSignInPrompts,
   COMPUTER_USE_MCP_SERVER_NAME,
   CONTEXT_RESET_ITEM_TYPE,
+  CONVERSATION_PLAN_ITEM_TYPE,
+  CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type CreditsHold,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  DEFAULT_RESPONSE_STYLE,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   isContextResetMarker,
   isCustomProviderHarness,
@@ -365,14 +366,12 @@ import { reportOriginalFailure } from "./effect-boundary";
 import type { HostMemory } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
-import { type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
+import type { MailboxStore } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
-import { isAnswer, MessagingThreads, toMessagingThreadFailed } from "./messaging/messaging-threads";
-import type { NearWallet } from "./near-wallet";
 import type { CustomProviderConfig } from "./opencode-config";
 import type { PasswordVault } from "./password-vault";
 import { canConfineProcesses } from "./process-confinement";
@@ -521,7 +520,6 @@ export interface AgentServiceOptions {
   passwordVault?: PasswordVault | null;
   vaultItems?: VaultItems | null;
   linkWallet?: LinkWallet | null;
-  nearWallet?: NearWallet | null;
   agentApiKeys?: AgentApiKeys | null;
   hostMemory?: HostMemory | null;
   hostTurnLimits?: { turnLimit(): number | "unlimited" | null; agentTaskLimit(): number };
@@ -571,7 +569,6 @@ interface WorkflowModelInput {
 
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
-  readonly messaging: MessagingThreads;
   readonly #profileSave: ProfileSave;
   readonly #profileClients = new ProfileClients();
   readonly #warmGenerations = new WarmGenerations({
@@ -1252,7 +1249,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       isStopping: () => this.#stopping,
       compacted: (threadId) => {
         this.channels.contextCompacted(threadId);
-        this.messaging.contextCompacted(threadId);
       },
       compactBeforeCacheExpiry: (agentId, threadId) =>
         Effect.runFork(this.#compactBeforeCacheExpiry(agentId, threadId).pipe(Effect.forkIn(this.#scope))),
@@ -1271,17 +1267,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const agent = store.get(agentId);
         return agent !== undefined && confinedWritesAllowed(agent, store.sharedRoot, paths);
       },
-      messagingThread: (threadId) => this.messaging.store.linkForThread(threadId) !== null,
-      messagingRequestTurn: (agentId, turnId) => this.#mailbox.answersMessagingRequest(agentId, turnId),
-      approvalChatThread: (agentId, threadId) =>
-        this.messaging.store.linkForThread(threadId) ? (this.#store.get(agentId)?.threadId ?? threadId) : threadId,
       emit: (event) => this.#emit(event),
       emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
       emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
       ...(options.passwordVault === undefined ? {} : { passwordVault: options.passwordVault }),
       ...(options.vaultItems === undefined ? {} : { vaultItems: options.vaultItems }),
       linkWallet: options.linkWallet ?? null,
-      nearWallet: options.nearWallet ?? null,
       agentName: (agentId) => store.get(agentId)?.name,
       noteVaultChange: (agentId, threadId, turnId, text) => this.#tools.postVaultNote(agentId, threadId, turnId, text),
       apiKeys: options.agentApiKeys ?? null,
@@ -1433,7 +1424,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         cards: options.vaultItems?.hasCards(agentId) ?? false,
         contacts: options.vaultItems?.hasContacts(agentId) ?? false,
         link: options.linkWallet?.connected() ?? false,
-        near: options.nearWallet?.ready() ?? false,
       }),
       serverHost: hostMemory !== null,
       ...(options.hostedStorageGb ? { hostedStorageGb: options.hostedStorageGb } : {}),
@@ -1497,10 +1487,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         quietRunDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
         retriesAfterRestart: (deliveryId) => this.#routines.retriesAfterRestart(deliveryId),
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
-        executionThreads: () => [...this.channels.store.executionThreads(), ...this.messaging.store.executionThreads()],
+        executionThreads: () => this.channels.store.executionThreads(),
         taskThreads: () => this.#tasks.executionThreads(),
         deliveryThreadId: (deliveryId) => this.#deliveryThreadId(deliveryId),
-        deliverySettled: (deliveryId, terminal) => this.messaging.deliverySettled(deliveryId, terminal),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
       },
     });
@@ -1758,32 +1747,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       channelRoutinesChanged: (channelId) => this.#emit({ type: "channel-routines-changed", channelId }),
       routinesHeld: () => this.#routineTimer.held,
     });
-    this.messaging = new MessagingThreads(store.database, mailbox, {
-      schedule: (agentId) => this.#drain.scheduleDrain(agentId),
-      queueChanged: (agentId) => this.#mailboxSync.emitQueue(agentId),
-      busy: (agentId, linkId) =>
-        this.#mailbox.inMessagingLane(agentId, linkId)
-          ? this.#mailbox.laneActive(agentId, MESSAGING_LANE) ||
-            this.#mailbox.laneQueuedIds(agentId, MESSAGING_LANE).length > 0 ||
-            this.#drain.messagingTurnActive(agentId)
-          : Boolean(this.#conversation.workingSnapshot(agentId)?.activeTurnId || this.#mailbox.nextQueued(agentId)),
-      interrupt: (agentId, turnId, threadId) => this.interrupt(agentId, turnId, threadId).pipe(toMessagingThreadFailed),
-      forgetThread: (threadId) => this.#forgetExecutionThread(threadId).pipe(toMessagingThreadFailed),
-      ownChat: (threadId) => this.#store.ownsThread(threadId),
-      appendSystemMessage: (agentId, sideThreadId, message) =>
-        sideThreadId
-          ? this.#appendSideThreadSystemMessage(agentId, sideThreadId, message, "messaging.undelivered")
-          : this.#appendSystemMessage(agentId, message, "messaging.undelivered"),
-      contextSession: (agentId, threadId) => {
-        const agent = this.#store.get(agentId);
-        if (!agent || !this.#reportsCompactions(agentId)) return null;
-        return this.#store.database.activeProviderSession(threadId, agent.provider)?.externalSessionId ?? null;
-      },
-      progressUpdates: (agentId) =>
-        (options.responseStyle?.() ?? DEFAULT_RESPONSE_STYLE) === "natural"
-          ? (this.#store.get(agentId)?.provider ?? null)
-          : null,
-    });
     this.#memoryHold = new MemoryHold({
       memory: hostMemory,
       chosenTurnLimit: () => hostTurnLimits?.turnLimit() ?? null,
@@ -1851,7 +1814,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#drain = new DrainScheduler({
       channels: this.channels,
-      messaging: this.messaging,
       store,
       mailbox,
       mailboxSync: this.#mailboxSync,
@@ -2075,7 +2037,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ),
             ),
         taskForThread: (threadId) => this.#tasks.taskForThread(threadId),
-        inMessagingLane: (agentId, threadId) => this.messaging.inMessagingLane(agentId, threadId),
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
         taskBackgroundLost: (taskId) =>
@@ -2092,7 +2053,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       conversation: this.#conversation,
       browser,
       channels: this.channels,
-      messaging: this.messaging,
       routines: this.#routines,
       duplication: this.#duplication,
       drain: this.#drain,
@@ -2167,7 +2127,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       browserUploads: this.#browserUploads,
       attachments: this.#attachments,
       channels: this.channels,
-      messaging: this.messaging,
       hostedSites: this.#hostedSites,
       routines: this.#routines,
       memories: this.#memories,
@@ -4975,9 +4934,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const mainChatBusy = (agent: AgentSummary) => {
       const working = this.#conversation.workingSnapshot(agentId);
       return (
-        Boolean(
-          working?.activeTurnId && !(working.threadId && this.messaging.inMessagingLane(agentId, working.threadId)),
-        ) ||
+        Boolean(working?.activeTurnId) ||
         this.#mailbox.hasUnfinishedDeliveryOutsideTasks(agentId, this.#tasks.oneTurnAtATime(agentId), [], false) ||
         this.#threads.mainContextBusy(agent)
       );
@@ -5474,16 +5431,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* lifecycleStep("restore channel links", () => {
-      const ownChatLinks = new Set(
-        this.#store.list().flatMap((agent) => {
-          const link = agent.threadId ? this.messaging.store.linkForThread(agent.threadId) : null;
-          return link ? [link.linkId] : [];
-        }),
-      );
-      this.#mailbox.useMessagingLane((agentId, linkId) => {
-        const provider = this.#store.providerOf(agentId);
-        return !ownChatLinks.has(linkId) && provider !== undefined && agentProviderDescriptor(provider).concurrentTurns;
-      });
       this.#mcp.migrateCatalogRows();
       this.#channelRequestReturns.restore();
       this.channels.restoreDeliveryLinks();
@@ -6546,7 +6493,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       : this.#conversation.loadedSnapshot(agentId);
     const loaded = ofTurn(snapshot?.messages ?? []);
     const messages = loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(agentId, turnId);
-    return messages.findLast(isAnswer)?.text ?? null;
+    return (
+      messages.findLast(
+        (message) =>
+          message.author === "assistant" &&
+          message.itemType !== "commentary" &&
+          message.itemType !== "question_prompt" &&
+          message.itemType !== CONVERSATION_PLAN_ITEM_TYPE &&
+          message.itemType !== CONVERSATION_SUBAGENTS_ITEM_TYPE &&
+          Boolean(message.text.trim()),
+      )?.text ?? null
+    );
   }
 
   readonly #liveVoiceSummary = Effect.fn("AgentService.liveVoiceSummary")(function* (
@@ -7590,7 +7547,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const assignment = this.channels.store.assignmentForDelivery(deliveryId);
     return assignment
       ? this.channels.store.context(assignment.channelId, assignment.agentId).threadId
-      : (this.#tasks.threadForDelivery(deliveryId) ?? this.messaging.threadForDelivery(deliveryId));
+      : this.#tasks.threadForDelivery(deliveryId);
   }
 
   interrupt(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {
@@ -7914,7 +7871,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
     this.#liveVoice?.observe(event);
     if (event.type === "turn-started") this.#steerAfterTurnStart(event.agentId, event.threadId);
-    if (this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event)) return;
+    if (this.channels?.event(event) || this.#tasks?.event(event)) return;
     this.emit("event", event, memberId);
     if (event.type === "status") this.#providerStatusChanged(event.status);
   }

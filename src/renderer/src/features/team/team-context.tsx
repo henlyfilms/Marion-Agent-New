@@ -7,16 +7,13 @@ import { teamPort } from "./team-port";
 const Presence = createSimpleContext({
   name: "Presence",
   init: () => {
-    const { centralAuth } = useAuth();
+    const { owner } = useAuth();
     const [readerMemberId, setReaderMemberId] = createSignal<string | null>(null);
     const teamPresence = () => EMPTY_TEAM_PRESENCE;
     let generation = 0;
 
     createEffect(
-      () => {
-        const state = centralAuth();
-        return state.status === "signed_in" ? state.user.id : state.status;
-      },
+      () => owner()?.id ?? null,
       () => {
         const current = ++generation;
         void teamPort()

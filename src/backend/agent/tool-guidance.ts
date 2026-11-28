@@ -9,9 +9,7 @@ export interface ToolGuidanceOptions {
 const RECIPIENT_RULE =
   "Choose recipients for new work from your own sidebar section first: a section_teammates block in your instructions, or the latest openbot_section_teammates block in a user message, lists them. Go outside it only when no section teammate fits, more expertise is needed, or the user names another agent. With no section list, choose by name, title, and description, and give ungrouped agents no priority. Recipients that the user names and replies to existing messages come first. Use openbot.list_agents to compare descriptions and status, and openbot.list_sections only to see other sections. Send only to the selected stable ids.";
 
-const TRIGGER_FIELD_RULE = `A trigger with no answer gives fixed fields: ${(
-  ["schedule", "github", "discord", "telegram", "slack"] as const
-)
+const TRIGGER_FIELD_RULE = `A trigger with no answer gives fixed fields: ${(["schedule", "github"] as const)
   .map(
     (trigger) =>
       `${trigger} ${workflowTriggerFields({ kind: "trigger", fields: { trigger } })
@@ -38,7 +36,6 @@ const BROWSER_VAULT_TOOLS = new Set([
   "request_vault_item",
   "delete_vault_item",
   "request_link_payment",
-  "request_near_payment",
 ]);
 
 function browserGuidance(tool: string, options: ToolGuidanceOptions): string[] {

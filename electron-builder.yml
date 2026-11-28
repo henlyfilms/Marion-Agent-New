@@ -149,11 +149,6 @@ linux:
   extraResources:
     - from: build/linux/openbot.apparmor
       to: linux/openbot.apparmor
-    - from: scripts/hosting
-      to: hosting
-      filter:
-        - "**/*"
-        - "!*.ts"
     - from: .openbot-build/voice/runtime
       to: voice/runtime
     - from: build/cua-driver/linux/${arch}

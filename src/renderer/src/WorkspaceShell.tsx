@@ -1,4 +1,4 @@
-import type { CentralAuthUser } from "@openbot/contracts/ipc";
+import type { OwnerProfile } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import {
@@ -43,7 +43,7 @@ import { WorkspaceFrame } from "./WorkspaceFrame";
 import { WorkspaceOverlays } from "./WorkspaceOverlays";
 
 export function WorkspaceShell(props: {
-  account: () => CentralAuthUser;
+  account: () => OwnerProfile;
   behindSplash?: () => boolean;
   onStartupReady?: () => void;
 }) {
@@ -196,7 +196,6 @@ export function WorkspaceShell(props: {
         (activeServer()?.state === "online" && scope.connection.recovery.phase === "connecting")
       }
       onRetry={retry}
-      onManage={() => settings.openAppSettings(null, "hosted-servers")}
     />
   );
 

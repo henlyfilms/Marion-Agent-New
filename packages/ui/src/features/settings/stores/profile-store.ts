@@ -1,18 +1,15 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AccountSession, AvatarImageInput, CentralAuthUser } from "@openbot/contracts/ipc";
+import type { AvatarImageInput, OwnerProfile } from "@openbot/contracts/ipc";
 import { normalizeAccountName, validateProfileName } from "@openbot/contracts/validation";
-import { errorReference, type UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createStore, untrack } from "solid-js";
 import { normalizeAvatarFile } from "../../../avatar-image";
 import { currentText } from "../../../text";
 
 interface ProfileStoreProps {
   open: boolean;
-  account: CentralAuthUser;
+  account: OwnerProfile;
   onUpdateAccountName: (name: string) => Promise<void>;
   onUpdateAccountAvatar: (image: AvatarImageInput | null) => Promise<void>;
-  onListAccountSessions?: () => Promise<AccountSession[]>;
-  onRevokeAccountSession?: (sessionId: string) => Promise<void>;
   processAvatarFile?: (file: File) => Promise<AvatarImageInput>;
 }
 
@@ -32,94 +29,16 @@ interface AvatarUpload {
 interface SettingsProfilePanels {
   avatar: AvatarUpload;
   profile: ProfileNameEdit;
-  sessions: {
-    items: AccountSession[];
-    loading: boolean;
-    error: UserErrorDetails | null;
-    revokingId: string | null;
-  };
 }
 
-export function createSettingsProfileStore(props: ProfileStoreProps, isActive: () => boolean) {
+export function createSettingsProfileStore(props: ProfileStoreProps) {
   const [panels, setPanels] = createStore<SettingsProfilePanels>({
     avatar: { busy: false, error: null },
     profile: { busy: false, name: "", saveError: null, savedName: "", touched: false },
-    sessions: { items: [], loading: false, error: null, revokingId: null },
   });
   let nameInput: HTMLInputElement | undefined;
-  let sessionsRevision = 0;
 
-  const accountName = () => props.account.name?.trim() || props.account.email.split("@")[0] || props.account.email;
-
-  async function refreshSessions() {
-    if (!props.onListAccountSessions) return;
-    const revision = ++sessionsRevision;
-    setPanels((state) => {
-      state.sessions.loading = true;
-      state.sessions.error = null;
-    });
-    try {
-      const items = await props.onListAccountSessions();
-      if (revision !== sessionsRevision) return;
-      setPanels((state) => {
-        state.sessions.items = items;
-      });
-    } catch (error) {
-      if (revision !== sessionsRevision) return;
-      setPanels((state) => {
-        state.sessions.error = {
-          message: currentText().t("settings.profile.sessions.loadFailed"),
-          reference: errorReference(error),
-        };
-      });
-    } finally {
-      if (revision === sessionsRevision)
-        setPanels((state) => {
-          state.sessions.loading = false;
-        });
-    }
-  }
-
-  async function revokeSession(sessionId: string) {
-    if (!props.onRevokeAccountSession || panels.sessions.revokingId) return;
-    const revision = sessionsRevision;
-    setPanels((state) => {
-      state.sessions.revokingId = sessionId;
-      state.sessions.error = null;
-    });
-    try {
-      await props.onRevokeAccountSession(sessionId);
-      if (revision !== sessionsRevision) return;
-      await refreshSessions();
-    } catch (error) {
-      if (revision !== sessionsRevision) return;
-      setPanels((state) => {
-        state.sessions.error = {
-          message: currentText().t("settings.profile.sessions.disconnectFailed"),
-          reference: errorReference(error),
-        };
-      });
-    } finally {
-      setPanels((state) => {
-        if (state.sessions.revokingId === sessionId) state.sessions.revokingId = null;
-      });
-    }
-  }
-
-  createEffect(
-    () => ({ open: props.open, active: isActive(), accountId: props.account.id, list: props.onListAccountSessions }),
-    ({ open, active, list }) => {
-      sessionsRevision += 1;
-      setPanels((state) => {
-        state.sessions.items = [];
-        state.sessions.revokingId = null;
-      });
-      if (open && active && list) void refreshSessions();
-      return () => {
-        sessionsRevision += 1;
-      };
-    },
-  );
+  const accountName = () => props.account.name?.trim() || "";
 
   createEffect(
     () => props.account.name,
@@ -251,10 +170,8 @@ export function createSettingsProfileStore(props: ProfileStoreProps, isActive: (
     markTouchedIfDirty,
     nameDirty,
     processAvatarFile,
-    refreshSessions,
     registerNameInput,
     resetName,
-    revokeSession,
     saveName,
     state: panels,
     updateAvatar,

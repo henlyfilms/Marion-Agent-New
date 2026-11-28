@@ -8,7 +8,6 @@ import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore } from "../mailbox-store";
-import type { MessagingThreads } from "../messaging/messaging-threads";
 import { isRecord } from "../protocol";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -39,7 +38,6 @@ export interface AgentRemovalOptions {
   conversation: ConversationRuntime;
   browser: AgentBrowserHost;
   channels: ChannelService;
-  messaging: MessagingThreads;
   routines: RoutineScheduler;
   duplication: DuplicationGate;
   drain: DrainScheduler;
@@ -66,7 +64,6 @@ export class AgentRemoval {
   readonly #conversation: ConversationRuntime;
   readonly #browser: AgentBrowserHost;
   readonly #channels: ChannelService;
-  readonly #messaging: MessagingThreads;
   readonly #routines: RoutineScheduler;
   readonly #duplication: DuplicationGate;
   readonly #drain: DrainScheduler;
@@ -85,7 +82,6 @@ export class AgentRemoval {
     this.#conversation = options.conversation;
     this.#browser = options.browser;
     this.#channels = options.channels;
-    this.#messaging = options.messaging;
     this.#routines = options.routines;
     this.#duplication = options.duplication;
     this.#drain = options.drain;
@@ -229,15 +225,12 @@ export class AgentRemoval {
       })),
     );
     let stage = "provider-files";
-    let orchestratorOf: readonly string[] = [];
     let processKeptForWork = false;
     yield* Effect.gen({ self: this }, function* () {
       for (const session of providerSessions)
         yield* this.#threads
           .deleteProviderSessionFiles(session.externalSessionId, session.id)
           .pipe(toAgentRemovalFailed);
-      stage = "messaging";
-      orchestratorOf = yield* this.#messaging.deleteForAgent(agent.id).pipe(toAgentRemovalFailed);
       stage = "tasks";
       yield* this.#hooks.deleteTasks(agent.id);
       stage = "mailbox";
@@ -269,18 +262,6 @@ export class AgentRemoval {
         ),
       );
     }).pipe(
-      Effect.tapError(() =>
-        removalStep(() => {
-          if (this.#store.list().some((candidate) => candidate.id === agent.id))
-            this.#messaging.store.restoreOrchestrator(agent.id, orchestratorOf);
-        }).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() =>
-              this.#logger.warn("Could not restore a deleted agent's orchestrator role.", removalErrorCode(failure)),
-            ),
-          ),
-        ),
-      ),
       Effect.mapError((failure) => {
         const code = removalErrorCode(failure);
         this.#logger.warn("Agent deletion failed.", { stage, ...code });

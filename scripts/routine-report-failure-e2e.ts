@@ -37,7 +37,6 @@ const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { routineFlowRoutines } = await import("../src/backend/routine-flows/routine-flow-routines");
 const { RoutineFlowStore } = await import("../src/backend/routine-flows/routine-flow-store");
 const { createRoutineFlows } = await import("../src/backend/routine-flows/routine-flows");
-const { RoutineResultStore } = await import("../src/backend/routine-results/routine-result-store");
 
 const SECRET = "sk-ant-abcdefgh1234567890";
 const REASON = `ssh: connect to host 10.0.0.5 port 22: Connection refused (key ${SECRET})`;
@@ -217,12 +216,11 @@ interface LogEntry {
 const report: {
   runs: Record<string, Pick<RoutineRun, "status" | "error"> & { deliveryStatus?: string | null }>;
   flowSteps: Record<string, { agent: string; status: string; error: string | null }[]>;
-  resultRuns: string[];
   pauseReasons?: Record<string, string | undefined>;
   checks: { name: string; passed: boolean }[];
   passed: boolean;
   error?: string;
-} = { runs: {}, flowSteps: {}, resultRuns: [], checks: [], passed: false };
+} = { runs: {}, flowSteps: {}, checks: [], passed: false };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -304,7 +302,6 @@ const flows = await Effect.runPromise(
     changed: () => {},
   }),
 );
-const results = new RoutineResultStore(store.database);
 const events: AgentEvent[] = [];
 agents.on("event", (event) => {
   events.push(event);
@@ -390,7 +387,6 @@ try {
   const relay = await createAgent("Relay");
   const responder = await createAgent("Responder");
   const finisher = await createAgent("Finisher");
-  const since = new Date().toISOString();
 
   const health = createRoutine(
     checker.id,
@@ -430,20 +426,6 @@ try {
     "Mirror check",
     `Check the mirror and hand on. <<NEXT${JSON.stringify([reportFailure(LINK_REASON)])}NEXT>>`,
   );
-  const destination = {
-    connectionId: "connection-1",
-    platform: "slack" as const,
-    connectionName: "Team",
-    placeId: "C1",
-    placeName: "#ops",
-  };
-  store.database.connection
-    .prepare(
-      `INSERT INTO projection_messaging_connections (connection_id, platform, workspace_id, workspace_name, enabled,
-         created_at, updated_at) VALUES (?, 'slack', 'T1', 'Team', 1, ?, ?)`,
-    )
-    .run(destination.connectionId, since, since);
-  for (const routine of [health, plain, broken]) results.setDestination(routine.id, destination, since);
   const connect = (routineId: string, fromAgentId: string, toAgentId: string) =>
     Effect.runPromise(flows.connect({ routineId, fromAgentId, toAgentId }));
   await connect(health.id, checker.id, responder.id);
@@ -1251,11 +1233,6 @@ try {
     { shownAnswerResult, testAnswers },
   );
 
-  const pending = results.runsWithoutDelivery(since).map((run) => run.runId);
-  report.resultRuns = pending;
-  pass("A result destination gets a reported failure", pending.includes(healthRun.run.id));
-  pass("A result destination still gets a succeeded run", pending.includes(plainRun.run.id));
-  pass("A result destination gets nothing for a provider failure", !pending.includes(brokenRun.run.id));
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

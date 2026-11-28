@@ -82,8 +82,6 @@ async function open() {
       stopDelivery: () => Effect.void,
       generateText: () => Effect.fail({ message: "No model step runs in this test." }),
       notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No messaging post runs in this test.")),
       channelPost: (input) => channelService.postNote(input),
       changed: () => {},
       rearm: () => {},

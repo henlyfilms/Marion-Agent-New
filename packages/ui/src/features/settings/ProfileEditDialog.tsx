@@ -1,4 +1,4 @@
-import type { AvatarImageInput, CentralAuthUser } from "@openbot/contracts/ipc";
+import type { AvatarImageInput, OwnerProfile } from "@openbot/contracts/ipc";
 import { Button, Dialog, Field, IconButton, ImageRemoveButton, Input, Pencil, Text, UserAvatar, X } from "@openbot/ui";
 import { createSignal, Show } from "solid-js";
 import { useText } from "../../text";
@@ -14,7 +14,7 @@ export function ProfileEditDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   store: SettingsProfileStore;
-  account: CentralAuthUser;
+  account: OwnerProfile;
 }) {
   return (
     <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
@@ -29,7 +29,7 @@ export function ProfileEditDialog(props: {
   );
 }
 
-function ProfileEditForm(props: { store: SettingsProfileStore; account: CentralAuthUser; onClose: () => void }) {
+function ProfileEditForm(props: { store: SettingsProfileStore; account: OwnerProfile; onClose: () => void }) {
   const { t, errorMessage } = useText();
   const [photo, setPhoto] = createSignal<PhotoDraft | undefined>();
   const [photoBusy, setPhotoBusy] = createSignal(false);

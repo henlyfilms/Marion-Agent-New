@@ -119,7 +119,7 @@ export function SettingsPage(props: { kind: SettingsKind }) {
   const platform = usePlatform();
   const connectors = useConnectors();
   const { activeServer } = useServers();
-  const { signedInAccount } = useAuth();
+  const { owner } = useAuth();
   const [personalQuery, setPersonalQuery] = createSignal("");
   const query = () => (props.kind === "personal" ? personalQuery() : windowPage.serverSettingsQuery());
   const setQuery = (value: string) =>
@@ -233,7 +233,7 @@ export function SettingsPage(props: { kind: SettingsKind }) {
           when={props.kind === "personal"}
           fallback={
             <PersonalSettingsLink
-              account={signedInAccount()}
+              account={owner()}
               onOpen={() => settings.openAppSettings(serverSettings.serverSettingsRestoreTarget())}
             />
           }

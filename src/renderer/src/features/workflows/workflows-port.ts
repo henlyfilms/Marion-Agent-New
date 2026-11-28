@@ -1,7 +1,6 @@
 import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentAccessLevels,
-  MESSAGING_LIMITS,
   type OpenBotDesktopApi,
   type ServerSummary,
   STORAGE_CAPABILITY,
@@ -143,16 +142,7 @@ export function onDesktopWorkflowsChanged(
 export function desktopWorkflowHost(serverId: string, server: () => ServerSummary | undefined): WorkflowHost {
   const api = () => window.openbot.workflows;
   const local = () => server()?.kind !== "remote";
-  const placesSupported = () => local() || serverCanAdminister(server(), "routine-results-v1");
-  const chatsSupported = () => local() || (placesSupported() && serverCanAdminister(server(), "workflows-chats-v1"));
   const channelsSupported = () => local() || serverCanAdminister(server(), "workflows-channels-v1");
-  let optionsCall: ReturnType<OpenBotDesktopApi["routineResults"]["options"]> | undefined;
-  const options = () => {
-    optionsCall ??= window.openbot.routineResults.options(serverId).finally(() => {
-      optionsCall = undefined;
-    });
-    return optionsCall;
-  };
   const githubSupported = () => serverSupportsCapability(server(), "workflows-github-v1");
   const mediaSupported = () => local() || serverSupportsCapability(server(), "workflows-media-v1");
   const mediaAccountSupported = () =>
@@ -230,18 +220,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     setSpot: () => undefined,
     onSpot: () => () => undefined,
     async places() {
-      if (!placesSupported()) return [];
-      const connections = await options();
-      return connections.flatMap((connection) =>
-        connection.places.map((place) => ({
-          connectionId: connection.connectionId,
-          placeId: place.id,
-          label: `${connection.connectionName} · ${place.name}`,
-          platform: connection.platform,
-          connection: connection.connectionName,
-          name: place.name,
-        })),
-      );
+      return [];
     },
     async channels() {
       if (!channelsSupported()) return [];
@@ -249,45 +228,13 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       return channels.filter((channel) => !channel.archived).map((channel) => ({ id: channel.id, name: channel.name }));
     },
     async discordServers() {
-      if (!local()) return [];
-      const [connections, overview] = await Promise.all([options(), window.openbot.messaging.getDiscordOverview()]);
-      const discord = connections.filter((option) => option.platform === "discord");
-      return Promise.all(
-        discord.map(async (option) => {
-          const guilds = overview.connections.filter(
-            (connection) => connection.workspaceName.slice(0, MESSAGING_LIMITS.name) === option.connectionName,
-          );
-          const guild = guilds.length === 1 ? guilds[0] : undefined;
-          const roles = guild
-            ? await window.openbot.messaging.listDiscordRoles({ workspaceId: guild.workspaceId }).then(
-                (list) => list.roles,
-                () => [],
-              )
-            : [];
-          return {
-            connectionId: option.connectionId,
-            name: option.connectionName,
-            channels: option.places.map((place) => ({ id: place.id, name: place.name.replace(/^#/u, "") })),
-            roles,
-          };
-        }),
-      );
+      return [];
     },
     async telegramChats() {
-      if (!chatsSupported()) return [];
-      return (await options())
-        .filter((option) => option.platform === "telegram")
-        .map((option) => ({ connectionId: option.connectionId, name: option.connectionName }));
+      return [];
     },
     async slackWorkspaces() {
-      if (!chatsSupported()) return [];
-      return (await options())
-        .filter((option) => option.platform === "slack")
-        .map((option) => ({
-          connectionId: option.connectionId,
-          name: option.connectionName,
-          channels: option.places.map((place) => ({ id: place.id, name: place.name.replace(/^#/u, "") })),
-        }));
+      return [];
     },
     async agentLevels() {
       return null;

@@ -62,7 +62,6 @@ import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationProm
 import { dayMarkerLabel } from "@openbot/ui/features/conversation/chat-day-markers";
 import { CHAT_TIME_GAP_MS, continuesSenderRun } from "@openbot/ui/features/conversation/chat-grouping";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
-import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
   preferredMessageScrollBehavior,
   ScrollToLatestButton,
@@ -224,7 +223,6 @@ export interface AgentThreadViewProps {
   remoteContent?: boolean | undefined;
   approval?: AgentApproval | undefined;
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
-  media?: MediaApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
@@ -635,7 +633,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     message.kind !== "plan" &&
     message.kind !== "subagents" &&
     message.kind !== "memory-changes" &&
-    message.kind !== "near-payment" &&
     message.questionPrompt === undefined &&
     !agentMessageMarker(message) &&
     !changeMarker(message);
@@ -1011,7 +1008,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     agentName={props.agent.name}
                     onApprove={() => props.onRespondApproval("accept")}
                     onReject={() => props.onRespondApproval("decline")}
-                    media={props.media}
                   />
                 )}
               </div>

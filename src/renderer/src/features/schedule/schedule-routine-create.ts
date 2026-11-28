@@ -13,7 +13,6 @@ import {
   eventRoutinesPort,
   type RoutinesPort,
 } from "../conversation/routines-port";
-import { hostedUpsellRoutineCreated } from "../servers/hosted-server-upsell-controller";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 
 function desktopAgentRoutinesApi(serverId: string): AgentRoutinesApi {
@@ -42,7 +41,7 @@ export function scheduleRoutinePorts(
   const once = localHost || (remote && serverSupportsCapability(server, "routines-once-v1"));
   const eventApi = runtime ? runtime.admin?.eventRoutines : desktopChatEventRoutinesApi(server, undefined);
   return (agentId) => {
-    const legacy = agentRoutinesPort(agentId, undefined, localHost, api, runPlace, undefined, once);
+    const legacy = agentRoutinesPort(agentId, undefined, localHost, api, runPlace, once);
     return eventApi ? eventRoutinesPort({ kind: "agent", id: agentId }, eventApi, legacy) : legacy;
   };
 }
@@ -79,7 +78,6 @@ export function scheduleRoutineCreate(
           ...(port.runIn && routine.runIn ? { runIn: routine.runIn } : {}),
         });
         trackRoutineAction(analytics, "create", tracked, startedAt, "succeeded");
-        hostedUpsellRoutineCreated({ id: result.routine.id, name: result.routine.name, agentId: null });
         const place = result.routine.runIn ?? routine.runIn ?? "chat";
         if (port.runIn && place !== (routine.runIn ?? "chat")) placeFailed();
         saved();

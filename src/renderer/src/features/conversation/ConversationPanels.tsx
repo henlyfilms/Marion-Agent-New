@@ -58,7 +58,6 @@ import { type AgentNotificationLevelCalls, conversationRuntime } from "./convers
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
-import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";
 import { useSidePanelToggle } from "./side-panel-toggle";
 import {
@@ -361,12 +360,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     if (props.runtime) return props.runtime.routineRunCommand;
     return serverCanAdminister(props.server, ROUTINE_RUN_COMMAND_CAPABILITY)
       ? window.openbot.agent.automationRunCommand
-      : undefined;
-  });
-  const routineResultsServerId = createMemo((): string | RoutineResultsCalls | undefined => {
-    if (props.runtime) return props.runtime.routineResultCalls;
-    return props.server?.kind === "remote" && serverCanAdminister(props.server, "routine-results-v1")
-      ? props.server.id
       : undefined;
   });
   const memoryLimitServerId = createMemo(() => {
@@ -805,7 +798,6 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               routinesOnce={
                 props.server?.kind === "remote" && serverSupportsCapability(props.server, "routines-once-v1")
               }
-              routineResultsServerId={routineResultsServerId()}
               routineRunCommand={routineRunCommand()}
               folders={folderCalls()}
               instructionsFile={instructionsCalls()}

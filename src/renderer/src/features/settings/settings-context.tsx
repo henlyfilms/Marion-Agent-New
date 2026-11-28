@@ -84,7 +84,7 @@ const Settings = createSimpleContext({
   init: () => {
     const platform = usePlatform();
     const { appInfo, landingPreview } = platform;
-    const { centralAuth } = useAuth();
+    const { owner } = useAuth();
     const { setupState } = useSetup();
 
     const [analyticsPreferenceLoaded, setAnalyticsPreferenceLoaded] = createSignal<boolean | null>(null);
@@ -124,11 +124,6 @@ const Settings = createSimpleContext({
       setNotificationFocusRequest(null);
       setAppSettingRowRequest(null);
     });
-    const [hostedServerDeleteRequest, setHostedServerDeleteRequest] = createSignal<{
-      serverId: string;
-      nonce: number;
-    } | null>(null);
-    let hostedServerDeleteNonce = 0;
     const [generalSettings, setGeneralSettings] = createSignal<GeneralSettingsValue>(
       {
         ...DEFAULT_GENERAL_SETTINGS,
@@ -192,15 +187,14 @@ const Settings = createSimpleContext({
       () => ({
         info: appInfo(),
         setup: setupState(),
-        auth: centralAuth(),
+        owner: owner(),
         analyticsEnabled: analyticsPreferenceLoaded(),
       }),
-      ({ info, setup, auth, analyticsEnabled }) => {
+      ({ info, setup, owner, analyticsEnabled }) => {
         if (analyticsEnabled === null) return;
         if (landingPreview) return;
         desktopAnalytics.setTrackingEnabled(analyticsEnabled);
-        desktopAnalytics.setUser(auth.status === "signed_in" ? auth.user : null);
-        if (!platform.appInfoLoadedFromHost() || !info || !setup || auth.status === "loading") return;
+        if (!platform.appInfoLoadedFromHost() || !info || !setup || owner === null) return;
         if (!desktopAnalytics.configure(info)) return;
         if (!analyticsVersionRecorded) {
           analyticsVersionRecorded = true;
@@ -216,7 +210,7 @@ const Settings = createSimpleContext({
         analyticsOpened = true;
         desktopAnalytics.track("desktop_app_opened", {
           setup_completed: setup.completed,
-          signed_in: auth.status === "signed_in",
+          signed_in: false,
         });
       },
     );
@@ -440,11 +434,6 @@ const Settings = createSimpleContext({
       openAppSettings(trigger, tab);
     }
 
-    function openHostedServerDelete(serverId: string, trigger?: HTMLElement | null): void {
-      setHostedServerDeleteRequest({ serverId, nonce: ++hostedServerDeleteNonce });
-      openAppSettings(trigger, "hosted-servers");
-    }
-
     onSettled(() => {
       const handleSettingsShortcut = (event: KeyboardEvent) => {
         if (!isOpenSettingsShortcut(event)) return;
@@ -457,10 +446,6 @@ const Settings = createSimpleContext({
         openAppSettings(undefined, "updates"),
       );
       const unsubscribeApprovals = settingsPort().onApprovalAutomation(setApprovalAutomation);
-      const unsubscribeAnalytics = settingsPort().onAnalyticsPreference(({ enabled }) => {
-        setAnalyticsPreferenceLoaded(enabled);
-        setGeneralSettings((current) => ({ ...current, productAnalytics: enabled }));
-      });
       const unsubscribeMemoryLimit = settingsPort().onAgentMemoryLimitPreference(({ limit }) => {
         agentMemoryLimitChanged = true;
         setGeneralSettings((current) => ({ ...current, agentMemoryLimit: limit }));
@@ -529,7 +514,6 @@ const Settings = createSimpleContext({
         unsubscribe();
         unsubscribeUpdateSettings();
         unsubscribeApprovals();
-        unsubscribeAnalytics();
         unsubscribeMemoryLimit();
         unsubscribeUpdates();
         unsubscribeIsland();
@@ -668,8 +652,6 @@ const Settings = createSimpleContext({
       openNotificationLevels,
       appSettingRowRequest,
       openAppSettingRow,
-      hostedServerDeleteRequest,
-      openHostedServerDelete,
       skillsMarketplaceOpen,
       setSkillsMarketplaceOpen,
       pendingPluginSlug,

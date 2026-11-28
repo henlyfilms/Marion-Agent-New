@@ -1,4 +1,4 @@
-import type { AvatarImageInput, HostedSitesDesktopApi, ServerAppearance, ServerSummary } from "@openbot/contracts/ipc";
+import type { AvatarImageInput, ServerAppearance, ServerSummary } from "@openbot/contracts/ipc";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
@@ -17,7 +17,6 @@ import {
   CalendarClock,
   Download,
   FlaskConical,
-  Globe2,
   HardDrive,
   ItemGroup,
   KeyRound,
@@ -39,11 +38,6 @@ import {
   SettingsNavGroupLabel,
   type SettingsPagePlacement,
 } from "@openbot/ui/features/settings/SettingsDialogShell";
-import { SettingsHostedSitesTab } from "@openbot/ui/features/settings/SettingsHostedSitesTab";
-import {
-  createSettingsHostedSitesStore,
-  type HostedSiteDeleteResult,
-} from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -71,7 +65,6 @@ import {
   type ServerImportOptions,
   ServerImportPanel,
 } from "./ServerImportPanel";
-import type { ServerMediaApprovalOptions } from "./ServerMediaApprovalSetting";
 import type { ServerMemoryLimitOptions } from "./ServerMemoryLimitSetting";
 import type { ServerMemoryReviewOptions } from "./ServerMemoryReviewSetting";
 import { createServerMemorySection } from "./ServerMemorySection";
@@ -81,7 +74,7 @@ import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
 import type { ServerTimezoneOptions } from "./ServerTimezoneSetting";
 import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransferPanel";
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
-import { PROVIDER_SEARCH_NAMES, serverCanAdminister, serverRoleCanAdminister } from "./server-capabilities";
+import { PROVIDER_SEARCH_NAMES, serverCanAdminister } from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 export interface ServerSettingsModalProps {
@@ -98,14 +91,12 @@ export interface ServerSettingsModalProps {
   onLeaveServer?: () => Promise<void>;
   onRemoveServer?: (() => Promise<void>) | undefined;
   storage?: ServerStorageOptions | undefined;
-  hostedSites?: ServerHostedSitesOptions | undefined;
   providers?: HostProviderSettings | undefined;
   onSwitchToManageProviders?: (() => void) | undefined;
   agentImport?: ServerImportOptions | undefined;
   instanceTransfer?: ServerTransferOptions | undefined;
   hostTimezone?: ServerTimezoneOptions | undefined;
   hostTurnLimits?: ServerTurnLimitsOptions | undefined;
-  mediaApprovalCredits?: ServerMediaApprovalOptions | undefined;
   hostPersonality?: ServerPersonalityOptions | undefined;
   hostMemoryLimit?: ServerMemoryLimitOptions | undefined;
   memoryReview?: ServerMemoryReviewOptions | undefined;
@@ -131,13 +122,6 @@ export interface ServerSettingsModalProps {
   onOpenMarketplaceApps?: (() => void) | undefined;
 }
 
-export interface ServerHostedSitesOptions {
-  api: Pick<HostedSitesDesktopApi, "list" | "delete">;
-  onOpenSite: (url: string) => void;
-  trackDelete?: () => (result: HostedSiteDeleteResult) => void;
-  onSeePlans?: (() => void) | undefined;
-}
-
 export type ServerSettingsSection =
   | "general"
   | "personality"
@@ -145,7 +129,6 @@ export type ServerSettingsSection =
   | "memory"
   | "vault"
   | "storage"
-  | "sites"
   | "providers"
   | "import"
   | "transfer"
@@ -161,7 +144,6 @@ const sections = {
   memory: { title: "server.settings.memoryTitle", description: "server.settings.memoryDescription" },
   vault: { title: "server.settings.vaultTitle", description: "server.settings.vaultDescription" },
   storage: { title: "server.settings.storageTitle", description: "server.settings.storageDescription" },
-  sites: { title: "server.settings.hostedSitesTitle", description: "server.settings.hostedSitesDescription" },
   providers: { title: "server.settings.providersTitle", description: "server.settings.providersDescription" },
   import: { title: "server.settings.importTitle", description: "server.settings.importDescription" },
   transfer: { title: "server.settings.transferTitle", description: "server.settings.transferDescription" },
@@ -187,7 +169,6 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
     "server.settings.turnLimit",
     "server.settings.agentTaskLimit",
     "server.settings.mediaApprovalAgents",
-    "server.settings.mediaApprovalCredits",
     "agentSettings.automation.title",
     "agentSettings.agentNewChat.title",
     "agentSettings.quickAcknowledgement.title",
@@ -214,7 +195,6 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "vault", icon: KeyRound, group: "server.settings.group.agents" },
   { value: "browser-profiles", icon: AppWindow, group: "server.settings.group.agents" },
   { value: "routines", icon: CalendarClock, group: "server.settings.group.agents" },
-  { value: "sites", icon: Globe2, group: "server.settings.group.agents" },
   { value: "storage", icon: HardDrive, group: "server.settings.group.server" },
   { value: "import", icon: Download, group: "server.settings.group.server" },
   { value: "transfer", icon: ArrowLeftRight, group: "server.settings.group.server" },
@@ -349,8 +329,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return Boolean(props.vault);
       case "storage":
         return Boolean(props.storage);
-      case "sites":
-        return Boolean(props.hostedSites);
       case "providers":
         return Boolean(props.providers || props.onSwitchToManageProviders);
       case "import":
@@ -405,24 +383,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     const count = matchingSections().length + (marketplaceAppsMatches() ? 1 : 0);
     return count > 0 ? t("app.settingsPage.resultCount", { count }) : t("app.settingsPage.noResults");
   };
-  const hostedSites = createSettingsHostedSitesStore(
-    {
-      get open() {
-        return props.open;
-      },
-      get serverId() {
-        return props.server.id;
-      },
-      get hostedSitesApi() {
-        return props.hostedSites?.api;
-      },
-      get trackDelete() {
-        return props.hostedSites?.trackDelete;
-      },
-    },
-    () => section() === "sites",
-  );
-
   createEffect(
     () => ({ element: modalElement(), height: toastHeight() }),
     ({ element, height }) => {
@@ -510,7 +470,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         value === "memory" ||
         value === "vault" ||
         value === "storage" ||
-        value === "sites" ||
         value === "providers" ||
         value === "import" ||
         value === "transfer" ||
@@ -693,19 +652,6 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 serverId={props.server.id}
                 storageGb={hostedPlanStorageGb(props.server)}
                 {...storage()}
-              />
-            </Tabs.Content>
-          )}
-        </Show>
-        <Show when={props.hostedSites}>
-          {(sites) => (
-            <Tabs.Content value="sites" class="settings-modal-tab-panel server-settings-panel" data-tab="sites">
-              <SettingsHostedSitesTab
-                store={hostedSites}
-                available
-                canDelete={serverRoleCanAdminister(props.server)}
-                onOpenSite={sites().onOpenSite}
-                onSeePlans={sites().onSeePlans}
               />
             </Tabs.Content>
           )}

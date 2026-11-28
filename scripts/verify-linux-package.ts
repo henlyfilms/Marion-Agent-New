@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { constants, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { access, lstat, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,24 +13,6 @@ import { elfSearchPaths, ORIGIN_SEARCH_PATH } from "./elf-search-paths";
 const logger = createOpenBotLogger("verify-linux-package");
 
 const launchStepLimitMs = 5 * 60_000;
-
-const HOSTED_SCRIPTS = [
-  "openbot-hosted-server",
-  "openbot-hosted-env",
-  "openbot-hosted-update",
-  "openbot-hosted-keyring",
-  "openbot",
-  "openbot-boat-pre-stop",
-  "openbot-server-setup",
-];
-const HOSTED_UNITS = [
-  "openbot.service",
-  "openbot-update.service",
-  "openbot-update.timer",
-  "openbot-update-apply.service",
-  "openbot-update-request.path",
-  "openbot-update-request.service",
-];
 
 const FUSE_DISABLED = 48;
 const FUSE_ENABLED = 49;
@@ -78,14 +60,6 @@ await Promise.all([
   access(resolve(voiceRuntimePath, "silero_vad_v5.onnx")),
   access(voiceHostPath),
   access(speechHostPath),
-  ...["packages.txt", "optional-packages.txt", "openbot-hosted.apparmor", ...HOSTED_UNITS].map((file) =>
-    access(resolve(resourcesPath, "hosting", file)),
-  ),
-  ...HOSTED_SCRIPTS.map((file) => access(resolve(resourcesPath, "hosting", file), constants.X_OK)),
-  access(resolve(resourcesPath, "hosting/openbot-desktop"), constants.X_OK),
-  ...["openbox/openbot-rc.xml", "openbox/openbot-menu.xml", "themes/OpenBot/openbox-3/themerc", "openbot-logo.png"].map(
-    (file) => access(resolve(resourcesPath, "hosting/desktop", file)),
-  ),
   access(resolve(resourcesPath, `cua-driver/linux/${architecture}/cua-driver`)),
   access(resolve(resourcesPath, `cua-driver/linux/${architecture}/wayland-helper/winrects@cua/extension.js`)),
   access(resolve(resourcesPath, `cua-driver/linux/${architecture}/LICENSE.md`)),

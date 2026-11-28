@@ -1,21 +1,16 @@
 import { isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
-import { creditsRailWallet } from "@openbot/ui/features/credits/credits-store";
-import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
 import { useText } from "@openbot/ui/text";
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
-import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasStorage } from "../files/storage-usage";
-import { createCreditAgentsRail } from "../servers/credit-agents-rail";
-import { openCreditPrices } from "../servers/credit-prices";
 import { useServerActions } from "../servers/server-actions";
 import {
   activeServerHasProviderSettings,
@@ -39,7 +34,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const windowPage = useWindowPage();
   const { openAppSettings, setSkillsMarketplaceOpen, setPendingPluginSlug, setPendingPluginConnect } = useSettings();
   const usage = useUsage();
-  const creditModels = useCreditModels();
   const updates = useUpdates();
   const layout = useLayout();
   const whatsNew = useWhatsNew();
@@ -76,26 +70,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   function crmRailAction(): ((button: HTMLElement) => void) | undefined {
     return crmShown() ? windowPage.openCrm : undefined;
   }
-  const creditWallet = () => {
-    const menu = windowPage.creditsMenu();
-    return creditsRailWallet(menu.state, activeServer() ?? null, menu.localServerId);
-  };
-  const [movingCredits, setMovingCredits] = createSignal(false);
-  function creditsRailAction(): (() => void) | undefined {
-    return windowPage.creditsAvailable() ? () => windowPage.openCredits(creditWallet()?.serverId ?? null) : undefined;
-  }
-  function creditMoveAction(): (() => void) | undefined {
-    return creditWallet()?.movable ? () => setMovingCredits(true) : undefined;
-  }
-  const creditAgents = createCreditAgentsRail({
-    server: activeServer,
-    shown: () => windowPage.creditsAvailable(),
-    calls: window.openbot.hostAdmin,
-    asks: {
-      readMuted: (serverId) => window.openbot.agent.readCreditsAskMuted(serverId),
-      setMuted: (muted, serverId) => window.openbot.agent.setCreditsAskMuted({ muted }, serverId),
-    },
-  });
   function crmConnectorsAction(): ((button: HTMLElement) => void) | undefined {
     if (!crmShown()) return undefined;
     return (button) => windowPage.openCrm(button, true);
@@ -108,7 +82,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         serverSettingsShownSection() === "providers" && serverSettingsTarget()?.id === activeServer()?.id;
       return providers ? "providers" : null;
     }
-    return page === "pricing" ? null : page;
+    return page;
   };
   return (
     <PageRail
@@ -119,9 +93,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       usageRows={usageRows()}
       customAgentUsage={localAgentUsage()}
       mediaCredits={mediaCredits()}
-      creditModels={creditModels()}
       onMediaCredits={(provider) => {
-        windowPage.leavePricing();
         setPendingPluginConnect(false);
         setPendingPluginSlug(provider);
         setSkillsMarketplaceOpen(true);
@@ -136,50 +108,26 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onProviders={openProviders()}
       onCrm={crmRailAction()}
       onCrmConnectors={crmConnectorsAction()}
-      onCredits={creditsRailAction()}
-      creditBalance={creditWallet()?.balance}
-      creditWelcome={creditWallet()?.welcome}
-      creditWalletName={creditWallet()?.name}
-      onCreditMove={creditMoveAction()}
-      onCreditPrices={() => openCreditPrices(appPort().openUrl)}
-      creditAgents={creditAgents.agents()}
-      onCreditAgentsChange={creditAgents.change()}
-      creditAsk={creditAgents.ask()}
-      onCreditAskChange={creditAgents.changeAsk()}
       hiddenItems={layout.railHidden()}
       onHiddenChange={layout.setRailHidden}
       onMarketplace={() => {
-        windowPage.leavePricing();
         setSkillsMarketplaceOpen(true);
       }}
       onSettings={(button) => (updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button))}
       settingsNotice={updateNotice()}
       logo={logo()}
       server={
-        <>
-          <Show when={platform.appInfo()}>
-            <ServerMenu
-              rail
-              serverName={activeServer()?.name ?? text.t("sidebar.topbar.localServer")}
-              servers={serverActions.orderedServers()}
-              view={layout.serverView()}
-              onViewChange={layout.setServerView}
-              onSelect={serverActions.select}
-              credits={windowPage.creditsMenu()}
-              {...serverActions.callbacks}
-            />
-          </Show>
-          <Show when={movingCredits() ? creditWallet()?.movable : null}>
-            {(wallet) => (
-              <RailMoveCreditsDialog
-                calls={() => appPort().credits}
-                server={wallet()}
-                onChange={windowPage.adoptCredits}
-                onClose={() => setMovingCredits(false)}
-              />
-            )}
-          </Show>
-        </>
+        <Show when={platform.appInfo()}>
+          <ServerMenu
+            rail
+            serverName={activeServer()?.name ?? text.t("sidebar.topbar.localServer")}
+            servers={serverActions.orderedServers()}
+            view={layout.serverView()}
+            onViewChange={layout.setServerView}
+            onSelect={serverActions.select}
+            {...serverActions.callbacks}
+          />
+        </Show>
       }
       help={
         <RailHelpMenu

@@ -16,7 +16,7 @@ import { WhatsNewOverlay } from "./features/updates/WhatsNewOverlay";
 import { QuitShortcutHint } from "./features/window/QuitShortcutHint";
 import { startsAfterRestart } from "./features/window/restarted-start";
 import { useI18n } from "./i18n-context";
-import { AccountLogin, FirstRunFlow, LanguageStep } from "./lazy-views";
+import { FirstRunFlow, LanguageStep } from "./lazy-views";
 import { usePlatform } from "./platform";
 import { reportWorkspaceReady } from "./renderer-timing";
 import { startupLoadingScene } from "./startup-animation-preference";
@@ -56,17 +56,17 @@ export function AppAccessGate() {
   const [splashOpen, setSplashOpen] = createSignal(false);
   const splashMoving = () => splashShown() && !splashOpen();
   const [workspaceReady, setWorkspaceReady] = createSignal(false);
-  const workspaceShown = () =>
-    !!auth.visibleSignedInAccount() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
-  const splashReady = () =>
-    started() && auth.centralAuth().status !== "loading" && (!workspaceShown() || workspaceReady() || updateRequired());
   const languageStep = createLanguageStep();
   const languageStepShown = () =>
-    !languageStep.done() && (languageStep.reopened() || auth.centralAuth().status === "signed_out");
+    !languageStep.done() && (languageStep.reopened() || setup.setupState()?.completed !== true);
+  const workspaceShown = () =>
+    !!auth.owner() && !languageStepShown() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
+  const splashReady = () =>
+    started() && auth.owner() !== null && (!workspaceShown() || workspaceReady() || updateRequired());
   createEffect(
-    () => auth.centralAuth().status === "signed_in",
-    (signedIn) => {
-      if (signedIn && !languageStep.done()) languageStep.complete();
+    () => setup.setupState()?.completed === true,
+    (completed) => {
+      if (completed && !languageStep.done()) languageStep.complete();
     },
   );
   createEffect(started, (ready) => {
@@ -88,91 +88,67 @@ export function AppAccessGate() {
         />
       </Show>
       <Show when={started() && !updateRequired()}>
-        <Show
-          when={auth.visibleSignedInAccount()}
-          fallback={
-            <Loading fallback={<LoadingScreen />}>
-              <Show
-                when={languageStepShown()}
-                fallback={
-                  <AccountLogin
-                    variant={platform.appInfo()?.variant ?? "production"}
-                    state={auth.centralAuth()}
-                    onRetry={auth.retryCentralAccount}
-                    onRequestEmailCode={auth.requestEmailCode}
-                    onVerifyEmailCode={auth.verifyEmailCode}
-                    inviteField
-                    onReset={auth.logoutCentralAccount}
-                    onOpenCompanySignIn={auth.openCompanySignIn}
-                    language={i18n.locale()}
-                    onChangeLanguage={languageStep.reopen}
-                  />
-                }
-              >
-                <LanguageStep
-                  variant={platform.appInfo()?.variant ?? "production"}
-                  reopened={languageStep.reopened()}
-                  onDone={languageStep.complete}
-                />
-              </Show>
-            </Loading>
-          }
-        >
+        <Show when={auth.owner()} fallback={<LoadingScreen />}>
           {(account) => (
             <Show
-              when={setup.setupState()?.completed}
+              when={!languageStepShown()}
               fallback={
-                <Show
-                  when={scope.connection.hasContent}
-                  fallback={
-                    <WorkspaceShell
-                      account={account}
-                      behindSplash={splashMoving}
-                      onStartupReady={() => setWorkspaceReady(true)}
-                    />
-                  }
-                >
-                  <Show when={!setup.setupReadFailed()} fallback={<SetupReadError />}>
-                    <Loading fallback={<LoadingScreen />}>
-                      <FirstRunFlow
-                        {...setupProviders}
-                        state={
-                          setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
-                        }
-                        platform={platform.appInfo()?.platform ?? "darwin"}
-                        onSave={setup.saveSetup}
-                        onAnalyticsChoice={(enabled, chosen) =>
-                          settings.updateGeneralSettings(
-                            { ...settings.generalSettings(), productAnalytics: enabled },
-                            { analyticsChosen: chosen },
-                          )
-                        }
-                        onProviderStepShown={detection.scanOnce}
-                        logoVariant={platform.appInfo()?.variant ?? "production"}
-                      />
-                    </Loading>
-                  </Show>
-                </Show>
+                <Loading fallback={<LoadingScreen />}>
+                  <LanguageStep
+                    variant={platform.appInfo()?.variant ?? "production"}
+                    reopened={languageStep.reopened()}
+                    onDone={languageStep.complete}
+                  />
+                </Loading>
               }
             >
-              <WorkspaceShell
-                account={account}
-                behindSplash={splashMoving}
-                onStartupReady={() => setWorkspaceReady(true)}
-              />
+              <Show
+                when={setup.setupState()?.completed}
+                fallback={
+                  <Show
+                    when={scope.connection.hasContent}
+                    fallback={
+                      <WorkspaceShell
+                        account={account}
+                        behindSplash={splashMoving}
+                        onStartupReady={() => setWorkspaceReady(true)}
+                      />
+                    }
+                  >
+                    <Show when={!setup.setupReadFailed()} fallback={<SetupReadError />}>
+                      <Loading fallback={<LoadingScreen />}>
+                        <FirstRunFlow
+                          {...setupProviders}
+                          state={
+                            setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
+                          }
+                          platform={platform.appInfo()?.platform ?? "darwin"}
+                          onSave={setup.saveSetup}
+                          onAnalyticsChoice={(enabled, chosen) =>
+                            settings.updateGeneralSettings(
+                              { ...settings.generalSettings(), productAnalytics: enabled },
+                              { analyticsChosen: chosen },
+                            )
+                          }
+                          onProviderStepShown={detection.scanOnce}
+                          logoVariant={platform.appInfo()?.variant ?? "production"}
+                        />
+                      </Loading>
+                    </Show>
+                  </Show>
+                }
+              >
+                <WorkspaceShell
+                  account={account}
+                  behindSplash={splashMoving}
+                  onStartupReady={() => setWorkspaceReady(true)}
+                />
+              </Show>
             </Show>
           )}
         </Show>
       </Show>
-      <WhatsNewOverlay
-        ready={
-          !platform.chatWindow &&
-          !updateRequired() &&
-          !splashShown() &&
-          !!auth.visibleSignedInAccount() &&
-          (setup.setupState()?.completed === true || !scope.connection.hasContent)
-        }
-      />
+      <WhatsNewOverlay ready={!platform.chatWindow && !updateRequired() && !splashShown() && workspaceShown()} />
       <QuitShortcutHint />
       <Show when={splashShown()}>
         <AppLoadingScreen

@@ -38,24 +38,6 @@ function writeDismissed(serverId: string, dismissed: boolean): void {
 
 const UPGRADE_OFFERED_KEY_PREFIX = "openbot:server-upgrade-offered:";
 
-export function readUpgradeOffered(serverId: string): SidebarStorageLevel | null {
-  try {
-    const value = window.localStorage.getItem(UPGRADE_OFFERED_KEY_PREFIX + serverId);
-    return value === "low" || value === "full" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeUpgradeOffered(serverId: string, level: SidebarStorageLevel): boolean {
-  try {
-    window.localStorage.setItem(UPGRADE_OFFERED_KEY_PREFIX + serverId, level);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function clearUpgradeOffered(serverId: string): void {
   try {
     window.localStorage.removeItem(UPGRADE_OFFERED_KEY_PREFIX + serverId);

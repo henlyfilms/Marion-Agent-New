@@ -1,4 +1,4 @@
-import type { AgentStatus, BrowserTakeoverRequest, CentralAuthUser } from "@openbot/contracts/ipc";
+import type { AgentStatus, BrowserTakeoverRequest, OwnerProfile } from "@openbot/contracts/ipc";
 import { createMemo, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
@@ -9,8 +9,6 @@ import { useAgents } from "../agents/agents-context";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
-import { creditsHoldControls } from "../conversation/credits-hold-controls";
-import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
 import {
   remoteMcpSignIn,
@@ -33,7 +31,7 @@ import { ChannelErrorNotice } from "./ChannelConversationParts";
 import { createChannelConversation } from "./channel-conversation";
 import { useChannels } from "./channels-context";
 
-export function WorkspaceChannelConversation(props: { account: () => CentralAuthUser }) {
+export function WorkspaceChannelConversation(props: { account: () => OwnerProfile }) {
   const channels = useChannels();
   return (
     <Show when={channels.state.selectedId} keyed>
@@ -42,7 +40,7 @@ export function WorkspaceChannelConversation(props: { account: () => CentralAuth
   );
 }
 
-function DesktopChannelConversation(props: { channelId: string; account: () => CentralAuthUser }) {
+function DesktopChannelConversation(props: { channelId: string; account: () => OwnerProfile }) {
   const channels = useChannels();
   const platform = usePlatform();
   const scope = useServerScope();
@@ -50,7 +48,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const { activeServer, activeServerSupportsCapability } = useServers();
   const { serverSettingsOpen } = useServerSettings();
   const {
     appSettingsOpen,
@@ -74,10 +72,9 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   } = useBrowserTabs();
   const windowPage = useWindowPage();
   const isOwnSender = (senderId: string) => {
-    const state = auth.centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
-      accountUserId: state.status === "signed_in" ? state.user.id : null,
+      accountUserId: auth.owner()?.id ?? null,
       onOwnComputer: activeServer()?.kind === "local",
     });
   };
@@ -157,7 +154,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       server={activeServer()}
       responseStyle={responseStyle()}
       presence={teamPresence()}
-      currentUserEmail={props.account().email}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={isOwnSender}
       browserEnabled={!platform.landingPreview && activeServerSupportsCapability("browser-control")}
@@ -188,18 +184,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       onTypingChange={() => {}}
       onAnswerPrompt={view.onAnswerPrompt}
       onRespondToApproval={view.onRespondToApproval}
-      mediaApproval={{
-        ...view.mediaApproval,
-        setDefault: desktopMediaApprovalDefault(activeServerId),
-        hold: creditsHoldControls({
-          agents: agentList,
-          credits: windowPage.creditsMenu,
-          walletId: () =>
-            activeServer()?.kind === "local" ? (windowPage.creditsMenu().localServerId ?? null) : activeServerId(),
-          serverId: () => activeServer()?.id,
-          ...view.creditsHold,
-        }),
-      }}
       onRespondToBrowserTakeover={view.onRespondToBrowserTakeover}
       onCancelQueuedMessage={() => {}}
       onSteerQueuedMessage={() => {}}

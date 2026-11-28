@@ -3,27 +3,6 @@ import type { AppAppearancePreference, SetAppAppearancePreferenceInput } from ".
 import type { AppInterfaceSizePreference, SetAppInterfaceSizePreferenceInput } from "./app-interface-size";
 import type { AppLanguagePreference, SetAppLanguagePreferenceInput } from "./app-language";
 import type { AppLogoColorPreference, SetAppLogoColorPreferenceInput } from "./app-logo-color";
-import type { BillingPortalRequest, BillingState, BillingStorageRequest } from "./billing";
-import type { BillingDetails, BillingDetailsRequest } from "./billing-details";
-import type { CreditMediaCatalog } from "./credit-media";
-import type {
-  CreditActivity,
-  CreditCheckoutRequest,
-  CreditRedeemRequest,
-  CreditRedeemResult,
-  CreditsState,
-  CreditTransferRequest,
-} from "./credits";
-import type { CustomServerCheckoutRequest, CustomServerCheckoutResult } from "./custom-server-plans";
-import type {
-  CreateHostedServerInput,
-  DeleteHostedServerInput,
-  HostedServerCatalog,
-  HostedServerLifecycleInput,
-  HostedServerList,
-  HostedServerSummary,
-  ServerClaim,
-} from "./hosted-servers";
 import type {
   AcpRegistryEntry,
   AcpRegistryInstallation,
@@ -173,7 +152,6 @@ import type {
   AppInfo,
   AppSetupState,
   BackgroundProcess,
-  CentralAuthState,
   ChatWindowTarget,
   ComputerUseHighlightPlacement,
   ComputerUsePermissionApp,
@@ -184,6 +162,7 @@ import type {
   MacAutomationResult,
   MacAutomationTarget,
   MacPermissionId,
+  OwnerProfile,
   ProviderRuntimeSnapshot,
   RendererTimingReport,
   SaveSetupInput,
@@ -192,7 +171,6 @@ import type {
   UpdatePreference,
   UpdatePreferenceChange,
   UpdateStatus,
-  VerifyEmailCodeInput,
 } from "./ipc-app-auth";
 import type { AppBehaviorPreference, AppBehaviorPreferenceChange } from "./ipc-app-behavior";
 import type {
@@ -381,13 +359,6 @@ import type { HostPersonality } from "./ipc-host-personality";
 import type { HostTimezoneSettings } from "./ipc-host-timezone";
 import type { HostTurnLimits, HostTurnLimitsInput } from "./ipc-host-turn-limits";
 import type {
-  DeleteHostedSiteInput,
-  HostedSiteList,
-  HostedSiteSummary,
-  PublishHostedSiteInput,
-  ReplaceHostedSiteInput,
-} from "./ipc-hosted-sites";
-import type {
   ApplyInstanceTransferInput,
   ExportInstanceInput,
   InstanceExportResult,
@@ -425,64 +396,9 @@ import type {
   SignOutMcpServerInput,
   TestMcpServerInput,
 } from "./ipc-mcp-servers";
-import type {
-  CreditsHold,
-  MediaApprovalRead,
-  ReadMediaApprovalInput,
-  RespondToCreditsHoldInput,
-  RespondToMediaApprovalInput,
-} from "./ipc-media-approval";
-import type { MediaApprovalCreditsSetting, MediaApprovalCreditsUpdate } from "./ipc-media-approval-credits";
+import type { MediaApprovalRead, ReadMediaApprovalInput, RespondToMediaApprovalInput } from "./ipc-media-approval";
 import type { PinnedMessagesSnapshot, SetMessagePinnedInput } from "./ipc-message-pins";
-import type {
-  AddMessagingOrchestratorInput,
-  AddMessagingOrchestratorResult,
-  AddSlackOrchestratorInput,
-  AddSlackOrchestratorResult,
-  AddTelegramOrchestratorInput,
-  AddWhatsAppOrchestratorInput,
-  AnswerWhatsAppRequestInput,
-  ConnectTelegramChatInput,
-  DiscordAccess,
-  DiscordRoleList,
-  HostAddMessagingOrchestratorInput,
-  HostDiscordAccessInput,
-  HostMessagingConnectInput,
-  HostMessagingPlatformInput,
-  HostMessagingWorkspaceInput,
-  HostSetDiscordAccessInput,
-  HostSetMessagingEnabledInput,
-  MessagingOverview,
-  MessagingWorkspaceInput,
-  RemoveWhatsAppSenderInput,
-  SetDiscordAccessInput,
-  SetMessagingEnabledInput,
-  SetSlackEnabledInput,
-  SetTelegramEnabledInput,
-  SetWhatsAppOwnNumberInput,
-  SetWhatsAppSenderReadOnlyInput,
-  SetWhatsAppStatusReactionsInput,
-  SetWhatsAppWorkingMessageInput,
-  SlackOverview,
-  SlackWorkspaceInput,
-  StartWhatsAppLinkInput,
-  TelegramChatInput,
-  TelegramOverview,
-  WhatsAppGroupList,
-  WhatsAppLinkState,
-  WhatsAppOverview,
-  WhatsAppSenderInput,
-} from "./ipc-messaging";
 import type { ProviderModelVisibility, ProviderModelVisibilityChange } from "./ipc-model-visibility";
-import type {
-  NearAgentsInput,
-  NearAllowPaymentInput,
-  NearDepositAddress,
-  NearDepositInput,
-  NearRuleInput,
-  NearWalletCreateInput,
-  NearWalletStatus,
-} from "./ipc-near-wallet";
 import type {
   NotificationOpenedEvent,
   NotificationPreference,
@@ -519,14 +435,6 @@ import type {
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
 import type { HostRemoteChatContent, RemoteChatContentChange } from "./ipc-remote-chat-content";
-import type {
-  ResendRoutineResultInput,
-  RoutineResultConnectionOption,
-  RoutineResultDelivery,
-  RoutineResultDestination,
-  RoutineResultRoutineInput,
-  SetRoutineResultDestinationInput,
-} from "./ipc-routine-results";
 import type {
   CreateRoutineInput,
   DeleteRoutineInput,
@@ -635,17 +543,8 @@ import type {
   WorkflowVersionInput,
   WorkflowWebhookSecret,
 } from "./ipc-workflows";
-import type {
-  LicenseCheckoutRequest,
-  LicensePlanRequest,
-  LicenseRenewalRequest,
-  LicenseState,
-  LicenseUsersRequest,
-} from "./license";
 import type { MarketplaceListingLink } from "./marketplace-links";
-import type { AccountSession } from "./mobile-connect";
 import type { PluginCatalog } from "./plugin-catalog";
-import type { ReferralPageRequest, ReferralState } from "./referral";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { ChannelCompactAvailability } from "./team-protocol/channel-compact-availability-v1";
 
@@ -718,7 +617,6 @@ export const IPC_ENDPOINTS = {
     saveSetup: request<SaveSetupInput, AppSetupState>()("app:save-setup"),
     getAnalyticsPreference: request<undefined, AnalyticsPreference>()("app:get-analytics-preference"),
     getAnalyticsDefault: request<undefined, AnalyticsPreference>()("app:get-analytics-default"),
-    analyticsPreference: event<AnalyticsPreference>()("app:analytics-preference"),
     setAnalyticsPreference: request<SetAnalyticsPreferenceInput, AnalyticsPreference>()("app:set-analytics-preference"),
     reportRendererTiming: request<RendererTimingReport, void>()("app:report-renderer-timing"),
     getApprovalAutomation: request<undefined, ApprovalAutomationPreference>()("app:get-approval-automation"),
@@ -1009,116 +907,6 @@ export const IPC_ENDPOINTS = {
       "provider-admin:delete-custom-provider",
     ),
   },
-  messaging: {
-    getSlackOverview: request<undefined, SlackOverview>()("messaging:get-slack-overview"),
-    connectSlackWorkspace: request<undefined, void>()("messaging:connect-slack-workspace"),
-    disconnectSlackWorkspace: request<SlackWorkspaceInput, void>()("messaging:disconnect-slack-workspace"),
-    reconnectSlackWorkspace: request<SlackWorkspaceInput, void>()("messaging:reconnect-slack-workspace"),
-    setSlackEnabled: request<SetSlackEnabledInput, void>()("messaging:set-slack-enabled"),
-    addSlackOrchestrator: request<AddSlackOrchestratorInput, AddSlackOrchestratorResult>()(
-      "messaging:add-slack-orchestrator",
-    ),
-    getDiscordOverview: request<undefined, MessagingOverview>()("messaging:get-discord-overview"),
-    connectDiscordGuild: request<undefined, void>()("messaging:connect-discord-guild"),
-    disconnectDiscordGuild: request<MessagingWorkspaceInput, void>()("messaging:disconnect-discord-guild"),
-    reconnectDiscordGuild: request<MessagingWorkspaceInput, void>()("messaging:reconnect-discord-guild"),
-    setDiscordEnabled: request<SetMessagingEnabledInput, void>()("messaging:set-discord-enabled"),
-    addDiscordOrchestrator: request<AddMessagingOrchestratorInput, AddMessagingOrchestratorResult>()(
-      "messaging:add-discord-orchestrator",
-    ),
-    getDiscordAccess: request<MessagingWorkspaceInput, DiscordAccess>()("messaging:get-discord-access"),
-    listDiscordRoles: request<MessagingWorkspaceInput, DiscordRoleList>()("messaging:list-discord-roles"),
-    setDiscordAccess: request<SetDiscordAccessInput, DiscordAccess>()("messaging:set-discord-access"),
-    getTelegramOverview: request<undefined, TelegramOverview>()("messaging:get-telegram-overview"),
-    connectTelegramChat: request<ConnectTelegramChatInput, void>()("messaging:connect-telegram-chat"),
-    disconnectTelegramChat: request<TelegramChatInput, void>()("messaging:disconnect-telegram-chat"),
-    reconnectTelegramChat: request<TelegramChatInput, void>()("messaging:reconnect-telegram-chat"),
-    setTelegramEnabled: request<SetTelegramEnabledInput, void>()("messaging:set-telegram-enabled"),
-    addTelegramOrchestrator: request<AddTelegramOrchestratorInput, AddMessagingOrchestratorResult>()(
-      "messaging:add-telegram-orchestrator",
-    ),
-    getWhatsAppOverview: request<undefined, WhatsAppOverview>()("messaging:get-whatsapp-overview"),
-    startWhatsAppLink: request<StartWhatsAppLinkInput, WhatsAppLinkState>()("messaging:start-whatsapp-link"),
-    getWhatsAppLinkState: request<undefined, WhatsAppLinkState>()("messaging:get-whatsapp-link-state"),
-    cancelWhatsAppLink: request<undefined, void>()("messaging:cancel-whatsapp-link"),
-    disconnectWhatsAppNumber: request<MessagingWorkspaceInput, void>()("messaging:disconnect-whatsapp-number"),
-    reconnectWhatsAppNumber: request<MessagingWorkspaceInput, void>()("messaging:reconnect-whatsapp-number"),
-    setWhatsAppEnabled: request<SetMessagingEnabledInput, void>()("messaging:set-whatsapp-enabled"),
-    addWhatsAppOrchestrator: request<AddWhatsAppOrchestratorInput, AddMessagingOrchestratorResult>()(
-      "messaging:add-whatsapp-orchestrator",
-    ),
-    listWhatsAppGroups: request<MessagingWorkspaceInput, WhatsAppGroupList>()("messaging:list-whatsapp-groups"),
-    addWhatsAppSender: request<WhatsAppSenderInput, void>()("messaging:add-whatsapp-sender"),
-    removeWhatsAppSender: request<RemoveWhatsAppSenderInput, void>()("messaging:remove-whatsapp-sender"),
-    answerWhatsAppRequest: request<AnswerWhatsAppRequestInput, void>()("messaging:answer-whatsapp-request"),
-    setWhatsAppOwnNumber: request<SetWhatsAppOwnNumberInput, void>()("messaging:set-whatsapp-own-number"),
-    setWhatsAppWorkingMessage: request<SetWhatsAppWorkingMessageInput, void>()(
-      "messaging:set-whatsapp-working-message",
-    ),
-    setWhatsAppStatusReactions: request<SetWhatsAppStatusReactionsInput, void>()(
-      "messaging:set-whatsapp-status-reactions",
-    ),
-    setWhatsAppSenderReadOnly: request<SetWhatsAppSenderReadOnlyInput, void>()(
-      "messaging:set-whatsapp-sender-read-only",
-    ),
-    hostOverview: scopedRequest<HostMessagingPlatformInput, MessagingOverview, "required">()("messaging:host-overview"),
-    hostConnect: scopedRequest<HostMessagingConnectInput, void, "required">()("messaging:host-connect"),
-    hostDisconnect: scopedRequest<HostMessagingWorkspaceInput, void, "required">()("messaging:host-disconnect"),
-    hostReconnect: scopedRequest<HostMessagingWorkspaceInput, void, "required">()("messaging:host-reconnect"),
-    hostSetEnabled: scopedRequest<HostSetMessagingEnabledInput, void, "required">()("messaging:host-set-enabled"),
-    hostAddOrchestrator: scopedRequest<HostAddMessagingOrchestratorInput, AddMessagingOrchestratorResult, "required">()(
-      "messaging:host-add-orchestrator",
-    ),
-    hostGetDiscordAccess: scopedRequest<HostDiscordAccessInput, DiscordAccess, "required">()(
-      "messaging:host-get-discord-access",
-    ),
-    hostListDiscordRoles: scopedRequest<HostDiscordAccessInput, DiscordRoleList, "required">()(
-      "messaging:host-list-discord-roles",
-    ),
-    hostSetDiscordAccess: scopedRequest<HostSetDiscordAccessInput, DiscordAccess, "required">()(
-      "messaging:host-set-discord-access",
-    ),
-    hostGetWhatsAppOverview: scopedQuery<WhatsAppOverview, "required">()("messaging:host-get-whatsapp-overview"),
-    hostStartWhatsAppLink: scopedRequest<StartWhatsAppLinkInput, WhatsAppLinkState, "required">()(
-      "messaging:host-start-whatsapp-link",
-    ),
-    hostGetWhatsAppLinkState: scopedQuery<WhatsAppLinkState, "required">()("messaging:host-get-whatsapp-link-state"),
-    hostCancelWhatsAppLink: scopedQuery<void, "required">()("messaging:host-cancel-whatsapp-link"),
-    hostDisconnectWhatsAppNumber: scopedRequest<MessagingWorkspaceInput, void, "required">()(
-      "messaging:host-disconnect-whatsapp-number",
-    ),
-    hostReconnectWhatsAppNumber: scopedRequest<MessagingWorkspaceInput, void, "required">()(
-      "messaging:host-reconnect-whatsapp-number",
-    ),
-    hostSetWhatsAppEnabled: scopedRequest<SetMessagingEnabledInput, void, "required">()(
-      "messaging:host-set-whatsapp-enabled",
-    ),
-    hostAddWhatsAppOrchestrator: scopedQuery<AddMessagingOrchestratorResult, "required">()(
-      "messaging:host-add-whatsapp-orchestrator",
-    ),
-    hostListWhatsAppGroups: scopedRequest<MessagingWorkspaceInput, WhatsAppGroupList, "required">()(
-      "messaging:host-list-whatsapp-groups",
-    ),
-    hostAddWhatsAppSender: scopedRequest<WhatsAppSenderInput, void, "required">()("messaging:host-add-whatsapp-sender"),
-    hostRemoveWhatsAppSender: scopedRequest<RemoveWhatsAppSenderInput, void, "required">()(
-      "messaging:host-remove-whatsapp-sender",
-    ),
-    hostAnswerWhatsAppRequest: scopedRequest<AnswerWhatsAppRequestInput, void, "required">()(
-      "messaging:host-answer-whatsapp-request",
-    ),
-    hostSetWhatsAppOwnNumber: scopedRequest<SetWhatsAppOwnNumberInput, void, "required">()(
-      "messaging:host-set-whatsapp-own-number",
-    ),
-    hostSetWhatsAppWorkingMessage: scopedRequest<SetWhatsAppWorkingMessageInput, void, "required">()(
-      "messaging:host-set-whatsapp-working-message",
-    ),
-    hostSetWhatsAppStatusReactions: scopedRequest<SetWhatsAppStatusReactionsInput, void, "required">()(
-      "messaging:host-set-whatsapp-status-reactions",
-    ),
-    hostSetWhatsAppSenderReadOnly: scopedRequest<SetWhatsAppSenderReadOnlyInput, void, "required">()(
-      "messaging:host-set-whatsapp-sender-read-only",
-    ),
-  },
   hostAdmin: {
     getTimezone: scopedQuery<HostTimezoneSettings, "required">()("host-admin:get-timezone"),
     setTimezone: scopedRequest<string | null, HostTimezoneSettings, "required">()("host-admin:set-timezone"),
@@ -1152,12 +940,6 @@ export const IPC_ENDPOINTS = {
     ),
     setCacheExpiryCompaction: scopedRequest<boolean, CacheExpiryCompactionSetting, "required">()(
       "host-admin:set-cache-expiry-compaction",
-    ),
-    getMediaApprovalCredits: scopedQuery<MediaApprovalCreditsSetting, "required">()(
-      "host-admin:get-media-approval-credits",
-    ),
-    setMediaApprovalCredits: scopedRequest<MediaApprovalCreditsUpdate, MediaApprovalCreditsSetting, "required">()(
-      "host-admin:set-media-approval-credits",
     ),
     getClaudeUserSetup: scopedQuery<ClaudeUserSetupSetting, "required">()("host-admin:get-claude-user-setup"),
     setClaudeUserSetup: scopedRequest<boolean, ClaudeUserSetupSetting, "required">()(
@@ -1234,24 +1016,6 @@ export const IPC_ENDPOINTS = {
     disconnect: request<undefined, LinkAccountStatus>()("link-account:disconnect"),
     changed: event<LinkAccountStatus>()("link-account:changed"),
   },
-  nearWallet: {
-    status: request<undefined, NearWalletStatus>()("near-wallet:status"),
-    create: request<NearWalletCreateInput, NearWalletStatus>()("near-wallet:create"),
-    setBudget: request<{ dailyBudgetUsd: string }, NearWalletStatus>()("near-wallet:set-budget"),
-    setAgents: request<NearAgentsInput, NearWalletStatus>()("near-wallet:set-agents"),
-    renewGrant: request<undefined, NearWalletStatus>()("near-wallet:renew-grant"),
-    freeze: request<undefined, NearWalletStatus>()("near-wallet:freeze"),
-    unfreeze: request<undefined, NearWalletStatus>()("near-wallet:unfreeze"),
-    deposit: request<NearDepositInput, NearDepositAddress>()("near-wallet:deposit"),
-    saveRule: request<NearRuleInput, NearWalletStatus>()("near-wallet:save-rule"),
-    removeRule: request<{ domain: string }, NearWalletStatus>()("near-wallet:remove-rule"),
-    allowPayment: request<NearAllowPaymentInput, NearWalletStatus>()("near-wallet:allow-payment"),
-    openSigning: request<undefined, void>()("near-wallet:open-signing"),
-    cancelSigning: request<undefined, NearWalletStatus>()("near-wallet:cancel-signing"),
-    checkBackup: request<undefined, NearWalletStatus>()("near-wallet:check-backup"),
-    disconnect: request<undefined, NearWalletStatus>()("near-wallet:disconnect"),
-    changed: event<NearWalletStatus>()("near-wallet:changed"),
-  },
   vault: {
     list: request<undefined, VaultState>()("vault:list"),
     save: request<VaultSaveInput, VaultState>()("vault:save"),
@@ -1287,56 +1051,10 @@ export const IPC_ENDPOINTS = {
     ),
     hostDisconnect: scopedQuery<OnePasswordConnectorStatus, "required">()("onepassword-connector:host-disconnect"),
   },
-  hostedSites: {
-    list: scopedQuery<HostedSiteList, "required">()("hosted-sites:list"),
-    chooseDirectory: request<undefined, string | null>()("hosted-sites:choose-directory"),
-    publish: request<PublishHostedSiteInput, HostedSiteSummary>()("hosted-sites:publish"),
-    replace: request<ReplaceHostedSiteInput, HostedSiteSummary>()("hosted-sites:replace"),
-    delete: scopedRequest<DeleteHostedSiteInput, void, "required">()("hosted-sites:delete"),
-  },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
     create: request<undefined, RoutineFeed>()("routine-feed:create"),
     remove: request<undefined, RoutineFeed>()("routine-feed:remove"),
-  },
-  billing: {
-    getState: request<undefined, BillingState>()("billing:get-state"),
-    openPortal: request<BillingPortalRequest, void>()("billing:open-portal"),
-    buyStorage: request<BillingStorageRequest, BillingState>()("billing:buy-storage"),
-    getDetails: request<undefined, BillingDetails>()("billing:get-details"),
-    setDetails: request<BillingDetailsRequest, BillingDetails>()("billing:set-details"),
-  },
-  referral: {
-    getState: request<ReferralPageRequest, ReferralState>()("referral:get-state"),
-  },
-  credits: {
-    getState: request<undefined, CreditsState>()("credits:get-state"),
-    getActivity: request<undefined, CreditActivity>()("credits:get-activity"),
-    getCatalog: request<undefined, CreditMediaCatalog>()("credits:get-catalog"),
-    openCheckout: request<CreditCheckoutRequest, void>()("credits:open-checkout"),
-    transfer: request<CreditTransferRequest, CreditsState>()("credits:transfer"),
-    redeem: request<CreditRedeemRequest, CreditRedeemResult>()("credits:redeem"),
-  },
-  license: {
-    getState: request<undefined, LicenseState>()("license:get-state"),
-    openCheckout: request<LicenseCheckoutRequest, void>()("license:open-checkout"),
-    setUsers: request<LicenseUsersRequest, LicenseState>()("license:set-users"),
-    changePlan: request<LicensePlanRequest, LicenseState>()("license:change-plan"),
-    setRenewal: request<LicenseRenewalRequest, LicenseState>()("license:set-renewal"),
-  },
-  hostedServers: {
-    list: request<undefined, HostedServerList>()("hosted-servers:list"),
-    plans: request<undefined, HostedServerCatalog>()("hosted-servers:plans"),
-    create: request<CreateHostedServerInput, HostedServerSummary>()("hosted-servers:create"),
-    openCheckout: request<string, HostedServerSummary>()("hosted-servers:open-checkout"),
-    openCustomCheckout: request<CustomServerCheckoutRequest, CustomServerCheckoutResult>()(
-      "hosted-servers:open-custom-checkout",
-    ),
-    delete: request<DeleteHostedServerInput, void>()("hosted-servers:delete"),
-    lifecycle: request<HostedServerLifecycleInput, void>()("hosted-servers:lifecycle"),
-    wake: request<string, HostedServerSummary>()("hosted-servers:wake"),
-    restart: request<string, HostedServerSummary>()("hosted-servers:restart"),
-    createServerClaim: request<undefined, ServerClaim>()("hosted-servers:create-server-claim"),
   },
   marketplaceAgents: {
     list: request<MarketplaceAgentQuery | undefined, MarketplaceAgentPage>()("marketplace-agents:list"),
@@ -1356,19 +1074,12 @@ export const IPC_ENDPOINTS = {
     takePendingLink: request<undefined, string | null>()("agent-templates:take-pending-link"),
     openLink: event<string>()("agent-templates:open-link"),
   },
-  auth: {
-    getState: request<undefined, CentralAuthState>()("auth:get-state"),
-    retry: request<undefined, CentralAuthState>()("auth:retry"),
-    requestEmailCode: request<string, CentralAuthState>()("auth:request-email-code"),
-    verifyEmailCode: request<VerifyEmailCodeInput, CentralAuthState>()("auth:verify-email-code"),
-    updateName: request<string, CentralAuthState>()("auth:update-name"),
-    updateAvatar: request<AvatarImageInput | null, CentralAuthState>()("auth:update-avatar"),
-    updateChatColor: request<AvatarColor | null, CentralAuthState>()("auth:update-chat-color"),
-    listAccountSessions: request<undefined, AccountSession[]>()("auth:list-account-sessions"),
-    revokeAccountSession: request<string, void>()("auth:revoke-account-session"),
-    logout: request<undefined, CentralAuthState>()("auth:logout"),
-    openCompanySignIn: request<undefined, CentralAuthState>()("auth:open-company-sign-in"),
-    event: event<CentralAuthState>()("auth:event"),
+  profile: {
+    get: request<undefined, OwnerProfile>()("profile:get"),
+    updateName: request<string, OwnerProfile>()("profile:update-name"),
+    updateAvatar: request<AvatarImageInput | null, OwnerProfile>()("profile:update-avatar"),
+    updateChatColor: request<AvatarColor | null, OwnerProfile>()("profile:update-chat-color"),
+    changed: event<OwnerProfile>()("profile:changed"),
   },
   update: {
     getStatus: request<undefined, UpdateStatus>()("update:get-status"),
@@ -1508,11 +1219,6 @@ export const IPC_ENDPOINTS = {
     readPendingApproval: scopedRequest<ReadPendingApprovalInput, AgentApproval | null>()("agent:read-pending-approval"),
     readMediaApproval: scopedRequest<ReadMediaApprovalInput, MediaApprovalRead>()("agent:read-media-approval"),
     respondToMediaApproval: scopedRequest<RespondToMediaApprovalInput, void>()("agent:respond-to-media-approval"),
-    respondToCreditsHold: scopedRequest<RespondToCreditsHoldInput, CreditsHold | null>()(
-      "agent:respond-to-credits-hold",
-    ),
-    setCreditsAskMuted: scopedRequest<{ muted: boolean }, void>()("agent:set-credits-ask-muted"),
-    readCreditsAskMuted: scopedQuery<{ muted: boolean }>()("agent:read-credits-ask-muted"),
     listPendingPrompts: scopedQuery<AgentRuntimePrompt[]>()("agent:list-pending-prompts"),
     respondToBrowserSecret: scopedRequest<LocalBrowserSecretResponse, void>()("agent:respond-to-browser-secret"),
     respondToBrowserTakeover: scopedRequest<RespondToBrowserTakeoverInput, void>()("agent:respond-to-browser-takeover"),
@@ -1618,17 +1324,6 @@ export const IPC_ENDPOINTS = {
     sourceSync: scopedRequest<CrmSourceInput, CrmApplyResult>()("crm:source-sync"),
     settings: scopedQuery<CrmSettings>()("crm:settings"),
     setSettings: scopedRequest<CrmSettings, CrmSettings>()("crm:set-settings"),
-  },
-  routineResults: {
-    options: scopedQuery<RoutineResultConnectionOption[], "required">()("routine-results:options"),
-    destination: scopedRequest<RoutineResultRoutineInput, RoutineResultDestination | null, "required">()(
-      "routine-results:destination",
-    ),
-    setDestination: scopedRequest<SetRoutineResultDestinationInput, RoutineResultDestination | null, "required">()(
-      "routine-results:set-destination",
-    ),
-    deliveries: request<RoutineResultRoutineInput, RoutineResultDelivery[]>()("routine-results:deliveries"),
-    resend: request<ResendRoutineResultInput, void>()("routine-results:resend"),
   },
   agentAttachments: {
     importAttachmentData: scopedRequest<AttachmentDataInput[], DraftAttachment[]>()("agent:import-attachment-data"),
@@ -1879,28 +1574,19 @@ export const IPC_GROUP_PATHS = {
   customAgents: "customAgents",
   acpRegistry: "acpRegistry",
   providerAdmin: "providerAdmin",
-  messaging: "messaging",
   hostAdmin: "hostAdmin",
   githubConnector: "githubConnector",
   onePasswordConnector: "onePasswordConnector",
   bitwardenConnector: "bitwardenConnector",
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",
-  nearWallet: "nearWallet",
   vault: "vault",
-  hostedSites: "hostedSites",
   routineFeed: "routineFeed",
   workflows: "workflows",
   crm: "crm",
-  routineResults: "routineResults",
-  billing: "billing",
-  referral: "referral",
-  credits: "credits",
-  license: "license",
-  hostedServers: "hostedServers",
   marketplaceAgents: "marketplaceAgents",
   agentTemplates: "agentTemplates",
-  auth: "auth",
+  profile: "profile",
   update: "update",
   notifications: "notifications",
   agent: "agent",

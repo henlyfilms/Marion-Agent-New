@@ -11,8 +11,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { Effect, Exit, Schema } from "effect";
 import { type AgentMarketplaceFailure, AgentMarketplaceService } from "../src/main/agent-marketplace-service";
-import { CentralAuthOperationError } from "../src/main/central-auth-effects";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { type CatalogSource, CatalogUnavailable } from "../src/main/offline-catalog";
 import { SkillMarketplaceFailure } from "../src/main/skill-marketplace-service";
 
 type AgentMarketplaceDependencies = ConstructorParameters<typeof AgentMarketplaceService>;
@@ -153,12 +152,20 @@ async function scenario(
   const receipts: string[] = [];
   let phase = "service setup";
   let receiptAttempts = 0;
-  class ReceiptAuth extends CentralAuthManager {
-    override requestAuthorized<T>(
+  class ReceiptAuth implements CatalogSource {
+    resolveApiUrl(path: string): string {
+      return path;
+    }
+
+    downloadAuthorized(): Effect.Effect<Uint8Array, CatalogUnavailable> {
+      return Effect.fail(new CatalogUnavailable({ cause: "unexpected download" }));
+    }
+
+    requestAuthorized<T>(
       path: string,
       init: RequestInit,
       decode: (value: unknown) => T,
-    ): Effect.Effect<T, CentralAuthOperationError> {
+    ): Effect.Effect<T, CatalogUnavailable> {
       return Effect.gen(function* () {
         if (init.method === "GET") {
           assert.equal(path, `/v1/marketplace/agents/${detail.id}/listing`);
@@ -175,7 +182,7 @@ async function scenario(
         if (options.receiptDefect) return yield* Effect.die(new Error("Test receipt defect."));
         if (options.receiptInterrupt) return yield* Effect.interrupt;
         receipts.push(receiptId);
-        if (options.receiptFailure) return yield* Effect.fail(new CentralAuthOperationError({ cause: "test-receipt" }));
+        if (options.receiptFailure) return yield* Effect.fail(new CatalogUnavailable({ cause: "test-receipt" }));
         return decode({ installed: true });
       });
     }
@@ -245,13 +252,7 @@ async function scenario(
     uninstall: ({ skillId }) => Effect.sync(() => void skillUninstalls.push(skillId)),
   };
   try {
-    const auth = new ReceiptAuth({
-      apiUrl: "https://example.invalid",
-      storagePath: join(workspace, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    });
+    const auth = new ReceiptAuth();
     const service = new AgentMarketplaceService(auth, agentStore, skillStore);
     const input: InstallMarketplaceAgentInput = { listingId: detail.id, timezone, receiptId: randomUUID() };
     if (options.update) {

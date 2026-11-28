@@ -18,7 +18,6 @@ import { permanentInviteExpiresAt } from "@openbot/contracts/invite-links";
 import {
   type AvatarColor,
   type AvatarImageInput,
-  type CentralAuthUser,
   isAvatarColor,
   type TeamInviteSummary,
   type TeamMemberSummary,
@@ -38,6 +37,14 @@ import {
   writeFileAtomically,
 } from "../backend/atomic-json-file";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+
+interface TeamAccount {
+  id: string;
+  email: string;
+  name: string | null;
+  avatarUrl: string | null;
+  chatColor?: AvatarColor | null;
+}
 
 class TeamStoreFiles extends Context.Service<
   TeamStoreFiles,
@@ -297,7 +304,7 @@ export class TeamStore {
   ).bind(this);
 
   readonly activateAccount = Effect.fn("TeamStore.activateAccount")(
-    function* (this: TeamStore, user: CentralAuthUser): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
+    function* (this: TeamStore, user: TeamAccount): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
       const hosts = this.#file.hosts;
       const unbound = hosts.find((host) => {
@@ -391,7 +398,7 @@ export class TeamStore {
     return this.#state?.members.find((member) => member.role === "owner")?.id ?? null;
   }
 
-  getOwnerAnalyticsIdentity(): Pick<CentralAuthUser, "id" | "email"> | null {
+  getOwnerAnalyticsIdentity(): Pick<TeamAccount, "id" | "email"> | null {
     const owner = this.#state?.members.find((member) => member.role === "owner");
     return owner?.accountId && owner.email ? { id: owner.accountId, email: owner.email } : null;
   }
@@ -400,7 +407,7 @@ export class TeamStore {
     return this.#state?.members.find((member) => member.id === memberId)?.accountId ?? null;
   }
 
-  assertOwnerAccount(user: CentralAuthUser): void {
+  assertOwnerAccount(user: TeamAccount): void {
     const owner = this.#state?.members.find((member) => member.role === "owner");
     if (!owner?.email) {
       throw new TeamStoreError(sourceText("error.team.ownerNotLinked"));
@@ -496,7 +503,7 @@ export class TeamStore {
     function* (
       this: TeamStore,
       serverName: string,
-      user: CentralAuthUser,
+      user: TeamAccount,
       logo?: AvatarImageInput | null,
       options: { serverId?: string } = {},
     ): Effect.fn.Return<TeamIdentity, RemoteWorkflowError, TeamStoreFiles> {
@@ -920,7 +927,7 @@ export class TeamStore {
     function* (
       this: TeamStore,
       serverId: string,
-      user: CentralAuthUser,
+      user: TeamAccount,
     ): Effect.fn.Return<string[], RemoteWorkflowError, TeamStoreFiles> {
       const host = this.#file.hosts.find((candidate) => candidate.serverId === serverId);
       const owner = host ? hostOwner(host) : undefined;
@@ -1131,7 +1138,7 @@ export class TeamStore {
     function* (
       this: TeamStore,
       token: string,
-      user: CentralAuthUser,
+      user: TeamAccount,
     ): Effect.fn.Return<AuthenticatedMember, RemoteWorkflowError, TeamStoreFiles> {
       const state = yield* remoteDecode(() => this.#requireState());
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
@@ -1184,7 +1191,7 @@ export class TeamStore {
   readonly loginWithAccount = Effect.fn("TeamStore.loginWithAccount")(
     function* (
       this: TeamStore,
-      user: CentralAuthUser,
+      user: TeamAccount,
     ): Effect.fn.Return<AuthenticatedMember, RemoteWorkflowError, TeamStoreFiles> {
       const state = yield* remoteDecode(() => this.#requireState());
       const email = yield* remoteDecode(() => normalizeEmail(user.email));
@@ -1399,7 +1406,7 @@ export class TeamStore {
   ).bind(this);
 
   readonly syncAccount = Effect.fn("TeamStore.syncAccount")(
-    function* (this: TeamStore, user: CentralAuthUser): Effect.fn.Return<boolean, RemoteWorkflowError, TeamStoreFiles> {
+    function* (this: TeamStore, user: TeamAccount): Effect.fn.Return<boolean, RemoteWorkflowError, TeamStoreFiles> {
       yield* remoteDecode(() => this.#requireState());
       if (!(yield* remoteDecode(() => this.#applyAccount(user)))) return false;
       yield* this.#persistEffect();
@@ -1409,7 +1416,7 @@ export class TeamStore {
     Effect.uninterruptible,
   ).bind(this);
 
-  #applyAccount(user: CentralAuthUser): boolean {
+  #applyAccount(user: TeamAccount): boolean {
     const state = this.#requireState();
     const email = normalizeEmail(user.email);
     const member =

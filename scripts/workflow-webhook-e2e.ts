@@ -107,8 +107,6 @@ try {
       stopDelivery: () => Effect.void,
       generateText: () => Effect.fail({ message: "No model step runs in this test." }),
       notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No output posts in this test.")),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",

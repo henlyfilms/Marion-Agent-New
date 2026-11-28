@@ -36,7 +36,6 @@ export default defineConfig({
           "@openbot/team-client",
           "@openbot/telemetry",
           "@openbot/user-errors",
-          "@openbot/whatsapp",
         ],
       }),
     ],

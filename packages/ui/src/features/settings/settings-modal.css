@@ -240,13 +240,6 @@
   gap: var(--openbot-space-4);
 }
 
-.settings-modal-row-title {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-lg);
-}
-
 .settings-modal :where(.ui-item-title, .ui-switch-label) {
   font-size: var(--openbot-text-lg);
   line-height: var(--openbot-leading-lg);
@@ -604,16 +597,6 @@
   gap: var(--openbot-space-1);
 }
 
-.settings-modal-readonly-value {
-  min-width: 180px;
-  max-width: 300px;
-  overflow-wrap: anywhere;
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
-  text-align: end;
-  user-select: text;
-}
-
 .settings-modal-profile-photo-trigger {
   border-radius: var(--openbot-radius-pill);
 }
@@ -727,8 +710,7 @@
   }
 
   .settings-identity-name-row,
-  .settings-identity-image-row,
-  .settings-modal-account-email-row {
+  .settings-identity-image-row {
     align-items: flex-start;
     flex-direction: column;
   }
@@ -748,17 +730,10 @@
     position: static;
   }
 
-  .settings-identity-image-control,
-  .settings-modal-account-email-row .ui-item-actions {
+  .settings-identity-image-control {
     width: 100%;
     max-width: none;
     justify-content: space-between;
-  }
-
-  .settings-modal-readonly-value {
-    min-width: 0;
-    max-width: none;
-    text-align: start;
   }
 
   .settings-modal-save-bar {
@@ -860,8 +835,7 @@
   padding: calc(var(--openbot-space-2) + var(--openbot-space-0-5)) var(--openbot-space-4);
 }
 
-.settings-modal-page :where(.ui-item-title, .ui-switch-label),
-.settings-modal-page .settings-modal-row-title {
+.settings-modal-page :where(.ui-item-title, .ui-switch-label) {
   font-size: var(--openbot-text-lg);
   font-weight: var(--openbot-weight-regular);
   line-height: var(--openbot-leading-lg);

@@ -151,12 +151,9 @@ const Conversation = createSimpleContext({
       setTurnProgress,
     } = useTurns();
     const { clearUiErrors } = useUiErrors();
-    const { centralAuth } = useAuth();
+    const { owner } = useAuth();
     const prefetchedConversationPages = new Map<string, ConversationPage>();
-    const signedInAccount = createMemo(() => {
-      const auth = centralAuth();
-      return auth.status === "signed_in" ? auth.user.id : null;
-    });
+    const signedInAccount = createMemo(() => owner()?.id ?? null);
     createEffect(signedInAccount, (account, previous) => {
       if (previous === undefined || account === previous) return;
       prefetchedConversationPages.clear();

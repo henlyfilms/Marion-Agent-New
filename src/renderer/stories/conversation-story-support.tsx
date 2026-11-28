@@ -98,7 +98,6 @@ export const CONVERSATION_STORY_ARGS: Parameters<typeof Conversation>[0] = {
   browserControlState: { sessions: [] },
   server: STORY_SERVERS[0],
   presence: STORY_PRESENCE,
-  currentUserEmail: "person@example.com",
   isOwnSender: (senderId) => senderId === "member-self",
   prompt: undefined,
   approval: undefined,

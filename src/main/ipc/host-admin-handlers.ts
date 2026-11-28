@@ -9,14 +9,12 @@ import {
   isPromptCacheTtl,
   isProviderEnvironmentProvider,
   isSkillLearningMode,
-  type MediaApprovalCreditsUpdate,
   PROVIDER_ENVIRONMENT_LIMITS,
   type PromptCacheTtl,
   type ProviderEnvironmentProvider,
   type ProviderEnvironmentUpdate,
   type ProviderEnvironmentVariableInput,
   parseHostTurnLimitsInput,
-  parseMediaApprovalCreditsUpdate,
   parseProviderModelVisibilityChange,
   parseProviderModelVisibilityProvider,
 } from "@openbot/contracts/ipc";
@@ -29,7 +27,6 @@ import type { ClaudeCompactWindowControl } from "../claude-compact-window-prefer
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
 import type { HostTurnLimitsPreferenceStore } from "../host-turn-limits-preference-store";
 import type { MachineAlertMonitor } from "../machine-alerts";
-import type { MediaApprovalCreditsControl } from "../media-approval-credits-preference-store";
 import type { MemoryReviewPreferenceStore } from "../memory-review-preference-store";
 import type { ModelVisibility } from "../model-visibility";
 import type { PromptCacheTtlPreferenceStore } from "../prompt-cache-ttl-preference-store";
@@ -56,7 +53,6 @@ interface HostAdminIpcDependencies {
   promptCacheTtl: Pick<PromptCacheTtlPreferenceStore, "get" | "set">;
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
-  mediaApprovalCredits: MediaApprovalCreditsControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
   providerEnvironment: Pick<ProviderEnvironmentControl, "get" | "set">;
   modelVisibility: Pick<ModelVisibility, "settings" | "set">;
@@ -75,7 +71,6 @@ export function hostAdminIpcHandlers({
   promptCacheTtl,
   claudeUserSetup,
   cacheExpiryCompaction,
-  mediaApprovalCredits,
   claudeCompactWindow,
   providerEnvironment,
   modelVisibility,
@@ -127,10 +122,6 @@ export function hostAdminIpcHandlers({
       setCacheExpiryCompaction: scopedHandler(parseCacheExpiryCompaction, (enabled) =>
         runCauseEffect(cacheExpiryCompaction.set(enabled)),
       ),
-      getMediaApprovalCredits: scopedQueryHandler(() => mediaApprovalCredits.get()),
-      setMediaApprovalCredits: scopedHandler(parseMediaApprovalCredits, (update) =>
-        runCauseEffect(mediaApprovalCredits.set(update)),
-      ),
       getClaudeCompactWindow: scopedQueryHandler(() => claudeCompactWindow.get()),
       setClaudeCompactWindow: scopedHandler(parseClaudeCompactWindow, (tokens) =>
         runCauseEffect(claudeCompactWindow.set(tokens)),
@@ -159,12 +150,6 @@ function parseClaudeUserSetup(value: unknown): boolean {
 function parseCacheExpiryCompaction(value: unknown): boolean {
   if (typeof value !== "boolean") throw new Error("Invalid cache expiry compaction setting.");
   return value;
-}
-
-function parseMediaApprovalCredits(value: unknown): MediaApprovalCreditsUpdate {
-  const update = parseMediaApprovalCreditsUpdate(value);
-  if (!update) throw new Error("Invalid media approval credits.");
-  return update;
 }
 
 function parseClaudeCompactWindow(value: unknown): number | null {

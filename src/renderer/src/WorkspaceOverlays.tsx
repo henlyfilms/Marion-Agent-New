@@ -1,4 +1,4 @@
-import { type CentralAuthUser, LOCAL_SERVER_ID, type ServerSummary } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID, type OwnerProfile, type ServerSummary } from "@openbot/contracts/ipc";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { PROVIDER_DETECTION_CAPABILITY } from "@openbot/contracts/team-protocol/provider-detection-v1";
 import { VAULT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-import-v1";
@@ -10,12 +10,10 @@ import { isAgentAccount } from "@openbot/ui/components/provider-accounts";
 import type { AcpRegistrySettingsApi } from "@openbot/ui/features/custom-providers/AcpRegistrySettings";
 import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-providers/CustomAgentSettings";
 import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnostics/provider-diagnostics";
-import type { HostedSiteDeleteResult } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, Loading, Show, untrack } from "solid-js";
 import { actionToast } from "./action-toast";
-import { desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
 import { useAuth } from "./features/account/account-context";
 import { useAgents } from "./features/agents/agents-context";
@@ -44,7 +42,6 @@ import { useUpdates } from "./features/updates/updates-context";
 import { useWhatsNew } from "./features/updates/whats-new-context";
 import { usePlanLimitRows } from "./features/usage/plan-limit-rows";
 import { createLinkAccountStore } from "./features/vault/stores/link-account-store";
-import { createNearWalletStore } from "./features/vault/stores/near-wallet-store";
 import { createVaultStore } from "./features/vault/stores/vault-store";
 import { desktopVaultCalls, hostVaultCalls } from "./features/vault/vault-port";
 import { useWindowPage } from "./features/window/window-page-context";
@@ -62,7 +59,7 @@ import {
 } from "./WorkspaceOverlayViews";
 
 interface AccountProps {
-  account: () => CentralAuthUser;
+  account: () => OwnerProfile;
 }
 
 export function WorkspaceOverlays(props: AccountProps) {
@@ -284,7 +281,6 @@ function ServerSettings() {
       apiKeys: vaultApiKeys(),
       twoStep: vaultTwoStep(),
       link: local ? createLinkAccountStore() : undefined,
-      near: local ? createNearWalletStore() : undefined,
       nearAgents,
       listAgents: () => appPort().agent.listAgents(serverId),
     };
@@ -503,18 +499,8 @@ function ServerSettings() {
               ? () => switchToManageProviders(server())
               : undefined
           }
-          hostedSites={
-            serverSupportsCapability(server(), "hosted-sites-v1")
-              ? {
-                  api: appPort().hostedSites,
-                  onOpenSite: (url) => void appPort().openUrl(url),
-                  trackDelete: trackHostedSiteDelete,
-                }
-              : undefined
-          }
           hostTimezone={{}}
           hostTurnLimits={{}}
-          mediaApprovalCredits={{}}
           hostPersonality={{}}
           hostMemoryLimit={{}}
           memoryReview={{}}
@@ -560,17 +546,6 @@ function ServerSettings() {
   );
 }
 
-function trackHostedSiteDelete(): (result: HostedSiteDeleteResult) => void {
-  const analytics = desktopAnalytics.scope();
-  return (result) =>
-    analytics.track("hosted_site_action", {
-      action: "delete",
-      entry_point: "settings",
-      result,
-      ...(result === "failed" ? { failure_code: "delete_failed" } : {}),
-    });
-}
-
 function AppSettings(props: AccountProps) {
   const windowPage = useWindowPage();
   const platform = usePlatform();
@@ -612,7 +587,6 @@ function AppSettings(props: AccountProps) {
     notificationFocusRequest,
     setAppSettingsOpen,
     appSettingsTab,
-    hostedServerDeleteRequest,
     generalSettings,
     builtInDisplayGeometry,
     updateGeneralSettings,
@@ -651,20 +625,9 @@ function AppSettings(props: AccountProps) {
         onCancelIdleRestart={updates.cancelIdleRestart}
         onRestartNow={updates.restartNow}
         account={props.account()}
-        onUpdateAccountName={auth.updateAccountName}
-        onUpdateAccountAvatar={auth.updateAccountAvatar}
+        onUpdateAccountName={auth.updateOwnerName}
+        onUpdateAccountAvatar={auth.updateOwnerAvatar}
         onSetChatColor={auth.setChatColor}
-        onListAccountSessions={auth.listAccountSessions}
-        onRevokeAccountSession={auth.revokeAccountSession}
-        onSignOut={platform.landingPreview ? undefined : auth.logoutCentralAccount}
-        billingApi={appPort().billing}
-        referralApi={appPort().referral}
-        licenseApi={appPort().license}
-        creditsApi={appPort().credits}
-        onCreditsChange={windowPage.adoptCredits}
-        onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
-        onContactUs={() => void appPort().openExternal("hosted-server-contact")}
-        hostedServersApi={appPort().hostedServers}
         codexLiveAccess={codexLiveAccess()}
         liveVoiceAccount={liveVoiceAccount()}
         onConnectCodex={() => {
@@ -677,7 +640,6 @@ function AppSettings(props: AccountProps) {
         notificationFocusRequest={notificationFocusRequest()}
         restoreFocusTarget={appSettingsRestoreTarget()}
         openTab={appSettingsTab()}
-        hostedServerDeleteRequest={hostedServerDeleteRequest()}
       />
     </Loading>
   );

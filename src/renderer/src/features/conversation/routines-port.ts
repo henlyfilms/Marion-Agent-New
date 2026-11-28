@@ -1,18 +1,12 @@
-import {
-  LOCAL_SERVER_ID,
-  type OpenBotDesktopApi,
-  type RoutineFields,
-  type RoutineLimitPolicy,
-  type RoutineMissedPolicy,
-  type RoutineResultConnectionOption,
-  type RoutineResultDelivery,
-  type RoutineResultDestination,
-  type RoutineResultRoutineInput,
-  type RoutineRunFields,
-  type RoutineRunPlace,
-  type RoutineSchedule,
-  type SetRoutineResultDestinationInput,
-  type TestRoutineInput,
+import type {
+  OpenBotDesktopApi,
+  RoutineFields,
+  RoutineLimitPolicy,
+  RoutineMissedPolicy,
+  RoutineRunFields,
+  RoutineRunPlace,
+  RoutineSchedule,
+  TestRoutineInput,
 } from "@openbot/contracts/ipc";
 import type { EventRoutine, EventRoutineOwner, EventRoutineTriggerInput } from "@openbot/contracts/ipc-events";
 import type { EventRoutinesApi, RoutineWebhooksApi } from "./routine-webhooks-api";
@@ -37,17 +31,6 @@ interface RoutineSaveResult {
   secret: string | null;
 }
 
-interface RoutineResultsPort {
-  options: () => Promise<RoutineResultConnectionOption[]>;
-  destination: (routineId: string) => Promise<RoutineResultDestination | null>;
-  setDestination: (
-    routineId: string,
-    destination: { connectionId: string; placeId: string; placeName: string } | null,
-  ) => Promise<RoutineResultDestination | null>;
-  deliveries?: (routineId: string) => Promise<RoutineResultDelivery[]>;
-  resend?: (runId: string) => Promise<void>;
-}
-
 export interface RoutinesPort {
   ownerId: string;
   ownerNoun: "agent" | "channel";
@@ -63,35 +46,6 @@ export interface RoutinesPort {
   runCommand?: (routineId: string) => Promise<string>;
   subscribe: (reload: () => void) => () => void;
   events?: { owner: EventRoutineOwner; api: RoutineWebhooksApi };
-  results?: RoutineResultsPort;
-}
-
-export interface RoutineResultsCalls {
-  options: () => Promise<RoutineResultConnectionOption[]>;
-  destination: (input: RoutineResultRoutineInput) => Promise<RoutineResultDestination | null>;
-  setDestination: (input: SetRoutineResultDestinationInput) => Promise<RoutineResultDestination | null>;
-}
-
-function agentRoutineResults(agentId: string, serverId?: string | RoutineResultsCalls): RoutineResultsPort {
-  if (typeof serverId === "object")
-    return {
-      options: () => serverId.options(),
-      destination: (routineId) => serverId.destination({ agentId, routineId }),
-      setDestination: (routineId, destination) => serverId.setDestination({ agentId, routineId, destination }),
-    };
-  const api = window.openbot.routineResults;
-  const server = serverId ?? LOCAL_SERVER_ID;
-  const destinations: RoutineResultsPort = {
-    options: () => api.options(server),
-    destination: (routineId) => api.destination({ agentId, routineId }, server),
-    setDestination: (routineId, destination) => api.setDestination({ agentId, routineId, destination }, server),
-  };
-  if (serverId) return destinations;
-  return {
-    ...destinations,
-    deliveries: (routineId) => api.deliveries({ agentId, routineId }),
-    resend: (runId) => api.resend({ agentId, runId }),
-  };
 }
 
 export type AgentRoutinesApi = Pick<
@@ -105,10 +59,8 @@ export function agentRoutinesPort(
   localHost = false,
   api: AgentRoutinesApi = window.openbot.agent,
   runPlace = localHost,
-  resultsServerId?: string | RoutineResultsCalls,
   onceSchedule = localHost,
 ): RoutinesPort {
-  const results = localHost || resultsServerId ? agentRoutineResults(agentId, resultsServerId) : undefined;
   return {
     ownerId: agentId,
     ownerNoun: "agent",
@@ -135,7 +87,6 @@ export function agentRoutinesPort(
       await api.testRoutine({ agentId, routineId });
     },
     ...(runCommand ? { runCommand: (routineId: string) => runCommand({ agentId, routineId }) } : {}),
-    ...(results ? { results } : {}),
     subscribe: (reload) => {
       const stopEvents = api.onEvent((event) => {
         if (event.type === "routines-changed" && event.agentId === agentId) reload();
@@ -197,12 +148,9 @@ export function channelRoutinesPort(
 export function eventRoutinesPort(
   owner: EventRoutineOwner,
   api: EventRoutinesApi,
-  legacy: Pick<
-    RoutinesPort,
-    "listRuns" | "subscribe" | "runCommand" | "missedPolicy" | "onceSchedule" | "runIn" | "results"
-  >,
+  legacy: Pick<RoutinesPort, "listRuns" | "subscribe" | "runCommand" | "missedPolicy" | "onceSchedule" | "runIn">,
 ): RoutinesPort {
-  const { runCommand, results } = legacy;
+  const { runCommand } = legacy;
   const recoveryRuns = api.listRuns;
   const missedPolicyKept = legacy.missedPolicy || recoveryRuns !== undefined;
   return {
@@ -238,7 +186,6 @@ export function eventRoutinesPort(
     remove: (routineId) => api.deleteRoutine({ id: routineId, owner }),
     test: (routineId) => api.testRoutine({ id: routineId, owner }),
     ...(runCommand ? { runCommand } : {}),
-    ...(results ? { results } : {}),
     subscribe: legacy.subscribe,
   };
 }

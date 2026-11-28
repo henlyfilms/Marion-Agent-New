@@ -379,52 +379,6 @@ async function askTeammateInThread(leadId: string, teammateId: string, mode: str
   return { turns: turns(), outcome: ended.outcome, error: ended.error, answer, errors: errorsFor(leadId, since) };
 }
 
-async function askTeammateFromWhatsApp(leadId: string, teammateId: string, mode: string) {
-  const since = events.length;
-  const ends: { status: string; followUp: boolean; answer: string | null }[] = [];
-  const stopListening = agents.messaging.onActivity((activity) => {
-    if (activity.type === "finished" && activity.link.platformChannelId === `${mode}@s.whatsapp.net`)
-      ends.push({ status: activity.status, followUp: activity.followUp, answer: activity.answer });
-  });
-  try {
-    const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
-    agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
-    const received = await runCauseEffect(
-      agents.messaging.receive({
-        connectionId: connection.connectionId,
-        agentId: leadId,
-        platformChannelId: `${mode}@s.whatsapp.net`,
-        threadKey: mode,
-        isDirect: true,
-        title: "Client",
-        text: `Ask the team. ${calls({
-          tool: "send_message",
-          arguments: { recipientAgentIds: [teammateId], text: `TEAM-QUESTION mode:${mode}`, expectsReply: true },
-        })}`,
-        sourcePaths: [],
-        origin: { authorId: "48200000000", authorName: "Client", platformMessageId: `${mode}-message` },
-        idempotencyKey: `whatsapp:${mode}`,
-      }),
-    );
-    assert.equal(received.status, "queued");
-    const linkId = received.status === "queued" ? received.link.linkId : "";
-    await waitFor(`the conversation's ${mode} result request to end`, () =>
-      ends.some((end) => end.followUp && end.status !== "interrupted"),
-    );
-    await waitFor(
-      "the conversation's requests to settle",
-      () => mailbox.unresolvedMessagingDeliveries(linkId).length === 0,
-    );
-    return {
-      turns: fakeTurns().filter((turn) => turn.kind === "result" && turn.mode === mode),
-      ends,
-      errors: errorsFor(leadId, since),
-    };
-  } finally {
-    stopListening();
-  }
-}
-
 async function askInChannel(leadId: string, mode: string) {
   const person = { id: "local", name: "Alex" };
   const channelId = randomUUID();
@@ -718,36 +672,6 @@ try {
     assert.equal(outcome.turns.length, 2, `The result runs again only once: ${JSON.stringify(outcome)}`);
     assert.equal(outcome.outcome, "failed");
     assert.equal(outcome.error, TEAMMATE_NO_ANSWER);
-    return outcome;
-  });
-
-  await check("in a WhatsApp conversation, an empty turn after a teammate result runs once more", async () => {
-    const outcome = await askTeammateFromWhatsApp(lead.id, alpha.id, "chat-empty-once");
-    assert.deepEqual(
-      outcome.turns.map((turn) => [turn.model, turn.empty]),
-      [
-        [PRIMARY, true],
-        [PRIMARY, false],
-      ],
-      JSON.stringify(outcome),
-    );
-    assert.deepEqual(
-      outcome.ends.filter((end) => end.followUp),
-      [{ status: "completed", followUp: true, answer: "Team done." }],
-      "The conversation gets the answer, and no end of the empty run.",
-    );
-    assert.deepEqual(outcome.errors, []);
-    return outcome;
-  });
-
-  await check("in a WhatsApp conversation, a second empty run of the same result fails the request", async () => {
-    const outcome = await askTeammateFromWhatsApp(lead.id, alpha.id, "chat-empty-always");
-    assert.equal(outcome.turns.length, 2, `The result runs again only once: ${JSON.stringify(outcome)}`);
-    assert.deepEqual(
-      outcome.ends.filter((end) => end.followUp),
-      [{ status: "failed", followUp: true, answer: null }],
-    );
-    assert.deepEqual(outcome.errors, [TEAMMATE_NO_ANSWER]);
     return outcome;
   });
 

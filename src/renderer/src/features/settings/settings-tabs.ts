@@ -3,8 +3,6 @@ import type { AppTextKey } from "@openbot/i18n";
 import {
   Bell,
   CircleArrowDown,
-  CreditCard,
-  Gift,
   Keyboard,
   Mic,
   MousePointer2,
@@ -12,7 +10,6 @@ import {
   PanelRight,
   PanelTop,
   Power,
-  Server,
   Settings,
   UserRound,
 } from "@openbot/ui";
@@ -29,10 +26,7 @@ export type SettingsTab =
   | "agent-dock"
   | "computer-use"
   | "profile"
-  | "billing"
-  | "referral"
-  | "updates"
-  | "hosted-servers";
+  | "updates";
 
 type SettingsRow = {
   titleKey: AppTextKey;
@@ -152,22 +146,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     ],
   },
   {
-    value: "billing",
-    titleKey: "settings.tab.billing.title",
-    descriptionKey: "settings.tab.billing.description",
-    icon: CreditCard,
-    group: "settings.sections.group.account",
-    rows: [],
-  },
-  {
-    value: "referral",
-    titleKey: "settings.tab.referral.title",
-    descriptionKey: "settings.tab.referral.description",
-    icon: Gift,
-    group: "settings.sections.group.account",
-    rows: [],
-  },
-  {
     value: "app-behavior",
     titleKey: "settings.appBehavior.title",
     descriptionKey: "settings.tab.appBehavior.description",
@@ -240,13 +218,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.updates.managed.title", descriptionKey: "settings.updates.managed.description" },
     ],
   },
-  {
-    value: "hosted-servers",
-    titleKey: "settings.tab.hostedServers.title",
-    descriptionKey: "settings.tab.hostedServers.description",
-    icon: Server,
-    rows: [],
-  },
 ];
 
 export function navItem(tab: SettingsTab): SettingsNavItem {
@@ -259,7 +230,6 @@ export function settingsTabShown(
   tab: SettingsTab,
   window: { platform: AppInfo["platform"] | undefined; chatWindow: boolean },
 ): boolean {
-  if (tab === "hosted-servers") return false;
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
   if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
   return true;

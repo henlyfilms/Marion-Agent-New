@@ -136,8 +136,6 @@ try {
       stopDelivery: () => Effect.void,
       generateText: () => Effect.succeed(modelReplies.shift() ?? ""),
       notify: (notice) => report.notices.push(notice),
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No channel output runs in this test.")),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",

@@ -284,7 +284,6 @@ export interface TurnHooks {
   keepChannelDelivery(deliveryId: string): Effect.Effect<boolean>;
   quietRoutineDelivery(deliveryId: string): boolean;
   taskForThread(threadId: string): string | null;
-  inMessagingLane(agentId: string, threadId: string): boolean;
   isRoutineThread(threadId: string): boolean;
   taskOpen(taskId: string): boolean;
   taskBackgroundLost(taskId: string): void;
@@ -758,7 +757,7 @@ export class TurnLifecycle {
     const threadId = this.#conversation.publicThreadId(agentId, externalThreadId);
     const channelId = this.#conversation.channelForThread(threadId);
     if (channelId !== null) return channelLane(channelId);
-    return this.#hooks.inMessagingLane(agentId, threadId) ? MESSAGING_LANE : null;
+    return null;
   }
 
   #planContinues(
@@ -2826,7 +2825,6 @@ export class TurnLifecycle {
       if (
         ownLane &&
         outcome === "failed" &&
-        !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
         provider !== undefined &&
         failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) })
       )

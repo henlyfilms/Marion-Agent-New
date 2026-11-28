@@ -4,7 +4,6 @@ import { Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AnswerProblems } from "./workflow-answer-parts";
 import { resultValue, useBoard, type WfnPortType } from "./workflow-board";
-import { DISCORD_OUTPUT_DEFAULTS, DiscordIcon, DiscordOutputRows } from "./workflow-discord-parts";
 import { GITHUB_OUTPUT_DEFAULTS, GitHubIcon, GitHubOutputRows, useGitHubOutputReady } from "./workflow-github-parts";
 import { NameField } from "./workflow-name-field";
 import {
@@ -20,39 +19,22 @@ import {
   useTextField,
 } from "./workflow-node-parts";
 import { InputRow, OutputChannelRow, SettingRow, SettingRows, SettingsFoot, StaticRow } from "./workflow-setting-rows";
-import { SLACK_OUTPUT_DEFAULTS, SlackIcon, SlackOutputRows } from "./workflow-slack-parts";
-import { TELEGRAM_OUTPUT_DEFAULTS, TelegramIcon, TelegramOutputRows } from "./workflow-telegram-parts";
 
-type OutputTarget = "channel" | "file" | "notify" | "github" | "discord" | "telegram" | "slack" | "chat-channel";
+type OutputTarget = "channel" | "file" | "notify" | "github" | "chat-channel";
 
 const TARGETS = (t: AppTranslate): readonly Choice<OutputTarget>[] => [
   { value: "channel", label: t("workflow.node.place.channel"), icon: () => <Hash aria-hidden="true" /> },
   { value: "file", label: t("workflow.output.target.file"), icon: () => <FileText aria-hidden="true" /> },
   { value: "notify", label: t("workflow.output.target.notify"), icon: () => <Bell aria-hidden="true" /> },
   { value: "github", label: t("workflow.output.target.github"), icon: () => <GitHubIcon /> },
-  { value: "discord", label: t("workflow.output.target.discord"), icon: () => <DiscordIcon /> },
-  { value: "telegram", label: t("workflow.output.target.telegram"), icon: () => <TelegramIcon /> },
-  { value: "slack", label: t("workflow.output.target.slack"), icon: () => <SlackIcon /> },
 ];
 
-const TARGET_TYPES: readonly OutputTarget[] = [
-  "channel",
-  "file",
-  "notify",
-  "github",
-  "discord",
-  "telegram",
-  "slack",
-  "chat-channel",
-];
+const TARGET_TYPES: readonly OutputTarget[] = ["channel", "file", "notify", "github", "chat-channel"];
 
-const HOST_TARGETS: readonly OutputTarget[] = ["github", "discord", "telegram", "slack"];
+const HOST_TARGETS: readonly OutputTarget[] = ["github"];
 
 const TARGET_DEFAULTS: Partial<Record<OutputTarget, Record<string, string>>> = {
   github: GITHUB_OUTPUT_DEFAULTS,
-  discord: DISCORD_OUTPUT_DEFAULTS,
-  telegram: TELEGRAM_OUTPUT_DEFAULTS,
-  slack: SLACK_OUTPUT_DEFAULTS,
 };
 
 const TEXT_ACTIONS: ReadonlySet<string> = new Set(["comment", "review.changes", "issue.create", "reply", "post"]);
@@ -186,15 +168,6 @@ export function OutputNode(props: {
         </Show>
         <Show when={isGitHub()}>
           <GitHubOutputRows id={props.id} locked={locked()} />
-        </Show>
-        <Show when={target() === "discord"}>
-          <DiscordOutputRows id={props.id} locked={locked()} />
-        </Show>
-        <Show when={target() === "telegram"}>
-          <TelegramOutputRows id={props.id} locked={locked()} />
-        </Show>
-        <Show when={target() === "slack"}>
-          <SlackOutputRows id={props.id} locked={locked()} />
         </Show>
       </SettingRows>
       <Show when={messageShown()}>

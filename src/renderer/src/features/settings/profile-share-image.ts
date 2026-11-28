@@ -1,4 +1,4 @@
-import type { CentralAuthUser } from "@openbot/contracts/ipc";
+import type { OwnerProfile } from "@openbot/contracts/ipc";
 import {
   heatLevel,
   heatmapMonths,
@@ -31,7 +31,7 @@ interface ShareColors {
 }
 
 export async function renderProfileShareImage(
-  account: Pick<CentralAuthUser, "name" | "email" | "avatarUrl">,
+  account: Pick<OwnerProfile, "name" | "avatarUrl">,
   stats: ProfileStats,
 ): Promise<Blob> {
   const canvas = document.createElement("canvas");
@@ -75,7 +75,7 @@ function shareColors(): ShareColors {
 
 async function drawHeader(
   context: CanvasRenderingContext2D,
-  account: Pick<CentralAuthUser, "name" | "email" | "avatarUrl">,
+  account: Pick<OwnerProfile, "name" | "avatarUrl">,
   colors: ShareColors,
 ): Promise<void> {
   const { t } = currentText();
@@ -105,7 +105,7 @@ async function drawHeader(
   const logoSize = 56;
   const textX = PAD + AVATAR + 24;
   const textWidth = WIDTH - PAD - logoSize - 24 - textX;
-  const name = account.name?.trim() || account.email.split("@")[0] || account.email;
+  const name = account.name?.trim() || "OpenBot";
   context.fillStyle = colors.text;
   context.font = `600 40px ${FONT}`;
   const nameLine = context.measureText(name).width > textWidth ? ellipsize(context, name, textWidth) : name;

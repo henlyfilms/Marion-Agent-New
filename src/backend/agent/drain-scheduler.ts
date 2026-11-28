@@ -25,7 +25,6 @@ import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
 import { channelLane, type DeliveryContext, laneChannelId, type MailboxStore, MESSAGING_LANE } from "../mailbox-store";
-import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
 import type { ContextCompaction } from "./context-compaction";
@@ -176,7 +175,6 @@ export interface DrainSchedulerOptions {
   tasks: TaskLanes;
   hooks: DrainHooks;
   channels?: ChannelService;
-  messaging?: MessagingThreads;
 }
 
 export class DrainScheduler {
@@ -199,7 +197,6 @@ export class DrainScheduler {
   #wakingSlotWaiters = false;
   readonly #hooks: DrainHooks;
   readonly #channels: ChannelService | undefined;
-  readonly #messaging: MessagingThreads | undefined;
   readonly #drainingLanes = new Set<string>();
   readonly #requeuedAtLimit = new Set<string>();
   readonly #settingsHolds = new Map<string, number>();
@@ -235,7 +232,6 @@ export class DrainScheduler {
     this.#tasks = options.tasks;
     this.#hooks = options.hooks;
     this.#channels = options.channels;
-    this.#messaging = options.messaging;
     this.#slots = new TurnSlots({
       limit: () => this.#memory.turnLimit(),
       lanes: () =>
@@ -319,10 +315,7 @@ export class DrainScheduler {
         id === agentId &&
         Boolean(snapshot.activeTurnId) &&
         !this.#conversation.isSideThread(snapshot.threadId) &&
-        messaging ===
-          (snapshot.threadId !== null &&
-            this.#conversation.isExecutionThread(snapshot.threadId) &&
-            this.#messaging?.inMessagingLane(agentId, snapshot.threadId) === true),
+        !messaging,
     )?.[1];
   }
 
@@ -370,7 +363,6 @@ export class DrainScheduler {
       const publicThreadId = this.#conversation.publicThreadId(lane.agentId, externalThreadId);
       const threadChannelId = this.#conversation.channelForThread(publicThreadId);
       if (threadChannelId !== null) return threadChannelId === channelId;
-      if (this.#messaging?.inMessagingLane(lane.agentId, publicThreadId)) return lane.taskId === MESSAGING_LANE;
       if (!this.#conversation.isTaskThread(publicThreadId)) return lane.taskId === null;
       return taskThreadId !== null && publicThreadId === taskThreadId;
     });
@@ -735,7 +727,7 @@ export class DrainScheduler {
         const assignment = this.#channels?.store.assignmentForDelivery(context.delivery.id);
         const publicThreadId = assignment
           ? this.#channels?.store.context(assignment.channelId, assignment.agentId).threadId
-          : (this.#messaging?.threadForDelivery(context.delivery.id) ?? agent?.threadId);
+          : agent?.threadId;
         if (assignment && publicThreadId)
           this.#conversation.registerChannelThread(agentId, publicThreadId, assignment.channelId);
         const ownSession = this.#runsInOwnSession(context);
@@ -811,7 +803,6 @@ export class DrainScheduler {
   ) {
     const { delivery } = context;
     const channelDelivery = this.#channels ? this.#channels.store.assignmentForDelivery(delivery.id) !== null : false;
-    const messagingDelivery = this.#messaging?.ownsDelivery(delivery.id) ?? false;
     const taskId = this.#mailbox.taskIdForDelivery(delivery.id);
     const laneId = this.#mailbox.laneIdForDelivery(delivery.id);
     const drainCallsAtStart = this.#drainCalls.get(delivery.recipientAgentId) ?? 0;
@@ -823,7 +814,7 @@ export class DrainScheduler {
     const laterMessages =
       planNote !== undefined
         ? this.#mailbox.planContinuationsToStartWith(delivery.id)
-        : channelDelivery || ownSession || messagingDelivery
+        : channelDelivery || ownSession
           ? []
           : this.#mailbox.userMessagesToStartWith(delivery.id);
     const companions = [...replies, ...laterMessages];
@@ -883,7 +874,6 @@ export class DrainScheduler {
         batch.map((item) => item.delivery.id),
         { pickedAt, providerStartMs: providerRunning ? null : Date.now() - providerStartedAt },
       );
-      const messaging = this.#messaging;
       const channels = this.#channels;
       const taskThreadId = taskId === null ? null : this.#tasks.threadId(taskId);
       const execution: { threadId: string; text?: string } | null | undefined =
@@ -891,14 +881,10 @@ export class DrainScheduler {
           ? taskThreadId
             ? { threadId: taskThreadId }
             : null
-          : messagingDelivery
-            ? messaging
-              ? yield* messaging.prepare(context).pipe(toDeliveryStartFailed)
-              : undefined
-            : channels
-              ? yield* channels.prepare(context).pipe(toDeliveryStartFailed)
-              : null;
-      if ((channelDelivery || messagingDelivery || taskId !== null) && !execution) {
+          : channels
+            ? yield* channels.prepare(context).pipe(toDeliveryStartFailed)
+            : null;
+      if ((channelDelivery || taskId !== null) && !execution) {
         for (const item of batch) {
           const current = this.#mailbox.getDelivery(item.delivery.id)?.delivery;
           if (current?.status === "starting")
@@ -908,9 +894,7 @@ export class DrainScheduler {
                 "interrupted",
                 taskId !== null
                   ? sourceText("error.backend.threadArchived")
-                  : channelDelivery
-                    ? "The channel was deleted before starting."
-                    : "The messaging thread was removed before starting.",
+                  : "The channel was deleted before starting.",
               )
               .pipe(toDeliveryStartFailed);
         }
@@ -989,7 +973,6 @@ export class DrainScheduler {
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
-              externalChat: this.#messaging?.ownsDelivery(item.delivery.id) === true,
               ...(executionText === undefined ? {} : { executionText }),
             });
           }),
@@ -1007,7 +990,7 @@ export class DrainScheduler {
       };
       const completeInput =
         planNote === undefined ? promptInput(execution?.text) : [{ type: "text" as const, text: planNote }];
-      const shortened = channelDelivery ? channels : messagingDelivery ? messaging : undefined;
+      const shortened = channelDelivery ? channels : undefined;
       const delta = shortened?.delta(delivery.id);
       const deltaInput = delta ? promptInput(delta.text) : null;
       const sentHandoffs = new Map<string, string>();
@@ -1072,7 +1055,6 @@ export class DrainScheduler {
         taskId === null &&
         !ownSession &&
         !channelDelivery &&
-        !messagingDelivery &&
         batch.every((item) => item.delivery.sender.kind === "user") &&
         this.#conversation.publicThreadId(agent.id, providerThreadId) === this.#store.get(agent.id)?.threadId;
       const startTurn = (providerThreadId: string) =>
@@ -1149,7 +1131,6 @@ export class DrainScheduler {
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id).pipe(toDeliveryStartFailed);
       if (this.#channels)
         yield* this.#channels.accepted(delivery.id, threadId, response.turn.id).pipe(toDeliveryStartFailed);
-      if (messagingDelivery) this.#messaging?.accepted(delivery.id, threadId);
       if (this.#hooks.turnEnded(response.turn.id)) {
         for (const item of batch) {
           const current = this.#mailbox.getDelivery(item.delivery.id)?.delivery;
@@ -1157,7 +1138,6 @@ export class DrainScheduler {
           yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", null).pipe(toDeliveryStartFailed);
           if (channelDelivery && this.#channels)
             yield* this.#channels.deliveryFailed(item.delivery.id, CHANNEL_START_FAILED).pipe(toDeliveryStartFailed);
-          this.#messaging?.deliverySettled(item.delivery.id, "interrupted");
         }
         const live = this.#conversation.ensureSnapshot(agent.id, threadId);
         for (const held of new Set([snapshot, live])) {
@@ -1233,7 +1213,6 @@ export class DrainScheduler {
           if (
             (error instanceof ProviderModelNotOfferedError || modelLimited) &&
             !channelDelivery &&
-            !messagingDelivery &&
             this.#hooks.mayFailOver(delivery.recipientAgentId)
           ) {
             if (modelLimited) {
@@ -1324,7 +1303,7 @@ export class DrainScheduler {
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
-          if (!messagingDelivery && isPlanLimitDiagnostic(reason)) {
+          if (isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1362,7 +1341,6 @@ export class DrainScheduler {
             yield* this.#channels
               .deliveryFailed(delivery.id, startReason ?? CHANNEL_START_FAILED)
               .pipe(toDeliveryStartFailed);
-          this.#messaging?.deliveryFailed(delivery.id, startReason);
           logger.warn("A message did not start.", {
             agentId: delivery.recipientAgentId,
             model: requestedModel,
@@ -1411,7 +1389,6 @@ export class DrainScheduler {
     return (
       delivery.sender.kind === "routine" &&
       !this.#channels?.store.assignmentForDelivery(delivery.id) &&
-      !this.#messaging?.ownsDelivery(delivery.id) &&
       !(error instanceof ProviderSignInError) &&
       classifyUserError(error) !== "auth" &&
       this.#onlyRoutineRunsQueued(delivery.recipientAgentId, laneId)
@@ -1458,7 +1435,7 @@ export class DrainScheduler {
     if (context.delivery.sender.kind !== "routine") return false;
     const taskId = this.#mailbox.taskIdForDelivery(id);
     if (taskId !== null) return this.#tasks.isRoutineThread(taskId);
-    return !this.#channels?.store.assignmentForDelivery(id) && !this.#messaging?.ownsDelivery(id);
+    return !this.#channels?.store.assignmentForDelivery(id);
   }
 
   taskReport(context: DeliveryContext): TaskReportState | null {
@@ -1516,7 +1493,6 @@ export class DrainScheduler {
           .pipe(toDeliveryStartFailed);
         if (this.#channels?.store.assignmentForDelivery(id))
           yield* this.#channels.deliveryFailed(id, CHANNEL_START_FAILED).pipe(toDeliveryStartFailed);
-        this.#messaging?.deliverySettled(id, "interrupted");
         settled = true;
       }
       if (!settled) return;
@@ -1566,7 +1542,7 @@ export class DrainScheduler {
 
   #waitsForSignIn(delivery: DeliveryContext["delivery"] | undefined): boolean {
     if (!delivery) return true;
-    return !(this.#channels?.store.assignmentForDelivery(delivery.id) || this.#messaging?.ownsDelivery(delivery.id));
+    return !this.#channels?.store.assignmentForDelivery(delivery.id);
   }
 
   #deliveryProviders(agentId: string): AgentProvider[] {

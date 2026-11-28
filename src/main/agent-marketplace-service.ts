@@ -28,7 +28,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { causeHelpers } from "../backend/effect-boundary";
-import type { CentralAuthOperationError } from "./central-auth-effects";
+import type { CatalogUnavailable } from "./offline-catalog";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
 
 interface AgentMarketplaceAuth {
@@ -37,8 +37,8 @@ interface AgentMarketplaceAuth {
     init: RequestInit,
     decoder: (value: unknown) => T,
     timeoutMs?: number,
-  ): Effect.Effect<T, CentralAuthOperationError>;
-  downloadAuthorized(path: string): Effect.Effect<Uint8Array, CentralAuthOperationError>;
+  ): Effect.Effect<T, CatalogUnavailable>;
+  downloadAuthorized(path: string): Effect.Effect<Uint8Array, CatalogUnavailable>;
   resolveApiUrl(path: string): string;
 }
 
@@ -339,7 +339,7 @@ export class AgentMarketplaceService {
             },
             decodeInstallReceipt,
           )
-          .pipe(Effect.catchTag("CentralAuthOperationError", () => Effect.void));
+          .pipe(Effect.catchTag("CatalogUnavailable", () => Effect.void));
       }
       return { agent: agent };
     });

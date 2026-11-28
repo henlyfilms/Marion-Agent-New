@@ -26,7 +26,6 @@ import { createWorkflows, type WorkflowNotice, type WorkflowsHandle } from "../s
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-trigger-fields-e2e");
 const WAIT_MS = 5_000;
 const REPOSITORY = "acme/app";
-const RECEIVED_AT = "2026-11-22T12:00:00.000Z";
 
 interface Report {
   checks: string[];
@@ -153,8 +152,6 @@ try {
       stopDelivery: () => Effect.void,
       generateText: () => Effect.die(new Error("No model step runs in this test.")),
       notify: (notice) => report.notices.push(notice),
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No channel output runs in this test.")),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",
@@ -242,93 +239,6 @@ try {
       stepOf(benRun, "yes")?.status === "skipped" &&
       lastNotice()?.text === "Not for ana: ben",
     { steps: benRun.steps, notice: lastNotice() },
-  );
-
-  const discordId = await saved(
-    "Discord fields",
-    chain({ trigger: "discord", event: "mention", connectionId: "discord-1" }, [
-      notify("tell", { message: "{{author}} in #{{channel}} on {{server}}: {{text}}" }),
-    ]),
-  );
-  const discord = await runCauseEffect(
-    workflows.receiveDiscord({
-      connectionId: "discord-1",
-      serverName: "Acme",
-      channelId: "c-1",
-      channelName: "support",
-      messageId: "m-1",
-      authorId: "u-1",
-      authorName: "ana",
-      authorRoleIds: [],
-      text: "the login is broken",
-      files: [],
-      receivedAt: RECEIVED_AT,
-    }),
-  );
-  const discordRun = await lastRun(discordId);
-  check(
-    "a Discord mention gives the author, channel, server and text",
-    discord === "started" &&
-      stepOf(discordRun, "tell")?.status === "done" &&
-      lastNotice()?.text === "ana in #support on Acme: the login is broken",
-    { steps: discordRun.steps, notice: lastNotice() },
-  );
-
-  const telegramId = await saved(
-    "Telegram fields",
-    chain({ trigger: "telegram", event: "mention" }, [notify("tell", { message: "{{author}} in {{chat}}: {{text}}" })]),
-  );
-  const telegram = await runCauseEffect(
-    workflows.receiveTelegram({
-      connectionId: "telegram-1",
-      chatName: "Team",
-      chatId: "chat-1",
-      threadKey: "thread-1",
-      messageId: "m-2",
-      authorId: "u-2",
-      authorName: "ben",
-      text: "deploy is done",
-      receivedAt: RECEIVED_AT,
-    }),
-  );
-  const telegramRun = await lastRun(telegramId);
-  check(
-    "a Telegram message gives the author, chat and text",
-    telegram === "started" &&
-      stepOf(telegramRun, "tell")?.status === "done" &&
-      lastNotice()?.text === "ben in Team: deploy is done",
-    { steps: telegramRun.steps, notice: lastNotice() },
-  );
-
-  const slackId = await saved(
-    "Slack fields",
-    chain({ trigger: "slack", event: "mention", connectionId: "slack-1" }, [
-      node("check", "condition", 300, { check: "thread_id and author = cy" }),
-      notify("tell", { message: "{{author}} in #{{channel}} ({{workspace}}), thread {{thread_id}}" }),
-    ]),
-  );
-  const slack = await runCauseEffect(
-    workflows.receiveSlack({
-      connectionId: "slack-1",
-      workspaceName: "Acme",
-      channelId: "c-2",
-      channelName: "ops",
-      messageId: "m-3",
-      threadId: "t-3",
-      authorId: "u-3",
-      authorName: "cy",
-      text: "please look",
-      files: [],
-      receivedAt: RECEIVED_AT,
-    }),
-  );
-  const slackRun = await lastRun(slackId);
-  check(
-    "a Slack mention gives the author, channel, workspace and thread",
-    slack === "started" &&
-      stepOf(slackRun, "check")?.branch === "yes" &&
-      lastNotice()?.text === "cy in #ops (Acme), thread t-3",
-    { steps: slackRun.steps, notice: lastNotice() },
   );
 
   const scheduleId = await saved(

@@ -26,12 +26,7 @@ export interface ServersPort {
     | "removeMcpSignInApp"
   >;
   events: OpenBotDesktopApi["events"];
-  auth: Pick<OpenBotDesktopApi["auth"], "onEvent">;
   browser: Pick<OpenBotDesktopApi["browser"], "setVisible">;
-  hostedServers: Pick<
-    OpenBotDesktopApi["hostedServers"],
-    "list" | "openCheckout" | "openCustomCheckout" | "restart" | "wake"
-  >;
   notifications: Pick<OpenBotDesktopApi["notifications"], "onOpened" | "onWorkflowOpened">;
 }
 

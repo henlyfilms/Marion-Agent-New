@@ -15,7 +15,6 @@ import {
   type AgentProviderId,
   type AgentReasoningEffort,
   type AppInfo,
-  type CentralAuthUser,
   isAgentModel,
   SPEECH_VOICES,
   type SpeechVoice,
@@ -374,7 +373,7 @@ export type DesktopAnalyticsProperties<Name extends AnalyticsEventName> = Deskto
 type OpenPanelClient = Pick<OpenPanelBase, "setGlobalProperties" | "track" | "identify" | "clear">;
 
 type ClientFactory = (options: OpenPanelOptions) => OpenPanelClient;
-type AnalyticsIdentity = Pick<CentralAuthUser, "id" | "email">;
+type AnalyticsIdentity = { id: string; email: string };
 type AnalyticsOperationKind = "clear" | "identify" | "track";
 type AnalyticsOperation = { kind: AnalyticsOperationKind; run: () => unknown };
 type AnalyticsOperationQueue = { active: boolean; operations: AnalyticsOperation[] };

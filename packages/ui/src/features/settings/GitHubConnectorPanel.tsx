@@ -203,11 +203,7 @@ export function GitHubConnectorPanel(props: GitHubConnectorPanelProps) {
 
 function GitHubAvatar(props: { login: string; avatarUrl: string | null }) {
   return (
-    <UserAvatar
-      user={{ name: props.login, email: `${props.login}@users.noreply.github.com`, avatarUrl: props.avatarUrl }}
-      class="github-connector-avatar"
-      decorative
-    />
+    <UserAvatar user={{ name: props.login, avatarUrl: props.avatarUrl }} class="github-connector-avatar" decorative />
   );
 }
 

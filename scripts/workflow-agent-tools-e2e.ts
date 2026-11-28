@@ -193,8 +193,6 @@ try {
           ? Effect.succeed(TITLE_ANSWER)
           : Effect.fail({ message: "Only the title step runs a model in this test." }),
       notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No output step runs in this test.")),
       changed: (workflowId, agentId) => report.changed.push(agentId ? `${workflowId} by ${agentId}` : workflowId),
       rearm: () => {},
       timezone: () => "UTC",

@@ -8,8 +8,7 @@ import { Effect, Exit, Result, Schema } from "effect";
 import { zipSync } from "fflate";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { isMissingFileError } from "../src/backend/file-errors";
-import { CentralAuthOperationError } from "../src/main/central-auth-effects";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { type CatalogSource, CatalogUnavailable } from "../src/main/offline-catalog";
 import { type SkillMarketplaceFailure, SkillMarketplaceService } from "../src/main/skill-marketplace-service";
 
 interface ScenarioOptions {
@@ -140,12 +139,16 @@ async function scenario(
   let downloads = 0;
   let refreshes = 0;
   let receiptAttempts = 0;
-  class ReceiptAuth extends CentralAuthManager {
-    override requestAuthorized<T>(
+  class ReceiptAuth implements CatalogSource {
+    resolveApiUrl(path: string): string {
+      return path;
+    }
+
+    requestAuthorized<T>(
       path: string,
       init: RequestInit,
       decode: (value: unknown) => T,
-    ): Effect.Effect<T, CentralAuthOperationError> {
+    ): Effect.Effect<T, CatalogUnavailable> {
       return Effect.gen(function* () {
         if (init.method === "GET") {
           assert.equal(path, `/v1/skills/${detail.id}`);
@@ -162,28 +165,21 @@ async function scenario(
         if (options.receiptDefect) return yield* Effect.die(new Error("Test receipt defect."));
         if (options.receiptInterrupt) return yield* Effect.interrupt;
         receipts.push(receipt);
-        if (options.receiptFailure) return yield* Effect.fail(new CentralAuthOperationError({ cause: "test-receipt" }));
+        if (options.receiptFailure) return yield* Effect.fail(new CatalogUnavailable({ cause: "test-receipt" }));
         return decode({ installed: true });
       });
     }
 
-    override readonly downloadAuthorized = (path: string): Effect.Effect<Uint8Array, CentralAuthOperationError> =>
+    readonly downloadAuthorized = (path: string): Effect.Effect<Uint8Array, CatalogUnavailable> =>
       Effect.gen(function* () {
         assert.equal(path, `/v1/skills/${detail.id}/content`);
         downloads += 1;
-        if (options.downloadFailure)
-          return yield* Effect.fail(new CentralAuthOperationError({ cause: "test-download" }));
+        if (options.downloadFailure) return yield* Effect.fail(new CatalogUnavailable({ cause: "test-download" }));
         return options.bytes ?? bundle;
       });
   }
   try {
-    const auth = new ReceiptAuth({
-      apiUrl: "https://example.invalid",
-      storagePath: join(workspace, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    });
+    const auth = new ReceiptAuth();
     const agent: AgentSummary = {
       id: input.agentId,
       name: "Receipt Agent",

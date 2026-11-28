@@ -52,7 +52,6 @@ const { INSTANCE_TRANSFER_MANIFEST } = await import("../src/main/instance-transf
 const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { WorkflowStore } = await import("../src/backend/workflows/workflow-store");
 const { workflowScheduleDueAt } = await import("../src/backend/workflows/workflow-triggers");
-const { telegramTriggerMatches } = await import("../src/backend/workflows/telegram-matching");
 const { HostEventsService } = await import("../src/main/host-events-service");
 
 const HISTORY_MARK = "the blue notebook is on the second shelf";
@@ -318,7 +317,6 @@ function profile(name: string) {
       browsingMemory: preference("browsingMemory"),
       claudeUserSetup: preference("claudeUserSetup"),
       cacheExpiryCompaction: preference("cacheExpiryCompaction"),
-      mediaApprovalCredits: preference("mediaApprovalCredits"),
       claudeCompactWindow: preference("claudeCompactWindow"),
       machineAlerts: preference("machineAlerts"),
       modelVisibility: preference("modelVisibility"),
@@ -1147,24 +1145,6 @@ try {
     "an any-chat trigger and a same-as-trigger reply keep their meaning",
     node("anyChat")?.connectionId === "" && node("reply")?.connectionId === "trigger",
     JSON.stringify([node("anyChat"), node("reply")]),
-  );
-  const unlinkedTelegram = newWorkflow?.graph.nodes.find((item) => item.id === "telegram");
-  const mention = (connectionId: string) => ({
-    connectionId,
-    chatName: "Team chat",
-    chatId: "chat-1",
-    threadKey: "chat-1",
-    messageId: randomUUID(),
-    authorId: "author-1",
-    authorName: "Ada",
-    text: "@agent hello",
-    receivedAt: new Date().toISOString(),
-  });
-  pass(
-    "a moved Telegram trigger does not start for a chat on the new server",
-    unlinkedTelegram !== undefined &&
-      !telegramTriggerMatches(unlinkedTelegram, mention("messaging-new")) &&
-      !telegramTriggerMatches(unlinkedTelegram, mention("messaging-2")),
   );
   pass("a saved value that this OpenBot does not know moves as it is", node("slack")?.event === "message");
   const movedWorkflows = target.workflows.listWithGraphs();

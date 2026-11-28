@@ -29,8 +29,8 @@ import type { AppTextKey } from "@openbot/i18n";
 import { Play } from "@openbot/ui";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
-import { CreditIcon } from "../credits/CreditIcon";
 import { resultValue, useBoard, type WfnBoard } from "./workflow-board";
+import { CreditIcon } from "./workflow-credit-icon";
 import { type InputRole, orStoredPicture, pictureUrl as storedPictureUrl } from "./workflow-input-pictures";
 import { asString, oneOf, useField, useLocked, useStepRun, useTextField } from "./workflow-node-parts";
 

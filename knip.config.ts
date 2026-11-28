@@ -78,23 +78,6 @@ const config: KnipConfig = {
       entry: ["src/lazy-catalogs.ts", "src/mobile-catalogs.native.ts"],
       project: ["src/**/*.{ts,tsx,css}"],
     },
-    "packages/whatsapp": {
-      entry: ["src/*.ts", "scripts/*.ts"],
-      project: ["src/**/*.ts", "scripts/*.ts"],
-      ignoreDependencies: [
-        "@cacheable/node-cache",
-        "@hapi/boom",
-        "async-mutex",
-        "long",
-        "lru-cache",
-        "music-metadata",
-        "p-queue",
-        "pino",
-        "protobufjs",
-        "ws",
-        "@types/ws",
-      ],
-    },
     "packages/*": {
       project: ["src/**/*.{ts,tsx,css}"],
     },

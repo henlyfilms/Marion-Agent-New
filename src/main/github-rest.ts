@@ -11,7 +11,6 @@ import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Effect, Option } from "effect";
 import { z } from "zod";
-import type { MessagingAdapterError } from "../backend/messaging/messaging-types";
 import {
   GITHUB_BODY_LIMIT,
   type WorkflowGitHubApi,
@@ -98,7 +97,7 @@ interface GitHubRepositoryTokens {
 export interface GitHubRestOptions {
   fetch: GitHubFetch;
   tokens: (repository: string) => Effect.Effect<GitHubRepositoryTokens | null, GitHubOperationError>;
-  download?: (url: string, maxBytes: number) => Effect.Effect<Uint8Array, MessagingAdapterError>;
+  download?: (url: string, maxBytes: number) => Effect.Effect<Uint8Array, unknown>;
 }
 
 const createdSchema = z.object({ id: z.number(), html_url: z.string().nullish() });

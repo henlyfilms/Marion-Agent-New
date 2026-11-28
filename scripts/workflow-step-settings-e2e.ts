@@ -94,8 +94,6 @@ async function open() {
       generateMedia: () => Effect.succeed(PICTURE),
       filePath: (attachmentId) => Effect.succeed(join(directory, `${attachmentId}.png`)),
       notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No post runs in this test.")),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",

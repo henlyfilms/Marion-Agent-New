@@ -79,45 +79,6 @@
   font-weight: 560;
 }
 
-.account-login-error {
-  margin: 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
-  line-height: 17px;
-  text-align: start;
-}
-
-.account-login > .account-login-error {
-  margin-top: 18px;
-}
-
-.account-login-loader {
-  min-height: 88px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  margin-top: 28px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-}
-
-.account-login-spinner,
-.account-login-button-spinner {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-  border: 1.5px solid var(--openbot-border-strong);
-  border-top-color: currentColor;
-  border-radius: var(--openbot-radius-pill);
-  animation: account-login-spin 900ms linear infinite;
-}
-
-.account-login-button-spinner {
-  width: 13px;
-  height: 13px;
-}
-
 .account-login-primary {
   width: 100%;
   height: 44px;
@@ -141,43 +102,11 @@
   margin-top: 30px;
 }
 
-@keyframes account-login-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .account-login-form {
   width: 100%;
   display: grid;
   gap: 12px;
   margin-top: 24px;
-}
-
-.account-login-local-data {
-  margin: 4px 0 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: 17px;
-  text-align: center;
-  text-wrap: balance;
-}
-
-.account-login-local-data svg {
-  display: inline-block;
-  margin-inline-end: 6px;
-  vertical-align: -2px;
-}
-
-.account-login-email-field {
-  display: grid;
-  grid-template-rows: auto 0px;
-  transition: grid-template-rows var(--openbot-duration-fast) ease-out var(--revert-dur, 280ms);
-}
-
-.account-login-email-field.is-error {
-  grid-template-rows: auto 24px;
-  transition: grid-template-rows var(--openbot-duration-fast) ease-out;
 }
 
 .account-login-form input:not(.otp-input-native) {
@@ -209,23 +138,6 @@
   color: var(--openbot-text-placeholder);
 }
 
-.account-login-field-error {
-  align-self: start;
-  height: 16px;
-  overflow: hidden;
-  margin: 8px 0 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
-  line-height: 16px;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.account-login-form input:not(.otp-input-native).t-input.is-error {
-  border-color: var(--openbot-danger);
-}
-
 .account-login-primary:disabled,
 .account-login-primary[aria-disabled="true"],
 .account-login-code-action:disabled,
@@ -245,182 +157,6 @@
 
 .account-login-code-action {
   width: auto;
-}
-
-.account-login-code-action-change {
-  justify-content: flex-start;
-}
-
-.account-login-code-action-resend {
-  justify-content: flex-end;
-}
-
-.account-login-language {
-  position: absolute;
-  top: var(--openbot-space-4);
-  inset-inline-end: var(--openbot-space-6);
-  width: auto;
-  color: var(--openbot-text-muted);
-  -webkit-app-region: no-drag;
-}
-
-.account-login-page-footer {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: var(--openbot-space-4);
-  align-items: center;
-  margin-top: var(--openbot-space-6);
-  -webkit-app-region: no-drag;
-}
-
-.account-login-page-footer:not([data-shown]) {
-  visibility: hidden;
-}
-
-.account-login-page-footer-start {
-  display: flex;
-  min-width: 0;
-}
-
-.account-login-legal {
-  display: grid;
-  gap: 2px;
-  justify-items: center;
-}
-
-.account-login-legal .account-login-local-data {
-  margin: 0;
-}
-
-.account-login-quiet {
-  display: inline-flex;
-  height: var(--openbot-control-sm);
-  align-items: center;
-  gap: var(--openbot-space-1-5);
-  border: 0;
-  border-radius: var(--openbot-radius-sm);
-  background: transparent;
-  padding: 0 var(--openbot-space-1-5);
-  margin-inline-start: calc(var(--openbot-space-1-5) * -1);
-  color: var(--openbot-text-muted);
-  font: inherit;
-  font-size: var(--openbot-text-sm);
-  cursor: pointer;
-  transition: color var(--openbot-duration-hover) ease;
-}
-
-.account-login-quiet:hover,
-.account-login-quiet[data-expanded],
-.account-login-quiet[data-has-code] {
-  color: var(--openbot-text-primary);
-}
-
-.account-login-quiet:focus-visible {
-  outline: 1px solid var(--openbot-border-focus);
-  outline-offset: 0;
-}
-
-.account-login-quiet[data-has-code] {
-  animation: account-login-invite-pop 420ms var(--openbot-ease-out) both;
-}
-
-@keyframes account-login-invite-pop {
-  40% {
-    transform: scale(1.12);
-  }
-}
-
-.account-login-invite {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--openbot-space-1);
-}
-
-.account-login-invite-code {
-  font-family: var(--openbot-font-mono);
-  letter-spacing: 0.02em;
-}
-
-.account-login-invite-remove {
-  color: var(--openbot-text-muted);
-}
-
-.account-login-invite-popover.ui-action-menu {
-  --ui-menu-panel-shadow: inset 0 1px 0 var(--ui-menu-highlight), 0 0 0 1px var(--ui-menu-edge);
-
-  z-index: calc(var(--openbot-layer-dialog) + var(--openbot-layer-popover) + 1);
-  width: 288px;
-  max-width: none;
-  overflow: visible;
-  padding: var(--openbot-space-1-5);
-}
-
-.account-login-invite-entry {
-  display: grid;
-  gap: var(--openbot-space-1-5);
-}
-
-.account-login-invite-field {
-  display: flex;
-  height: var(--openbot-control-md);
-  align-items: center;
-  border: 1px solid var(--ui-menu-edge);
-  border-radius: var(--openbot-radius-md);
-  background: var(--ui-menu-item-hover);
-  padding-inline-end: 3px;
-  transition: border-color var(--openbot-duration-hover) ease;
-}
-
-.account-login-invite-field:focus-within {
-  border-color: var(--openbot-border-focus);
-}
-
-.account-login-invite-field[data-invalid] {
-  border-color: var(--openbot-danger);
-}
-
-.account-login-invite-field input {
-  min-width: 0;
-  height: 100%;
-  flex: 1;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0 var(--openbot-space-2);
-  color: var(--openbot-text-primary);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-md);
-}
-
-.account-login-invite-field input::placeholder {
-  color: var(--openbot-text-placeholder);
-  font-family: var(--openbot-font-sans);
-}
-
-.account-login-invite-error {
-  margin: 0;
-  padding-inline: 2px;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
-  line-height: 16px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .account-login-quiet[data-has-code] {
-    animation: none;
-  }
-}
-
-.account-login-development-code {
-  margin: 0;
-  color: var(--openbot-warning);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: var(--openbot-text-sm);
-  line-height: 16px;
-  text-align: start;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1038,7 +774,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .account-login-spinner,
   .approval-card {
     animation: none;
   }
@@ -1201,22 +936,11 @@ body,
   color: var(--openbot-text-on-light);
 }
 
-.account-login-error {
-  border-color: var(--openbot-danger-soft);
-  background: var(--openbot-danger-soft);
-  color: var(--openbot-danger);
-}
-
 .provider-picker-status-available i {
   color: var(--openbot-success);
 }
 
-.account-login-development-code,
 .provider-picker-status-sign-in-required i,
 .provider-picker-status-outdated i {
   color: var(--openbot-warning);
-}
-
-.account-login-code-action-change > svg[class~="lucide-arrow-left"]:dir(rtl) {
-  transform: scaleX(-1);
 }

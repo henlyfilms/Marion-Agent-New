@@ -85,10 +85,6 @@ export type MarketplaceApp =
 export type AppSetup = "channel" | "vault" | "account" | "key" | "desktop" | "open" | "custom";
 
 const CONNECTOR_SETUP = {
-  slack: "channel",
-  discord: "channel",
-  telegram: "channel",
-  whatsapp: "channel",
   onepassword: "vault",
   bitwarden: "vault",
   protonpass: "vault",

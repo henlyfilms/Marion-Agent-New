@@ -34,9 +34,9 @@ import { Effect, Result, Schema } from "effect";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { causeHelpers } from "../backend/effect-boundary";
 import { imageMimeType, localSchedule, toArrayBuffer, validTimezone } from "./agent-marketplace-service";
-import type { CentralAuthOperationError } from "./central-auth-effects";
 import type { LocalSkillLibrary } from "./local-skill-library";
 import { MANAGED_SKILL_SLUGS } from "./managed-skill-service";
+import type { CatalogUnavailable } from "./offline-catalog";
 import type { SkillMarketplaceFailure } from "./skill-marketplace-service";
 import { inspectSkillMarkdown, normalizedFiles } from "./skill-package";
 
@@ -78,8 +78,8 @@ interface AgentTemplateAuth {
     init: RequestInit,
     decoder: (value: unknown) => T,
     timeoutMs?: number,
-  ): Effect.Effect<T, CentralAuthOperationError>;
-  downloadAuthorized(path: string): Effect.Effect<Uint8Array, CentralAuthOperationError>;
+  ): Effect.Effect<T, CatalogUnavailable>;
+  downloadAuthorized(path: string): Effect.Effect<Uint8Array, CatalogUnavailable>;
   resolveApiUrl(path: string): string;
 }
 

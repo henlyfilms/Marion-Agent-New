@@ -90,8 +90,6 @@ async function open() {
       notify: (notice) => {
         if (notice.kind === "output") report.outputs.push(notice.text);
       },
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No post runs in this test.")),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",

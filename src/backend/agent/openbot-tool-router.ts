@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { basename } from "node:path";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import {
   CHAT_BACKDROP_ITEM_TYPE,
@@ -38,7 +37,7 @@ import {
   type ServerClaim,
   serverInstallItemType,
 } from "@openbot/contracts/hosted-servers";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentApproval,
   AgentModelChoice,
@@ -94,7 +93,7 @@ import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
 import type { AgentTasks } from "../agent-tasks/agent-tasks";
 import type { AgentWaits } from "../agent-waits/agent-waits";
-import { attachmentCall, attachmentFailure } from "../attachment-effects";
+import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelService } from "../channel-service";
@@ -102,8 +101,6 @@ import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
 import type { MailboxStore } from "../mailbox-store";
 import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
-import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
-import { isMessagingOutboundCall } from "../messaging/messaging-tools";
 import {
   ACKNOWLEDGE_REQUEST_ACTIONS,
   acknowledgeRequestToolSchema,
@@ -497,7 +494,6 @@ export interface OpenBotToolRouterOptions {
   browserUploads: BrowserUploads;
   attachments: AttachmentGateway;
   channels: ChannelService;
-  messaging: MessagingThreads;
   hostedSites: HostedSiteCoordinator;
   routines: RoutineScheduler;
   memories: AgentMemories;
@@ -555,7 +551,6 @@ export class OpenBotToolRouter {
   readonly #fromChrome: (deliveryId: string) => boolean;
   readonly #attachments: AttachmentGateway;
   readonly #channels: ChannelService;
-  readonly #messaging: MessagingThreads;
   readonly #hostedSites: HostedSiteCoordinator;
   readonly #routines: RoutineScheduler;
   readonly #memories: AgentMemories;
@@ -627,7 +622,6 @@ export class OpenBotToolRouter {
     this.#fromChrome = options.fromChrome ?? (() => false);
     this.#attachments = options.attachments;
     this.#channels = options.channels;
-    this.#messaging = options.messaging;
     this.#hostedSites = options.hostedSites;
     this.#routines = options.routines;
     this.#memories = options.memories;
@@ -932,15 +926,6 @@ export class OpenBotToolRouter {
               if (result && client.running) client.respond(toolRequest.id, result);
               return;
             }
-            if (toolRequest.params.tool === "request_near_payment") {
-              const result = yield* this.#attention.requestNearPayment(client, toolRequest, {
-                ...toolRequest.params,
-                threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
-                ownerAgentId: agentId,
-              });
-              if (client.running && !toolRequest.signal?.aborted) client.respond(toolRequest.id, result);
-              return;
-            }
             const params = {
               ...toolRequest.params,
               threadId: this.#conversation.publicThreadId(agentId, toolRequest.params.threadId),
@@ -1073,7 +1058,6 @@ export class OpenBotToolRouter {
               tool === "list_library_folders" ||
               tool === "organize_library" ||
               tool === "send_message" ||
-              tool === "messaging_post" ||
               tool === "web_search" ||
               tool === "list_sites" ||
               tool === "create_server_install_command";
@@ -1208,10 +1192,6 @@ export class OpenBotToolRouter {
     if (!parsed.success)
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
-    if (this.#messaging.store.linkForThread(threadId))
-      return openBotToolFailure(
-        "request_location does not work in an external chat. Ask the person for a place in your answer.",
-      );
     if (this.#channels.store.channelForThread(threadId))
       return openBotToolFailure(
         "request_location does not work in a channel, because all members read it. Ask the person for a place in your answer.",
@@ -1270,14 +1250,6 @@ export class OpenBotToolRouter {
     const parsed = requestApiKeyToolSchema.safeParse(params.arguments);
     if (!parsed.success)
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
-    if (this.#messaging.store.linkForThread(this.#conversation.publicThreadId(agentId, params.threadId))) {
-      const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
-      const vaultKey = keys.find((key) => key.name === parsed.data.name && key.source === "vault");
-      if (vaultKey) return openBotToolResult({ status: "saved", ...vaultKey });
-      return openBotToolFailure(
-        "request_api_key does not work in an external chat. Ask the user to give you the key in OpenBot.",
-      );
-    }
     const vault = this.#vaultItems?.ready() === true;
     const spec = apiKeyFormSpec({ ...parsed.data, vault });
     if (!spec) return openBotToolFailure("OpenBot could not show this form. Use a shorter title and retry.");
@@ -1302,10 +1274,6 @@ export class OpenBotToolRouter {
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
     const { name, key, notes } = parsed.data;
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
-    if (this.#messaging.store.linkForThread(threadId))
-      return openBotToolFailure(
-        "save_api_key does not work in an external chat. Ask the user to add the key in Server settings > Vault.",
-      );
     const channelId = this.#channels.store.channelForThread(threadId);
     if (channelId) {
       if (
@@ -1376,11 +1344,6 @@ export class OpenBotToolRouter {
     const defaults = this.#store.agentDefaults();
     if (!agent || !agentQuickAcknowledgementEnabled(agent, defaults)) {
       refuse("The user has not turned on the plan card for you. Start the work without it.");
-      return;
-    }
-    const threadId = this.#conversation.publicThreadId(agent.id, params.threadId);
-    if (this.#messaging.store.linkForThread(threadId)) {
-      refuse("This chat cannot show the plan card. Do not call it here; start the work.");
       return;
     }
     const parsed = acknowledgeRequestToolSchema.safeParse(params.arguments);
@@ -1982,41 +1945,6 @@ export class OpenBotToolRouter {
     }
 
     const executionThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
-    if (
-      isMessagingOutboundCall(params.tool, params.arguments) ||
-      (params.tool === "messaging_history" &&
-        !this.#messaging.store.linkForThread(executionThreadId) &&
-        !this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId))
-    )
-      return yield* this.#messaging.outboundTool(
-        senderAgentId,
-        { threadId: executionThreadId, turnId: params.turnId },
-        params.tool,
-        params.arguments,
-        (paths) =>
-          Effect.acquireUseRelease(
-            this.#attachments.openSources(senderAgentId, paths, { allowAnyReadablePath: false }),
-            (sources) =>
-              Effect.forEach(sources, (source) =>
-                Effect.gen(function* () {
-                  const name = basename(source.path);
-                  const { size } = yield* attachmentCall(() => source.handle.stat());
-                  if (size > ATTACHMENT_LIMITS.fileBytes)
-                    return yield* attachmentFailure(
-                      new Error(`${name} is larger than ${ATTACHMENT_LIMITS.fileBytes} bytes.`),
-                    );
-                  return { name, path: source.path, mimeType: attachmentMimeTypeForName(name) };
-                }),
-              ),
-            (sources) => Effect.promise(() => Promise.allSettled(sources.map((source) => source.handle.close()))),
-          ),
-      );
-    if (params.tool.startsWith("messaging_")) {
-      const link = this.#messaging.store.linkForThread(executionThreadId);
-      if (!link || link.agentId !== senderAgentId)
-        return openBotToolFailure("Messaging tools work only in a turn that answers an external chat message.");
-      return yield* this.#messaging.tool(link, params.turnId, params.callId, params.tool, params.arguments);
-    }
     const channelId = this.#channels.store.channelForThread(executionThreadId);
     if (channelId && (params.tool.startsWith("channel_") || params.tool === "send_message")) {
       if (params.tool === "send_message") throw new Error("Use channel_assign or channel_transfer for channel work.");
@@ -2068,13 +1996,6 @@ export class OpenBotToolRouter {
     }
     if (params.tool === "send_to_channel") {
       if (channelId) return openBotToolFailure("Use channel_assign or channel_transfer for channel work.");
-      if (
-        this.#messaging.store.linkForThread(executionThreadId) ||
-        this.#mailbox.answersMessagingRequest(senderAgentId, params.turnId)
-      )
-        return openBotToolFailure(
-          "This request came from an external chat, and a channel result cannot go back to it. Ask the channel members with send_message instead, then answer the one who asked.",
-        );
       const args = sendToChannelToolSchema.parse(params.arguments, { reportInput: true });
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
       const channel = yield* this.#channels.handoff({
@@ -2390,13 +2311,8 @@ export class OpenBotToolRouter {
         return openBotToolFailure(
           "Team members can see this agent, so it cannot use the CRM. Ask an owner or admin to set this agent to No access for Everyone and for each role, in the server's Roles settings.",
         );
-      if (
-        this.#messaging.store.linkForThread(executionThreadId) ||
-        this.#channels.store.channelForThread(executionThreadId)
-      )
-        return openBotToolFailure(
-          "The CRM does not work in an external chat or a channel. Use it in your own OpenBot chat.",
-        );
+      if (this.#channels.store.channelForThread(executionThreadId))
+        return openBotToolFailure("The CRM does not work in a channel. Use it in your own OpenBot chat.");
       const crmResult = yield* handleCrmTool(
         params.tool,
         params.arguments,
@@ -2560,38 +2476,6 @@ export class OpenBotToolRouter {
           eventType: "marketplace.suggested",
           detail: { appId },
         });
-      const enabled = this.#messaging.store
-        .connections()
-        .filter((record) => record.enabled && record.lastErrorCode === null && record.platform === args.app);
-      const connected = enabled.filter((record) => !this.#messaging.keysUnreadable(record.connectionId));
-      const connection = connected[0];
-      if (connection) {
-        const name = PLATFORM_NAMES[connection.platform];
-        const agentIds = new Set(this.#hooks.listAgents().map((agent) => agent.id));
-        if (connected.some((record) => !record.orchestratorAgentId || !agentIds.has(record.orchestratorAgentId))) {
-          suggestCard();
-          return openBotToolResult({
-            status: "no_agent",
-            app: args.app,
-            next: `${name} is connected for every agent of this server, so openbot.messaging_post can post there; do the task. But the ${name} Orchestrator is missing, so no agent answers new messages that people send there, except the ones that a workflow takes. Only the user can add it. When the user wants an agent to answer there, tell them to open the card in the chat, or Marketplace > Apps > ${name}, and click Add agent.`,
-          });
-        }
-        return openBotToolResult({
-          status: "connected",
-          app: args.app,
-          next: `${name} is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Call openbot.messaging_list_places for the connection and place ids, then openbot.messaging_post to send the message; search your tools for messaging when they are not in your tool list. When the place is not in the list, tell the user what its result says.`,
-        });
-      }
-      const unreadable = enabled[0];
-      if (unreadable) {
-        const name = PLATFORM_NAMES[unreadable.platform];
-        suggestCard();
-        return openBotToolResult({
-          status: "keys_unreadable",
-          app: args.app,
-          next: `${name} was connected on this server, but OpenBot cannot read its saved keys now, so the connection does not run and the openbot.messaging tools cannot use it. Do not say that ${name} is connected. The card is in the chat. End your answer: tell the user in plain words that OpenBot cannot read the saved keys of ${name}, and that they must connect it again with the card, or in Marketplace > Apps > ${name}, as the panel there shows.`,
-        });
-      }
       const installed = this.#marketplaceAppServer(args.app);
       if (installed && this.#mcpServers)
         return yield* marketplaceAppStatus(this.#mcpServers, installed, (config) =>
@@ -2756,10 +2640,7 @@ export class OpenBotToolRouter {
     senderAgentId: string,
     executionThreadId: string,
   ) {
-    if (
-      this.#channels.store.channelForThread(executionThreadId) ||
-      this.#messaging.store.linkForThread(executionThreadId)
-    ) {
+    if (this.#channels.store.channelForThread(executionThreadId)) {
       return openBotToolFailure("Only a turn in your own OpenBot chat can set the backdrop.");
     }
     if (this.#conversation.isTaskThread(executionThreadId)) {
@@ -2965,9 +2846,6 @@ export class OpenBotToolRouter {
     const host = this.#screenCapture;
     if (!host) return openBotToolFailure(sourceText("error.agent.screenCaptureUnavailable"));
     const threadId = this.#conversation.publicThreadId(agent.id, params.threadId);
-    if (this.#messaging.store.linkForThread(threadId)) {
-      return openBotToolFailure(sourceText("error.agent.screenCaptureShared"));
-    }
     const channelId = this.#channels.store.channelForThread(threadId);
     if (params.tool === "list_capture_sources") {
       const sources = yield* Effect.result(host.listSources());
@@ -3172,7 +3050,6 @@ export class OpenBotToolRouter {
     threadId: string,
     values: readonly string[],
   ) {
-    if (this.#messaging.store.linkForThread(threadId)) return false;
     const channelId = this.#channels.store.channelForThread(threadId);
     if (!channelId) return this.#requestedByPerson(agentId, turnId, threadId);
     for (const value of values) {
@@ -3296,7 +3173,6 @@ export class OpenBotToolRouter {
       deliveries.every(({ delivery }) => delivery.sender.kind === "user" && !this.#remoteMember(delivery.messageId)) &&
       (!this.#conversation.isExecutionThread(executionThreadId) ||
         (this.#tasks.isPersonThread(agentId, executionThreadId) &&
-          !this.#messaging.store.linkForThread(executionThreadId) &&
           !this.#channels.store.channelForThread(executionThreadId)))
     );
   }

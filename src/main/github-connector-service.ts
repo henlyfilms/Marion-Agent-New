@@ -69,7 +69,7 @@ export interface GitHubConnectorServiceOptions {
   app: GitHubAppConfig | null;
   store: GitHubConnectorStore;
   toolDirectory: string;
-  apiUrl: string;
+  apiUrl: string | null;
   openExternal: (url: string) => Promise<void>;
   fetch?: GitHubFetch;
   now?: () => number;
@@ -88,7 +88,7 @@ export class GitHubConnectorService {
   readonly #scope = Scope.makeUnsafe();
   readonly #operations = new Set<Deferred.Deferred<void>>();
   readonly #fetch: GitHubFetch;
-  readonly #apiUrl: string;
+  readonly #apiUrl: string | null;
   readonly #now: () => number;
   readonly #statusListeners = new Set<(status: GitHubConnectorStatus) => void>();
   readonly #accessListeners = new Set<() => void>();
@@ -624,10 +624,12 @@ export class GitHubConnectorService {
     this: GitHubConnectorService,
     token: string,
   ): Effect.fn.Return<z.infer<typeof publicRepositoriesSchema>["repositories"], GitHubOperationError, GitHubPlatform> {
+    const apiUrl = this.#apiUrl;
+    if (apiUrl === null) return [];
     const cached = this.#publicRepositoriesCache;
     if (cached?.token === token && this.#now() - cached.at < PUBLIC_REPOSITORIES_CACHE_MS) return cached.repositories;
     const response = yield* GitHubPlatform.use((platform) =>
-      platform.fetch(new URL("/v1/github/public-repositories", this.#apiUrl).toString(), {
+      platform.fetch(new URL("/v1/github/public-repositories", apiUrl).toString(), {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),

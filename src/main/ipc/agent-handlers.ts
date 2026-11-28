@@ -5,13 +5,11 @@ import {
   parseAskSideQuestion,
   parseChannelCommand,
   parseChannelRead,
-  parseCreditsAskMutedInput,
   parseGenerateAgentProfile,
   parseHostAnalyticsInput,
   parseLocalBrowserSecretResponse,
   parseReadMediaApprovalInput,
   parseResetAgentSessionSetting,
-  parseRespondToCreditsHoldInput,
   parseRespondToMediaApprovalInput,
   parseSaveAgentProfile,
   parseSaveSkillSuggestion,
@@ -35,7 +33,6 @@ import { type AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "../age
 import type { NotificationChat } from "../desktop-notifications";
 import type { LibraryFoldersService } from "../library-folders-service";
 import type { LocalPerson } from "../local-person";
-import type { CreditAsksControl } from "../media-approval-credits-preference-store";
 import { runMessageDelete } from "../message-delete-refusal";
 import { openMessageLink } from "../message-link-relay";
 import { runMessagePin } from "../message-pin-refusal";
@@ -117,7 +114,6 @@ export interface AgentIpcDependencies {
   openExternal: (url: string) => Promise<void>;
   modelVisibility: Pick<ModelVisibility, "picker">;
   closeChatNotifications: (serverId: string, chat: NotificationChat) => void;
-  creditAsks: Pick<CreditAsksControl, "setMuted" | "mutedFor">;
 }
 
 export function agentIpcHandlers({
@@ -131,7 +127,6 @@ export function agentIpcHandlers({
   openExternal,
   modelVisibility,
   closeChatNotifications,
-  creditAsks,
 }: AgentIpcDependencies): Pick<IpcGroupHandlers, "agent"> {
   return {
     agent: {
@@ -343,18 +338,11 @@ export function agentIpcHandlers({
       }),
       readMediaApproval: scopedHandler(parseReadMediaApprovalInput, ({ agentId, requestId }) => ({
         media: service.pendingMediaApproval(agentId, requestId) ?? null,
-        hold: service.pendingCreditsHold(agentId, requestId, true) ?? null,
+        hold: null,
       })),
       respondToMediaApproval: scopedHandler(parseRespondToMediaApprovalInput, (parsed) =>
         runCauseEffect(service.respondToMediaApproval(parsed)),
       ),
-      respondToCreditsHold: scopedHandler(parseRespondToCreditsHoldInput, (parsed) =>
-        runCauseEffect(service.respondToCreditsHold(parsed)),
-      ),
-      setCreditsAskMuted: scopedHandler(parseCreditsAskMutedInput, ({ muted }) =>
-        runCauseEffect(creditAsks.setMuted(null, muted)),
-      ),
-      readCreditsAskMuted: scopedQueryHandler(() => ({ muted: creditAsks.mutedFor(null) })),
       listPendingPrompts: scopedQueryHandler(() => pendingPromptsWithinLimits(service.pendingPrompts())),
       respondToBrowserSecret: scopedHandler(parseLocalBrowserSecretResponse, (parsed) =>
         runCauseEffect(service.respondToBrowserSecret(parsed)),

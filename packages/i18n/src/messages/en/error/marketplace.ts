@@ -2,6 +2,7 @@ import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.marketplace", {
   "error.marketplace.timezoneInvalid": "The local timezone is invalid.",
+  "error.marketplace.catalogUnavailable": "The online catalog is not available in this app.",
   "error.marketplace.installedAgentMissing": "The installed agent no longer exists.",
   "error.marketplace.differentListing": "This local agent was installed from a different marketplace agent.",
   "error.marketplace.marketplaceAvatarInvalid": "The marketplace agent avatar is invalid.",

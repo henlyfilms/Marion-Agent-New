@@ -49,13 +49,7 @@ import { conversationPort, type SharedTableCalls } from "./conversation-port";
 import type { AgentNotificationLevelCalls, ConversationRuntime } from "./conversation-runtime";
 import { type AgentMemoriesApi, agentMemoriesPort, type MemoriesPort } from "./memories-port";
 import type { EventRoutinesApi } from "./routine-webhooks-api";
-import {
-  type AgentRoutinesApi,
-  agentRoutinesPort,
-  eventRoutinesPort,
-  type RoutineResultsCalls,
-  type RoutinesPort,
-} from "./routines-port";
+import { type AgentRoutinesApi, agentRoutinesPort, eventRoutinesPort, type RoutinesPort } from "./routines-port";
 import { SharedTablesModal } from "./SharedTablesModal";
 
 interface AgentSettingsPanelProps
@@ -102,7 +96,6 @@ interface AgentSettingsPanelProps
   routineRunPlace?: boolean | undefined;
   routinesOnce?: boolean | undefined;
   routineRunCommand?: ((input: TestRoutineInput) => Promise<string>) | undefined;
-  routineResultsServerId?: string | RoutineResultsCalls | undefined;
   memoriesApi?: AgentMemoriesApi | undefined;
   onCreateSkill?: (() => void) | undefined;
   onTrySkill?: ((skill: SkillDetail) => void) | undefined;
@@ -228,7 +221,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       props.localHost === true,
       props.routines,
       props.localHost === true || props.routineRunPlace === true,
-      props.routineResultsServerId,
       props.localHost === true || props.routinesOnce === true,
     ),
   );

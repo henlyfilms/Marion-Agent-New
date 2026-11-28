@@ -35,12 +35,9 @@ export function ChannelsProvider(props: ParentProps) {
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
   const { agentList, setAgentSetupOpen } = useAgents();
   const windowPage = useWindowPage();
-  const { centralAuth } = useAuth();
+  const { owner } = useAuth();
   const selectionServerId = untrack(activeServerId);
-  const accountKey = () => {
-    const auth = centralAuth();
-    return auth.status === "signed_in" ? auth.user.id : auth.status;
-  };
+  const accountKey = () => owner()?.id ?? "loading";
   const port = (): ChannelsPort => {
     const base = channelsPort();
     return {
@@ -62,14 +59,9 @@ export function ChannelsProvider(props: ParentProps) {
     agents: agentList,
     scopeKey: accountKey,
     readSelection: (account) =>
-      account === "loading" || account === "error"
-        ? null
-        : (readChannelSelection()[account]?.[selectionServerId] ?? null),
+      account === "loading" ? null : (readChannelSelection()[account]?.[selectionServerId] ?? null),
     writeSelection: (channelId) => {
-      const status = centralAuth().status;
-      if (status === "signed_in" || status === "signed_out") {
-        writeChannelSelection(accountKey(), selectionServerId, channelId);
-      }
+      if (owner()) writeChannelSelection(accountKey(), selectionServerId, channelId);
     },
     remote: () => activeServer()?.kind === "remote",
     supported: () => activeServerSupportsCapability(CHANNEL_CHATS_CAPABILITY),
@@ -99,9 +91,8 @@ export function ChannelsProvider(props: ParentProps) {
     canMarkRead: () => document.hasFocus() && !windowPage.conversationCovered(),
     onList: (channels) => {
       const server = activeServer();
-      const auth = centralAuth();
-      if (server?.kind === "remote" && auth.status === "signed_in")
-        saveRemoteFrameChannels(auth.user.id, server.id, channels);
+      const profile = owner();
+      if (server?.kind === "remote" && profile) saveRemoteFrameChannels(profile.id, server.id, channels);
     },
   });
   return <ChannelsControllerProvider controller={controller}>{props.children}</ChannelsControllerProvider>;

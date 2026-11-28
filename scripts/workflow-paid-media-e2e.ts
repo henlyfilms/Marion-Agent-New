@@ -187,8 +187,6 @@ async function open() {
             )
           : Effect.fail({ message: "Only credit media runs in this test." }),
       notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No post runs in this test.")),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",

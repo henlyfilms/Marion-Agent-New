@@ -195,8 +195,6 @@ try {
     stopDelivery: () => Effect.void,
     generateText: () => Effect.succeed('{"labels": ["bug", "wontfix"]}'),
     notify: () => {},
-    connectionOn: () => false,
-    post: () => Effect.die(new Error("No output posts in this test.")),
     changed: () => {},
     rearm: () => {},
     timezone: () => "UTC",

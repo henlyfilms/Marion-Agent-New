@@ -4,7 +4,6 @@ import {
   AGENT_REASONING_EFFORTS,
   type AgentEvent,
   type AgentSummary,
-  type CentralAuthUser,
   COMPUTER_USE_MCP_SERVER_NAME,
   type ConversationMessage,
   hostedSiteConversationEvent,
@@ -207,7 +206,7 @@ const MAX_CREDIT_MEDIA_CREDITS = 1_000_000;
 const MAX_CREDIT_MEDIA_MS = 24 * 60 * 60 * 1_000;
 const WEBHOOK_DELIVERY_WINDOW_MS = 60 * 1_000;
 
-type AnalyticsIdentity = Pick<CentralAuthUser, "id" | "email">;
+type AnalyticsIdentity = { id: string; email: string };
 type AnalyticsSubject = { id: string; email: string | null };
 type AnalyticsOperationKind = "clear" | "identify" | "track";
 type AnalyticsOperation = { kind: AnalyticsOperationKind; run: () => unknown };

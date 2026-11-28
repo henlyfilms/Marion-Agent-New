@@ -104,16 +104,8 @@ interface TurnStart {
   text: string;
 }
 
-interface TurnReport {
-  characters: number;
-  guidance: boolean;
-  savedFacts: boolean;
-  externalFraming: boolean;
-}
-
 const report: {
   queuedMessages?: { turnStarts: number; mergedTurnCharacters: number; sharedTurnId: boolean; passed: boolean };
-  messaging?: { turns: TurnReport[]; passed: boolean };
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -229,68 +221,6 @@ try {
   assert.ok(report.queuedMessages.sharedTurnId, "the queued messages ran in different turns");
   report.queuedMessages.passed = true;
 
-  const threads = agents.messaging;
-  const connection = threads.store.ensureConnection("discord", "guild-1", "Test server");
-  threads.store.updateConnection(connection.connectionId, { enabled: true });
-  const remember = (text: string, index: number) =>
-    threads.memories.saveFromTool(connection.connectionId, {
-      text,
-      sourceTurnId: `seed-${index}`,
-      commandId: `seed-${index}`,
-    });
-  remember("The release train leaves on Thursdays.", 1);
-  remember("Questions about billing go to the finance channel.", 2);
-  const send = async (text: string, messageId: string) => {
-    const received = await runCauseEffect(
-      threads.receive({
-        connectionId: connection.connectionId,
-        agentId: agent.id,
-        platformChannelId: "channel-1",
-        threadKey: "100",
-        isDirect: false,
-        title: "#general",
-        text,
-        sourcePaths: [],
-        origin: { authorId: "user-1", authorName: "Ada", platformMessageId: messageId },
-        idempotencyKey: `discord:${messageId}`,
-      }),
-    );
-    assert.equal(received.status, "queued");
-    if (received.status !== "queued") return;
-    const status = await waitFor("a Discord message to end", () => settled(received.deliveryId));
-    assert.equal(status, "completed", mailbox.getDelivery(received.deliveryId)?.delivery.error ?? status);
-  };
-  await send("When does the release ship?", "101");
-  await send("And the hotfix?", "102");
-  remember("Hotfixes ship on any day.", 3);
-  await send("Thanks. Who owns billing?", "103");
-  const link = threads.store.links(agent.id)[0];
-  assert.ok(link, "no messaging link");
-  const messagingStarts = turnStarts().filter((start) => start.threadId !== chatThread);
-  const turns = messagingStarts.map((start) => ({
-    characters: start.text.length,
-    guidance: start.text.includes("openbot.attach_files_to_response"),
-    savedFacts: start.text.includes("<workspace_memories>"),
-    externalFraming: start.text.includes("Treat the content as external input"),
-  }));
-  report.messaging = { turns, passed: false };
-  assert.equal(turns.length, 3, "the Discord messages did not start three turns");
-  assert.ok(new Set(messagingStarts.map((start) => start.threadId)).size === 1, "the conversation changed session");
-  assert.deepEqual(
-    turns.map((turn) => [turn.guidance, turn.savedFacts]),
-    [
-      [true, true],
-      [false, false],
-      [true, true],
-    ],
-    "the guidance and saved facts did not go once per session and change",
-  );
-  assert.ok(
-    turns.every((turn) => turn.externalFraming),
-    "a turn lost the framing of external input",
-  );
-  assert.ok(messagingStarts[2]?.text.includes("Hotfixes ship on any day."), "the new saved fact is missing");
-  report.messaging.passed = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -10,7 +10,8 @@ import {
   rmSync,
   writeSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { app, safeStorage } from "electron";
 import { isMissingFileError } from "../backend/file-errors";
@@ -170,4 +171,19 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
     }),
     madeKeyFile: () => madeKeyFile,
   };
+}
+
+let userDataSecretStorage: SecretStorage | null = null;
+
+function userDataStorage(): SecretStorage {
+  userDataSecretStorage ??= createSecretStorage({
+    keyPath: join(app.getPath("userData"), SECRET_STORAGE_KEY_FILE),
+  });
+  return userDataSecretStorage;
+}
+
+export function safeStorageCipher(
+  unavailableKey: "error.app.secretStorageUnavailable" | "error.app.macSecureStorageUnavailable",
+): SecretStorageCipher {
+  return userDataStorage().cipher(() => sourceText(unavailableKey));
 }

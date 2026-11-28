@@ -105,8 +105,6 @@ async function open() {
           return "Summary.";
         }),
       notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No output posts in this test.")),
       changed: () => {
         for (const listener of [...changeListeners]) listener();
       },

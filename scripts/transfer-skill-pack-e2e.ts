@@ -8,10 +8,9 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
 import { zipSync } from "fflate";
-import { CentralAuthOperationError } from "../src/main/central-auth-effects";
-import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
+import { type CatalogSource, CatalogUnavailable } from "../src/main/offline-catalog";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
 
 const run = Effect.runPromise;
@@ -62,22 +61,26 @@ const detail: MarketplaceSkillDetail = {
   bundleSha256: createHash("sha256").update(bundle).digest("hex"),
 };
 
-class CatalogAuth extends CentralAuthManager {
-  override requestAuthorized<T>(
+class CatalogAuth implements CatalogSource {
+  resolveApiUrl(path: string): string {
+    return path;
+  }
+
+  requestAuthorized<T>(
     path: string,
     init: RequestInit,
     decode: (value: unknown) => T,
-  ): Effect.Effect<T, CentralAuthOperationError> {
+  ): Effect.Effect<T, CatalogUnavailable> {
     if (init.method === "GET" && path === `/v1/skills/${detail.id}`) return Effect.succeed(decode(detail));
     if (init.method === "POST" && path === `/v1/skills/${detail.id}/install`)
       return Effect.succeed(decode({ installed: true }));
-    return Effect.fail(new CentralAuthOperationError({ cause: "unexpected request" }));
+    return Effect.fail(new CatalogUnavailable({ cause: "unexpected request" }));
   }
 
-  override readonly downloadAuthorized = (path: string): Effect.Effect<Uint8Array, CentralAuthOperationError> =>
+  readonly downloadAuthorized = (path: string): Effect.Effect<Uint8Array, CatalogUnavailable> =>
     path === `/v1/skills/${detail.id}/content`
       ? Effect.succeed(bundle)
-      : Effect.fail(new CentralAuthOperationError({ cause: "unexpected download" }));
+      : Effect.fail(new CatalogUnavailable({ cause: "unexpected download" }));
 }
 
 function agentSummary(id: string, name: string): AgentSummary {
@@ -137,13 +140,7 @@ try {
   await mkdir(source.workspacePath, { recursive: true });
   const library = new LocalSkillLibrary(join(root, "local-skills"), () => agents);
   const skills = new SkillMarketplaceService(
-    new CatalogAuth({
-      apiUrl: "https://example.invalid",
-      storagePath: join(root, "auth.json"),
-      canPersist: () => false,
-      encrypt: (value) => Buffer.from(value),
-      decrypt: (value) => value.toString("utf8"),
-    }),
+    new CatalogAuth(),
     () => agents,
     () => Effect.void,
     library,

@@ -178,45 +178,6 @@ const FIXTURES: Fixture[] = [
     steps: { sort: "done" },
   },
   {
-    title: "Discord, Telegram and Slack",
-    pr: "#4531, #4743, #4747",
-    format: 1,
-    graph: graphOf(
-      [
-        node("start", "trigger", 0, {
-          trigger: "discord",
-          event: "mention",
-          connectionId: "connection-discord",
-          placeId: "place-discord",
-        }),
-        node("answer", "llm", 300, { prompt: "Answer the mention." }),
-        node("discord", "output", 600, {
-          target: "discord",
-          action: "post",
-          connectionId: "connection-discord",
-          placeId: "place-discord",
-        }),
-        node("telegram", "output", 600, {
-          target: "telegram",
-          action: "post",
-          connectionId: "connection-telegram",
-          placeId: "place-telegram",
-        }),
-        node("slack", "output", 600, {
-          target: "slack",
-          action: "post",
-          connectionId: "connection-slack",
-          placeId: "place-slack",
-          emoji: "",
-        }),
-      ],
-      [edge("start", "answer"), edge("answer", "discord"), edge("answer", "telegram"), edge("answer", "slack")],
-    ),
-    replies: ["Hello."],
-    steps: { answer: "done", discord: "done", telegram: "done", slack: "done" },
-    posts: ["discord", "slack", "telegram"],
-  },
-  {
     title: "Condition provider, model and effort",
     pr: "#4915",
     format: 1,
@@ -445,19 +406,6 @@ async function openHost(name: string): Promise<Host> {
   const directory = await mkdtemp(join(tmpdir(), `openbot-workflow-format-${name}-`));
   const database = new OpenBotDatabase(directory);
   await Effect.runPromise(database.initialize());
-  const addedAt = new Date().toISOString();
-  const addConnection = database.connection.prepare(
-    `INSERT INTO projection_messaging_connections
-       (connection_id, platform, workspace_id, workspace_name, enabled, created_at, updated_at)
-     VALUES (?, ?, ?, 'Nightly', 1, ?, ?)`,
-  );
-  for (const platform of ["discord", "telegram", "slack"])
-    addConnection.run(`connection-${platform}`, platform, `workspace-${platform}`, addedAt, addedAt);
-  const posted = (label: string) => () =>
-    Effect.sync(() => {
-      posts.push(label);
-      return { posted: true as const };
-    });
   const workflows = await Effect.runPromise(
     createWorkflows({
       store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
@@ -477,16 +425,11 @@ async function openHost(name: string): Promise<Host> {
       generateMedia: () => Effect.succeed("file-media"),
       mediaProviders: () => ({ sunra: false, higgsfield: false, accounts: null }),
       notify: () => {},
-      connectionOn: () => true,
-      post: posted("post"),
       channelPost: () =>
         Effect.sync(() => {
           posts.push("channel");
           return "posted" as const;
         }),
-      discordSend: posted("discord"),
-      telegramSend: posted("telegram"),
-      slackSend: posted("slack"),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",

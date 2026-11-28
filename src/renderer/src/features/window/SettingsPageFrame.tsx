@@ -1,4 +1,4 @@
-import type { CentralAuthUser, ServerSummary } from "@openbot/contracts/ipc";
+import type { OwnerProfile, ServerSummary } from "@openbot/contracts/ipc";
 import { Button, ChevronRight, Input, Search, UserAvatar, UserRound, X } from "@openbot/ui";
 import { ServerMark } from "@openbot/ui/features/servers/ServerRail";
 import type { SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
@@ -126,7 +126,7 @@ export function ServerSettingsLink(props: { server: ServerSummary; onOpen: () =>
 }
 
 export function PersonalSettingsLink(props: {
-  account: Pick<CentralAuthUser, "name" | "email" | "avatarUrl"> | null;
+  account: Pick<OwnerProfile, "name" | "avatarUrl"> | null;
   onOpen: () => void;
 }) {
   const { t } = useText();

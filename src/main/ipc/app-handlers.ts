@@ -203,9 +203,7 @@ export function appIpcHandlers({
       ),
       getAnalyticsDefault: handler(
         (): AnalyticsPreference => ({
-          enabled:
-            analyticsPreferences.accountAnswer() ??
-            analyticsOnByDefault(app.getLocaleCountryCode(), Intl.DateTimeFormat().resolvedOptions().timeZone),
+          enabled: analyticsOnByDefault(app.getLocaleCountryCode(), Intl.DateTimeFormat().resolvedOptions().timeZone),
         }),
       ),
       setAnalyticsPreference: payloadHandler(parseAnalyticsPreference, (parsed) =>

@@ -1,18 +1,17 @@
 import type {
   AgentTaskReadState,
   BranchAgentTaskInput,
-  CentralAuthUser,
   ConversationMessageSender,
   ConversationPageAnchor,
   MarkAgentTaskReadInput,
   MarkConversationReadInput,
   MarkConversationUnreadInput,
+  OwnerProfile,
 } from "@openbot/contracts/ipc";
 import { conversationMessageSender, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import { remoteDecode } from "./remote-service-effects";
-import type { TeamStore } from "./team-store";
 
 type LocalPersonAgents = Pick<
   AgentService,
@@ -26,19 +25,17 @@ type LocalPersonAgents = Pick<
   | "branchTask"
   | "listTaskReads"
   | "markTaskRead"
-  | "adoptConversationReads"
   | "channels"
 >;
 
 export interface LocalPersonOptions {
   agents: LocalPersonAgents;
-  store: Pick<TeamStore, "listMembers">;
-  getSignedInUser: () => CentralAuthUser;
+  owner: () => OwnerProfile;
 }
 
 export class LocalPerson {
   readonly #options: LocalPersonOptions;
-  #adoptedReaderKey: string | null = null;
+  #adoptedReaderId: string | null = null;
 
   constructor(options: LocalPersonOptions) {
     this.#options = options;
@@ -105,64 +102,23 @@ export class LocalPerson {
   }
 
   channelActor(): { id: string; name: string } {
-    let user: CentralAuthUser;
-    try {
-      user = this.#options.getSignedInUser();
-    } catch {
-      this.#adoptedReaderKey = null;
-      return { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
-    }
-    return { id: this.#currentReaderId(), name: user.name ?? "You" };
+    return { id: this.#currentReaderId(), name: this.#options.owner().name ?? "You" };
   }
 
   readerMemberId(): string | null {
-    return this.#findOwnMemberId();
+    return null;
   }
 
   conversationSender(): ConversationMessageSender | undefined {
-    let user: CentralAuthUser;
-    try {
-      user = this.#options.getSignedInUser();
-    } catch {
-      return undefined;
-    }
-    return conversationMessageSender(this.#currentReaderId(), user.name?.trim() || user.email);
+    return conversationMessageSender(this.#currentReaderId(), this.#options.owner().name?.trim() || "You");
   }
 
   #currentReaderId(): string {
-    const accountReaderId = `local-user:${this.#options.getSignedInUser().id}`;
-    const memberId = this.#findOwnMemberId();
-    this.#adoptReadsOnce(accountReaderId, memberId);
-    return memberId ?? accountReaderId;
-  }
-
-  #adoptReadsOnce(accountReaderId: string, memberId: string | null): void {
-    const readerKey = `${accountReaderId}\n${memberId ?? ""}`;
-    if (this.#adoptedReaderKey === readerKey) return;
-    this.#adoptedReaderKey = null;
-    const channels = this.#options.agents.channels.store;
-    if (!memberId) {
-      channels.adoptReads(SIGNED_OUT_CHANNEL_MEMBER_ID, accountReaderId);
-    } else {
-      this.#options.agents.adoptConversationReads(accountReaderId, memberId);
-      channels.adoptReads(accountReaderId, memberId);
-      channels.adoptReads(SIGNED_OUT_CHANNEL_MEMBER_ID, memberId);
+    const readerId = `local-user:${this.#options.owner().id}`;
+    if (this.#adoptedReaderId !== readerId) {
+      this.#options.agents.channels.store.adoptReads(SIGNED_OUT_CHANNEL_MEMBER_ID, readerId);
+      this.#adoptedReaderId = readerId;
     }
-    this.#adoptedReaderKey = readerKey;
-  }
-
-  #findOwnMemberId(): string | null {
-    try {
-      const email = this.#options.getSignedInUser().email.trim().toLowerCase();
-      const member = this.#options.store
-        .listMembers()
-        .find(
-          (candidate) =>
-            candidate.email?.trim().toLowerCase() === email || candidate.username.trim().toLowerCase() === email,
-        );
-      return member && !member.disabled ? member.id : null;
-    } catch {
-      return null;
-    }
+    return readerId;
   }
 }

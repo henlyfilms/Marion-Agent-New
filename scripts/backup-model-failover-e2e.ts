@@ -1042,55 +1042,6 @@ try {
     return { taskId: task.id, ran };
   });
 
-  await check("a WhatsApp conversation turn moves to the backup model", async () => {
-    const replier = await withBackup("Replier");
-    failing([PRIMARY]);
-    const since = events.length;
-    const before = turns().length;
-    const ends: { status: string; answer: string | null }[] = [];
-    const stopListening = service.messaging.onActivity((activity) => {
-      if (activity.type === "finished" && activity.link.platformChannelId === "failover@g.us")
-        ends.push({ status: activity.status, answer: activity.answer });
-    });
-    try {
-      const connection = service.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
-      service.messaging.store.updateConnection(connection.connectionId, { enabled: true });
-      const received = await runCauseEffect(
-        service.messaging.receive({
-          connectionId: connection.connectionId,
-          agentId: replier.id,
-          platformChannelId: "failover@g.us",
-          threadKey: "failover",
-          isDirect: false,
-          title: "Group",
-          text: "work",
-          sourcePaths: [],
-          origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "failover-message" },
-          idempotencyKey: "whatsapp:failover",
-        }),
-      );
-      assert.equal(received.status, "queued");
-      const linkId = received.status === "queued" ? received.link.linkId : "";
-      await waitFor("the conversation's request to end", () => ends.length > 0);
-      await waitFor(
-        "the conversation's requests to settle",
-        () => mailbox.unresolvedMessagingDeliveries(linkId).length === 0,
-      );
-    } finally {
-      stopListening();
-    }
-    const ran = turns()
-      .slice(before)
-      .map((turn) => turn.model);
-    assert.deepEqual(ran, [PRIMARY, BACKUP], "The message ran on the own model, then on the backup.");
-    assert.deepEqual(ends, [{ status: "completed", answer: "Done." }], "The conversation gets the backup's answer.");
-    assert.equal(agentOf(replier.id).model, BACKUP, "The agent is on the backup model.");
-    assert.deepEqual(errorsFor(replier.id, since), [], "No error shows for the moved turn.");
-    failing([]);
-    await restart();
-    return { ran, ends };
-  });
-
   await check("a thread turn that wrote text continues on the backup model", async () => {
     const threader = await withBackup("Weaver");
     failing([PRIMARY]);

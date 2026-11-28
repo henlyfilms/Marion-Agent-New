@@ -61,7 +61,7 @@ export const WithAvatar: Story = {
     title: "Delete Nova?",
     description:
       "This removes the agent and its OpenBot conversation from the app. Its queue, memories, routines, and workspace are deleted.",
-    media: <UserAvatar user={{ name: "Nova", email: "nova@example.com", avatarUrl: null }} decorative />,
+    media: <UserAvatar user={{ name: "Nova", avatarUrl: null }} decorative />,
   },
 };
 

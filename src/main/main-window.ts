@@ -2,11 +2,11 @@ import { join } from "node:path";
 import {
   type AgentSummary,
   type AppVariant,
-  type CentralAuthState,
   type ChatWindowTarget,
   type ComputerUseHighlightPlacement,
   IPC_ENDPOINTS,
   type MacPermissionId,
+  type OwnerProfile,
   type QuitGuard,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate, LayoutDirection } from "@openbot/i18n";
@@ -79,7 +79,7 @@ const RELOADABLE_RENDERER_EXITS: ReadonlySet<RenderProcessGoneDetails["reason"]>
 
 interface MainWindowApplicationServices {
   browser: BrowserHost;
-  centralAuth: { getState(): CentralAuthState };
+  ownerProfile: { get(): OwnerProfile };
   interfaceSize: InterfaceSizeService;
 }
 
@@ -378,7 +378,7 @@ export function createMainWindowController({
     window.webContents.on("did-stop-loading", () => {
       const services = getServices();
       if (!services) return;
-      sendToRenderer(window, IPC_ENDPOINTS.auth.event, services.centralAuth.getState());
+      sendToRenderer(window, IPC_ENDPOINTS.profile.changed, services.ownerProfile.get());
     });
 
     return window;

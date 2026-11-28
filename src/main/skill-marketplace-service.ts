@@ -38,10 +38,10 @@ import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { isHeldTargetError, writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { toArrayBuffer } from "./agent-marketplace-service";
-import type { CentralAuthManager } from "./central-auth-manager";
 import type { GithubSkillSourceReader } from "./github-skill-source";
 import { type LocalSkillLibrary, quotedSkillMarkdown } from "./local-skill-library";
 import { listManagedSkillsForChat, MANAGED_SKILL_SLUGS } from "./managed-skill-service";
+import type { CatalogSource } from "./offline-catalog";
 import { listFolderSkills, listHomeFolderSkills } from "./skill-folder-discovery";
 import {
   archiveDirectory,
@@ -92,7 +92,7 @@ export class SkillMarketplaceService {
   );
 
   constructor(
-    private readonly auth: Pick<CentralAuthManager, "requestAuthorized" | "downloadAuthorized" | "resolveApiUrl">,
+    private readonly auth: CatalogSource,
     private readonly listAgents: () => AgentSummary[],
     private readonly refreshAgentRuntime: (agentId: string) => Effect.Effect<void, AgentLifecycleFailed> = () =>
       Effect.void,
@@ -572,7 +572,7 @@ export class SkillMarketplaceService {
             { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ receiptId }) },
             decodeInstalledReceipt,
           )
-          .pipe(Effect.catchTag("CentralAuthOperationError", () => Effect.void));
+          .pipe(Effect.catchTag("CatalogUnavailable", () => Effect.void));
       yield* this.refreshAgentRuntime(agent.id).pipe(toSkillMarketplaceFailure);
       return toInstalledSkill(entry, detail.version, "installed", entry.description);
     });

@@ -143,8 +143,6 @@ async function open() {
       generateMedia: () => Effect.succeed(GENERATED_FILE),
       filePath: (attachmentId) => Effect.succeed(attachmentId === DELETED_FILE ? null : storedPath(attachmentId)),
       notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No output step runs in this test.")),
       changed: () => {},
       rearm: () => {},
       timezone: () => "UTC",
