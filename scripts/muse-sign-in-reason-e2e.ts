@@ -77,7 +77,7 @@ const CASES: Case[] = [
   {
     name: "no-reason",
     answer: { outcome: "denied" },
-    check: (row) => assert.equal(row.message, "Marion Agent could not connect Muse. Try again."),
+    check: (row) => assert.equal(row.message, "The sign-in did not complete."),
   },
   {
     name: "granted",

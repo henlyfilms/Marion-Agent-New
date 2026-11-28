@@ -141,8 +141,16 @@ try {
   const settingsFile = offSettings[0] ?? "";
   assert.equal((await stat(settingsFile)).mode & 0o777, 0o600, "Only this user can read the settings file.");
   const signInSettings = JSON.parse(await readFile(settingsFile, "utf8"));
+  const {
+    attribution: _attribution,
+    disableRemoteControl,
+    skillOverrides: _skillOverrides,
+    claudeMdExcludes: _claudeMdExcludes,
+    ...userKeys
+  } = signInSettings;
+  assert.equal(disableRemoteControl, true, "Marion Agent turns off Remote Control for its sessions.");
   assert.deepEqual(
-    signInSettings,
+    userKeys,
     {
       apiKeyHelper: "/usr/local/bin/key-helper",
       env: { ANTHROPIC_BASE_URL: "https://gateway.example", ANTHROPIC_AUTH_TOKEN: SIGN_IN_TOKEN },
@@ -153,7 +161,15 @@ try {
 
   const argv = await claudeArguments(true);
   await assert.rejects(stat(settingsFile), "The settings file is deleted when its query closes.");
-  assert.deepEqual(flagValues(argv, "--settings"), [], "The user's setup loads the settings file itself.");
+  const onSettings = flagValues(argv, "--settings");
+  assert.equal(onSettings.length, 1, "Marion Agent passes its own session settings inline.");
+  const ownSettings = JSON.parse(onSettings[0] ?? "{}");
+  assert.equal(ownSettings.disableRemoteControl, true, "The inline settings turn off Remote Control.");
+  assert.ok(
+    !("apiKeyHelper" in ownSettings) && !("hooks" in ownSettings) && !("enabledPlugins" in ownSettings),
+    "The user's setup loads the user's own settings file itself.",
+  );
+  assert.ok(!onSettings[0]?.includes(SIGN_IN_TOKEN), "No sign-in key is on the command line.");
   const pluginDirectories = flagValues(argv, "--plugin-dir");
   assert.equal(pluginDirectories.length, 1, "A Full access Claude session gets one plugin: the home skills.");
   const plugin = pluginDirectories[0] ?? "";

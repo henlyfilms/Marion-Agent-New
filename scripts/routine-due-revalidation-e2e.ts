@@ -288,11 +288,17 @@ async function raceCase(fixture: Fixture, kind: ScheduleKind, mutation: Mutation
 
   const skipped = ["pause", "delete", "reschedule", "replace", "skip"].includes(mutation);
   assert.equal(deliveryCount(fixture, saved.changed), skipped ? 0 : 1, "The pass honors the current routine.");
+  const recordsSkip = mutation === "skip";
   assert.equal(
     runCount(fixture, saved.changed),
-    skipped ? 0 : 1,
+    skipped && !recordsSkip ? 0 : 1,
     "The current occurrence creates exactly the expected run rows.",
   );
+  if (recordsSkip) {
+    const [run] = fixture.runs.listRuns(fixture.agentId, saved.changed.id, 50, true);
+    assert.equal(run?.status, "cancelled", "A usage-limit skip records the occurrence as cancelled.");
+    assert.equal(run?.deliveryId ?? null, null, "A usage-limit skip sends no message.");
+  }
   if (mutation === "edit") {
     const [run] = fixture.runs.listRuns(fixture.agentId, saved.changed.id);
     assert.equal(run?.instruction, "Current instruction");
