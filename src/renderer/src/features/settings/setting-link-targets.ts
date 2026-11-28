@@ -47,6 +47,8 @@ const TARGETS: Record<Exclude<AppSettingLinkId, "island.show">, AppSettingLinkTa
   "computer-use.permissions": { tab: "computer-use", row: "computerUse.permissions.title" },
   "updates.track": { tab: "updates", row: "settings.updates.track.title" },
   "updates.auto-install": { tab: "updates", row: "settings.updates.autoInstall.title" },
+  "connections.marion-life": { tab: "connections", row: "settings.connections.marionLife.key.title" },
+  "connections.composio": { tab: "connections", row: "settings.connections.composio.title" },
 };
 
 export function appSettingLinkTarget(

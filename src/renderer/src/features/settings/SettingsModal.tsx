@@ -37,6 +37,7 @@ import { createNotificationLevelsStore } from "./notification-levels-store";
 import { createProfileActivityStore } from "./profile-activity-store";
 import { renderProfileShareImage } from "./profile-share-image";
 import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAgentDockTab";
+import { SettingsConnectionsTab } from "./SettingsConnectionsTab";
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
@@ -290,6 +291,10 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Tabs.Content value="models" class="settings-modal-tab-panel" data-tab="models">
           <SettingsModelsTab selectMount={modalElement} />
+        </Tabs.Content>
+
+        <Tabs.Content value="connections" class="settings-modal-tab-panel" data-tab="connections">
+          <SettingsConnectionsTab />
         </Tabs.Content>
 
         <Tabs.Content value="team" class="settings-modal-tab-panel" data-tab="team">

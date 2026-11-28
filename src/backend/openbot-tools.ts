@@ -32,6 +32,7 @@ import {
   listLibraryFoldersToolSchema,
   organizeLibraryToolSchema,
 } from "./agent/library-folder-tools";
+import { MARION_TOOL_DEFINITIONS } from "./agent/marion-tools";
 import { MCP_SERVER_TOOL_DEFINITIONS } from "./agent/mcp-tools";
 import { MEMORY_RECALL_TOOL_DEFINITIONS } from "./agent/memory-tool-inputs";
 import {
@@ -799,6 +800,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
         .optional(),
     },
   },
+  ...MARION_TOOL_DEFINITIONS,
   {
     name: SET_UNIVERSAL_SKILL_TOOL,
     description:

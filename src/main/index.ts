@@ -93,6 +93,7 @@ import { hostAdminIpcHandlers } from "./ipc/host-admin-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
 import { linkAccountIpcHandlers } from "./ipc/link-account-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
+import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
 import { marketplaceAgentIpcHandlers } from "./ipc/marketplace-agent-handlers";
 import { marketplaceLinkIpcHandlers } from "./ipc/marketplace-link-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
@@ -142,6 +143,7 @@ import {
 import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-window-state";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
+import { failureGroup, OutageMonitor } from "./outage-monitor";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { createRendererForwarders } from "./renderer-forwarders";
 import { sendToRenderer } from "./renderer-ipc";
@@ -435,6 +437,7 @@ let deepLinkReceiverReady = false;
 
 const MAIN_WINDOW_STATE_FILE = "openbot-main-window-state-v1.json";
 const WM_ENDSESSION = 0x0016;
+const OUTAGE_CHECK_MS = 10_000;
 
 {
   const quitAfterSignal = () => {
@@ -721,6 +724,7 @@ function registerIpcHandlers({
   workflowGitHub,
   crm,
   universalTeam,
+  marionLife,
 }: ApplicationServices): void {
   const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
@@ -918,6 +922,7 @@ function registerIpcHandlers({
       getMainWindow: getDialogParent,
       translate: language.translate,
     }),
+    ...marionLifeIpcHandlers(marionLife),
     ...screenshotIpcHandlers({
       source: screenshotSourceFor(process.platform),
       images: electronScreenshotImages,
@@ -1403,6 +1408,28 @@ if (!hasSingleInstanceLock) {
       powerMonitor.on("suspend", () => routineWake.suspend());
       powerMonitor.on("resume", () => routineWake.resume());
       teardown.push(0, "routine wake", () => routineWake.dispose());
+      const outages = new OutageMonitor({
+        isOnline: () => net.isOnline(),
+        notify: (notice) => {
+          for (const window of BrowserWindow.getAllWindows())
+            sendToRenderer(window, IPC_ENDPOINTS.marionLife.connectivity, notice);
+        },
+      });
+      const outageChecks = setInterval(() => outages.check(), OUTAGE_CHECK_MS);
+      outageChecks.unref?.();
+      const outageSuspended = () => outages.suspended();
+      const outageResumed = () => outages.resumed();
+      powerMonitor.on("suspend", outageSuspended);
+      powerMonitor.on("resume", outageResumed);
+      service.on("failure", (failure) => outages.failedWith(failureGroup(failure.causeCode)));
+      service.on("event", (event) => {
+        if (event.type === "turn-completed" && event.status === "completed") outages.workResumed();
+      });
+      teardown.push(0, "outage monitor", () => {
+        clearInterval(outageChecks);
+        powerMonitor.off("suspend", outageSuspended);
+        powerMonitor.off("resume", outageResumed);
+      });
       const keepAwake = new KeepAwake({
         enabled: () => appBehavior.keepAwake,
         onBatteryToo: () => appBehavior.keepAwakeOnBattery,

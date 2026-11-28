@@ -141,6 +141,35 @@ and `build/macos/icon-production.iconset`. These checks need a Mac:
 - [ ] After a failed transcription, no audio file is in `~/Library/Application Support/Marion Agent`
       or in the logs.
 
+## Marion Life, Composio, coders and outages (Phase 6b)
+
+- [ ] Settings > Connections: paste a real Marion Life key and click Test: it shows the tool count.
+      The key file `marion-life-key.json` in the app data folder holds no readable key, and the logs
+      hold no key.
+- [ ] With Planner tools on, an agent calls `marion_life` `get_today`, `add_task` and
+      `complete_task`. With the agent blocked in Server settings > MCP servers > marion_life, it
+      cannot.
+- [ ] Remove the key: the `marion_life` server turns off. Paste a new key: running agents get the new
+      key without a restart of the app.
+- [ ] Session sync on: a finished Claude chat turn adds one waiting session. Sync now sends it, or
+      shows "does not have this tool yet" while Marion Life has no `save_agent_sessions`.
+- [ ] Delete an agent with Session sync on: one deleted agent waits in the outbox.
+- [ ] Add Composio with its MCP URL and API key. A Composio read tool runs without a card; a send or
+      create tool shows an approval card.
+- [ ] `request_app_connection` shows a card that opens Settings > Connections.
+- [ ] `ask_coder` with each of Claude, Codex and Gemini in a granted folder: the first run shows an
+      approval card, the next run in the same folder does not, and the coder report comes to the
+      chat. Check the real CLI flags on this Mac: `claude -p --permission-mode auto --effort`,
+      `codex exec --json`, `gemini -p --approval-mode auto_edit --output-format json`.
+- [ ] Sign out of Codex and call `ask_coder` with Codex: the tool fails with a clear error and no
+      other provider runs.
+- [ ] Two `ask_coder` runs in the same folder: both run, and the second card says "run 2 in this
+      folder". A run of more than 30 minutes is not stopped.
+- [ ] `start_cloud_session` from a clone of a GitHub repository: the approval card shows, then the
+      `claude.ai/code` link card. With a Claude CLI without `--cloud`, the tool gives a clear error.
+- [ ] Turn Wi-Fi off for a minute, then on: one "offline" notice and one "back online" notice.
+      Close the lid for 2 minutes: one "woke" notice, then "back online" after the next finished turn.
+
 ## Permissions and native features
 
 - [ ] Microphone permission is asked once. Dictation works and stays with its chat when you switch

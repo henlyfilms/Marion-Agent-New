@@ -13,6 +13,7 @@ import {
   COMPUTER_USE_MCP_SERVER_ID,
   DEFAULT_RESPONSE_STYLE,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  MARION_LIFE_MCP_SERVER_ID,
   type McpServerConfig,
   type ResponseStyle,
   type UniversalMemory,
@@ -1231,6 +1232,7 @@ export class ThreadLifecycle {
       workspaceSkills,
       httpMcpServers: mcpServers.some((config) => config.transport === "http"),
       mcpApps: mcpServers.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
+      marionLife: mcpServers.some((config) => config.id === MARION_LIFE_MCP_SERVER_ID),
       deferredMcpServers:
         client.provider === "codex"
           ? codexDeferredMcpServers(mcpServers).map((config) => config.name)

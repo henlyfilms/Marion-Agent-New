@@ -444,8 +444,26 @@ const Settings = createSimpleContext({
           description: t("settings.externalLinks.fallback.description"),
         });
       });
+      const unsubscribeConnectivity = settingsPort().marionLife.onConnectivity((notice) => {
+        const { t } = currentText();
+        const id = `connectivity-${notice.outageId}`;
+        if (notice.kind === "recovered") {
+          actionToast.success(t("settings.connectivity.recovered.title"), {
+            id,
+            description: t("settings.connectivity.recovered.description", {
+              minutes: Math.max(1, Math.round((notice.downForMs ?? 0) / 60_000)),
+            }),
+          });
+          return;
+        }
+        actionToast.warning(
+          t(notice.kind === "woke" ? "settings.connectivity.woke.title" : "settings.connectivity.offline.title"),
+          { id, description: t("settings.connectivity.offline.description") },
+        );
+      });
       return () => {
         window.removeEventListener("keydown", handleSettingsShortcut);
+        unsubscribeConnectivity();
         unsubscribeLinkFallback();
         unsubscribe();
         unsubscribeUpdateSettings();

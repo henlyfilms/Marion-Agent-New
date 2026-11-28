@@ -62,7 +62,7 @@ export class McpServerStore {
     return this.read(mcpServerId)?.config ?? null;
   }
 
-  save(config: McpServerConfig, now = new Date().toISOString()): McpServerConfig {
+  save(config: McpServerConfig, now = new Date().toISOString(), options: { keepId?: boolean } = {}): McpServerConfig {
     const normalized = normalizeMcpConfig(config);
     const errors = mcpConfigErrors(normalized);
     const firstError = errors.name ?? errors.command ?? errors.url ?? errors.headers;
@@ -72,13 +72,17 @@ export class McpServerStore {
     const db = this.database.connection;
     return withTransaction(db, () => {
       const existing = normalized.id ? this.get(normalized.id) : null;
-      if (normalized.id && !existing) throw new McpServerError(sourceText("error.backend.mcpServerGone"));
+      if (normalized.id && !existing && !options.keepId)
+        throw new McpServerError(sourceText("error.backend.mcpServerGone"));
       if (!existing && this.count() >= INPUT_LIMITS.mcpServers)
         throw new McpServerError(sourceText("error.backend.mcpServerLimit", { limit: INPUT_LIMITS.mcpServers }));
       if (this.nameTaken(normalized.name, existing?.id ?? null))
         throw new McpServerError(sourceText("error.backend.mcpServerNameTaken", { name: normalized.name }));
 
-      const stored: McpServerConfig = { ...normalized, id: existing?.id || createMcpServerId() };
+      const stored: McpServerConfig = {
+        ...normalized,
+        id: existing?.id || (options.keepId && normalized.id ? normalized.id : createMcpServerId()),
+      };
       db.prepare(
         `INSERT INTO projection_mcp_servers (
            mcp_server_id, name, transport, enabled, command, args_json, env_json, env_passthrough_json,

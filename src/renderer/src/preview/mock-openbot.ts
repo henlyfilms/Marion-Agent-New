@@ -8,6 +8,7 @@ import type {
   CreateAgentInput,
   HiddenAgentsSnapshot,
   ListArchivedAgentTasksInput,
+  MarionLifeState,
   McpSignInApp,
   McpSignInAppState,
   ServerNotificationLevel,
@@ -131,6 +132,7 @@ import {
   isReleasedRoutineSchedule,
   isSkillLearningMode,
   LOCAL_SERVER_ID,
+  MARION_LIFE_ENDPOINT,
   type MachineAlertSettings,
   type MacPermissionId,
   type McpAccessSnapshot,
@@ -1466,6 +1468,44 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
+    marionLife: (() => {
+      let state: MarionLifeState = {
+        hasKey: false,
+        enabled: false,
+        outboxEnabled: false,
+        heartbeatEnabled: false,
+        heartbeatAvailable: false,
+        endpoint: MARION_LIFE_ENDPOINT,
+        outbox: {
+          pendingSessions: 0,
+          sentSessions: 0,
+          pendingDeleted: 0,
+          sentDeleted: 0,
+          lastError: null,
+          lastSentAt: null,
+        },
+      };
+      return {
+        get: async () => state,
+        setKey: async ({ key }) => {
+          state = { ...state, hasKey: key !== null, enabled: key !== null };
+          return state;
+        },
+        setOptions: async (input) => {
+          state = {
+            ...state,
+            ...(input.enabled === undefined ? {} : { enabled: input.enabled && state.hasKey }),
+            ...(input.outboxEnabled === undefined ? {} : { outboxEnabled: input.outboxEnabled }),
+          };
+          return state;
+        },
+        test: async () => ({ ok: state.hasKey, toolCount: state.hasKey ? 9 : 0, error: null }),
+        syncNow: async () => state,
+        addComposio: async () => undefined,
+        onChanged: () => () => undefined,
+        onConnectivity: () => () => undefined,
+      };
+    })(),
     screenshots: {
       listRecent: async ({ limit }) => ({
         available: true,

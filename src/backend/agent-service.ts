@@ -255,7 +255,13 @@ import { InstructionsChanges } from "./agent/instructions-changes";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
 import { MailboxSync } from "./agent/mailbox-sync";
-import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
+import type { MarionToolsHost } from "./agent/marion-tools";
+import {
+  type GitHubConnectorSource,
+  McpGateway,
+  type McpServerKeys,
+  type TestMcpServerOptions,
+} from "./agent/mcp-gateway";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { MemoryHold } from "./agent/memory-hold";
 import { MEMORY_REVIEW_MESSAGES, MemoryReview } from "./agent/memory-review";
@@ -428,7 +434,17 @@ export type { TestMcpServerOptions } from "./agent/mcp-gateway";
 export type { RoutineMutationOptions } from "./agent/routine-scheduler";
 export type { ResolvedSharedFile } from "./workspace-paths";
 
+export interface DeletingAgentSnapshot {
+  agent: AgentSummary;
+  memories: AgentMemory[];
+  routines: Routine[];
+  messages: ConversationMessage[];
+}
+
+const DELETING_AGENT_MESSAGES = 400;
+
 interface AgentServiceEvents {
+  agentDeleting: [snapshot: DeletingAgentSnapshot];
   failure: [failure: FailureSignal];
   event: [event: AgentEvent, memberId?: string];
   toolUsage: [usage: ToolUsageSignal];
@@ -508,6 +524,8 @@ export interface AgentServiceOptions {
   developmentDefaults?: boolean;
   computerUseMcpServer?: () => McpServerConfig | null;
   githubConnector?: GitHubConnectorSource | null;
+  mcpServerKeys?: McpServerKeys | null;
+  marionTools?: MarionToolsHost | null;
   passwordVault?: PasswordVault | null;
   vaultItems?: VaultItems | null;
   linkWallet?: LinkWallet | null;
@@ -674,6 +692,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       developmentDefaults = false,
       computerUseMcpServer = () => null,
       githubConnector = null,
+      mcpServerKeys = null,
       hostMemory = null,
       hostTurnLimits,
       busyMessageMode = () => DEFAULT_BUSY_MESSAGE_MODE,
@@ -691,6 +710,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       credentials,
       computerUseMcpServer,
       githubConnector,
+      serverKeys: mcpServerKeys,
       agents: () => store.list(),
       logger,
       hooks: {
@@ -2101,6 +2121,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#tools = new OpenBotToolRouter({
       messageLimits: this.#messageLimits,
       universalTeam: options.universalTeam ?? null,
+      marionTools: options.marionTools ?? null,
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
       store,
       mailbox,
@@ -2165,6 +2186,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         agentModels: (choice) => this.#agentModels(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
+        coderUsageLimit: (provider, model) => ({
+          limited: !this.#usageLimitReady({ provider, model }),
+          resetsAt: this.#usageLimits.resetsAt(usageLimitOf({ provider, model })),
+        }),
+        deliverAgentReport: (agentId, text, idempotencyKey) => this.#deliverAgentReport(agentId, text, idempotencyKey),
         customEndpoints: () =>
           credentials.customProviders().map((endpoint) => {
             const provider = endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
@@ -2728,6 +2754,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .save(input)
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "saveMcpServer", cause: failure.cause })),
+      );
+  }
+
+  saveMcpServerPreset(config: McpServerConfig): Effect.Effect<McpServerConfig[], AgentLifecycleFailed> {
+    return this.#mcp
+      .savePreset(config)
+      .pipe(
+        Effect.mapError(
+          (failure) => new AgentLifecycleFailed({ operation: "saveMcpServerPreset", cause: failure.cause }),
+        ),
       );
   }
 
@@ -5485,8 +5521,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })));
   }
 
+  #announceDeleting(agentId: string): void {
+    const agent = this.#store.get(agentId);
+    if (!agent || this.listenerCount("agentDeleting") === 0) return;
+    try {
+      const messages = this.#store.database.readConversationPage(
+        agentId,
+        agent.threadId,
+        { type: "latest" },
+        DELETING_AGENT_MESSAGES,
+      ).messages;
+      this.emit("agentDeleting", {
+        agent,
+        memories: this.listMemories(agentId),
+        routines: this.listRoutines(agentId),
+        messages,
+      });
+    } catch (error) {
+      logger.warn("Could not read a deleted agent for its archive.", { agentId, error });
+    }
+  }
+
   deleteAgent(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return Effect.sync(() => this.#planContinuation.cancel(agentId)).pipe(
+    return Effect.sync(() => {
+      this.#announceDeleting(agentId);
+      this.#planContinuation.cancel(agentId);
+    }).pipe(
       Effect.andThen(this.#removal.delete(agentId)),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
     );
@@ -6609,6 +6669,38 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         };
       }
     }
+  }
+
+  #deliverAgentReport(agentId: string, text: string, idempotencyKey: string): void {
+    if (this.#stopping || !this.#store.get(agentId)) return;
+    if (this.#mailbox.deliveryForKey(idempotencyKey)) return;
+    Effect.runFork(
+      this.#mailbox
+        .enqueue({
+          sender: { kind: "agent", agentId },
+          recipientAgentIds: [agentId],
+          text,
+          replyToMessageId: null,
+          expectsReply: false,
+          idempotencyKey,
+        })
+        .pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              this.#mailboxSync.emitQueue(agentId);
+              this.#drain.scheduleDrain(agentId);
+            }),
+          ),
+          Effect.catch((failure) =>
+            Effect.sync(() => logger.warn("Could not queue a coder report.", { agentId, error: failure.cause })),
+          ),
+          Effect.forkIn(this.#scope, { startImmediately: true }),
+        ),
+    );
+  }
+
+  turnAnswerText(agentId: string, turnId: string, threadId?: string): string | null {
+    return this.#turnAnswer(agentId, turnId, threadId);
   }
 
   #turnAnswer(agentId: string, turnId: string, threadId?: string): string | null {

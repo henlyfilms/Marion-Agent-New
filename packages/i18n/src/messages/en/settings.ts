@@ -121,6 +121,12 @@ export const messages = defineMessages("settings", {
   "settings.externalLinks.commandLabel": "Browser command",
   "settings.externalLinks.commandPlaceholder": "Program path or command",
   "settings.externalLinks.useCommand": "Use",
+  "settings.connectivity.offline.title": "This Mac is offline",
+  "settings.connectivity.woke.title": "This Mac woke from sleep",
+  "settings.connectivity.offline.description":
+    "Agents wait for the network. Marion Agent shows one notice for this outage and tells you when work continues.",
+  "settings.connectivity.recovered.title": "Back online",
+  "settings.connectivity.recovered.description": "Work continues. The outage took about {minutes} min.",
   "settings.externalLinks.fallback.title": "Could not open {name}",
   "settings.externalLinks.fallback.description": "The link opened in the default browser.",
   "settings.sendShortcut.title": "Send shortcut",
@@ -318,6 +324,42 @@ export const messages = defineMessages("settings", {
   "settings.tab.profile.description": "Manage how you appear in Marion Agent.",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "Choose when the island shows and how large it is.",
+  "settings.tab.connections.title": "Connections",
+  "settings.tab.connections.description": "Marion Life and Composio.",
+  "settings.connections.marionLife.title": "Marion Life",
+  "settings.connections.marionLife.key.title": "Marion Life key",
+  "settings.connections.marionLife.key.description":
+    "Make a key in Marion Life, then paste it here. Marion Agent keeps it in the secure storage of this Mac and never shows it to agents.",
+  "settings.connections.marionLife.key.placeholder": "Paste the key",
+  "settings.connections.marionLife.key.save": "Save key",
+  "settings.connections.marionLife.key.saved": "A key is saved.",
+  "settings.connections.marionLife.key.remove": "Remove key",
+  "settings.connections.marionLife.enabled.title": "Planner tools",
+  "settings.connections.marionLife.enabled.description":
+    "Agents can read and change the tasks, projects and events of Marion Life. Marion Life is an MCP server named marion_life.",
+  "settings.connections.marionLife.test.title": "Test connection",
+  "settings.connections.marionLife.test.description": "Ask Marion Life for its tools with the saved key.",
+  "settings.connections.marionLife.test.button": "Test",
+  "settings.connections.marionLife.test.ok": "Connected. Marion Life has {count} tools.",
+  "settings.connections.marionLife.access.title": "Agent access",
+  "settings.connections.marionLife.access.description":
+    "To block an agent from Marion Life, open Server settings > MCP servers > marion_life and change its access.",
+  "settings.connections.marionLife.outbox.title": "Session sync",
+  "settings.connections.marionLife.outbox.description":
+    "Send a short record of each finished Claude session and a copy of each deleted agent to Marion Life. Off by default. Marion Agent keeps the data on this Mac until Marion Life confirms it.",
+  "settings.connections.marionLife.outbox.status":
+    "Waiting: {sessions} sessions, {deleted} deleted agents. Sent: {sent}.",
+  "settings.connections.marionLife.outbox.sync": "Sync now",
+  "settings.connections.marionLife.heartbeat.title": "Heartbeat",
+  "settings.connections.marionLife.heartbeat.description":
+    "Every 5 minutes, tell Marion Life that this Mac is on (time, app version and counts only). Marion Life cannot receive it yet.",
+  "settings.connections.composio.title": "Composio",
+  "settings.connections.composio.description":
+    "Add Composio as an MCP server. Copy the MCP server URL and the API key from Composio. Agents can read with Composio tools; each change asks you first.",
+  "settings.connections.composio.url": "Composio MCP URL",
+  "settings.connections.composio.key": "Composio API key",
+  "settings.connections.composio.add": "Add Composio",
+  "settings.connections.composio.added": "Composio is added. You find it in Server settings > MCP servers.",
   "settings.tab.models.title": "Models",
   "settings.tab.models.description":
     "Choose the default model and effort for chats, and what happens at a usage limit.",

@@ -11,6 +11,7 @@ import {
   Palette,
   PanelRight,
   PanelTop,
+  Plug,
   Power,
   Settings,
   UserRound,
@@ -21,6 +22,7 @@ export type SettingsTab =
   | "general"
   | "models"
   | "team"
+  | "connections"
   | "appearance"
   | "app-behavior"
   | "notifications"
@@ -89,6 +91,27 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     rows: [
       { titleKey: "settings.team.memories.title", descriptionKey: "settings.team.memories.rowDescription" },
       { titleKey: "settings.team.skills.title", descriptionKey: "settings.team.skills.rowDescription" },
+    ],
+  },
+  {
+    value: "connections",
+    titleKey: "settings.tab.connections.title",
+    descriptionKey: "settings.tab.connections.description",
+    icon: Plug,
+    rows: [
+      {
+        titleKey: "settings.connections.marionLife.key.title",
+        descriptionKey: "settings.connections.marionLife.key.description",
+      },
+      {
+        titleKey: "settings.connections.marionLife.enabled.title",
+        descriptionKey: "settings.connections.marionLife.enabled.description",
+      },
+      {
+        titleKey: "settings.connections.marionLife.outbox.title",
+        descriptionKey: "settings.connections.marionLife.outbox.description",
+      },
+      { titleKey: "settings.connections.composio.title", descriptionKey: "settings.connections.composio.description" },
     ],
   },
   {

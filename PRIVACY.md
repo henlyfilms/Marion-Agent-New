@@ -20,9 +20,21 @@ Marion Agent connects only to these destinations:
   OpenAI-compatible endpoint). Prompts, files and tool results of a turn go to that provider. Each
   provider handles them under its own terms.
 - **Pages that agents open** in the built-in browser, and sites that the owner opens.
-- **MCP servers that the owner adds**, such as Marion Life or Composio, and the sign-in pages of those
-  servers. An MCP sign-in returns to a loopback address on the Mac (`http://127.0.0.1`) or to the
-  app's own link; no relay service is used.
+- **MCP servers that the owner adds**, such as Composio, and the sign-in pages of those servers. An
+  MCP sign-in returns to a loopback address on the Mac (`http://127.0.0.1`) or to the app's own link;
+  no relay service is used. Composio (an `https://…composio.dev` address that the owner pastes in
+  Settings > Connections) gets the tool calls of the agents that use it and the Composio API key.
+- **Marion Life** (`https://marionberry.app/api/mcp`), only after the owner pastes a Marion Life key in
+  Settings > Connections. The key is kept encrypted and goes only to that address. Agents that may use
+  it send their planner tool calls (tasks, projects, events). Only when the owner also turns on
+  Session sync (off by default), Marion Agent sends a short record of each finished Claude session
+  (title, a summary of the reply, the request, status, times, model, agent name and folder) and a copy
+  of each deleted agent (profile, memories, routines and the latest messages of its chat). It never
+  sends raw audio, keystrokes or attachment files. A heartbeat (time, app version and counts only)
+  is prepared but stays off: Marion Life has no receiver for it yet.
+- **Coding CLIs on the Mac** (Claude Code, Codex, Gemini) that an agent starts with `ask_coder`, and
+  the Claude CLI for a cloud session (`start_cloud_session`). Each CLI sends the prompt and the
+  files of the folder it works in to its own provider, under that provider's terms.
 - **Provider CLI and package downloads** from the provider's own release source, when the owner
   installs or updates a provider.
 - **The app update feed**, to find and download new versions of Marion Agent.

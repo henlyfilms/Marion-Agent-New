@@ -134,6 +134,7 @@ import {
 } from "./channel-agent-tools";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
 import { type ClientBrowser, isClientBrowserCall, runClientBrowserTool, withClientTabs } from "./client-browser-tools";
+import { CODER_DEFAULTS } from "./coder-relay-rules";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { CRM_TOOL_NAMES, handleCrmTool } from "./crm-tool";
@@ -158,6 +159,7 @@ import {
   organizeLibraryToolSchema,
 } from "./library-folder-tools";
 import type { MailboxSync } from "./mailbox-sync";
+import { handleMarionTool, MARION_TOOLS, type MarionToolsHost } from "./marion-tools";
 import {
   type AgentMcpServers,
   findAgentMcpTool,
@@ -245,6 +247,7 @@ import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
+import { effectiveAgentFolders } from "./workspace-sandbox";
 
 const logger = createOpenBotLogger("openbot-tool-router");
 
@@ -401,6 +404,8 @@ export interface OpenBotToolRouterHooks {
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
+  coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
+  deliverAgentReport?(agentId: string, text: string, idempotencyKey: string): void;
 }
 
 export interface OpenBotToolRouterOptions {
@@ -450,6 +455,7 @@ export interface OpenBotToolRouterOptions {
   codexSubagentParent?: ((childThreadId: string) => CodexSubagentParent | undefined) | undefined;
   clientBrowser?: ClientBrowser | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
+  marionTools?: MarionToolsHost | null | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -459,6 +465,7 @@ export class OpenBotToolRouter {
   readonly #mailbox: MailboxStore;
   readonly #messageLimits: AgentMessageLimits;
   readonly #universalTeam: UniversalTeamSource | null;
+  readonly #marionTools: MarionToolsHost | null;
   readonly #mailboxSync: MailboxSync;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
@@ -524,6 +531,7 @@ export class OpenBotToolRouter {
     this.#mailbox = options.mailbox;
     this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
     this.#universalTeam = options.universalTeam ?? null;
+    this.#marionTools = options.marionTools ?? null;
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
     this.#attention = options.attention;
@@ -2114,6 +2122,37 @@ export class OpenBotToolRouter {
       });
     }
 
+    if (MARION_TOOLS.has(params.tool)) {
+      const agent = this.#requireAgent(senderAgentId);
+      return yield* handleMarionTool(params, this.#marionTools, {
+        agent,
+        grantedFolders: effectiveAgentFolders(agent),
+        fullAccess: !workspaceAccessEnforced(agent),
+        providerState: (provider) => {
+          const chosen = CODER_DEFAULTS[provider];
+          const limit = this.#hooks.coderUsageLimit?.(chosen.agentProvider, chosen.model) ?? {
+            limited: false,
+            resetsAt: null,
+          };
+          return {
+            status: this.#hooks.providerStatuses().find((row) => row.id === chosen.agentProvider),
+            ...limit,
+          };
+        },
+        approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
+        postCard: (card) => this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, card),
+        deliverReport: (text, key) => this.#hooks.deliverAgentReport?.(senderAgentId, text, key),
+        showSetting: () =>
+          this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
+            itemType: settingLinkItemType("connections.composio"),
+            text: sourceText("status.agent.settingShown", { setting: "Composio" }),
+            eventType: "setting.shown",
+            detail: { settingId: "connections.composio" },
+          }),
+        redact: (text) => this.#hooks.redactMcp(text),
+      });
+    }
+
     if (params.tool === "delete_agent")
       return yield* handleDeleteAgentTool(params, senderAgentId, {
         listAgents: () => this.#hooks.listAgents(),
@@ -2695,7 +2734,7 @@ export class OpenBotToolRouter {
       itemType: string;
       text: string;
       eventType: string;
-      detail: { appId: string } | { mcpServerId: string } | { settingId: string } | Record<string, never>;
+      detail: Readonly<Record<string, string>>;
     },
   ): void {
     const snapshot = structuredClone(this.#conversation.ensureSnapshot(agentId, threadId));

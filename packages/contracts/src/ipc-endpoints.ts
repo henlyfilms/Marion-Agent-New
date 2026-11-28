@@ -368,6 +368,14 @@ import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-
 import type { LinkAccountStatus } from "./ipc-link-account";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type {
+  AddComposioServerInput,
+  ConnectivityNotice,
+  MarionLifeState,
+  MarionLifeTestResult,
+  SetMarionLifeKeyInput,
+  SetMarionLifeOptionsInput,
+} from "./ipc-marion-life";
+import type {
   AgentPublicationPreview,
   AgentSubmission,
   InstallMarketplaceAgentInput,
@@ -816,6 +824,16 @@ export const IPC_ENDPOINTS = {
     startPermissionAppDrag: request<undefined, void>()("computer-use:start-permission-app-drag"),
     revealPermissionApp: request<undefined, void>()("computer-use:reveal-permission-app"),
     highlightPlacement: event<ComputerUseHighlightPlacement>()("computer-use:highlight-placement"),
+  },
+  marionLife: {
+    get: request<undefined, MarionLifeState>()("marion-life:get"),
+    setKey: request<SetMarionLifeKeyInput, MarionLifeState>()("marion-life:set-key"),
+    setOptions: request<SetMarionLifeOptionsInput, MarionLifeState>()("marion-life:set-options"),
+    test: request<undefined, MarionLifeTestResult>()("marion-life:test"),
+    syncNow: request<undefined, MarionLifeState>()("marion-life:sync-now"),
+    addComposio: request<AddComposioServerInput, void>()("marion-life:add-composio"),
+    changed: event<MarionLifeState>()("marion-life:changed"),
+    connectivity: event<ConnectivityNotice>()("marion-life:connectivity"),
   },
   screenshots: {
     listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),
@@ -1586,6 +1604,7 @@ export const IPC_GROUP_PATHS = {
   computerUse: "computerUse",
   macAutomation: "macAutomation",
   screenshots: "screenshots",
+  marionLife: "marionLife",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",
   customProviders: "customProviders",

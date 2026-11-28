@@ -1,6 +1,13 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.connector", {
+  "error.connector.marionLifeKeyEmpty": "Paste a Marion Life key.",
+  "error.connector.marionLifeKeyInvalid": "This is not a valid Marion Life key. Copy the key again from Marion Life.",
+  "error.connector.marionLifeKeyMissing": "Add a Marion Life key first.",
+  "error.connector.marionLifeSaveFailed": "Marion Agent could not save the Marion Life settings. Try again.",
+  "error.connector.marionLifeHeartbeatUnavailable": "Marion Life cannot receive heartbeats yet.",
+  "error.connector.composioUrlInvalid": "Enter the https address of your Composio MCP server (composio.dev).",
+  "error.connector.composioSaveFailed": "Marion Agent could not add Composio. Try again.",
   "error.connector.githubUnavailable": "This build of Marion Agent has no GitHub App.",
   "error.connector.githubDenied": "The GitHub sign-in was refused.",
   "error.connector.githubCodeExpired": "The GitHub code expired. Connect GitHub again.",

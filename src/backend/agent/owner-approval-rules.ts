@@ -3,10 +3,18 @@ import { isAbsolute, resolve } from "node:path";
 import type { HookCallbackMatcher, Options } from "@anthropic-ai/claude-agent-sdk";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { isPathInside } from "../path-containment";
+import { composioCall, isComposioTool } from "./composio-gate";
 
 export const OWNER_APPROVAL_REQUIRED_PARAM = "ownerApprovalRequired";
 
-export type OwnerApprovalReason = "external-send" | "spending" | "deletion" | "publishing" | "app-quit" | "unreadable";
+export type OwnerApprovalReason =
+  | "external-send"
+  | "spending"
+  | "deletion"
+  | "publishing"
+  | "app-quit"
+  | "connected-app"
+  | "unreadable";
 
 export interface OwnerApprovalContext {
   readonly cwd?: string | null | undefined;
@@ -76,6 +84,12 @@ function toolNameParts(toolName: string): { namespace: string | null; name: stri
   return { namespace: null, name: toolName };
 }
 
+function composioReason(name: string, input: unknown): OwnerApprovalReason | null {
+  const call = composioCall(name, input);
+  if (call === "read") return null;
+  return call === "write" ? "connected-app" : "unreadable";
+}
+
 function toolNameReason(name: string): OwnerApprovalReason | null {
   const normalized = normalizedToolName(name);
   if (!normalized) return null;
@@ -103,6 +117,7 @@ export function requiresOwnerApproval(
 ): OwnerApprovalReason | null {
   const parts = toolNameParts(toolName);
   const ownNamespace = namespace ?? parts.namespace;
+  if (isComposioTool(ownNamespace, parts.name)) return composioReason(parts.name, input);
   if (ownNamespace !== null && APP_NAMESPACE.test(ownNamespace)) return OWNER_TOOLS_OF_APP[parts.name] ?? null;
   const normalized = normalizedToolName(parts.name);
   if (SHELL_TOOLS.has(normalized)) {
@@ -120,13 +135,14 @@ export function claudeToolOwnerApproval(
 ): OwnerApprovalReason | null {
   if (toolName === "Bash") return requiresOwnerApproval(toolName, input, context);
   if (!toolName.startsWith("mcp__")) return null;
-  const { namespace } = toolNameParts(toolName);
+  const { namespace, name } = toolNameParts(toolName);
+  if (isComposioTool(namespace, name)) return composioReason(name, input);
   if (namespace !== null && APP_NAMESPACE.test(namespace)) return null;
   return requiresOwnerApproval(toolName, input, context);
 }
 
 const OWNER_APPROVAL_HOOK_REASON =
-  "The owner approves this action each time: it sends to people outside the app, spends money, deletes outside the workspace, publishes or quits an app.";
+  "The owner approves this action each time: it sends to people outside the app, spends money, deletes outside the workspace, publishes, quits an app, or changes data in a connected app.";
 
 export function withOwnerApprovalHook(
   hooks: Options["hooks"] | undefined,

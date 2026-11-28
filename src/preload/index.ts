@@ -281,6 +281,7 @@ import {
   decodeDynamicIslandPresentation,
 } from "./dynamic-island-decoding";
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
+import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
 import {
   decodePasswordManagerChange,
   decodePasswordManagerResponse,
@@ -766,6 +767,16 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,
+  }),
+  marionLife: bridgeGroup(IPC_ENDPOINTS.marionLife, {
+    get: decodeMarionLifeState,
+    setKey: decodeMarionLifeState,
+    setOptions: decodeMarionLifeState,
+    test: decodeMarionLifeTestResult,
+    syncNow: decodeMarionLifeState,
+    addComposio: decodeVoid,
+    changed: decodeMarionLifeState,
+    connectivity: decodeConnectivityNotice,
   }),
   screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {
     listRecent: decodeRecentScreenshotList,

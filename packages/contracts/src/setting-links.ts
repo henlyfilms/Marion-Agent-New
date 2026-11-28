@@ -39,6 +39,8 @@ export const SETTING_LINK_SCOPES = {
   "updates.track": "app",
   "updates.auto-install": "app",
   "credits.explainer": "app",
+  "connections.marion-life": "app",
+  "connections.composio": "app",
   "agent.model": "agent",
   "agent.backup-models": "agent",
   "agent.chat-color": "agent",

@@ -1,0 +1,130 @@
+import { homedir } from "node:os";
+import { basename, isAbsolute, resolve } from "node:path";
+import type { AgentProviderId } from "@openbot/contracts/agent-providers";
+import { type AgentReasoningEffort, folderInside } from "@openbot/contracts/ipc";
+import type { ProviderStatusRow } from "./model-tools";
+
+export const CODER_PROVIDERS = ["claude", "codex", "gemini"] as const;
+export type CoderProvider = (typeof CODER_PROVIDERS)[number];
+
+export const CODER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly AgentReasoningEffort[];
+export type CoderEffort = (typeof CODER_EFFORTS)[number];
+
+export interface CoderDefault {
+  agentProvider: AgentProviderId;
+  label: string;
+  model: string;
+  effort: CoderEffort;
+}
+
+export const CODER_DEFAULTS: Readonly<Record<CoderProvider, CoderDefault>> = {
+  claude: { agentProvider: "claude", label: "Claude Code", model: "claude-opus-5-5", effort: "medium" },
+  codex: { agentProvider: "codex", label: "Codex", model: "gpt-6.2-sol", effort: "medium" },
+  gemini: { agentProvider: "antigravity", label: "Gemini", model: "gemini-4-neon", effort: "medium" },
+};
+
+export interface CoderRequest {
+  provider: CoderProvider;
+  model?: string | undefined;
+  effort?: CoderEffort | undefined;
+}
+
+export interface CoderProviderState {
+  status: ProviderStatusRow | undefined;
+  limited: boolean;
+  resetsAt: number | null;
+}
+
+export type CoderRefusal = "off" | "not-installed" | "signed-out" | "unavailable" | "limited";
+
+export type CoderDecision =
+  | { kind: "run"; provider: CoderProvider; model: string; effort: CoderEffort }
+  | { kind: "refuse"; provider: CoderProvider; reason: CoderRefusal; message: string };
+
+function resetText(resetsAt: number | null): string {
+  return resetsAt === null ? "an unknown time" : new Date(resetsAt).toISOString();
+}
+
+export function decideCoderRun(request: CoderRequest, state: CoderProviderState): CoderDecision {
+  const chosen = CODER_DEFAULTS[request.provider];
+  const refuse = (reason: CoderRefusal, message: string): CoderDecision => ({
+    kind: "refuse",
+    provider: request.provider,
+    reason,
+    message: `${message} Marion Agent does not switch to another provider for coding work. Tell the owner, or ask again later.`,
+  });
+  const status = state.status;
+  if (status?.off) return refuse("off", `${chosen.label} is turned off in Settings.`);
+  if (status?.state === "not-installed")
+    return refuse("not-installed", `${chosen.label} is not installed on this Mac.`);
+  if (status?.state === "sign-in-required") return refuse("signed-out", `${chosen.label} is signed out.`);
+  if (status === undefined || status.state === "error" || status.state === "outdated")
+    return refuse("unavailable", `${chosen.label} is not ready${status?.message ? `: ${status.message}` : "."}`);
+  if (state.limited)
+    return refuse("limited", `${chosen.label} is at its usage limit until ${resetText(state.resetsAt)}.`);
+  return {
+    kind: "run",
+    provider: request.provider,
+    model: request.model?.trim() || chosen.model,
+    effort: request.effort ?? chosen.effort,
+  };
+}
+
+export interface FolderRoots {
+  workspace: string;
+  granted: readonly string[];
+}
+
+export type FolderResolution = { folder: string } | { error: string };
+
+function expandHome(path: string): string {
+  if (path === "~") return homedir();
+  if (path.startsWith("~/")) return `${homedir()}${path.slice(1)}`;
+  return path;
+}
+
+export function resolveCoderFolder(requested: string, roots: FolderRoots): FolderResolution {
+  const text = requested.trim();
+  if (!text) return { error: "Name a folder." };
+  const allowed = [roots.workspace, ...roots.granted];
+  const expanded = expandHome(text);
+  if (isAbsolute(expanded)) {
+    const absolute = resolve(expanded);
+    return allowed.some((root) => folderInside(root, absolute))
+      ? { folder: absolute }
+      : {
+          error:
+            "The owner has not given you this folder. Use your workspace or a folder from your folder list, or ask the owner to add it in your agent settings.",
+        };
+  }
+  if (text.includes("/") || text.includes("\\") || text === "." || text === "..")
+    return { error: "Give an absolute path or the name of one of your folders." };
+  const named = roots.granted.filter((root) => basename(root).toLowerCase() === text.toLowerCase());
+  if (named.length === 1 && named[0] !== undefined) return { folder: named[0] };
+  if (named.length > 1) return { error: `Several of your folders are named ${text}. Give the absolute path.` };
+  return { error: `No folder named ${text} is in your folder list.` };
+}
+
+export interface CoderApprovalInput {
+  folder: string;
+  approvedFolders: ReadonlySet<string>;
+  fullAccess: boolean;
+  alwaysAsk: boolean;
+}
+
+export function coderNeedsApproval(input: CoderApprovalInput): boolean {
+  if (input.alwaysAsk) return true;
+  if (input.fullAccess) return false;
+  return !input.approvedFolders.has(input.folder);
+}
+
+export function coderRunLabel(
+  provider: CoderProvider,
+  folder: string,
+  running: ReadonlyArray<{ folder: string }>,
+): { label: string; sameFolder: number } {
+  const sameFolder = running.filter((run) => run.folder === folder).length;
+  const name = basename(folder) || folder;
+  const base = `${CODER_DEFAULTS[provider].label} in ${name}`;
+  return { label: sameFolder > 0 ? `${base} (run ${sameFolder + 1} in this folder)` : base, sameFolder };
+}

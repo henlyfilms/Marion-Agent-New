@@ -230,6 +230,20 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Install new OpenBot versions without a question.",
     words: "auto update upgrade",
   },
+  "connections.marion-life": {
+    title: "Marion Life",
+    place: `${APP} > Connections`,
+    about:
+      "Connect the owner's Marion Life planner with a key, turn its planner tools on or off, choose which agents may use them, and turn the session sync on or off.",
+    words: "marion life planner tasks calendar events projects key sync outbox",
+  },
+  "connections.composio": {
+    title: "Composio",
+    place: `${APP} > Connections`,
+    about:
+      "Add Composio as an MCP server with its URL and API key, so agents can use the apps that the owner connected in Composio.",
+    words: "composio apps connect gmail slack github notion calendar integration connector",
+  },
   "credits.explainer": {
     title: "What are credits?",
     place: "OpenBot > Credits (the credits button in the narrow bar on the left, or Help > What are credits?)",

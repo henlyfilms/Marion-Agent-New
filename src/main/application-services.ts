@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -34,6 +34,8 @@ import {
   LOCAL_OWNER_ID,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  MARION_LIFE_ENDPOINT,
+  MARION_LIFE_MCP_SERVER_ID,
 } from "@openbot/contracts/ipc";
 import { isValidSemver } from "@openbot/contracts/release-version";
 import { localeDirection } from "@openbot/i18n";
@@ -156,6 +158,9 @@ import {
   claudeUserSetupControl,
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
+import { claudeCloudProcess, cloudSessionHost } from "./cloud-session-cli";
+import { spawnCoderProcess } from "./coder-cli";
+import { CODER_FOLDERS_FILE, CoderRelay } from "./coder-relay";
 import { ComputerUseDisplayAwake } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
 import { applicationBundlePath, applicationIconName } from "./computer-use-permission-app";
@@ -243,6 +248,15 @@ import {
   showMainWindow,
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import { marionLifeClient } from "./marion-life-client";
+import { MARION_LIFE_OUTBOX_FILE, MarionLifeOutboxStore } from "./marion-life-outbox";
+import { NO_HEARTBEAT_RECEIVER } from "./marion-life-records";
+import {
+  MARION_LIFE_KEY_FILE,
+  MARION_LIFE_SETTINGS_FILE,
+  MarionLifeService,
+  marionLifeSettingsStore,
+} from "./marion-life-service";
 import {
   MCP_ACCESS_FILE,
   type McpAccessControl,
@@ -463,6 +477,8 @@ const TEARDOWN_ORDER = {
   bitwardenConnector: 106.5,
   passwordManagers: 106.75,
   githubConnector: 107,
+  marionLife: 107.55,
+  coderRelay: 107.56,
   linkAccount: 107.5,
   nearWallet: 107.6,
   automation: 108,
@@ -510,6 +526,7 @@ export interface ApplicationServices {
   mcpOAuth: McpOAuth;
   localSignInPages: LocalSignInPages;
   githubConnector: GitHubConnectorService;
+  marionLife: MarionLifeService;
   linkAccount: LinkAccountService;
   onePasswordConnector: OnePasswordConnectorService;
   bitwardenConnector: BitwardenConnectorService;
@@ -1505,6 +1522,44 @@ export async function createApplicationServices({
     storage: storageUsage,
     agents: () => service.listAgents(),
   });
+  const marionLifeKey = new VoiceApiKeyStore({
+    path: join(app.getPath("userData"), MARION_LIFE_KEY_FILE),
+    cipher: secretCipher,
+  });
+  await runCauseEffect(marionLifeKey.load());
+  const coderRelay = new CoderRelay({
+    path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
+    runner: spawnCoderProcess,
+    finished: (run, report, startedAt) => {
+      if (run.provider !== "claude") return;
+      const agent = service.listAgents().find((candidate) => candidate.id === run.agentId);
+      void Effect.runPromise(
+        marionLife.recordSession({
+          id: `ask:${run.agentId}:${report.runId}:${startedAt}`,
+          kind: "ask_subscription",
+          request: run.prompt,
+          reply: report.text || null,
+          status: report.status,
+          error: report.error,
+          startedAt,
+          endedAt: Date.now(),
+          model: run.model,
+          modelLabel: null,
+          effort: run.effort,
+          agentId: run.agentId,
+          agentName: agent?.name ?? null,
+          agentJob: agent?.title ?? null,
+          chatId: agent?.threadId ? `${agent.id}:${agent.threadId}` : null,
+          folder: { name: basename(run.folder), path: run.folder },
+          role: "worker",
+          agent: null,
+          groupId: null,
+        }),
+      );
+    },
+  });
+  await runCauseEffect(coderRelay.load());
+  teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => coderRelay.dispose());
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -1642,6 +1697,10 @@ export async function createApplicationServices({
     githubConnector: {
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
+    },
+    marionTools: { coder: coderRelay, cloud: cloudSessionHost(claudeCloudProcess) },
+    mcpServerKeys: {
+      authorization: (mcpServerId) => (mcpServerId === MARION_LIFE_MCP_SERVER_ID ? marionLifeKey.get() : null),
     },
     passwordVault: passwordVaultRouter([
       { prefix: "", name: PASSWORD_MANAGER_BRANDS.onepassword, vault: onePasswordConnector },
@@ -1871,6 +1930,72 @@ export async function createApplicationServices({
   vault.onChanged(() => void Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore)));
   teardown.push(TEARDOWN_ORDER.workflows, "the workflows", () => {
     return Effect.runPromise(workflowRuntime.close());
+  });
+  const marionLifeSettings = marionLifeSettingsStore(join(app.getPath("userData"), MARION_LIFE_SETTINGS_FILE));
+  const marionLifeOutbox = new MarionLifeOutboxStore(join(app.getPath("userData"), MARION_LIFE_OUTBOX_FILE));
+  await runCauseEffect(marionLifeSettings.load());
+  await runCauseEffect(marionLifeOutbox.load());
+  const marionLife = new MarionLifeService({
+    key: {
+      get: () => marionLifeKey.get(),
+      set: (key) => marionLifeKey.set(key),
+    },
+    settings: marionLifeSettings,
+    outbox: marionLifeOutbox,
+    client: marionLifeClient(MARION_LIFE_ENDPOINT),
+    servers: service,
+    heartbeat: NO_HEARTBEAT_RECEIVER,
+    counts: () => ({
+      appVersion: app.getVersion(),
+      agents: service.listAgents().length,
+      workingAgents: service.workingAgents().length,
+    }),
+    changed: (state) => {
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.marionLife.changed, state);
+    },
+  });
+  marionLife.start();
+  teardown.push(TEARDOWN_ORDER.marionLife, "Marion Life", () => marionLife.dispose());
+  service.on("agentDeleting", (snapshot) => {
+    void Effect.runPromise(marionLife.recordDeletedAgent(snapshot, "sidebar"));
+  });
+  const claudeTurnStarts = new Map<string, number>();
+  service.on("event", (event) => {
+    if (event.type === "turn-started") {
+      claudeTurnStarts.set(event.turnId, Date.now());
+      return;
+    }
+    if (event.type !== "turn-completed" || event.continues) return;
+    const startedAt = claudeTurnStarts.get(event.turnId) ?? Date.now();
+    claudeTurnStarts.delete(event.turnId);
+    const agent = service.listAgents().find((candidate) => candidate.id === event.agentId);
+    if (agent?.provider !== "claude") return;
+    const status = event.status === "completed" ? "completed" : event.status === "failed" ? "failed" : "stopped";
+    void Effect.runPromise(
+      marionLife.recordSession({
+        id: `chat:${agent.id}:${event.turnId}`,
+        kind: "subscription_bot",
+        request: "",
+        title: agent.name,
+        reply: service.turnAnswerText(agent.id, event.turnId, event.threadId),
+        status,
+        error: status === "completed" ? null : event.status,
+        startedAt,
+        endedAt: Date.now(),
+        model: agent.model,
+        modelLabel: null,
+        effort: agent.reasoningEffort,
+        agentId: agent.id,
+        agentName: agent.name,
+        agentJob: agent.title,
+        chatId: `${agent.id}:${agent.threadId}`,
+        folder: null,
+        role: null,
+        agent: null,
+        groupId: null,
+      }),
+    );
   });
   const stripeCrmKey = new VoiceApiKeyStore({
     path: join(app.getPath("userData"), "crm-stripe-key.json"),
@@ -2600,6 +2725,7 @@ export async function createApplicationServices({
 
   return {
     service,
+    marionLife,
     pluginCatalog,
     workflows: workflowRuntime,
     workflowFiles,

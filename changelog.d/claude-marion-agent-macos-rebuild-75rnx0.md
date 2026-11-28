@@ -31,6 +31,23 @@
   is hidden when the same recording cannot succeed. Microphone, voice model, no speech and engine
   errors say what to do.
 
+- Settings > Connections connects Marion Life with a key that stays encrypted on the Mac. Its
+  planner tools come to agents as the MCP server `marion_life`; block an agent in its MCP access.
+  Test checks the key. When a planner change has no clear answer, agents check before they try again.
+- Session sync (off by default) sends finished Claude sessions and deleted agents to Marion Life
+  through a local outbox: at most 20 records and 60 KB per call, retries after 30 seconds and up to
+  60 minutes, and every 30 minutes while Marion Life does not have the tool yet.
+- Settings > Connections adds Composio as an MCP server. Composio read tools run; write tools and
+  calls that Marion Agent cannot read ask the owner first. Agents can ask the owner to connect an
+  app with `request_app_connection`.
+- `ask_coder` lets an agent ask Claude Code, Codex or Gemini to work in one of its folders. It uses
+  only the provider asked for, needs approval for the first run in each folder unless the agent has
+  full access, and sends its answer back to the chat as a coder report.
+- `start_cloud_session` starts a Claude cloud session from a clone, after the owner approves, and
+  shows the session link.
+- When the Mac goes offline or wakes from a long sleep, one notice shows for that outage, and one
+  more when work continues.
+
 ### Removed
 
 - The mobile app, the browser extension, the web client, the account service and the chat-app
