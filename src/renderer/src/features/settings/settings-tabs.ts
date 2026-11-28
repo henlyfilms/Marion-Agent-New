@@ -16,6 +16,7 @@ import {
   Plug,
   Power,
   Settings,
+  Sparkles,
   UserRound,
 } from "@openbot/ui";
 import { SHORTCUT_COMMANDS, SHORTCUT_TITLES } from "@openbot/ui/features/settings/keyboard-shortcuts";
@@ -35,6 +36,7 @@ export type SettingsTab =
   | "computer-use"
   | "linux-computer"
   | "import"
+  | "learning"
   | "profile"
   | "updates";
 
@@ -116,6 +118,19 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.connections.marionLife.outbox.description",
       },
       { titleKey: "settings.connections.composio.title", descriptionKey: "settings.connections.composio.description" },
+    ],
+  },
+  {
+    value: "learning",
+    titleKey: "settings.tab.learning.title",
+    descriptionKey: "settings.tab.learning.description",
+    icon: Sparkles,
+    rows: [
+      { titleKey: "settings.learning.enabled.title", descriptionKey: "settings.learning.enabled.description" },
+      {
+        titleKey: "settings.learning.consolidation.title",
+        descriptionKey: "settings.learning.consolidation.description",
+      },
     ],
   },
   {

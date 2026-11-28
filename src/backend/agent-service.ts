@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import {
   AGENT_PROVIDERS,
   agentProviderDescriptor,
@@ -149,6 +150,7 @@ import {
   type AgentModelChoice,
   agentAutomationAllowed,
   agentBrowserProfile,
+  agentMemoryEnabled,
   agentNewChatAllowed,
   agentTaskLimit,
   type BusyMessageMode,
@@ -157,14 +159,17 @@ import {
   CONTEXT_RESET_ITEM_TYPE,
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
+  type ConversationMemoryChange,
   type CreditsHold,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  type DecideLearningInput,
   effortWithin,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   isContextResetMarker,
   isCustomProviderHarness,
+  type LearnFromChatResult,
   type MacPermissionId,
   type MediaApprovalOffer,
   MODEL_SWITCH_ITEM_TYPES,
@@ -178,6 +183,7 @@ import {
   type SkillLearningMode,
   sameAgentBrowserProfile,
   sameAgentModelChoice,
+  type UndoLearningInput,
   WORKFLOW_CATALOG_PROVIDERS,
   WORKFLOW_MEDIA_CATALOG_MAX,
   WORKFLOW_MEDIA_SERVICE_ACCOUNT_MAX,
@@ -252,6 +258,7 @@ import {
 } from "./agent/image-generation";
 import type { ImageFitter } from "./agent/image-reader";
 import { InstructionsChanges } from "./agent/instructions-changes";
+import type { LearningToolHost } from "./agent/learning-tools";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import type { LinuxComputerToolsHost } from "./agent/linux-computer-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
@@ -372,6 +379,10 @@ import { readUsageReportInWorker } from "./database/usage-report-reader";
 import { reportOriginalFailure } from "./effect-boundary";
 import type { HostMemory } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
+import { LEARNING_DATABASE_FILE, openLearningDatabase } from "./learning/learning-database";
+import { LearningService, type LearningSettingsSource } from "./learning/learning-service";
+import { LearningStore } from "./learning/learning-store";
+import { type LearningSkillHost, learningTargets } from "./learning/learning-targets";
 import type { LinkWallet } from "./link-wallet";
 import type { MailboxStore } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
@@ -462,6 +473,13 @@ export interface AgentServiceOptions {
   cacheExpiryCompactionDelayMs?: number;
   cacheExpiryCompaction?: () => boolean;
   memoryReviewIdleMs?: number;
+  learning?:
+    | {
+        settings: LearningSettingsSource;
+        skills?: Omit<LearningSkillHost, "write"> | undefined;
+        changed?: () => void;
+      }
+    | undefined;
   finishCheck?: boolean;
   preferredProvider?: AgentProvider;
   preferredModel?: AgentModelId | null;
@@ -597,6 +615,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #memories: AgentMemories;
   readonly #instructionChanges = new InstructionsChanges();
   readonly #memoryReview: MemoryReview;
+  readonly #learning: LearningService | null;
+  #learningDatabase: DatabaseSync | null = null;
   readonly #waits: AgentWaits;
   readonly #tasks: AgentTasks;
   readonly #history: AgentHistoryTransfer;
@@ -822,7 +842,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       emit: (event) => this.#emit(event),
       emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
       ...(options.agentMemoryLimit ? { limit: options.agentMemoryLimit } : {}),
+      committed: (agentId, turnId, changes) => this.#learningCommitted(agentId, turnId, changes),
     });
+    this.#learning = this.#createLearning(options);
     const reviewSkills = options.reviewSkills;
     const reviewSkillsFull = options.reviewSkillsFull;
     const skillLearner = options.skillLearner;
@@ -877,6 +899,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.memoryReviewIdleMs === undefined ? {} : { idleMs: options.memoryReviewIdleMs }),
       ...(options.memoryReviewInterval ? { interval: options.memoryReviewInterval } : {}),
       cursors: new MemoryReviewCursors(join(store.database.userDataPath, "memory-review-cursors.json")),
+      learning: this.#learning ?? undefined,
     });
     this.#routineTimer = new RoutineTimer(
       () => [this.#routines, this.#channelRoutines, ...(options.extraRoutineSources?.() ?? [])],
@@ -2123,6 +2146,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#tools = new OpenBotToolRouter({
       messageLimits: this.#messageLimits,
       universalTeam: options.universalTeam ?? null,
+      learning: this.#learningTools(),
       marionTools: options.marionTools ?? null,
       linuxComputer: options.linuxComputer ?? null,
       capturedSteps: (session) => this.#threads.capturedWorkSteps(session).pipe(toToolOperationFailed),
@@ -2327,6 +2351,109 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   getProviderAccountUsage() {
     return this.#providers.accountUsage();
+  }
+
+  #createLearning(options: AgentServiceOptions): LearningService | null {
+    const learning = options.learning;
+    if (!learning) return null;
+    const universal = options.universalTeam;
+    const skills = learning.skills;
+    const targets = learningTargets({
+      memories: {
+        agentIds: () => this.listAgents().map((agent) => agent.id),
+        list: (agentId) => this.#memories.listFor(agentId),
+        create: (agentId, text) => this.#memories.create({ agentId, text }),
+        update: (agentId, memoryId, text) => this.#memories.update({ agentId, memoryId, text }),
+        delete: (agentId, memoryId) => this.#memories.delete({ agentId, memoryId }),
+      },
+      universal: universal
+        ? {
+            memories: () => universal.memories(),
+            change: (change) => universal.changeMemory(change, { byOwner: false }),
+          }
+        : null,
+      skills: skills
+        ? {
+            ...skills,
+            write: (agentId, request) => this.#memoryReview.writeLearnedSkill(agentId, request),
+          }
+        : null,
+    });
+    return new LearningService({
+      store: new LearningStore(() => this.#learningConnection()),
+      targets,
+      settings: learning.settings,
+      redact: (text) => this.#mcp.redact(text),
+      ...(learning.changed ? { changed: learning.changed } : {}),
+    });
+  }
+
+  #learningConnection(): DatabaseSync {
+    this.#learningDatabase ??= openLearningDatabase(join(this.#store.database.userDataPath, LEARNING_DATABASE_FILE));
+    return this.#learningDatabase;
+  }
+
+  #learningCommitted(agentId: string, turnId: string, changes: readonly ConversationMemoryChange[]): void {
+    const learning = this.#learning;
+    if (!learning?.enabled(agentId) || turnId.startsWith("memory-review-")) return;
+    Effect.runFork(
+      learning
+        .recordExplicit(agentId, turnId, changes)
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() => logger.warn("Could not record a saved memory in Learning.", { error: cause })),
+          ),
+        ),
+    );
+  }
+
+  #learningTools(): LearningToolHost | null {
+    const learning = this.#learning;
+    if (!learning) return null;
+    return {
+      enabled: (agentId) => {
+        const agent = this.#store.get(agentId);
+        return learning.enabled(agentId) && agent !== undefined && agentMemoryEnabled(agent);
+      },
+      ownerMessage: (agentId, threadId, turnId) => {
+        const publicId = this.#conversation.publicThreadId(agentId, threadId);
+        const snapshot =
+          (this.#conversation.isExecutionThread(publicId)
+            ? this.#conversation.loadedExecutionSnapshot(publicId)
+            : undefined) ?? this.#conversation.loadedSnapshot(agentId);
+        const messages = snapshot?.messages ?? [];
+        const owner =
+          messages.findLast((message) => message.author === "user" && message.turnId === turnId) ??
+          messages.findLast((message) => message.author === "user");
+        return owner ? { id: owner.id, text: owner.text } : null;
+      },
+      submit: (drafts, evidence) => learning.submit(drafts, evidence),
+    };
+  }
+
+  learningOverview() {
+    return this.#learning ? this.#learning.overview() : Effect.succeed(null);
+  }
+
+  learningPendingCount(): number {
+    return this.#learning?.pendingCount() ?? 0;
+  }
+
+  decideLearning(input: DecideLearningInput) {
+    return this.#learning
+      ? this.#learning.decide(input)
+      : Effect.succeed({ ok: false as const, reason: "missing" as const });
+  }
+
+  undoLearning(input: UndoLearningInput) {
+    return this.#learning
+      ? this.#learning.undo(input)
+      : Effect.succeed({ ok: false as const, reason: "missing" as const });
+  }
+
+  learnFromChat(agentId: string): Effect.Effect<LearnFromChatResult> {
+    if (!this.#store.get(agentId)) return Effect.succeed("off");
+    return this.#memoryReview.learnNow(agentId).pipe(Effect.orElseSucceed((): LearnFromChatResult => "busy"));
   }
 
   listAgents(): AgentSummary[] {
@@ -6378,6 +6505,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     this.#stopping = true;
     yield* this.#memoryReview.dispose();
+    this.#learningDatabase?.close();
+    this.#learningDatabase = null;
     const channelStop = yield* Effect.forkChild(
       this.channels
         .stop()

@@ -212,8 +212,10 @@ import { HostUpdateCoordinator } from "./host-update-coordinator";
 import { IdleRestart } from "./idle-restart";
 import { InstanceTransferService } from "./instance-transfer-service";
 import { InterfaceSizeService } from "./interface-size-service";
+import type { LearningIpcDependencies } from "./ipc/learning-handlers";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
+import { LearningPreferenceStore } from "./learning-preference-store";
 import { LibraryFoldersService } from "./library-folders-service";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
@@ -401,6 +403,7 @@ const UNIVERSAL_TEAM_PREFERENCE_FILE = "marion-universal-team-v1.json";
 const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
 const MEMORY_REVIEW_PREFERENCE_FILE = "openbot-memory-review-v1.json";
 const SKILL_LEARNING_PREFERENCE_FILE = "openbot-skill-learning-v1.json";
+const LEARNING_PREFERENCE_FILE = "openbot-learning-v1.json";
 const BROWSING_MEMORY_PREFERENCE_FILE = "openbot-browsing-memory-v1.json";
 const USER_BROWSING_FILE = "openbot-browsing-steps-v1.json";
 const AGENT_NOTIFICATION_LEVELS_FILE = "openbot-agent-notification-levels-v1.json";
@@ -619,6 +622,7 @@ export interface ApplicationServices {
   agentImport: AgentImportService;
   hermesImport: HermesImportService;
   marionImport: MarionImportService;
+  learningIpc: LearningIpcDependencies;
   instanceTransfer: InstanceTransferService;
   voice: VoiceTranscriptionService;
   speech: VoiceSpeechService;
@@ -816,6 +820,12 @@ export async function createApplicationServices({
   await runCauseEffect(modelDefaults.load());
   const universalTeam = new UniversalTeamPreferenceStore(join(app.getPath("userData"), UNIVERSAL_TEAM_PREFERENCE_FILE));
   await runCauseEffect(universalTeam.load());
+  const learningPreference = new LearningPreferenceStore(join(app.getPath("userData"), LEARNING_PREFERENCE_FILE));
+  await runCauseEffect(learningPreference.load());
+  const learningChanged = () => {
+    const change = { pendingCount: service.learningPendingCount() };
+    for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, IPC_ENDPOINTS.learning.changed, change);
+  };
   const store = new AgentStore(
     app.getPath("userData"),
     homedir(),
@@ -1768,6 +1778,39 @@ export async function createApplicationServices({
       forgetAgent: (agentId) => userBrowsing.forgetAgent(agentId),
     },
     skillLearner: () => localSkillLearner(skills),
+    learning: {
+      settings: learningPreference,
+      changed: () => learningChanged(),
+      skills: {
+        list: (agentId) => skills.listInstalledForChatTags(agentId),
+        read: (skillId) =>
+          localSkillLearner(skills)
+            .read(skillId)
+            .pipe(
+              Effect.map((source) => ({
+                skillId,
+                revision: source.revision,
+                description: source.description,
+                instructions: source.instructions,
+              })),
+            ),
+        revert: (agentId, snapshot) =>
+          Effect.gen(function* () {
+            const learner = localSkillLearner(skills);
+            const current = yield* learner.read(snapshot.skillId);
+            yield* learner.save(agentId, {
+              action: "update",
+              skillId: snapshot.skillId,
+              expectedRevision: current.revision,
+              description: snapshot.description,
+              instructions: snapshot.instructions,
+            });
+          }),
+        remove: (agentId, skillId) => skills.uninstall({ agentId, skillId, removeModified: true }),
+        reinstall: (agentId, skillId, revision) =>
+          skills.installLocal({ agentId, skillId, revision }).pipe(Effect.asVoid),
+      },
+    },
     responseStyle: () => serverPersonality.responseStyle(),
     timezone: () => serverTimezone.effective(),
     chosenTimezone: () => serverTimezone.get().timezone,
@@ -2887,6 +2930,17 @@ export async function createApplicationServices({
     agentImport,
     hermesImport,
     marionImport,
+    learningIpc: {
+      overview: () => service.learningOverview(),
+      decide: (input) => service.decideLearning(input),
+      undo: (input) => service.undoLearning(input),
+      setSettings: (settings) =>
+        learningPreference.set(settings).pipe(
+          Effect.tap(() => Effect.sync(learningChanged)),
+          Effect.orDie,
+        ),
+      learnFromChat: (agentId) => service.learnFromChat(agentId),
+    },
     instanceTransfer,
     voice,
     speech,

@@ -15,6 +15,7 @@ export interface SettingsPort {
   marionLife: OpenBotDesktopApi["marionLife"];
   linuxComputer: OpenBotDesktopApi["linuxComputer"];
   marionImport: OpenBotDesktopApi["marionImport"];
+  learning: OpenBotDesktopApi["learning"];
   getAgentMemoryLimitPreference: OpenBotDesktopApi["getAgentMemoryLimitPreference"];
   getAppBehaviorPreference: OpenBotDesktopApi["getAppBehaviorPreference"];
   getApprovalAutomation: OpenBotDesktopApi["getApprovalAutomation"];

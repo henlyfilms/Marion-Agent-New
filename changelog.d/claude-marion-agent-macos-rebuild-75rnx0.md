@@ -64,6 +64,15 @@
   you can turn off: Medium effort, short names, a label from the name, and old routines off. A
   ledger keeps the source ids, so a second import of the same file changes nothing. The import
   works only on this Mac: it reads a file that you choose here.
+- Settings > Learning: agents propose memories, lessons and skills from their chats, and you
+  approve, edit or reject each one. A fact that you ask an agent to remember is saved at once. Each
+  change has a Before and After in History, and Undo restores it, one change or one review at a
+  time. Rules about approvals, permissions, effort, the model or secrets are locked: learning never
+  changes them. A review runs when the agent is idle for 10 minutes after 3 of your messages, after
+  a correction, after a result that you accept, or after the same failure twice. It is one short
+  call on the agent's own provider, at most 24 a day. The sidebar shows a Learning row in "Needs
+  you" with the count. A weekly cleanup (off by default) proposes merges, team facts and the
+  removal of expired facts. Learning works only on this Mac.
 
 ### Removed
 

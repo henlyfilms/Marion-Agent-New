@@ -42,6 +42,7 @@ import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
 import { SettingsImportTab } from "./SettingsImportTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
+import { SettingsLearningTab } from "./SettingsLearningTab";
 import { SettingsLinuxComputerTab } from "./SettingsLinuxComputerTab";
 import { SettingsModelsTab } from "./SettingsModelsTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
@@ -135,6 +136,7 @@ export function SettingsModal(props: SettingsModalProps) {
         value === "connections" ||
         value === "linux-computer" ||
         value === "import" ||
+        value === "learning" ||
         value === "appearance" ||
         value === "app-behavior" ||
         value === "notifications" ||
@@ -341,6 +343,10 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Tabs.Content value="linux-computer" class="settings-modal-tab-panel" data-tab="linux-computer">
           <SettingsLinuxComputerTab />
+        </Tabs.Content>
+
+        <Tabs.Content value="learning" class="settings-modal-tab-panel" data-tab="learning">
+          <SettingsLearningTab />
         </Tabs.Content>
 
         <Tabs.Content value="import" class="settings-modal-tab-panel" data-tab="import">

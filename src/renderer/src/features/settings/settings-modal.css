@@ -133,3 +133,32 @@
 .voice-server-dialog .voice-server-line .settings-modal-select {
   width: 100%;
 }
+
+.learning-diff {
+  margin: var(--openbot-space-1) 0 0;
+  border-radius: var(--openbot-radius-sm);
+  background: var(--openbot-bg-control);
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  color: var(--openbot-text-readable);
+  font-size: var(--openbot-text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.learning-diff-before {
+  color: var(--openbot-text-muted);
+  text-decoration: line-through;
+}
+
+.learning-diff-label {
+  margin-inline-end: var(--openbot-space-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.learning-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-1);
+}

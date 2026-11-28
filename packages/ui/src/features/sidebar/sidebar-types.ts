@@ -50,6 +50,7 @@ export interface SidebarProps {
   onCreateChannel?: (() => void) | undefined;
   onMarkAllRead?: (() => void) | undefined;
   hasUnread?: boolean | undefined;
+  learning?: { count: number; onOpen: () => void } | undefined;
   onEditChannel?: ((channelId: string) => void) | undefined;
   onDeleteChannel?: ((channelId: string) => Promise<void>) | undefined;
   onRestoreChannel?: ((channelId: string) => void) | undefined;

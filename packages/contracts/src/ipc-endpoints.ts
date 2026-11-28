@@ -364,6 +364,16 @@ import type {
   InstanceTransferResult,
   InstanceTransferSummary,
 } from "./ipc-instance-transfer";
+import type {
+  DecideLearningInput,
+  LearnFromChatInput,
+  LearnFromChatResult,
+  LearningChange,
+  LearningOverview,
+  LearningResult,
+  LearningSettings,
+  UndoLearningInput,
+} from "./ipc-learning";
 import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-folders";
 import type { LinkAccountStatus } from "./ipc-link-account";
 import type {
@@ -858,6 +868,14 @@ export const IPC_ENDPOINTS = {
     frame: request<LinuxComputerAgentInput, LinuxComputerFrame | null>()("linux-computer:frame"),
     control: request<LinuxComputerControlInput, void>()("linux-computer:control"),
     changed: event<LinuxComputerOverview>()("linux-computer:changed"),
+  },
+  learning: {
+    overview: request<undefined, LearningOverview | null>()("learning:overview"),
+    decide: request<DecideLearningInput, LearningResult>()("learning:decide"),
+    undo: request<UndoLearningInput, LearningResult>()("learning:undo"),
+    setSettings: request<LearningSettings, LearningSettings>()("learning:set-settings"),
+    learnFromChat: request<LearnFromChatInput, LearnFromChatResult>()("learning:learn-from-chat"),
+    changed: event<LearningChange>()("learning:changed"),
   },
   marionImport: {
     choose: request<undefined, MarionImportPreview | null>()("marion-import:choose"),
@@ -1635,6 +1653,7 @@ export const IPC_GROUP_PATHS = {
   screenshots: "screenshots",
   marionLife: "marionLife",
   linuxComputer: "linuxComputer",
+  learning: "learning",
   marionImport: "marionImport",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",

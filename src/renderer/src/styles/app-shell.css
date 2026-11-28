@@ -1763,6 +1763,27 @@ textarea {
   font-weight: 650;
 }
 
+.sidebar-learning-row {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--openbot-space-2);
+  padding: 0 7px;
+  color: var(--openbot-text-readable);
+  font-size: var(--openbot-text-sm);
+}
+
+.sidebar-learning-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sidebar-unread-group .sidebar-waiting-group-count {
   background: var(--openbot-bg-control);
   color: var(--openbot-text-readable);

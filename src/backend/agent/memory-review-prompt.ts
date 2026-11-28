@@ -18,6 +18,8 @@ const MEMORY_REVIEW_SEARCHABLE_CHARACTERS = 12_000;
 const MemoryText = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(INPUT_LIMITS.agentMemoryText));
 const MemoryId = Schema.NonEmptyString.check(Schema.isMaxLength(INPUT_LIMITS.identifier));
 const MemorySite = Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(2048))));
+const LearningReason = Schema.optional(Schema.String.check(Schema.isMaxLength(2_000)));
+const LearningDurability = Schema.optional(Schema.Literals(["durable", "semi", "ephemeral"]));
 
 const MemoryReviewOperationSchema = Schema.Union([
   Schema.Struct({
@@ -25,9 +27,19 @@ const MemoryReviewOperationSchema = Schema.Union([
     text: MemoryText,
     inclusion: Schema.Literals(["essential", "searchable"]),
     site: MemorySite,
+    kind: Schema.optional(Schema.Literals(["memory", "lesson"])),
+    reason: LearningReason,
+    durability: LearningDurability,
   }),
-  Schema.Struct({ type: Schema.Literal("update"), memoryId: MemoryId, text: MemoryText, site: MemorySite }),
-  Schema.Struct({ type: Schema.Literal("forget"), memoryId: MemoryId }),
+  Schema.Struct({
+    type: Schema.Literal("update"),
+    memoryId: MemoryId,
+    text: MemoryText,
+    site: MemorySite,
+    reason: LearningReason,
+    durability: LearningDurability,
+  }),
+  Schema.Struct({ type: Schema.Literal("forget"), memoryId: MemoryId, reason: LearningReason }),
 ]);
 
 export const MemoryReviewResult = Schema.Struct({
@@ -35,6 +47,16 @@ export const MemoryReviewResult = Schema.Struct({
 });
 
 export type MemoryReviewOperation = typeof MemoryReviewOperationSchema.Type;
+
+export function learningReviewRules(limit: number): string {
+  return [
+    "Learning rules: the owner approves each change that you return before it is saved, so return only changes worth that review.",
+    `- Return at most ${limit} operations in total. Return none when the chat shows nothing new.`,
+    '- Give each operation a "reason" of at most 200 characters that says what in the chat shows it, such as "The owner corrected the date format."',
+    '- Give each add and update a "durability": "durable" for a fact that stays true, "semi" for a fact that can change within weeks, "ephemeral" for a fact that ends within two days.',
+    '- A lesson is a reusable rule that the agent learned from a correction or a failure, written as "When X, do Y". Add it with "kind": "lesson". Never write a lesson about approvals, permissions, effort, the provider or model, or secrets.',
+  ].join("\n");
+}
 
 const SKILL_SUGGESTION_CHARACTERS = 600;
 const SKILL_NAME_CHARACTERS = 80;

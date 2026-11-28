@@ -91,6 +91,7 @@ import { eventsIpcHandlers } from "./ipc/events-handlers";
 import { githubConnectorIpcHandlers } from "./ipc/github-connector-handlers";
 import { hostAdminIpcHandlers } from "./ipc/host-admin-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
+import { learningIpcHandlers } from "./ipc/learning-handlers";
 import { linkAccountIpcHandlers } from "./ipc/link-account-handlers";
 import { linuxComputerIpcHandlers } from "./ipc/linux-computer-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
@@ -708,6 +709,7 @@ function registerIpcHandlers({
   agentImport,
   hermesImport,
   marionImport,
+  learningIpc,
   instanceTransfer,
   voice,
   speech,
@@ -929,6 +931,7 @@ function registerIpcHandlers({
     ...marionLifeIpcHandlers(marionLife),
     ...linuxComputerIpcHandlers(linuxComputers),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
+    ...learningIpcHandlers(learningIpc),
     ...screenshotIpcHandlers({
       source: screenshotSourceFor(process.platform),
       images: electronScreenshotImages,

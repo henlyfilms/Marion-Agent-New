@@ -10,7 +10,7 @@ import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-or
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import { withExecutiveFirst, withoutUnpinnedExecutive } from "@openbot/ui/features/sidebar/sidebar-pins";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
@@ -63,7 +63,16 @@ export function WorkspaceSidebar() {
   );
   const { openServerSettings, serverSettingsOpen } = useServerSettings();
   const serverActions = useServerActions();
-  const { setSkillsMarketplaceOpen } = useSettings();
+  const { setSkillsMarketplaceOpen, openAppSettings } = useSettings();
+  const [learningCount, setLearningCount] = createSignal(0);
+  onSettled(() => {
+    const stop = appPort().learning.onChanged((change) => setLearningCount(change.pendingCount));
+    onCleanup(stop);
+    void appPort()
+      .learning.overview()
+      .then((overview) => setLearningCount(overview?.pendingCount ?? 0))
+      .catch(() => undefined);
+  });
   const {
     agentList,
     agentListConnecting,
@@ -215,6 +224,11 @@ export function WorkspaceSidebar() {
         void markAllAgentMessagesRead();
         void channels.markAllRead();
       }}
+      learning={
+        activeServer()?.kind === "remote"
+          ? undefined
+          : { count: learningCount(), onOpen: () => openAppSettings(null, "learning") }
+      }
       hasUnread={
         agentList().some((agent) => !userPausedAgentIds().has(agent.id) && (agentUnreadReplies()[agent.id] ?? 0) > 0) ||
         channels.hasUnread()

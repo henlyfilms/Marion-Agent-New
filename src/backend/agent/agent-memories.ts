@@ -81,6 +81,7 @@ export interface AgentMemoriesOptions {
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string): void;
   limit?: () => number;
+  committed?: (agentId: string, turnId: string, changes: readonly ConversationMemoryChange[]) => void;
 }
 
 export class AgentMemories {
@@ -90,8 +91,10 @@ export class AgentMemories {
   readonly #memories: AgentMemoryStore;
   readonly #pending = new Map<string, PendingMemoryMutation[]>();
   readonly #epochs = new Map<string, number>();
+  readonly #committed: AgentMemoriesOptions["committed"];
 
   constructor(options: AgentMemoriesOptions) {
+    this.#committed = options.committed;
     this.#conversation = options.conversation;
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -556,7 +559,10 @@ export class AgentMemories {
       affectedAgents.add(mutation.agentId);
       addChanges(changes, mutation.agentId, this.#committedChanges(mutation, previousMemory, previousIds));
     }
-    for (const agentId of affectedAgents) this.stateChanged(agentId);
+    for (const agentId of affectedAgents) {
+      this.stateChanged(agentId);
+      this.#committed?.(agentId, turnId, changes.get(agentId) ?? []);
+    }
     return changes;
   }
 

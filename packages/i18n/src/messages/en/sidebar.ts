@@ -119,6 +119,8 @@ export const messages = defineMessages("sidebar", {
   "sidebar.state.waitingDetail": "{state}: {detail}",
   "sidebar.waiting.title": "Needs you",
   "sidebar.waiting.label": { one: "Needs you, {count} chat", other: "Needs you, {count} chats" },
+  "sidebar.learning.title": "Learning",
+  "sidebar.learning.label": { one: "Learning, {count} proposal waits", other: "Learning, {count} proposals wait" },
   "sidebar.unread.title": "Unread",
   "sidebar.unread.label": { one: "Unread, {count} chat", other: "Unread, {count} chats" },
   "sidebar.unread.actions": "Unread actions",

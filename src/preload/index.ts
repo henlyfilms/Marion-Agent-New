@@ -281,6 +281,13 @@ import {
   decodeDynamicIslandPresentation,
 } from "./dynamic-island-decoding";
 import {
+  decodeLearnFromChatResult,
+  decodeLearningChange,
+  decodeLearningOverview,
+  decodeLearningResult,
+  decodeLearningSettings,
+} from "./learning-decoding";
+import {
   decodeLinuxComputerAgentView,
   decodeLinuxComputerFrame,
   decodeLinuxComputerOverview,
@@ -795,6 +802,14 @@ const openbotApi: OpenBotDesktopApi = {
     frame: decodeLinuxComputerFrame,
     control: decodeVoid,
     changed: decodeLinuxComputerOverview,
+  }),
+  learning: bridgeGroup(IPC_ENDPOINTS.learning, {
+    overview: decodeLearningOverview,
+    decide: decodeLearningResult,
+    undo: decodeLearningResult,
+    setSettings: decodeLearningSettings,
+    learnFromChat: decodeLearnFromChatResult,
+    changed: decodeLearningChange,
   }),
   marionImport: bridgeGroup(IPC_ENDPOINTS.marionImport, {
     choose: decodeMarionImportPreview,

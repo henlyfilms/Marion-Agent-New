@@ -149,6 +149,7 @@ import {
 import type { DrainScheduler } from "./drain-scheduler";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import { type ImageFitter, READ_IMAGE_MAX_FILE_BYTES, readImageToolSchema } from "./image-reader";
+import { handleLearningTool, type LearningToolHost } from "./learning-tools";
 import {
   type AgentLibraryFolders,
   libraryFileAgents,
@@ -412,6 +413,7 @@ export interface OpenBotToolRouterHooks {
 export interface OpenBotToolRouterOptions {
   messageLimits?: AgentMessageLimits;
   universalTeam?: UniversalTeamSource | null;
+  learning?: LearningToolHost | null;
   capturedSteps?: (session: ProviderSession) => Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
   store: AgentStore;
   mailbox: MailboxStore;
@@ -467,6 +469,7 @@ export class OpenBotToolRouter {
   readonly #mailbox: MailboxStore;
   readonly #messageLimits: AgentMessageLimits;
   readonly #universalTeam: UniversalTeamSource | null;
+  readonly #learning: LearningToolHost | null;
   readonly #marionTools: MarionToolsHost | null;
   readonly #linuxComputer: LinuxComputerToolsHost | null;
   readonly #mailboxSync: MailboxSync;
@@ -534,6 +537,7 @@ export class OpenBotToolRouter {
     this.#mailbox = options.mailbox;
     this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
     this.#universalTeam = options.universalTeam ?? null;
+    this.#learning = options.learning ?? null;
     this.#marionTools = options.marionTools ?? null;
     this.#linuxComputer = options.linuxComputer ?? null;
     this.#mailboxSync = options.mailboxSync;
@@ -1920,6 +1924,11 @@ export class OpenBotToolRouter {
             ),
       );
       if (workflowResult) return workflowResult;
+    }
+
+    if (!channelId || !this.#channels.store.exists(channelId) || !this.#channels.store.get(channelId).isolated) {
+      const learned = yield* handleLearningTool(params, senderAgentId, this.#learning);
+      if (learned) return learned;
     }
 
     if (isUniversalTeamToolCall(params)) {

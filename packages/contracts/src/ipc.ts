@@ -74,6 +74,7 @@ export * from "./ipc-host-turn-limits";
 export * from "./ipc-host-update";
 export * from "./ipc-hosted-sites";
 export * from "./ipc-instance-transfer";
+export * from "./ipc-learning";
 export * from "./ipc-library-folders";
 export * from "./ipc-link-account";
 export * from "./ipc-linux-computer";
