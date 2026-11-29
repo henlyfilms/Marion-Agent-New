@@ -118,11 +118,22 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           security find-certificate -c "$SIGNING_IDENTITY" -p "$keychain" > "$RUNNER_TEMP/signing.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign \
-            -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k "$keychain" "$RUNNER_TEMP/signing.pem"
           rm -f "$certificate"
-          security find-identity -v -p codesigning "$keychain" | grep -F "\"$SIGNING_IDENTITY\""
+          identity_hash=$(security find-identity -v -p codesigning "$keychain" \
+            | awk -v name="\"$SIGNING_IDENTITY\"" 'index($0, name) { print $2; exit }')
+          if [[ -z "$identity_hash" ]]; then
+            security find-identity -p codesigning "$keychain"
+            echo "::error::The keychain has no valid \"$SIGNING_IDENTITY\" code signing identity."
+            exit 1
+          fi
+          cp /usr/bin/true "$RUNNER_TEMP/sign-check"
+          codesign --force --sign "$SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/sign-check"
+          codesign --verify --strict "$RUNNER_TEMP/sign-check"
+          printf 'data' > "$RUNNER_TEMP/sign-check.pak"
+          codesign --force --sign "$SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/sign-check.pak"
           echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "SIGNING_HASH=$identity_hash" >> "$GITHUB_ENV"
 
       - name: Build and sign the app
         shell: bash
@@ -166,7 +177,7 @@ jobs:
 
       - name: Test an in-app update install
         env:
-          MARION_SIGNING_IDENTITY: ${{ env.SIGNING_IDENTITY }}
+          MARION_SIGNING_IDENTITY: ${{ env.SIGNING_HASH }}
         run: bun run test:mac-update-install
 
       - name: Upload the update install report
