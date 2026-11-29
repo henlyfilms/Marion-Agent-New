@@ -100,9 +100,8 @@ jobs:
             certificate_password=$(openssl rand -hex 16)
             openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
               -subj "/CN=$SIGNING_IDENTITY" \
-              -addext "basicConstraints=critical,CA:false" \
-              -addext "keyUsage=critical,digitalSignature" \
-              -addext "extendedKeyUsage=critical,codeSigning" \
+              -addext "keyUsage=digitalSignature" \
+              -addext "extendedKeyUsage=codeSigning" \
               -keyout "$RUNNER_TEMP/throwaway.key" -out "$RUNNER_TEMP/throwaway.pem"
             /usr/bin/openssl pkcs12 -export -inkey "$RUNNER_TEMP/throwaway.key" -in "$RUNNER_TEMP/throwaway.pem" \
               -name "$SIGNING_IDENTITY" -passout "pass:$certificate_password" -out "$certificate"
@@ -118,7 +117,8 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           security find-certificate -c "$SIGNING_IDENTITY" -p "$keychain" > "$RUNNER_TEMP/signing.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k "$keychain" "$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign \
+            -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
           rm -f "$certificate"
           identity_hash=$(security find-identity -v -p codesigning "$keychain" \
             | awk -v name="\"$SIGNING_IDENTITY\"" 'index($0, name) { print $2; exit }')
@@ -127,32 +127,9 @@ jobs:
             echo "::error::The keychain has no valid \"$SIGNING_IDENTITY\" code signing identity."
             exit 1
           fi
-          security find-identity -p codesigning "$keychain" || true
-          security find-identity -p codesigning || true
-          security list-keychains -d user || true
-          security dump-trust-settings -d 2>&1 | head -20 || true
-          try_sign() { cp /usr/bin/true "$RUNNER_TEMP/try-$1"; if codesign --force --sign "$2" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/try-$1"; then echo "TRY $1 ok"; else echo "TRY $1 failed"; fi; }
-          try_sign before-default "$SIGNING_IDENTITY"
-          security default-keychain -s "$keychain"
-          try_sign after-default "$SIGNING_IDENTITY"
-          openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=Marion Probe" \
-            -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
-            -keyout "$RUNNER_TEMP/probe.key" -out "$RUNNER_TEMP/probe.pem"
-          /usr/bin/openssl pkcs12 -export -inkey "$RUNNER_TEMP/probe.key" -in "$RUNNER_TEMP/probe.pem" \
-            -name "Marion Probe" -passout pass:probe -out "$RUNNER_TEMP/probe.p12"
-          security import "$RUNNER_TEMP/probe.p12" -k "$keychain" -P probe -f pkcs12 -A
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
-          security find-identity -p codesigning "$keychain" || true
-          try_sign probe "Marion Probe"
-          /usr/bin/openssl pkcs12 -export -legacy -inkey "$RUNNER_TEMP/probe.key" -in "$RUNNER_TEMP/probe.pem" \
-            -name "Marion Probe Two" -passout pass:probe -out "$RUNNER_TEMP/probe2.p12" 2>&1 || echo "no -legacy"
-          ls -la "$RUNNER_TEMP"/*.p12 || true
-          /usr/bin/openssl version; openssl version; which openssl
           cp /usr/bin/true "$RUNNER_TEMP/sign-check"
           codesign --force --sign "$SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/sign-check"
           codesign --verify --strict "$RUNNER_TEMP/sign-check"
-          printf 'data' > "$RUNNER_TEMP/sign-check.pak"
-          codesign --force --sign "$SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/sign-check.pak"
           echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
           echo "SIGNING_HASH=$identity_hash" >> "$GITHUB_ENV"
 
