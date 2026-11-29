@@ -1,7 +1,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -31,7 +31,7 @@ if (process.platform !== "darwin") throw new Error("The macOS update install tes
 
 const builtApp = resolve(process.argv[2] ?? "dist/mac-arm64/Marion Agent.app");
 const identity = process.env.MARION_SIGNING_IDENTITY?.trim() || "Marion Agent Local";
-const root = await mkdtemp(join(tmpdir(), "marion-update-install-"));
+const root = await realpath(await mkdtemp(join(tmpdir(), "marion-update-install-")));
 const installedApp = join(root, "Applications", "Marion Agent.app");
 const installedExecutable = join(installedApp, "Contents", "MacOS", "Marion Agent");
 const homePath = join(root, "home");
