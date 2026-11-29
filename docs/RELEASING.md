@@ -1,43 +1,88 @@
 # Releasing Marion Agent
 
-Marion Agent is built on the owner's Mac and published as a GitHub Release of
-`henlyfilms/Marion-Agent-New`. Installed apps read the update feed (`latest-mac.yml`) of that
-repository through `electron-updater` (`publish` in `electron-builder.yml`). There is no release
-workflow, no Windows or Linux build, and no store.
+Marion Agent ships as a GitHub Release of `henlyfilms/Marion-Agent-New`. Installed apps read the
+update feed (`latest-mac.yml`) of that repository through `electron-updater` (`publish` in
+`electron-builder.yml`). The owner updates in the app: Settings › Updates (or the app menu) ›
+Check for updates, then Download, then Restart to update. There is no Windows or Linux build and no
+store.
 
-## Build and publish
+## Ship a version
 
-1. Start from a clean, up-to-date branch. Run the checks in [AGENTS.md](../AGENTS.md#checks).
-2. Run the release-upgrade-safety audit
-   ([skill](../.agents/skills/release-upgrade-safety/SKILL.md)) over the range since the last tag.
-3. Bump the version and move the release notes:
+1. In the pull request, run the release-upgrade-safety audit
+   ([skill](../.agents/skills/release-upgrade-safety/SKILL.md)) and bump the version:
 
    ```bash
    bun run release:patch   # or release:minor, release:major
    ```
 
-4. Commit `package.json`, `CHANGELOG.md` and `changelog.d`, then tag:
+   Add the version to `src/renderer/src/features/updates/whats-new-releases.json` (see
+   [What's New](#whats-new)). Commit `package.json`, `CHANGELOG.md`, `changelog.d` and that file.
+2. Merge the pull request. On each push to `main`, the Release workflow
+   (`.github/workflows/release.yml`) compares the version in `package.json` with the published
+   releases. For a new version, it builds the Apple silicon app on a macOS runner, signs it,
+   checks the package, installs an update in a copy of the app
+   (`scripts/mac-update-install-e2e.ts`), and publishes the release `vX.Y.Z` with the DMG, the ZIP,
+   their `.blockmap` files and `latest-mac.yml`. A push without a version bump publishes nothing.
+3. Installed apps find the version on their next check, or when the owner selects Check for
+   updates.
+
+A pull request that changes the workflow, `electron-builder.yml`, the entitlements, the update
+service or the install test runs the same build and install test with a throwaway certificate, and
+publishes nothing. To publish again after a failed run, open the run in the Actions tab and select
+Re-run jobs.
+
+If a release is bad, ship a newer patch version. Do not replace the files of a published version.
+
+## Signing certificate
+
+The macOS updater (Squirrel.Mac) installs an update only when it satisfies the code signature
+requirement of the running app. An ad-hoc signature changes with each build, so every release is
+signed with one self-signed certificate named `Marion Agent Local`. The same certificate also keeps
+the macOS permissions after an update. The workflow reads it from two repository secrets:
+
+- `MAC_SIGNING_CERTIFICATE`: the certificate and its private key as a base64 `.p12` file.
+- `MAC_SIGNING_CERTIFICATE_PASSWORD`: the password of that `.p12` file.
+
+Set them one time:
+
+1. On the Mac, open Keychain Access. If there is no `Marion Agent Local` certificate, choose
+   Keychain Access › Certificate Assistant › Create a Certificate. Name `Marion Agent Local`,
+   Identity Type Self Signed Root, Certificate Type Code Signing.
+2. Select the certificate under My Certificates, choose File › Export Items, save it as
+   `marion-signing.p12` and set a password.
+3. Copy the file as base64:
 
    ```bash
-   git commit -m "Release vX.Y.Z"
-   git tag -a vX.Y.Z -m "Marion Agent vX.Y.Z"
-   git push origin HEAD vX.Y.Z
+   base64 -i marion-signing.p12 | pbcopy
    ```
 
-5. Build the DMG and the update ZIP:
+4. On GitHub, open the repository Settings › Secrets and variables › Actions. Add
+   `MAC_SIGNING_CERTIFICATE` with the copied text and `MAC_SIGNING_CERTIFICATE_PASSWORD` with the
+   password. Delete `marion-signing.p12`.
 
-   ```bash
-   bun run dist:mac
-   ```
+Keep the certificate. A release signed with a different certificate cannot update an installed
+app: the owner must then install that release from its DMG one time.
 
-   `dist:mac` builds without a Developer ID signature and without notarization. Use
-   `bun run dist:release` when the signing certificate is in the keychain.
-   `bun run verify:package` checks an unpacked build (`bun run package`).
+## First install
 
-6. Create the GitHub Release for the tag and upload the files from `dist/`: the DMG, the ZIP, their
-   `.blockmap` files and `latest-mac.yml`. Installed apps find the version on their next check.
+An app built on the Mac with `bun run dist:mac` has an ad-hoc signature, so it cannot install a
+signed update. Install the first signed release from its DMG one time:
 
-If a release is bad, publish a newer patch version. Do not replace the files of a published version.
+1. Open the [latest release](https://github.com/henlyfilms/Marion-Agent-New/releases/latest) and
+   download `Marion-Agent-X.Y.Z-arm64.dmg`.
+2. Quit Marion Agent, open the DMG and drag Marion Agent to Applications. Replace the old copy.
+   The data stays in `~/Library/Application Support/Marion Agent Next`.
+3. The certificate is self-signed, so macOS blocks the first start. Open System Settings › Privacy
+   & Security and select Open Anyway for Marion Agent.
+
+Later versions install from the Update button.
+
+## Build on the Mac
+
+`bun run dist:mac` builds a DMG and an update ZIP without a signature identity. Use it only to try
+a build: a copy from it does not take signed updates. `bun run verify:package` checks an unpacked
+build (`bun run package`). `bun run dist:release` builds with the signing certificate in the
+keychain and publishes nothing.
 
 ## Provider CLI pins
 

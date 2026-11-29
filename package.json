@@ -1,7 +1,7 @@
 {
   "name": "marion-agent",
   "productName": "Marion Agent",
-  "version": "0.81.0",
+  "version": "0.81.1",
   "description": "Marion Agent: a personal, local-first multi-agent workspace for macOS.",
   "author": {
     "name": "Henly Bui"
@@ -118,6 +118,7 @@
     "test:browser": "bun scripts/browser-smoke.ts",
     "test:browser-agent-session": "bun scripts/browser-agent-session-e2e.ts",
     "test:update-rollout": "bun scripts/update-rollout-e2e.ts",
+    "test:mac-update-install": "bun scripts/mac-update-install-e2e.ts",
     "test:update-host-takeover": "bun scripts/update-host-takeover-e2e.ts",
     "test:browser-steps": "bun scripts/browser-steps-e2e.ts",
     "test:linux-computer": "bun scripts/linux-computer-e2e.ts",
@@ -351,7 +352,7 @@
     "package:verify": "bun run package && bun run verify:package",
     "verify:update-artifacts": "bun scripts/verify-update-artifacts.ts",
     "dist:mac": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run build && electron-builder --mac --config.mac.identity=null --config.mac.notarize=false",
-    "dist:release": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run build && electron-builder --mac --publish never",
+    "dist:release": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run build && electron-builder --mac --publish never --config.mac.identity=\"Marion Agent Local\" --config.mac.notarize=false",
     "dev": "bun scripts/dev-services.ts app",
     "dev:bench": "tsx scripts/dev-automation/bench.ts",
     "bench:browser-tools": "tsx scripts/browser-tools-bench.ts",

@@ -269,6 +269,19 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       log of the first app says that another Marion Agent connected, and it tries again once a
       minute. Remove the relay from the second app: the first app is Connected again.
 
+## In-app updates
+
+The Release workflow runs `bun run test:mac-update-install` on a macOS runner: a signed copy of
+the app checks a local feed, downloads a newer signed ZIP, restarts and is replaced. These checks
+stay for the owner's Mac:
+
+- [ ] Install the first signed release from its DMG. System Settings › Privacy & Security › Open
+      Anyway starts it. The data, agents and chats of the earlier copy are there.
+- [ ] After the next release, Settings › Updates › Check for updates shows the new version.
+      Download, then Restart to update: the app restarts on the new version, and Settings ›
+      Updates shows it.
+- [ ] After that update, macOS does not ask again for the Microphone or Screen Recording.
+
 ## Privacy and copy
 
 - [ ] Open the Marketplace (Apps, Agents, Skills) with a network monitor (Little Snitch or

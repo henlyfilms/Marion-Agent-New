@@ -26,32 +26,25 @@ servers.
 
 ## Start here
 
-1. Install the tools on the Mac (one time):
-
-   ```bash
-   curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.2"
-   ```
-
-   ```bash
-   brew install node@24 git
-   ```
-
-2. Get the code:
-
-   ```bash
-   git clone https://github.com/henlyfilms/Marion-Agent-New.git && cd Marion-Agent-New
-   ```
-
-3. Build the app: `bun install --frozen-lockfile`, then `bun run dist:mac`.
-4. Copy `dist/mac-arm64/Marion Agent.app` to `/Applications` and open it.
-5. Follow the first-start screens: connect Claude Code, Codex or Gemini, and allow the
+1. Install the app: download the DMG of the
+   [latest release](https://github.com/henlyfilms/Marion-Agent-New/releases/latest), open it and
+   drag Marion Agent to Applications. At the first start, open System Settings › Privacy & Security
+   and select Open Anyway.
+2. Follow the first-start screens: connect Claude Code, Codex or Gemini, and allow the
    Microphone and Screen Recording when macOS asks.
-6. Optional: import the old bots. Settings > Import, choose `marion-agent-bots-export.md`, read
+3. Optional: import the old bots. Settings > Import, choose `marion-agent-bots-export.md`, read
    the dry run, then select Import.
-7. Optional: webhook routines. Deploy the relay ([docs/webhooks.md](docs/webhooks.md)), then
+4. Optional: webhook routines. Deploy the relay ([docs/webhooks.md](docs/webhooks.md)), then
    enter its URL and token in Settings > Connections > Webhook relay.
 
-To try a change without a build, run `bun run dev` instead of steps 3 and 4.
+## Update
+
+Select Check for updates in Settings › Updates or in the Marion Agent menu. When a new version is
+found, select Download, then Restart to update. Turn on Download updates automatically to skip the
+first step.
+
+New versions come from the GitHub Releases of this repository. A version bump that reaches `main`
+publishes a release; see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Development
 
@@ -83,24 +76,18 @@ Repository rules for coding agents are in [AGENTS.md](AGENTS.md).
 
 ## Package the app on the Mac
 
-1. Install the dependencies: `bun install --frozen-lockfile`.
-2. Build the app: `bun run dist:mac`. The result is in `dist/` (`Marion Agent.app` and a DMG).
-3. Copy `Marion Agent.app` to `/Applications`. It keeps its data in
+To install, use the DMG of a release (see [Start here](#start-here)). To try a local build:
+
+1. Install Bun 1.4.2, Node.js 24 and git, then clone this repository.
+2. Run `bun install --frozen-lockfile`, then `bun run dist:mac`. The result is in `dist/`
+   (`Marion Agent.app` and a DMG). It keeps its data in
    `~/Library/Application Support/Marion Agent Next`, apart from the old Marion Agent app.
 
-`bun run dist:mac` does not sign with a developer identity and does not notarize. On Apple silicon
-the binaries get an ad-hoc signature only. macOS ties permissions (Microphone, Screen Recording,
-Accessibility, Keychain) to the signature, so each new ad-hoc build can ask for them again.
-
-To keep the permissions after an update, sign every build with one stable identity. A self-signed
-code-signing certificate is enough for a personal app:
-
-1. In Keychain Access, choose Certificate Assistant > Create a Certificate. Give it a name (for
-   example `Marion Agent Local`), set Identity Type to Self Signed Root and Certificate Type to Code
-   Signing.
-2. Build with that identity (the same steps as `dist:mac`, with your identity):
-   `bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run build && bunx electron-builder --mac --config.mac.identity="Marion Agent Local" --config.mac.notarize=false`.
-3. Use the same certificate for every later build. Do not delete it from the keychain.
+`bun run dist:mac` gives the app an ad-hoc signature only. Such a copy cannot install a signed
+update, and macOS can ask again for its permissions (Microphone, Screen Recording, Accessibility,
+Keychain). Release builds are signed with the `Marion Agent Local` certificate
+([docs/RELEASING.md](docs/RELEASING.md#signing-certificate)). To sign a local build with the same
+certificate, run `bun run dist:release` with that certificate in the keychain.
 
 ## Data and network
 

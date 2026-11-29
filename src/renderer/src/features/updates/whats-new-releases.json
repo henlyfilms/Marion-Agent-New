@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.81.1",
+    "date": "2026-11-29",
+    "notices": ["Install this version from its DMG one time. Later versions install from the Update button."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Update from inside the app: select Check for updates in Settings › Updates, then Download and Restart to update."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["The app icon is the Marion berry, and agent avatars glow and move while they work."]
+      }
+    ]
+  },
+  {
     "version": "0.81.0",
     "date": "2026-11-28",
     "notices": [],
