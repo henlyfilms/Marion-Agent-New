@@ -131,16 +131,23 @@ jobs:
           security find-identity -p codesigning || true
           security list-keychains -d user || true
           security dump-trust-settings -d 2>&1 | head -20 || true
-          for variant in name-k hash-k name hash; do
-            cp /usr/bin/true "$RUNNER_TEMP/try-$variant"
-            case $variant in
-              name-k) args=(--sign "$SIGNING_IDENTITY" --keychain "$keychain") ;;
-              hash-k) args=(--sign "$identity_hash" --keychain "$keychain") ;;
-              name) args=(--sign "$SIGNING_IDENTITY") ;;
-              hash) args=(--sign "$identity_hash") ;;
-            esac
-            if codesign --force "${args[@]}" --timestamp=none "$RUNNER_TEMP/try-$variant"; then echo "TRY $variant ok"; else echo "TRY $variant failed"; fi
-          done
+          try_sign() { cp /usr/bin/true "$RUNNER_TEMP/try-$1"; if codesign --force --sign "$2" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/try-$1"; then echo "TRY $1 ok"; else echo "TRY $1 failed"; fi; }
+          try_sign before-default "$SIGNING_IDENTITY"
+          security default-keychain -s "$keychain"
+          try_sign after-default "$SIGNING_IDENTITY"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj "/CN=Marion Probe" \
+            -addext "keyUsage=digitalSignature" -addext "extendedKeyUsage=codeSigning" \
+            -keyout "$RUNNER_TEMP/probe.key" -out "$RUNNER_TEMP/probe.pem"
+          /usr/bin/openssl pkcs12 -export -inkey "$RUNNER_TEMP/probe.key" -in "$RUNNER_TEMP/probe.pem" \
+            -name "Marion Probe" -passout pass:probe -out "$RUNNER_TEMP/probe.p12"
+          security import "$RUNNER_TEMP/probe.p12" -k "$keychain" -P probe -f pkcs12 -A
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security find-identity -p codesigning "$keychain" || true
+          try_sign probe "Marion Probe"
+          /usr/bin/openssl pkcs12 -export -legacy -inkey "$RUNNER_TEMP/probe.key" -in "$RUNNER_TEMP/probe.pem" \
+            -name "Marion Probe Two" -passout pass:probe -out "$RUNNER_TEMP/probe2.p12" 2>&1 || echo "no -legacy"
+          ls -la "$RUNNER_TEMP"/*.p12 || true
+          /usr/bin/openssl version; openssl version; which openssl
           cp /usr/bin/true "$RUNNER_TEMP/sign-check"
           codesign --force --sign "$SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/sign-check"
           codesign --verify --strict "$RUNNER_TEMP/sign-check"
