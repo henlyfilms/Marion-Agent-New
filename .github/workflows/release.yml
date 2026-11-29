@@ -127,6 +127,20 @@ jobs:
             echo "::error::The keychain has no valid \"$SIGNING_IDENTITY\" code signing identity."
             exit 1
           fi
+          security find-identity -p codesigning "$keychain" || true
+          security find-identity -p codesigning || true
+          security list-keychains -d user || true
+          security dump-trust-settings -d 2>&1 | head -20 || true
+          for variant in name-k hash-k name hash; do
+            cp /usr/bin/true "$RUNNER_TEMP/try-$variant"
+            case $variant in
+              name-k) args=(--sign "$SIGNING_IDENTITY" --keychain "$keychain") ;;
+              hash-k) args=(--sign "$identity_hash" --keychain "$keychain") ;;
+              name) args=(--sign "$SIGNING_IDENTITY") ;;
+              hash) args=(--sign "$identity_hash") ;;
+            esac
+            if codesign --force "${args[@]}" --timestamp=none "$RUNNER_TEMP/try-$variant"; then echo "TRY $variant ok"; else echo "TRY $variant failed"; fi
+          done
           cp /usr/bin/true "$RUNNER_TEMP/sign-check"
           codesign --force --sign "$SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/sign-check"
           codesign --verify --strict "$RUNNER_TEMP/sign-check"
