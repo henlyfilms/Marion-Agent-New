@@ -9,13 +9,13 @@ import { cx } from "./utils";
 const SERVER_BERRY_SHAPES: Readonly<Record<ServerAppearanceShape, AgentAvatarShape>> = {
   squircle: "marionberry",
   cercle: "blueberry",
-  galet: "drop",
-  capsule: "capsule",
-  carre: "chip",
+  galet: "avocado",
+  capsule: "banana",
+  carre: "apple",
   losange: "gem",
-  triangle: "pyramid",
+  triangle: "strawberry",
   pentagone: "star",
-  hexagone: "gear",
+  hexagone: "lemon",
   nuage: "cloud",
 };
 

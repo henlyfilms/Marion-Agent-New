@@ -337,6 +337,7 @@ export interface CreateAgentInput {
   avatarSeed: string;
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
+  avatarShape?: AgentAvatarShape;
   initialMessage: string;
   provider?: AgentProviderId;
   model?: AgentModelId;

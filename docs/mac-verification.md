@@ -46,10 +46,15 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 
 - [ ] Every agent shows a Marion berry with glow in the sidebar, the chat header, the empty chat and
       the agent dock. An agent from an older version shows a berry that comes from its id.
-- [ ] A new agent gets the berry that the new agent form showed, with glow on.
-- [ ] Agent settings > avatar > Marion berry shows 24 shapes. Picking one changes the berry
+- [ ] A new agent gets the berry shape that you picked in the new agent form, with glow and a stem.
+- [ ] The new agent form shows 22 shapes in two rows, each shape once.
+- [ ] Agent settings > avatar > Marion berry shows 22 shapes. Picking one changes the berry
       everywhere. Glow can be turned off. Stem can be turned on, with 7 colors. A restart keeps each
       choice.
+- [ ] Berries in the sidebar rows and pinned tiles are centered in their space and do not touch the
+      name.
+- [ ] Switching agents in the sidebar slides the selection from the old row to the new row. With
+      Reduce motion on in macOS, the selection moves without the slide.
 
 ## Updates
 

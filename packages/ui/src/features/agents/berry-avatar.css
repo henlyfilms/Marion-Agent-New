@@ -13,6 +13,12 @@
   pointer-events: none;
 }
 
+.berry-avatar > .berry-avatar-svg {
+  width: 100%;
+  height: 100%;
+  translate: none;
+}
+
 .berry-avatar-eyes {
   fill: var(--marion-berry-eye);
 }

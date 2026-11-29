@@ -1912,6 +1912,33 @@ textarea {
   background: var(--marion-bg-surface);
 }
 
+.sidebar-selection-glider {
+  position: absolute;
+  z-index: 0;
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-surface);
+  pointer-events: none;
+  will-change: transform;
+}
+
+:root[data-marion-color-scheme="light"] .sidebar .sidebar-selection-glider {
+  background: var(--sidebar-row-selected);
+}
+
+.agent-list-content[data-selection-gliding] .agent-row {
+  position: relative;
+  z-index: 1;
+}
+
+.agent-list-content[data-selection-gliding] .agent-row.agent-row-active,
+:root[data-marion-color-scheme="light"]
+  .sidebar
+  .agent-list-content[data-selection-gliding]
+  .agent-row.agent-row-active:not(.sidebar-first-agent-action) {
+  background: transparent;
+  transition: none;
+}
+
 .agent-row-avatar {
   position: relative;
   display: grid;

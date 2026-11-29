@@ -17,7 +17,11 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { agentAvatarShapeForId, normalizeAgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
+import {
+  agentAvatarShapeForId,
+  DEFAULT_AGENT_AVATAR_STEM_COLOR,
+  normalizeAgentAvatarShape,
+} from "@marion/contracts/agent-berry-avatar";
 import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@marion/contracts/avatar-images";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type { AgentProfileDraft } from "@marion/contracts/ipc";
@@ -360,7 +364,8 @@ export class AgentStore {
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
       record.avatarSeed = input.avatarSeed;
-      record.avatarShape = agentAvatarShapeForId(input.avatarSeed);
+      record.avatarShape = input.avatarShape ?? agentAvatarShapeForId(input.avatarSeed);
+      record.avatarStemColor = DEFAULT_AGENT_AVATAR_STEM_COLOR;
       record.avatarHue = input.avatarHue;
       applyAvatarColor(record, input.avatarHue, input.avatarColor);
       if (profileOperationId) yield* this.#profileCreationRecovery.begin(record.id, profileOperationId);

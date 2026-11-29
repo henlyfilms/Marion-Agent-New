@@ -51,7 +51,14 @@ function roundPoly(input: Point[], radius: number): string {
 }
 
 function smooth(input: Point[]): string {
-  const points = counterClockwise(input);
+  return smoothClosed(counterClockwise(input));
+}
+
+function smoothHole(input: Point[]): string {
+  return smoothClosed([...counterClockwise(input)].reverse());
+}
+
+function smoothClosed(points: Point[]): string {
   const first = pointAt(points, 0);
   let d = `M${fixed(first[0])} ${fixed(first[1])}`;
   for (let index = 0; index < points.length; index += 1) {
@@ -86,35 +93,12 @@ const rect = (x: number, y: number, w: number, h: number, r: number) =>
     r,
   );
 
-const ring = (count: number, radius: number, cx: number, cy: number, rotation = -Math.PI / 2): Point[] =>
-  Array.from({ length: count }, (_, index) => {
-    const angle = rotation + (index / count) * Math.PI * 2;
-    return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
-  });
-
 const starPoints = (points: number, outer: number, inner: number, cx: number, cy: number): Point[] =>
   Array.from({ length: points * 2 }, (_, index) => {
     const angle = -Math.PI / 2 + (index * Math.PI) / points;
     const radius = index % 2 ? inner : outer;
     return [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)];
   });
-
-function gearPoints(teeth: number, outer: number, inner: number, cx: number, cy: number): Point[] {
-  const points: Point[] = [];
-  const offsets: readonly (readonly [number, number])[] = [
-    [-0.45, inner],
-    [-0.27, outer],
-    [0.27, outer],
-    [0.45, inner],
-  ];
-  for (let index = 0; index < teeth; index += 1) {
-    const angle = -Math.PI / 2 + (index / teeth) * Math.PI * 2;
-    for (const [offset, radius] of offsets) {
-      points.push([cx + radius * Math.cos(angle + offset), cy + radius * Math.sin(angle + offset)]);
-    }
-  }
-  return points;
-}
 
 const eyes = (y = 50, dx = 11, s = 1) => ({ y, dx, s });
 
@@ -137,6 +121,58 @@ function lobeTop(lobes: readonly Lobe[], x = 49): readonly [number, number] {
     .map(([cx, cy, r]) => cy - Math.sqrt(r * r - (x - cx) ** 2));
   return [x, Math.min(...tops)];
 }
+
+const RASPBERRY_LOBES: readonly Lobe[] = [
+  [29, 30, 15],
+  [50, 27, 15],
+  [71, 30, 15],
+  [20, 49, 14],
+  [80, 49, 14],
+  [30, 66, 13],
+  [50, 68, 14],
+  [70, 66, 13],
+  [40, 82, 11],
+  [60, 82, 11],
+  [50, 92, 7],
+];
+
+const GRAPE_LOBES: readonly Lobe[] = [
+  [28, 30, 13],
+  [50, 27, 13],
+  [72, 30, 13],
+  [24, 52, 13],
+  [76, 52, 13],
+  [37, 71, 13],
+  [63, 71, 13],
+  [50, 88, 11],
+];
+
+const SEEDS: readonly Point[] = [
+  [28, 35],
+  [72, 35],
+  [50, 30],
+  [27, 60],
+  [73, 60],
+  [40, 72],
+  [60, 72],
+  [50, 85],
+];
+
+const PINEAPPLE_EYES: readonly Point[] = [
+  [34, 50],
+  [66, 50],
+  [38, 80],
+  [62, 80],
+  [50, 88],
+];
+
+const SEEDS_WATERMELON: readonly Point[] = [
+  [28, 56],
+  [72, 56],
+  [50, 64],
+  [39, 72],
+  [61, 72],
+];
 
 export const BERRY_AVATAR_GEOMETRY: Readonly<Record<AgentAvatarShape, BerryShapeGeometry>> = {
   marionberry: {
@@ -170,74 +206,191 @@ export const BERRY_AVATAR_GEOMETRY: Readonly<Record<AgentAvatarShape, BerryShape
     eyes: eyes(46, 12),
     stem: [50, 10],
   },
-  rocket: {
+  strawberry: {
     d:
-      "M50 4C30 18 26 42 28 66L28 78L72 78L72 66C74 42 70 18 50 4Z" +
+      smooth([
+        [50, 22],
+        [66, 17],
+        [82, 22],
+        [91, 35],
+        [87, 54],
+        [75, 74],
+        [61, 90],
+        [50, 96],
+        [39, 90],
+        [25, 74],
+        [13, 54],
+        [9, 35],
+        [18, 22],
+        [34, 17],
+      ]) + SEEDS.map(([x, y]) => hole(x, y, 1.9)).join(""),
+    eyes: eyes(47, 11, 0.9),
+    stem: [50, 18],
+  },
+  raspberry: {
+    d: RASPBERRY_LOBES.map(([x, y, r]) => circle(x, y, r)).join("") + circle(50, 50, 26),
+    eyes: eyes(49, 11, 0.85),
+    stem: lobeTop(RASPBERRY_LOBES, 50),
+  },
+  cherry: {
+    d:
+      circle(33, 67, 25) +
+      circle(67, 67, 25) +
       roundPoly(
         [
-          [31, 48],
-          [9, 78],
-          [9, 91],
-          [34, 84],
+          [30, 46],
+          [36, 46],
+          [53, 9],
+          [48, 7],
+        ],
+        2,
+      ) +
+      roundPoly(
+        [
+          [64, 46],
+          [70, 46],
+          [53, 7],
+          [48, 9],
+        ],
+        2,
+      ),
+    eyes: eyes(66, 10, 0.85),
+    stem: [50, 7],
+  },
+  grapes: {
+    d: GRAPE_LOBES.map(([x, y, r]) => circle(x, y, r)).join("") + circle(50, 50, 20),
+    eyes: eyes(47, 11, 0.85),
+    stem: lobeTop(GRAPE_LOBES, 50),
+  },
+  apple: {
+    d: smooth([
+      [50, 30],
+      [61, 22],
+      [77, 22],
+      [90, 36],
+      [93, 56],
+      [85, 77],
+      [71, 91],
+      [59, 92],
+      [50, 88],
+      [41, 92],
+      [29, 91],
+      [15, 77],
+      [7, 56],
+      [10, 36],
+      [23, 22],
+      [39, 22],
+    ]),
+    eyes: eyes(56, 12),
+    stem: [50, 28],
+  },
+  pear: {
+    d: smooth([
+      [50, 11],
+      [59, 14],
+      [64, 25],
+      [66, 39],
+      [77, 51],
+      [85, 68],
+      [81, 86],
+      [65, 96],
+      [50, 97],
+      [35, 96],
+      [19, 86],
+      [15, 68],
+      [23, 51],
+      [34, 39],
+      [36, 25],
+      [41, 14],
+    ]),
+    eyes: eyes(66, 12),
+    stem: [50, 11],
+  },
+  peach: {
+    d:
+      smooth([
+        [50, 27],
+        [60, 19],
+        [76, 20],
+        [89, 33],
+        [93, 53],
+        [86, 74],
+        [69, 89],
+        [50, 95],
+        [31, 89],
+        [14, 74],
+        [7, 53],
+        [11, 33],
+        [24, 20],
+        [40, 19],
+      ]) +
+      smoothHole([
+        [50, 30],
+        [46, 36],
+        [45, 43],
+        [47, 43],
+        [48, 37],
+        [51, 32],
+      ]),
+    eyes: eyes(58, 13),
+    stem: [50, 24],
+  },
+  lemon: {
+    d: curve((t) => {
+      const tip = 9 * Math.abs(Math.cos(t)) ** 14;
+      return [50 + (37 + tip) * Math.cos(t), 56 + 31 * Math.sin(t)];
+    }, 64),
+    eyes: eyes(56, 12),
+    stem: [50, 25],
+  },
+  banana: {
+    d: "M17 12Q22 7 30 9C30 30 40 52 58 60C70 65 82 64 92 60Q97 66 92 72C70 92 34 90 18 62C8 44 8 24 17 12Z",
+    eyes: eyes(68, 9, 0.75),
+    stem: [23, 8],
+  },
+  pineapple: {
+    d:
+      circle(50, 64, 31) +
+      roundPoly(
+        [
+          [36, 38],
+          [24, 12],
+          [41, 25],
+          [50, 3],
+          [59, 25],
+          [76, 12],
+          [64, 38],
         ],
         3,
       ) +
-      roundPoly(
-        [
-          [69, 48],
-          [91, 78],
-          [91, 91],
-          [66, 84],
-        ],
-        3,
-      ) +
-      roundPoly(
-        [
-          [38, 76],
-          [62, 76],
-          [50, 97],
-        ],
-        5,
-      ),
-    eyes: eyes(46, 9, 0.9),
-    stem: [50, 5],
+      PINEAPPLE_EYES.map(([x, y]) => hole(x, y, 2)).join(""),
+    eyes: eyes(62, 11, 0.9),
+    stem: [50, 4],
   },
-  cat: {
+  watermelon: {
+    d: `M6 26H94A44 52 0 0 1 6 26Z${SEEDS_WATERMELON.map(([x, y]) => hole(x, y, 2.2)).join("")}`,
+    eyes: eyes(43, 13),
+    stem: [50, 26],
+  },
+  avocado: {
     d:
-      circle(50, 58, 35) +
-      roundPoly(
-        [
-          [12, 8],
-          [47, 27],
-          [16, 58],
-        ],
-        5,
-      ) +
-      roundPoly(
-        [
-          [88, 8],
-          [53, 27],
-          [84, 58],
-        ],
-        5,
-      ),
-    eyes: eyes(60, 14),
-    stem: [50, 23],
-  },
-  bunny: {
-    d: circle(50, 64, 31) + rect(27, 3, 16, 48, 8) + rect(57, 3, 16, 48, 8),
-    eyes: eyes(64, 12),
-    stem: [50, 33],
-  },
-  mushroom: {
-    d:
-      "M92 58A42 38 0 0 0 8 58Q8 66 16 66L84 66Q92 66 92 58Z" +
-      rect(34, 60, 32, 32, 12) +
-      hole(50, 29, 4) +
-      hole(23, 47, 5) +
-      hole(77, 47, 5),
-    eyes: eyes(47, 13, 0.85),
-    stem: [50, 20],
+      smooth([
+        [50, 7],
+        [62, 11],
+        [70, 27],
+        [78, 49],
+        [85, 70],
+        [77, 89],
+        [61, 97],
+        [39, 97],
+        [23, 89],
+        [15, 70],
+        [22, 49],
+        [30, 27],
+        [38, 11],
+      ]) + hole(50, 74, 12),
+    eyes: eyes(43, 10, 0.85),
+    stem: [50, 7],
   },
   cactus: {
     d:
@@ -248,35 +401,6 @@ export const BERRY_AVATAR_GEOMETRY: Readonly<Record<AgentAvatarShape, BerryShape
       rect(74, 34, 16, 36, 8),
     eyes: eyes(34, 8.5, 0.8),
     stem: [50, 8],
-  },
-  robot: {
-    d:
-      rect(14, 28, 72, 62, 16) +
-      rect(46, 12, 8, 20, 4) +
-      circle(50, 11, 6) +
-      rect(5, 48, 12, 24, 5) +
-      rect(83, 48, 12, 24, 5),
-    eyes: eyes(55, 15),
-    stem: [50, 5],
-  },
-  chip: {
-    d:
-      rect(20, 20, 60, 60, 10) +
-      [30, 46, 62]
-        .map((x) => rect(x, 6, 8, 18, 3) + rect(x, 76, 8, 18, 3) + rect(6, x, 18, 8, 3) + rect(76, x, 18, 8, 3))
-        .join(""),
-    eyes: eyes(50, 11),
-    stem: [50, 6],
-  },
-  gear: { d: roundPoly(gearPoints(6, 46, 35, 50, 50), 3), eyes: eyes(50, 12), stem: [50, 6] },
-  sun: { d: roundPoly(starPoints(12, 48, 31, 50, 50), 2.5), eyes: eyes(50, 11), stem: [50, 3] },
-  flower: {
-    d:
-      ring(6, 30, 50, 50)
-        .map(([x, y]) => circle(x, y, 14))
-        .join("") + circle(50, 50, 22),
-    eyes: eyes(50, 10),
-    stem: [50, 6],
   },
   gem: {
     d: roundPoly(
@@ -292,42 +416,9 @@ export const BERRY_AVATAR_GEOMETRY: Readonly<Record<AgentAvatarShape, BerryShape
     eyes: eyes(40, 11, 0.9),
     stem: [50, 14],
   },
-  pyramid: {
-    d: roundPoly(
-      [
-        [50, 8],
-        [93, 86],
-        [7, 86],
-      ],
-      10,
-    ),
-    eyes: eyes(67, 10, 0.85),
-    stem: [50, 10],
-  },
-  drop: {
-    d: curve((t) => [50 + 46 * Math.sin(t) * Math.sin(t / 2), 52 - 42 * Math.cos(t)], 56),
-    eyes: eyes(62, 11),
-    stem: [50, 10],
-  },
-  bubble: {
-    d:
-      rect(8, 10, 84, 62, 24) +
-      roundPoly(
-        [
-          [20, 62],
-          [48, 62],
-          [16, 92],
-        ],
-        4,
-      ),
-    eyes: eyes(41, 13),
-    stem: [50, 10],
-  },
-  capsule: { d: rect(26, 5, 48, 90, 24), eyes: eyes(40, 10), stem: [50, 5] },
   ufo: {
     d: `M74 56A24 24 0 0 0 26 56Z${curve((t) => [50 + 45 * Math.cos(t), 68 + 19 * Math.sin(t)])}`,
     eyes: eyes(66, 16, 0.8),
     stem: [50, 32],
   },
-  plus: { d: rect(33, 6, 34, 88, 13) + rect(6, 33, 88, 34, 13), eyes: eyes(50, 10, 0.95), stem: [50, 6] },
 };
