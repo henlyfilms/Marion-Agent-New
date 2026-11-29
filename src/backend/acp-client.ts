@@ -513,6 +513,7 @@ export interface AcpProviderOptions {
   readRateLimits?(
     connection: ClientSideConnection,
     model: string | null,
+    runCli: AcpCliRunner,
   ): Effect.Effect<AccountRateLimitsReadResult, ProviderClientOperationError>;
   steer?(
     connection: ClientSideConnection,
@@ -520,6 +521,11 @@ export interface AcpProviderOptions {
   ): Effect.Effect<void, ProviderClientOperationError>;
   steers?(initialization: InitializeResponse): boolean;
 }
+
+export type AcpCliRunner = (
+  argv: readonly string[],
+  options: { readonly timeoutMs: number; readonly cwd?: string | undefined },
+) => Effect.Effect<string, ProviderClientOperationError>;
 
 export class AcpAgentClient extends EventEmitter<ClientEvents> {
   get contextCompaction(): "handoff" | "unsupported" {
@@ -1235,7 +1241,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         {
           const readRateLimits = this.options.readRateLimits;
           const response = readRateLimits
-            ? yield* readRateLimits(this.#requireConnection(), this.#requestedModel(params)).pipe(
+            ? yield* readRateLimits(this.#requireConnection(), this.#requestedModel(params), (argv, options) =>
+                this.#transport.run(argv, options.timeoutMs, options.cwd),
+              ).pipe(
                 Effect.timeoutOrElse({
                   duration: timeoutMs ?? this.#requestTimeoutMs,
                   orElse: () =>

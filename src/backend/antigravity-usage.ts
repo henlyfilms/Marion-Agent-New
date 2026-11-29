@@ -1,0 +1,173 @@
+import { type AccountUsageGroup, type AccountUsageWindow, usageQuotaForModel } from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
+import { Effect, Option, Result, Schema } from "effect";
+import type { AcpCliRunner } from "./acp-client";
+import type { AgentCliInfo } from "./cli";
+import { type AccountRateLimitsReadResult, bindingWindow } from "./protocol";
+
+const logger = createMarionLogger("antigravity-usage");
+
+const ANTIGRAVITY_USAGE_TIMEOUT_MS = 12_000;
+const ANTIGRAVITY_USAGE_ARGS = ["--mode", "plan", "--print", "/usage", "--output-format", "json"] as const;
+const NAMED_WINDOW_MINS: Readonly<Record<string, number>> = {
+  daily: 1_440,
+  weekly: 10_080,
+  monthly: 43_200,
+};
+const UNIT_MINS: Readonly<Record<string, number>> = { m: 1, h: 60, d: 1_440, w: 10_080 };
+const WINDOW_SPAN = /^(\d{1,5})\s*([mhdw])$/u;
+const GENERIC_GROUP_WORDS = new Set(["model", "models", "usage", "quota", "quotas", "limit", "limits"]);
+const GEMINI_GROUP = /^gemini\b/iu;
+
+const NO_USAGE: AccountRateLimitsReadResult = { rateLimits: null, rateLimitsByLimitId: null };
+
+const cliWithoutUsageCommand = new Set<string>();
+
+const UsageBucket = Schema.Struct({
+  window: Schema.optional(Schema.NullOr(Schema.String)),
+  remaining_fraction: Schema.Finite,
+  reset_time: Schema.optional(Schema.NullOr(Schema.String)),
+  disabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
+});
+const UsageGroup = Schema.Struct({
+  name: Schema.optional(Schema.NullOr(Schema.String)),
+  buckets: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown))),
+});
+const UsageReport = Schema.Struct({
+  command: Schema.Struct({
+    data: Schema.Struct({ groups: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown))) }),
+  }),
+});
+const decodeUsageReport = Schema.decodeUnknownOption(Schema.fromJsonString(UsageReport));
+const decodeUsageBucket = Schema.decodeUnknownOption(UsageBucket);
+const decodeUsageGroup = Schema.decodeUnknownOption(UsageGroup);
+
+export interface AntigravityUsageRequest {
+  readonly cli: Pick<AgentCliInfo, "executable" | "version">;
+  readonly flags: readonly string[];
+  readonly cwd: string;
+  readonly model: string | null;
+}
+
+export const readAntigravityUsage = Effect.fn("Antigravity.readUsage")(function* (
+  runCli: AcpCliRunner,
+  request: AntigravityUsageRequest,
+) {
+  const cliKey = `${request.cli.executable}\u0000${request.cli.version}`;
+  if (cliWithoutUsageCommand.has(cliKey)) return NO_USAGE;
+  const output = yield* Effect.result(
+    runCli([...request.flags, ...ANTIGRAVITY_USAGE_ARGS], {
+      timeoutMs: ANTIGRAVITY_USAGE_TIMEOUT_MS,
+      cwd: request.cwd,
+    }),
+  );
+  if (Result.isFailure(output)) {
+    logger.warn("Gemini did not give its plan usage.", usageFailureFields(output.failure.cause));
+    return NO_USAGE;
+  }
+  const groups = usageReportGroups(output.success);
+  if (Option.isNone(groups)) {
+    cliWithoutUsageCommand.add(cliKey);
+    logger.warn("Gemini gave no plan usage report. Marion Agent stops asking this CLI version.", {
+      version: request.cli.version,
+    });
+    return NO_USAGE;
+  }
+  return antigravityRateLimits(groups.value, request.model);
+});
+
+function usageFailureFields(cause: unknown): { timedOut: boolean; exitCode: number | string | null } {
+  if (!isDynamicRecord(cause)) return { timedOut: false, exitCode: null };
+  const code = cause.code;
+  return {
+    timedOut: cause.killed === true,
+    exitCode: typeof code === "number" || typeof code === "string" ? code : null,
+  };
+}
+
+function usageReportGroups(stdout: string): Option.Option<readonly unknown[]> {
+  const candidates = [stdout.trim(), ...stdout.split(/\r?\n/u).reverse()].filter((line) => line.trim().startsWith("{"));
+  for (const candidate of candidates) {
+    const report = decodeUsageReport(candidate.trim());
+    if (Option.isSome(report)) return Option.some(report.value.command.data.groups ?? []);
+  }
+  return Option.none();
+}
+
+function antigravityRateLimits(reportGroups: readonly unknown[], model: string | null): AccountRateLimitsReadResult {
+  const groups = reportGroups.flatMap((value) => usageGroup(value) ?? []);
+  const top =
+    modelGroup(groups, model) ??
+    mostConstrained(groups.filter((group) => GEMINI_GROUP.test(group.name))) ??
+    mostConstrained(groups);
+  if (!top) return NO_USAGE;
+  return {
+    rateLimits: { limitId: "antigravity", primary: top.primary, secondary: top.secondary },
+    groups,
+    rateLimitsByLimitId: null,
+  };
+}
+
+function usageGroup(value: unknown): AccountUsageGroup | null {
+  const group = decodeUsageGroup(value);
+  const name = Option.isSome(group) ? group.value.name?.trim() : undefined;
+  if (Option.isNone(group) || !name) return null;
+  const windows = (group.value.buckets ?? [])
+    .flatMap((bucket) => bucketWindow(bucket) ?? [])
+    .sort(
+      (left, right) =>
+        (left.windowDurationMins ?? Number.POSITIVE_INFINITY) - (right.windowDurationMins ?? Number.POSITIVE_INFINITY),
+    );
+  const [primary, ...longer] = windows;
+  if (!primary) return null;
+  const secondary = longer.reduce<AccountUsageWindow | null>(
+    (binding, window) => (binding ? bindingWindow(binding, window) : window),
+    null,
+  );
+  const modelName = groupModelName(name);
+  return { name, models: modelName ? [modelName] : [], primary, secondary };
+}
+
+function bucketWindow(value: unknown): AccountUsageWindow | null {
+  const bucket = decodeUsageBucket(value);
+  if (Option.isNone(bucket) || bucket.value.disabled === true) return null;
+  const reset = bucket.value.reset_time ? Date.parse(bucket.value.reset_time) : Number.NaN;
+  return {
+    usedPercent: Math.max(0, Math.min(100, (1 - bucket.value.remaining_fraction) * 100)),
+    windowDurationMins: windowMins(bucket.value.window),
+    resetsAt: Number.isFinite(reset) ? reset / 1_000 : null,
+  };
+}
+
+function windowMins(window: string | null | undefined): number | null {
+  const name = window?.trim().toLowerCase() ?? "";
+  const named = NAMED_WINDOW_MINS[name];
+  if (named !== undefined) return named;
+  const span = WINDOW_SPAN.exec(name);
+  const unit = span?.[2] ? UNIT_MINS[span[2]] : undefined;
+  return span?.[1] && unit ? Number(span[1]) * unit : null;
+}
+
+function groupModelName(name: string): string {
+  return name
+    .toLowerCase()
+    .split(/[^a-z0-9.]+/u)
+    .filter((word) => word && !GENERIC_GROUP_WORDS.has(word))
+    .join(" ");
+}
+
+function modelGroup(groups: readonly AccountUsageGroup[], model: string | null): AccountUsageGroup | null {
+  if (!model) return null;
+  const quota = usageQuotaForModel({ id: "antigravity", primary: null, secondary: null, groups: [...groups] }, model);
+  return groups.find((group) => group === quota) ?? null;
+}
+
+function mostConstrained(groups: readonly AccountUsageGroup[]): AccountUsageGroup | null {
+  let binding: { group: AccountUsageGroup; used: number } | null = null;
+  for (const group of groups) {
+    const used = Math.max(group.primary?.usedPercent ?? 0, group.secondary?.usedPercent ?? 0);
+    if (!binding || used > binding.used) binding = { group, used };
+  }
+  return binding?.group ?? null;
+}

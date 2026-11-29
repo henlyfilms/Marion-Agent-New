@@ -43,6 +43,12 @@ const token = home && appDataDir ? path.join(home, appDataDir, "${TOKEN_FILE}") 
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify({
   pid: process.pid, home, key: process.env.GEMINI_API_KEY ?? null, ...entry,
 }) + NL);
+if (process.argv.includes("--print")) {
+  log({ event: "usage", argv: process.argv.slice(2), wsl: process.env.WSL_DISTRO_NAME ?? null });
+  const bucket = { window: "5h", remaining_fraction: 0.25, reset_time: new Date(Date.now() + 3600000).toISOString() };
+  process.stdout.write(JSON.stringify({ command: { data: { groups: [{ name: "Gemini Fake", buckets: [bucket] }] } } }) + NL);
+  process.exit(0);
+}
 log({
   event: "start",
   argv: process.argv.slice(2),
@@ -161,7 +167,11 @@ interface Report {
     argv: string[][];
     wsl: (string | null | undefined)[];
   };
-  accountUsage?: { googleRequests: string[]; reading: boolean };
+  accountUsage?: {
+    googleRequests: string[];
+    usedPercent: number | null;
+    usageRuns: { home: string | null; key: string | null; argv: string[] | undefined }[];
+  };
   idleUsage?: { processesStarted: number };
   busyReconnect?: { error: string; loggedOut: boolean; agentProcessKept: boolean };
   reconnect?: { logoutFirst: boolean; agentProcessStopped: boolean; accountState: string | undefined };
@@ -408,10 +418,25 @@ try {
   const usage = await runCauseEffect(runtime.accountUsage());
   report.accountUsage = {
     googleRequests: [...googleRequests],
-    reading: usage.limits.some((limit) => limit.accountId === account.id && (limit.primary || limit.secondary)),
+    usedPercent: usage.limits.find((limit) => limit.accountId === account.id)?.primary?.usedPercent ?? null,
+    usageRuns: (await entries())
+      .filter((entry) => entry.event === "usage")
+      .map((entry) => ({ home: entry.home, key: entry.key, argv: entry.argv })),
   };
   assert.deepEqual(report.accountUsage.googleRequests, [], "the usage read sends nothing to Google");
-  assert.equal(report.accountUsage.reading, false, "Gemini shows no plan usage");
+  assert.equal(report.accountUsage.usedPercent, 75, "the account shows its Gemini plan usage");
+  assert.ok(
+    report.accountUsage.usageRuns.some((run) => run.home === accountHome),
+    "the account's usage command reads the account's folder",
+  );
+  assert.ok(
+    report.accountUsage.usageRuns.every((run) => run.home !== accountHome || run.key === null),
+    "the account's usage command never gets the saved key",
+  );
+  assert.ok(
+    report.accountUsage.usageRuns.every((run) => run.home !== defaultHome),
+    "the first account on a saved key runs no usage command",
+  );
 
   await runCauseEffect(agents.initialize());
   const created = await runCauseEffect(

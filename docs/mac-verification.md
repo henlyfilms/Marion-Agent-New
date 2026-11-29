@@ -92,6 +92,14 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       each provider and its reset time, when known.
 - [ ] Stop a Gemini (ACP) agent during a turn: `ps -ax | grep agy` shows no child process of it
       after 2 seconds.
+- [ ] Gemini plan usage: with a Google sign-in, the sidebar shows a Gemini ring and the usage card
+      lists each Gemini model group with its 5-hour and weekly limits. Compare them with `/usage` in
+      the Antigravity CLI. With `WSL_DISTRO_NAME="Marion Agent"`, run the managed CLI
+      (`bin/antigravity` of the Gemini runtime, not the editor's `antigravity` command) with
+      `--gemini-dir=$HOME/.gemini --app-data-dir=antigravity-acp --mode plan --print /usage
+      --output-format json` once. Confirm that it prints one JSON line with `command.data.groups`
+      and sends no prompt to the model. With a saved Gemini API key,
+      Gemini shows no ring and no error.
 - [ ] With Gemini not installed, Settings > Models and agent settings show "Gemini 4 Neon", not
       `gemini-4-neon`.
 
