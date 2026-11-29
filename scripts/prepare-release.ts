@@ -20,7 +20,7 @@ const DESKTOP: ReleaseTarget = {
   changelog: "CHANGELOG.md",
   fragmentDir: FRAGMENT_DIR,
   versionFiles: ["package.json"],
-  next: "commit package.json, CHANGELOG.md and changelog.d, push, then build with bun run dist:mac and publish (docs/RELEASING.md)",
+  next: "commit package.json, CHANGELOG.md and changelog.d; the Release workflow publishes the version when it reaches main (docs/RELEASING.md)",
 };
 
 const VERSION_FIELD = /("version"\s*:\s*")([^"]*)(")/;
