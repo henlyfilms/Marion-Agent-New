@@ -25,12 +25,11 @@ const STEP_LIMIT_MS = 5 * 60_000;
 const POLL_MS = 250;
 const UPDATE_VERSION = "99.0.0";
 const UPDATE_ZIP = `Marion-Agent-${UPDATE_VERSION}-arm64.zip`;
-const ENTITLEMENTS = resolve(import.meta.dirname, "../build/entitlements.mac.plist");
+const UPDATE_REQUIREMENT = 'identifier "app.marion.agent.next"';
 
 if (process.platform !== "darwin") throw new Error("The macOS update install test runs only on macOS.");
 
 const builtApp = resolve(process.argv[2] ?? "dist/mac-arm64/Marion Agent.app");
-const identity = process.env.MARION_SIGNING_IDENTITY?.trim() || "Marion Agent Local";
 const root = await realpath(await mkdtemp(join(tmpdir(), "marion-update-install-")));
 const installedApp = join(root, "Applications", "Marion Agent.app");
 const installedExecutable = join(installedApp, "Contents", "MacOS", "Marion Agent");
@@ -54,12 +53,10 @@ function sign(app: string): void {
   run("codesign", [
     "--force",
     "--sign",
-    identity,
-    "--options",
-    "runtime",
-    "--entitlements",
-    ENTITLEMENTS,
-    "--timestamp=none",
+    "-",
+    "--preserve-metadata=entitlements,flags",
+    "--requirements",
+    `=designated => ${UPDATE_REQUIREMENT}`,
     app,
   ]);
   run("codesign", ["--verify", "--strict", app]);
@@ -311,9 +308,11 @@ let app: RunningApp | null = null;
 try {
   check(existsSync(builtApp), `${builtApp} does not exist. Build the app first.`);
   const builtRequirement = designatedRequirement(builtApp);
-  check(!builtRequirement.includes("cdhash"), `The build has an ad-hoc signature: ${builtRequirement}`);
-  check(builtRequirement.includes("certificate leaf"), `The build has no certificate requirement: ${builtRequirement}`);
-  steps.push(`The build is signed by a stable certificate: ${builtRequirement}`);
+  check(
+    builtRequirement === UPDATE_REQUIREMENT,
+    `The build requirement is ${builtRequirement}, not ${UPDATE_REQUIREMENT}. A later build could not update it.`,
+  );
+  steps.push(`The build has the stable requirement: ${builtRequirement}`);
 
   const started = await startFeed();
   feed = started.server;

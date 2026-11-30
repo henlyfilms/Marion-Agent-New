@@ -271,15 +271,14 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 
 ## In-app updates
 
-The Release workflow runs `bun run test:mac-update-install` on a macOS runner: a signed copy of
-the app checks a local feed, downloads a newer signed ZIP, restarts and is replaced. These checks
-stay for the owner's Mac:
+The Release workflow runs `bun run test:mac-update-install` on a macOS runner for a pull request
+that changes the release path: a copy of the app checks a local feed, downloads a newer ZIP,
+restarts and is replaced. These checks stay for the owner's Mac:
 
-- [ ] Install the first signed release from its DMG. System Settings › Privacy & Security › Open
-      Anyway starts it. The data, agents and chats of the earlier copy are there.
-- [ ] After the next release, Settings › Updates › Check for updates shows the new version.
-      Download, then Restart to update: the app restarts on the new version, and Settings ›
-      Updates shows it.
+- [ ] Install a release from its DMG. System Settings › Privacy & Security › Open Anyway starts it.
+      The data, agents and chats of the earlier copy are there.
+- [ ] After the next merge, Settings › Updates › Check for updates shows the new version.
+      Download, then Restart to update: the app restarts on the new version.
 - [ ] After that update, macOS does not ask again for the Microphone or Screen Recording.
 
 ## Privacy and copy

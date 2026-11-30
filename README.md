@@ -43,8 +43,8 @@ Select Check for updates in Settings › Updates or in the Marion Agent menu. Wh
 found, select Download, then Restart to update. Turn on Download updates automatically to skip the
 first step.
 
-New versions come from the GitHub Releases of this repository. A version bump that reaches `main`
-publishes a release; see [docs/RELEASING.md](docs/RELEASING.md).
+New versions come from the GitHub Releases of this repository. Each merge to `main` publishes one
+in about 5 minutes; see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Development
 
@@ -83,11 +83,7 @@ To install, use the DMG of a release (see [Start here](#start-here)). To try a l
    (`Marion Agent.app` and a DMG). It keeps its data in
    `~/Library/Application Support/Marion Agent Next`, apart from the old Marion Agent app.
 
-`bun run dist:mac` gives the app an ad-hoc signature only. Such a copy cannot install a signed
-update, and macOS can ask again for its permissions (Microphone, Screen Recording, Accessibility,
-Keychain). Release builds are signed with the `Marion Agent Local` certificate
-([docs/RELEASING.md](docs/RELEASING.md#signing-certificate)). To sign a local build with the same
-certificate, run `bun run dist:release` with that certificate in the keychain.
+A local build has the same signature as a release, so it can also take later updates.
 
 ## Data and network
 

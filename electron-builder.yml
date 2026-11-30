@@ -6,6 +6,7 @@ protocols:
     schemes:
       - marion-agent
 asar: true
+afterSign: build/mac-update-signature.mjs
 artifactName: Marion-Agent-${version}-${arch}.${ext}
 electronUpdaterCompatibility: ">=2.16"
 electronFuses:
@@ -85,8 +86,9 @@ directories:
 mac:
   category: public.app-category.productivity
   minimumSystemVersion: "13.0"
+  identity: "-"
   notarize: false
-  hardenedRuntime: true
+  hardenedRuntime: false
   icon: build/icon-production.icns
   extraResources:
     - from: build/icon-production-macos-safe-area.png

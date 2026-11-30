@@ -3,11 +3,16 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "changelog.d/**"
   pull_request:
     branches: [main]
     paths:
       - ".github/workflows/release.yml"
       - "electron-builder.yml"
+      - "build/mac-update-signature.mjs"
       - "build/entitlements.mac.plist"
       - "build/entitlements.mac.inherit.plist"
       - "scripts/mac-update-install-e2e.ts"
@@ -18,60 +23,17 @@ permissions: {}
 
 concurrency:
   group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  SIGNING_IDENTITY: Marion Agent Local
+  cancel-in-progress: true
 
 jobs:
-  plan:
-    name: Decide what to ship
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  macos:
+    name: Build the macOS app
+    runs-on: macos-15
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.plan.outputs.version }}
-      publish: ${{ steps.plan.outputs.publish }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Find the version to ship
-        id: plan
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          version=$(node -p "require('./package.json').version")
-          publish=false
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            echo "Pull request: build, sign and test the update install. Publish nothing." >> "$GITHUB_STEP_SUMMARY"
-          elif gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Marion Agent v$version is already released. To ship, bump the version with \`bun run release:patch\`." >> "$GITHUB_STEP_SUMMARY"
-          else
-            publish=true
-            echo "Ship Marion Agent v$version." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
-
-  macos:
-    name: Build, sign and test macOS app
-    needs: plan
-    if: github.event_name == 'pull_request' || needs.plan.outputs.publish == 'true'
-    runs-on: macos-15
-    timeout-minutes: 120
-    permissions:
-      contents: read
-    env:
-      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
-      PUBLISH: ${{ needs.plan.outputs.publish }}
-      CSC_FOR_PULL_REQUEST: "true"
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,59 +43,27 @@ jobs:
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
 
-      - name: Set up the signing certificate
+      - name: Pick the version
+        id: version
         shell: bash
         env:
-          MAC_SIGNING_CERTIFICATE: ${{ secrets.MAC_SIGNING_CERTIFICATE }}
-          MAC_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MAC_SIGNING_CERTIFICATE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          certificate="$RUNNER_TEMP/signing.p12"
-          if [[ -n "$MAC_SIGNING_CERTIFICATE" && -n "$MAC_SIGNING_CERTIFICATE_PASSWORD" ]]; then
-            printf '%s' "$MAC_SIGNING_CERTIFICATE" | /usr/bin/base64 -D > "$certificate"
-            certificate_password="$MAC_SIGNING_CERTIFICATE_PASSWORD"
-          elif [[ "$PUBLISH" == "true" ]]; then
-            echo "::error::Add the MAC_SIGNING_CERTIFICATE and MAC_SIGNING_CERTIFICATE_PASSWORD repository secrets (docs/RELEASING.md), then select Re-run jobs."
-            exit 1
+          base=$(node -p "require('./package.json').version")
+          latest=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' \
+            | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [[ -z "$latest" || ( "$base" != "$latest" && "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n 1)" == "$base" ) ]]; then
+            version="$base"
           else
-            echo "::notice::No signing secrets. This test run signs with a throwaway certificate."
-            certificate_password=$(openssl rand -hex 16)
-            openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
-              -subj "/CN=$SIGNING_IDENTITY" \
-              -addext "keyUsage=digitalSignature" \
-              -addext "extendedKeyUsage=codeSigning" \
-              -keyout "$RUNNER_TEMP/throwaway.key" -out "$RUNNER_TEMP/throwaway.pem"
-            /usr/bin/openssl pkcs12 -export -inkey "$RUNNER_TEMP/throwaway.key" -in "$RUNNER_TEMP/throwaway.pem" \
-              -name "$SIGNING_IDENTITY" -passout "pass:$certificate_password" -out "$certificate"
-            rm -f "$RUNNER_TEMP/throwaway.key"
+            IFS=. read -r major minor patch <<< "$latest"
+            version="$major.$minor.$((patch + 1))"
           fi
-          keychain="$RUNNER_TEMP/marion-signing.keychain-db"
-          keychain_password=$(openssl rand -hex 24)
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          security import "$certificate" -k "$keychain" -P "$certificate_password" -f pkcs12 \
-            -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          security find-certificate -c "$SIGNING_IDENTITY" -p "$keychain" > "$RUNNER_TEMP/signing.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign \
-            -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
-          rm -f "$certificate"
-          identity_hash=$(security find-identity -v -p codesigning "$keychain" \
-            | awk -v name="\"$SIGNING_IDENTITY\"" 'index($0, name) { print $2; exit }')
-          if [[ -z "$identity_hash" ]]; then
-            security find-identity -p codesigning "$keychain"
-            echo "::error::The keychain has no valid \"$SIGNING_IDENTITY\" code signing identity."
-            exit 1
-          fi
-          cp /usr/bin/true "$RUNNER_TEMP/sign-check"
-          codesign --force --sign "$SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$RUNNER_TEMP/sign-check"
-          codesign --verify --strict "$RUNNER_TEMP/sign-check"
-          echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
-          echo "SIGNING_HASH=$identity_hash" >> "$GITHUB_ENV"
+          npm pkg set "version=$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Marion Agent $version" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build and sign the app
+      - name: Build the app
         shell: bash
         run: |
           set -euo pipefail
@@ -142,8 +72,7 @@ jobs:
           bun run build
           log="$RUNNER_TEMP/electron-builder-mac.log"
           for attempt in 1 2 3; do
-            if bun x electron-builder --mac --arm64 --publish never \
-              --config.mac.identity="$SIGNING_IDENTITY" --config.mac.timestamp=none --config.mac.notarize=false 2>&1 | tee "$log"; then
+            if bun x electron-builder --mac --arm64 --publish never 2>&1 | tee "$log"; then
               exit 0
             fi
             if grep -Eq 'hdiutil: create failed - (Device not configured|Resource busy)|The network connection was lost|getaddrinfo ENOTFOUND' "$log"; then
@@ -154,32 +83,25 @@ jobs:
           done
           exit 1
 
-      - name: Check the signature
+      - name: Check the app
         shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           app="dist/mac-arm64/Marion Agent.app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dvv "$app" 2>&1 | grep -F "Authority=$SIGNING_IDENTITY"
-          codesign -d -r- "$app" 2>&1 | grep -F "certificate leaf"
-
-      - name: Check the packaged app
-        run: bun run verify:package
-
-      - name: Check the update files
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -F "version: $RELEASE_VERSION" dist/latest-mac.yml
+          codesign --verify --deep --strict "$app"
+          codesign -d -r- "$app" 2>&1 | grep -Fx 'designated => identifier "app.marion.agent.next"'
+          grep -F "version: $VERSION" dist/latest-mac.yml
           bun run verify:update-artifacts macos
+          bun run verify:package
 
       - name: Test an in-app update install
-        env:
-          MARION_SIGNING_IDENTITY: ${{ env.SIGNING_HASH }}
+        if: github.event_name == 'pull_request'
         run: bun run test:mac-update-install
 
       - name: Upload the update install report
-        if: always()
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mac-update-install-report
@@ -187,7 +109,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload the release files
-        if: env.PUBLISH == 'true'
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-macos
@@ -199,46 +121,22 @@ jobs:
             dist/latest-mac.yml
           if-no-files-found: error
 
-      - name: Remove the signing keychain
-        if: always()
-        shell: bash
-        run: |
-          if [[ -n "${CSC_KEYCHAIN:-}" ]]; then security delete-keychain "$CSC_KEYCHAIN" || true; fi
-
   publish:
-    name: Publish the GitHub Release
-    needs: [plan, macos]
-    if: needs.plan.outputs.publish == 'true'
+    name: Publish the release
+    needs: macos
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
-      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      VERSION: ${{ needs.macos.outputs.version }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Download the release files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: release-macos
           path: release-assets
-
-      - name: Write the release notes
-        shell: bash
-        run: |
-          set -euo pipefail
-          awk -v heading="## [$RELEASE_VERSION]" '
-            index($0, heading) == 1 { found = 1; next }
-            found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          if [[ ! -s "$RUNNER_TEMP/notes.md" ]]; then
-            echo "Marion Agent $RELEASE_VERSION." > "$RUNNER_TEMP/notes.md"
-          fi
 
       - name: Publish
         shell: bash
@@ -248,10 +146,11 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           files=(release-assets/*)
-          gh release create "v$RELEASE_VERSION" "${files[@]}" \
+          gh release create "v$VERSION" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Marion Agent $RELEASE_VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" \
-            --latest
-          echo "Published [Marion Agent v$RELEASE_VERSION](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$RELEASE_VERSION). Installed apps find it with Check for updates." >> "$GITHUB_STEP_SUMMARY"
+            --title "Marion Agent $VERSION" \
+            --generate-notes \
+            --draft
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          echo "Published [Marion Agent v$VERSION](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION). Select Check for updates in the app." >> "$GITHUB_STEP_SUMMARY"
