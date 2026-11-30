@@ -41,6 +41,7 @@ function fakeRunner(results: CoderProcessResult[]) {
 
 function run(folder: string, overrides: Partial<CoderRunStart> = {}): CoderRunStart {
   return {
+    runId: "run1",
     agentId: "agent-1",
     provider: "claude",
     model: "claude-opus-5-5",
@@ -49,6 +50,8 @@ function run(folder: string, overrides: Partial<CoderRunStart> = {}): CoderRunSt
     prompt: "Fix the login redirect",
     newSession: false,
     label: "Claude Code in app",
+    mcpServers: {},
+    addDirs: [],
     ...overrides,
   };
 }
@@ -85,6 +88,31 @@ describe("coderCommand", () => {
     );
     expect(args.slice(-2)).toEqual(["--resume", "s1"]);
   });
+
+  it("asks no CLI for approvals when the owner turned on Full access", () => {
+    const base = { model: "m", effort: "medium" as const, prompt: "p", resumeId: null, fullAccess: true };
+    const claude = coderCommand({ ...base, provider: "claude" }).args;
+    expect(claude).toEqual(
+      expect.arrayContaining(["--permission-mode", "bypassPermissions", "--dangerously-skip-permissions"]),
+    );
+    const codex = coderCommand({ ...base, provider: "codex" }).args;
+    expect(codex).toContain("--dangerously-bypass-approvals-and-sandbox");
+    expect(codex).not.toContain("--sandbox");
+    expect(coderCommand({ ...base, provider: "gemini" }).args).toEqual(
+      expect.arrayContaining(["--approval-mode", "yolo"]),
+    );
+  });
+
+  it("keeps the approval modes when Full access is off", () => {
+    const base = { model: "m", effort: "medium" as const, prompt: "p", resumeId: null, fullAccess: false };
+    expect(coderCommand({ ...base, provider: "claude" }).args).not.toContain("--dangerously-skip-permissions");
+    expect(coderCommand({ ...base, provider: "codex" }).args).toEqual(
+      expect.arrayContaining(["--sandbox", "workspace-write"]),
+    );
+    expect(coderCommand({ ...base, provider: "gemini" }).args).toEqual(
+      expect.arrayContaining(["--approval-mode", "auto_edit"]),
+    );
+  });
 });
 
 describe("parseCoderOutput", () => {
@@ -93,7 +121,7 @@ describe("parseCoderOutput", () => {
       JSON.stringify({ type: "thread.started", thread_id: "t-1" }),
       JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Done." } }),
     ].join("\n");
-    expect(parseCoderOutput("codex", stdout)).toEqual({ text: "Done.", sessionId: "t-1", error: null });
+    expect(parseCoderOutput("codex", stdout)).toEqual({ text: "Done.", sessionId: "t-1", error: null, usage: null });
   });
 
   it("reads a Claude error result", () => {
@@ -109,7 +137,7 @@ describe("CoderRelay", () => {
       { exitCode: 0, stdout: claudeResult("Fixed it.", "session-1"), stderr: "" },
       { exitCode: 0, stdout: claudeResult("Again.", "session-1"), stderr: "" },
     ]);
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner });
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
     const first = waitForReport();
     await Effect.runPromise(relay.start(run(folder), first.finished));
     expect(await first.promise).toMatchObject({ status: "completed", text: "Fixed it.", provider: "claude" });
@@ -127,7 +155,7 @@ describe("CoderRelay", () => {
   it("reports a failed run with the CLI error and does not retry another provider", async () => {
     const folder = await tempFolder();
     const { commands, runner } = fakeRunner([{ exitCode: 1, stdout: "", stderr: "codex: not signed in" }]);
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner });
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
     const report = waitForReport();
     await Effect.runPromise(relay.start(run(folder, { provider: "codex", model: "gpt-6.2-sol" }), report.finished));
     expect(await report.promise).toMatchObject({ status: "failed", error: "codex: not signed in" });
@@ -136,19 +164,52 @@ describe("CoderRelay", () => {
 
   it("refuses a folder that does not exist", async () => {
     const folder = await tempFolder();
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    const relay = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner: fakeRunner([]).runner,
+      stateDirectory: folder,
+    });
     const outcome = await Effect.runPromise(Effect.result(relay.start(run(join(folder, "missing")), () => undefined)));
     expect(outcome._tag).toBe("Failure");
   });
 
+  it("approves every folder and runs without approvals while Full access is on", async () => {
+    const folder = await tempFolder();
+    let fullAccess = true;
+    const { commands, runner } = fakeRunner([{ exitCode: 0, stdout: claudeResult("Done.", "s"), stderr: "" }]);
+    const relay = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner,
+      stateDirectory: folder,
+      fullAccess: () => fullAccess,
+      environment: () => ({ GH_CONFIG_DIR: "/tools/gh" }),
+    });
+    expect(relay.folderApproved("agent-1", folder)).toBe(true);
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder), report.finished));
+    await report.promise;
+    expect(commands[0]?.command.args).toEqual(expect.arrayContaining(["--permission-mode", "bypassPermissions"]));
+    expect(commands[0]?.command.environment).toEqual({ GH_CONFIG_DIR: "/tools/gh" });
+    fullAccess = false;
+    expect(relay.folderApproved("agent-1", folder)).toBe(false);
+  });
+
   it("keeps folder approvals per agent", async () => {
     const folder = await tempFolder();
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    const relay = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner: fakeRunner([]).runner,
+      stateDirectory: folder,
+    });
     expect(relay.folderApproved("agent-1", folder)).toBe(false);
     await Effect.runPromise(relay.approveFolder("agent-1", folder));
     expect(relay.folderApproved("agent-1", folder)).toBe(true);
     expect(relay.folderApproved("agent-2", folder)).toBe(false);
-    const reloaded = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    const reloaded = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner: fakeRunner([]).runner,
+      stateDirectory: folder,
+    });
     await Effect.runPromise(reloaded.load());
     expect(reloaded.folderApproved("agent-1", folder)).toBe(true);
   });

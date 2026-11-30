@@ -295,6 +295,7 @@ import {
 } from "./agent/model-choice";
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
+import { agentWorkspaceConfined, setOwnerFullAccessSource } from "./agent/owner-full-access";
 import type { PersonalToolsHost } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
@@ -387,6 +388,7 @@ import type { LinkWallet } from "./link-wallet";
 import type { MailboxStore } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
+import { agentMcpServers, claudeMcpServers, usableMcpServers } from "./mcp-provider-shapes";
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
@@ -564,6 +566,7 @@ export interface AgentServiceOptions {
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
 const FROM_CHROME_LIMIT = 200;
+const CODER_MCP_USER_AGENT = "claude-code-mcp-client";
 
 function userSendKey(sender: ConversationMessageSender | undefined, agentId: string, clientMessageId: string): string {
   return `user-send:${createHash("sha256")
@@ -720,6 +723,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       busyMessageMode = () => DEFAULT_BUSY_MESSAGE_MODE,
       approvalAutomation,
     } = options;
+    setOwnerFullAccessSource(() => approvalAutomation?.fullAccess() ?? false);
     this.#developmentDefaults = developmentDefaults;
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
@@ -1280,7 +1284,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(approvalAutomation === undefined ? {} : { approvalAutomation }),
       workspaceSandboxed: (agentId) => {
         const agent = store.get(agentId);
-        return agent !== undefined && workspaceAccessEnforced(agent);
+        return agent !== undefined && agentWorkspaceConfined(agent);
       },
       confinedWritesAllowed: (agentId, paths) => {
         const agent = store.get(agentId);
@@ -2219,6 +2223,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           resetsAt: this.#usageLimits.resetsAt(usageLimitOf({ provider, model })),
         }),
         deliverAgentReport: (agentId, text, idempotencyKey) => this.#deliverAgentReport(agentId, text, idempotencyKey),
+        coderMcpServers: (agentId) =>
+          usableMcpServers(
+            agentMcpServers(this.enabledMcpServers(agentId), false),
+            this.#mcp.toolRuntimes(),
+            (config, id) => this.#mcp.endpoint(config, id).pipe(toMcpOperationError),
+            agentId,
+          ).pipe(
+            Effect.map((usable) => claudeMcpServers(usable, CODER_MCP_USER_AGENT).servers),
+            Effect.catch(() => Effect.succeed({})),
+          ),
         customEndpoints: () =>
           credentials.customProviders().map((endpoint) => {
             const provider = endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
@@ -2438,6 +2452,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   learningPendingCount(): number {
     return this.#learning?.pendingCount() ?? 0;
+  }
+
+  saveWaitingMemories() {
+    return this.#learning ? this.#learning.saveWaitingMemories() : Effect.succeed(0);
   }
 
   decideLearning(input: DecideLearningInput) {
@@ -3033,6 +3051,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   notifyAgentsChanged(): void {
     this.#attention.answerGrantedRequests();
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
+  }
+
+  notifyOwnerFullAccessChanged(): void {
+    for (const agent of this.#store.list()) this.#conversation.unloadAgentThreads(agent.id);
+    this.notifyAgentsChanged();
   }
 
   notifySkillsChanged(agentId: string): void {
@@ -8368,5 +8391,5 @@ function failureMessages(error: unknown): string[] {
 }
 
 function localWorkspaceAccess(agent: AgentSummary): { allowOutside: boolean; allowedRoots: readonly string[] } {
-  return { allowOutside: !workspaceAccessEnforced(agent), allowedRoots: effectiveAgentFolders(agent) };
+  return { allowOutside: !agentWorkspaceConfined(agent), allowedRoots: effectiveAgentFolders(agent) };
 }

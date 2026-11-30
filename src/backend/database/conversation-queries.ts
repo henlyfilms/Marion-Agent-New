@@ -288,6 +288,8 @@ export class ConversationQueries {
                     SELECT 1 FROM json_each(message_json, '$.subagents')
                     WHERE json_extract(value, '$.status') = 'running'
                   )
+               OR json_extract(message_json, '$.itemType') = 'work_run'
+                  AND json_extract(message_json, '$.workRun.status') = 'running'
              )
            ORDER BY created_at, ordinal, message_id`,
         )

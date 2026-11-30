@@ -76,6 +76,7 @@ export interface LearningRevision {
 export interface LearningSettings {
   enabled: boolean;
   consolidation: boolean;
+  autoSaveMemories: boolean;
   agentsOff: string[];
 }
 

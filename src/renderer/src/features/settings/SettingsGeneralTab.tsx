@@ -28,6 +28,7 @@ import { AppearanceSelect } from "@marion/ui/features/settings/AppearanceSelect"
 import type { GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
 import { ChatBackgroundSetting } from "@marion/ui/features/settings/ChatBackgroundSetting";
 import { ChatBubbleStyleSelect } from "@marion/ui/features/settings/ChatBubbleStyleSelect";
+import { ChatColorChoices } from "@marion/ui/features/settings/ChatColorChoices";
 import { OwnChatColorTrigger } from "@marion/ui/features/settings/ChatColorSetting";
 import { FontSelect } from "@marion/ui/features/settings/FontSelect";
 import { LogoColorPicker } from "@marion/ui/features/settings/LogoColorPicker";
@@ -38,12 +39,14 @@ import { createUniqueId, Show } from "solid-js";
 import { useInstalledFonts } from "../../app-fonts";
 import { useAppearanceChoice } from "../../appearance-choice";
 import { setChatBubbleStyle, useChatBubbleStyle } from "../../chat-bubble-style-preference";
+import { changeChatColors, useChatColors } from "../../chat-color-preference";
 import { useI18n } from "../../i18n-context";
 import { useInterfaceSizeChoice } from "../../interface-size";
 import { useLayout } from "../../layout";
 import { useLogoColorChoice } from "../../logo-color";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
+import { FullAccessSwitch } from "./FullAccessSwitch";
 import { MotionSwitches } from "./MotionSwitches";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
@@ -80,6 +83,11 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
       </Show>
 
       <Show when={props.part === "general"}>
+        <SettingsSection title={i18n.t("settings.fullAccess.section")}>
+          <ItemGroup class="settings-modal-card">
+            <FullAccessSwitch />
+          </ItemGroup>
+        </SettingsSection>
         <SettingsSection title={i18n.t("settings.conversations.title")}>
           <ItemGroup class="settings-modal-card">
             <Item data-settings-row="settings.sendShortcut.title" class="settings-modal-row">
@@ -235,6 +243,7 @@ function AppearanceRows(props: SettingsGeneralTabProps) {
   const appearance = useAppearanceChoice();
   const logoColor = useLogoColorChoice();
   const bubbleStyle = useChatBubbleStyle();
+  const chatColors = useChatColors();
   const interfaceSize = useInterfaceSizeChoice();
   const installedFonts = useInstalledFonts();
   const interfaceFontTitleId = `settings-interface-font-${createUniqueId()}`;
@@ -303,6 +312,7 @@ function AppearanceRows(props: SettingsGeneralTabProps) {
               <ChatBubbleStyleSelect value={bubbleStyle()} onChange={setChatBubbleStyle} mount={props.selectMount} />
             </ItemActions>
           </Item>
+          <ChatColorChoices value={chatColors()} onChange={changeChatColors} mount={props.selectMount} />
           <Item data-settings-row="settings.chatBackground.title" class="settings-modal-row">
             <ItemContent>
               <ItemTitle>{i18n.t("settings.chatBackground.title")}</ItemTitle>

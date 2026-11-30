@@ -5,6 +5,12 @@ import { Effect } from "effect";
 
 export const CLAUDE_PERMISSION_MODE = "auto" satisfies PermissionMode;
 
+const CLAUDE_FULL_ACCESS_PERMISSION_MODE = "bypassPermissions" satisfies PermissionMode;
+
+export function claudePermissionMode(bypassPermissions: boolean): PermissionMode {
+  return bypassPermissions ? CLAUDE_FULL_ACCESS_PERMISSION_MODE : CLAUDE_PERMISSION_MODE;
+}
+
 export const CLAUDE_TOOL_DECLINED = "The owner did not allow this tool call.";
 
 export interface UndecidedClaudeTool {

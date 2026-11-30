@@ -205,6 +205,7 @@ const agents = new AgentService({
   timezone: () => "UTC",
   approvalAutomation: {
     autoApproves: () => false,
+    fullAccess: () => false,
     set: () => Effect.succeed({ defaultAutoApprove: false, autoApproveOverrides: {} }),
   },
 });

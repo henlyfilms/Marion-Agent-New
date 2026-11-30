@@ -1,13 +1,20 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { stripVTControlCharacters } from "node:util";
+import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
-import type { CloudSessionHost } from "../backend/agent/personal-tools";
-import { ToolOperationFailed } from "../backend/agent/tool-operation";
+import { CloudLaunchFailed, type CloudSessionHost } from "../backend/agent/personal-tools";
 
 const HELP_TIMEOUT_MS = 15_000;
 const LAUNCH_TIMEOUT_MS = 120_000;
 const OUTPUT_TAIL = 8000;
 const REMOTE_TIMEOUT_MS = 10_000;
 const GROUP_KILL_GRACE_MS = 5_000;
+
+const ESCAPE = String.fromCharCode(27);
+const CURSOR_FORWARD = new RegExp(`${ESCAPE}\\[(\\d*)C`, "gu");
+const CURSOR_FORWARD_LIMIT = 200;
+const MEANINGFUL = /[\p{L}\p{N}]/u;
+const TRUST_PROMPT = /do you trust the files in this folder/iu;
 
 const CLOUD_URL = /https:\/\/claude\.ai\/code\/(?:session|cse)_[A-Za-z0-9_-]+/u;
 
@@ -24,10 +31,29 @@ export function repositoryFromRemote(remote: string): string | null {
   return match?.[1] ?? null;
 }
 
+export function terminalText(raw: string): string {
+  const spaced = raw.replace(CURSOR_FORWARD, (_match, count: string) =>
+    " ".repeat(Math.min(Number(count || "1"), CURSOR_FORWARD_LIMIT)),
+  );
+  return stripVTControlCharacters(spaced);
+}
+
+export function lastTerminalLine(raw: string): string | null {
+  const lines = terminalText(raw)
+    .split(/\r\n|\r|\n/u)
+    .map((line) => line.replace(/\s+/gu, " ").trim())
+    .filter((line) => MEANINGFUL.test(line));
+  return lines.at(-1) ?? null;
+}
+
+export function asksFolderTrust(raw: string): boolean {
+  return TRUST_PROMPT.test(terminalText(raw).replace(/\s+/gu, " "));
+}
+
 export interface CloudSessionProcess {
   help(): Effect.Effect<string, Error>;
   originRemote(folder: string): Effect.Effect<string, Error>;
-  launch(folder: string, goal: string): Effect.Effect<string, Error>;
+  launch(folder: string, goal: string): Effect.Effect<string, CloudLaunchFailed>;
 }
 
 function execText(program: string, args: string[], cwd: string | undefined, timeout: number) {
@@ -59,17 +85,21 @@ function endProcessGroup(child: ChildProcess): void {
   });
 }
 
+function launchFailure(detail: string, retryable = true): CloudLaunchFailed {
+  return new CloudLaunchFailed({ detail, retryable });
+}
+
 function launchCloudSession(
   program: string,
   args: readonly string[],
   folder: string,
   timeoutMs: number = LAUNCH_TIMEOUT_MS,
-): Effect.Effect<string, Error> {
-  return Effect.callback<string, Error>((resume) => {
+): Effect.Effect<string, CloudLaunchFailed> {
+  return Effect.callback<string, CloudLaunchFailed>((resume) => {
     let output = "";
     let done = false;
     const child = spawn(program, [...args], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], detached: true });
-    const finish = (effect: Effect.Effect<string, Error>) => {
+    const finish = (effect: Effect.Effect<string, CloudLaunchFailed>) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
@@ -77,23 +107,25 @@ function launchCloudSession(
       resume(effect);
     };
     const timer = setTimeout(
-      () => finish(Effect.fail(new Error("The Claude CLI gave no cloud session link in 2 minutes."))),
+      () => finish(Effect.fail(launchFailure("The Claude CLI gave no cloud session link in 2 minutes."))),
       timeoutMs,
     );
     const read = (chunk: string) => {
       output = (output + chunk).slice(-OUTPUT_TAIL);
-      const url = cloudSessionUrl(output);
+      const url = cloudSessionUrl(terminalText(output));
       if (url) finish(Effect.succeed(url));
+      else if (asksFolderTrust(output))
+        finish(Effect.fail(launchFailure(sourceText("error.agent.cloudFolderNotTrusted", { folder }), false)));
     };
     child.stdout?.setEncoding("utf8").on("data", read);
     child.stderr?.setEncoding("utf8").on("data", read);
-    child.once("error", (error) => finish(Effect.fail(error)));
+    child.once("error", (error) => finish(Effect.fail(launchFailure(error.message))));
     child.once("close", (code) => {
-      const url = cloudSessionUrl(output);
+      const url = cloudSessionUrl(terminalText(output));
       finish(
         url
           ? Effect.succeed(url)
-          : Effect.fail(new Error(output.trim().split("\n").at(-1) || `The Claude CLI ended with code ${code}.`)),
+          : Effect.fail(launchFailure(lastTerminalLine(output) ?? `The Claude CLI ended with code ${code}.`)),
       );
     });
     return Effect.sync(() => {
@@ -113,7 +145,7 @@ export const claudeCloudProcess: CloudSessionProcess = {
 
 export function cloudSessionHost(cli: CloudSessionProcess): CloudSessionHost {
   let support: { supported: boolean; reason: string | null } | null = null;
-  const failed = (message: string) => new ToolOperationFailed({ cause: new Error(message) });
+  const failed = (message: string) => launchFailure(message);
   return {
     supported: () =>
       support
@@ -141,7 +173,7 @@ export function cloudSessionHost(cli: CloudSessionProcess): CloudSessionHost {
           if (found?.toLowerCase() !== repo.toLowerCase())
             return yield* failed(`${folder} is a clone of ${found ?? "another repository"}, not ${repo}.`);
         }
-        const url = yield* cli.launch(folder, goal).pipe(Effect.mapError((error) => failed(error.message)));
+        const url = yield* cli.launch(folder, goal);
         return { url };
       }),
   };

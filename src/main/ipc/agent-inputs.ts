@@ -1,4 +1,8 @@
-import { normalizeAgentAvatarShape } from "@marion/contracts/agent-berry-avatar";
+import {
+  type AgentAvatarShape,
+  isAgentAvatarShape,
+  normalizeAgentAvatarShape,
+} from "@marion/contracts/agent-berry-avatar";
 import { CHAT_VISUAL_PAGE_LIMIT } from "@marion/contracts/chat-visual";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
@@ -238,6 +242,11 @@ function parseSidebarLayoutAction(value: unknown): SidebarLayoutAction {
   }
 }
 
+function requireAvatarShape(value: unknown): AgentAvatarShape {
+  if (!isAgentAvatarShape(value)) throw new Error("Invalid avatar shape.");
+  return value;
+}
+
 export function parseCreateAgent(value: unknown): CreateAgentInput {
   if (!isObject(value)) throw new Error("Invalid agent creation request.");
   const avatarHue = value.avatarHue;
@@ -253,6 +262,7 @@ export function parseCreateAgent(value: unknown): CreateAgentInput {
     avatarSeed: value.avatarSeed,
     avatarHue,
     ...(avatarColor === undefined ? {} : { avatarColor }),
+    ...(value.avatarShape === undefined ? {} : { avatarShape: requireAvatarShape(value.avatarShape) }),
     initialMessage: requireString(value.initialMessage, "initialMessage", INPUT_LIMITS.messageText),
   };
   if (value.provider !== undefined) {

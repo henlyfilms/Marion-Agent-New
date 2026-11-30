@@ -189,9 +189,14 @@ export function judgeProposal(
   };
 }
 
-export function needsOwnerApproval(draft: Pick<ProposalDraft, "signal" | "operation" | "text">): boolean {
+export function needsOwnerApproval(
+  draft: Pick<ProposalDraft, "signal" | "operation" | "text" | "target">,
+  options: { readonly autoSaveMemories?: boolean } = {},
+): boolean {
   if (draft.operation === "confirm") return false;
-  return !(draft.signal === "explicit" && draft.operation === "add" && !isLockedRule(draft.text));
+  if (draft.operation !== "add" || isLockedRule(draft.text)) return true;
+  if (draft.signal === "explicit") return false;
+  return !(options.autoSaveMemories === true && draft.target !== "skill");
 }
 
 export function expiresAt(durability: LearningDurability, lastConfirmedAt: number): number | null {

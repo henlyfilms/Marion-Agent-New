@@ -91,6 +91,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.agent-steps-model {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .agent-steps-duration {
   flex: 0 0 auto;
   color: var(--marion-text-muted);

@@ -23,6 +23,7 @@ import type {
   DynamicIslandPresentation,
   ExternalDestination,
   ExternalLinkPreference,
+  FullAccessPreference,
   IdleRestartTarget,
   InstallSkillInput,
   MacAutomationTarget,
@@ -204,6 +205,11 @@ export function parseModelDefaultsChange(input: unknown): ModelDefaultsChange {
           ),
         }),
   };
+}
+
+export function parseFullAccessPreference(input: unknown): FullAccessPreference {
+  if (!isDynamicRecord(input) || !isBoolean(input.enabled)) throw new Error("Full access must be on or off.");
+  return { enabled: input.enabled };
 }
 
 export function parseAppLogoColorPreference(input: unknown): SetAppLogoColorPreferenceInput {

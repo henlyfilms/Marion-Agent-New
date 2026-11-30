@@ -50,6 +50,10 @@
     );
   }
 
+  .app-window > .window-rail:not([hidden]) ~ .app-frame-edge.app-frame-platform-darwin {
+    --top-row-controls-start: 28px;
+  }
+
   .app-window > .window-rail:not([hidden]) ~ .app-frame-edge:has(> .sidebar .sidebar-history-button) {
     --top-row-history-width: calc(2 * (var(--marion-control-sm) + 3px));
   }
@@ -114,6 +118,7 @@
 
   .app-window > .window-rail:not([hidden]) ~ .app-frame-edge > .sidebar:not(.sidebar-compact) .sidebar-topbar {
     gap: 3px;
+    padding-inline-start: var(--top-row-controls-start);
     padding-inline-end: var(--marion-space-3);
   }
 
@@ -692,6 +697,21 @@
 
   .app-window > .app-frame-edge[data-window-page-kind="titled"] > .window-page .page-header {
     margin-inline-start: var(--top-row-tabs-start, var(--left-panel-width));
+  }
+
+  .app-frame-edge[data-window-page-kind="titled"]
+    > .window-page
+    :is(
+      .page-header,
+      .agent-usage-body,
+      .routine-planner-toolbar,
+      .routine-planner-body,
+      .routine-planner-empty,
+      .routine-planner-error,
+      .marketplace-nav,
+      .skills-marketplace-body
+    ) {
+    pointer-events: auto;
   }
 
   .app-window > .app-frame-edge > .window-page > .skills-marketplace-page {

@@ -1,3 +1,9 @@
+import {
+  AGENT_AVATAR_SHAPES,
+  type AgentAvatarShape,
+  agentAvatarShapeForId,
+  DEFAULT_AGENT_AVATAR_STEM_COLOR,
+} from "@marion/contracts/agent-berry-avatar";
 import { agentProviderDescriptor } from "@marion/contracts/agent-providers";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
@@ -30,6 +36,7 @@ import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { avatarColorChoiceLabel } from "./avatar-hue-label";
+import { BERRY_SHAPE_LABEL_KEYS } from "./berry-shape-labels";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
 
 export interface FirstAgentDraft {
@@ -38,6 +45,7 @@ export interface FirstAgentDraft {
   avatarSeed: string;
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null | undefined;
+  avatarShape?: AgentAvatarShape | undefined;
   suggestionId: string | null;
   provider: AgentProviderId;
   model: AgentModelId;
@@ -52,6 +60,7 @@ export interface FirstAgentSuggestion {
   purposeKey: AppTextKey;
   avatarSeed: string;
   avatarHue: AvatarHue;
+  avatarShape: AgentAvatarShape;
   animationOffset: number;
 }
 
@@ -95,12 +104,19 @@ const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; exp
 
 const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
 
+export function firstAgentShape(draft: Pick<FirstAgentDraft, "avatarSeed" | "avatarShape">): AgentAvatarShape {
+  return draft.avatarShape ?? agentAvatarShapeForId(draft.avatarSeed);
+}
+
+function berryPreview(shape: AgentAvatarShape, glow: boolean) {
+  return { shape, glow, stemColor: DEFAULT_AGENT_AVATAR_STEM_COLOR };
+}
+
 const SUGGESTION_MOMENTUM_FRICTION = 0.88;
 const SUGGESTION_MOMENTUM_MINIMUM = 0.01;
 const SUGGESTION_MOMENTUM_MAXIMUM = 1.75;
 const SUGGESTION_DRAG_THRESHOLD = 8;
 const MOTION_FRAME_DURATION = 1000 / 60;
-const FACE_CHOICE_EYE_SCALE = 1.25;
 
 export function createFirstAgentDraft(random: () => number = Math.random): FirstAgentDraft {
   const index = Math.min(FIRST_AGENT_AVATAR_SEEDS.length - 1, Math.floor(random() * FIRST_AGENT_AVATAR_SEEDS.length));
@@ -109,6 +125,7 @@ export function createFirstAgentDraft(random: () => number = Math.random): First
     purpose: "",
     avatarSeed: FIRST_AGENT_AVATAR_SEEDS[index] ?? "first-bot",
     avatarHue: null,
+    avatarShape: AGENT_AVATAR_SHAPES[Math.floor(random() * AGENT_AVATAR_SHAPES.length)] ?? "marionberry",
     suggestionId: null,
     provider: "codex",
     model: agentProviderDescriptor("codex").defaultModel,
@@ -123,6 +140,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     purposeKey: "agent.setup.suggestion.inboxHelper.purpose",
     avatarSeed: FIRST_AGENT_AVATAR_SEEDS[1] ?? "first-bot:inbox",
     avatarHue: 320,
+    avatarShape: "blueberry",
     animationOffset: 0.15,
   },
   {
@@ -132,6 +150,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     purposeKey: "agent.setup.suggestion.tripPlanner.purpose",
     avatarSeed: FIRST_AGENT_AVATAR_SEEDS[2] ?? "first-bot:travel",
     avatarHue: 215,
+    avatarShape: "pineapple",
     animationOffset: 0.65,
   },
   {
@@ -141,6 +160,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     purposeKey: "agent.setup.suggestion.personalOrganizer.purpose",
     avatarSeed: FIRST_AGENT_AVATAR_SEEDS[3] ?? "first-bot:organizer",
     avatarHue: 55,
+    avatarShape: "lemon",
     animationOffset: 1.2,
   },
   {
@@ -150,6 +170,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     purposeKey: "agent.setup.suggestion.shoppingScout.purpose",
     avatarSeed: FIRST_AGENT_AVATAR_SEEDS[4] ?? "first-bot:shopping",
     avatarHue: 150,
+    avatarShape: "apple",
     animationOffset: 1.8,
   },
   {
@@ -159,6 +180,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     purposeKey: "agent.setup.suggestion.writingPartner.purpose",
     avatarSeed: FIRST_AGENT_AVATAR_SEEDS[5] ?? "first-bot:writing",
     avatarHue: 30,
+    avatarShape: "strawberry",
     animationOffset: 2.45,
   },
   {
@@ -168,6 +190,7 @@ export const FIRST_AGENT_SUGGESTIONS: FirstAgentSuggestion[] = [
     purposeKey: "agent.setup.suggestion.learningCoach.purpose",
     avatarSeed: FIRST_AGENT_AVATAR_SEEDS[6] ?? "first-bot:learning",
     avatarHue: 245,
+    avatarShape: "grapes",
     animationOffset: 3.15,
   },
 ];
@@ -178,6 +201,7 @@ function matchesSuggestion(draft: FirstAgentDraft, suggestion: FirstAgentSuggest
     draft.purpose === t(suggestion.purposeKey) &&
     draft.avatarSeed === suggestion.avatarSeed &&
     draft.avatarHue === suggestion.avatarHue &&
+    firstAgentShape(draft) === suggestion.avatarShape &&
     (draft.avatarColor ?? null) === null
   );
 }
@@ -343,6 +367,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
       avatarSeed: suggestion.avatarSeed,
       avatarHue: suggestion.avatarHue,
       avatarColor: null,
+      avatarShape: suggestion.avatarShape,
       suggestionId: suggestion.id,
       provider: props.value.provider,
       model: props.value.model,
@@ -387,6 +412,7 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
             seed={props.value.avatarSeed}
             hue={props.value.avatarHue}
             color={props.value.avatarColor ?? null}
+            berry={berryPreview(firstAgentShape(props.value), true)}
             motion="idle"
           />
           <h1 aria-live="polite">{displayName()}</h1>
@@ -426,8 +452,8 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
               seed={props.value.avatarSeed}
               hue={props.value.avatarHue}
               color={props.value.avatarColor ?? null}
+              berry={berryPreview(firstAgentShape(props.value), true)}
               motion="idle"
-              animationOffset={0.4}
             />
           </div>
 
@@ -473,25 +499,24 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
           <fieldset class="first-agent-avatar-fieldset first-agent-face-fieldset" disabled={props.submitting}>
             <legend class="sr-only">{t("agent.setup.face")}</legend>
             <div class="first-agent-face-options">
-              <For each={FIRST_AGENT_AVATAR_SEEDS}>
-                {(seed, index) => (
+              <For each={AGENT_AVATAR_SHAPES}>
+                {(shape) => (
                   <Button
                     variant="ghost"
                     type="button"
                     size="sm"
                     class="first-agent-face-choice"
-                    aria-label={t("agent.setup.faceOption", { number: index() + 1 })}
-                    aria-pressed={props.value.avatarSeed === seed ? "true" : "false"}
+                    aria-label={t(BERRY_SHAPE_LABEL_KEYS[shape])}
+                    title={t(BERRY_SHAPE_LABEL_KEYS[shape])}
+                    aria-pressed={firstAgentShape(props.value) === shape ? "true" : "false"}
                     data-cuelume-tap="select"
-                    onClick={() => updateDraft({ avatarSeed: seed })}
+                    onClick={() => updateDraft({ avatarShape: shape })}
                   >
                     <AgentAvatar
-                      seed={seed}
+                      seed={props.value.avatarSeed}
                       hue={props.value.avatarHue}
                       color={props.value.avatarColor ?? null}
-                      motion="idle"
-                      animationOffset={index() * 0.16}
-                      eyeScale={FACE_CHOICE_EYE_SCALE}
+                      berry={berryPreview(shape, false)}
                     />
                   </Button>
                 )}
@@ -612,8 +637,8 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
                       <AgentAvatar
                         seed={suggestion.avatarSeed}
                         hue={suggestion.avatarHue}
+                        berry={berryPreview(suggestion.avatarShape, true)}
                         motion="always"
-                        animationOffset={suggestion.animationOffset}
                       />
                       <span>
                         <strong>{t(suggestion.nameKey)}</strong>

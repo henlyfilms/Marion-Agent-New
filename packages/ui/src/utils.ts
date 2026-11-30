@@ -24,6 +24,25 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia?.(REDUCED_MOTION_QUERY).matches ?? false;
 }
 
+const ENTER_MOTION_ATTRIBUTE = "data-enter-motion";
+
+export type EnterMotion = "rise" | "fade";
+
+function endEnterMotion(event: AnimationEvent): void {
+  const element = event.currentTarget;
+  if (!(element instanceof Element) || event.target !== element) return;
+  element.removeAttribute(ENTER_MOTION_ATTRIBUTE);
+}
+
+export function replayEnterMotion(element: HTMLElement, motion: EnterMotion = "rise"): void {
+  if (prefersReducedMotion() || element.parentElement?.closest(`[${ENTER_MOTION_ATTRIBUTE}]`)) return;
+  element.removeAttribute(ENTER_MOTION_ATTRIBUTE);
+  void element.offsetWidth;
+  element.addEventListener("animationend", endEnterMotion);
+  element.addEventListener("animationcancel", endEnterMotion);
+  element.setAttribute(ENTER_MOTION_ATTRIBUTE, motion);
+}
+
 export function usesTouchLayout(): boolean {
   return window.matchMedia?.("(hover: none), (pointer: coarse)").matches ?? false;
 }

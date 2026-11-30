@@ -118,6 +118,7 @@ import {
   type ExternalLinkBrowsers,
   type ExternalLinkPreference,
   type FilePreview,
+  type FullAccessPreference,
   folderInside,
   hostAgentMemoryLimit,
   hostBrowsingMemory,
@@ -281,6 +282,7 @@ export interface MockMarionOptions
   conversationReads?: Record<string, ConversationReadState>;
   runtimeSnapshot?: AgentRuntimeSnapshot;
   storyForeignAgent?: boolean;
+  fullAccess?: boolean;
   channels?: MockChannelSeed[];
   sidebarLayout?: SidebarLayoutSnapshot;
 }
@@ -514,6 +516,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   let interfaceSizePreference: AppInterfaceSizePreference = { percent: DEFAULT_APP_INTERFACE_SIZE };
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
+  let fullAccess: FullAccessPreference = { enabled: options.fullAccess === true };
+  const fullAccessListeners = new Set<(preference: FullAccessPreference) => void>();
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
@@ -1255,6 +1259,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       description: input.description,
       avatarSeed: input.avatarSeed,
       avatarHue: input.avatarHue,
+      ...(input.avatarShape === undefined ? {} : { avatarShape: input.avatarShape }),
       ...(input.provider === undefined ? {} : { provider: input.provider }),
       ...(input.model === undefined ? {} : { model: input.model }),
       ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
@@ -1293,6 +1298,16 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     onApprovalAutomation: (listener) => {
       approvalAutomationListeners.add(listener);
       return () => approvalAutomationListeners.delete(listener);
+    },
+    getFullAccessPreference: async () => clone(fullAccess),
+    setFullAccessPreference: async (preference) => {
+      fullAccess = { enabled: preference.enabled };
+      for (const listener of fullAccessListeners) listener(clone(fullAccess));
+      return clone(fullAccess);
+    },
+    onFullAccessPreference: (listener) => {
+      fullAccessListeners.add(listener);
+      return () => fullAccessListeners.delete(listener);
     },
     getBusyMessageModePreference: async () => clone(busyMessageMode),
     getAppBehaviorPreference: async () => clone(appBehavior),
@@ -1510,7 +1525,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     })(),
     learning: {
       overview: async () => ({
-        settings: { enabled: true, consolidation: false, agentsOff: [] },
+        settings: { enabled: true, consolidation: false, autoSaveMemories: true, agentsOff: [] },
         pending: [
           {
             id: "preview-learning-1",

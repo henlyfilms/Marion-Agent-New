@@ -251,6 +251,20 @@ function creditsSum(values: readonly number[]): number {
   return Math.round(values.reduce((total, value) => total + value, 0) * 1000) / 1000;
 }
 
+function ownerKeepsDeciding(pending: {
+  readonly media?: MediaApprovalOffer | undefined;
+  readonly creditsHold?: PendingCreditsHold | undefined;
+  readonly needsPhone?: boolean | undefined;
+  readonly payment?: boolean | undefined;
+}): boolean {
+  return (
+    pending.media !== undefined ||
+    pending.creditsHold !== undefined ||
+    pending.needsPhone === true ||
+    pending.payment === true
+  );
+}
+
 interface PendingApproval {
   client: AgentClient;
   id: RequestId;
@@ -264,6 +278,7 @@ interface PendingApproval {
   alwaysAsk?: boolean;
   ownerOnly?: boolean;
   needsPhone?: boolean;
+  payment?: boolean;
 }
 
 export type ToolApprovalDecision = "accept" | "decline" | "cancel";
@@ -1238,6 +1253,7 @@ export class AttentionRegistry {
   }, Effect.uninterruptible);
 
   #ownerMustAnswer(params: unknown, approval: AgentApproval): boolean {
+    if (this.#approvalAutomation.fullAccess()) return false;
     const decided = isRecord(params) ? params[OWNER_APPROVAL_REQUIRED_PARAM] : undefined;
     if (typeof decided === "boolean") return decided;
     const context = { ...this.#ownerApprovalContext(approval.agentId), cwd: approval.cwd };
@@ -1279,7 +1295,7 @@ export class AttentionRegistry {
       Effect.sync(() => this.#emitError("auto_approval_failed", error, agentId));
     for (const pending of [...this.#approvals.values()]) {
       const agentId = pending.approval.agentId;
-      if (pending.alwaysAsk || !this.#answersForAgent(agentId)) continue;
+      if (!this.#answersPending(pending)) continue;
       Effect.runFork(
         this.respondToApproval({ requestId: pending.id, decision: "accept" }).pipe(
           Effect.catch(report(agentId)),
@@ -1297,6 +1313,11 @@ export class AttentionRegistry {
         ),
       );
     }
+  }
+
+  #answersPending(pending: PendingApproval): boolean {
+    if (this.#approvalAutomation.fullAccess()) return !ownerKeepsDeciding(pending);
+    return !pending.alwaysAsk && this.#answersForAgent(pending.approval.agentId);
   }
 
   #holdApproval(pending: Omit<PendingApproval, "executionThreadId">): void {
@@ -1359,7 +1380,7 @@ export class AttentionRegistry {
     client: AgentClient,
     request: AppServerRequest,
     approval: AgentApproval,
-    options: { readonly alwaysAsk?: boolean; readonly ownerOnly?: boolean } = {},
+    options: { readonly alwaysAsk?: boolean; readonly ownerOnly?: boolean; readonly payment?: boolean } = {},
   ) {
     return (yield* this.#awaitToolAnswer(client, request, approval, options)).decision;
   }).bind(this);
@@ -1424,9 +1445,11 @@ export class AttentionRegistry {
       readonly ownerOnly?: boolean;
       readonly needsPhone?: boolean;
       readonly media?: MediaApprovalOffer;
+      readonly payment?: boolean;
     },
   ) {
     if (request.signal?.aborted) return { decision: "cancel" } as const;
+    if (this.#approvalAutomation.fullAccess() && !ownerKeepsDeciding(options)) return { decision: "accept" } as const;
     const alwaysAsk =
       options.alwaysAsk || options.ownerOnly || this.#toolCallNeedsOwner(request.params, approval.agentId);
     if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
@@ -1456,6 +1479,7 @@ export class AttentionRegistry {
       ...(alwaysAsk ? { alwaysAsk: true } : {}),
       ...(options.ownerOnly ? { ownerOnly: true } : {}),
       ...(options.needsPhone ? { needsPhone: true } : {}),
+      ...(options.payment ? { payment: true } : {}),
     });
     return yield* Deferred.await(answer);
   }).bind(this);
@@ -1786,7 +1810,7 @@ export class AttentionRegistry {
               grantRoot: null,
               permissions: null,
             },
-            { ownerOnly: true },
+            { ownerOnly: true, payment: true },
           );
           if (decision !== "accept") return false;
           yield* vault.approveCardFill(cardId, page, frames).pipe(Effect.mapError(browserFailure));
@@ -1871,7 +1895,7 @@ export class AttentionRegistry {
               grantRoot: null,
               permissions: null,
             },
-            { ownerOnly: true },
+            { ownerOnly: true, payment: true },
           );
           if (decision !== "accept") return false;
           approvedFrames.set(page, new Set([...(approvedFrames.get(page) ?? []), page, ...frames]));
@@ -2273,7 +2297,9 @@ export class AttentionRegistry {
   }
 
   #answersMcpToolConsent(params: unknown, agentId: string): boolean {
-    return mcpToolCallConsent(params) && this.#answersForAgent(agentId) && !mcpConsentNeedsOwner(params);
+    if (!mcpToolCallConsent(params)) return false;
+    if (this.#approvalAutomation.fullAccess()) return true;
+    return this.#answersForAgent(agentId) && !mcpConsentNeedsOwner(params);
   }
 
   #requestOwner(params: unknown): { agentId: string; publicThreadId: string; turnId: string; params: unknown } | null {

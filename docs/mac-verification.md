@@ -46,10 +46,15 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
 
 - [ ] Every agent shows a Marion berry with glow in the sidebar, the chat header, the empty chat and
       the agent dock. An agent from an older version shows a berry that comes from its id.
-- [ ] A new agent gets the berry that the new agent form showed, with glow on.
-- [ ] Agent settings > avatar > Marion berry shows 24 shapes. Picking one changes the berry
+- [ ] A new agent gets the berry shape that you picked in the new agent form, with glow and a stem.
+- [ ] The new agent form shows 22 shapes in two rows, each shape once.
+- [ ] Agent settings > avatar > Marion berry shows 22 shapes. Picking one changes the berry
       everywhere. Glow can be turned off. Stem can be turned on, with 7 colors. A restart keeps each
       choice.
+- [ ] Berries in the sidebar rows and pinned tiles are centered in their space and do not touch the
+      name.
+- [ ] Switching agents in the sidebar slides the selection from the old row to the new row. With
+      Reduce motion on in macOS, the selection moves without the slide.
 
 ## Updates
 
@@ -87,6 +92,14 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       each provider and its reset time, when known.
 - [ ] Stop a Gemini (ACP) agent during a turn: `ps -ax | grep agy` shows no child process of it
       after 2 seconds.
+- [ ] Gemini plan usage: with a Google sign-in, the sidebar shows a Gemini ring and the usage card
+      lists each Gemini model group with its 5-hour and weekly limits. Compare them with `/usage` in
+      the Antigravity CLI. With `WSL_DISTRO_NAME="Marion Agent"`, run the managed CLI
+      (`bin/antigravity` of the Gemini runtime, not the editor's `antigravity` command) with
+      `--gemini-dir=$HOME/.gemini --app-data-dir=antigravity-acp --mode plan --print /usage
+      --output-format json` once. Confirm that it prints one JSON line with `command.data.groups`
+      and sends no prompt to the model. With a saved Gemini API key,
+      Gemini shows no ring and no error.
 - [ ] With Gemini not installed, Settings > Models and agent settings show "Gemini 4 Neon", not
       `gemini-4-neon`.
 
@@ -289,3 +302,31 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Settings has no "server", "members", "invite", "phone" or "browser extension" text, and no
       "Local server settings" link. Settings > Agents and data opens providers, agent defaults,
       memory, vault, storage, import and transfer.
+
+## Owner fixes (2026-11-30)
+
+- [ ] Add a folder under `~/Desktop` in an agent's Folders. macOS asks once to let Marion Agent use
+      the Desktop folder. After you allow it, the agent works in the folder and does not ask to add
+      it again. If you deny it, the agent says to allow it in System Settings > Privacy & Security.
+- [ ] The traffic lights do not cover the back and forward buttons at the top left, in a wide and a
+      narrow window, with the sidebar open and compact.
+
+## Full access and pull requests
+
+- [ ] Settings > General > Permissions > Full access is off on a new install. Turn it on: the
+      sidebar footer shows "Full access", and a click on it opens the setting.
+- [ ] With Full access on, ask a workspace-only agent to write a file in `~/Downloads` and to run
+      `git push`. No approval card shows, and both work.
+- [ ] With Full access on, a Claude Code agent and an `ask_coder` run do not stop for a permission
+      prompt. `ps -o command= -p <pid>` of the coder run shows `--permission-mode
+      bypassPermissions`. A Codex coder run shows `--dangerously-bypass-approvals-and-sandbox`.
+- [ ] With a card open (for example from `gh release create`), turn on Full access: the card goes
+      away and the run continues.
+- [ ] A card fill from the vault still shows a card with Full access on.
+- [ ] The stop button stops a run with Full access on.
+- [ ] Turn Full access off: each agent's own auto-approve and access settings are as before, and
+      the next `git push` shows a card again.
+- [ ] First run: the "Marion Agent might control your computer" step shows the Full access switch.
+- [ ] Connect GitHub in Settings > Connections, or run `gh auth login` once in Terminal. In a folder
+      with a GitHub clone, ask an agent "open a PR for this". It makes a branch, commits, pushes and
+      opens the PR, and its answer has the PR link. With Full access on, no card shows.

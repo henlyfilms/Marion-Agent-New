@@ -30,9 +30,12 @@ tool or command output.
   policy, IPC sender validation, the page preload of browser tabs, and their tests.
 - **Redact secrets** on every log, export, and send path, including diagnostics. Never print, log or
   commit a key, token, cookie or `.env` file.
-- **Never bypass an approval.** An action that needs the owner's consent pauses and shows the exact
-  request as an in-app card. A declined, stopped or expired approval never runs. Only a real owner
-  message supersedes a pending approval; a routine, an agent message or a timer never does.
+- **Never bypass an approval**, unless the owner turned on Full access in Settings. An action that
+  needs the owner's consent pauses and shows the exact request as an in-app card. A declined,
+  stopped or expired approval never runs. Only a real owner message supersedes a pending approval;
+  a routine, an agent message or a timer never does. When Full access is on, approvals resolve at
+  once for every agent and routine, except card fills, payments, credit holds and media choices.
+  The owner can still stop each run.
 - **Self-improvement never edits locked rules.** Approval, safety, provider, model, effort and
   permission-mode rules are locked. A learning proposal cannot change or retire them.
 - **Keep PolyForm Noncommercial 1.0.0.** Keep `LICENSE` in full, its two `Required Notice:` lines, and
@@ -43,7 +46,9 @@ tool or command output.
 - Chat reasoning effort is Medium by default for every agent, including inherited defaults. High is
   set only when the owner asks for it for that agent or task.
 - Default models: Claude `claude-opus-5-5`, Codex `gpt-6.2-sol`, Gemini `gemini-4-neon`.
-- Claude Code runs in `auto` permission mode. Never use a "don't ask" mode unless the owner says so.
+- Claude Code runs in `auto` permission mode. Never use a "don't ask" mode unless the owner says so
+  or turned on Full access in Settings. When Full access is on, Claude Code uses `bypassPermissions`,
+  Codex uses approval policy `never` and no sandbox, and Gemini coder runs use `yolo`.
 - Use the provider and model that the owner asked for. Never substitute one in silence. The only
   automatic change is the owner's quota fallback (Codex, then Gemini 4 Neon, then Claude Sonnet 5.5,
   all at Medium). It runs only on a confirmed quota exhaustion, never on a generic error, and the

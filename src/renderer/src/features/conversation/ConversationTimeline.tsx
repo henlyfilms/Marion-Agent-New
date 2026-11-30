@@ -3,6 +3,7 @@ import { chatVisualReply } from "@marion/contracts/chat-visual";
 import {
   type AgentApproval,
   type ConversationMessageSender,
+  type ConversationWorkRunProvider,
   LOCAL_SERVER_ID,
   type MessageReaction,
 } from "@marion/contracts/ipc";
@@ -41,7 +42,7 @@ import {
   type MessageMenuItemsProps,
 } from "@marion/ui/features/conversation/MessageRendering";
 import { countableTimelineMessage } from "@marion/ui/features/conversation/new-message-tally";
-import { ownMessageAuthor } from "@marion/ui/features/conversation/own-bubble";
+import { agentMessageAuthor, ownMessageAuthor } from "@marion/ui/features/conversation/own-bubble";
 import { PendingSendStatus } from "@marion/ui/features/conversation/PendingSendStatus";
 import { SubagentDock, SubagentGroup } from "@marion/ui/features/conversation/Subagents";
 import { TaskList } from "@marion/ui/features/conversation/TaskList";
@@ -49,11 +50,14 @@ import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@marion/ui/features/conversation/UnreadMessages";
 import { VoicePlayer } from "@marion/ui/features/conversation/VoicePlayer";
 import { useText } from "@marion/ui/text";
+import { replayEnterMotion } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, untrack } from "solid-js";
 import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
+import { useChatColors } from "../../chat-color-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { useAuth } from "../account/account-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
@@ -92,6 +96,7 @@ import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-s
 import { createSubagentDock } from "./subagent-dock";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
+import { workRunSessionUsage } from "./work-run-session";
 
 function markerOnlyMessage(message: AgentMessage): boolean {
   return Boolean(message.actionMarker);
@@ -228,6 +233,8 @@ export function ConversationTimeline() {
   } = useConversationViewScope();
   const { t, format } = useText();
   const controller = useConversationController();
+  const auth = useAuth();
+  const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
@@ -626,6 +633,13 @@ export function ConversationTimeline() {
 
   const virtualMessageRows = createMemo(() => messageVirtualizer.getVirtualItems());
   let timelineScrollElement: HTMLDivElement | undefined;
+  createEffect(
+    () => props.agent?.id,
+    (agentId, previousAgentId) => {
+      if (agentId && previousAgentId && agentId !== previousAgentId && timelineScrollElement)
+        replayEnterMotion(timelineScrollElement);
+    },
+  );
   const subagentDock = createSubagentDock({
     rows: timelineMessages,
     drawnRows: virtualMessageRows,
@@ -692,6 +706,7 @@ export function ConversationTimeline() {
     return agentEntry ? "agent" : "user";
   };
   const bubbleStyle = useChatBubbleStyle();
+  const chatColors = useChatColors();
   const turnTrace = useTurnTrace({ turnSteps, agentName: () => props.agent?.name, agents: () => props.agents });
   const traceAbove = (messageId: string | undefined, agentName?: string): AgentStepsTrace => ({
     ...turnTrace(messageId, agentName),
@@ -906,13 +921,14 @@ export function ConversationTimeline() {
                       style: channel ? "classic" : bubbleStyle(),
                       agent: props.agent,
                       chatColor: ownChatColor(),
+                      colors: chatColors(),
                     });
                   if (channel && current) return channel.author(current);
-                  return {
-                    kind: "agent",
+                  return agentMessageAuthor({
                     name: props.agent?.name ?? t("chat.message.agentFallback"),
                     agent: props.agent,
-                  };
+                    colors: chatColors(),
+                  });
                 });
                 const referencedMessage = createMemo(() => {
                   const replyToMessageId = message()?.replyToMessageId;
@@ -1073,6 +1089,7 @@ export function ConversationTimeline() {
                                                         instructions={changeMarkerActions.instructions}
                                                         onOpenInstructions={changeMarkerActions.onOpenInstructions}
                                                         onSignInProvider={signInAction(message())}
+                                                        workRunSession={workRunSession}
                                                       />
                                                     }
                                                   >

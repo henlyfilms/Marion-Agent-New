@@ -591,6 +591,7 @@ function registerIpcHandlers({
   idleRestart,
   describeRestartReadiness,
   approvalAutomation,
+  fullAccess,
   agentAdminSettings,
   agentHostSettings,
   agentDefaultsSettings,
@@ -682,6 +683,7 @@ function registerIpcHandlers({
       updater,
       setupFile,
       approvalAutomation,
+      fullAccess,
       busyMessageMode,
       agentDefaults,
       agentMemoryLimit,
@@ -1194,6 +1196,11 @@ if (!hasSingleInstanceLock) {
       built.approvalAutomation.subscribe((preference) => {
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.approvalAutomation, preference);
+        }
+      });
+      built.fullAccess.subscribe((preference) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          sendToRenderer(window, IPC_ENDPOINTS.app.fullAccessPreference, preference);
         }
       });
       built.agentMemoryLimit.subscribe((preference) => {

@@ -196,6 +196,7 @@ import {
   ExternalLinkOpener,
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
+import { FULL_ACCESS_PREFERENCE_FILE, FullAccessPreferenceStore } from "./full-access-preference-store";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
 import { GitHubConnectorStore } from "./github-connector-store";
@@ -569,6 +570,7 @@ export interface ApplicationServices {
   setupFile: string;
   updatePreferenceFile: string;
   approvalAutomation: ApprovalAutomation;
+  fullAccess: FullAccessPreferenceStore;
   agentAdminSettings: AgentAdminSettingsService;
   agentHostSettings: AgentHostSettingsService;
   agentDefaultsSettings: AgentDefaultsSettingsService;
@@ -1095,6 +1097,8 @@ export async function createApplicationServices({
     logger.warn("The login item did not refresh.", toLogValue(error)),
   );
   const updatePreference = await runCauseEffect(readUpdatePreference(updatePreferenceFile));
+  const fullAccess = new FullAccessPreferenceStore(join(app.getPath("userData"), FULL_ACCESS_PREFERENCE_FILE));
+  await runCauseEffect(fullAccess.load());
   const approvalAutomationFile = join(app.getPath("userData"), APPROVAL_AUTOMATION_FILE);
   const approvalAutomation = new ApprovalAutomation({
     path: approvalAutomationFile,
@@ -1108,6 +1112,7 @@ export async function createApplicationServices({
       ),
     ),
     knownAgentIds: () => store.list().map((agent) => agent.id),
+    fullAccess: () => fullAccess.enabled(),
   });
   const providerUse = new ProviderUseSettingsStore(join(app.getPath("userData"), "marion-provider-use-v1.json"));
   const providerAccounts = new ProviderAccountStore(
@@ -1560,7 +1565,10 @@ export async function createApplicationServices({
   await runCauseEffect(marionLifeKey.load());
   const coderRelay = new CoderRelay({
     path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
+    stateDirectory: join(app.getPath("userData"), "provider-state"),
     runner: spawnCoderProcess,
+    fullAccess: () => fullAccess.enabled(),
+    environment: () => githubConnector.agentEnvironment(),
     finished: (run, report, startedAt) => {
       if (run.provider !== "claude") return;
       const agent = service.listAgents().find((candidate) => candidate.id === run.agentId);
@@ -2217,6 +2225,7 @@ export async function createApplicationServices({
     if (event.type === "agents-changed") storageUsage.invalidate();
   });
   approvalAutomation.subscribe(() => service.notifyAgentsChanged());
+  fullAccess.subscribe(() => service.notifyOwnerFullAccessChanged());
   const skills = new SkillMarketplaceService(
     () => service.listAgents(),
     (agentId) =>
@@ -2443,7 +2452,7 @@ export async function createApplicationServices({
         sidebarPins.snapshot(OWNER_PIN_KEY).items.some((pin) => pin.kind === "agent" && pin.id === agentId),
       pin: (agentId) =>
         sidebarPins.set(OWNER_PIN_KEY, [...sidebarPins.snapshot(OWNER_PIN_KEY).items, { kind: "agent", id: agentId }]),
-      autoApproves: (agentId) => approvalAutomation.autoApproves(agentId),
+      autoApproves: (agentId) => approvalAutomation.savedAutoApproves(agentId),
       setAutoApprove: (agentId, autoApprove) => approvalAutomation.set({ agentId, autoApprove }),
       apiKeyNames: (agentId) =>
         agentApiKeys
@@ -2892,6 +2901,7 @@ export async function createApplicationServices({
     setupFile,
     updatePreferenceFile,
     approvalAutomation,
+    fullAccess,
     agentAdminSettings,
     agentHostSettings,
     agentDefaultsSettings,
@@ -2960,6 +2970,7 @@ export async function createApplicationServices({
       setSettings: (settings) =>
         learningPreference.set(settings).pipe(
           Effect.tap(() => Effect.sync(learningChanged)),
+          Effect.tap((saved) => (saved.autoSaveMemories ? service.saveWaitingMemories() : Effect.void)),
           Effect.orDie,
         ),
       learnFromChat: (agentId) => service.learnFromChat(agentId),

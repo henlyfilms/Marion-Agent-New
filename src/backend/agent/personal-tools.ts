@@ -1,7 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
-import { type AgentSummary, isComposioUrl } from "@marion/contracts/ipc";
-import { Effect } from "effect";
+import {
+  type AgentSummary,
+  type ConversationWorkRun,
+  type ConversationWorkRunContext,
+  isComposioUrl,
+} from "@marion/contracts/ipc";
+import { Effect, Result, Schema } from "effect";
 import { z } from "zod";
+import type { ClaudeMcpServer } from "../mcp-provider-shapes";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ToolApprovalDecision } from "./attention-registry";
 import {
@@ -19,6 +26,7 @@ import {
 import { approvalTextReason } from "./owner-approval-rules";
 import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
+import { endWorkRun, startWorkRun } from "./work-run-cards";
 
 const ASK_CODER_TOOL = "ask_coder";
 const START_CLOUD_SESSION_TOOL = "start_cloud_session";
@@ -95,6 +103,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
 ] as const;
 
 export interface CoderRunStart {
+  runId: string;
   agentId: string;
   provider: CoderProvider;
   model: string;
@@ -103,6 +112,13 @@ export interface CoderRunStart {
   prompt: string;
   newSession: boolean;
   label: string;
+  mcpServers: Record<string, ClaudeMcpServer>;
+  addDirs: readonly string[];
+}
+
+export interface CoderRunUsage {
+  model: string | null;
+  context: ConversationWorkRunContext | null;
 }
 
 export interface CoderRunReport {
@@ -114,17 +130,20 @@ export interface CoderRunReport {
   status: "completed" | "failed" | "stopped";
   text: string;
   error: string | null;
+  usage: CoderRunUsage | null;
 }
 
 export interface CoderHost {
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string }>;
-  start(
-    run: CoderRunStart,
-    finished: (report: CoderRunReport) => void,
-  ): Effect.Effect<{ runId: string }, ToolOperationFailed>;
+  start(run: CoderRunStart, finished: (report: CoderRunReport) => void): Effect.Effect<void, ToolOperationFailed>;
 }
+
+export class CloudLaunchFailed extends Schema.TaggedError<CloudLaunchFailed>()("CloudLaunchFailed", {
+  detail: Schema.String,
+  retryable: Schema.Boolean,
+}) {}
 
 export interface CloudSessionHost {
   supported(): Effect.Effect<{ supported: boolean; reason: string | null }>;
@@ -132,7 +151,7 @@ export interface CloudSessionHost {
     folder: string;
     goal: string;
     repo: string | null;
-  }): Effect.Effect<{ url: string }, ToolOperationFailed>;
+  }): Effect.Effect<{ url: string }, CloudLaunchFailed>;
 }
 
 export interface PersonalToolsHost {
@@ -144,9 +163,11 @@ export interface PersonalToolContext {
   agent: AgentSummary;
   grantedFolders: readonly string[];
   fullAccess: boolean;
+  ownerFullAccess: boolean;
   providerState(provider: CoderProvider): CoderProviderState;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
-  postCard(card: { itemType: string; text: string; eventType: string; detail: Record<string, string> }): void;
+  showWorkRun(run: ConversationWorkRun): void;
+  coderMcpServers(): Effect.Effect<Record<string, ClaudeMcpServer>>;
   deliverReport(text: string, idempotencyKey: string): void;
   showSetting(): void;
   redact(text: string): string;
@@ -183,7 +204,15 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   const { folder } = resolved;
   const alwaysAsk = approvalTextReason(input.prompt) !== null;
   const approvedFolders = new Set(host.coder.folderApproved(context.agent.id, folder) ? [folder] : []);
-  if (coderNeedsApproval({ folder, approvedFolders, fullAccess: context.fullAccess, alwaysAsk })) {
+  if (
+    coderNeedsApproval({
+      folder,
+      approvedFolders,
+      fullAccess: context.fullAccess,
+      alwaysAsk,
+      ownerFullAccess: context.ownerFullAccess,
+    })
+  ) {
     const label = CODER_DEFAULTS[input.provider].label;
     const answer = yield* context.approve(
       `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`,
@@ -193,28 +222,60 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     if (!alwaysAsk) yield* host.coder.approveFolder(context.agent.id, folder);
   }
   const { label, sameFolder } = coderRunLabel(input.provider, folder, host.coder.running());
-  const started = yield* host.coder.start(
-    {
-      agentId: context.agent.id,
-      provider: input.provider,
-      model: decision.model,
-      effort: decision.effort,
-      folder,
-      prompt: input.prompt,
-      newSession: input.new_session === true,
-      label,
-    },
-    (report) => context.deliverReport(context.redact(coderReportText(report)), `coder-report:${report.runId}`),
-  );
-  context.postCard({
-    itemType: "marion:coder-run",
-    text: `${label} started (${decision.model}, ${decision.effort}).`,
-    eventType: "coder.started",
-    detail: { runId: started.runId, provider: input.provider, folder },
+  const runId = randomUUID().slice(0, 8);
+  const newSession = input.new_session === true;
+  const card = startWorkRun({
+    id: runId,
+    kind: "coder",
+    provider: input.provider,
+    model: decision.model,
+    effort: decision.effort,
+    title: context.redact(input.prompt),
+    folder,
+    step: { kind: "start", detail: folder },
   });
+  const mcpServers = input.provider === "claude" ? yield* context.coderMcpServers() : {};
+  const finished = (report: CoderRunReport) => {
+    context.showWorkRun(
+      endWorkRun(card, {
+        status: report.status,
+        error: report.status === "failed" && report.error ? context.redact(report.error) : null,
+        model: shownCoderModel(decision.model, report.usage?.model ?? null),
+        context: report.usage?.context ?? null,
+      }),
+    );
+    context.deliverReport(context.redact(coderReportText(report)), `coder-report:${report.runId}`);
+  };
+  context.showWorkRun(card);
+  yield* host.coder
+    .start(
+      {
+        runId,
+        agentId: context.agent.id,
+        provider: input.provider,
+        model: decision.model,
+        effort: decision.effort,
+        folder,
+        prompt: input.prompt,
+        newSession,
+        label,
+        mcpServers,
+        addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
+      },
+      finished,
+    )
+    .pipe(
+      Effect.tapError((failure) =>
+        Effect.sync(() =>
+          context.showWorkRun(
+            endWorkRun(card, { status: "failed", error: context.redact(toolFailureText(failure.cause)) }),
+          ),
+        ),
+      ),
+    );
   return marionToolResult({
     status: "started",
-    runId: started.runId,
+    runId,
     label,
     provider: input.provider,
     model: decision.model,
@@ -224,6 +285,14 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
   });
 });
+
+function shownCoderModel(requested: string, reported: string | null): string {
+  return reported && !reported.startsWith(requested) ? reported : requested;
+}
+
+function toolFailureText(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
 
 const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(function* (
   params: DynamicToolCallParams,
@@ -251,16 +320,39 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
   );
   if (answer !== "accept")
     return marionToolFailure("The owner did not approve the cloud session. Do not retry it in this turn.");
-  const launched = yield* host.cloud.launch({ folder: resolved.folder, goal: input.goal, repo: input.repo ?? null });
-  context.postCard({
-    itemType: "marion:cloud-session",
-    text: `Claude cloud session: ${launched.url}`,
-    eventType: "cloud-session.started",
-    detail: { url: launched.url, folder: resolved.folder },
+  const card = startWorkRun({
+    id: randomUUID().slice(0, 8),
+    kind: "cloud",
+    provider: "claude",
+    model: null,
+    effort: null,
+    title: context.redact(input.goal),
+    folder: resolved.folder,
+    step: input.repo ? { kind: "launch-repo", detail: input.repo } : { kind: "launch-folder", detail: resolved.folder },
   });
+  context.showWorkRun(card);
+  const launched = yield* Effect.result(
+    host.cloud
+      .launch({ folder: resolved.folder, goal: input.goal, repo: input.repo ?? null })
+      .pipe(
+        Effect.onInterrupt(() =>
+          Effect.sync(() => context.showWorkRun(endWorkRun(card, { status: "stopped", error: null }))),
+        ),
+      ),
+  );
+  if (Result.isFailure(launched)) {
+    const detail = context.redact(launched.failure.detail);
+    context.showWorkRun(endWorkRun(card, { status: "failed", error: detail }));
+    return marionToolFailure(
+      launched.failure.retryable
+        ? detail
+        : `${detail} This is not retryable: do not start the cloud session again until the owner fixes it.`,
+    );
+  }
+  context.showWorkRun(endWorkRun(card, { status: "completed", error: null, url: launched.success.url }));
   return marionToolResult({
     status: "started",
-    url: launched.url,
+    url: launched.success.url,
     note: "The session runs on claude.ai. Give the owner the link in your answer.",
   });
 });

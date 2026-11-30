@@ -115,7 +115,57 @@
     border-color var(--marion-duration-hover) ease,
     color var(--marion-duration-hover) ease,
     box-shadow var(--marion-duration-hover) ease,
-    opacity var(--marion-duration-hover) ease;
+    opacity var(--marion-duration-hover) ease,
+    transform var(--marion-duration-press) var(--marion-ease-out);
+}
+
+:where(
+  .ui-button-variant-default,
+  .ui-button-variant-secondary,
+  .ui-button-variant-outline,
+  .ui-button-variant-destructive
+):where(:active:not(:disabled, [data-disabled])) {
+  transform: scale(var(--marion-press-scale));
+}
+
+[data-enter-motion] {
+  animation: ui-enter-rise var(--marion-duration-page) var(--marion-ease-spring);
+}
+
+[data-enter-motion="fade"] {
+  animation-name: ui-enter-fade;
+}
+
+[data-enter-motion] [data-enter-motion] {
+  animation: none;
+}
+
+@keyframes ui-enter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--marion-motion-rise));
+  }
+}
+
+@keyframes ui-enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(
+    .ui-button-variant-default,
+    .ui-button-variant-secondary,
+    .ui-button-variant-outline,
+    .ui-button-variant-destructive
+  ):where(:active) {
+    transform: none;
+  }
+
+  [data-enter-motion] {
+    animation: none;
+  }
 }
 
 .ui-button {

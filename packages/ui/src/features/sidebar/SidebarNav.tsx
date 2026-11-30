@@ -1,5 +1,5 @@
 import { Bot, Button, CheckCheck, ContextMenu, FolderPlus, Hash } from "@marion/ui";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatOrderSubmenu } from "./SidebarChatOrderSubmenu";
@@ -10,6 +10,7 @@ import { SidebarSectionList } from "./SidebarSectionList";
 import { SidebarUnreadGroup, SidebarWaitingGroup } from "./SidebarWaitingGroup";
 import { SIDEBAR_NO_LIST_FILTER } from "./sidebar-list-filter";
 import { useSidebarScope } from "./sidebar-scope";
+import { createSidebarSelectionGlide } from "./sidebar-selection-glide";
 
 export function SidebarNav() {
   const {
@@ -35,6 +36,8 @@ export function SidebarNav() {
     waitingChats,
   } = useSidebarScope();
   const { t } = useText();
+  const [listContent, setListContent] = createSignal<HTMLDivElement>();
+  createSidebarSelectionGlide(listContent, () => `${props.activeAgentId}:${props.activeChannelId ?? ""}`);
   const noChatShows = () =>
     resolvedPinnedItems().length === 0 &&
     waitingChats().length === 0 &&
@@ -52,7 +55,13 @@ export function SidebarNav() {
       onDrop={dropSidebarNativeDrag}
       onScroll={scrollFades.measure}
     >
-      <div ref={scrollFades.watch} class="agent-list-content">
+      <div
+        ref={(element) => {
+          scrollFades.watch(element);
+          setListContent(element);
+        }}
+        class="agent-list-content"
+      >
         <Show when={listFiltered() && noChatShows() && (props.showPeople === false || shownPeople().length === 0)}>
           <div class="sidebar-filter-empty">
             <p class="empty-search">{t("sidebar.filter.noMatch")}</p>

@@ -375,7 +375,7 @@
 
 :root .ui-bubble.message-bubble-colored.message-bubble-solid {
   --message-bubble-tint-amount: 100%;
-  --message-solid-text: var(--marion-text-on-accent);
+  --message-solid-text: var(--message-text-override, var(--marion-text-on-solid));
   --message-plain-text-primary: var(--marion-text-primary);
   --message-plain-text-secondary: var(--marion-text-secondary);
   --message-plain-text-muted: var(--marion-text-muted);
@@ -391,6 +391,13 @@
 
 :root .ui-bubble.message-bubble-colored.message-bubble-solid.message-bubble-solid-dark-text {
   --message-solid-text: var(--marion-paper-text);
+}
+
+.ui-bubble.message-bubble-custom-text:not(.message-bubble-solid) > .ui-bubble-content {
+  --marion-text-primary: var(--message-text-override);
+  --marion-text-secondary: color-mix(in srgb, var(--message-text-override) 86%, transparent);
+  --marion-text-muted: color-mix(in srgb, var(--message-text-override) 72%, transparent);
+  color: var(--message-text-override);
 }
 
 .ui-bubble.message-bubble-colored.message-bubble-solid > .ui-bubble-content {

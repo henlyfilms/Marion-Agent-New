@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import type { AgentProviderId } from "@marion/contracts/agent-providers";
 import { type AgentReasoningEffort, folderInside } from "@marion/contracts/ipc";
 import type { ProviderStatusRow } from "./model-tools";
@@ -121,7 +121,10 @@ export function resolveCoderFolder(
   if (isAbsolute(expanded)) return confined(resolve(expanded));
   if (text.includes("/") || text.includes("\\") || text === "." || text === "..")
     return { error: "Give an absolute path or the name of one of your folders." };
-  const named = roots.granted.filter((root) => basename(root).toLowerCase() === text.toLowerCase());
+  const name = text.toLowerCase();
+  const byBase = roots.granted.filter((root) => basename(root).toLowerCase() === name);
+  const named =
+    byBase.length > 0 ? byBase : roots.granted.filter((root) => basename(dirname(root)).toLowerCase() === name);
   if (named.length === 1 && named[0] !== undefined) return confined(named[0]);
   if (named.length > 1) return { error: `Several of your folders are named ${text}. Give the absolute path.` };
   return { error: `No folder named ${text} is in your folder list.` };
@@ -132,9 +135,11 @@ export interface CoderApprovalInput {
   approvedFolders: ReadonlySet<string>;
   fullAccess: boolean;
   alwaysAsk: boolean;
+  ownerFullAccess: boolean;
 }
 
 export function coderNeedsApproval(input: CoderApprovalInput): boolean {
+  if (input.ownerFullAccess) return false;
   if (input.alwaysAsk) return true;
   if (input.fullAccess) return false;
   return !input.approvedFolders.has(input.folder);

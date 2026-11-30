@@ -121,6 +121,9 @@ mac:
     NSCalendarsUsageDescription: Marion Agent lets the commands that an agent runs use your calendars.
     NSRemindersFullAccessUsageDescription: Marion Agent lets the commands that an agent runs read and change your reminders.
     NSRemindersUsageDescription: Marion Agent lets the commands that an agent runs use your reminders.
+    NSDesktopFolderUsageDescription: Marion Agent lets your agents work in the Desktop folders that you add in agent settings.
+    NSDocumentsFolderUsageDescription: Marion Agent lets your agents work in the Documents folders that you add in agent settings.
+    NSDownloadsFolderUsageDescription: Marion Agent lets your agents work in the Downloads folders that you add in agent settings.
     NSUserActivityTypes:
       - NSUserActivityTypeBrowsingWeb
   target:

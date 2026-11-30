@@ -18,6 +18,7 @@ export interface BerryAvatarProps extends BerryAvatarAppearance {
 }
 
 const EYE_SIDES = [-1, 1] as const;
+const BERRY_VIEW_BOX = "-5 -9 110 110";
 
 export function BerryAvatar(props: BerryAvatarProps) {
   const gradientId = `berry-${createUniqueId()}`;
@@ -40,7 +41,7 @@ export function BerryAvatar(props: BerryAvatarProps) {
       aria-hidden="true"
     >
       <Show when={fx()}>{(state) => <WorkFxLayer fx={state()} layer="back" />}</Show>
-      <svg class="berry-avatar-svg" viewBox="0 0 100 100" aria-hidden="true">
+      <svg class="berry-avatar-svg" viewBox={BERRY_VIEW_BOX} aria-hidden="true">
         <defs>
           <radialGradient id={gradientId} gradientUnits="userSpaceOnUse" cx="38" cy="30" r="71" fx="33" fy="24">
             <stop offset="0" stop-color={`color-mix(in srgb, ${props.color}, white 32%)`} />

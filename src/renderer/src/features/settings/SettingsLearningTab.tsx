@@ -208,6 +208,14 @@ export function SettingsLearningTab() {
             description={t("settings.learning.enabled.description")}
           />
           <SwitchField
+            data-settings-row="settings.learning.autoSave.title"
+            checked={overview()?.settings.autoSaveMemories ?? true}
+            disabled={busy() || !overview()}
+            onChange={(checked) => void saveSettings({ autoSaveMemories: checked })}
+            label={t("settings.learning.autoSave.title")}
+            description={t("settings.learning.autoSave.description")}
+          />
+          <SwitchField
             data-settings-row="settings.learning.consolidation.title"
             checked={overview()?.settings.consolidation ?? false}
             disabled={busy() || !overview()}

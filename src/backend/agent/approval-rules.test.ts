@@ -1,10 +1,12 @@
 import type { AgentApproval, AgentEvent } from "@marion/contracts/ipc";
 import { Effect, Exit, Fiber } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentClient } from "../agent-client";
 import type { AppServerRequest, RequestId } from "../protocol";
 import { AttentionRegistry } from "./attention-registry";
 import { changeMayStopTurn, OWNER_APPROVAL_REQUIRED_PARAM } from "./owner-approval-rules";
+import { agentWorkspaceConfined, setOwnerFullAccessSource } from "./owner-full-access";
+import { codexApprovalPolicy, codexSandboxMode } from "./workspace-sandbox";
 
 const AGENT = "agent-daniel";
 const THREAD = "thread-1";
@@ -37,7 +39,7 @@ class FakeClient {
   }
 }
 
-function registry(autoApprove: boolean) {
+function registry(autoApprove: boolean, fullAccess: () => boolean = () => false) {
   const events: AgentEvent[] = [];
   const attention = new AttentionRegistry({
     conversation: {
@@ -57,6 +59,7 @@ function registry(autoApprove: boolean) {
     routines: { markNeedsAttention: () => undefined, markRunningForTurn: () => undefined, runsTurn: () => false },
     approvalAutomation: {
       autoApproves: () => autoApprove,
+      fullAccess,
       set: () => Effect.succeed({ defaultAutoApprove: autoApprove, autoApproveOverrides: {} }),
     },
     ownerApprovalContext: () => ({ workspaceRoots: ["/Users/henly/Marion/agents/daniel"] }),
@@ -245,5 +248,109 @@ describe("channel task changes and a turn that waits for an approval", () => {
 
   it("the owner's change can stop a turn that waits for an approval", () => {
     expect(changeMayStopTurn("owner", true)).toBe(true);
+  });
+});
+
+describe("the owner's Full access", () => {
+  it.each(["git push origin main", "npm publish", "rm -rf ~/Documents", "echo 'open quote"])(
+    "accepts %s at once without a card, also for an agent without auto-approve",
+    (command) => {
+      const { attention, agentClient, client } = registry(false, () => true);
+      attention.surfaceApproval(agentClient, commandRequest(40, command), "command");
+      expect(client.replies).toEqual([{ id: 40, result: { decision: "accept" } }]);
+      expect(attention.pendingApproval(40)).toBeUndefined();
+    },
+  );
+
+  it("overrides the provider's explicit owner flag", () => {
+    const { attention, agentClient, client } = registry(false, () => true);
+    attention.surfaceApproval(
+      agentClient,
+      commandRequest(41, 'Bash {"command":"git push"}', { [OWNER_APPROVAL_REQUIRED_PARAM]: true }),
+      "command",
+    );
+    expect(client.replies).toEqual([{ id: 41, result: { decision: "accept" } }]);
+  });
+
+  it("accepts owner-only and always-ask tool approvals and MCP writes without a card", async () => {
+    const { attention, agentClient } = registry(false, () => true);
+    const answers = await Effect.runPromise(
+      Effect.all([
+        attention.awaitToolApproval(agentClient, toolRequest(42, "mcp__gmail__send_email"), toolApproval(42)),
+        attention.awaitToolApproval(agentClient, toolRequest(43, "ask_coder"), toolApproval(43), { ownerOnly: true }),
+        attention.awaitToolApproval(agentClient, toolRequest(44, "screen"), toolApproval(44), { alwaysAsk: true }),
+      ]),
+    );
+    expect(answers).toEqual(["accept", "accept", "accept"]);
+    for (const id of [42, 43, 44]) expect(attention.pendingApproval(id)).toBeUndefined();
+  });
+
+  it("still asks the owner before a card fill or a payment", async () => {
+    const { attention, agentClient } = registry(false, () => true);
+    const fiber = Effect.runFork(
+      attention.awaitToolApproval(agentClient, toolRequest(45, "fill_card"), toolApproval(45), {
+        ownerOnly: true,
+        payment: true,
+      }),
+    );
+    await Effect.runPromise(Effect.yieldNow);
+    attention.answerGrantedRequests();
+    expect(attention.pendingApproval(45)).toBeDefined();
+    await Effect.runPromise(attention.respondToApproval({ requestId: 45, decision: "decline" }));
+    expect(await Effect.runPromise(Fiber.join(fiber))).toBe("decline");
+  });
+
+  it("approves a card that waits when the owner turns it on", async () => {
+    let fullAccess = false;
+    const { attention, agentClient, client } = registry(false, () => fullAccess);
+    attention.surfaceApproval(agentClient, commandRequest(46, "gh release create v1"), "command");
+    const fiber = Effect.runFork(
+      attention.awaitToolApproval(agentClient, toolRequest(47, "ask_coder"), toolApproval(47), { ownerOnly: true }),
+    );
+    await Effect.runPromise(Effect.yieldNow);
+    expect(attention.pendingApproval(46)).toBeDefined();
+    expect(attention.pendingApproval(47)).toBeDefined();
+    fullAccess = true;
+    attention.answerGrantedRequests();
+    await vi.waitFor(() => expect(client.replies).toEqual([{ id: 46, result: { decision: "accept" } }]));
+    expect(await Effect.runPromise(Fiber.join(fiber))).toBe("accept");
+  });
+
+  it("asks again as before when the owner turns it off", () => {
+    let fullAccess = true;
+    const { attention, agentClient, client } = registry(false, () => fullAccess);
+    attention.surfaceApproval(agentClient, commandRequest(48, "touch a"), "command");
+    expect(client.replies).toEqual([{ id: 48, result: { decision: "accept" } }]);
+    fullAccess = false;
+    attention.surfaceApproval(agentClient, commandRequest(49, "touch b"), "command");
+    expect(attention.pendingApproval(49)).toBeDefined();
+    expect(client.replies).toHaveLength(1);
+  });
+});
+
+describe("provider modes with the owner's Full access", () => {
+  const workspaceAgent = {
+    id: "agent-w",
+    access: "workspace" as const,
+    additionalFolders: [],
+    provider: "codex" as const,
+    workspacePath: "/w",
+  };
+
+  afterEach(() => setOwnerFullAccessSource(() => false));
+
+  it("runs a workspace-only agent with full access and no Codex approvals", () => {
+    setOwnerFullAccessSource(() => true);
+    expect(agentWorkspaceConfined(workspaceAgent)).toBe(false);
+    expect(codexSandboxMode(workspaceAgent)).toBe("danger-full-access");
+    expect(codexApprovalPolicy(workspaceAgent)).toBe("never");
+  });
+
+  it("keeps the agent's own access setting when Full access is off", () => {
+    setOwnerFullAccessSource(() => false);
+    expect(agentWorkspaceConfined(workspaceAgent)).toBe(true);
+    expect(codexSandboxMode(workspaceAgent)).toBe("workspace-write");
+    expect(codexApprovalPolicy(workspaceAgent)).toBe("on-request");
+    expect(codexApprovalPolicy({ access: "full" })).toBe("untrusted");
   });
 });

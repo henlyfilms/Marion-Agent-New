@@ -38,7 +38,6 @@ import {
   isCustomProviderHarness,
   isKeyOnlyProvider,
   usageQuotaForModel,
-  workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
 import { matchingSourceKeys, sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactText } from "@marion/logging";
@@ -111,6 +110,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
 import { ModelCatalog } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
+import { agentWorkspaceConfined } from "./owner-full-access";
 import type { PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
 import { defaultUsageModel, ownApiKeyNotice, ProviderAccountFailed, ProviderAccounts } from "./provider-accounts";
@@ -2644,7 +2644,7 @@ export class ProviderRuntime implements ProviderPort {
   #ownProcessFor(agent: AgentSummary): OwnProcess | null {
     const provider = providerForAgent(agent);
     const confined =
-      workspaceAccessEnforced(agent) && agentProviderDescriptor(provider).workspaceEnforcement === "confined-process";
+      agentWorkspaceConfined(agent) && agentProviderDescriptor(provider).workspaceEnforcement === "confined-process";
     const account = this.#providerAccounts?.account(provider, agent.providerAccountId) ?? null;
     if (!confined && !account) return null;
     return {

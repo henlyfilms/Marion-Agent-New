@@ -2,8 +2,8 @@
 
 Marion Agent is Henly's personal macOS app for a team of AI agents. Each agent has its own
 workspace, chat, memories, skills, routines and Library. Daniel, the Chief Executor, coordinates the
-team. Agents run on Claude Code, Codex and Gemini, and every action that needs consent waits for an
-in-app approval card.
+team. Agents run on Claude Code, Codex and Gemini. An action that needs consent waits for an in-app
+approval card, unless the owner turns on Full access in Settings > General.
 
 It is a personal app. It has no accounts, no billing, no telemetry, no mobile app and no joined
 servers.
@@ -12,8 +12,10 @@ servers.
 
 - Agents with a one-word name, a short role label, an avatar with glow, instructions, and a provider,
   model and reasoning effort (Medium by default).
-- Claude Code in `auto` permission mode, Codex and Gemini, with the owner's quota fallback only on a
-  confirmed quota exhaustion.
+- Claude Code in `auto` permission mode (no prompts with Full access), Codex and Gemini, with the
+  owner's quota fallback only on a confirmed quota exhaustion.
+- Pull requests from chat: an agent branches, commits, pushes and opens the PR
+  ([docs/full-access-and-pull-requests.md](docs/full-access-and-pull-requests.md)).
 - Queued, crash-safe turns that resume after sleep, a restart or a network loss, without duplicates.
 - Approval cards and one "waiting on you" list. A declined approval never runs.
 - Agent-to-agent messages, group chats, tasks and sub-agents, with hop limits.
@@ -47,6 +49,8 @@ New versions come from the GitHub Releases of this repository. Each merge to `ma
 in about 5 minutes; see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Development
+
+To keep the code on the Mac and run it there, follow [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md).
 
 Requirements: Bun 1.4.2 and Node.js 24 (`.nvmrc`).
 

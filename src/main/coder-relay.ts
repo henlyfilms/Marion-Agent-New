@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { stat } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
 import type { CoderHost, CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
+import { writeClaudeMcpConfig } from "../backend/claude-client";
 import { type CoderProcessRunner, coderCommand, parseCoderOutput } from "./coder-cli";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
@@ -29,7 +29,10 @@ function decodeApprovals(parsed: unknown): CoderFolderApprovals | null {
 
 export interface CoderRelayOptions {
   path: string;
+  stateDirectory: string;
   runner: CoderProcessRunner;
+  fullAccess?: () => boolean;
+  environment?: () => Record<string, string>;
   finished?: (run: CoderRunStart, report: CoderRunReport, startedAt: number) => void;
 }
 
@@ -43,7 +46,10 @@ interface ActiveRun {
 export class CoderRelay implements CoderHost {
   readonly #approvals: PreferenceStore<CoderFolderApprovals>;
   readonly #runner: CoderProcessRunner;
+  readonly #stateDirectory: string;
   readonly #finished: CoderRelayOptions["finished"];
+  readonly #fullAccess: () => boolean;
+  readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #sessions = new Map<string, string>();
 
@@ -54,7 +60,10 @@ export class CoderRelay implements CoderHost {
       decode: decodeApprovals,
     });
     this.#runner = options.runner;
+    this.#stateDirectory = options.stateDirectory;
     this.#finished = options.finished;
+    this.#fullAccess = options.fullAccess ?? (() => false);
+    this.#environment = options.environment ?? (() => ({}));
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
@@ -62,7 +71,7 @@ export class CoderRelay implements CoderHost {
   }
 
   folderApproved(agentId: string, folder: string): boolean {
-    return this.#approvals.get().folders[agentId]?.includes(folder) === true;
+    return this.#fullAccess() || this.#approvals.get().folders[agentId]?.includes(folder) === true;
   }
 
   approveFolder(agentId: string, folder: string): Effect.Effect<void> {
@@ -94,23 +103,43 @@ export class CoderRelay implements CoderHost {
     });
     if (!folder.isDirectory())
       return yield* new ToolOperationFailed({ cause: new Error(`${run.folder} is not a folder.`) });
-    const runId = randomUUID().slice(0, 8);
+    const { runId } = run;
     const sessionKey = [run.agentId, run.provider, run.folder].join("\u0000");
     const resumeId = run.newSession ? null : (this.#sessions.get(sessionKey) ?? null);
     const controller = new AbortController();
     this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller });
     const startedAt = Date.now();
-    const command = coderCommand({ ...run, resumeId });
-    const work = this.#runner.run(command, run.folder, controller.signal).pipe(
+    const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
+    const execution = Effect.acquireUseRelease(
+      this.#mcpConfigFile(run),
+      (mcpConfigFile) =>
+        this.#runner.run(
+          coderCommand({
+            ...run,
+            resumeId,
+            mcpConfigFile,
+            addDirs: run.provider === "claude" ? run.addDirs : [],
+            fullAccess: this.#fullAccess(),
+            environment: this.#environment(),
+          }),
+          run.folder,
+          controller.signal,
+        ),
+      (mcpConfigFile) =>
+        mcpConfigFile === null
+          ? Effect.void
+          : Effect.promise(() => rm(mcpConfigFile, { force: true }).catch(() => undefined)),
+    );
+    const work = execution.pipe(
       Effect.result,
       Effect.map((outcome): CoderRunReport => {
-        const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
         if (Result.isFailure(outcome))
           return {
             ...base,
             status: controller.signal.aborted ? "stopped" : "failed",
             text: "",
             error: outcome.failure.message.slice(0, ERROR_LIMIT),
+            usage: null,
           };
         const parsed = parseCoderOutput(run.provider, outcome.success.stdout);
         if (parsed.sessionId) this.#sessions.set(sessionKey, parsed.sessionId);
@@ -121,6 +150,7 @@ export class CoderRelay implements CoderHost {
           status: failed ? "failed" : "completed",
           text: parsed.text,
           error: failed ? errorText.slice(0, ERROR_LIMIT) : null,
+          usage: parsed.usage,
         };
       }),
       Effect.tap((report) =>
@@ -132,8 +162,19 @@ export class CoderRelay implements CoderHost {
       ),
     );
     Effect.runFork(work);
-    return { runId };
   });
+
+  #mcpConfigFile(run: CoderRunStart): Effect.Effect<string | null> {
+    if (run.provider !== "claude" || Object.keys(run.mcpServers).length === 0) return Effect.succeed(null);
+    return writeClaudeMcpConfig(this.#stateDirectory, `coder-${run.runId}`, run.mcpServers).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          logger.warn("A coder run starts without the agent's MCP servers.", { error: failure.cause });
+          return null;
+        }),
+      ),
+    );
+  }
 
   dispose(): void {
     for (const run of this.#runs.values()) run.controller.abort();

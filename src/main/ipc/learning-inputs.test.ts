@@ -19,9 +19,12 @@ describe("learning inputs", () => {
     });
     expect(parseUndoLearningInput({ revisionId: "r1" })).toEqual({ revisionId: "r1" });
     expect(parseUndoLearningInput({ batchId: "b1" })).toEqual({ batchId: "b1" });
-    expect(parseLearningSettings({ enabled: true, consolidation: false, agentsOff: ["a", "a"] })).toEqual({
+    expect(
+      parseLearningSettings({ enabled: true, consolidation: false, autoSaveMemories: true, agentsOff: ["a", "a"] }),
+    ).toEqual({
       enabled: true,
       consolidation: false,
+      autoSaveMemories: true,
       agentsOff: ["a"],
     });
     expect(parseLearnFromChatInput({ agentId: "pip" })).toEqual({ agentId: "pip" });
@@ -34,6 +37,7 @@ describe("learning inputs", () => {
     expect(() => parseDecideLearningInput({ proposalId: "p1", decision: "approve", force: true })).toThrow();
     expect(() => parseUndoLearningInput({ revisionId: "r1", batchId: "b1" })).toThrow();
     expect(() => parseLearningSettings({ enabled: true, consolidation: "no", agentsOff: [] })).toThrow();
+    expect(() => parseLearningSettings({ enabled: true, consolidation: false, agentsOff: [] })).toThrow();
     expect(() => parseLearningSettings({ enabled: true, consolidation: false, agentsOff: [1] })).toThrow();
     expect(() => parseLearnFromChatInput({ agentId: "" })).toThrow();
   });

@@ -180,8 +180,12 @@
   display: grid;
   align-content: start;
   gap: var(--marion-space-6);
-  animation: settings-modal-tab-in var(--marion-duration-fast) var(--marion-ease-out) both;
+  animation: settings-modal-tab-in var(--marion-duration-page) var(--marion-ease-spring) both;
   will-change: transform, opacity;
+}
+
+[data-enter-motion] .settings-modal-tab-panel {
+  animation-duration: 0s;
 }
 
 .settings-modal-tab-panel:not([data-selected]) {
@@ -332,7 +336,7 @@
 
 :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-tab-panel {
   gap: var(--marion-space-6);
-  animation: none;
+  animation-name: ui-enter-fade;
   will-change: auto;
 }
 
@@ -645,7 +649,7 @@
 @keyframes settings-modal-tab-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(var(--marion-motion-rise));
   }
 
   to {
@@ -781,7 +785,8 @@
     transition: none;
   }
 
-  .settings-modal-tab-panel {
+  .settings-modal-tab-panel,
+  :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-tab-panel {
     animation: none;
   }
 

@@ -94,6 +94,14 @@ export function agentAutoApprovalEnabled(preference: ApprovalAutomationPreferenc
   return preference.autoApproveOverrides[agentId] === true;
 }
 
+export interface FullAccessPreference {
+  enabled: boolean;
+}
+
+export function isFullAccessPreference(value: unknown): value is FullAccessPreference {
+  return isDynamicRecord(value) && isBoolean(value.enabled);
+}
+
 export const BROWSER_TAKEOVER_REASONS = ["sign-in-blocked"] as const;
 export type BrowserTakeoverReason = (typeof BROWSER_TAKEOVER_REASONS)[number];
 

@@ -19,16 +19,16 @@ import {
   DEFAULT_RESPONSE_STYLE,
   MARION_COMMIT_TRAILER,
   type ResponseStyle,
-  workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
 import { redactPostText, redactSecrets, redactText } from "@marion/logging";
 import { automationRunCommand } from "../automation-command";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
+import { agentWorkspaceConfined } from "./owner-full-access";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
-import { existingAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
+import { existingAgentFolders, unreachableAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
 
 function computerUseNotReadyRule(serverHost: boolean): string {
   const next = serverHost
@@ -130,6 +130,7 @@ export interface DeveloperInstructionOptions {
   httpMcpServers?: boolean;
   mcpApps?: boolean;
   marionLife?: boolean;
+  githubPullRequests?: "connector" | "gh" | null;
   deferredMcpServers?: readonly string[];
   catalogAsMcpTools?: boolean;
   toolCatalog?: string;
@@ -394,6 +395,14 @@ const STYLE_PLAN: Record<ResponseStyle, string> = {
 const MARION_LIFE_RULE =
   "Marion Life is the owner's planner, your MCP server marion_life. Pass project and divider names as the owner said them; Marion Life matches them. Confirm each change from the tool result. When add_task, update_task, complete_task or add_event fails without a clear result, such as a timeout or a server error, the change can be saved already: check with list_tasks, search or list_events before you try again, so that nothing is added twice. Never retry such a write without that check.";
 
+function pullRequestRule(via: "connector" | "gh"): string {
+  const open =
+    via === "connector"
+      ? "open the PR with the create_pull_request tool of your GitHub MCP server; when it is not in your tool list, find it with tool_search, and use `gh pr create` only when the tool fails"
+      : "open the PR with `gh pr create --base <default branch> --head <branch> --title <title> --body <body>`";
+  return `To open a pull request in one of your folders when the user asks: find the default branch, create a new branch from it (never commit to the default branch), commit the change with a clear message, push with \`git push -u origin <branch>\` (never force-push), then ${open}. When the push or gh fails with an authentication error, tell the user to connect GitHub in Settings > Connections or to run \`gh auth login\` in Terminal once. Give the PR link in your answer as [PR #<number>: <title>](<url>). Do not merge the PR unless the user asks.`;
+}
+
 export function developerInstructions(
   agent: AgentSummary,
   sharedRoot: string,
@@ -412,6 +421,7 @@ export function developerInstructions(
     }),
   );
   const folders = existingAgentFolders(agent);
+  const unreachable = unreachableAgentFolders(agent);
   const excluded = workspaceExcludedFolders(agent);
   const instructionsFileName = options.instructionsFileName ?? "AGENTS.md";
   const style = options.responseStyle ?? DEFAULT_RESPONSE_STYLE;
@@ -476,6 +486,7 @@ export function developerInstructions(
         ]
       : []),
     ...(options.marionLife ? [MARION_LIFE_RULE] : []),
+    ...(options.githubPullRequests ? [pullRequestRule(options.githubPullRequests)] : []),
     ...(options.deferredMcpServers?.length
       ? [
           agent.provider === "opencode"
@@ -524,9 +535,14 @@ export function developerInstructions(
           `The user also gave you these folders to work in: ${folders.join(", ")}. You can change files and run commands in them. They belong to the user: keep your own files in your working directory.`,
         ]
       : []),
+    ...(unreachable.length
+      ? [
+          `The user already added these folders in your settings, but this Mac does not let Marion Agent open them now: ${unreachable.join(", ")}. Do not ask the user to add them again. Tell the user to allow Marion Agent in System Settings > Privacy & Security > Files and Folders (or Full Disk Access), or to check that the folder still exists, and then send the next message.`,
+        ]
+      : []),
     agentProviderDescriptor(agent.provider).foldersInFullAccess
-      ? folderToolsInstruction(workspaceAccessEnforced(agent), folders.length > 0)
-      : workspaceAccessEnforced(agent)
+      ? folderToolsInstruction(agentWorkspaceConfined(agent), folders.length > 0)
+      : agentWorkspaceConfined(agent)
         ? `The user limited you to Workspace only. You can read files anywhere, run local commands, and use the network, but a sandbox lets you write only in your working directory, the shared directory, ${folders.length ? "the folders the user gave you, " : ""}and the temporary directories. Do not try to get around the sandbox. When a task truly needs a write outside these directories, ${
             agent.provider === "claude"
               ? "make that one change with a file edit tool, which asks the user, and say why; commands cannot write there; the user decides"

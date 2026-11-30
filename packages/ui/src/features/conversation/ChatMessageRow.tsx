@@ -29,6 +29,7 @@ export interface ChatMessageAuthor {
   avatarSeed?: string | undefined;
   chatColor?: AvatarColor | undefined;
   solidBubble?: boolean | undefined;
+  textColor?: AvatarColor | undefined;
 }
 
 export interface ChatMessageRowProps {
@@ -93,6 +94,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         ? undefined
         : `--message-author-color: ${avatarHeadColor(currentSeed, props.author.agent?.avatarHue ?? null, props.author.agent?.avatarColor ?? null)}`,
       tint === undefined ? undefined : `--message-chat-color: ${tint}`,
+      props.author.textColor === undefined ? undefined : `--message-text-override: ${props.author.textColor}`,
     ].filter((style) => style !== undefined);
     return styles.length > 0 ? styles.join("; ") : undefined;
   };
@@ -106,7 +108,9 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       "message-bubble-member": member(),
       "message-bubble-colored": chatColor() !== undefined,
       "message-bubble-solid": solid !== undefined,
-      "message-bubble-solid-dark-text": solid !== undefined && solidBubbleTakesDarkText(solid),
+      "message-bubble-solid-dark-text":
+        solid !== undefined && props.author.textColor === undefined && solidBubbleTakesDarkText(solid),
+      "message-bubble-custom-text": props.author.textColor !== undefined,
     };
   };
   const rowClass = () => [

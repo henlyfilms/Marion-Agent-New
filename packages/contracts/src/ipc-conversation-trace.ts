@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
+import { type AgentReasoningEffort, isReasoningEffort } from "./ipc-agent-identity";
 import { isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 
@@ -24,6 +25,9 @@ export interface ConversationTurnTrace {
   tokens?: number | undefined;
   cachedInput?: number | undefined;
   costUsd?: number | null | undefined;
+  provider?: string | undefined;
+  model?: string | undefined;
+  effort?: AgentReasoningEffort | undefined;
 }
 
 export const CONVERSATION_TRACE_STEP_LIMIT = 500;
@@ -40,7 +44,10 @@ export function isConversationTurnTrace(value: unknown): value is ConversationTu
     value.steps.every(isConversationTraceStep) &&
     (value.tokens === undefined || isCount(value.tokens)) &&
     (value.cachedInput === undefined || isCount(value.cachedInput)) &&
-    (value.costUsd === undefined || value.costUsd === null || isCost(value.costUsd))
+    (value.costUsd === undefined || value.costUsd === null || isCost(value.costUsd)) &&
+    (value.provider === undefined || isIdentifier(value.provider)) &&
+    (value.model === undefined || isBoundedString(value.model, INPUT_LIMITS.identifier)) &&
+    (value.effort === undefined || isReasoningEffort(value.effort))
   );
 }
 

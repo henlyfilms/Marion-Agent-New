@@ -45,6 +45,10 @@ export const ExpandedSidebar: Story = {
   render: () => <SidebarStatePlayground compact={false} />,
 };
 
+export const FullAccessOn: Story = {
+  render: () => <SidebarStatePlayground compact={false} options={{ fullAccess: true }} />,
+};
+
 export const ServerRailView: Story = {
   render: () => <SidebarStatePlayground compact={false} serverView="rail" />,
 };

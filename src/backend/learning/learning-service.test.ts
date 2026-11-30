@@ -36,7 +36,13 @@ function fixture(settings: Partial<LearningSettings> = {}) {
   ]);
   let universal: UniversalMemory[] = [];
   let lastConsolidation: number | null = null;
-  const current: LearningSettings = { enabled: true, consolidation: true, agentsOff: [], ...settings };
+  const current: LearningSettings = {
+    enabled: true,
+    consolidation: true,
+    autoSaveMemories: false,
+    agentsOff: [],
+    ...settings,
+  };
   const memory = (agentId: string, text: string): AgentMemory => ({
     id: `mem-${++memoryId}`,
     agentId,
@@ -107,6 +113,7 @@ function fixture(settings: Partial<LearningSettings> = {}) {
     db,
     service,
     memories,
+    settings: current,
     universal: () => universal,
     setUniversal: (next: UniversalMemory[]) => {
       universal = next;
@@ -188,6 +195,35 @@ describe("LearningService", () => {
       ok: false,
       reason: "decided",
     });
+  });
+
+  it("saves new memories at once with auto-save, and saves the waiting ones when it turns on", async () => {
+    const { service, memories, settings, seed } = fixture();
+    const kept = seed("pip", "The owner works from Warsaw.");
+    await Effect.runPromise(
+      service.submit(
+        [draft(), draft({ operation: "update", targetId: kept.id, text: "The owner works from Krakow." })],
+        EVIDENCE,
+      ),
+    );
+    expect(await Effect.runPromise(service.saveWaitingMemories())).toBe(0);
+    settings.autoSaveMemories = true;
+    expect(await Effect.runPromise(service.saveWaitingMemories())).toBe(1);
+    expect(texts(memories, "pip")).toEqual([
+      "The owner works from Warsaw.",
+      "The owner works from Lisbon in December.",
+    ]);
+    expect((await Effect.runPromise(service.overview())).pendingCount).toBe(1);
+
+    const summary = await Effect.runPromise(
+      service.submit(
+        [draft({ text: "The owner likes tea." }), draft({ text: "Use Opus only, never Codex, by default." })],
+        EVIDENCE,
+      ),
+    );
+    expect(summary.applied).toBe(1);
+    expect(texts(memories, "pip")).toContain("The owner likes tea.");
+    expect(texts(memories, "pip")).not.toContain("Use Opus only, never Codex, by default.");
   });
 
   it("applies an edited text, rejects a locked edit, and records a rejection", async () => {

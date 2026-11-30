@@ -1,5 +1,6 @@
+import { replayEnterMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { omit, type ParentProps, Show } from "solid-js";
+import { createEffect, createSignal, omit, type ParentProps, Show } from "solid-js";
 import { type WindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
 import { LEFT_PANEL_COMPACT } from "./layout-constants";
@@ -37,6 +38,17 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
     "class",
   );
 
+  const [panes, setPanes] = createSignal<HTMLDivElement>();
+  const [pageElement, setPageElement] = createSignal<HTMLDivElement>();
+  createEffect(
+    () => [props.windowPage, pageOpen()] as const,
+    ([, open]) => {
+      const entering = open ? pageElement() : panes();
+      if (entering) replayEnterMotion(entering, open ? "rise" : "fade");
+    },
+    { defer: true },
+  );
+
   const compactWidth = () => props.compact && (!pageOpen() || layout.leftPanelNarrow());
   const leftPanelWidth = () => (compactWidth() ? LEFT_PANEL_COMPACT : layout.leftPanelWidth());
 
@@ -64,6 +76,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
       {props.left}
       <WorkspaceLeftPanelResizer />
       <div
+        ref={setPanes}
         class="app-frame-panes server-connection-workspace"
         inert={pageOpen()}
         aria-hidden={pageOpen() ? "true" : undefined}
@@ -74,7 +87,9 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
         </div>
       </div>
       <Show when={pageOpen()}>
-        <div class="conversation-panel window-page">{props.page}</div>
+        <div ref={setPageElement} class="conversation-panel window-page">
+          {props.page}
+        </div>
       </Show>
       {props.after}
     </div>
