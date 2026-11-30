@@ -191,6 +191,8 @@
     "./features/conversation/SelectionActions": "./src/features/conversation/SelectionActions.tsx",
     "./features/conversation/SkillGlyph": "./src/features/conversation/SkillGlyph.tsx",
     "./features/conversation/SkillLibraryToolbar": "./src/features/conversation/SkillLibraryToolbar.tsx",
+    "./features/conversation/UniversalSkillBadge": "./src/features/conversation/UniversalSkillBadge.tsx",
+    "./features/conversation/universal-skills": "./src/features/conversation/universal-skills.ts",
     "./features/conversation/SpreadsheetFilePreview": "./src/features/conversation/SpreadsheetFilePreview.tsx",
     "./features/conversation/UnreadMessages": "./src/features/conversation/UnreadMessages.tsx",
     "./features/conversation/WordFilePreview": "./src/features/conversation/WordFilePreview.tsx",

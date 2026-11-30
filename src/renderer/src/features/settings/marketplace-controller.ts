@@ -63,6 +63,7 @@ import { errorReference } from "@marion/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import type { AgentSkillCalls } from "../../skills-port";
+import { createUniversalSkillIds } from "../../universal-skills";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { McpServerSignIn, McpServerTools } from "../servers/mcp-server-tools";
 import { mcpSignInRecord } from "../servers/mcp-servers";
@@ -169,6 +170,7 @@ export function createMarketplaceController(
   const mcpSignInRequest = createMemo(() => props.mcpSignInRequest ?? null);
 
   const [error, setErrorText] = createSignal<string | null>(null);
+  const universalSkillIds = createUniversalSkillIds();
   const [errorCode, setErrorCode] = createSignal<string | null>(null);
   const setError = (message: string | null, cause?: unknown) => {
     setErrorText(message);
@@ -1296,6 +1298,9 @@ export function createMarketplaceController(
     },
     get trySkill() {
       return props.onTrySkill;
+    },
+    get universalSkillIds() {
+      return props.hostServerId ? undefined : universalSkillIds;
     },
 
     apps,

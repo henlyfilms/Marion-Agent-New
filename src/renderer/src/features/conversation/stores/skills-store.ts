@@ -1,5 +1,6 @@
 import type { InstalledSkill } from "@marion/contracts/ipc";
 import { createEffect, createMemo, createSignal } from "solid-js";
+import { createUniversalSkillIds } from "../../../universal-skills";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ConversationProps } from "../conversation-types";
 import { installedSkillsRequestKey } from "../installed-skills-source";
@@ -28,8 +29,17 @@ function mergedSkills(lists: readonly InstalledSkill[][]): InstalledSkill[] {
   return [...skills.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
+export type ListedSkill = InstalledSkill & { universal?: boolean };
+
+function markUniversalSkills(skills: InstalledSkill[], universalIds: ReadonlySet<string>): ListedSkill[] {
+  if (universalIds.size === 0) return skills;
+  return skills.map((skill) => (universalIds.has(skill.skillId) ? { ...skill, universal: true } : skill));
+}
+
 export function createSkillsStore(deps: SkillsStoreDeps) {
-  const [installedSkills, setInstalledSkills] = createSignal<InstalledSkill[]>([]);
+  const [loadedSkills, setInstalledSkills] = createSignal<InstalledSkill[]>([]);
+  const universalSkillIds = createUniversalSkillIds();
+  const installedSkills = createMemo(() => markUniversalSkills(loadedSkills(), universalSkillIds()));
   const [installedSkillsLoadFailed, setInstalledSkillsLoadFailed] = createSignal(false);
   let installedSkillsRequest = 0;
   let installedSkillsSourceId: string | undefined;

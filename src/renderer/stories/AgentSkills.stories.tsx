@@ -18,9 +18,13 @@ function AgentSkillsStory(props: {
   skills: InstalledSkill[];
   skillsMode?: "mutable" | "readonly" | "hidden";
   onAddFromMarketplace?: (agentId: string) => void;
+  universalSkillIds?: readonly string[];
 }) {
   const previousApi = window.marion;
-  const mock = createMockMarion({ installedSkills: { chief: props.skills } });
+  const mock = createMockMarion({
+    installedSkills: { chief: props.skills },
+    universalSkillIds: props.universalSkillIds ?? [],
+  });
   window.marion = mock.api;
 
   onCleanup(() => {
@@ -86,6 +90,28 @@ const addFromMarketplace = fn();
 export const SettingsRow: Story = {
   render: () => (
     <AgentSkillsStory skills={STORY_INSTALLED_SKILLS.chief ?? []} onAddFromMarketplace={addFromMarketplace} />
+  ),
+};
+
+const UNIVERSAL_SKILL: InstalledSkill = {
+  skillId: "local-skill-11111111-1111-4111-8111-111111111111",
+  slug: "weekly-summary",
+  name: "Weekly summary",
+  installedVersion: 1,
+  availableVersion: 1,
+  state: "installed",
+  enabled: true,
+  origin: "local",
+  description: "Writes the weekly summary from closed tasks.",
+};
+
+export const UniversalSkills: Story = {
+  render: () => (
+    <AgentSkillsStory
+      skills={[UNIVERSAL_SKILL, ...(STORY_INSTALLED_SKILLS.chief ?? [])]}
+      universalSkillIds={[UNIVERSAL_SKILL.skillId]}
+      onAddFromMarketplace={addFromMarketplace}
+    />
   ),
 };
 
