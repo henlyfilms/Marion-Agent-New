@@ -134,6 +134,7 @@
     "test:agent-commit-co-author-tool": "bun scripts/agent-commit-co-author-tool-e2e.ts",
     "test:full-access-pull-request": "bun scripts/full-access-pull-request-e2e.ts",
     "test:keychain-release": "bun scripts/keychain-release-e2e.ts",
+    "test:cloud-folder-trust": "bun scripts/cloud-folder-trust-e2e.ts",
     "test:coder-folder-access": "bun scripts/coder-folder-access-e2e.ts",
     "test:browser:google-live": "bun scripts/browser-smoke.ts --google-live",
     "test:browser:whatsapp-live": "bun scripts/browser-smoke.ts --whatsapp-live",

@@ -14,7 +14,11 @@ const ESCAPE = String.fromCharCode(27);
 const CURSOR_FORWARD = new RegExp(`${ESCAPE}\\[(\\d*)C`, "gu");
 const CURSOR_FORWARD_LIMIT = 200;
 const MEANINGFUL = /[\p{L}\p{N}]/u;
-const TRUST_PROMPT = /do you trust the files in this folder/iu;
+const TRUST_PROMPTS = [
+  "doyoutrustthefilesinthisfolder",
+  "beabletoread,edit,andexecutefileshere",
+  "isthisaprojectyoucreatedoroneyoutrust",
+];
 
 const CLOUD_URL = /https:\/\/claude\.ai\/code\/(?:session|cse)_[A-Za-z0-9_-]+/u;
 
@@ -47,7 +51,10 @@ export function lastTerminalLine(raw: string): string | null {
 }
 
 export function asksFolderTrust(raw: string): boolean {
-  return TRUST_PROMPT.test(terminalText(raw).replace(/\s+/gu, " "));
+  const compact = terminalText(raw)
+    .replace(/[\s\u2019']+/gu, "")
+    .toLowerCase();
+  return TRUST_PROMPTS.some((prompt) => compact.includes(prompt.replaceAll("'", "")));
 }
 
 export interface CloudSessionProcess {
@@ -89,7 +96,7 @@ function launchFailure(detail: string, retryable = true): CloudLaunchFailed {
   return new CloudLaunchFailed({ detail, retryable });
 }
 
-function launchCloudSession(
+export function launchCloudSession(
   program: string,
   args: readonly string[],
   folder: string,
@@ -98,7 +105,9 @@ function launchCloudSession(
   return Effect.callback<string, CloudLaunchFailed>((resume) => {
     let output = "";
     let done = false;
-    const child = spawn(program, [...args], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    let trustAnswered = false;
+    const child = spawn(program, [...args], { cwd: folder, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    child.stdin?.on("error", () => undefined);
     const finish = (effect: Effect.Effect<string, CloudLaunchFailed>) => {
       if (done) return;
       done = true;
@@ -114,8 +123,15 @@ function launchCloudSession(
       output = (output + chunk).slice(-OUTPUT_TAIL);
       const url = cloudSessionUrl(terminalText(output));
       if (url) finish(Effect.succeed(url));
-      else if (asksFolderTrust(output))
-        finish(Effect.fail(launchFailure(sourceText("error.agent.cloudFolderNotTrusted", { folder }), false)));
+      else if (asksFolderTrust(output)) {
+        if (trustAnswered) {
+          finish(Effect.fail(launchFailure(sourceText("error.agent.cloudFolderNotTrusted", { folder }), false)));
+          return;
+        }
+        trustAnswered = true;
+        output = "";
+        child.stdin?.write("\r");
+      }
     };
     child.stdout?.setEncoding("utf8").on("data", read);
     child.stderr?.setEncoding("utf8").on("data", read);
@@ -125,7 +141,9 @@ function launchCloudSession(
       finish(
         url
           ? Effect.succeed(url)
-          : Effect.fail(launchFailure(lastTerminalLine(output) ?? `The Claude CLI ended with code ${code}.`)),
+          : asksFolderTrust(output)
+            ? Effect.fail(launchFailure(sourceText("error.agent.cloudFolderNotTrusted", { folder }), false))
+            : Effect.fail(launchFailure(lastTerminalLine(output) ?? `The Claude CLI ended with code ${code}.`)),
       );
     });
     return Effect.sync(() => {
