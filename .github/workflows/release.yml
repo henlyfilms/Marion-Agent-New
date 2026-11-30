@@ -59,7 +59,12 @@ jobs:
             IFS=. read -r major minor patch <<< "$latest"
             version="$major.$minor.$((patch + 1))"
           fi
-          npm pkg set "version=$version"
+          VERSION="$version" node -e '
+            const fs = require("node:fs");
+            const source = fs.readFileSync("package.json", "utf8");
+            fs.writeFileSync("package.json", source.replace(/("version"\s*:\s*")[^"]*(")/, `$1${process.env.VERSION}$2`));
+          '
+          test "$(node -p "require('./package.json').version")" = "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Marion Agent $version" >> "$GITHUB_STEP_SUMMARY"
 
