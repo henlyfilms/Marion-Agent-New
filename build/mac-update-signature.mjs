@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -22,6 +22,24 @@ function makeSigningKeychain(folder) {
   const certificate = join(folder, "certificate.pem");
   const bundle = join(folder, "identity.p12");
   const keychain = join(folder, "signing.keychain-db");
+  const config = join(folder, "openssl.cnf");
+  writeFileSync(
+    config,
+    [
+      "[req]",
+      "distinguished_name = name",
+      "x509_extensions = code_signing",
+      "prompt = no",
+      "[name]",
+      `CN = ${SIGNING_NAME}`,
+      "[code_signing]",
+      "basicConstraints = CA:false",
+      "keyUsage = critical, digitalSignature",
+      "extendedKeyUsage = critical, codeSigning",
+      "subjectKeyIdentifier = hash",
+      "",
+    ].join("\n"),
+  );
   run("openssl", [
     "req",
     "-x509",
@@ -35,14 +53,8 @@ function makeSigningKeychain(folder) {
     key,
     "-out",
     certificate,
-    "-subj",
-    `/CN=${SIGNING_NAME}`,
-    "-addext",
-    "basicConstraints=CA:false",
-    "-addext",
-    "keyUsage=digitalSignature",
-    "-addext",
-    "extendedKeyUsage=codeSigning",
+    "-config",
+    config,
   ]);
   run("openssl", [
     "pkcs12",
