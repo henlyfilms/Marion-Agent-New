@@ -15,6 +15,7 @@ import { ThreadHeader } from "@marion/ui/features/conversation/threads/ThreadHea
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { useHandsOffEntry } from "../hands-off/hands-off-entry";
 import { useConversationViewScope } from "./conversation-scope";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
@@ -50,6 +51,8 @@ export function ConversationHeader() {
     moveThreadToPanel,
     startNewThread,
   } = useConversationViewScope();
+  const handsOffEntry = useHandsOffEntry();
+  const openHandsOff = () => (!channel && props.agent ? () => void handsOffEntry.enter() : undefined);
   const runningThreads = () => props.threads?.running ?? 0;
   const openMainChat = () => {
     const header = props.threads?.header;
@@ -166,6 +169,7 @@ export function ConversationHeader() {
         </Show>
       }
       pinnedMessages={pinnedMessages()}
+      onHandsOff={openHandsOff()}
     />
   );
 }

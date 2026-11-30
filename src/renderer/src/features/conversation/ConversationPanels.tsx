@@ -41,6 +41,7 @@ import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { openedAttachmentUrl } from "./attachment-preview";
+import { ConversationHandsOff } from "./ConversationHandsOff";
 import { ConversationSideThread } from "./ConversationSideThread";
 import { isChatVisualAppShortcut } from "./chat-visual-shortcuts";
 import { htmlAttachmentPageUrl } from "./chat-visual-url";
@@ -77,11 +78,12 @@ import { conversationOwnerId } from "./stores/composer-store";
 
 function VoiceConversationPane(pill: VoicePillPresence) {
   const controller = useConversationController();
-  const { props, channel } = useConversationViewScope();
+  const { props, channel, handsOffShown } = useConversationViewScope();
   const running = untrack(() => {
     const ownerId = conversationOwnerId(props);
     return ownerId ? controller.voiceSessions.running(ownerId) : null;
   });
+  if (untrack(handsOffShown)) return <VoiceConversation kind="transcribed" open={pill.open} onClosed={pill.onClosed} />;
   if (channel) return <VoiceConversation kind={running ?? "transcribed"} open={pill.open} onClosed={pill.onClosed} />;
   const codex = untrack(() => codexLiveAccess(props.agentStatus.providers) !== "signIn");
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running ?? (codex ? null : "transcribed"));
@@ -106,7 +108,7 @@ interface VoicePillPresence {
 
 function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversationKind; port?: CodexLivePort }) {
   const controller = useConversationController();
-  const { props, channel, startVoiceConversation, endVoiceConversation } = useConversationViewScope();
+  const { props, channel, startVoiceConversation, endVoiceConversation, handsOffShown } = useConversationViewScope();
   const agentId = untrack(() => conversationOwnerId(props));
   if (!agentId) return null;
   const serverId = untrack(() => props.server?.id ?? LOCAL_SERVER_ID);
@@ -118,12 +120,20 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
       : startVoiceConversation(agentId),
   );
   const talkMode = useVoiceTalkMode();
-  createEffect(talkMode, (mode) => conversation.setTalkMode(mode));
+  const handsOff = untrack(handsOffShown);
+  createEffect(
+    () => (handsOff ? "open" : talkMode()),
+    (mode) => conversation.setTalkMode(mode),
+  );
   const talkKey = useVoiceTalkKey(() => props.platform);
   const transcribed = kind === "transcribed";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
   const cycleSpeed = transcribed ? cycleSpeechSpeed : undefined;
   const pillAgent = () => (channel ? channel.voiceAgent() : props.agent);
+  if (handsOff)
+    return (
+      <Show when={props.agent}>{(agent) => <ConversationHandsOff conversation={conversation} agent={agent()} />}</Show>
+    );
   return (
     <Show when={pillAgent()}>
       {(agent) => (
@@ -234,6 +244,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     installedSkillsLoadFailed,
     mcpServers,
     voiceConversationOpen,
+    handsOffShown,
     panelSubagentId,
     shownPanelThreadId,
     openPanelThread,
@@ -258,7 +269,10 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const ownerId = conversationOwnerId(props);
     return ownerId ? `${props.server?.id ?? "local"}:${ownerId}` : null;
   };
-  const voiceKey = () => (voiceConversationOpen() && chatAgentKey()) || null;
+  const voiceKey = () => {
+    const key = (voiceConversationOpen() && chatAgentKey()) || null;
+    return key && handsOffShown() ? `${key}:hands-off` : key;
+  };
   const [voicePill, setVoicePill] = createSignal<{ key: string } | null>(null);
   const [voicePillClosing, setVoicePillClosing] = createSignal(false);
   createEffect(

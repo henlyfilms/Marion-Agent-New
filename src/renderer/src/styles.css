@@ -37,6 +37,7 @@
 @import "@marion/ui/styles/provider-code-login.css";
 @import "@marion/ui/styles/scroll-edges.css";
 @import "@marion/ui/features/conversation/conversation.css";
+@import "@marion/ui/features/hands-off/hands-off.css";
 @import "./features/conversation/composer-extras.css";
 @import "@marion/ui/features/channels/channel-avatar.css";
 @import "./features/channels/channels.css";

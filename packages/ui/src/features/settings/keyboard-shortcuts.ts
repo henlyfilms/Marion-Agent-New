@@ -22,6 +22,7 @@ export const SHORTCUT_COMMANDS = [
   "forward",
   "toggleSidebar",
   "showShortcuts",
+  "handsOff",
 ] as const;
 
 export type ShortcutCommand = (typeof SHORTCUT_COMMANDS)[number];
@@ -72,6 +73,7 @@ const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
   forward: { mac: chord("BracketRight", { meta: true }, true), other: chord("ArrowRight", { alt: true }, false) },
   toggleSidebar: both("KeyB", { primary: true }),
   showShortcuts: both("Slash", { primary: true }),
+  handsOff: both("KeyH", { primary: true, shift: true }),
 };
 
 export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
@@ -88,6 +90,7 @@ export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
   forward: "settings.shortcuts.command.forward",
   toggleSidebar: "settings.shortcuts.command.toggleSidebar",
   showShortcuts: "settings.shortcuts.command.showShortcuts",
+  handsOff: "settings.shortcuts.command.handsOff",
 };
 
 export type FixedShortcut = "openSettings" | "stopAllAgents" | "switchServer" | "zoom";

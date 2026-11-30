@@ -26,6 +26,7 @@ export { default as BriefcaseBusiness } from "lucide-solid/icons/briefcase-busin
 export { default as BringToFront } from "lucide-solid/icons/bring-to-front";
 
 export { default as CalendarClock } from "lucide-solid/icons/calendar-clock";
+export { default as CarFront } from "lucide-solid/icons/car-front";
 
 export { default as ChartArea } from "lucide-solid/icons/chart-area";
 export { default as ChartNoAxesColumnIncreasing } from "lucide-solid/icons/chart-no-axes-column-increasing";
