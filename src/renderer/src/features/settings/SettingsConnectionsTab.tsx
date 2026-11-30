@@ -1,4 +1,9 @@
-import { MARION_LIFE_KEY_LIMIT, type MarionLifeState, type SetMarionLifeOptionsInput } from "@marion/contracts/ipc";
+import {
+  COMPOSIO_CONNECT_URL,
+  MARION_LIFE_KEY_LIMIT,
+  type MarionLifeState,
+  type SetMarionLifeOptionsInput,
+} from "@marion/contracts/ipc";
 import {
   Alert,
   AlertContent,
@@ -26,7 +31,7 @@ export function SettingsConnectionsTab() {
   const [state, setState] = createSignal<MarionLifeState | null>(null);
   const [keyDraft, setKeyDraft] = createSignal("");
   const [testNote, setTestNote] = createSignal<string | null>(null);
-  const [composioUrl, setComposioUrl] = createSignal("");
+  const [composioUrl, setComposioUrl] = createSignal(COMPOSIO_CONNECT_URL);
   const [composioKey, setComposioKey] = createSignal("");
   const [composioNote, setComposioNote] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);

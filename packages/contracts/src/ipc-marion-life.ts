@@ -6,7 +6,10 @@ export const MARION_LIFE_ENDPOINT = "https://marionberry.app/api/mcp";
 export const MARION_LIFE_KEY_LIMIT = 512;
 
 export const COMPOSIO_MCP_SERVER_NAME = "composio";
-const COMPOSIO_API_KEY_HEADER = "x-api-key";
+const COMPOSIO_PROJECT_KEY_HEADER = "x-api-key" as const;
+const COMPOSIO_CONSUMER_KEY_HEADER = "x-consumer-api-key" as const;
+const COMPOSIO_CONNECT_HOST = "connect.composio.dev";
+export const COMPOSIO_CONNECT_URL = `https://${COMPOSIO_CONNECT_HOST}/mcp`;
 export const COMPOSIO_KEY_LIMIT = 512;
 
 export interface MarionLifeOutboxStatus {
@@ -62,6 +65,11 @@ export interface ConnectivityNotice {
   downForMs: number | null;
 }
 
+function composioKeyHeader(url: string, apiKey: string) {
+  const connect = URL.parse(url.trim())?.hostname === COMPOSIO_CONNECT_HOST;
+  return connect || apiKey.trim().startsWith("ck_") ? COMPOSIO_CONSUMER_KEY_HEADER : COMPOSIO_PROJECT_KEY_HEADER;
+}
+
 export function composioServerConfig(input: AddComposioServerInput, id = ""): McpServerConfig {
   return {
     id,
@@ -74,7 +82,9 @@ export function composioServerConfig(input: AddComposioServerInput, id = ""): Mc
     envPassthrough: [],
     workingDirectory: "",
     url: input.url.trim(),
-    headers: input.apiKey.trim() ? [{ key: COMPOSIO_API_KEY_HEADER, value: input.apiKey.trim() }] : [],
+    headers: input.apiKey.trim()
+      ? [{ key: composioKeyHeader(input.url, input.apiKey), value: input.apiKey.trim() }]
+      : [],
   };
 }
 

@@ -363,7 +363,7 @@ export const messages = defineMessages("settings", {
     "Every 5 minutes, tell Marion Life that this Mac is on (time, app version and counts only). Marion Life cannot receive it yet.",
   "settings.connections.composio.title": "Composio",
   "settings.connections.composio.description":
-    "Add Composio as an MCP server. Copy the MCP server URL and the API key from Composio. Agents can read with Composio tools; each change asks you first.",
+    "Add Composio as an MCP server. In the Composio dashboard, open Install and copy the MCP key (it starts with ck_). Agents can read with Composio tools; each change asks you first.",
   "settings.connections.composio.url": "Composio MCP URL",
   "settings.connections.composio.key": "Composio API key",
   "settings.connections.composio.add": "Add Composio",

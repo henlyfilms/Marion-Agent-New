@@ -14,5 +14,7 @@
 - The macOS traffic lights no longer cover the back and forward buttons.
 - Agents can use folders under Desktop, Documents and Downloads that you add in their settings. When
   macOS blocks a folder, the agent tells you how to allow it and does not ask you to add it again.
+- Settings > Connections > Composio fills in the Composio Connect URL and sends the key in the
+  header that Composio Connect reads. Before, a Composio Connect key gave an error.
 - A coder run finds a folder by its parent name, for example "Marion Life" for
   `Marion Life/main`.
