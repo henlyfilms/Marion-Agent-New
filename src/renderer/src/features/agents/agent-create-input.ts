@@ -2,7 +2,10 @@ import type { CreateAgentInput } from "@marion/contracts/ipc";
 import { createAgentInitialMessage } from "@marion/ui/features/agents/agent-initial-message";
 import type { FirstAgentDraft } from "@marion/ui/features/agents/FirstAgentSetup";
 
-export type NewAgentDraft = Pick<FirstAgentDraft, "name" | "purpose" | "avatarSeed" | "avatarHue" | "avatarColor"> &
+export type NewAgentDraft = Pick<
+  FirstAgentDraft,
+  "name" | "purpose" | "avatarSeed" | "avatarHue" | "avatarColor" | "avatarShape"
+> &
   Partial<Pick<FirstAgentDraft, "provider" | "model" | "reasoningEffort" | "providerAccountId">>;
 
 export function newAgentInput(
@@ -17,6 +20,7 @@ export function newAgentInput(
     avatarSeed: draft.avatarSeed,
     avatarHue: draft.avatarHue,
     avatarColor: draft.avatarColor ?? null,
+    ...(draft.avatarShape ? { avatarShape: draft.avatarShape } : {}),
     ...(createModelSupported && !followsDefaults && draft.provider && draft.model
       ? {
           provider: draft.provider,

@@ -43,6 +43,7 @@ import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields
 import type { TurnContext } from "./agent/turn-context";
 import type { AgentClient } from "./agent-client";
 import { ANTIGRAVITY_TOKEN_FILE, importAntigravityToken, readAntigravityEmail } from "./antigravity-token-import";
+import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
 import { ClaudeAgentClient } from "./claude-client";
 import {
@@ -312,10 +313,14 @@ function antigravityAppDataDir(env: Readonly<Record<string, string | undefined>>
   return join(antigravityGeminiHome(env), ANTIGRAVITY_APP_DATA);
 }
 
-const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => [
-  "acp",
+const antigravityFolderFlags = (env: Readonly<Record<string, string | undefined>>): readonly string[] => [
   `${GEMINI_DIR_FLAG}${antigravityGeminiHome(env)}`,
   `--app-data-dir=${ANTIGRAVITY_APP_DATA}`,
+];
+
+const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => [
+  "acp",
+  ...antigravityFolderFlags(env),
 ];
 
 function antigravityAccountStatePaths(context: ProviderClientContext) {
@@ -1013,6 +1018,15 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         mcpToolRuntimes: context.mcpToolRuntimes,
         mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("antigravity"),
+        readRateLimits: (_connection, model, runCli) =>
+          antigravityUsesSavedKey(context)
+            ? Effect.succeed({ rateLimits: null, rateLimitsByLimitId: null })
+            : readAntigravityUsage(runCli, {
+                cli,
+                flags: antigravityFolderFlags({ ...process.env, ...context.accountEnvironment }),
+                cwd: discoveryFolder("antigravity"),
+                model,
+              }),
         readAccount: () =>
           antigravityUsesSavedKey(context)
             ? Effect.succeed({ email: null })

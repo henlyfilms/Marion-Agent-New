@@ -4,7 +4,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AGENT_PROVIDERS, decodeUsageTokens, type UsageTokens } from "@marion/contracts/ipc";
+import {
+  type AccountUsage,
+  type AccountUsageLimit,
+  AGENT_PROVIDERS,
+  agentProviderDescriptor,
+  decodeUsageTokens,
+  type UsageTokens,
+} from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 
@@ -22,6 +29,35 @@ process.env.HOME = home;
 process.env.GEMINI_HOME = geminiHome;
 process.env.MARION_ANTIGRAVITY_PATH = fakeAgy;
 process.env.FAKE_AGY_LOG = logPath;
+const hoursFromNow = (hours: number) => Math.floor(Date.now() / 3_600_000 + hours) * 3_600_000;
+const PRO_SESSION_RESET = hoursFromNow(2);
+const PRO_WEEK_RESET = hoursFromNow(72);
+const FLASH_SESSION_RESET = hoursFromNow(3);
+const FLASH_WEEK_RESET = hoursFromNow(96);
+const bucket = (window: string, remaining: number, reset: number, disabled = false) => ({
+  id: `${window}-${remaining}`,
+  name: `${window} remaining`,
+  window,
+  remaining_fraction: remaining,
+  reset_time: new Date(reset).toISOString(),
+  disabled,
+});
+process.env.FAKE_AGY_USAGE_GROUPS = JSON.stringify([
+  {
+    name: "Gemini 3 Pro",
+    buckets: [
+      bucket("weekly", 0.75, PRO_WEEK_RESET),
+      bucket("5h", 0.25, PRO_SESSION_RESET),
+      bucket("daily", 0, PRO_SESSION_RESET, true),
+    ],
+  },
+  {
+    name: "Gemini Flash Models",
+    buckets: [bucket("5h", 0.125, FLASH_SESSION_RESET), bucket("weekly", 0.5, FLASH_WEEK_RESET)],
+  },
+  { name: "Claude", buckets: [bucket("5h", 0, FLASH_SESSION_RESET)] },
+  { name: "Retired", buckets: [bucket("5h", 0.5, FLASH_SESSION_RESET, true)] },
+]);
 mkdirSync(home, { recursive: true });
 
 const googleRequests: string[] = [];
@@ -50,6 +86,21 @@ if (process.argv[2] === "--version") {
 const fs = require("node:fs");
 const NL = String.fromCharCode(10);
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify({ pid: process.pid, ...entry }) + NL);
+if (process.argv.includes("--print")) {
+  const answer = process.env.FAKE_AGY_USAGE_ANSWER ?? "report";
+  log({ usage: process.argv.slice(2), answer, wsl: process.env.WSL_DISTRO_NAME ?? null, cwd: process.cwd() });
+  if (answer === "fail") {
+    process.stderr.write("fake usage failure detail" + NL);
+    process.exit(3);
+  }
+  if (answer === "text") {
+    process.stdout.write("Unknown command: /usage" + NL);
+    process.exit(0);
+  }
+  const groups = answer === "empty" ? [] : JSON.parse(process.env.FAKE_AGY_USAGE_GROUPS);
+  process.stdout.write("Loading Antigravity" + NL + JSON.stringify({ command: { name: "usage", data: { groups } } }) + NL);
+  process.exit(0);
+}
 log({ start: true });
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
 const MODEL = "gemini-3-pro";
@@ -110,7 +161,17 @@ const report: {
   model?: string;
   cases: CaseReport[];
   analytics?: { processedTokens: number; turns: number; missingUsageTurns: number };
-  planUsage?: { windows: number; googleRequests: string[]; prompts: number };
+  planUsage?: {
+    reportsUsage: boolean;
+    rail: AccountUsageLimit | null;
+    agent: AccountUsageLimit | null;
+    emptyReport: AccountUsageLimit | null;
+    failedRead: AccountUsageLimit | null;
+    textAnswer: AccountUsageLimit | null;
+    usageRuns: { argv: string[]; answer: string; wsl: string | null; cwd: string }[];
+    googleRequests: string[];
+    prompts: number;
+  };
   passed: boolean;
   error?: string;
 } = { cases: [], passed: false };
@@ -150,6 +211,10 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 interface LogEntry {
   pid: number;
   start?: boolean;
+  usage?: string[];
+  answer?: string;
+  wsl?: string | null;
+  cwd?: string;
   method?: string;
   sessionId?: string | null;
   prompt?: string;
@@ -303,16 +368,96 @@ try {
   );
 
   const promptsBefore = protocol().filter((entry) => entry.prompt !== undefined).length;
-  const plan = await runCauseEffect(agents.getUsage(agent.id));
+  const gemini = (usage: AccountUsage) => usage.limits.find((limit) => limit.id === "antigravity") ?? null;
+  const agentReading = async (answer: string) => {
+    process.env.FAKE_AGY_USAGE_ANSWER = answer;
+    return gemini(await runCauseEffect(agents.getUsage(agent.id)));
+  };
+  process.env.FAKE_AGY_USAGE_ANSWER = "report";
+  const rail = gemini(await runCauseEffect(agents.getUsage()));
+  const agentLimit = await agentReading("report");
+  const emptyReport = await agentReading("empty");
+  const failedRead = await agentReading("fail");
+  const textAnswer = await agentReading("text");
+  const runsBeforeRepeat = protocol().filter((entry) => entry.usage).length;
+  await agentReading("text");
+  const repeatedRuns = protocol().filter((entry) => entry.usage).length - runsBeforeRepeat;
   const prompts = protocol().flatMap((entry) => (entry.prompt === undefined ? [] : [entry.prompt]));
   report.planUsage = {
-    windows: plan.limits.filter((limit) => limit.primary || limit.secondary).length,
+    reportsUsage: agentProviderDescriptor("antigravity").reportsUsage,
+    rail,
+    agent: agentLimit,
+    emptyReport,
+    failedRead,
+    textAnswer,
+    usageRuns: protocol().flatMap((entry) =>
+      entry.usage
+        ? [{ argv: entry.usage, answer: entry.answer ?? "", wsl: entry.wsl ?? null, cwd: entry.cwd ?? "" }]
+        : [],
+    ),
     googleRequests: [...googleRequests],
     prompts: prompts.length,
   };
-  assert.equal(report.planUsage.windows, 0, "Gemini shows no plan usage");
+  assert.equal(report.planUsage.reportsUsage, true, "Gemini reports plan usage");
+  const proGroup = {
+    name: "Gemini 3 Pro",
+    models: ["gemini 3 pro"],
+    primary: { usedPercent: 75, windowDurationMins: 300, resetsAt: PRO_SESSION_RESET / 1_000 },
+    secondary: { usedPercent: 25, windowDurationMins: 10_080, resetsAt: PRO_WEEK_RESET / 1_000 },
+  };
+  const flashGroup = {
+    name: "Gemini Flash Models",
+    models: ["gemini flash"],
+    primary: { usedPercent: 87.5, windowDurationMins: 300, resetsAt: FLASH_SESSION_RESET / 1_000 },
+    secondary: { usedPercent: 50, windowDurationMins: 10_080, resetsAt: FLASH_WEEK_RESET / 1_000 },
+  };
+  const claudeGroup = {
+    name: "Claude",
+    models: ["claude"],
+    primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: FLASH_SESSION_RESET / 1_000 },
+    secondary: null,
+  };
+  assert.deepEqual(
+    rail,
+    {
+      id: "antigravity",
+      primary: flashGroup.primary,
+      secondary: flashGroup.secondary,
+      groups: [proGroup, flashGroup, claudeGroup],
+    },
+    "the rail ring shows the most used Gemini group, and the card lists every group that is not disabled",
+  );
+  assert.deepEqual(
+    agentLimit && { primary: agentLimit.primary, secondary: agentLimit.secondary },
+    { primary: proGroup.primary, secondary: proGroup.secondary },
+    "the agent's reading is the group of its model",
+  );
+  assert.equal(emptyReport, null, "a report with no buckets shows no usage");
+  assert.equal(failedRead, null, "a failed usage command shows no usage");
+  assert.equal(textAnswer, null, "an answer that is not a usage report shows no usage");
+  assert.equal(repeatedRuns, 0, "a CLI that gave no usage report is not asked again");
+  const geminiHomeFlag = `--gemini-dir=${geminiHome}`;
+  assert.ok(report.planUsage.usageRuns.length >= 5, "each reading runs the usage command");
+  for (const run of report.planUsage.usageRuns) {
+    assert.deepEqual(
+      run.argv,
+      [
+        geminiHomeFlag,
+        "--app-data-dir=antigravity-acp",
+        "--mode",
+        "plan",
+        "--print",
+        "/usage",
+        "--output-format",
+        "json",
+      ],
+      "the usage command reads the agent's own Gemini folders",
+    );
+    assert.equal(run.wsl, "Marion Agent", "the usage command reads the token file like the ACP server");
+    assert.notEqual(resolve(run.cwd), resolve(process.cwd()), "the usage command runs in a private folder");
+  }
   assert.deepEqual(report.planUsage.googleRequests, [], "the usage read sends nothing to Google");
-  assert.equal(prompts.length, promptsBefore, "the usage read sends no prompt");
+  assert.equal(prompts.length, promptsBefore, "the usage read sends no ACP prompt");
   assert.ok(
     prompts.every((prompt) => !prompt.startsWith("/usage")),
     "no prompt is `/usage`",

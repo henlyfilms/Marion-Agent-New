@@ -187,8 +187,9 @@ export class AcpConnection {
     this: AcpConnection,
     argv: readonly string[],
     timeoutMs: number,
-  ): Effect.fn.Return<void, ProviderClientOperationError> {
-    yield* Effect.tryPromise({
+    cwd?: string,
+  ): Effect.fn.Return<string, ProviderClientOperationError> {
+    const { stdout } = yield* Effect.tryPromise({
       try: (signal) => {
         const direct = cliSpawnTarget(this.options.cli.executable, argv);
         const target = this.options.confine ? this.options.confine(direct) : direct;
@@ -196,6 +197,7 @@ export class AcpConnection {
           signal,
           timeout: timeoutMs,
           maxBuffer: 64 * 1024,
+          ...(cwd === undefined ? {} : { cwd }),
           env: {
             ...process.env,
             ...cliPathEnvironment(this.options.cli),
@@ -207,6 +209,7 @@ export class AcpConnection {
       },
       catch: providerFailure,
     });
+    return stdout;
   });
 
   readonly stop = Effect.fn("AcpConnection.stop")(function* (

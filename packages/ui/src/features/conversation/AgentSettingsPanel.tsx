@@ -126,6 +126,7 @@ import {
 } from "solid-js";
 import { useText } from "../../text";
 import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
+import { BERRY_SHAPE_LABEL_KEYS } from "../agents/berry-shape-labels";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
 import { AgentChatColorRow } from "../settings/ChatColorSetting";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
@@ -246,33 +247,6 @@ interface AgentTextFields {
   name: string;
   title: string;
 }
-
-const BERRY_SHAPE_LABEL_KEYS = {
-  marionberry: "agentSettings.avatar.berryShape.marionberry",
-  blueberry: "agentSettings.avatar.berryShape.blueberry",
-  funkyberry: "agentSettings.avatar.berryShape.funkyberry",
-  star: "agentSettings.avatar.berryShape.star",
-  heart: "agentSettings.avatar.berryShape.heart",
-  cloud: "agentSettings.avatar.berryShape.cloud",
-  ghost: "agentSettings.avatar.berryShape.ghost",
-  rocket: "agentSettings.avatar.berryShape.rocket",
-  cat: "agentSettings.avatar.berryShape.cat",
-  bunny: "agentSettings.avatar.berryShape.bunny",
-  mushroom: "agentSettings.avatar.berryShape.mushroom",
-  cactus: "agentSettings.avatar.berryShape.cactus",
-  robot: "agentSettings.avatar.berryShape.robot",
-  chip: "agentSettings.avatar.berryShape.chip",
-  gear: "agentSettings.avatar.berryShape.gear",
-  sun: "agentSettings.avatar.berryShape.sun",
-  flower: "agentSettings.avatar.berryShape.flower",
-  gem: "agentSettings.avatar.berryShape.gem",
-  pyramid: "agentSettings.avatar.berryShape.pyramid",
-  drop: "agentSettings.avatar.berryShape.drop",
-  bubble: "agentSettings.avatar.berryShape.bubble",
-  capsule: "agentSettings.avatar.berryShape.capsule",
-  ufo: "agentSettings.avatar.berryShape.ufo",
-  plus: "agentSettings.avatar.berryShape.plus",
-} as const satisfies Record<AgentAvatarShape, AppTextKey>;
 
 interface AvatarEditor {
   hue: AvatarHue | null;

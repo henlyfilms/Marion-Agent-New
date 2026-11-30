@@ -1255,6 +1255,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       description: input.description,
       avatarSeed: input.avatarSeed,
       avatarHue: input.avatarHue,
+      ...(input.avatarShape === undefined ? {} : { avatarShape: input.avatarShape }),
       ...(input.provider === undefined ? {} : { provider: input.provider }),
       ...(input.model === undefined ? {} : { model: input.model }),
       ...(input.reasoningEffort === undefined ? {} : { reasoningEffort: input.reasoningEffort }),
