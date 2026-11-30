@@ -41,6 +41,7 @@ import { messages as sitePage } from "./sitePage";
 import { messages as skill } from "./skill";
 import { source } from "./source";
 import { messages as startup } from "./startup";
+import { messages as stats } from "./stats";
 import { messages as team } from "./team";
 import { messages as uiBlock } from "./uiBlock";
 import { messages as update } from "./update";
@@ -101,6 +102,7 @@ export const en = {
   ...uiBlock,
   ...sitePage,
   ...crm,
+  ...stats,
 } as const satisfies MessageCatalog;
 
 export type AppMessages = typeof en;

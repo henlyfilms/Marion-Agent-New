@@ -247,6 +247,7 @@ import { createMockRoutineFeed } from "./mock-routine-feed";
 import { createMockSessions, previewWorkRunMessages } from "./mock-sessions";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
 import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
+import { mockMarionStats } from "./mock-stats";
 import { createMockStorage } from "./mock-storage";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
 import { createMockVault } from "./mock-vault";
@@ -1629,6 +1630,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       }),
       discard: async () => undefined,
     },
+    marionStats: mockMarionStats(() => agents),
     marionLife: (() => {
       let state: MarionLifeState = {
         hasKey: false,

@@ -4,7 +4,7 @@ import { createCrmEnabled } from "../crm/crm-enabled";
 import { desktopCrmHost } from "../crm/crm-port";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "sessions" | "workflows" | "library" | "crm";
+type HostPaneView = "usage" | "schedule" | "tasks" | "sessions" | "workflows" | "library" | "crm" | "stats";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -67,6 +67,10 @@ const context = createSimpleContext({
       open("library", serverId, source);
     }
 
+    function openStats(serverId: string, source: HTMLElement | null) {
+      open("stats", serverId, source);
+    }
+
     function openCrm(serverId: string, source: HTMLElement | null, connectors = false) {
       setCrmConnectorsRequest(connectors ? serverId : undefined);
       open("crm", serverId, source);
@@ -102,6 +106,7 @@ const context = createSimpleContext({
       workflowRequest,
       takeWorkflowRequest: () => setWorkflowRequest(undefined),
       openLibrary,
+      openStats,
       openCrm,
       crmEnabled: crm.enabled,
       crmConnectorsRequest,

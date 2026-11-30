@@ -16,6 +16,7 @@ export interface SettingsPort {
   webhookRelay: MarionDesktopApi["webhookRelay"];
   linuxComputer: MarionDesktopApi["linuxComputer"];
   marionImport: MarionDesktopApi["marionImport"];
+  marionStats: Pick<MarionDesktopApi["marionStats"], "importStats">;
   learning: MarionDesktopApi["learning"];
   getAgentMemoryLimitPreference: MarionDesktopApi["getAgentMemoryLimitPreference"];
   getAppBehaviorPreference: MarionDesktopApi["getAppBehaviorPreference"];

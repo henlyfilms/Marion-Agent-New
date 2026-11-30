@@ -94,6 +94,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
       onSessions={windowPage.openSessions}
       onUsage={windowPage.openUsage}
+      onStats={windowPage.openStats}
       onLibrary={serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
       onProviders={openProviders()}
       onCrm={crmRailAction()}

@@ -6,6 +6,9 @@ export const AgentUsagePanel = lazy(() =>
 export const LibraryPanel = lazy(() =>
   import("./features/files/LibraryPanel").then((module) => ({ default: module.LibraryPanel })),
 );
+export const StatsPage = lazy(() =>
+  import("./features/stats/StatsPage").then((module) => ({ default: module.StatsPage })),
+);
 export const CrmPage = lazy(() => import("./features/crm/CrmPage").then((module) => ({ default: module.CrmPage })));
 export const GlobalSearch = lazy(() =>
   import("@marion/ui/components/GlobalSearch").then((module) => ({ default: module.GlobalSearch })),

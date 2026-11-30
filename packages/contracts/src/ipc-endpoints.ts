@@ -385,6 +385,7 @@ import type {
   SetMarionLifeKeyInput,
   SetMarionLifeOptionsInput,
 } from "./ipc-marion-life";
+import type { MarionStatsImportResult, MarionStatsInput, MarionStatsSummary } from "./ipc-marion-stats";
 import type { McpAccessSnapshot, SetMcpAccessInput } from "./ipc-mcp-access";
 import type {
   CancelMcpSignInInput,
@@ -867,6 +868,10 @@ export const IPC_ENDPOINTS = {
     choose: request<undefined, MarionImportPreview | null>()("marion-import:choose"),
     apply: request<ApplyMarionImportInput, MarionImportResult>()("marion-import:apply"),
     discard: request<string, void>()("marion-import:discard"),
+  },
+  marionStats: {
+    importStats: request<undefined, MarionStatsImportResult | null>()("marion-stats:import"),
+    summary: request<MarionStatsInput, MarionStatsSummary>()("marion-stats:summary"),
   },
   screenshots: {
     listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),
@@ -1604,6 +1609,7 @@ export const IPC_GROUP_PATHS = {
   linuxComputer: "linuxComputer",
   learning: "learning",
   marionImport: "marionImport",
+  marionStats: "marionStats",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",
   customProviders: "customProviders",

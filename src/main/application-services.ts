@@ -80,6 +80,7 @@ import { spawnDockerCli } from "../backend/linux-computer/docker-cli";
 import { makeDockerRuntime } from "../backend/linux-computer/docker-runtime";
 import { MailboxStore } from "../backend/mailbox-store";
 import { MarionDatabase } from "../backend/marion-database";
+import { MarionStatsStore } from "../backend/marion-stats/marion-stats-store";
 import { McpOAuth } from "../backend/mcp-oauth-provider";
 import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
@@ -256,6 +257,7 @@ import {
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
+import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
 import { MARION_IMPORT_REPORT_DIRECTORY, MarionImportService } from "./marion-import/marion-import-service";
 import {
   createMarionImportTargets,
@@ -271,6 +273,7 @@ import {
   MarionLifeService,
   marionLifeSettingsStore,
 } from "./marion-life-service";
+import { MarionStatsService } from "./marion-stats/marion-stats-service";
 import {
   MCP_ACCESS_FILE,
   type McpAccessControl,
@@ -632,6 +635,7 @@ export interface ApplicationServices {
   agentImport: AgentImportService;
   hermesImport: HermesImportService;
   marionImport: MarionImportService;
+  marionStats: MarionStatsService;
   learningIpc: LearningIpcDependencies;
   instanceTransfer: InstanceTransferService;
   voice: VoiceTranscriptionService;
@@ -2439,6 +2443,26 @@ export async function createApplicationServices({
     timezone: () => serverTimezone.effective(),
     reportDirectory: join(app.getPath("userData"), MARION_IMPORT_REPORT_DIRECTORY),
   });
+  const marionStats = new MarionStatsService({
+    store: new MarionStatsStore({ database: store.database }),
+    agents: () =>
+      Effect.sync(() =>
+        service.listAgents().map((agent) => ({
+          id: agent.id,
+          name: agent.name,
+          title: agent.title,
+          avatar: {
+            shape: agent.avatarShape ?? null,
+            color: agent.avatarColor ?? null,
+            stemColor: agent.avatarStemColor ?? null,
+            glow: agent.avatarGlow !== false,
+          },
+        })),
+      ),
+    linkedAgentId: (sourceId) => marionImportLedger.entries()[marionLedgerKey("agent", sourceId)]?.localId ?? null,
+    avatarColor: (color) => (color ? mappedColor(color) : null),
+    downloadsDirectory: () => app.getPath("downloads"),
+  });
   const instanceTransfer = new InstanceTransferService({
     agents: service,
     skills: { library: () => skills.requireLocalLibrary(), installLocal: (input) => skills.installLocal(input) },
@@ -2974,6 +2998,7 @@ export async function createApplicationServices({
     agentImport,
     hermesImport,
     marionImport,
+    marionStats,
     learningIpc: {
       overview: () => service.learningOverview(),
       decide: (input) => service.decideLearning(input),

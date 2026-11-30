@@ -216,7 +216,7 @@ export function parenthesizedLabel(name: string): string | null {
   return label ? label : null;
 }
 
-function mappedColor(color: string): AvatarColor | null {
+export function mappedColor(color: string): AvatarColor | null {
   const value = color.trim().toLowerCase();
   if (isAvatarColor(value)) return value;
   return NAMED_COLORS[value] ?? null;

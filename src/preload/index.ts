@@ -293,6 +293,7 @@ import {
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
+import { decodeMarionStatsImportResult, decodeMarionStatsSummary } from "./marion-stats-decoding";
 import {
   decodePasswordManagerChange,
   decodePasswordManagerResponse,
@@ -811,6 +812,10 @@ const marionApi: MarionDesktopApi = {
     choose: decodeMarionImportPreview,
     apply: decodeMarionImportResult,
     discard: decodeVoid,
+  }),
+  marionStats: bridgeGroup(IPC_ENDPOINTS.marionStats, {
+    importStats: decodeMarionStatsImportResult,
+    summary: decodeMarionStatsSummary,
   }),
   screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {
     listRecent: decodeRecentScreenshotList,
