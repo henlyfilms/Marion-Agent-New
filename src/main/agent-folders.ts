@@ -1,6 +1,6 @@
-import { readdir, realpath, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
-import { dirname, join, parse, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import {
   AGENT_FOLDER_BROWSE_LIMIT,
   AGENT_FOLDER_LIMIT,
@@ -15,6 +15,7 @@ import {
   agentFolderCoverage,
   folderInside,
 } from "@marion/contracts/ipc";
+import { isProtectedFolder, realFolder } from "../backend/agent/protected-folders";
 import { effectiveAgentFolders } from "../backend/agent/workspace-sandbox";
 import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
@@ -27,10 +28,6 @@ export interface AgentFoldersDependencies {
 
 export async function isDirectory(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null))?.isDirectory() === true;
-}
-
-export async function realFolder(path: string): Promise<string> {
-  return realpath(path).catch(() => resolve(path));
 }
 
 async function subfolders(folder: string): Promise<string[] | null> {
@@ -83,21 +80,6 @@ async function volumes(): Promise<AgentFolderBrowseEntry[]> {
 }
 
 const VOLUMES_TTL_MS = 30_000;
-
-export async function isProtectedFolder(
-  path: string,
-  roots: readonly string[],
-  sharedRoot: string,
-  userDataPath: string,
-): Promise<boolean> {
-  const [marion, userData] = await Promise.all([realFolder(dirname(sharedRoot)), realFolder(userDataPath)]);
-  return (
-    parse(path).root === path ||
-    folderInside(userData, path) ||
-    folderInside(marion, path) ||
-    [marion, userData, ...roots].some((root) => folderInside(path, root))
-  );
-}
 
 export function createAgentFolders({ service, userDataPath }: AgentFoldersDependencies) {
   let disks: { at: number; list: Promise<AgentFolderBrowseEntry[]> } | null = null;

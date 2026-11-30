@@ -76,7 +76,7 @@ export interface FolderRoots {
   granted: readonly string[];
 }
 
-export type FolderResolution = { folder: string } | { error: string };
+export type FolderResolution = { folder: string } | { ungranted: string } | { error: string };
 
 function expandHome(path: string): string {
   if (path === "~") return homedir();
@@ -94,9 +94,6 @@ function existingRealPath(path: string): string | null {
   }
 }
 
-const FOLDER_NOT_GIVEN =
-  "The owner has not given you this folder. Use your workspace or a folder from your folder list, or ask the owner to add it in your agent settings.";
-
 export function resolveCoderFolder(
   requested: string,
   roots: FolderRoots,
@@ -107,15 +104,12 @@ export function resolveCoderFolder(
   const allowed = [roots.workspace, ...roots.granted];
   const confined = (candidate: string): FolderResolution => {
     const real = realPath(candidate);
-    if (real === null)
-      return allowed.some((root) => folderInside(root, candidate))
-        ? { error: `The folder ${candidate} does not exist.` }
-        : { error: FOLDER_NOT_GIVEN };
+    if (real === null) return { error: `The folder ${candidate} does not exist.` };
     const realRoots = allowed.flatMap((root) => {
       const resolvedRoot = realPath(root);
       return resolvedRoot === null ? [] : [resolvedRoot];
     });
-    return realRoots.some((root) => folderInside(root, real)) ? { folder: real } : { error: FOLDER_NOT_GIVEN };
+    return realRoots.some((root) => folderInside(root, real)) ? { folder: real } : { ungranted: real };
   };
   const expanded = expandHome(text);
   if (isAbsolute(expanded)) return confined(resolve(expanded));
@@ -128,6 +122,22 @@ export function resolveCoderFolder(
   if (named.length === 1 && named[0] !== undefined) return confined(named[0]);
   if (named.length > 1) return { error: `Several of your folders are named ${text}. Give the absolute path.` };
   return { error: `No folder named ${text} is in your folder list.` };
+}
+
+export type FolderRefusal = "protected" | "limit";
+
+export type CoderFolderAccess = { folder: string; needsGrant: boolean } | { error: string };
+
+export function coderFolderAccess(resolved: FolderResolution, fullAccess: boolean): CoderFolderAccess {
+  if ("error" in resolved) return resolved;
+  if ("folder" in resolved) return { folder: resolved.folder, needsGrant: false };
+  return { folder: resolved.ungranted, needsGrant: !fullAccess };
+}
+
+export function folderRefusalText(refusal: FolderRefusal, folder: string): string {
+  return refusal === "protected"
+    ? `Marion Agent does not give agents ${folder}, because it holds the system or Marion Agent data. Use a folder inside it.`
+    : `You have the most folders you can have, so ${folder} cannot be added. Ask the owner to remove one in your agent settings.`;
 }
 
 export interface CoderApprovalInput {
