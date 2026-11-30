@@ -8,81 +8,57 @@ store.
 
 ## Ship a version
 
-1. In the pull request, run the release-upgrade-safety audit
-   ([skill](../.agents/skills/release-upgrade-safety/SKILL.md)) and bump the version:
+Merge to `main`. That is all. No version bump, no secrets and no terminal.
 
-   ```bash
-   bun run release:patch   # or release:minor, release:major
-   ```
+On each push to `main` that changes more than Markdown, `docs/` or `changelog.d/`, the Release
+workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner, checks it
+(`verify:update-artifacts`, `verify:package`), and publishes the release `vX.Y.Z` with the DMG, the
+ZIP, their `.blockmap` files and `latest-mac.yml`. It takes about 5 minutes. Then select Check for
+updates in the app.
 
-   Add the version to `src/renderer/src/features/updates/whats-new-releases.json` (see
-   [What's New](#whats-new)). Commit `package.json`, `CHANGELOG.md`, `changelog.d` and that file.
-2. Merge the pull request. On each push to `main`, the Release workflow
-   (`.github/workflows/release.yml`) compares the version in `package.json` with the published
-   releases. For a new version, it builds the Apple silicon app on a macOS runner, signs it,
-   checks the package, installs an update in a copy of the app
-   (`scripts/mac-update-install-e2e.ts`), and publishes the release `vX.Y.Z` with the DMG, the ZIP,
-   their `.blockmap` files and `latest-mac.yml`. A push without a version bump publishes nothing.
-3. Installed apps find the version on their next check, or when the owner selects Check for
-   updates.
+The workflow picks the version: the `package.json` version if no release has it yet, else one patch
+more than the newest release. Run `bun run release:minor` or `release:major` only to start a new
+minor or major line. A newer push cancels a run that has not published yet. To publish again, open
+the Release workflow in the Actions tab and select Run workflow.
 
-A pull request that changes the workflow, `electron-builder.yml`, the entitlements, the update
-service or the install test runs the same build and install test with a throwaway certificate, and
-publishes nothing. To publish again after a failed run, open the run in the Actions tab and select
-Re-run jobs.
+A pull request that changes the workflow, `electron-builder.yml`, the signing hook, the
+entitlements, the update service or the install test also runs a real in-app update install
+(`scripts/mac-update-install-e2e.ts`): a copy of the app checks a local feed, downloads a newer ZIP,
+restarts, and must be replaced by it. It publishes nothing.
 
-If a release is bad, ship a newer patch version. Do not replace the files of a published version.
+If a release is bad, merge a fix. Do not replace the files of a published version.
 
-## Signing certificate
+## Signature
 
-The macOS updater (Squirrel.Mac) installs an update only when it satisfies the code signature
-requirement of the running app. An ad-hoc signature changes with each build, so every release is
-signed with one self-signed certificate named `Marion Agent Local`. The same certificate also keeps
-the macOS permissions after an update. The workflow reads it from two repository secrets:
+The macOS updater (Squirrel.Mac) installs an update only when the new app satisfies the designated
+requirement of the running app. A plain ad-hoc signature requires the exact build (`cdhash`), so no
+later build could satisfy it. `build/mac-update-signature.mjs` (the `afterSign` hook) signs the app
+ad hoc with the requirement `identifier "app.marion.agent.next"`. Every build has the same
+requirement, so each one can update the one before. No certificate or secret is necessary.
 
-- `MAC_SIGNING_CERTIFICATE`: the certificate and its private key as a base64 `.p12` file.
-- `MAC_SIGNING_CERTIFICATE_PASSWORD`: the password of that `.p12` file.
-
-Set them one time:
-
-1. On the Mac, open Keychain Access. If there is no `Marion Agent Local` certificate, choose
-   Keychain Access › Certificate Assistant › Create a Certificate. Name `Marion Agent Local`,
-   Identity Type Self Signed Root, Certificate Type Code Signing.
-2. Select the certificate under My Certificates, choose File › Export Items, save it as
-   `marion-signing.p12` and set a password.
-3. Copy the file as base64:
-
-   ```bash
-   base64 -i marion-signing.p12 | pbcopy
-   ```
-
-4. On GitHub, open the repository Settings › Secrets and variables › Actions. Add
-   `MAC_SIGNING_CERTIFICATE` with the copied text and `MAC_SIGNING_CERTIFICATE_PASSWORD` with the
-   password. Delete `marion-signing.p12`.
-
-Keep the certificate. A release signed with a different certificate cannot update an installed
-app: the owner must then install that release from its DMG one time.
+The update feed and the files come from the GitHub Releases of this repository over HTTPS, and
+`electron-updater` checks the SHA-512 of the ZIP against `latest-mac.yml`. Only a person who can
+publish a release of this repository can ship an update.
 
 ## First install
 
-An app built on the Mac with `bun run dist:mac` has an ad-hoc signature, so it cannot install a
-signed update. Install the first signed release from its DMG one time:
+An app built before this change requires its exact build, so it cannot take an update. Install a
+release from its DMG one time:
 
 1. Open the [latest release](https://github.com/henlyfilms/Marion-Agent-New/releases/latest) and
    download `Marion-Agent-X.Y.Z-arm64.dmg`.
 2. Quit Marion Agent, open the DMG and drag Marion Agent to Applications. Replace the old copy.
    The data stays in `~/Library/Application Support/Marion Agent Next`.
-3. The certificate is self-signed, so macOS blocks the first start. Open System Settings › Privacy
-   & Security and select Open Anyway for Marion Agent.
+3. macOS cannot check an ad-hoc app from the internet, so it blocks the first start. Open System
+   Settings › Privacy & Security and select Open Anyway for Marion Agent.
 
 Later versions install from the Update button.
 
 ## Build on the Mac
 
-`bun run dist:mac` builds a DMG and an update ZIP without a signature identity. Use it only to try
-a build: a copy from it does not take signed updates. `bun run verify:package` checks an unpacked
-build (`bun run package`). `bun run dist:release` builds with the signing certificate in the
-keychain and publishes nothing.
+`bun run dist:mac` builds the same DMG and update ZIP as the workflow, with the same signature, so
+a local build can also take later updates. `bun run verify:package` checks an unpacked build
+(`bun run package`).
 
 ## Provider CLI pins
 
@@ -204,7 +180,7 @@ the lock, so paste it over the `cuaDriver` entry. Use the versioned `cua-driver-
 
 `bun run prepare:cua-driver` then writes `build/cua-driver/<platform>/<arch>` from the pin, verifying
 every digest before and after it installs, and `electron-builder.yml` copies that directory to
-`resources/cua-driver/<platform>/<arch>`. Every `package`, `package:*`, `dist:*` and `dist:release`
+`resources/cua-driver/<platform>/<arch>`. Every `package`, `package:*` and `dist:*`
 run does this first. The installer carries only its own target's driver, and `verify-macos-package.ts`
 checks that the driver is present and that no other platform's is.
 

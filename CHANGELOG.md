@@ -115,9 +115,8 @@ All notable changes to Marion Agent are recorded here. The project follows
   berries instead of the old plush bots.
 - Agent settings no longer show the old plush shape and eye pickers. Use the berry shapes and the
   color picker.
-- Release builds are signed with one stable certificate, so an update keeps the Microphone, Screen
-  Recording and other macOS permissions. **Install this version from its DMG one time. Later
-  versions install from the Update button.**
+- Builds have a stable ad-hoc signature, so each version can update the one before it. **Install
+  this version from its DMG one time. Later versions install from the Update button.**
 
 ### Removed
 
