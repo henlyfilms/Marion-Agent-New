@@ -139,7 +139,10 @@ async function installRelease(tag: string): Promise<void> {
 
 async function latestReleaseVersion(): Promise<string> {
   const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`, {
-    headers: { accept: "application/vnd.github+json" },
+    headers: {
+      accept: "application/vnd.github+json",
+      ...(process.env.GH_TOKEN ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}),
+    },
   });
   check(response.ok, `GitHub answered ${response.status} for the latest release.`);
   const { tag_name: tag } = z.object({ tag_name: z.string() }).parse(await response.json());
