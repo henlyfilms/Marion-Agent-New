@@ -4,7 +4,7 @@ import { createCrmEnabled } from "../crm/crm-enabled";
 import { desktopCrmHost } from "../crm/crm-port";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm";
+type HostPaneView = "usage" | "schedule" | "tasks" | "sessions" | "workflows" | "library" | "crm";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -54,6 +54,10 @@ const context = createSimpleContext({
       open("tasks", serverId, source);
     }
 
+    function openSessions(serverId: string, source: HTMLElement | null) {
+      open("sessions", serverId, source);
+    }
+
     function openWorkflows(serverId: string, source: HTMLElement | null, workflowId?: string) {
       setWorkflowRequest(workflowId === undefined ? undefined : { serverId, workflowId });
       open("workflows", serverId, source);
@@ -93,6 +97,7 @@ const context = createSimpleContext({
       openUsage,
       openSchedule,
       openTasks,
+      openSessions,
       openWorkflows,
       workflowRequest,
       takeWorkflowRequest: () => setWorkflowRequest(undefined),

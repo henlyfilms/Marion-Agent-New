@@ -9,6 +9,7 @@ import { useUsage } from "../usage/usage-context";
 export type WindowPage =
   | "agents"
   | "tasks"
+  | "sessions"
   | "schedule"
   | "workflows"
   | "usage"
@@ -120,6 +121,10 @@ const context = createSimpleContext({
       openTasks(source: HTMLElement | null) {
         const serverId = activeServerId();
         if (serverId) usage.openTasks(serverId, source);
+      },
+      openSessions(source: HTMLElement | null) {
+        const serverId = activeServerId();
+        if (serverId) usage.openSessions(serverId, source);
       },
       openSchedule(source: HTMLElement | null) {
         const serverId = activeServerId();

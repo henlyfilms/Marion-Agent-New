@@ -12,6 +12,7 @@ import type {
   HostedSiteConversationEventStatus,
   MessagePinner,
   SentMessageStats,
+  SessionList,
 } from "@marion/contracts/ipc";
 import { AgentHistoryQueries, type AgentHistorySelection } from "./database/agent-history-queries";
 import { type AgentModelChange, AgentRoster } from "./database/agent-roster";
@@ -51,6 +52,7 @@ import {
   type ProviderHistoryTurnCursor,
 } from "./database/provider-history-store";
 import { type ProviderSession, ProviderSessions } from "./database/provider-sessions";
+import { SessionListQueries } from "./database/session-list";
 import { withTransaction } from "./database/sqlite-transaction";
 import { ThreadEventCompaction, type ThreadEventCompactionBatch } from "./database/thread-event-compaction";
 import { ThreadReplay } from "./database/thread-replay";
@@ -102,6 +104,7 @@ export class MarionDatabase {
   readonly #providerHistory: ProviderHistoryStore;
   readonly #summaries: ThreadSummaries;
   readonly #threadEvents: ThreadEventCompaction;
+  readonly #sessionList: SessionListQueries;
 
   constructor(
     readonly userDataPath: string,
@@ -120,6 +123,7 @@ export class MarionDatabase {
     this.#providerHistory = new ProviderHistoryStore({ core: this.#core });
     this.#summaries = new ThreadSummaries({ core: this.#core });
     this.#threadEvents = new ThreadEventCompaction({ core: this.#core });
+    this.#sessionList = new SessionListQueries(this.#core);
   }
 
   get path(): string {
@@ -537,6 +541,10 @@ export class MarionDatabase {
         )
         .get(threadId, eventType) !== undefined
     );
+  }
+
+  listSessions(): SessionList {
+    return this.#sessionList.list();
   }
 
   listProviderSessions(threadId: string): ProviderSession[] {

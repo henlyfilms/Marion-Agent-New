@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
   GalleryVerticalEnd,
+  Layers,
   ListChecks,
   MotionTooltip,
   Pin,
@@ -428,6 +429,7 @@ export type PageRailPage =
   | "agents"
   | "workflows"
   | "tasks"
+  | "sessions"
   | "schedule"
   | "usage"
   | "library"
@@ -439,6 +441,7 @@ export type PageRailPage =
 export const PAGE_RAIL_PINNABLE_PAGES = [
   "workflows",
   "tasks",
+  "sessions",
   "schedule",
   "usage",
   "library",
@@ -463,6 +466,7 @@ export interface PageRailProps {
   onWorkflows?: (() => void) | undefined;
   onPreloadWorkflows?: (() => void) | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
+  onSessions?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
   onUsage: (button: HTMLElement) => void;
   onLibrary?: ((button: HTMLElement) => void) | undefined;
@@ -668,7 +672,7 @@ export function PageRail(props: PageRailProps) {
   });
   const pages = createMemo((): RailPage[] => {
     const list: RailPage[] = [];
-    const { onWorkflows, onTasks, onSchedule } = props;
+    const { onWorkflows, onTasks, onSessions, onSchedule } = props;
     if (onWorkflows) {
       list.push({
         id: "workflows",
@@ -680,6 +684,9 @@ export function PageRail(props: PageRailProps) {
     }
     if (onTasks) {
       list.push({ id: "tasks", label: t("app.rail.tasks"), icon: ListChecks, open: onTasks });
+    }
+    if (onSessions) {
+      list.push({ id: "sessions", label: t("app.rail.sessions"), icon: Layers, open: onSessions });
     }
     if (onSchedule) {
       list.push({

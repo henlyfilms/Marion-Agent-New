@@ -7,29 +7,14 @@ import type {
   ConversationWorkRunStepKind,
 } from "@marion/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@marion/i18n";
-import {
-  Badge,
-  Button,
-  CircleCheck,
-  Cloud,
-  ExternalLink,
-  FolderOpen,
-  LabelTooltip,
-  LabelTooltipTrigger,
-  RadialProgress,
-  type RadialProgressTone,
-  Square,
-  TriangleAlert,
-} from "@marion/ui";
+import { Badge, Button, CircleCheck, Cloud, ExternalLink, FolderOpen, Square, TriangleAlert } from "@marion/ui";
 import { For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
+import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { createClock, timeOf, useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
 
-export interface WorkRunSessionUsage {
-  usedPercent: number;
-  resetsAt: number | null;
-}
+export type WorkRunSessionUsage = WorkRunPlanUsage;
 
 export interface WorkRunCardProps {
   run: ConversationWorkRun;
@@ -93,14 +78,6 @@ function stepText(t: AppTranslate, step: ConversationWorkRunStep): string {
   }
 }
 
-const RING_WARNING_PERCENT = 70;
-const RING_DANGER_PERCENT = 90;
-
-function ringTone(percent: number): RadialProgressTone {
-  if (percent >= RING_DANGER_PERCENT) return "danger";
-  return percent >= RING_WARNING_PERCENT ? "warning" : "accent";
-}
-
 function StepIcon(props: { kind: ConversationWorkRunStepKind }) {
   return (
     <Switch fallback={<FolderOpen class="work-run-step-icon" aria-hidden="true" />}>
@@ -120,21 +97,8 @@ function StepIcon(props: { kind: ConversationWorkRunStepKind }) {
   );
 }
 
-function UsageRing(props: { label: string; percent: number; detail: string }) {
-  const { format } = useText();
-  return (
-    <LabelTooltip content={props.detail}>
-      <LabelTooltipTrigger as="span" class="work-run-ring" tabindex="0" aria-label={props.detail}>
-        <RadialProgress class="work-run-ring-chart" value={props.percent} tone={ringTone(props.percent)} />
-        <span class="work-run-ring-label">{props.label}</span>
-        <span class="work-run-ring-value">{format.percent(props.percent / 100)}</span>
-      </LabelTooltipTrigger>
-    </LabelTooltip>
-  );
-}
-
 export function WorkRunCard(props: WorkRunCardProps) {
-  const { t, format } = useText();
+  const { t } = useText();
   const duration = useDuration();
   const now = createClock(() => props.run.status === "running");
   const elapsed = () => duration(timeOf(props.run.endedAt, now()) - timeOf(props.run.startedAt, now()));
@@ -148,35 +112,6 @@ export function WorkRunCard(props: WorkRunCardProps) {
     ]
       .filter((part): part is string => part !== null)
       .join(" · ");
-  const session = () => {
-    const usage = props.session;
-    if (!usage || !Number.isFinite(usage.usedPercent)) return null;
-    const percent = Math.min(100, Math.max(0, usage.usedPercent));
-    const shown = format.percent(percent / 100);
-    return {
-      percent,
-      detail:
-        usage.resetsAt === null
-          ? t("chat.workRun.sessionUsage", { percent: shown })
-          : t("chat.workRun.sessionUsageResets", {
-              percent: shown,
-              time: format.date(usage.resetsAt, { hour: "numeric", minute: "2-digit" }),
-            }),
-    };
-  };
-  const context = () => {
-    const usage = props.run.context;
-    if (!usage) return null;
-    const percent = Math.min(100, (usage.used / usage.window) * 100);
-    return {
-      percent,
-      detail: t("chat.workRun.contextUsage", {
-        used: format.number(usage.used),
-        window: format.number(usage.window),
-        percent: format.percent(percent / 100),
-      }),
-    };
-  };
   return (
     <section
       class="work-run-card"
@@ -193,6 +128,12 @@ export function WorkRunCard(props: WorkRunCardProps) {
           </span>
           <span class="work-run-subtitle">{subtitle()}</span>
         </span>
+        <WorkRunMeters
+          usage={props.run.usage}
+          context={props.run.context}
+          live={props.run.status === "running"}
+          plan={props.session}
+        />
         <Badge variant={STATUS_BADGE[props.run.status]} class="work-run-status">
           {statusText(t, props.run, elapsed())}
         </Badge>
@@ -222,16 +163,6 @@ export function WorkRunCard(props: WorkRunCardProps) {
           )}
         </For>
       </ol>
-      <Show when={session() || context()}>
-        <footer class="work-run-usage">
-          <Show when={session()}>
-            {(ring) => <UsageRing label={t("chat.workRun.session")} percent={ring().percent} detail={ring().detail} />}
-          </Show>
-          <Show when={context()}>
-            {(ring) => <UsageRing label={t("chat.workRun.context")} percent={ring().percent} detail={ring().detail} />}
-          </Show>
-        </footer>
-      </Show>
     </section>
   );
 }

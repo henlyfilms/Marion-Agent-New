@@ -92,6 +92,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onPreloadWorkflows={() => void WorkflowsPage.preload()}
       onSchedule={windowPage.openSchedule}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
+      onSessions={windowPage.openSessions}
       onUsage={windowPage.openUsage}
       onLibrary={serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
       onProviders={openProviders()}

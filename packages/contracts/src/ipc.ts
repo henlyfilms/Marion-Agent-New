@@ -99,6 +99,7 @@ export * from "./ipc-routine-flows";
 export * from "./ipc-routine-results";
 export * from "./ipc-routines";
 export * from "./ipc-screenshots";
+export * from "./ipc-sessions";
 export * from "./ipc-shared-tables";
 export * from "./ipc-sidebar-layout";
 export * from "./ipc-sidebar-pins";

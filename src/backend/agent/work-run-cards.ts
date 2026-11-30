@@ -6,6 +6,7 @@ import {
   type ConversationWorkRunProvider,
   type ConversationWorkRunStatus,
   type ConversationWorkRunStepKind,
+  type ConversationWorkRunUsage,
   WORK_RUN_DETAIL_LIMIT,
   WORK_RUN_STEP_LIMIT,
   WORK_RUN_TITLE_LIMIT,
@@ -60,6 +61,7 @@ export interface WorkRunEnd {
   url?: string | null;
   model?: string | null;
   context?: ConversationWorkRunContext | null;
+  usage?: ConversationWorkRunUsage | null;
 }
 
 export function endWorkRun(run: ConversationWorkRun, end: WorkRunEnd, now = new Date()): ConversationWorkRun {
@@ -72,6 +74,7 @@ export function endWorkRun(run: ConversationWorkRun, end: WorkRunEnd, now = new 
     url: end.url ?? run.url,
     model: end.model ?? run.model,
     ...(end.context ? { context: end.context } : {}),
+    ...(end.usage ? { usage: end.usage } : {}),
   };
   if (error !== null) return withStep(ended, "error", error);
   if (end.status === "stopped") return withStep(ended, "stop", "");

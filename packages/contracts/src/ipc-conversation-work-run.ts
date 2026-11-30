@@ -27,6 +27,37 @@ export interface ConversationWorkRunContext {
   window: number;
 }
 
+export interface ConversationWorkRunTokens {
+  input: number;
+  cached: number;
+  cacheWrite: number;
+  output: number;
+  reasoning: number;
+}
+
+export const WORK_RUN_LIMIT_KINDS = ["five-hour", "weekly", "weekly-opus", "weekly-sonnet", "other"] as const;
+export type ConversationWorkRunLimitKind = (typeof WORK_RUN_LIMIT_KINDS)[number];
+
+export interface ConversationWorkRunLimit {
+  kind: ConversationWorkRunLimitKind;
+  startPercent: number;
+  usedPercent: number;
+  resetsAt: number | null;
+}
+
+const WORK_RUN_TASK_BASES = ["limit", "tokens"] as const;
+export type ConversationWorkRunTaskBasis = (typeof WORK_RUN_TASK_BASES)[number];
+
+export interface ConversationWorkRunUsage {
+  tokens: ConversationWorkRunTokens;
+  costUsd: number | null;
+  limit: ConversationWorkRunLimit | null;
+  taskPercent: number;
+  taskBasis: ConversationWorkRunTaskBasis;
+  sessions: number;
+  contextTokens: number | null;
+}
+
 export interface ConversationWorkRun {
   id: string;
   kind: ConversationWorkRunKind;
@@ -42,6 +73,7 @@ export interface ConversationWorkRun {
   steps: ConversationWorkRunStep[];
   error: string | null;
   context?: ConversationWorkRunContext | undefined;
+  usage?: ConversationWorkRunUsage | undefined;
 }
 
 export const WORK_RUN_TITLE_LIMIT = 300;
@@ -74,7 +106,8 @@ export function isConversationWorkRun(value: unknown): value is ConversationWork
     value.steps.length <= WORK_RUN_STEP_LIMIT &&
     value.steps.every(isConversationWorkRunStep) &&
     isNullableBoundedString(value.error, WORK_RUN_DETAIL_LIMIT) &&
-    (value.context === undefined || isConversationWorkRunContext(value.context))
+    (value.context === undefined || isConversationWorkRunContext(value.context)) &&
+    (value.usage === undefined || isConversationWorkRunUsage(value.usage))
   );
 }
 
@@ -87,10 +120,60 @@ function isConversationWorkRunStep(value: unknown): value is ConversationWorkRun
   );
 }
 
-function isConversationWorkRunContext(value: unknown): value is ConversationWorkRunContext {
+export function isConversationWorkRunContext(value: unknown): value is ConversationWorkRunContext {
   return isDynamicRecord(value) && isTokenCount(value.used) && isTokenCount(value.window) && value.window > 0;
 }
 
 function isTokenCount(value: unknown): value is number {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 0;
+}
+
+const SESSION_LIMIT = 1000;
+const COST_LIMIT_USD = 1_000_000;
+
+function isPercent(value: unknown): value is number {
+  return isNumber(value) && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function isConversationWorkRunTokens(value: unknown): value is ConversationWorkRunTokens {
+  return (
+    isDynamicRecord(value) &&
+    isTokenCount(value.input) &&
+    isTokenCount(value.cached) &&
+    isTokenCount(value.cacheWrite) &&
+    isTokenCount(value.output) &&
+    isTokenCount(value.reasoning)
+  );
+}
+
+function isConversationWorkRunLimit(value: unknown): value is ConversationWorkRunLimit {
+  return (
+    isDynamicRecord(value) &&
+    isOneOf(WORK_RUN_LIMIT_KINDS, value.kind) &&
+    isPercent(value.startPercent) &&
+    isPercent(value.usedPercent) &&
+    (value.resetsAt === null || isTokenCount(value.resetsAt))
+  );
+}
+
+export function isConversationWorkRunUsage(value: unknown): value is ConversationWorkRunUsage {
+  return (
+    isDynamicRecord(value) &&
+    isConversationWorkRunTokens(value.tokens) &&
+    (value.costUsd === null ||
+      (isNumber(value.costUsd) &&
+        Number.isFinite(value.costUsd) &&
+        value.costUsd >= 0 &&
+        value.costUsd <= COST_LIMIT_USD)) &&
+    (value.limit === null || isConversationWorkRunLimit(value.limit)) &&
+    isPercent(value.taskPercent) &&
+    isOneOf(WORK_RUN_TASK_BASES, value.taskBasis) &&
+    isTokenCount(value.sessions) &&
+    value.sessions <= SESSION_LIMIT &&
+    (value.contextTokens === null || isTokenCount(value.contextTokens))
+  );
+}
+
+export function workRunTokenTotal(tokens: ConversationWorkRunTokens): number {
+  return tokens.input + tokens.cached + tokens.cacheWrite + tokens.output;
 }

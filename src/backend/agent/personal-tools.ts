@@ -4,6 +4,7 @@ import {
   type AgentSummary,
   type ConversationWorkRun,
   type ConversationWorkRunContext,
+  type ConversationWorkRunUsage,
   isComposioUrl,
 } from "@marion/contracts/ipc";
 import { Effect, Result, Schema } from "effect";
@@ -124,6 +125,7 @@ export interface CoderRunStart {
 export interface CoderRunUsage {
   model: string | null;
   context: ConversationWorkRunContext | null;
+  usage: ConversationWorkRunUsage | null;
 }
 
 export interface CoderRunReport {
@@ -142,7 +144,11 @@ export interface CoderHost {
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string }>;
-  start(run: CoderRunStart, finished: (report: CoderRunReport) => void): Effect.Effect<void, ToolOperationFailed>;
+  start(
+    run: CoderRunStart,
+    finished: (report: CoderRunReport) => void,
+    progress?: (usage: CoderRunUsage) => void,
+  ): Effect.Effect<void, ToolOperationFailed>;
 }
 
 export class CloudLaunchFailed extends Schema.TaggedError<CloudLaunchFailed>()("CloudLaunchFailed", {
@@ -257,13 +263,22 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     step: { kind: "start", detail: folder },
   });
   const mcpServers = input.provider === "claude" ? yield* context.coderMcpServers() : {};
+  let done = false;
+  let latest: CoderRunUsage | null = null;
+  const progress = (usage: CoderRunUsage) => {
+    if (done) return;
+    latest = usage;
+    context.showWorkRun(withRunUsage(card, usage, decision.model));
+  };
   const finished = (report: CoderRunReport) => {
+    done = true;
     context.showWorkRun(
       endWorkRun(card, {
         status: report.status,
         error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-        model: shownCoderModel(decision.model, report.usage?.model ?? null),
-        context: report.usage?.context ?? null,
+        model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
+        context: report.usage?.context ?? latest?.context ?? null,
+        usage: report.usage?.usage ?? latest?.usage ?? null,
       }),
     );
     context.deliverReport(context.redact(coderReportText(report)), `coder-report:${report.runId}`);
@@ -285,6 +300,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
       },
       finished,
+      progress,
     )
     .pipe(
       Effect.tapError((failure) =>
@@ -307,6 +323,15 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
   });
 });
+
+function withRunUsage(card: ConversationWorkRun, usage: CoderRunUsage, requested: string): ConversationWorkRun {
+  return {
+    ...card,
+    model: shownCoderModel(requested, usage.model),
+    ...(usage.context ? { context: usage.context } : {}),
+    ...(usage.usage ? { usage: usage.usage } : {}),
+  };
+}
 
 function shownCoderModel(requested: string, reported: string | null): string {
   return reported && !reported.startsWith(requested) ? reported : requested;
