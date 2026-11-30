@@ -364,6 +364,10 @@ async function readChannelReply(channel: SpeechAgent, entry: ChannelMessage, mes
   }
 }
 
+export function announceAloud(agent: SpeechAgent, text: string): Promise<void> {
+  return readAfterReadings(text, { ...agent, messageId: null }, "en");
+}
+
 export function toggleReadAloud(source: SpeechSource & { messageId: string }, markdown: string): void {
   if (speechReading()?.messageId === source.messageId) {
     stopSpokenReply();

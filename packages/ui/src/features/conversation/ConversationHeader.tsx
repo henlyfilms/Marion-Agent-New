@@ -1,4 +1,4 @@
-import { Badge, Button, Clock3, Lock } from "@marion/ui";
+import { Badge, Button, CarFront, Clock3, Lock } from "@marion/ui";
 import { ProviderModelPicker } from "@marion/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
@@ -23,6 +23,7 @@ export interface ConversationHeaderProps {
   pinnedMessages?: PinnedMessagesProps | undefined;
   threads?: JSX.Element | undefined;
   titleSelected?: boolean | undefined;
+  onHandsOff?: (() => void) | undefined;
 }
 
 interface ConversationHeaderPendingModel {
@@ -191,6 +192,21 @@ export function ConversationHeader(props: ConversationHeaderProps) {
           )}
         </Show>
         <Show when={props.pinnedMessages}>{(pins) => <PinnedMessages {...pins()} />}</Show>
+        <Show when={props.onHandsOff}>
+          {(open) => (
+            <Button
+              variant="ghost"
+              type="button"
+              class="header-panel-toggle"
+              aria-label={t("conversation.handsOff.open")}
+              title={t("conversation.handsOff.open")}
+              onClick={() => open()()}
+              data-cuelume-tap="open"
+            >
+              <CarFront aria-hidden="true" />
+            </Button>
+          )}
+        </Show>
       </div>
       <Show when={props.agent && titleTab() !== undefined}>
         <TabShape
