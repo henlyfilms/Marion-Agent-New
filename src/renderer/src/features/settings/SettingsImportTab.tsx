@@ -6,6 +6,7 @@ import type {
   MarionImportNormalizationId,
   MarionImportPreview,
   MarionImportResult,
+  MarionStatsImportResult,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import {
@@ -25,8 +26,9 @@ import {
   SettingsSection,
   TriangleAlert,
 } from "@marion/ui";
+import { statsCount } from "@marion/ui/features/stats/stats-view";
 import { useText } from "@marion/ui/text";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, createStore, For, onCleanup, Show } from "solid-js";
 import { settingsPort } from "./settings-port";
 
 const ACTION_KEYS = {
@@ -46,12 +48,18 @@ const CHANGE_KEYS = {
 const SHOWS_FROM: ReadonlySet<MarionImportNormalizationId> = new Set(["medium-effort", "short-names"]);
 
 export function SettingsImportTab() {
-  const { t, format, errorMessage } = useText();
+  const text = useText();
+  const { t, format, errorMessage } = text;
   const [preview, setPreview] = createSignal<MarionImportPreview | null>(null);
   const [chosen, setChosen] = createSignal<ReadonlySet<MarionImportNormalizationId>>(new Set());
   const [result, setResult] = createSignal<MarionImportResult | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const [stats, setStats] = createStore<{
+    result: MarionStatsImportResult | null;
+    error: string | null;
+    busy: boolean;
+  }>({ result: null, error: null, busy: false });
 
   onCleanup(() => {
     const current = preview();
@@ -98,6 +106,39 @@ export function SettingsImportTab() {
     return run(async () => {
       await settingsPort().marionImport.discard(current.token);
       setPreview(null);
+    });
+  }
+
+  async function importStats(): Promise<void> {
+    setStats((draft) => {
+      draft.busy = true;
+      draft.error = null;
+    });
+    try {
+      const result = await settingsPort().marionStats.importStats();
+      if (result)
+        setStats((draft) => {
+          draft.result = result;
+        });
+    } catch (failure) {
+      const message = errorMessage(failure, t("settings.import.stats.failed"));
+      setStats((draft) => {
+        draft.error = message;
+      });
+    } finally {
+      setStats((draft) => {
+        draft.busy = false;
+      });
+    }
+  }
+
+  function statsLine(done: MarionStatsImportResult): string {
+    return t("settings.import.stats.done", {
+      agents: statsCount("stats.count.agents", done.read.agents, text),
+      messages: statsCount("stats.count.messages", done.read.messages, text),
+      runs: statsCount("stats.count.runs", done.read.runs, text),
+      newMessages: statsCount("stats.count.messages", done.added.messages, text),
+      newRuns: statsCount("stats.count.runs", done.added.runs, text),
     });
   }
 
@@ -153,8 +194,59 @@ export function SettingsImportTab() {
               </Button>
             </ItemActions>
           </Item>
+          <Item data-settings-row="settings.import.stats.title" class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{t("settings.import.stats.title")}</ItemTitle>
+              <ItemDescription>{t("settings.import.stats.description")}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                disabled={stats.busy}
+                onClick={() => void importStats()}
+              >
+                {t("settings.import.stats.choose")}
+              </Button>
+            </ItemActions>
+          </Item>
         </ItemGroup>
       </SettingsSection>
+      <Show when={stats.result}>
+        {(done) => (
+          <Alert tone={done().source === "database" && !done().downloadFile ? "warning" : "success"} role="status">
+            <AlertIcon>
+              <CircleCheck aria-hidden="true" />
+            </AlertIcon>
+            <AlertContent>
+              <AlertDescription>{statsLine(done())}</AlertDescription>
+              <Show when={done().linkedAgents > 0}>
+                <AlertDescription>{t("settings.import.stats.linked", { count: done().linkedAgents })}</AlertDescription>
+              </Show>
+              <Show when={done().source === "database"}>
+                <AlertDescription>
+                  {done().downloadFile
+                    ? t("settings.import.stats.download", { file: done().downloadFile ?? "" })
+                    : t("settings.import.stats.downloadFailed")}
+                </AlertDescription>
+              </Show>
+            </AlertContent>
+          </Alert>
+        )}
+      </Show>
+      <Show when={stats.error}>
+        {(message) => (
+          <Alert tone="danger" role="alert">
+            <AlertIcon>
+              <TriangleAlert aria-hidden="true" />
+            </AlertIcon>
+            <AlertContent>
+              <AlertDescription>{message()}</AlertDescription>
+            </AlertContent>
+          </Alert>
+        )}
+      </Show>
       <Show when={preview()}>
         {(current) => (
           <>

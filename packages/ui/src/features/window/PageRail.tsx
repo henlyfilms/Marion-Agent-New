@@ -12,6 +12,7 @@ import {
   Ellipsis,
   Eye,
   EyeOff,
+  Flame,
   GalleryVerticalEnd,
   Layers,
   ListChecks,
@@ -435,6 +436,7 @@ export type PageRailPage =
   | "library"
   | "providers"
   | "crm"
+  | "stats"
   | "marketplace"
   | "settings";
 
@@ -444,6 +446,7 @@ export const PAGE_RAIL_PINNABLE_PAGES = [
   "sessions",
   "schedule",
   "usage",
+  "stats",
   "library",
   "providers",
   "crm",
@@ -469,6 +472,7 @@ export interface PageRailProps {
   onSessions?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
   onUsage: (button: HTMLElement) => void;
+  onStats?: ((button: HTMLElement) => void) | undefined;
   onLibrary?: ((button: HTMLElement) => void) | undefined;
   onProviders?: ((button: HTMLElement) => void) | undefined;
   onCrm?: ((button: HTMLElement) => void) | undefined;
@@ -697,6 +701,10 @@ export function PageRail(props: PageRailProps) {
       });
     }
     list.push({ id: "usage", label: t("app.rail.usage"), icon: ChartArea, open: props.onUsage });
+    const onStats = props.onStats;
+    if (onStats) {
+      list.push({ id: "stats", label: t("app.rail.stats"), icon: Flame, open: onStats });
+    }
     const onLibrary = props.onLibrary;
     if (onLibrary) {
       list.push({ id: "library", label: t("app.rail.library"), icon: GalleryVerticalEnd, open: onLibrary });

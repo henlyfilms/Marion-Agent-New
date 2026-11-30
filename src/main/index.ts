@@ -95,6 +95,7 @@ import { linuxComputerIpcHandlers } from "./ipc/linux-computer-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
 import { marionImportIpcHandlers } from "./ipc/marion-import-handlers";
 import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
+import { marionStatsIpcHandlers } from "./ipc/marion-stats-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
@@ -657,6 +658,7 @@ function registerIpcHandlers({
   agentImport,
   hermesImport,
   marionImport,
+  marionStats,
   learningIpc,
   instanceTransfer,
   voice,
@@ -873,6 +875,7 @@ function registerIpcHandlers({
     ...webhookRelayIpcHandlers(webhookRelaySettings),
     ...linuxComputerIpcHandlers(linuxComputers),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
+    ...marionStatsIpcHandlers({ marionStats, getMainWindow: getDialogParent, translate: language.translate }),
     ...learningIpcHandlers(learningIpc),
     ...screenshotIpcHandlers({
       source: screenshotSourceFor(process.platform),

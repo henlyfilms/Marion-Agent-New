@@ -257,6 +257,28 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       and no agent is duplicated. `marion-import-ledger-v1.json` is in the same folder.
 - [ ] An agent with an integration in the export shows a note; nothing is connected.
 
+## Stats import of the old app
+
+- [ ] Quit the old Marion Agent app. Settings > Import > Import stats from the old app > Choose
+      file: the dialog opens in `~/Library/Application Support/Marion Agent` with
+      `marion-agent.db` selected, and accepts `.db` and `.json` files.
+- [ ] Choose `marion-agent.db`. The result shows the agent, message and run counts, and a copy named
+      `Marion Agent stats <date>.json` is in `~/Downloads`. The file has no message text, request
+      text or key.
+- [ ] After the import, the folder of the old app has the same files as before (no new
+      `marion-agent.db-wal` or `-shm` file), and the old app still opens with all of its chats.
+- [ ] With the old app running, the import still reads the newest messages.
+- [ ] Import the same file again: it reports 0 new messages and 0 new runs. Import the `.json` copy:
+      it also reports 0 new.
+- [ ] The Stats page (rail) shows the streak, tokens, messages, the top agent, the daily chart
+      (7 and 30 days) and the heatmap (All time), the agent list, providers and highlights. The
+      totals for the old data match the Statistics dialog of the old app for the same timeframe.
+- [ ] An old agent that the bots import brought in shows once, with the avatar of the new agent,
+      and its counts include the new chats. An old agent that was not imported shows with its old
+      name, avatar and the "Old app" badge.
+- [ ] The page looks right in Light, Soft and Dark, and at half the width of a laptop screen. The
+      bars, meters and cards animate in once, and Reduce motion turns the animation off.
+
 ## Recovery and outages
 
 - [ ] Close the lid during a turn, then open it: approved work resumes once and nothing runs twice.

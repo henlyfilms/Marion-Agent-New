@@ -74,6 +74,9 @@ const LATER_TABLES = {
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
+  imported_stat_agents: [],
+  imported_stat_messages: [],
+  imported_stat_runs: [],
 };
 
 function withChatRunPlace(before: Contents): Contents {
@@ -91,7 +94,7 @@ function columns(db: DatabaseSync, table: string): string[] {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 72 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 73 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -149,9 +152,9 @@ describe("agent routine run place migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = columns(db, "projection_agent_routines");
-    db.exec("INSERT INTO schema_migrations VALUES(73,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(74,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=73; DELETE FROM schema_migrations WHERE version=54");
+    db.exec("DELETE FROM schema_migrations WHERE version=74; DELETE FROM schema_migrations WHERE version=54");
     expect(() => migrateMarionDatabase(db)).toThrow("missing version 54");
     expect(contents(db)).toEqual(before);
     expect(columns(db, "projection_agent_routines")).toEqual(columnsBefore);
@@ -162,7 +165,7 @@ describe("agent routine run place migration", () => {
     seed(db);
     migrateMarionDatabase(db);
     const after = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(73,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(74,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });

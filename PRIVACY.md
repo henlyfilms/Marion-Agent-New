@@ -12,6 +12,10 @@ is the source of truth. Secrets are kept encrypted with the macOS keychain.
 Local diagnostics (logs, the trace file, resource samples and exported diagnostics archives) are files
 on the Mac. Marion Agent does not upload them. A diagnostics export goes only where the owner saves it.
 
+Stats that the owner imports from the old Marion Agent app (message times, token counts, run
+records, agent names and avatars, no message text) stay in the local database. The copy of those
+stats goes only to the Downloads folder.
+
 ## Outbound connections
 
 Marion Agent connects only to these destinations:

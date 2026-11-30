@@ -53,6 +53,7 @@ export const messages = defineMessages("app", {
   "app.rail.sessions": "Sessions",
   "app.rail.workflows": "Workflows",
   "app.rail.usage": "Usage",
+  "app.rail.stats": "Stats",
   "app.rail.library": "Library",
   "app.rail.providers": "Providers",
   "app.rail.crm": "CRM",

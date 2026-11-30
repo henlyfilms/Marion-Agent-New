@@ -961,4 +961,17 @@ export const messages = defineMessages("settings", {
   "settings.import.result.stopped":
     "The import stopped: {failure}. {create} added and {update} updated before it stopped. Import again to continue.",
   "settings.import.result.report": "Report: {file}",
+  "settings.import.stats.title": "Import stats from the old app",
+  "settings.import.stats.description":
+    "Choose marion-agent.db in Library > Application Support > Marion Agent, or a stats export (.json). Marion Agent only reads the old file and saves a copy of the stats in Downloads. A second import adds nothing twice.",
+  "settings.import.stats.choose": "Choose file",
+  "settings.import.stats.failed": "The stats import failed.",
+  "settings.import.stats.done":
+    "Stats imported. Read {agents}, {messages} and {runs}. New: {newMessages} and {newRuns}. Open Stats in the page rail to see them.",
+  "settings.import.stats.linked": {
+    one: "{count} old agent shows as the agent you imported before.",
+    other: "{count} old agents show as the agents you imported before.",
+  },
+  "settings.import.stats.download": "Copy of the stats: {file}",
+  "settings.import.stats.downloadFailed": "Marion Agent could not save a copy in Downloads. The import is complete.",
 });

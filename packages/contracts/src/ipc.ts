@@ -79,6 +79,7 @@ export * from "./ipc-linux-computer";
 export * from "./ipc-machine-resources";
 export * from "./ipc-marion-import";
 export * from "./ipc-marion-life";
+export * from "./ipc-marion-stats";
 export * from "./ipc-mcp-access";
 export * from "./ipc-mcp-servers";
 export * from "./ipc-media-approval";

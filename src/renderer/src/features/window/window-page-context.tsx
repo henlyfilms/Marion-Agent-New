@@ -15,6 +15,7 @@ export type WindowPage =
   | "usage"
   | "library"
   | "crm"
+  | "stats"
   | "marketplace"
   | "settings"
   | "server-settings";
@@ -141,6 +142,10 @@ const context = createSimpleContext({
       openLibrary(source: HTMLElement | null) {
         const serverId = activeServerId();
         if (serverId) usage.openLibrary(serverId, source);
+      },
+      openStats(source: HTMLElement | null) {
+        const serverId = activeServerId();
+        if (serverId) usage.openStats(serverId, source);
       },
       openCrm(source: HTMLElement | null, connectors = false) {
         const serverId = activeServerId();

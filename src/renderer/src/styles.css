@@ -51,6 +51,8 @@
 @import "@marion/ui/features/usage/usage-wheel.css";
 @import "@marion/ui/features/sessions/sessions.css";
 @import "./features/usage/usage.css";
+@import "@marion/ui/features/stats/stats.css";
+@import "./features/stats/stats.css";
 @import "./features/schedule/schedule.css";
 @import "@marion/ui/components/search-picker.css";
 @import "@marion/ui/features/tasks/tasks.css";
