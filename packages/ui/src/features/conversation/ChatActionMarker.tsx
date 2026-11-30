@@ -1,5 +1,5 @@
 import type { AgentProviderId } from "@marion/contracts/agent-providers";
-import type { QueueDeliveryStatus, WithdrawFeedbackStatus } from "@marion/contracts/ipc";
+import type { ConversationWorkRunProvider, QueueDeliveryStatus, WithdrawFeedbackStatus } from "@marion/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@marion/i18n";
 import {
   Button,
@@ -40,6 +40,7 @@ import { formatChatTimestamp } from "./chat-timestamp";
 import { FeedbackSentCard } from "./FeedbackSentCard";
 import { InstructionsChangeActions } from "./InstructionsChangeActions";
 import { MAIN_THREAD_ID } from "./threads/thread-types";
+import { WorkRunCard, type WorkRunSessionUsage } from "./WorkRunCard";
 
 interface ChatActionMarkerProps {
   marker: ChatActionMarkerModel;
@@ -61,6 +62,7 @@ interface ChatActionMarkerProps {
   instructions?: AgentInstructionsFileCalls | undefined;
   onOpenInstructions?: ((agentId: string) => void) | undefined;
   onSignInProvider?: ((provider: AgentProviderId) => void) | undefined;
+  workRunSession?: ((provider: ConversationWorkRunProvider) => WorkRunSessionUsage | null) | undefined;
 }
 
 export type ChangeMarkerActions = Pick<ChatActionMarkerProps, "onOpenSkill" | "instructions" | "onOpenInstructions">;
@@ -81,8 +83,9 @@ const STATUS_LABELS = {
 
 type SingleChatActionMarkerModel = Exclude<
   ChatActionMarkerModel,
-  { kind: "agent-message-group" } | { kind: "routine-run-group" } | { kind: "feedback-sent" }
+  { kind: "agent-message-group" } | { kind: "routine-run-group" } | { kind: "feedback-sent" } | { kind: "work-run" }
 >;
+type WorkRunMarkerModel = Extract<ChatActionMarkerModel, { kind: "work-run" }>;
 type FeedbackSentMarkerModel = Extract<ChatActionMarkerModel, { kind: "feedback-sent" }>;
 type AgentMessageGroupMarkerModel = Extract<ChatActionMarkerModel, { kind: "agent-message-group" }>;
 type RoutineRunGroupMarkerModel = Extract<ChatActionMarkerModel, { kind: "routine-run-group" }>;
@@ -100,8 +103,15 @@ function feedbackSent(marker: ChatActionMarkerModel): FeedbackSentMarkerModel | 
   return marker.kind === "feedback-sent" ? marker : undefined;
 }
 
+function workRun(marker: ChatActionMarkerModel): WorkRunMarkerModel | undefined {
+  return marker.kind === "work-run" ? marker : undefined;
+}
+
 function singleMarker(marker: ChatActionMarkerModel): SingleChatActionMarkerModel | undefined {
-  return marker.kind === "agent-message-group" || marker.kind === "routine-run-group" || marker.kind === "feedback-sent"
+  return marker.kind === "agent-message-group" ||
+    marker.kind === "routine-run-group" ||
+    marker.kind === "feedback-sent" ||
+    marker.kind === "work-run"
     ? undefined
     : marker;
 }
@@ -121,26 +131,39 @@ export function ChatActionMarker(props: ChatActionMarkerProps) {
             <Show
               when={feedbackSent(props.marker)}
               fallback={
-                <Show when={singleMarker(props.marker)}>
+                <Show
+                  when={workRun(props.marker)}
+                  fallback={
+                    <Show when={singleMarker(props.marker)}>
+                      {(marker) => (
+                        <SingleChatActionMarker
+                          marker={marker()}
+                          agents={props.agents}
+                          announce={props.announce}
+                          onOpenSkill={props.onOpenSkill}
+                          routineAvailable={props.routineAvailable}
+                          onSelectAgent={props.onSelectAgent}
+                          onOpenRoutine={props.onOpenRoutine}
+                          openRoutineThread={props.openRoutineThread}
+                          routineRunFailure={props.routineRunFailure}
+                          onOpenHostedSite={props.onOpenHostedSite}
+                          onOpenLink={props.onOpenLink}
+                          onToggleRoutineRun={props.onToggleRoutineRun}
+                          onToggleAgentMessage={props.onToggleAgentMessage}
+                          agentMessageText={props.agentMessageText}
+                          instructions={props.instructions}
+                          onOpenInstructions={props.onOpenInstructions}
+                          onSignInProvider={props.onSignInProvider}
+                        />
+                      )}
+                    </Show>
+                  }
+                >
                   {(marker) => (
-                    <SingleChatActionMarker
-                      marker={marker()}
-                      agents={props.agents}
-                      announce={props.announce}
-                      onOpenSkill={props.onOpenSkill}
-                      routineAvailable={props.routineAvailable}
-                      onSelectAgent={props.onSelectAgent}
-                      onOpenRoutine={props.onOpenRoutine}
-                      openRoutineThread={props.openRoutineThread}
-                      routineRunFailure={props.routineRunFailure}
-                      onOpenHostedSite={props.onOpenHostedSite}
+                    <WorkRunCard
+                      run={marker().run}
+                      session={props.workRunSession?.(marker().run.provider) ?? null}
                       onOpenLink={props.onOpenLink}
-                      onToggleRoutineRun={props.onToggleRoutineRun}
-                      onToggleAgentMessage={props.onToggleAgentMessage}
-                      agentMessageText={props.agentMessageText}
-                      instructions={props.instructions}
-                      onOpenInstructions={props.onOpenInstructions}
-                      onSignInProvider={props.onSignInProvider}
                     />
                   )}
                 </Show>

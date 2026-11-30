@@ -3,6 +3,7 @@ import { chatVisualReply } from "@marion/contracts/chat-visual";
 import {
   type AgentApproval,
   type ConversationMessageSender,
+  type ConversationWorkRunProvider,
   LOCAL_SERVER_ID,
   type MessageReaction,
 } from "@marion/contracts/ipc";
@@ -54,6 +55,7 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { useAuth } from "../account/account-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
@@ -92,6 +94,7 @@ import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-s
 import { createSubagentDock } from "./subagent-dock";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
+import { workRunSessionUsage } from "./work-run-session";
 
 function markerOnlyMessage(message: AgentMessage): boolean {
   return Boolean(message.actionMarker);
@@ -228,6 +231,8 @@ export function ConversationTimeline() {
   } = useConversationViewScope();
   const { t, format } = useText();
   const controller = useConversationController();
+  const auth = useAuth();
+  const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
@@ -1073,6 +1078,7 @@ export function ConversationTimeline() {
                                                         instructions={changeMarkerActions.instructions}
                                                         onOpenInstructions={changeMarkerActions.onOpenInstructions}
                                                         onSignInProvider={signInAction(message())}
+                                                        workRunSession={workRunSession}
                                                       />
                                                     }
                                                   >

@@ -1,0 +1,173 @@
+.work-run-card {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--marion-space-2);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-card);
+  background: var(--marion-bg-surface);
+  padding: var(--marion-space-3);
+}
+
+.work-run-header {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--marion-space-2);
+}
+
+.work-run-mark {
+  display: inline-flex;
+  width: var(--marion-control-sm);
+  height: var(--marion-control-sm);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-surface-raised);
+  color: var(--marion-provider-current);
+}
+
+.work-run-logo {
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  fill: currentcolor;
+}
+
+.work-run-heading {
+  display: flex;
+  min-width: 50%;
+  flex: 1 1 0;
+  flex-direction: column;
+}
+
+.work-run-title {
+  overflow: hidden;
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-medium);
+  line-height: var(--marion-leading-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-run-subtitle {
+  overflow: hidden;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-run-status {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.work-run-steps {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--marion-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-run-step {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-1-5);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+}
+
+.work-run-step-provider {
+  flex: 0 0 auto;
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-semibold);
+}
+
+.work-run-step-icon {
+  width: var(--marion-icon-xs);
+  height: var(--marion-icon-xs);
+  flex: 0 0 auto;
+  color: var(--marion-text-muted);
+}
+
+.work-run-step-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-run-step[data-kind="error"] {
+  align-items: flex-start;
+  color: var(--marion-danger-text);
+}
+
+.work-run-step[data-kind="error"] .work-run-step-icon {
+  margin-top: var(--marion-space-0-5);
+  color: var(--marion-danger-text);
+}
+
+.work-run-step[data-kind="error"] .work-run-step-text {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.work-run-step[data-kind="finish"] .work-run-step-icon {
+  color: var(--marion-success-text);
+}
+
+.work-run-card .work-run-open {
+  height: auto;
+  flex: 0 0 auto;
+  padding: 0;
+  font-size: var(--marion-text-sm);
+}
+
+.work-run-usage {
+  display: flex;
+  align-items: center;
+  gap: var(--marion-space-3);
+  border-top: 1px solid var(--marion-border);
+  padding-top: var(--marion-space-2);
+}
+
+.work-run-ring {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--marion-space-1);
+  border-radius: var(--marion-radius-sm);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+}
+
+.work-run-ring:focus-visible {
+  box-shadow: var(--marion-focus-ring);
+  outline: none;
+}
+
+.work-run-ring-chart {
+  width: var(--marion-icon-md);
+}
+
+.work-run-ring-chart .ui-radial-progress-track,
+.work-run-ring-chart .ui-radial-progress-indicator {
+  stroke-width: 6;
+}
+
+.work-run-ring-value {
+  color: var(--marion-text-secondary);
+  font-variant-numeric: tabular-nums;
+}

@@ -20,6 +20,7 @@ import type {
   ConversationReaction,
   ConversationSubagent,
   ConversationTurnTrace,
+  ConversationWorkRun,
   HostedSiteConversationEvent,
   ImageGenerationInfo,
   InstalledSkill,
@@ -158,6 +159,7 @@ export type ChatActionMarkerModel =
       timestamp: string;
     }
   | { kind: "context-reset"; timestamp: string }
+  | { kind: "work-run"; run: ConversationWorkRun; timestamp: string }
   | { kind: "model-switch"; reason: ModelSwitchReason; text: string; timestamp: string }
   | { kind: "channel-change"; text: string; timestamp: string }
   | { kind: "vault-change"; text: string; timestamp: string }

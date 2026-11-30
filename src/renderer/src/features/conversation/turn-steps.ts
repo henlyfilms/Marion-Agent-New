@@ -303,7 +303,16 @@ export function createTurnSteps(deps: {
       if (!turn) return undefined;
       const failedSteps = turn.stored?.steps.filter((step) => step.failed === true).length ?? 0;
       const failedSubagents = turn.ran.filter(({ subagent }) => subagent.status === "failed").length;
-      return { durationMs: turn.turnEnd - turn.turnStart, failed: failedSteps + failedSubagents };
+      const stored = turn.stored;
+      const runtime =
+        stored?.provider && stored.model
+          ? { provider: stored.provider, model: stored.model, ...(stored.effort ? { effort: stored.effort } : {}) }
+          : undefined;
+      return {
+        durationMs: turn.turnEnd - turn.turnStart,
+        failed: failedSteps + failedSubagents,
+        ...(runtime ? { runtime } : {}),
+      };
     },
     traceAbove(messageId: string | undefined, labels: TraceLabels): TraceSpan[] {
       const turnId = messageId === undefined ? undefined : turnOfAnswer().get(messageId);

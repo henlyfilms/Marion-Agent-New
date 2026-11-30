@@ -1,14 +1,16 @@
-import type { ConversationMemoryChange } from "@marion/contracts/ipc";
+import type { AgentReasoningEffort, ConversationMemoryChange } from "@marion/contracts/ipc";
 import { countConversationMemoryChanges } from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
+import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { Brain, ChevronRight, Puzzle, Sparkles } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { ActivityShine } from "./ActivityShine";
 import { useDuration } from "./Subagents";
+import { shortModelLabel } from "./short-model-label";
 import { type TraceKeyboard, type TraceSpan, TraceWaterfallDialog } from "./TraceWaterfall";
 
 export type AgentStep =
@@ -203,9 +205,21 @@ export interface AgentStepsTrace {
   onSelectSpan?: (id: string) => void;
 }
 
+export interface AgentStepsRuntime {
+  provider: string;
+  model: string;
+  effort?: AgentReasoningEffort | undefined;
+}
+
+function runtimeLabel(runtime: AgentStepsRuntime, text: TextValue): string {
+  const model = shortModelLabel(runtime.provider, runtime.model);
+  return runtime.effort ? `${model} · ${text.t(REASONING_LABEL[runtime.effort])}` : model;
+}
+
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
+  runtime?: AgentStepsRuntime | undefined;
 }
 
 export function AgentStepsDisclosure(props: {
@@ -275,6 +289,9 @@ export function AgentStepsDisclosure(props: {
             <>
               <Show when={facts().failed > 0}>
                 <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failed })}</Badge>
+              </Show>
+              <Show when={facts().runtime}>
+                {(runtime) => <span class="agent-steps-model">{runtimeLabel(runtime(), text)}</span>}
               </Show>
               <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>
             </>
