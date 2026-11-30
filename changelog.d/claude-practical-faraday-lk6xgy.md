@@ -5,6 +5,12 @@
   still wait for you. It is on by default.
 - Settings > General has chat color choices: your bubble color (your color or the agent's color),
   your text color, the agent bubble color (theme or the agent's color) and the agent text color.
+- A work card shows each coder run and Claude Cloud session in chat: the provider, model, local or
+  cloud, the status and time, the steps, any error, and small Session and Context usage circles.
+- The steps line of each answer shows the model and effort that did the work.
+- Coder runs get the agent's MCP servers (such as Marion Life and Composio) and its folders.
+- The agent highlight slides when you switch agents. Pages, settings tabs, hovers and button
+  presses move smoothly.
 
 ### Fixed
 
@@ -16,5 +22,7 @@
   macOS blocks a folder, the agent tells you how to allow it and does not ask you to add it again.
 - Settings > Connections > Composio fills in the Composio Connect URL and sends the key in the
   header that Composio Connect reads. Before, a Composio Connect key gave an error.
+- A Claude Cloud error shows readable text. Before, the spaces were missing. When Claude Code does
+  not trust the folder yet, the card says how to fix it.
 - A coder run finds a folder by its parent name, for example "Marion Life" for
   `Marion Life/main`.
