@@ -68,6 +68,17 @@ function makeSigningKeychain(folder) {
   return { keychain, fingerprint };
 }
 
+function searchList() {
+  return run("security", ["list-keychains", "-d", "user"])
+    .split("\n")
+    .map((line) => line.trim().replace(/^"|"$/g, ""))
+    .filter(Boolean);
+}
+
+function setSearchList(keychains) {
+  run("security", ["list-keychains", "-d", "user", "-s", ...keychains]);
+}
+
 function codesign(app, id, identity, keychain) {
   execFileSync(
     "codesign",
@@ -92,15 +103,24 @@ export default async function signForInAppUpdates(context) {
   const app = join(context.appOutDir, `${appInfo.productFilename}.app`);
   const folder = mkdtempSync(join(tmpdir(), "marion-signing-"));
   let keychain = null;
+  let previousSearchList = null;
   try {
     const made = makeSigningKeychain(folder);
     keychain = made.keychain;
+    previousSearchList = searchList();
+    setSearchList([keychain, ...previousSearchList]);
+    console.log(run("security", ["find-identity", "-p", "codesigning", keychain]));
     codesign(app, appInfo.id, made.fingerprint, keychain);
   } catch (error) {
     if (process.env.CI) throw error;
     console.warn(`Signing with a certificate failed, so the app is signed ad hoc: ${error.message}`);
     codesign(app, appInfo.id, "-", null);
   } finally {
+    if (previousSearchList) {
+      try {
+        setSearchList(previousSearchList);
+      } catch {}
+    }
     if (keychain) {
       try {
         execFileSync("security", ["delete-keychain", keychain], { stdio: "ignore" });
