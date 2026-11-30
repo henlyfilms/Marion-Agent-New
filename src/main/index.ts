@@ -1228,7 +1228,8 @@ if (!hasSingleInstanceLock) {
       updater.on("status", forwardUpdateStatus);
       updater.on("status", (status) => {
         if (!shutdownStarted || status.errorCode !== "install_failed") return;
-        logger.error("Marion Agent update install failed after shutdown preparation and will exit now.");
+        logger.error("Marion Agent update install failed after shutdown preparation and will restart now.");
+        app.relaunch();
         exitAfterLogFlush();
       });
       built.requestedUpdate.on("preference", forwardUpdatePreference);
