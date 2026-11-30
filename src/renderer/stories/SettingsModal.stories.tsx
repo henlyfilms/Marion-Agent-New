@@ -88,9 +88,10 @@ function SettingsModalStory(props: {
   voice?: MockVoiceOptions;
   codexLiveAccess?: CodexLiveAccess;
   agentDock?: boolean;
+  fullAccess?: boolean;
 }) {
   const previousApi = window.marion;
-  const mock = createMockMarion(props.voice);
+  const mock = createMockMarion({ ...props.voice, fullAccess: props.fullAccess === true });
   window.marion = mock.api;
   onCleanup(() => {
     mock.dispose();
@@ -219,6 +220,10 @@ type Story = StoryObj<typeof meta>;
 
 export const Open: Story = {
   render: () => <SettingsModalStory initialOpen />,
+};
+
+export const FullAccessOn: Story = {
+  render: () => <SettingsModalStory initialOpen fullAccess />,
 };
 
 export const Narrow: Story = {
