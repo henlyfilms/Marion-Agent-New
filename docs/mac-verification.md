@@ -339,3 +339,15 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Connect GitHub in Settings > Connections, or run `gh auth login` once in Terminal. In a folder
       with a GitHub clone, ask an agent "open a PR for this". It makes a branch, commits, pushes and
       opens the PR, and its answer has the PR link. With Full access on, no card shows.
+
+## Hands-off mode
+
+- [ ] Press Cmd+Shift+H, or the car button in the chat header. The full window view opens on the
+      main agent. Say a request: the state goes Listening, Thinking, Speaking, then Listening again.
+- [ ] While the agent speaks through the Mac speakers, the open microphone does not send the agent's
+      own words as an owner message.
+- [ ] Talk over a reply: the reading stops and the new words are sent.
+- [ ] An approval from the main agent or an agent it sent work to is read aloud once and shows big
+      Allow and Deny buttons. Voice does not approve it.
+- [ ] Lock the screen during a reply, then unlock: the mode is still there or shows Not connected.
+- [ ] Exit (or Esc) shows the normal chat with the full history.
