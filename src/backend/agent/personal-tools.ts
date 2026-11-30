@@ -323,7 +323,13 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
   });
   context.showWorkRun(card);
   const launched = yield* Effect.result(
-    host.cloud.launch({ folder: resolved.folder, goal: input.goal, repo: input.repo ?? null }),
+    host.cloud
+      .launch({ folder: resolved.folder, goal: input.goal, repo: input.repo ?? null })
+      .pipe(
+        Effect.onInterrupt(() =>
+          Effect.sync(() => context.showWorkRun(endWorkRun(card, { status: "stopped", error: null }))),
+        ),
+      ),
   );
   if (Result.isFailure(launched)) {
     const detail = context.redact(launched.failure.detail);
