@@ -213,6 +213,7 @@ import { createMarionLogger, redactText, toLogValue } from "@marion/logging";
 import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@marion/team-client/workflow-decoding";
 import { type CauseCode, classifyFailure, isCauseCode } from "@marion/user-errors/failure-cause";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { type AgentFolderGrantHost, agentFolderRefusal, grantAgentFolder } from "./agent/agent-folder-grant";
 import { AgentMemories } from "./agent/agent-memories";
 import { AgentMessageLimits } from "./agent/agent-message-limits";
 import { AgentRemoval, AgentRemovalFailed } from "./agent/agent-removal";
@@ -2223,6 +2224,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           resetsAt: this.#usageLimits.resetsAt(usageLimitOf({ provider, model })),
         }),
         deliverAgentReport: (agentId, text, idempotencyKey) => this.#deliverAgentReport(agentId, text, idempotencyKey),
+        agentFolderRefusal: (agentId, folder) => agentFolderRefusal(this.#folderGrantHost(), agentId, folder),
+        grantAgentFolder: (agentId, folder) => grantAgentFolder(this.#folderGrantHost(), agentId, folder),
         coderMcpServers: (agentId) =>
           usableMcpServers(
             agentMcpServers(this.enabledMcpServers(agentId), false),
@@ -2477,6 +2480,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   listAgents(): AgentSummary[] {
     return this.#duplication.visibleAgents(this.#store.list());
+  }
+
+  #folderGrantHost(): AgentFolderGrantHost {
+    return {
+      agent: (agentId) => this.#store.get(agentId),
+      sharedRoot: this.#store.sharedRoot,
+      userDataPath: this.#store.database.userDataPath,
+      saveFolders: (agentId, folders) =>
+        this.updateAgent({ agentId, additionalFolders: folders }).pipe(toToolOperationFailed),
+    };
   }
 
   get sharedRoot(): string {

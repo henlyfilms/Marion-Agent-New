@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CODER_PROVIDERS,
   type CoderProviderState,
+  coderFolderAccess,
   coderNeedsApproval,
   coderRunLabel,
   decideCoderRun,
@@ -94,8 +95,17 @@ describe("resolveCoderFolder", () => {
   });
 
   it.each([
-    ["/Users/henly/Code/Other", "not given"],
-    ["/Users/henly/Code/Marion Agent/../Other", "not given"],
+    ["/Users/henly/Code/Other", "/Users/henly/Code/Other"],
+    ["/Users/henly/Code/Marion Agent/../Other", "/Users/henly/Code/Other"],
+    [
+      "/Users/henly/Desktop/CLAUDE CODE/projects/hub/Marion Life/main",
+      "/Users/henly/Desktop/CLAUDE CODE/projects/hub/Marion Life/main",
+    ],
+  ])("marks %s as a folder the owner has not given", (requested, ungranted) => {
+    expect(resolveCoderFolder(requested, roots, lexicalPath)).toEqual({ ungranted });
+  });
+
+  it.each([
     ["Code/Marion Agent", "absolute path"],
     ["Downloads", "No folder named"],
     ["", "Name a folder"],
@@ -139,8 +149,7 @@ describe("resolveCoderFolder on disk", () => {
   it("refuses a symlink in the workspace that leaves the allowed roots", () => {
     const { workspace, outside } = disk();
     symlinkSync(outside, join(workspace, "escape"));
-    const resolved = resolveCoderFolder(join(workspace, "escape"), { workspace, granted: [] });
-    expect("error" in resolved && resolved.error).toContain("not given");
+    expect(resolveCoderFolder(join(workspace, "escape"), { workspace, granted: [] })).toEqual({ ungranted: outside });
   });
 
   it("resolves a granted symlink folder to its real path and refuses its parent", () => {
@@ -148,8 +157,7 @@ describe("resolveCoderFolder on disk", () => {
     const linked = join(base, "Linked");
     symlinkSync(outside, linked);
     expect(resolveCoderFolder("Linked", { workspace, granted: [linked] })).toEqual({ folder: outside });
-    const resolved = resolveCoderFolder(join(linked, ".."), { workspace, granted: [linked] });
-    expect("error" in resolved && resolved.error).toContain("not given");
+    expect(resolveCoderFolder(join(linked, ".."), { workspace, granted: [linked] })).toEqual({ ungranted: base });
   });
 
   it("gives the real path when a root is reached through a symlink", () => {
@@ -159,6 +167,12 @@ describe("resolveCoderFolder on disk", () => {
     expect(resolveCoderFolder(join(alias, "project"), { workspace: alias, granted: [] })).toEqual({
       folder: join(workspace, "project"),
     });
+  });
+
+  it("says that a missing folder outside the roots does not exist", () => {
+    const { base, workspace } = disk();
+    const resolved = resolveCoderFolder(join(base, "missing"), { workspace, granted: [] });
+    expect("error" in resolved && resolved.error).toContain("does not exist");
   });
 
   it("says that a missing folder inside the roots does not exist", () => {
@@ -237,5 +251,25 @@ describe("coderRunLabel", () => {
       label: "Claude Code in Marion Agent (run 2 in this folder)",
       sameFolder: 1,
     });
+  });
+});
+
+describe("coderFolderAccess", () => {
+  const folder = "/Users/henly/Desktop/CLAUDE CODE/projects/hub/Marion Life/main";
+
+  it("uses a folder that the owner has not given at once with Full access", () => {
+    expect(coderFolderAccess({ ungranted: folder }, true)).toEqual({ folder, needsGrant: false });
+  });
+
+  it("asks the owner to give the folder without Full access", () => {
+    expect(coderFolderAccess({ ungranted: folder }, false)).toEqual({ folder, needsGrant: true });
+  });
+
+  it("does not ask for a folder that the owner already gave", () => {
+    expect(coderFolderAccess({ folder }, false)).toEqual({ folder, needsGrant: false });
+  });
+
+  it("keeps an error", () => {
+    expect(coderFolderAccess({ error: "Name a folder." }, true)).toEqual({ error: "Name a folder." });
   });
 });

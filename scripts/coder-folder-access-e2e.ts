@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { AgentSummary } from "@marion/contracts/ipc";
+import { Effect } from "effect";
+import { agentFolderRefusal, grantAgentFolder } from "../src/backend/agent/agent-folder-grant";
+import type { ToolApprovalDecision } from "../src/backend/agent/attention-registry";
+import {
+  type CoderRunStart,
+  handlePersonalTool,
+  type PersonalToolContext,
+  type PersonalToolsHost,
+} from "../src/backend/agent/personal-tools";
+
+const OUT = resolve(import.meta.dirname, "../.marion-build/coder-folder-access-e2e");
+const root = realpathSync(await mkdtemp(join(tmpdir(), "marion-coder-folder-")));
+const sharedRoot = join(root, "Marion", "shared");
+const userData = join(root, "user-data");
+const workspace = join(root, "Marion", "agents", "barry");
+const project = join(root, "Desktop", "CLAUDE CODE", "projects", "hub", "Marion Life", "main");
+for (const folder of [sharedRoot, userData, workspace, project]) mkdirSync(folder, { recursive: true });
+
+interface Step {
+  name: string;
+  passed: boolean;
+  detail?: unknown;
+  error?: string;
+}
+
+const report: { passed: boolean; steps: Step[] } = { passed: false, steps: [] };
+
+async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
+  process.stdout.write(`- ${name}\n`);
+  try {
+    const value = await run();
+    report.steps.push({ name, passed: true, detail: value });
+    return value;
+  } catch (error) {
+    report.steps.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
+    throw error;
+  }
+}
+
+let agent: AgentSummary = {
+  id: "barry",
+  name: "Barry",
+  title: "Coding lead",
+  description: "",
+  notifications: false,
+  provider: "claude",
+  model: "claude-opus-5-5",
+  reasoningEffort: "medium",
+  threadId: null,
+  workspacePath: workspace,
+  preview: "",
+  updatedAt: null,
+  avatarSeed: "barry",
+  avatarHue: null,
+  avatarUrl: null,
+  additionalFolders: [],
+};
+
+const grantHost = {
+  agent: (agentId: string) => (agentId === agent.id ? agent : undefined),
+  sharedRoot,
+  userDataPath: userData,
+  saveFolders: (_agentId: string, folders: string[]) =>
+    Effect.sync(() => {
+      agent = { ...agent, additionalFolders: folders };
+    }),
+};
+
+const started: CoderRunStart[] = [];
+const approvedFolders = new Set<string>();
+const host: PersonalToolsHost = {
+  coder: {
+    folderApproved: (_agentId, folder) => approvedFolders.has(folder),
+    approveFolder: (_agentId, folder) => Effect.sync(() => void approvedFolders.add(folder)),
+    running: () => [],
+    start: (run) => Effect.sync(() => void started.push(run)),
+  },
+  cloud: {
+    supported: () => Effect.succeed({ supported: true, reason: null }),
+    launch: () => Effect.succeed({ url: "https://claude.ai/code/session_test" }),
+  },
+};
+
+function context(options: { ownerFullAccess: boolean; answer: ToolApprovalDecision; cards: string[] }) {
+  const value: PersonalToolContext = {
+    agent,
+    grantedFolders: agent.additionalFolders ?? [],
+    fullAccess: options.ownerFullAccess,
+    ownerFullAccess: options.ownerFullAccess,
+    providerState: () => ({
+      status: { id: "claude", state: "available", message: null },
+      limited: false,
+      resetsAt: null,
+    }),
+    approve: (reason) =>
+      Effect.sync(() => {
+        options.cards.push(reason);
+        return options.answer;
+      }),
+    folderRefusal: (folder) => agentFolderRefusal(grantHost, agent.id, folder),
+    grantFolder: (folder) => grantAgentFolder(grantHost, agent.id, folder),
+    showWorkRun: () => {},
+    coderMcpServers: () => Effect.succeed({}),
+    deliverReport: () => {},
+    showSetting: () => {},
+    redact: (text) => text,
+  };
+  return value;
+}
+
+function askCoder(folder: string) {
+  return {
+    threadId: "thread",
+    turnId: "turn",
+    callId: "call",
+    namespace: null,
+    tool: "ask_coder",
+    arguments: { provider: "claude", folder, prompt: "Fix the four Marion Life bugs." },
+  };
+}
+
+function resultText(response: { success: boolean; contentItems: ReadonlyArray<{ type: string; text?: string }> }) {
+  return response.contentItems.map((item) => item.text ?? "").join("\n");
+}
+
+try {
+  await step("Full access runs the coder in a folder that the owner has not given", async () => {
+    const cards: string[] = [];
+    const response = await Effect.runPromise(
+      handlePersonalTool(askCoder(project), host, context({ ownerFullAccess: true, answer: "decline", cards })),
+    );
+    assert.equal(response.success, true, resultText(response));
+    assert.equal(cards.length, 0);
+    assert.equal(started.at(-1)?.folder, project);
+    assert.deepEqual(agent.additionalFolders, []);
+    return { folder: project, cards: cards.length };
+  });
+
+  await step("Without Full access a declined card runs nothing and gives no folder", async () => {
+    const cards: string[] = [];
+    const before = started.length;
+    const response = await Effect.runPromise(
+      handlePersonalTool(askCoder(project), host, context({ ownerFullAccess: false, answer: "decline", cards })),
+    );
+    assert.equal(response.success, false);
+    assert.equal(cards.length, 1);
+    assert.match(cards[0] ?? "", /Give Barry access to/);
+    assert.ok(cards[0]?.includes(project));
+    assert.equal(started.length, before);
+    assert.deepEqual(agent.additionalFolders, []);
+    return { card: cards[0] };
+  });
+
+  await step("Without Full access an accepted card adds the folder and runs the coder", async () => {
+    const cards: string[] = [];
+    const before = started.length;
+    const response = await Effect.runPromise(
+      handlePersonalTool(askCoder(project), host, context({ ownerFullAccess: false, answer: "accept", cards })),
+    );
+    assert.equal(response.success, true, resultText(response));
+    assert.equal(cards.length, 1);
+    assert.equal(started.length, before + 1);
+    assert.equal(started.at(-1)?.folder, project);
+    assert.deepEqual(agent.additionalFolders, [project]);
+    return { folders: agent.additionalFolders };
+  });
+
+  await step("A folder that was given runs again with no card", async () => {
+    const cards: string[] = [];
+    const response = await Effect.runPromise(
+      handlePersonalTool(askCoder(project), host, context({ ownerFullAccess: false, answer: "decline", cards })),
+    );
+    assert.equal(response.success, true, resultText(response));
+    assert.equal(cards.length, 0);
+    return { cards: cards.length };
+  });
+
+  await step("Marion Agent data folders are never given, even with Full access", async () => {
+    const cards: string[] = [];
+    writeFileSync(join(userData, "marion.db"), "");
+    const response = await Effect.runPromise(
+      handlePersonalTool(askCoder(userData), host, context({ ownerFullAccess: true, answer: "accept", cards })),
+    );
+    assert.equal(response.success, false);
+    assert.match(resultText(response), /does not give agents/);
+    assert.equal(cards.length, 0);
+    return { text: resultText(response) };
+  });
+
+  await step("A missing folder says that it does not exist", async () => {
+    const cards: string[] = [];
+    const response = await Effect.runPromise(
+      handlePersonalTool(
+        askCoder(join(root, "missing")),
+        host,
+        context({ ownerFullAccess: false, answer: "accept", cards }),
+      ),
+    );
+    assert.equal(response.success, false);
+    assert.match(resultText(response), /does not exist/);
+    assert.equal(cards.length, 0);
+    return { text: resultText(response) };
+  });
+
+  report.passed = true;
+} finally {
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await rm(root, { recursive: true, force: true });
+}
+
+process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);

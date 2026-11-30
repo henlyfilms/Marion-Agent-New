@@ -6,11 +6,12 @@ import {
   channelFolderCoverage,
   folderInside,
 } from "@marion/contracts/ipc";
+import { isProtectedFolder, realFolder } from "../backend/agent/protected-folders";
 import type { AgentService } from "../backend/agent-service";
 import type { ChannelService } from "../backend/channel-service";
 import type { ChannelStore } from "../backend/channel-store";
 import { runCauseEffect } from "../backend/effect-boundary";
-import { type AgentFolders, isDirectory, isProtectedFolder, realFolder } from "./agent-folders";
+import { type AgentFolders, isDirectory } from "./agent-folders";
 import { oneAtATimePerKey } from "./ipc/one-at-a-time";
 
 export interface ChannelFoldersDependencies {

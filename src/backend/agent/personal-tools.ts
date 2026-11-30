@@ -18,9 +18,12 @@ import {
   type CoderEffort,
   type CoderProvider,
   type CoderProviderState,
+  coderFolderAccess,
   coderNeedsApproval,
   coderRunLabel,
   decideCoderRun,
+  type FolderRefusal,
+  folderRefusalText,
   resolveCoderFolder,
 } from "./coder-relay-rules";
 import { approvalTextReason } from "./owner-approval-rules";
@@ -48,7 +51,9 @@ const askCoderToolSchema = z.strictObject({
     .trim()
     .min(1)
     .max(INPUT_LIMITS.path)
-    .describe("An absolute path inside your workspace or your folders, or the name of one of your folders."),
+    .describe(
+      "An absolute path, or the name of one of your folders. For a folder outside your workspace and folders, the owner gets a card to give it to you.",
+    ),
   model: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
   effort: z.enum(CODER_EFFORTS).optional(),
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
@@ -166,6 +171,8 @@ export interface PersonalToolContext {
   ownerFullAccess: boolean;
   providerState(provider: CoderProvider): CoderProviderState;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
+  folderRefusal(folder: string): Effect.Effect<FolderRefusal | null>;
+  grantFolder(folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
   showWorkRun(run: ConversationWorkRun): void;
   coderMcpServers(): Effect.Effect<Record<string, ClaudeMcpServer>>;
   deliverReport(text: string, idempotencyKey: string): void;
@@ -186,6 +193,20 @@ function coderReportText(report: CoderRunReport): string {
   ].join("\n");
 }
 
+function folderGrantRequest(agentName: string, folder: string, then: string): string {
+  return `Give ${agentName} access to ${folder} (it is added to ${agentName}'s folders). Then: ${then}`;
+}
+
+const coderFolder = Effect.fn("PersonalTools.coderFolder")(function* (requested: string, context: PersonalToolContext) {
+  const resolved = resolveCoderFolder(requested, {
+    workspace: context.agent.workspacePath,
+    granted: context.grantedFolders,
+  });
+  const refusal = "ungranted" in resolved ? yield* context.folderRefusal(resolved.ungranted) : null;
+  if (refusal !== null && "ungranted" in resolved) return { error: folderRefusalText(refusal, resolved.ungranted) };
+  return coderFolderAccess(resolved, context.fullAccess || context.ownerFullAccess);
+});
+
 const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   params: DynamicToolCallParams,
   host: PersonalToolsHost,
@@ -196,15 +217,13 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   const input = parsed.data;
   const decision = decideCoderRun(input, context.providerState(input.provider));
   if (decision.kind === "refuse") return marionToolFailure(decision.message);
-  const resolved = resolveCoderFolder(input.folder, {
-    workspace: context.agent.workspacePath,
-    granted: context.grantedFolders,
-  });
-  if ("error" in resolved) return marionToolFailure(resolved.error);
-  const { folder } = resolved;
+  const access = yield* coderFolder(input.folder, context);
+  if ("error" in access) return marionToolFailure(access.error);
+  const { folder, needsGrant } = access;
   const alwaysAsk = approvalTextReason(input.prompt) !== null;
   const approvedFolders = new Set(host.coder.folderApproved(context.agent.id, folder) ? [folder] : []);
   if (
+    needsGrant ||
     coderNeedsApproval({
       folder,
       approvedFolders,
@@ -214,11 +233,14 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     })
   ) {
     const label = CODER_DEFAULTS[input.provider].label;
-    const answer = yield* context.approve(
-      `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`,
-    );
+    const run = `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`;
+    const answer = yield* context.approve(needsGrant ? folderGrantRequest(context.agent.name, folder, run) : run);
     if (answer !== "accept")
       return marionToolFailure("The owner did not approve this coder run. Do not retry it in this turn.");
+    if (needsGrant) {
+      const refusal = yield* context.grantFolder(folder);
+      if (refusal !== null) return marionToolFailure(folderRefusalText(refusal, folder));
+    }
     if (!alwaysAsk) yield* host.coder.approveFolder(context.agent.id, folder);
   }
   const { label, sameFolder } = coderRunLabel(input.provider, folder, host.coder.running());
@@ -305,21 +327,24 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
   const input = parsed.data;
   const claude = decideCoderRun({ provider: "claude" }, context.providerState("claude"));
   if (claude.kind === "refuse") return marionToolFailure(claude.message);
-  const resolved = resolveCoderFolder(input.folder, {
-    workspace: context.agent.workspacePath,
-    granted: context.grantedFolders,
-  });
-  if ("error" in resolved) return marionToolFailure(resolved.error);
+  const access = yield* coderFolder(input.folder, context);
+  if ("error" in access) return marionToolFailure(access.error);
+  const resolved = access;
   const support = yield* host.cloud.supported();
   if (!support.supported)
     return marionToolFailure(
       `The Claude CLI on this Mac cannot start cloud sessions${support.reason ? `: ${support.reason}` : "."}`,
     );
+  const launch = `Start a Claude cloud session${input.repo ? ` for ${input.repo}` : ""} from ${resolved.folder}: ${input.goal.slice(0, 400)}`;
   const answer = yield* context.approve(
-    `Start a Claude cloud session${input.repo ? ` for ${input.repo}` : ""} from ${resolved.folder}: ${input.goal.slice(0, 400)}`,
+    resolved.needsGrant ? folderGrantRequest(context.agent.name, resolved.folder, launch) : launch,
   );
   if (answer !== "accept")
     return marionToolFailure("The owner did not approve the cloud session. Do not retry it in this turn.");
+  if (resolved.needsGrant) {
+    const refusal = yield* context.grantFolder(resolved.folder);
+    if (refusal !== null) return marionToolFailure(folderRefusalText(refusal, resolved.folder));
+  }
   const card = startWorkRun({
     id: randomUUID().slice(0, 8),
     kind: "cloud",

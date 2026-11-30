@@ -141,7 +141,7 @@ import {
 } from "./channel-agent-tools";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
 import { type ClientBrowser, isClientBrowserCall, runClientBrowserTool, withClientTabs } from "./client-browser-tools";
-import { CODER_DEFAULTS } from "./coder-relay-rules";
+import { CODER_DEFAULTS, type FolderRefusal } from "./coder-relay-rules";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { CRM_TOOL_NAMES, handleCrmTool } from "./crm-tool";
@@ -418,6 +418,8 @@ export interface MarionToolRouterHooks {
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
   deliverAgentReport?(agentId: string, text: string, idempotencyKey: string): void;
   coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
+  agentFolderRefusal?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null>;
+  grantAgentFolder?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
 }
 
 export interface MarionToolRouterOptions {
@@ -2169,6 +2171,10 @@ export class MarionToolRouter {
           };
         },
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
+        folderRefusal: (folder) => this.#hooks.agentFolderRefusal?.(senderAgentId, folder) ?? Effect.succeed(null),
+        grantFolder: (folder) =>
+          this.#hooks.grantAgentFolder?.(senderAgentId, folder) ??
+          Effect.fail(new ToolOperationFailed({ cause: new Error(sourceText("error.agent.toolRequestInvalid")) })),
         showWorkRun: (run) => this.#showWorkRun(senderAgentId, executionThreadId, params.turnId, run),
         coderMcpServers: () => this.#hooks.coderMcpServers?.(senderAgentId) ?? Effect.succeed({}),
         deliverReport: (text, key) => this.#hooks.deliverAgentReport?.(senderAgentId, text, key),
