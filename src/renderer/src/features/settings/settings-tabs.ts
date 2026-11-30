@@ -67,6 +67,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: Settings,
     rows: [
       { titleKey: "settings.fullAccess.title", descriptionKey: "settings.fullAccess.description" },
+      { titleKey: "settings.macAccess.title", descriptionKey: "settings.macAccess.description" },
       { titleKey: "settings.sendShortcut.title", descriptionKey: "settings.sendShortcut.description" },
       { titleKey: "sidebar.order.title", descriptionKey: "settings.chatOrder.description" },
       { titleKey: "settings.showAgentSteps.title", descriptionKey: "settings.showAgentSteps.description" },

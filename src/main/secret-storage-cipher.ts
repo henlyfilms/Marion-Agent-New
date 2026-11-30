@@ -15,6 +15,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { app, safeStorage } from "electron";
 import { isMissingFileError } from "../backend/file-errors";
+import { decryptLegacySafeStorage, isLegacySafeStorageValue, readLegacySafeStorageKey } from "./keychain-release";
 
 export const SECRET_STORAGE_KEY_FILE = "secret-storage.key";
 
@@ -43,7 +44,8 @@ function isExistingFile(error: unknown): boolean {
 export function createSecretStorage(options: { keyPath: string; platform?: NodeJS.Platform }): SecretStorage {
   const platform = options.platform ?? process.platform;
   const linux = platform === "linux";
-  const keyFileFallback = linux || platform === "darwin";
+  const mac = platform === "darwin";
+  const keyFileFallback = linux || mac;
   let madeKeyFile = false;
 
   function readKey(): Buffer | null {
@@ -59,7 +61,7 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
     return value;
   }
 
-  function createKey(reason: "unavailable" | "decrypt"): Buffer {
+  function createKey(reason: "unavailable" | "decrypt" | "keychain-free"): Buffer {
     const existing = readKey();
     if (existing) return existing;
     const folder = dirname(options.keyPath);
@@ -91,6 +93,7 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
     const created = readKey();
     if (!created) throw new Error("The secret storage key file was not made.");
     madeKeyFile = true;
+    if (reason === "keychain-free") return created;
     logger.warn("The system keyring did not keep the secrets. Marion Agent keeps new secrets in its own key file.", {
       reason,
       backend: safeStorage.getSelectedStorageBackend(),
@@ -100,6 +103,7 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
 
   function keyForWrite(): Buffer | null {
     if (!keyFileFallback) return null;
+    if (mac) return readKey() ?? createKey("keychain-free");
     if (!linux && safeStorage.isEncryptionAvailable()) return null;
     const existing = readKey();
     if (existing) return existing;
@@ -147,6 +151,9 @@ export function createSecretStorage(options: { keyPath: string; platform?: NodeJ
       decipher.setAuthTag(body.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
       return Buffer.concat([decipher.update(body.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]).toString("utf8");
     }
+    const legacyKey =
+      mac && isLegacySafeStorageValue(value) ? readLegacySafeStorageKey(dirname(options.keyPath)) : null;
+    if (legacyKey) return decryptLegacySafeStorage(value, legacyKey).toString("utf8");
     try {
       return safeStorage.decryptString(value);
     } catch (error) {

@@ -117,6 +117,7 @@ import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { webhookRelayIpcHandlers } from "./ipc/webhook-relay-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
+import { releaseKeychain, runSecurity } from "./keychain-release";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { configureLinuxGpu, readLinuxGpuMode } from "./linux-gpu-mode";
@@ -311,6 +312,12 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (hasSingleInstanceLock) {
   startMainLog(join(app.getPath("userData"), "logs"));
   crashReporter.start({ uploadToServer: false });
+  if (process.platform === "darwin" && app.isPackaged)
+    releaseKeychain({
+      userDataPath: app.getPath("userData"),
+      serviceName: `${app.getName()} Safe Storage`,
+      security: runSecurity,
+    });
   ({ marker: runMarker, previous: previousUncleanExit } = RunMarker.start({
     userDataPath: app.getPath("userData"),
     crashDumpsPath: app.getPath("crashDumps"),

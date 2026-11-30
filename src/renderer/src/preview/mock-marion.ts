@@ -136,6 +136,7 @@ import {
   type LinuxComputerOverview,
   type LinuxComputerSettings,
   LOCAL_SERVER_ID,
+  MAC_ACCESS_ITEMS,
   MARION_LIFE_ENDPOINT,
   type MachineAlertSettings,
   type MacPermissionId,
@@ -1471,6 +1472,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     },
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
+      requestAll: async () => MAC_ACCESS_ITEMS.map((item) => ({ item, status: "granted" })),
     },
     linuxComputer: (() => {
       let overview: LinuxComputerOverview = {

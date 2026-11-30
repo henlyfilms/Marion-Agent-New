@@ -289,7 +289,7 @@ import {
   decodeLinuxComputerFrame,
   decodeLinuxComputerOverview,
 } from "./linux-computer-decoding";
-import { decodeMacAutomationResults } from "./mac-automation-decoding";
+import { decodeMacAccessResults, decodeMacAutomationResults } from "./mac-automation-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
 import {
@@ -768,6 +768,7 @@ const marionApi: MarionDesktopApi = {
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,
+    requestAll: decodeMacAccessResults,
   }),
   marionLife: bridgeGroup(IPC_ENDPOINTS.marionLife, {
     get: decodeMarionLifeState,
