@@ -31,6 +31,7 @@ import { answeredRequestId } from "./routine-quiet-runs";
 import { stopRunningSubagents } from "./subagent-updates";
 import { isCodexMissingRollout, isCodexRolloutPending, providerForAgent } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
+import { stopRunningWorkRun } from "./work-run-cards";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
 
@@ -458,7 +459,12 @@ export class BootRecovery {
             markIncompleteMediaGeneration(changed, "interrupted");
           }
           const stopped = stopRunningSubagents(changed.subagents, new Date().toISOString(), { background: true });
-          return stopped || changed.questionPrompt?.resolution?.status === "expired" || changed.status === "interrupted"
+          const stoppedWork = stopRunningWorkRun(changed.workRun);
+          if (stoppedWork) changed.workRun = stoppedWork;
+          return stopped ||
+            stoppedWork !== null ||
+            changed.questionPrompt?.resolution?.status === "expired" ||
+            changed.status === "interrupted"
             ? [changed]
             : [];
         });

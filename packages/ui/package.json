@@ -138,6 +138,7 @@
     "./features/conversation/ChatVisual": "./src/features/conversation/ChatVisual.tsx",
     "./features/conversation/TaskList": "./src/features/conversation/TaskList.tsx",
     "./features/conversation/Subagents": "./src/features/conversation/Subagents.tsx",
+    "./features/conversation/WorkRunCard": "./src/features/conversation/WorkRunCard.tsx",
     "./features/conversation/TraceWaterfall": "./src/features/conversation/TraceWaterfall.tsx",
     "./features/conversation/AwaitingReplies": "./src/features/conversation/AwaitingReplies.tsx",
     "./features/conversation/OpenWaits": "./src/features/conversation/OpenWaits.tsx",

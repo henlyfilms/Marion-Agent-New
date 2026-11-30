@@ -41,6 +41,7 @@ function fakeRunner(results: CoderProcessResult[]) {
 
 function run(folder: string, overrides: Partial<CoderRunStart> = {}): CoderRunStart {
   return {
+    runId: "run1",
     agentId: "agent-1",
     provider: "claude",
     model: "claude-opus-5-5",
@@ -49,6 +50,8 @@ function run(folder: string, overrides: Partial<CoderRunStart> = {}): CoderRunSt
     prompt: "Fix the login redirect",
     newSession: false,
     label: "Claude Code in app",
+    mcpServers: {},
+    addDirs: [],
     ...overrides,
   };
 }
@@ -93,7 +96,7 @@ describe("parseCoderOutput", () => {
       JSON.stringify({ type: "thread.started", thread_id: "t-1" }),
       JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Done." } }),
     ].join("\n");
-    expect(parseCoderOutput("codex", stdout)).toEqual({ text: "Done.", sessionId: "t-1", error: null });
+    expect(parseCoderOutput("codex", stdout)).toEqual({ text: "Done.", sessionId: "t-1", error: null, usage: null });
   });
 
   it("reads a Claude error result", () => {
@@ -109,7 +112,7 @@ describe("CoderRelay", () => {
       { exitCode: 0, stdout: claudeResult("Fixed it.", "session-1"), stderr: "" },
       { exitCode: 0, stdout: claudeResult("Again.", "session-1"), stderr: "" },
     ]);
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner });
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
     const first = waitForReport();
     await Effect.runPromise(relay.start(run(folder), first.finished));
     expect(await first.promise).toMatchObject({ status: "completed", text: "Fixed it.", provider: "claude" });
@@ -127,7 +130,7 @@ describe("CoderRelay", () => {
   it("reports a failed run with the CLI error and does not retry another provider", async () => {
     const folder = await tempFolder();
     const { commands, runner } = fakeRunner([{ exitCode: 1, stdout: "", stderr: "codex: not signed in" }]);
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner });
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
     const report = waitForReport();
     await Effect.runPromise(relay.start(run(folder, { provider: "codex", model: "gpt-6.2-sol" }), report.finished));
     expect(await report.promise).toMatchObject({ status: "failed", error: "codex: not signed in" });
@@ -136,19 +139,31 @@ describe("CoderRelay", () => {
 
   it("refuses a folder that does not exist", async () => {
     const folder = await tempFolder();
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    const relay = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner: fakeRunner([]).runner,
+      stateDirectory: folder,
+    });
     const outcome = await Effect.runPromise(Effect.result(relay.start(run(join(folder, "missing")), () => undefined)));
     expect(outcome._tag).toBe("Failure");
   });
 
   it("keeps folder approvals per agent", async () => {
     const folder = await tempFolder();
-    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    const relay = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner: fakeRunner([]).runner,
+      stateDirectory: folder,
+    });
     expect(relay.folderApproved("agent-1", folder)).toBe(false);
     await Effect.runPromise(relay.approveFolder("agent-1", folder));
     expect(relay.folderApproved("agent-1", folder)).toBe(true);
     expect(relay.folderApproved("agent-2", folder)).toBe(false);
-    const reloaded = new CoderRelay({ path: join(folder, "approvals.json"), runner: fakeRunner([]).runner });
+    const reloaded = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner: fakeRunner([]).runner,
+      stateDirectory: folder,
+    });
     await Effect.runPromise(reloaded.load());
     expect(reloaded.folderApproved("agent-1", folder)).toBe(true);
   });

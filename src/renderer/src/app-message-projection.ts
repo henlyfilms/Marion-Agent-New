@@ -8,6 +8,7 @@ import {
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
+  CONVERSATION_WORK_RUN_ITEM_TYPE,
   hostedSiteConversationEvent,
   isChannelChangeMarker,
   isContextResetMarker,
@@ -420,6 +421,8 @@ function chatActionMarker(
       ...(message.exchange.senderTaskId === undefined ? {} : { senderTaskId: message.exchange.senderTaskId }),
     };
   }
+  if (message.author === "system" && message.itemType === CONVERSATION_WORK_RUN_ITEM_TYPE && message.workRun)
+    return { kind: "work-run", run: message.workRun, timestamp: message.createdAt };
   if (isContextResetMarker(message)) return { kind: "context-reset", timestamp: message.createdAt };
   const switchReason = modelSwitchReason(message);
   if (switchReason)

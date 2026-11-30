@@ -3283,7 +3283,7 @@ function waitsForBrowserPerson(namespace: string, name: string, args: unknown): 
   return BROWSER_PERSON_TOOLS.has(claudeBridgedToolName(`mcp__${namespace}__${name}`, args));
 }
 
-const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
+export const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
   stateDirectory: string,
   threadId: string,
   servers: Record<string, ClaudeMcpServer>,

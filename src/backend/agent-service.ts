@@ -387,6 +387,7 @@ import type { LinkWallet } from "./link-wallet";
 import type { MailboxStore } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
+import { agentMcpServers, claudeMcpServers, usableMcpServers } from "./mcp-provider-shapes";
 import { McpServerStore } from "./mcp-server-store";
 import type { MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { MessagePinRefused } from "./message-pins";
@@ -564,6 +565,7 @@ export interface AgentServiceOptions {
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
 const FROM_CHROME_LIMIT = 200;
+const CODER_MCP_USER_AGENT = "claude-code-mcp-client";
 
 function userSendKey(sender: ConversationMessageSender | undefined, agentId: string, clientMessageId: string): string {
   return `user-send:${createHash("sha256")
@@ -2219,6 +2221,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           resetsAt: this.#usageLimits.resetsAt(usageLimitOf({ provider, model })),
         }),
         deliverAgentReport: (agentId, text, idempotencyKey) => this.#deliverAgentReport(agentId, text, idempotencyKey),
+        coderMcpServers: (agentId) =>
+          usableMcpServers(
+            agentMcpServers(this.enabledMcpServers(agentId), false),
+            this.#mcp.toolRuntimes(),
+            (config, id) => this.#mcp.endpoint(config, id).pipe(toMcpOperationError),
+            agentId,
+          ).pipe(
+            Effect.map((usable) => claudeMcpServers(usable, CODER_MCP_USER_AGENT).servers),
+            Effect.catch(() => Effect.succeed({})),
+          ),
         customEndpoints: () =>
           credentials.customProviders().map((endpoint) => {
             const provider = endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;

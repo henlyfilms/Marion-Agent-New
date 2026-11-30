@@ -1560,6 +1560,7 @@ export async function createApplicationServices({
   await runCauseEffect(marionLifeKey.load());
   const coderRelay = new CoderRelay({
     path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
+    stateDirectory: join(app.getPath("userData"), "provider-state"),
     runner: spawnCoderProcess,
     finished: (run, report, startedAt) => {
       if (run.provider !== "claude") return;

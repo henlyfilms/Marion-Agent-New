@@ -38,7 +38,7 @@ const STATE_LABEL = {
 
 const GENERAL_AGENT_TYPE = "general-purpose";
 
-function createClock(running: () => boolean) {
+export function createClock(running: () => boolean) {
   const [now, setNow] = createSignal(Date.now());
   createEffect(running, (active) => {
     setNow(Date.now());
@@ -54,7 +54,7 @@ function createClock(running: () => boolean) {
   return now;
 }
 
-function timeOf(value: string | null, fallback: number): number {
+export function timeOf(value: string | null, fallback: number): number {
   const time = value === null ? Number.NaN : Date.parse(value);
   return Number.isFinite(time) ? time : fallback;
 }
