@@ -1,0 +1,134 @@
+.usage-wheel {
+  width: var(--marion-usage-wheel-sm);
+  height: var(--marion-usage-wheel-sm);
+  flex: none;
+  overflow: visible;
+}
+
+.usage-wheel[data-size="md"] {
+  width: var(--marion-usage-wheel-md);
+  height: var(--marion-usage-wheel-md);
+}
+
+.usage-wheel circle {
+  fill: none;
+  stroke-width: 2.6;
+}
+
+.usage-wheel-track {
+  stroke: var(--marion-usage-track);
+  opacity: 0.7;
+}
+
+.usage-wheel[data-unknown] .usage-wheel-track {
+  stroke-dasharray: 4 6;
+}
+
+.usage-wheel-arc {
+  stroke: var(--marion-usage-low);
+  stroke-linecap: round;
+  transition:
+    stroke-dasharray var(--marion-duration-meter) var(--marion-ease-spring),
+    stroke var(--marion-duration-meter) var(--marion-ease-out),
+    opacity var(--marion-duration-normal) var(--marion-ease-out);
+}
+
+.usage-wheel-arc[data-tone="medium"] {
+  stroke: var(--marion-usage-medium);
+}
+
+.usage-wheel-arc[data-tone="high"] {
+  stroke: var(--marion-usage-high);
+}
+
+.usage-wheel-arc[data-empty] {
+  opacity: 0;
+}
+
+.usage-wheel[data-live] .usage-wheel-arc {
+  animation: usage-wheel-breathe 2.4s var(--marion-ease-in-out) infinite;
+}
+
+@keyframes usage-wheel-breathe {
+  50% {
+    opacity: 0.68;
+  }
+}
+
+.work-run-meters {
+  display: inline-flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--marion-space-2);
+  border-radius: var(--marion-radius-sm);
+  padding-inline: var(--marion-space-0-5);
+  cursor: default;
+}
+
+.work-run-meters:focus-visible {
+  box-shadow: var(--marion-focus-ring);
+  outline: none;
+}
+
+.work-run-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--marion-space-1);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--marion-leading-sm);
+  white-space: nowrap;
+}
+
+.work-run-meters[data-size="md"] .work-run-meter {
+  gap: var(--marion-space-1-5);
+  font-size: var(--marion-text-sm);
+}
+
+.work-run-meter-value {
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-semibold);
+}
+
+.work-run-meter-caption {
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+}
+
+.ui-tooltip.work-run-meters-tip {
+  max-width: min(320px, 80vw);
+  white-space: normal;
+}
+
+.work-run-meters-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-0-5);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.work-run-meters-detail strong {
+  font-weight: var(--marion-weight-semibold);
+}
+
+.work-run-meters-detail strong:not(:first-child) {
+  margin-top: var(--marion-space-1-5);
+}
+
+.work-run-meters-detail small {
+  opacity: 0.78;
+  font-size: var(--marion-text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-wheel-arc {
+    transition: none;
+  }
+
+  .usage-wheel[data-live] .usage-wheel-arc {
+    animation: none;
+  }
+}

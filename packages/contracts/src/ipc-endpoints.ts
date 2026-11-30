@@ -454,6 +454,7 @@ import type {
   UpdateRoutineInput,
 } from "./ipc-routines";
 import type { AttachScreenshotInput, ListRecentScreenshotsInput, RecentScreenshotList } from "./ipc-screenshots";
+import type { SessionList } from "./ipc-sessions";
 import type { DeleteSharedTableInput, SharedTable } from "./ipc-shared-tables";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
@@ -1114,6 +1115,9 @@ export const IPC_ENDPOINTS = {
     ),
     hostDisconnect: scopedQuery<OnePasswordConnectorStatus, "required">()("onepassword-connector:host-disconnect"),
   },
+  sessions: {
+    list: request<undefined, SessionList>()("sessions:list"),
+  },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
     create: request<undefined, RoutineFeed>()("routine-feed:create"),
@@ -1614,6 +1618,7 @@ export const IPC_GROUP_PATHS = {
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",
   vault: "vault",
+  sessions: "sessions",
   routineFeed: "routineFeed",
   workflows: "workflows",
   crm: "crm",

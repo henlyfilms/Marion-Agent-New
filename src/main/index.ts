@@ -108,6 +108,7 @@ import { providerIpcHandlers } from "./ipc/provider-handlers";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { screenshotIpcHandlers } from "./ipc/screenshot-handlers";
+import { sessionsIpcHandlers } from "./ipc/sessions-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
@@ -760,6 +761,7 @@ function registerIpcHandlers({
     ...passwordManagersIpcHandlers({ passwordManagers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate }),
     ...routineFeedIpcHandlers({ routineFeed }),
+    ...sessionsIpcHandlers({ service }),
     ...eventsIpcHandlers({ events }),
     ...customProviderIpcHandlers(customProviderChanges),
     ...customAgentIpcHandlers({ changes: customAgentChanges }),

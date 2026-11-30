@@ -122,6 +122,10 @@
   --marion-chart-series-extra-3: #c98500;
   --marion-chart-series-extra-4: #3987e5;
   --marion-chart-series-other: var(--marion-text-muted);
+  --marion-usage-low: var(--marion-accent);
+  --marion-usage-medium: #8b5cf6;
+  --marion-usage-high: var(--marion-danger);
+  --marion-usage-track: var(--marion-border-strong);
 
   --marion-chart-storage-workspaces: #3987e5;
   --marion-chart-storage-files: #d95926;
@@ -327,6 +331,9 @@
   --marion-duration-toast-exit: 220ms;
   --marion-duration-island-content: 340ms;
   --marion-duration-island-content-exit: 220ms;
+  --marion-duration-meter: 600ms;
+  --marion-usage-wheel-sm: 18px;
+  --marion-usage-wheel-md: 26px;
 
   --marion-agent-activity-show-delay: 750ms;
   --marion-agent-activity-exit-delay: 500ms;

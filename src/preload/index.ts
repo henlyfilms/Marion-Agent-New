@@ -134,6 +134,7 @@ import {
   decodeRoutineRun,
   decodeRoutineRuns,
   decodeRoutines,
+  decodeSessionList,
   decodeSidebarLayout,
   decodeSidebarPinsFromMain,
   decodeSideQuestionAnswer,
@@ -1008,6 +1009,9 @@ const marionApi: MarionDesktopApi = {
     hostStatus: decodeOnePasswordConnectorStatus,
     hostConnectWithToken: decodeOnePasswordConnectorStatus,
     hostDisconnect: decodeOnePasswordConnectorStatus,
+  }),
+  sessions: bridgeGroup(IPC_ENDPOINTS.sessions, {
+    list: decodeSessionList,
   }),
   routineFeed: bridgeGroup(IPC_ENDPOINTS.routineFeed, {
     get: decodeRoutineFeed,

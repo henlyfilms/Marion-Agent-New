@@ -472,7 +472,7 @@
     opacity: 0;
   }
 
-  .app-frame-edge > .window-page > :is(.agent-usage, .schedule-pane) {
+  .app-frame-edge > .window-page > :is(.agent-usage, .schedule-pane, .sessions-page) {
     background: transparent;
   }
 
@@ -709,7 +709,9 @@
       .routine-planner-empty,
       .routine-planner-error,
       .marketplace-nav,
-      .skills-marketplace-body
+      .skills-marketplace-body,
+      .sessions-toolbar,
+      .sessions-scroll
     ) {
     pointer-events: auto;
   }

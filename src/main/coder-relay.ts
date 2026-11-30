@@ -2,16 +2,19 @@ import { rm, stat } from "node:fs/promises";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
-import type { CoderHost, CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
+import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
+import type { CoderHost, CoderRunReport, CoderRunStart, CoderRunUsage } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
-import { type CoderProcessRunner, coderCommand, parseCoderOutput } from "./coder-cli";
+import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
 export const CODER_FOLDERS_FILE = "marion-coder-folders-v1.json";
 
 const ERROR_LIMIT = 500;
 const APPROVED_FOLDER_LIMIT = 200;
+const LIVE_USAGE_INTERVAL_MS = 10_000;
+const PARTIAL_LINE_LIMIT = 4 * 1024 * 1024;
 
 const logger = createMarionLogger("coder-relay");
 
@@ -96,6 +99,7 @@ export class CoderRelay implements CoderHost {
     this: CoderRelay,
     run: CoderRunStart,
     finished: (report: CoderRunReport) => void,
+    progress?: (usage: CoderRunUsage) => void,
   ) {
     const folder = yield* Effect.tryPromise({
       try: () => stat(run.folder),
@@ -124,6 +128,7 @@ export class CoderRelay implements CoderHost {
           }),
           run.folder,
           controller.signal,
+          progress ? liveUsage(run, progress) : undefined,
         ),
       (mcpConfigFile) =>
         mcpConfigFile === null
@@ -141,7 +146,7 @@ export class CoderRelay implements CoderHost {
             error: outcome.failure.message.slice(0, ERROR_LIMIT),
             usage: null,
           };
-        const parsed = parseCoderOutput(run.provider, outcome.success.stdout);
+        const parsed = parseCoderOutput(run.provider, outcome.success.stdout, run.model);
         if (parsed.sessionId) this.#sessions.set(sessionKey, parsed.sessionId);
         const failed = outcome.success.exitCode !== 0 || parsed.error !== null;
         const errorText = parsed.error ?? (outcome.success.stderr.trim() || `Exit code ${outcome.success.exitCode}`);
@@ -180,4 +185,26 @@ export class CoderRelay implements CoderHost {
     for (const run of this.#runs.values()) run.controller.abort();
     this.#runs.clear();
   }
+}
+
+export function liveUsage(
+  run: Pick<CoderRunStart, "provider" | "model">,
+  progress: (usage: CoderRunUsage) => void,
+  now: () => number = Date.now,
+): (chunk: string) => void {
+  const meter = new CoderUsageMeter(run.provider, run.model);
+  let partial = "";
+  let shownAt: number | null = null;
+  let pending = false;
+  return (chunk) => {
+    const lines = (partial + chunk).split("\n");
+    partial = (lines.pop() ?? "").slice(-PARTIAL_LINE_LIMIT);
+    for (const line of lines) for (const value of jsonLine(line)) pending = meter.feed(value) || pending;
+    if (!pending || (shownAt !== null && now() - shownAt < LIVE_USAGE_INTERVAL_MS)) return;
+    const reading = meter.reading();
+    if (!reading) return;
+    pending = false;
+    shownAt = now();
+    progress({ model: reading.model, context: reading.context, usage: reading.usage });
+  };
 }

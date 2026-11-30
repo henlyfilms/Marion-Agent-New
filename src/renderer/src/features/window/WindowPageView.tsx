@@ -4,6 +4,7 @@ import { AgentUsagePanel, CrmPage, LibraryPanel, WorkflowsPage } from "../../laz
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import { SchedulePanel } from "../schedule/SchedulePanel";
 import { useServers } from "../servers/servers-context";
+import { SessionsPanel } from "../sessions/SessionsPanel";
 import { UsageMachine } from "../usage/UsageMachine";
 import { useUsage } from "../usage/usage-context";
 import { SettingsPage } from "./SettingsPage";
@@ -46,6 +47,9 @@ export function WindowPageView() {
         >
           <Match when={usage.state.view === "schedule"}>
             <SchedulePanel serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />
+          </Match>
+          <Match when={usage.state.view === "sessions"}>
+            <SessionsPanel hostName={hostName(serverId())} onBack={usage.closeUsage} />
           </Match>
           <Match when={usage.state.view === "workflows"}>
             <Loading>

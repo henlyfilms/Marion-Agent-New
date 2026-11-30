@@ -68,6 +68,7 @@ const MEASURED_LARGE_TABLE_CHANGES: Record<string, readonly string[]> = {
     "trigger sync_thread_message_insert",
     "trigger sync_thread_message_update",
   ],
+  "72": ["index thread_messages_work_runs"],
 };
 
 describe("Marion Agent database migrations of large tables", () => {

@@ -22,6 +22,16 @@ const WORKING: ConversationWorkRun = {
   endedAt: null,
   steps: [{ id: "a1b2c3d4:0", kind: "start", detail: "/Users/henly/Code/marion-hq" }],
   error: null,
+  context: { used: 312_400, window: 1_000_000 },
+  usage: {
+    tokens: { input: 48_210, cached: 1_284_000, cacheWrite: 96_400, output: 38_900, reasoning: 12_300 },
+    costUsd: 3.42,
+    limit: { kind: "five-hour", startPercent: 21, usedPercent: 34, resetsAt: NOW + 7_200_000 },
+    taskPercent: 13,
+    taskBasis: "limit",
+    sessions: 3,
+    contextTokens: 312_400,
+  },
 };
 
 const DONE: ConversationWorkRun = {
@@ -36,6 +46,15 @@ const DONE: ConversationWorkRun = {
     { id: "b2c3d4e5:1", kind: "finish", detail: "" },
   ],
   context: { used: 46_805, window: 200_000 },
+  usage: {
+    tokens: { input: 1_204, cached: 402_000, cacheWrite: 31_800, output: 9_700, reasoning: 0 },
+    costUsd: 0.86,
+    limit: null,
+    taskPercent: 6,
+    taskBasis: "tokens",
+    sessions: 1,
+    contextTokens: 46_805,
+  },
 };
 
 const CLOUD_FAILED: ConversationWorkRun = {
