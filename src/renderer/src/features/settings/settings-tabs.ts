@@ -203,6 +203,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.voice.language.section", descriptionKey: "settings.voice.language.description" },
       { titleKey: "settings.voice.pause.title", descriptionKey: "settings.voice.pause.description" },
       {
+        titleKey: "settings.voice.dictationShortcut.title",
+        descriptionKey: "settings.voice.dictationShortcut.description",
+      },
+      {
         titleKey: "settings.voice.speech.readReplies.title",
         descriptionKey: "settings.voice.speech.readReplies.description",
       },

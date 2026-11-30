@@ -1115,6 +1115,21 @@ export function createConversationViewScope(props: ConversationProps) {
     await addAttachments(attachments, target);
     setComposerFocusRequest((current) => current + 1);
   }
+  const toggleDictation = (): boolean => {
+    if (voicePhase() === "recording") {
+      stopVoiceRecording();
+      return true;
+    }
+    if (voicePhase() !== "idle") return false;
+    const threadKey = threadComposer.openDraftKey();
+    if (threadKey !== undefined) {
+      void startVoiceRecording(threadKey);
+      return true;
+    }
+    if (!(props.agent || channel) || !agentReady() || providerUpdateRequired()) return false;
+    void startVoiceRecording();
+    return true;
+  };
   const screenshotShortcutLabel = () => shortcutLabel("recentScreenshots", currentText().t);
   const isScreenshotShortcut = (event: KeyboardEvent) => matchesShortcut(event, "recentScreenshots");
   const threadShortcutAction = (event: KeyboardEvent): (() => boolean) | undefined => {
@@ -1128,6 +1143,7 @@ export function createConversationViewScope(props: ConversationProps) {
     if (matchesShortcut(event, "nextThread")) return () => openNeighborThread(1);
     if (matchesShortcut(event, "focusComposer")) return focusComposer;
     if (matchesShortcut(event, "recentScreenshots")) return openScreenshotPicker;
+    if (matchesShortcut(event, "dictate")) return toggleDictation;
     return undefined;
   };
   const handleThreadShortcut = (event: KeyboardEvent) => {
