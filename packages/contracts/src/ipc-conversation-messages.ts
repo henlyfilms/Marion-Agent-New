@@ -12,6 +12,7 @@ import {
   isConversationSubagents,
 } from "./ipc-conversation-subagents";
 import { type ConversationTurnTrace, isConversationTurnTrace } from "./ipc-conversation-trace";
+import { type ConversationWorkRun, isConversationWorkRun } from "./ipc-conversation-work-run";
 import { QUEUE_DELIVERY_STATUSES, type QueueDelivery } from "./ipc-queue";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { type ConversationSkillSuggestion, isConversationSkillSuggestion } from "./skill-suggestion-events";
@@ -299,6 +300,7 @@ export interface ConversationMessage {
   skillSuggestion?: ConversationSkillSuggestion | undefined;
   uiBlock?: ConversationUiBlock | undefined;
   trace?: ConversationTurnTrace | undefined;
+  workRun?: ConversationWorkRun | undefined;
 }
 
 export function isConversationMessage(value: unknown): value is ConversationMessage {
@@ -350,7 +352,8 @@ export function isConversationMessage(value: unknown): value is ConversationMess
     (value.instructionsChange === undefined || isAgentInstructionsChange(value.instructionsChange)) &&
     (value.skillSuggestion === undefined || isConversationSkillSuggestion(value.skillSuggestion)) &&
     (value.uiBlock === undefined || isConversationUiBlock(value.uiBlock)) &&
-    (value.trace === undefined || isConversationTurnTrace(value.trace))
+    (value.trace === undefined || isConversationTurnTrace(value.trace)) &&
+    (value.workRun === undefined || isConversationWorkRun(value.workRun))
   );
 }
 
