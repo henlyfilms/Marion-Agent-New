@@ -38,6 +38,7 @@ import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserDynamicToolHooks } from "../browser-tool-actions";
 import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
+import type { TurnModelUsage } from "../database/agent-usage";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   AUTO_RESULT_KEY_PREFIX,
@@ -3736,15 +3737,20 @@ export class TurnLifecycle {
     const message = traceMessage(messages, turnId);
     if (!message) return undefined;
     let usage: { tokens: number; cachedInput: number; costUsd: number | null } | null = null;
+    let models: TurnModelUsage[] = [];
     try {
       const since = new Date(Date.parse(trace.startedAt) - TURN_USAGE_MARGIN_MS).toISOString();
       usage = this.#store.database.usage.readTurnTotals(agentId, turnId, since);
+      models = this.#store.database.usage.readTurn(agentId, turnId, since);
     } catch (error) {
       logger.warn("The usage of a turn could not be read for its trace.", { error });
     }
-    message.trace = usage
-      ? { ...trace, tokens: usage.tokens, cachedInput: usage.cachedInput, costUsd: usage.costUsd }
-      : trace;
+    const runtime = turnRuntime(this.#store.get(agentId), models);
+    message.trace = {
+      ...trace,
+      ...(usage ? { tokens: usage.tokens, cachedInput: usage.cachedInput, costUsd: usage.costUsd } : {}),
+      ...runtime,
+    };
     return message;
   }
 
@@ -3768,6 +3774,24 @@ export class TurnLifecycle {
       ...(error ? { error } : {}),
     });
   }
+}
+
+const TRACE_MODEL_LIMIT = 128;
+
+function turnRuntime(
+  agent: AgentSummary | undefined,
+  models: readonly TurnModelUsage[],
+): Pick<ConversationTurnTrace, "provider" | "model" | "effort"> {
+  const main = models.toSorted((left, right) => modelTokens(right) - modelTokens(left)).at(0);
+  const provider = main?.provider ?? agent?.provider;
+  const model = main?.model ?? agent?.model;
+  if (!provider || !model || model.length > TRACE_MODEL_LIMIT) return {};
+  const sameRuntime = agent?.provider === provider && agent.model === model;
+  return { provider, model, ...(sameRuntime ? { effort: agent.reasoningEffort } : {}) };
+}
+
+function modelTokens(entry: TurnModelUsage): number {
+  return Object.values(entry.tokens).reduce<number>((total, value) => total + (value ?? 0), 0);
 }
 
 function answeredRequestTurn(
