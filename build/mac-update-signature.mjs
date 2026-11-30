@@ -6,8 +6,14 @@ import { join } from "node:path";
 
 export const SIGNING_NAME = "Marion Agent Local Signing";
 
+const STEP_TIMEOUT_MS = 120_000;
+
 function run(command, args) {
-  return execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  return execFileSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+    timeout: STEP_TIMEOUT_MS,
+  });
 }
 
 function makeSigningKeychain(folder) {
@@ -32,11 +38,11 @@ function makeSigningKeychain(folder) {
     "-subj",
     `/CN=${SIGNING_NAME}`,
     "-addext",
-    "basicConstraints=critical,CA:false",
+    "basicConstraints=CA:false",
     "-addext",
-    "keyUsage=critical,digitalSignature",
+    "keyUsage=digitalSignature",
     "-addext",
-    "extendedKeyUsage=critical,codeSigning",
+    "extendedKeyUsage=codeSigning",
   ]);
   run("openssl", [
     "pkcs12",
@@ -84,9 +90,6 @@ function trustForCodeSigning(certificate, keychain) {
   ]);
 }
 
-function removeTrust(certificate) {
-  run("sudo", ["-n", "security", "remove-trusted-cert", "-d", certificate]);
-}
 
 function searchList() {
   return run("security", ["list-keychains", "-d", "user"])
@@ -113,7 +116,7 @@ function codesign(app, id, identity, keychain) {
       `=designated => identifier "${id}"`,
       app,
     ],
-    { stdio: "inherit" },
+    { stdio: "inherit", timeout: STEP_TIMEOUT_MS },
   );
 }
 
@@ -124,14 +127,12 @@ export default async function signForInAppUpdates(context) {
   const folder = mkdtempSync(join(tmpdir(), "marion-signing-"));
   let keychain = null;
   let previousSearchList = null;
-  let trusted = null;
   try {
     const made = makeSigningKeychain(folder);
     keychain = made.keychain;
     previousSearchList = searchList();
     setSearchList([keychain, ...previousSearchList]);
-    trustForCodeSigning(made.certificate, keychain);
-    trusted = made.certificate;
+    if (process.env.CI) trustForCodeSigning(made.certificate, keychain);
     console.log(run("security", ["find-identity", "-p", "codesigning", keychain]));
     codesign(app, appInfo.id, made.fingerprint, keychain);
   } catch (error) {
@@ -139,11 +140,6 @@ export default async function signForInAppUpdates(context) {
     console.warn(`Signing with a certificate failed, so the app is signed ad hoc: ${error.message}`);
     codesign(app, appInfo.id, "-", null);
   } finally {
-    if (trusted) {
-      try {
-        removeTrust(trusted);
-      } catch {}
-    }
     if (previousSearchList) {
       try {
         setSearchList(previousSearchList);
@@ -151,7 +147,7 @@ export default async function signForInAppUpdates(context) {
     }
     if (keychain) {
       try {
-        execFileSync("security", ["delete-keychain", keychain], { stdio: "ignore" });
+        execFileSync("security", ["delete-keychain", keychain], { stdio: "ignore", timeout: STEP_TIMEOUT_MS });
       } catch {}
     }
     rmSync(folder, { recursive: true, force: true });
