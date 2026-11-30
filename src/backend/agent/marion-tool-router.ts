@@ -16,6 +16,7 @@ import type {
   AvatarColor,
   AvatarImageInput,
   ConversationMessage,
+  ConversationWorkRun,
   CreateAgentInput,
   ImageGenerationInfo,
   McpServerConfig,
@@ -38,6 +39,7 @@ import {
   agentPermissionLevels,
   agentQuickAcknowledgementEnabled,
   COMPUTER_USE_MCP_SERVER_ID,
+  CONVERSATION_WORK_RUN_ITEM_TYPE,
   channelAllowsBrowser,
   channelBrowserAgent,
   isMessageReaction,
@@ -90,7 +92,12 @@ import {
   setBackdropToolSchema,
   webSearchToolSchema,
 } from "../marion-tools";
-import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
+import {
+  agentMcpServers,
+  type ClaudeMcpServer,
+  codexDeferredMcpServers,
+  openCodeMcpServers,
+} from "../mcp-provider-shapes";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
 import {
   type AppServerRequest,
@@ -249,6 +256,7 @@ import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
+import { workRunMessageId } from "./work-run-cards";
 import { effectiveAgentFolders } from "./workspace-sandbox";
 
 const logger = createMarionLogger("marion-tool-router");
@@ -408,6 +416,7 @@ export interface MarionToolRouterHooks {
   providerVersion(provider: AgentProvider): string | null;
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
   deliverAgentReport?(agentId: string, text: string, idempotencyKey: string): void;
+  coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
 }
 
 export interface MarionToolRouterOptions {
@@ -2158,7 +2167,8 @@ export class MarionToolRouter {
           };
         },
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
-        postCard: (card) => this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, card),
+        showWorkRun: (run) => this.#showWorkRun(senderAgentId, executionThreadId, params.turnId, run),
+        coderMcpServers: () => this.#hooks.coderMcpServers?.(senderAgentId) ?? Effect.succeed({}),
         deliverReport: (text, key) => this.#hooks.deliverAgentReport?.(senderAgentId, text, key),
         showSetting: () =>
           this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
@@ -2742,6 +2752,44 @@ export class MarionToolRouter {
       eventType: "vault.changed",
       detail: {},
     });
+  }
+
+  #showWorkRun(agentId: string, threadId: string, turnId: string, run: ConversationWorkRun): void {
+    try {
+      this.#writeWorkRun(agentId, threadId, turnId, run);
+    } catch (error) {
+      logger.warn("A work card could not be saved.", { error: toLogValue(error) });
+    }
+  }
+
+  #writeWorkRun(agentId: string, threadId: string, turnId: string, run: ConversationWorkRun): void {
+    const snapshot = structuredClone(this.#conversation.ensureSnapshot(agentId, threadId));
+    const id = workRunMessageId(run.id);
+    const existing = snapshot.messages.find((message) => message.id === id);
+    const message: ConversationMessage = {
+      id,
+      turnId: existing?.turnId ?? turnId,
+      author: "system",
+      source: "system",
+      status: "completed",
+      createdAt: existing?.createdAt ?? run.startedAt,
+      itemType: CONVERSATION_WORK_RUN_ITEM_TYPE,
+      text: run.title,
+      workRun: run,
+    };
+    snapshot.messages = existing
+      ? snapshot.messages.map((candidate) => (candidate.id === id ? message : candidate))
+      : [...snapshot.messages, message];
+    snapshot.revision = this.#store.database.persistConversationChanges({
+      agentId,
+      threadId,
+      activeTurnId: snapshot.activeTurnId,
+      changedMessages: [message],
+      eventType: run.status === "running" ? "work-run.updated" : "work-run.ended",
+      detail: { runId: run.id, kind: run.kind, status: run.status },
+    });
+    this.#conversation.setSnapshot(agentId, snapshot);
+    this.#conversation.publishConversation(snapshot);
   }
 
   #postSystemCard(

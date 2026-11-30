@@ -204,4 +204,6 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureEmptyWindows":
     "Windows gave an empty image. Ask the user to unlock the computer and close protected content. A policy of the organization can also stop screen capture.",
   "error.agent.screenCaptureFailed": "The screen capture failed. Try again.",
+  "error.agent.cloudFolderNotTrusted":
+    "Claude Code does not trust {folder} yet. Open Terminal, run claude in that folder once, and accept the trust prompt. Then ask again.",
 });
