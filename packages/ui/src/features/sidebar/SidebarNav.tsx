@@ -1,5 +1,5 @@
 import { Bot, Button, CheckCheck, ContextMenu, FolderPlus, Hash } from "@marion/ui";
-import { For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatOrderSubmenu } from "./SidebarChatOrderSubmenu";
@@ -8,8 +8,19 @@ import { SidebarHiddenGroup } from "./SidebarHiddenGroup";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
 import { SidebarSectionList } from "./SidebarSectionList";
 import { SidebarUnreadGroup, SidebarWaitingGroup } from "./SidebarWaitingGroup";
+import { followActiveRow } from "./sidebar-active-indicator";
 import { SIDEBAR_NO_LIST_FILTER } from "./sidebar-list-filter";
 import { useSidebarScope } from "./sidebar-scope";
+
+function SidebarActiveIndicator() {
+  const [indicator, setIndicator] = createSignal<HTMLDivElement>();
+  createEffect(indicator, (element) => {
+    const content = element?.parentElement;
+    if (!element || !content) return;
+    return followActiveRow(element, content);
+  });
+  return <div ref={setIndicator} class="agent-row-indicator" aria-hidden="true" data-hidden="" />;
+}
 
 export function SidebarNav() {
   const {
@@ -53,6 +64,7 @@ export function SidebarNav() {
       onScroll={scrollFades.measure}
     >
       <div ref={scrollFades.watch} class="agent-list-content">
+        <SidebarActiveIndicator />
         <Show when={listFiltered() && noChatShows() && (props.showPeople === false || shownPeople().length === 0)}>
           <div class="sidebar-filter-empty">
             <p class="empty-search">{t("sidebar.filter.noMatch")}</p>

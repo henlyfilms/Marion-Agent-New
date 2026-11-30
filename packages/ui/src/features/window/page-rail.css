@@ -104,6 +104,16 @@
   color: var(--marion-text-primary);
 }
 
+.window-rail-button:active:not(:disabled, [data-disabled]) {
+  transform: scale(0.94);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window-rail-button:active {
+    transform: none;
+  }
+}
+
 .window-rail-button:focus-visible {
   outline: 0;
   box-shadow: var(--marion-focus-ring);

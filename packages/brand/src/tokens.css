@@ -316,11 +316,14 @@
   --marion-chat-marker-avatar: var(--marion-icon-md);
   --marion-chat-marker-width: 680px;
   --marion-duration-fast: 120ms;
-  --marion-duration-hover: 0ms;
+  --marion-duration-hover: 120ms;
+  --marion-duration-press: 100ms;
   --marion-duration-dialog: 100ms;
   --marion-duration-normal: 160ms;
   --marion-duration-slow: 200ms;
   --marion-duration-overlay: 240ms;
+  --marion-duration-page: 200ms;
+  --marion-duration-slide: 260ms;
   --marion-duration-toast-enter: 340ms;
   --marion-duration-toast-exit: 220ms;
   --marion-duration-island-content: 340ms;
@@ -331,6 +334,9 @@
   --marion-loading-indicator-delay: 400ms;
   --marion-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --marion-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --marion-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --marion-motion-rise: 6px;
+  --marion-press-scale: 0.98;
   --marion-shadow-raised: 0 12px 32px var(--marion-shadow-popover-ambient);
   --marion-shadow-card: 0 0 0 transparent;
   --marion-shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.48);

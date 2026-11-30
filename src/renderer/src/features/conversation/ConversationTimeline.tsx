@@ -50,6 +50,7 @@ import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@marion/ui/features/conversation/UnreadMessages";
 import { VoicePlayer } from "@marion/ui/features/conversation/VoicePlayer";
 import { useText } from "@marion/ui/text";
+import { replayEnterMotion } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, untrack } from "solid-js";
 import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
@@ -632,6 +633,13 @@ export function ConversationTimeline() {
 
   const virtualMessageRows = createMemo(() => messageVirtualizer.getVirtualItems());
   let timelineScrollElement: HTMLDivElement | undefined;
+  createEffect(
+    () => props.agent?.id,
+    (agentId, previousAgentId) => {
+      if (agentId && previousAgentId && agentId !== previousAgentId && timelineScrollElement)
+        replayEnterMotion(timelineScrollElement);
+    },
+  );
   const subagentDock = createSubagentDock({
     rows: timelineMessages,
     drawnRows: virtualMessageRows,
