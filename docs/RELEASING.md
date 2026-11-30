@@ -33,8 +33,25 @@ If a release is bad, merge a fix. Do not replace the files of a published versio
 The macOS updater (Squirrel.Mac) installs an update only when the new app satisfies the designated
 requirement of the running app. A plain ad-hoc signature requires the exact build (`cdhash`), so no
 later build could satisfy it. `build/mac-update-signature.mjs` (the `afterSign` hook) signs the app
-ad hoc with the requirement `identifier "app.marion.agent.next"`. Every build has the same
+with the requirement `identifier "app.marion.agent.next"`. Every build has the same
 requirement, so each one can update the one before. No certificate or secret is necessary.
+
+The hook makes a new self-signed code signing certificate (`Marion Agent Local Signing`) in a
+temporary keychain for each build, signs with it, and deletes the keychain. The certificate is not
+kept: the requirement names only the identifier, so any build satisfies it. macOS treats an ad-hoc
+app by its exact build for privacy access (Microphone, Screen Recording, Accessibility, Automation),
+so each ad-hoc update asked again. A signature with a certificate lets macOS use the requirement.
+In CI a failure to sign with the certificate stops the build; a local build falls back to ad hoc.
+
+## Keychain
+
+The Keychain ties "Always Allow" to the exact build of an app that has no Apple team ID, so a new
+build asks again. Marion Agent does not use the Keychain on macOS: secrets use
+`secret-storage.key` in the app data folder, and the cookie encryption fuse is off. At the first
+start after this change, `src/main/keychain-release.ts` reads the old "Marion Agent Safe Storage"
+password one time with `/usr/bin/security`, keeps only the derived key in
+`legacy-safe-storage.key` (mode 600) to read old secrets, and moves the browser cookies to plain
+values. If the owner declines, it asks again at the next start.
 
 The update feed and the files come from the GitHub Releases of this repository over HTTPS, and
 `electron-updater` checks the SHA-512 of the ZIP against `latest-mac.yml`. Only a person who can

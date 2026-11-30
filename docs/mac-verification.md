@@ -293,6 +293,15 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] After the next merge, Settings › Updates › Check for updates shows the new version.
       Download, then Restart to update: the app restarts on the new version.
 - [ ] After that update, macOS does not ask again for the Microphone or Screen Recording.
+- [ ] The first start of the release with the Keychain change asks one time for the "Marion Agent
+      Safe Storage" item (the dialog names the `security` tool). Allow it. Provider keys, MCP sign-ins
+      and browser sign-ins still work. `legacy-safe-storage.key` and `secret-storage.key` are in the
+      app data folder with mode 600.
+- [ ] The next update asks for no Keychain password.
+- [ ] `codesign -dvv "/Applications/Marion Agent.app"` shows `Authority=Marion Agent Local Signing`.
+      After one more update, macOS keeps Microphone, Screen Recording, Accessibility and Automation.
+- [ ] Settings › General › Permissions › Allow all asks for each Mac access in turn. A blocked item
+      shows "Open System Settings", which opens its pane.
 
 ## Privacy and copy
 
