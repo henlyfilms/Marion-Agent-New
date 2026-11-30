@@ -18,6 +18,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore 
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
 import type { HostUpdateState } from "../../packages/contracts/src/host-manager";
 import { causeHelpers } from "../backend/effect-boundary";
+import { isSignatureRejection } from "./mac-update-staging";
 import { writeUpdateHandover, writeUpdateInstallRecord } from "./update-install-guard";
 import type { MarionSiblingInstance, SiblingScanFailed } from "./update-sibling-instances";
 
@@ -101,6 +102,7 @@ interface UpdateServiceOptions {
   platform?: NodeJS.Platform;
   appBundlePath?: string | undefined;
   restartFromInstalledCopy?: ((bundlePath: string) => Effect.Effect<boolean>) | undefined;
+  stageInstall?: (() => Effect.Effect<void, UpdateOperationFailure>) | undefined;
   appImagePath?: string | undefined;
   logDirectory?: string;
   shipItDirectory?: string | undefined;
@@ -167,6 +169,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       | "logDirectory"
       | "notInstalledVersion"
       | "shipItDirectory"
+      | "stageInstall"
       | "updaterCacheDirectory"
     > & {
       phaseTimeoutsMs: Record<UpdateBusyPhase, number>;
@@ -203,6 +206,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #rolloutMiss: string | null = null;
   #stagedVersion: string | null = null;
   #requiredVersion: string | null = null;
+  #installReadyVersion: string | null = null;
 
   constructor(updater: UpdateAdapter, options: UpdateServiceOptions) {
     super();
@@ -589,6 +593,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (this.#managedByHost) return yield* new UpdateOperationFailure({ cause: new Error(MANAGED_HOST_MESSAGE) });
       if (!this.#canInstall() || this.#installStarted)
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.notReady")) });
+      const stageProblem = yield* this.#stageInstall();
+      if (stageProblem !== null) return yield* new UpdateOperationFailure({ cause: new Error(stageProblem) });
       const generation = ++this.#installGeneration;
       this.#activeInstall = generation;
       this.#installStarted = true;
@@ -631,6 +637,24 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.restartFailed")) });
       }
     }).pipe(Effect.uninterruptible);
+  }
+
+  #stageInstall(): Effect.Effect<string | null> {
+    return Effect.gen({ self: this }, function* () {
+      const { stageInstall } = this.#options;
+      const version = this.#downloadedVersion;
+      if (!stageInstall || version === null || this.#installReadyVersion === version) return null;
+      this.#setStatus({ phase: "installing", progress: null, message: null, errorCode: null });
+      const staged = yield* Effect.result(stageInstall());
+      if (Result.isSuccess(staged)) {
+        this.#installReadyVersion = version;
+        return null;
+      }
+      logUpdateFailure("Marion Agent could not prepare the update install.", staged.failure.cause);
+      const problem = stageFailureMessage(staged.failure.cause);
+      this.#setStatus({ phase: "ready", progress: 100, message: problem, errorCode: null });
+      return problem;
+    });
   }
 
   #siblingSessionMessage(siblings: readonly MarionSiblingInstance[]): string {
@@ -918,6 +942,10 @@ function isMissingPathError(cause: unknown): boolean {
 function downloadFailureMessage(error: unknown): string | undefined {
   const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
   return code === "ERR_UPDATER_INVALID_SIGNATURE" ? sourceText("error.update.signatureNotConfirmed") : undefined;
+}
+
+function stageFailureMessage(cause: unknown): string {
+  return isSignatureRejection(cause) ? sourceText("error.update.copyCannotUpdate") : INSTALL_FAILED_MESSAGE;
 }
 
 function errorMessage(code: UpdateFailureCode) {

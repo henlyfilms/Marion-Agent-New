@@ -7,6 +7,8 @@ export const messages = defineMessages("error.update", {
   "error.update.downloadStalled": "The update download stopped responding. Try again.",
   "error.update.installFailed": "Could not install the update. Quit and reopen Marion Agent, then try again.",
   "error.update.notInstalled": "The last restart did not install the update. Restart to try again.",
+  "error.update.copyCannotUpdate":
+    "This copy of Marion Agent cannot install updates. Download the DMG of the latest release from github.com/henlyfilms/Marion-Agent-New/releases, drag Marion Agent to Applications one time, then update in the app.",
   "error.update.downloadFailed": "Could not download the update. Try again.",
   "error.update.signatureNotConfirmed":
     "Marion Agent could not verify the update. Try again. If this error continues, install the latest release from github.com/henlyfilms/Marion-Agent-New/releases.",

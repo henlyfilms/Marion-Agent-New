@@ -45,6 +45,7 @@ import { createMarionLogger, redactSecrets, toLogValue } from "@marion/logging";
 import { Effect, Fiber, Schema } from "effect";
 import {
   app,
+  autoUpdater,
   BrowserWindow,
   desktopCapturer,
   Menu,
@@ -232,6 +233,7 @@ import { LogoColorService } from "./logo-color-service";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
+import { stageSquirrelUpdate } from "./mac-update-staging";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
 import { MachineMetricsSampler } from "./machine-metrics";
 import {
@@ -354,6 +356,7 @@ import {
   loadElectronUpdater,
   supportsInstalledUpdates,
   type UpdateAdapter,
+  UpdateOperationFailure,
   UpdateService,
 } from "./update-service";
 import { listSiblingMarionInstances } from "./update-sibling-instances";
@@ -2785,6 +2788,14 @@ export async function createApplicationServices({
           ),
           appBundlePath: join(app.getPath("exe"), "..", "..", ".."),
           restartFromInstalledCopy: (bundlePath: string) => restartFromInstalledCopy(app, bundlePath, currentVersion),
+          ...(updaterEnabled
+            ? {
+                stageInstall: () =>
+                  stageSquirrelUpdate(autoUpdater).pipe(
+                    Effect.mapError(({ cause }) => new UpdateOperationFailure({ cause })),
+                  ),
+              }
+            : {}),
         }
       : {}),
     appImagePath,

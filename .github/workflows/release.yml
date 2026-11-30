@@ -17,6 +17,7 @@ on:
       - "build/entitlements.mac.inherit.plist"
       - "scripts/mac-update-install-e2e.ts"
       - "src/main/update-service.ts"
+      - "src/main/mac-update-staging.ts"
   workflow_dispatch:
 
 permissions: {}
@@ -104,6 +105,20 @@ jobs:
       - name: Test an in-app update install
         if: github.event_name == 'pull_request'
         run: bun run test:mac-update-install
+
+      - name: Test an update from the previous release in /Applications
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 2 --json tagName --jq '.[1].tagName // empty')
+          if [[ -z "$previous" ]]; then
+            echo "Only one release exists. Nothing to update from."
+            exit 0
+          fi
+          bun scripts/mac-update-install-e2e.ts "--from-release=$previous"
 
       - name: Upload the update install report
         if: always() && github.event_name == 'pull_request'

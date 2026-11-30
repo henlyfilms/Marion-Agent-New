@@ -26,12 +26,17 @@ const POLL_MS = 250;
 const UPDATE_VERSION = "99.0.0";
 const UPDATE_ZIP = `Marion-Agent-${UPDATE_VERSION}-arm64.zip`;
 const UPDATE_REQUIREMENT = 'identifier "app.marion.agent.next"';
+const REPOSITORY = "henlyfilms/Marion-Agent-New";
+const RESTART_LIMIT_MS = 90_000;
 
 if (process.platform !== "darwin") throw new Error("The macOS update install test runs only on macOS.");
 
-const builtApp = resolve(process.argv[2] ?? "dist/mac-arm64/Marion Agent.app");
+const fromRelease = process.argv.find((argument) => argument.startsWith("--from-release="))?.slice(15) ?? null;
+const builtApp = resolve(
+  process.argv.slice(2).find((argument) => !argument.startsWith("--")) ?? "dist/mac-arm64/Marion Agent.app",
+);
 const root = await realpath(await mkdtemp(join(tmpdir(), "marion-update-install-")));
-const installedApp = join(root, "Applications", "Marion Agent.app");
+const installedApp = fromRelease ? "/Applications/Marion Agent.app" : join(root, "Applications", "Marion Agent.app");
 const installedExecutable = join(installedApp, "Contents", "MacOS", "Marion Agent");
 const homePath = join(root, "home");
 const userDataPath = join(root, "user-data");
@@ -110,6 +115,38 @@ async function prepareInstalledApp(feedUrl: string): Promise<void> {
     stringify({ provider: "generic", url: feedUrl, updaterCacheDirName: "marion-updater-e2e" }),
   );
   sign(installedApp);
+}
+
+async function installRelease(tag: string): Promise<void> {
+  check(process.env.CI === "true", "The release mode replaces /Applications/Marion Agent.app. Run it only in CI.");
+  check(!existsSync(installedApp), `${installedApp} already exists. Use a computer with no Marion Agent.`);
+  const dmg = join(root, "release.dmg");
+  const mountPoint = join(root, "release-volume");
+  run("curl", [
+    "-fsSL",
+    "-o",
+    dmg,
+    `https://github.com/${REPOSITORY}/releases/download/${tag}/Marion-Agent-${tag.replace(/^v/u, "")}-arm64.dmg`,
+  ]);
+  await mkdir(mountPoint, { recursive: true });
+  run("hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mountPoint, dmg]);
+  try {
+    run("ditto", [join(mountPoint, "Marion Agent.app"), installedApp]);
+  } finally {
+    run("hdiutil", ["detach", mountPoint, "-force"]);
+  }
+}
+
+async function latestReleaseVersion(): Promise<string> {
+  const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`, {
+    headers: {
+      accept: "application/vnd.github+json",
+      ...(process.env.GH_TOKEN ? { authorization: `Bearer ${process.env.GH_TOKEN}` } : {}),
+    },
+  });
+  check(response.ok, `GitHub answered ${response.status} for the latest release.`);
+  const { tag_name: tag } = z.object({ tag_name: z.string() }).parse(await response.json());
+  return tag.replace(/^v/u, "");
 }
 
 async function prepareUpdate(): Promise<void> {
@@ -306,25 +343,35 @@ const steps: string[] = [];
 let feed: Server | null = null;
 let app: RunningApp | null = null;
 try {
-  check(existsSync(builtApp), `${builtApp} does not exist. Build the app first.`);
-  const builtRequirement = designatedRequirement(builtApp);
-  check(
-    builtRequirement === UPDATE_REQUIREMENT,
-    `The build requirement is ${builtRequirement}, not ${UPDATE_REQUIREMENT}. A later build could not update it.`,
-  );
-  steps.push(`The build has the stable requirement: ${builtRequirement}`);
-
-  const started = await startFeed();
-  feed = started.server;
-  await prepareInstalledApp(started.url);
-  await prepareUpdate();
-  const installedRequirement = designatedRequirement(installedApp);
-  check(
-    installedRequirement === builtRequirement,
-    `Re-signing changed the requirement: ${installedRequirement} is not ${builtRequirement}.`,
-  );
-  run("codesign", ["--verify", "--strict", `-R=${installedRequirement}`, join(root, "staging", "Marion Agent.app")]);
-  steps.push("The update satisfies the designated requirement of the installed app.");
+  let expectedVersion = UPDATE_VERSION;
+  if (fromRelease) {
+    await installRelease(fromRelease);
+    expectedVersion = await latestReleaseVersion();
+    check(
+      expectedVersion !== fromRelease.replace(/^v/u, ""),
+      `${fromRelease} is the latest release. Nothing to update.`,
+    );
+    steps.push(`Installed ${fromRelease} from its DMG in /Applications. The latest release is ${expectedVersion}.`);
+  } else {
+    check(existsSync(builtApp), `${builtApp} does not exist. Build the app first.`);
+    const builtRequirement = designatedRequirement(builtApp);
+    check(
+      builtRequirement === UPDATE_REQUIREMENT,
+      `The build requirement is ${builtRequirement}, not ${UPDATE_REQUIREMENT}. A later build could not update it.`,
+    );
+    steps.push(`The build has the stable requirement: ${builtRequirement}`);
+    const started = await startFeed();
+    feed = started.server;
+    await prepareInstalledApp(started.url);
+    await prepareUpdate();
+    const installedRequirement = designatedRequirement(installedApp);
+    check(
+      installedRequirement === builtRequirement,
+      `Re-signing changed the requirement: ${installedRequirement} is not ${builtRequirement}.`,
+    );
+    run("codesign", ["--verify", "--strict", `-R=${installedRequirement}`, join(root, "staging", "Marion Agent.app")]);
+    steps.push("The update satisfies the designated requirement of the installed app.");
+  }
   const installedVersion = plistValue(installedApp, "CFBundleShortVersionString");
 
   app = await launch();
@@ -332,13 +379,24 @@ try {
   steps.push(`Marion Agent ${installedVersion} started.`);
   await running.page.evaluate(() => window.marion.update.check());
   const found = await waitForPhase(running, ["available", "downloading", "ready"], "the update check");
-  check(found.availableVersion === UPDATE_VERSION, `The check found ${found.availableVersion ?? "no version"}.`);
-  steps.push(`Check for updates found ${UPDATE_VERSION}.`);
+  check(found.availableVersion === expectedVersion, `The check found ${found.availableVersion ?? "no version"}.`);
+  steps.push(`Check for updates found ${expectedVersion}.`);
   if (found.phase === "available") await running.page.evaluate(() => window.marion.update.download());
   await waitForPhase(running, ["ready"], "the update download");
   steps.push("The update downloaded.");
 
-  await running.page.evaluate(() => window.marion.update.install()).catch(() => undefined);
+  const restartStartedAt = Date.now();
+  const installAnswer = await running.page
+    .evaluate(async () => {
+      try {
+        await window.marion.update.install();
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    })
+    .catch(() => null);
+  check(installAnswer === null, `Restart to update failed: ${installAnswer}`);
   let quit = false;
   void running.exited.then(() => {
     quit = true;
@@ -350,15 +408,20 @@ try {
 
   await waitFor("the update to replace the app", async () => {
     try {
-      return plistValue(installedApp, "CFBundleShortVersionString") === UPDATE_VERSION ? true : null;
+      return plistValue(installedApp, "CFBundleShortVersionString") === expectedVersion ? true : null;
     } catch {
       return null;
     }
   });
   run("codesign", ["--verify", "--deep", "--strict", installedApp]);
-  steps.push(`The installed app is now ${UPDATE_VERSION} and its signature is valid.`);
+  steps.push(`The installed app is now ${expectedVersion} and its signature is valid.`);
   await waitFor("the updated app to start again", async () => (relaunchedPids().length > 0 ? true : null));
-  steps.push("The updated app started again.");
+  const restartSeconds = Math.round((Date.now() - restartStartedAt) / 1000);
+  check(
+    Date.now() - restartStartedAt <= RESTART_LIMIT_MS,
+    `Restart to update took ${restartSeconds} s. The limit is ${RESTART_LIMIT_MS / 1000} s.`,
+  );
+  steps.push(`The updated app started again ${restartSeconds} s after Restart to update.`);
 
   await mkdir(OUT, { recursive: true });
   await writeFile(
@@ -382,6 +445,8 @@ try {
   if (app && app.child.exitCode === null) app.child.kill("SIGTERM");
   stopRelaunchedApp();
   feed?.close();
+  if (fromRelease && process.env.CI === "true")
+    await rm(installedApp, { recursive: true, force: true }).catch(() => undefined);
   await rm(root, { recursive: true, force: true }).catch(() => undefined);
   logger.info(`Removed ${basename(root)}.`);
 }
