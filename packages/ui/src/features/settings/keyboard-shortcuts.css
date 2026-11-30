@@ -39,3 +39,14 @@
 .ui-item-description.keyboard-shortcut-refusal {
   color: var(--marion-danger-text);
 }
+
+.keyboard-shortcuts-editable {
+  display: grid;
+  gap: var(--marion-space-2);
+}
+
+.keyboard-shortcuts-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: var(--marion-space-1);
+}
