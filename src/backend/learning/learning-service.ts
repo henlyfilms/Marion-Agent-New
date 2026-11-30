@@ -461,6 +461,20 @@ export class LearningService {
     }).pipe(Effect.ensuring(Effect.sync(() => this.#deciding.delete(proposal.id))));
   }).bind(this);
 
+  readonly saveWaitingMemories = Effect.fn("Learning.saveWaitingMemories")(function* (this: LearningService) {
+    const settings = this.#options.settings.settings();
+    if (!settings.autoSaveMemories) return 0;
+    const waiting = this.#options.store
+      .pending(LEARNING_LIST_LIMIT)
+      .filter((proposal) => !needsOwnerApproval(proposal, settings));
+    let saved = 0;
+    for (const proposal of waiting) {
+      const result = yield* this.decide({ proposalId: proposal.id, decision: "approve" });
+      if (result.ok) saved += 1;
+    }
+    return saved;
+  }).bind(this);
+
   readonly undo = Effect.fn("Learning.undo")(function* (this: LearningService, input: UndoLearningInput) {
     const store = this.#options.store;
     const revisions =

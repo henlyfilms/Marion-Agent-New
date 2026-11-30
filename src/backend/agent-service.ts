@@ -2440,6 +2440,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#learning?.pendingCount() ?? 0;
   }
 
+  saveWaitingMemories() {
+    return this.#learning ? this.#learning.saveWaitingMemories() : Effect.succeed(0);
+  }
+
   decideLearning(input: DecideLearningInput) {
     return this.#learning
       ? this.#learning.decide(input)
