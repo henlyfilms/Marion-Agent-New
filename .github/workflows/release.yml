@@ -98,6 +98,7 @@ jobs:
           app="dist/mac-arm64/Marion Agent.app"
           codesign --verify --deep --strict "$app"
           codesign -d -r- "$app" 2>&1 | grep -Fx 'designated => identifier "app.marion.agent.next"'
+          codesign -dvv "$app" 2>&1 | grep -Fx 'Authority=Marion Agent Local Signing'
           grep -F "version: $VERSION" dist/latest-mac.yml
           bun run verify:update-artifacts macos
           bun run verify:package

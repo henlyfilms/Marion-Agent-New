@@ -9,11 +9,13 @@ import { useUsage } from "../usage/usage-context";
 export type WindowPage =
   | "agents"
   | "tasks"
+  | "sessions"
   | "schedule"
   | "workflows"
   | "usage"
   | "library"
   | "crm"
+  | "stats"
   | "marketplace"
   | "settings"
   | "server-settings";
@@ -121,6 +123,10 @@ const context = createSimpleContext({
         const serverId = activeServerId();
         if (serverId) usage.openTasks(serverId, source);
       },
+      openSessions(source: HTMLElement | null) {
+        const serverId = activeServerId();
+        if (serverId) usage.openSessions(serverId, source);
+      },
       openSchedule(source: HTMLElement | null) {
         const serverId = activeServerId();
         if (serverId) usage.openSchedule(serverId, source);
@@ -136,6 +142,10 @@ const context = createSimpleContext({
       openLibrary(source: HTMLElement | null) {
         const serverId = activeServerId();
         if (serverId) usage.openLibrary(serverId, source);
+      },
+      openStats(source: HTMLElement | null) {
+        const serverId = activeServerId();
+        if (serverId) usage.openStats(serverId, source);
       },
       openCrm(source: HTMLElement | null, connectors = false) {
         const serverId = activeServerId();

@@ -1,3 +1,4 @@
+import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
   Item,
@@ -40,11 +41,13 @@ export interface KeyboardShortcutsSettingsProps {
   onResetAll: () => void;
 }
 
-interface ShortcutRowProps {
+export interface KeyboardShortcutRowProps {
   command: ShortcutCommand;
   environment: ShortcutEnvironment;
   overrides: ShortcutOverrides;
   onChange: (key: ShortcutChord | null) => void;
+  titleKey?: AppTextKey;
+  descriptionKey?: AppTextKey;
 }
 
 function hasNoModifier(event: KeyboardEvent): boolean {
@@ -56,14 +59,15 @@ function heldModifiers(event: KeyboardEvent): TalkKey | null {
   return { ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey, code: null };
 }
 
-function ShortcutRow(props: ShortcutRowProps): JSX.Element {
+export function KeyboardShortcutRow(props: KeyboardShortcutRowProps): JSX.Element {
   const { t } = useText();
   const [recording, setRecording] = createSignal(false);
   const [pressed, setPressed] = createSignal<TalkKey | null>(null);
   const [refusal, setRefusal] = createSignal<ShortcutRefusal | null>(null);
   let recorder!: HTMLDivElement;
   const keysId = `keyboard-shortcut-keys-${createUniqueId()}`;
-  const title = () => t(SHORTCUT_TITLES[props.command]);
+  const titleKey = () => props.titleKey ?? SHORTCUT_TITLES[props.command];
+  const title = () => t(titleKey());
   const current = () => resolveShortcut(props.command, props.overrides, props.environment);
   const isDefault = () => sameShortcut(current(), defaultShortcut(props.command, props.environment));
   const refusedState = () => (refusal() === null ? undefined : "true");
@@ -146,9 +150,12 @@ function ShortcutRow(props: ShortcutRowProps): JSX.Element {
   onCleanup(stop);
 
   return (
-    <Item data-settings-row={SHORTCUT_TITLES[props.command]} class="settings-modal-row">
+    <Item data-settings-row={titleKey()} class="settings-modal-row">
       <ItemContent>
         <ItemTitle>{title()}</ItemTitle>
+        <Show when={props.descriptionKey}>
+          {(description) => <ItemDescription>{t(description())}</ItemDescription>}
+        </Show>
         <Show when={refusal()}>
           {(value) => (
             <ItemDescription class="keyboard-shortcut-refusal" role="alert">
@@ -234,20 +241,18 @@ export function KeyboardShortcutsSettings(props: KeyboardShortcutsSettingsProps)
 
   return (
     <>
-      <SettingsSection
-        title={t("settings.shortcuts.section")}
-        actions={
-          <Show when={changed()}>
+      <div class="keyboard-shortcuts-editable">
+        <Show when={changed()}>
+          <div class="keyboard-shortcuts-actions">
             <Button variant="ghost" size="sm" type="button" onClick={() => props.onResetAll()}>
               {t("settings.shortcuts.resetAll")}
             </Button>
-          </Show>
-        }
-      >
+          </div>
+        </Show>
         <ItemGroup class="settings-modal-card">
           <For each={SHORTCUT_COMMANDS}>
             {(command) => (
-              <ShortcutRow
+              <KeyboardShortcutRow
                 command={command}
                 environment={props.environment}
                 overrides={props.overrides}
@@ -256,7 +261,7 @@ export function KeyboardShortcutsSettings(props: KeyboardShortcutsSettingsProps)
             )}
           </For>
         </ItemGroup>
-      </SettingsSection>
+      </div>
 
       <SettingsSection title={t("settings.shortcuts.fixed.section")}>
         <ItemGroup class="settings-modal-card">

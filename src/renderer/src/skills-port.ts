@@ -8,7 +8,7 @@ import {
   type UninstallSkillInput,
 } from "@marion/contracts/ipc";
 
-export interface SkillsPort {
+export interface SkillsPort extends Pick<MarionDesktopApi, "getUniversalSkills" | "onUniversalSkills"> {
   agent: Pick<
     MarionDesktopApi["agent"],
     | "cancelMcpSignIn"

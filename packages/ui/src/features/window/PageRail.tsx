@@ -12,7 +12,9 @@ import {
   Ellipsis,
   Eye,
   EyeOff,
+  Flame,
   GalleryVerticalEnd,
+  Layers,
   ListChecks,
   MotionTooltip,
   Pin,
@@ -428,19 +430,23 @@ export type PageRailPage =
   | "agents"
   | "workflows"
   | "tasks"
+  | "sessions"
   | "schedule"
   | "usage"
   | "library"
   | "providers"
   | "crm"
+  | "stats"
   | "marketplace"
   | "settings";
 
 export const PAGE_RAIL_PINNABLE_PAGES = [
   "workflows",
   "tasks",
+  "sessions",
   "schedule",
   "usage",
+  "stats",
   "library",
   "providers",
   "crm",
@@ -463,8 +469,10 @@ export interface PageRailProps {
   onWorkflows?: (() => void) | undefined;
   onPreloadWorkflows?: (() => void) | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
+  onSessions?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
   onUsage: (button: HTMLElement) => void;
+  onStats?: ((button: HTMLElement) => void) | undefined;
   onLibrary?: ((button: HTMLElement) => void) | undefined;
   onProviders?: ((button: HTMLElement) => void) | undefined;
   onCrm?: ((button: HTMLElement) => void) | undefined;
@@ -668,7 +676,7 @@ export function PageRail(props: PageRailProps) {
   });
   const pages = createMemo((): RailPage[] => {
     const list: RailPage[] = [];
-    const { onWorkflows, onTasks, onSchedule } = props;
+    const { onWorkflows, onTasks, onSessions, onSchedule } = props;
     if (onWorkflows) {
       list.push({
         id: "workflows",
@@ -681,6 +689,9 @@ export function PageRail(props: PageRailProps) {
     if (onTasks) {
       list.push({ id: "tasks", label: t("app.rail.tasks"), icon: ListChecks, open: onTasks });
     }
+    if (onSessions) {
+      list.push({ id: "sessions", label: t("app.rail.sessions"), icon: Layers, open: onSessions });
+    }
     if (onSchedule) {
       list.push({
         id: "schedule",
@@ -690,6 +701,10 @@ export function PageRail(props: PageRailProps) {
       });
     }
     list.push({ id: "usage", label: t("app.rail.usage"), icon: ChartArea, open: props.onUsage });
+    const onStats = props.onStats;
+    if (onStats) {
+      list.push({ id: "stats", label: t("app.rail.stats"), icon: Flame, open: onStats });
+    }
     const onLibrary = props.onLibrary;
     if (onLibrary) {
       list.push({ id: "library", label: t("app.rail.library"), icon: GalleryVerticalEnd, open: onLibrary });

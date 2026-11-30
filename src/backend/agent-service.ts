@@ -117,6 +117,7 @@ import type {
   SaveSkillSuggestionInput,
   SendMessageInput,
   SentMessageStats,
+  SessionList,
   SetAgentHiddenInput,
   SetAgentMemoryInclusionInput,
   SetAgentSessionSettingInput,
@@ -6992,6 +6993,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   cancelWait(agentId: string, waitId: string): void {
     this.#waits.cancel(agentId, waitId);
+  }
+
+  listSessions(): SessionList {
+    return this.#store.database.listSessions();
   }
 
   listTasks(agentId: string): AgentTasksSnapshot {

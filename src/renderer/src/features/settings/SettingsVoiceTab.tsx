@@ -50,9 +50,11 @@ import {
   Square,
   SwitchField,
 } from "@marion/ui";
+import { KeyboardShortcutRow } from "@marion/ui/features/settings/KeyboardShortcutsSettings";
 import { TalkKeyRecorder } from "@marion/ui/features/settings/TalkKeyRecorder";
 import { useText } from "@marion/ui/text";
 import { createMemo, createSignal, Show } from "solid-js";
+import { setShortcut, shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortcut-preference";
 import { setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import { type LiveVoiceAccountChoice, LiveVoiceAccountRow } from "./LiveVoiceAccountRow";
@@ -196,6 +198,7 @@ interface SettingsVoiceTabProps {
 export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   const { t, format } = useText();
   const talkKey = useVoiceTalkKey(() => props.platform);
+  const shortcutOverrides = useShortcutOverrides();
   const settings = () => props.store.state.settings;
   const activeModel = () => VOICE_MODELS.find((model) => model.id === settings()?.modelId);
   const shownModels = createMemo(() =>
@@ -476,6 +479,14 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
               </Select>
             </ItemActions>
           </Item>
+          <KeyboardShortcutRow
+            command="dictate"
+            titleKey="settings.voice.dictationShortcut.title"
+            descriptionKey="settings.voice.dictationShortcut.description"
+            environment={shortcutEnvironment()}
+            overrides={shortcutOverrides()}
+            onChange={(key) => setShortcut("dictate", key)}
+          />
         </ItemGroup>
       </SettingsSection>
 

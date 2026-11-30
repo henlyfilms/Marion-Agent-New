@@ -67,6 +67,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: Settings,
     rows: [
       { titleKey: "settings.fullAccess.title", descriptionKey: "settings.fullAccess.description" },
+      { titleKey: "settings.macAccess.title", descriptionKey: "settings.macAccess.description" },
       { titleKey: "settings.sendShortcut.title", descriptionKey: "settings.sendShortcut.description" },
       { titleKey: "sidebar.order.title", descriptionKey: "settings.chatOrder.description" },
       { titleKey: "settings.showAgentSteps.title", descriptionKey: "settings.showAgentSteps.description" },
@@ -201,6 +202,10 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.voice.dictation.section" },
       { titleKey: "settings.voice.language.section", descriptionKey: "settings.voice.language.description" },
       { titleKey: "settings.voice.pause.title", descriptionKey: "settings.voice.pause.description" },
+      {
+        titleKey: "settings.voice.dictationShortcut.title",
+        descriptionKey: "settings.voice.dictationShortcut.description",
+      },
       {
         titleKey: "settings.voice.speech.readReplies.title",
         descriptionKey: "settings.voice.speech.readReplies.description",

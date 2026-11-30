@@ -8,6 +8,7 @@
   border-radius: var(--marion-radius-card);
   background: var(--marion-bg-surface);
   padding: var(--marion-space-3);
+  container: work-run-card / inline-size;
 }
 
 .work-run-header {
@@ -39,7 +40,7 @@
 
 .work-run-heading {
   display: flex;
-  min-width: 50%;
+  min-width: 40%;
   flex: 1 1 0;
   flex-direction: column;
 }
@@ -135,39 +136,22 @@
   font-size: var(--marion-text-sm);
 }
 
-.work-run-usage {
-  display: flex;
-  align-items: center;
-  gap: var(--marion-space-3);
-  border-top: 1px solid var(--marion-border);
-  padding-top: var(--marion-space-2);
+.work-run-header .work-run-meters {
+  margin-inline-start: auto;
 }
 
-.work-run-ring {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--marion-space-1);
-  border-radius: var(--marion-radius-sm);
-  color: var(--marion-text-muted);
-  font-size: var(--marion-text-sm);
-  line-height: var(--marion-leading-sm);
+.work-run-header .work-run-meters + .work-run-status {
+  margin-inline-start: 0;
 }
 
-.work-run-ring:focus-visible {
-  box-shadow: var(--marion-focus-ring);
-  outline: none;
+@container work-run-card (width < 520px) {
+  .work-run-header .work-run-meter-caption {
+    display: none;
+  }
 }
 
-.work-run-ring-chart {
-  width: var(--marion-icon-md);
-}
-
-.work-run-ring-chart .ui-radial-progress-track,
-.work-run-ring-chart .ui-radial-progress-indicator {
-  stroke-width: 6;
-}
-
-.work-run-ring-value {
-  color: var(--marion-text-secondary);
-  font-variant-numeric: tabular-nums;
+@container work-run-card (width < 400px) {
+  .work-run-header .work-run-meter-value {
+    display: none;
+  }
 }

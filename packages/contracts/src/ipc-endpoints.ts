@@ -149,6 +149,7 @@ import type {
   ExportResult,
   ExternalDestination,
   IdleRestartTarget,
+  MacAccessResult,
   MacAutomationResult,
   MacAutomationTarget,
   MacPermissionId,
@@ -385,6 +386,7 @@ import type {
   SetMarionLifeKeyInput,
   SetMarionLifeOptionsInput,
 } from "./ipc-marion-life";
+import type { MarionStatsImportResult, MarionStatsInput, MarionStatsSummary } from "./ipc-marion-stats";
 import type { McpAccessSnapshot, SetMcpAccessInput } from "./ipc-mcp-access";
 import type {
   CancelMcpSignInInput,
@@ -454,6 +456,7 @@ import type {
   UpdateRoutineInput,
 } from "./ipc-routines";
 import type { AttachScreenshotInput, ListRecentScreenshotsInput, RecentScreenshotList } from "./ipc-screenshots";
+import type { SessionList } from "./ipc-sessions";
 import type { DeleteSharedTableInput, SharedTable } from "./ipc-shared-tables";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
@@ -867,12 +870,17 @@ export const IPC_ENDPOINTS = {
     apply: request<ApplyMarionImportInput, MarionImportResult>()("marion-import:apply"),
     discard: request<string, void>()("marion-import:discard"),
   },
+  marionStats: {
+    importStats: request<undefined, MarionStatsImportResult | null>()("marion-stats:import"),
+    summary: request<MarionStatsInput, MarionStatsSummary>()("marion-stats:summary"),
+  },
   screenshots: {
     listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),
     attach: scopedRequest<AttachScreenshotInput, DraftAttachment[]>()("screenshots:attach"),
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
+    requestAll: request<undefined, MacAccessResult[]>()("mac-automation:request-all"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -1113,6 +1121,9 @@ export const IPC_ENDPOINTS = {
       "onepassword-connector:host-connect-with-token",
     ),
     hostDisconnect: scopedQuery<OnePasswordConnectorStatus, "required">()("onepassword-connector:host-disconnect"),
+  },
+  sessions: {
+    list: request<undefined, SessionList>()("sessions:list"),
   },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
@@ -1600,6 +1611,7 @@ export const IPC_GROUP_PATHS = {
   linuxComputer: "linuxComputer",
   learning: "learning",
   marionImport: "marionImport",
+  marionStats: "marionStats",
   backgroundProcesses: "backgroundProcesses",
   skills: "skills",
   customProviders: "customProviders",
@@ -1614,6 +1626,7 @@ export const IPC_GROUP_PATHS = {
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",
   vault: "vault",
+  sessions: "sessions",
   routineFeed: "routineFeed",
   workflows: "workflows",
   crm: "crm",

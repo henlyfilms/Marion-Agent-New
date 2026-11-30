@@ -335,17 +335,25 @@ export function ComposerEditor(props: ComposerEditorProps) {
   });
   const pickerSections = createMemo<PickerSection[]>(() => {
     const trigger = mention()?.trigger;
-    if (trigger === "$")
-      return [
+    if (trigger === "$") {
+      const skillOptions = matchingSkills().map((match) => ({ type: "skill" as const, ...match }));
+      const skillSections: PickerSection[] = [
+        {
+          id: "universal-skills",
+          title: "skill.universal.section",
+          options: skillOptions.filter((option) => option.skill.universal === true),
+        },
         {
           id: "skills",
-          title: null,
+          title: "skill.universal.sectionOthers",
           options: [
-            ...matchingSkills().map((match) => ({ type: "skill" as const, ...match })),
+            ...skillOptions.filter((option) => option.skill.universal !== true),
             ...matchingMcpServers().map((server) => ({ type: "mcp" as const, server })),
           ],
         },
-      ].filter((section) => section.options.length > 0);
+      ];
+      return skillSections.filter((section) => section.options.length > 0);
+    }
     if (trigger !== "@") return [];
     const sections: PickerSection[] = [
       {

@@ -164,7 +164,7 @@ if (
 const fuses = await getCurrentFuseWire(executablePath);
 const expectedFuses: Array<[FuseV1Options, number]> = [
   [FuseV1Options.RunAsNode, FUSE_DISABLED],
-  [FuseV1Options.EnableCookieEncryption, FUSE_ENABLED],
+  [FuseV1Options.EnableCookieEncryption, FUSE_DISABLED],
   [FuseV1Options.EnableNodeOptionsEnvironmentVariable, FUSE_DISABLED],
   [FuseV1Options.EnableNodeCliInspectArguments, FUSE_DISABLED],
   [FuseV1Options.EnableEmbeddedAsarIntegrityValidation, FUSE_ENABLED],

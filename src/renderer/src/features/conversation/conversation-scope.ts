@@ -42,6 +42,7 @@ import { actionToast } from "../../action-toast";
 import { matchesShortcut, shortcutLabel } from "../../keyboard-shortcut-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
+import { endHandsOff, handsOffAgentId } from "../hands-off/hands-off-state";
 import { followDictatedChannelReply } from "../speech/speech-replies";
 import { insideOverlay } from "../window/workspace-shortcuts";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
@@ -1115,6 +1116,21 @@ export function createConversationViewScope(props: ConversationProps) {
     await addAttachments(attachments, target);
     setComposerFocusRequest((current) => current + 1);
   }
+  const toggleDictation = (): boolean => {
+    if (voicePhase() === "recording") {
+      stopVoiceRecording();
+      return true;
+    }
+    if (voicePhase() !== "idle") return false;
+    const threadKey = threadComposer.openDraftKey();
+    if (threadKey !== undefined) {
+      void startVoiceRecording(threadKey);
+      return true;
+    }
+    if (!(props.agent || channel) || !agentReady() || providerUpdateRequired()) return false;
+    void startVoiceRecording();
+    return true;
+  };
   const screenshotShortcutLabel = () => shortcutLabel("recentScreenshots", currentText().t);
   const isScreenshotShortcut = (event: KeyboardEvent) => matchesShortcut(event, "recentScreenshots");
   const threadShortcutAction = (event: KeyboardEvent): (() => boolean) | undefined => {
@@ -1128,6 +1144,7 @@ export function createConversationViewScope(props: ConversationProps) {
     if (matchesShortcut(event, "nextThread")) return () => openNeighborThread(1);
     if (matchesShortcut(event, "focusComposer")) return focusComposer;
     if (matchesShortcut(event, "recentScreenshots")) return openScreenshotPicker;
+    if (matchesShortcut(event, "dictate")) return toggleDictation;
     return undefined;
   };
   const handleThreadShortcut = (event: KeyboardEvent) => {
@@ -2683,6 +2700,32 @@ export function createConversationViewScope(props: ConversationProps) {
     if (ownerId) controller.voiceSessions.stop(ownerId);
   }
   onCleanup(() => controller.voiceSessions.end("transcribed"));
+  const handsOffShown = () => {
+    const agentId = handsOffAgentId();
+    return !channel && agentId !== null && conversationOwnerId(props) === agentId;
+  };
+  createEffect(
+    () => (handsOffShown() ? conversationOwnerId(props) : undefined),
+    (agentId) => {
+      if (agentId) controller.voiceSessions.start(agentId);
+    },
+  );
+  createEffect(
+    () => {
+      const agentId = handsOffAgentId();
+      const ownerId = conversationOwnerId(props);
+      return !channel && agentId !== null && ownerId !== undefined && ownerId !== agentId;
+    },
+    (left) => {
+      if (left) exitHandsOff();
+    },
+  );
+  if (!channel) onCleanup(exitHandsOff);
+  function exitHandsOff() {
+    const agentId = untrack(handsOffAgentId);
+    endHandsOff();
+    if (agentId) controller.voiceSessions.stop(agentId);
+  }
   const startVoiceConversation = (agentId: string) =>
     createVoiceConversation({
       agentId,
@@ -2720,6 +2763,8 @@ export function createConversationViewScope(props: ConversationProps) {
     toggleVoiceConversation,
     endVoiceConversation,
     startVoiceConversation,
+    handsOffShown,
+    exitHandsOff,
     sideQuestionAvailable,
     sideQuestion,
     setSideQuestionDraft,

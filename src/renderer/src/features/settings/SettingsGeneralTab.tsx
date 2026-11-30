@@ -47,6 +47,7 @@ import { useLogoColorChoice } from "../../logo-color";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
 import { FullAccessSwitch } from "./FullAccessSwitch";
+import { MacAccessRow } from "./MacAccessRow";
 import { MotionSwitches } from "./MotionSwitches";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
@@ -86,6 +87,9 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
         <SettingsSection title={i18n.t("settings.fullAccess.section")}>
           <ItemGroup class="settings-modal-card">
             <FullAccessSwitch />
+            <Show when={props.platform === "darwin"}>
+              <MacAccessRow />
+            </Show>
           </ItemGroup>
         </SettingsSection>
         <SettingsSection title={i18n.t("settings.conversations.title")}>

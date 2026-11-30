@@ -1,9 +1,10 @@
 import { useText } from "@marion/ui/text";
 import { Loading, Match, Show, Switch } from "solid-js";
-import { AgentUsagePanel, CrmPage, LibraryPanel, WorkflowsPage } from "../../lazy-views";
+import { AgentUsagePanel, CrmPage, LibraryPanel, StatsPage, WorkflowsPage } from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import { SchedulePanel } from "../schedule/SchedulePanel";
 import { useServers } from "../servers/servers-context";
+import { SessionsPanel } from "../sessions/SessionsPanel";
 import { UsageMachine } from "../usage/UsageMachine";
 import { useUsage } from "../usage/usage-context";
 import { SettingsPage } from "./SettingsPage";
@@ -47,6 +48,9 @@ export function WindowPageView() {
           <Match when={usage.state.view === "schedule"}>
             <SchedulePanel serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />
           </Match>
+          <Match when={usage.state.view === "sessions"}>
+            <SessionsPanel hostName={hostName(serverId())} onBack={usage.closeUsage} />
+          </Match>
           <Match when={usage.state.view === "workflows"}>
             <Loading>
               <WorkflowsPage serverId={serverId()} />
@@ -55,6 +59,11 @@ export function WindowPageView() {
           <Match when={usage.state.view === "library"}>
             <Loading>
               <LibraryPanel serverId={serverId()} />
+            </Loading>
+          </Match>
+          <Match when={usage.state.view === "stats"}>
+            <Loading>
+              <StatsPage onBack={usage.closeUsage} />
             </Loading>
           </Match>
           <Match when={usage.state.view === "crm"}>

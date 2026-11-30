@@ -225,6 +225,7 @@ export interface StoryProps {
   noSkills?: boolean;
   signInAppNeeded?: boolean;
   dialogSkill?: string;
+  universalSkillIds?: readonly string[];
   children?: (context: { model: MarketplaceModel; nav: MarketplaceNavigation }) => JSX.Element;
 }
 
@@ -272,6 +273,7 @@ export function MarketplaceStory(props: StoryProps) {
     noSkills,
     signInAppNeeded,
     dialogSkill,
+    universalSkillIds = [],
     children,
   } = untrack(() => ({ ...props }));
   const details = connected ? CONNECTED_CONNECTOR_DETAILS : STORY_CONNECTOR_DETAILS;
@@ -533,6 +535,7 @@ export function MarketplaceStory(props: StoryProps) {
       }),
     createSkill: member ? undefined : fn(),
     trySkill: fn(),
+    universalSkillIds: () => new Set(universalSkillIds),
 
     apps: () => state.apps,
     canConnectApps: () => !member,

@@ -31,6 +31,7 @@ import {
   isRoutineFeed,
   isRoutineRun,
   isRuntimePrompt,
+  isSessionList,
   isSharedTable,
   isSidebarLayoutSnapshot,
   isSidebarPinsSnapshot,
@@ -55,6 +56,7 @@ export const decodeAutomationRunCommand = guardedDecoder(isString, "run command 
 export const decodeSideQuestionAnswer = guardedDecoder(isString, "side question answer");
 export const decodeRoutineCalendar = guardedDecoder(isRoutineCalendar, "routine calendar response");
 export const decodeRoutineFeed = guardedDecoder(isRoutineFeed, "routine feed response");
+export const decodeSessionList = guardedDecoder(isSessionList, "session list response");
 
 export function decodeProviderApiKeyState(value: unknown): ProviderApiKeyState {
   if (

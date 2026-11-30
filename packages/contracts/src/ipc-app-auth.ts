@@ -194,6 +194,15 @@ export interface MacAutomationResult {
   status: (typeof MAC_AUTOMATION_STATUSES)[number];
 }
 
+export const MAC_ACCESS_ITEMS = ["microphone", "accessibility", "screen-recording", ...MAC_AUTOMATION_TARGETS] as const;
+
+export type MacAccessItem = (typeof MAC_ACCESS_ITEMS)[number];
+
+export interface MacAccessResult {
+  item: MacAccessItem;
+  status: (typeof MAC_AUTOMATION_STATUSES)[number];
+}
+
 export interface BackgroundProcess {
   id: string;
   pid: number;
@@ -285,4 +294,6 @@ export type ExternalDestination =
   | "grok-bot-export"
   | "chrome-extension"
   | "mac-screen-recording"
-  | "mac-microphone";
+  | "mac-microphone"
+  | "mac-accessibility"
+  | "mac-automation";

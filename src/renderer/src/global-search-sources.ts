@@ -1,4 +1,4 @@
-import { BookMarked, Bot, CalendarClock, Hash, Server, Sparkles, Store } from "@marion/ui";
+import { BookMarked, Bot, CalendarClock, CarFront, Hash, Server, Sparkles, Store } from "@marion/ui";
 import type {
   GlobalSearchAction,
   GlobalSearchFile,
@@ -12,6 +12,7 @@ import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { globalSearchChannels } from "./features/channels/global-search-channels";
+import { useHandsOffEntry } from "./features/hands-off/hands-off-entry";
 import { useServerSettings } from "./features/servers/server-settings";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
@@ -32,6 +33,7 @@ export function useGlobalSearchSources(open: () => boolean) {
   const { openServerSettings } = useServerSettings();
   const { openAppSettings, setSkillsMarketplaceOpen } = useSettings();
   const { openSchedule } = useUsage();
+  const handsOffEntry = useHandsOffEntry();
   const [routines, setRoutines] = createSignal<GlobalSearchRoutine[]>([]);
   const [routinesLoading, setRoutinesLoading] = createSignal(false);
   let routineRequest = 0;
@@ -117,6 +119,14 @@ export function useGlobalSearchSources(open: () => boolean) {
         icon: Hash,
         run: channels.create,
       });
+      if (handsOffEntry.available())
+        list.push({
+          id: "hands-off",
+          label: t("conversation.handsOff.open"),
+          group: "actions",
+          icon: CarFront,
+          run: () => void handsOffEntry.enter(),
+        });
       list.push({
         id: "marketplace",
         label: t("sidebar.topbar.openMarketplace"),

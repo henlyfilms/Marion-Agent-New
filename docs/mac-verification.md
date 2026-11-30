@@ -257,6 +257,28 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       and no agent is duplicated. `marion-import-ledger-v1.json` is in the same folder.
 - [ ] An agent with an integration in the export shows a note; nothing is connected.
 
+## Stats import of the old app
+
+- [ ] Quit the old Marion Agent app. Settings > Import > Import stats from the old app > Choose
+      file: the dialog opens in `~/Library/Application Support/Marion Agent` with
+      `marion-agent.db` selected, and accepts `.db` and `.json` files.
+- [ ] Choose `marion-agent.db`. The result shows the agent, message and run counts, and a copy named
+      `Marion Agent stats <date>.json` is in `~/Downloads`. The file has no message text, request
+      text or key.
+- [ ] After the import, the folder of the old app has the same files as before (no new
+      `marion-agent.db-wal` or `-shm` file), and the old app still opens with all of its chats.
+- [ ] With the old app running, the import still reads the newest messages.
+- [ ] Import the same file again: it reports 0 new messages and 0 new runs. Import the `.json` copy:
+      it also reports 0 new.
+- [ ] The Stats page (rail) shows the streak, tokens, messages, the top agent, the daily chart
+      (7 and 30 days) and the heatmap (All time), the agent list, providers and highlights. The
+      totals for the old data match the Statistics dialog of the old app for the same timeframe.
+- [ ] An old agent that the bots import brought in shows once, with the avatar of the new agent,
+      and its counts include the new chats. An old agent that was not imported shows with its old
+      name, avatar and the "Old app" badge.
+- [ ] The page looks right in Light, Soft and Dark, and at half the width of a laptop screen. The
+      bars, meters and cards animate in once, and Reduce motion turns the animation off.
+
 ## Recovery and outages
 
 - [ ] Close the lid during a turn, then open it: approved work resumes once and nothing runs twice.
@@ -293,6 +315,15 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] After the next merge, Settings › Updates › Check for updates shows the new version.
       Download, then Restart to update: the app restarts on the new version.
 - [ ] After that update, macOS does not ask again for the Microphone or Screen Recording.
+- [ ] The first start of the release with the Keychain change asks one time for the "Marion Agent
+      Safe Storage" item (the dialog names the `security` tool). Allow it. Provider keys, MCP sign-ins
+      and browser sign-ins still work. `legacy-safe-storage.key` and `secret-storage.key` are in the
+      app data folder with mode 600.
+- [ ] The next update asks for no Keychain password.
+- [ ] `codesign -dvv "/Applications/Marion Agent.app"` shows `Authority=Marion Agent Local Signing`.
+      After one more update, macOS keeps Microphone, Screen Recording, Accessibility and Automation.
+- [ ] Settings › General › Permissions › Allow all asks for each Mac access in turn. A blocked item
+      shows "Open System Settings", which opens its pane.
 
 ## Privacy and copy
 
@@ -330,3 +361,15 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Connect GitHub in Settings > Connections, or run `gh auth login` once in Terminal. In a folder
       with a GitHub clone, ask an agent "open a PR for this". It makes a branch, commits, pushes and
       opens the PR, and its answer has the PR link. With Full access on, no card shows.
+
+## Hands-off mode
+
+- [ ] Press Cmd+Shift+H, or the car button in the chat header. The full window view opens on the
+      main agent. Say a request: the state goes Listening, Thinking, Speaking, then Listening again.
+- [ ] While the agent speaks through the Mac speakers, the open microphone does not send the agent's
+      own words as an owner message.
+- [ ] Talk over a reply: the reading stops and the new words are sent.
+- [ ] An approval from the main agent or an agent it sent work to is read aloud once and shows big
+      Allow and Deny buttons. Voice does not approve it.
+- [ ] Lock the screen during a reply, then unlock: the mode is still there or shows Not connected.
+- [ ] Exit (or Esc) shows the normal chat with the full history.

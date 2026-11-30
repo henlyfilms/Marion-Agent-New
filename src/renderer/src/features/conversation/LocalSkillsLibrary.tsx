@@ -1,11 +1,14 @@
 import type { InstalledSkill, MarketplaceSkillDetail } from "@marion/contracts/ipc";
 import { Button, ErrorReference, Switch } from "@marion/ui";
 import { SkillGlyph } from "@marion/ui/features/conversation/SkillGlyph";
+import { SkillGroupTitle, UniversalSkillBadge } from "@marion/ui/features/conversation/UniversalSkillBadge";
+import { groupUniversalSkills } from "@marion/ui/features/conversation/universal-skills";
 import { useText } from "@marion/ui/text";
 import { errorReference } from "@marion/user-errors";
-import { createEffect, createSignal, createStore, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show } from "solid-js";
 import { SkillPreview } from "../../components/SkillPreview";
 import { skillsPort } from "../../skills-port";
+import { createUniversalSkillIds } from "../../universal-skills";
 
 export function LocalSkillsLibrary(props: {
   initialSkillId?: string | undefined;
@@ -68,6 +71,8 @@ export function LocalSkillsLibrary(props: {
       };
     },
   );
+  const universalSkillIds = createUniversalSkillIds();
+  const skillGroups = createMemo(() => groupUniversalSkills(state.skills, (skill) => skill.id, universalSkillIds()));
   const installed = () => props.installed.find((skill) => skill.skillId === state.selected?.id);
   async function toggleSkill(skill: MarketplaceSkillDetail, enabled: boolean) {
     if (state.busy || props.disabled) return;
@@ -124,6 +129,58 @@ export function LocalSkillsLibrary(props: {
       setState((current) => ({ ...current, busy: false }));
     }
   }
+  const skillRow = (skill: MarketplaceSkillDetail) => (
+    <div
+      class={[
+        "agent-skill-row agent-local-skill-row",
+        !props.installed.some((item) => item.skillId === skill.id && item.enabled !== false) &&
+          "agent-skill-row-disabled",
+      ]}
+    >
+      <Button
+        variant="ghost"
+        class="agent-skill-open"
+        onClick={() => setState((current) => ({ ...current, selected: skill, error: "", reference: null }))}
+      >
+        <SkillGlyph iconUrl={skill.iconUrl} />
+        <span class="agent-skill-copy">
+          <span class="agent-skill-title">
+            <strong>{skill.name}</strong>
+            <Show when={universalSkillIds().has(skill.id)}>
+              <UniversalSkillBadge />
+            </Show>
+          </span>
+          <small>{skill.description}</small>
+        </span>
+      </Button>
+      <Show
+        when={props.installed.some(
+          (item) =>
+            item.skillId === skill.id &&
+            item.installedVersion < skill.version &&
+            item.state !== "modified" &&
+            item.state !== "needs-repair",
+        )}
+      >
+        <Button
+          size="sm"
+          variant="ghost"
+          class="agent-skill-update"
+          aria-label={t("skill.updateName", { name: skill.name })}
+          disabled={state.busy || props.disabled}
+          onClick={() => void install(skill)}
+        >
+          {t("skill.update")}
+        </Button>
+      </Show>
+      <Switch
+        aria-label={t("skill.enableName", { name: skill.name })}
+        checked={props.installed.some((item) => item.skillId === skill.id && item.enabled !== false)}
+        disabled={state.busy || props.disabled === true}
+        onChange={(enabled) => void toggleSkill(skill, enabled)}
+      />
+    </div>
+  );
   return (
     <div class={["agent-local-library", state.selected && "agent-skill-detail"]}>
       <Show when={state.selected}>
@@ -183,59 +240,14 @@ export function LocalSkillsLibrary(props: {
               <Show when={state.skills.length === 0 && !state.error}>
                 <p class="agent-memory-state">{t("skill.local.empty")}</p>
               </Show>
-              <For each={state.skills}>
-                {(skill) => (
-                  <div
-                    class={[
-                      "agent-skill-row agent-local-skill-row",
-                      !props.installed.some((item) => item.skillId === skill.id && item.enabled !== false) &&
-                        "agent-skill-row-disabled",
-                    ]}
-                  >
-                    <Button
-                      variant="ghost"
-                      class="agent-skill-open"
-                      onClick={() =>
-                        setState((current) => ({ ...current, selected: skill, error: "", reference: null }))
-                      }
-                    >
-                      <SkillGlyph iconUrl={skill.iconUrl} />
-                      <span class="agent-skill-copy">
-                        <span class="agent-skill-title">
-                          <strong>{skill.name}</strong>
-                        </span>
-                        <small>{skill.description}</small>
-                      </span>
-                    </Button>
-                    <Show
-                      when={props.installed.some(
-                        (item) =>
-                          item.skillId === skill.id &&
-                          item.installedVersion < skill.version &&
-                          item.state !== "modified" &&
-                          item.state !== "needs-repair",
-                      )}
-                    >
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        class="agent-skill-update"
-                        aria-label={t("skill.updateName", { name: skill.name })}
-                        disabled={state.busy || props.disabled}
-                        onClick={() => void install(skill)}
-                      >
-                        {t("skill.update")}
-                      </Button>
-                    </Show>
-                    <Switch
-                      aria-label={t("skill.enableName", { name: skill.name })}
-                      checked={props.installed.some((item) => item.skillId === skill.id && item.enabled !== false)}
-                      disabled={state.busy || props.disabled === true}
-                      onChange={(enabled) => void toggleSkill(skill, enabled)}
-                    />
-                  </div>
-                )}
-              </For>
+              <Show when={skillGroups().universal.length > 0}>
+                <SkillGroupTitle label={t("skill.universal.section")} count={skillGroups().universal.length} />
+                <For each={skillGroups().universal}>{skillRow}</For>
+                <Show when={skillGroups().others.length > 0}>
+                  <SkillGroupTitle label={t("skill.universal.sectionOthers")} count={skillGroups().others.length} />
+                </Show>
+              </Show>
+              <For each={skillGroups().others}>{skillRow}</For>
             </>
           }
         >

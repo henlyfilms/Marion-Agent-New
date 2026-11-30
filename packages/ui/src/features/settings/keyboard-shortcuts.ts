@@ -17,10 +17,12 @@ export const SHORTCUT_COMMANDS = [
   "searchChat",
   "focusComposer",
   "recentScreenshots",
+  "dictate",
   "back",
   "forward",
   "toggleSidebar",
   "showShortcuts",
+  "handsOff",
 ] as const;
 
 export type ShortcutCommand = (typeof SHORTCUT_COMMANDS)[number];
@@ -66,10 +68,12 @@ const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
   searchChat: both("KeyF", { primary: true }),
   focusComposer: both("Escape", { shift: true }),
   recentScreenshots: both("KeyS", { primary: true, shift: true }),
+  dictate: both("KeyD", { primary: true, shift: true }),
   back: { mac: chord("BracketLeft", { meta: true }, true), other: chord("ArrowLeft", { alt: true }, false) },
   forward: { mac: chord("BracketRight", { meta: true }, true), other: chord("ArrowRight", { alt: true }, false) },
   toggleSidebar: both("KeyB", { primary: true }),
   showShortcuts: both("Slash", { primary: true }),
+  handsOff: both("KeyH", { primary: true, shift: true }),
 };
 
 export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
@@ -81,10 +85,12 @@ export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
   searchChat: "settings.shortcuts.command.searchChat",
   focusComposer: "settings.shortcuts.command.focusComposer",
   recentScreenshots: "settings.shortcuts.command.recentScreenshots",
+  dictate: "settings.shortcuts.command.dictate",
   back: "settings.shortcuts.command.back",
   forward: "settings.shortcuts.command.forward",
   toggleSidebar: "settings.shortcuts.command.toggleSidebar",
   showShortcuts: "settings.shortcuts.command.showShortcuts",
+  handsOff: "settings.shortcuts.command.handsOff",
 };
 
 export type FixedShortcut = "openSettings" | "stopAllAgents" | "switchServer" | "zoom";

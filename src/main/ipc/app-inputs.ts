@@ -423,6 +423,8 @@ const EXTERNAL_DESTINATIONS = [
   "chrome-extension",
   "mac-screen-recording",
   "mac-microphone",
+  "mac-accessibility",
+  "mac-automation",
 ] as const satisfies readonly ExternalDestination[];
 
 export function parseExternalDestination(input: unknown): ExternalDestination {

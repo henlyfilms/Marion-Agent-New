@@ -134,6 +134,7 @@ import {
   decodeRoutineRun,
   decodeRoutineRuns,
   decodeRoutines,
+  decodeSessionList,
   decodeSidebarLayout,
   decodeSidebarPinsFromMain,
   decodeSideQuestionAnswer,
@@ -289,9 +290,10 @@ import {
   decodeLinuxComputerFrame,
   decodeLinuxComputerOverview,
 } from "./linux-computer-decoding";
-import { decodeMacAutomationResults } from "./mac-automation-decoding";
+import { decodeMacAccessResults, decodeMacAutomationResults } from "./mac-automation-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
+import { decodeMarionStatsImportResult, decodeMarionStatsSummary } from "./marion-stats-decoding";
 import {
   decodePasswordManagerChange,
   decodePasswordManagerResponse,
@@ -768,6 +770,7 @@ const marionApi: MarionDesktopApi = {
   }),
   macAutomation: bridgeGroup(IPC_ENDPOINTS.macAutomation, {
     request: decodeMacAutomationResults,
+    requestAll: decodeMacAccessResults,
   }),
   marionLife: bridgeGroup(IPC_ENDPOINTS.marionLife, {
     get: decodeMarionLifeState,
@@ -810,6 +813,10 @@ const marionApi: MarionDesktopApi = {
     choose: decodeMarionImportPreview,
     apply: decodeMarionImportResult,
     discard: decodeVoid,
+  }),
+  marionStats: bridgeGroup(IPC_ENDPOINTS.marionStats, {
+    importStats: decodeMarionStatsImportResult,
+    summary: decodeMarionStatsSummary,
   }),
   screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {
     listRecent: decodeRecentScreenshotList,
@@ -1008,6 +1015,9 @@ const marionApi: MarionDesktopApi = {
     hostStatus: decodeOnePasswordConnectorStatus,
     hostConnectWithToken: decodeOnePasswordConnectorStatus,
     hostDisconnect: decodeOnePasswordConnectorStatus,
+  }),
+  sessions: bridgeGroup(IPC_ENDPOINTS.sessions, {
+    list: decodeSessionList,
   }),
   routineFeed: bridgeGroup(IPC_ENDPOINTS.routineFeed, {
     get: decodeRoutineFeed,

@@ -26,6 +26,7 @@ export { default as BriefcaseBusiness } from "lucide-solid/icons/briefcase-busin
 export { default as BringToFront } from "lucide-solid/icons/bring-to-front";
 
 export { default as CalendarClock } from "lucide-solid/icons/calendar-clock";
+export { default as CarFront } from "lucide-solid/icons/car-front";
 
 export { default as ChartArea } from "lucide-solid/icons/chart-area";
 export { default as ChartNoAxesColumnIncreasing } from "lucide-solid/icons/chart-no-axes-column-increasing";
@@ -71,6 +72,7 @@ export { default as FileInput } from "lucide-solid/icons/file-input";
 export { default as FileText } from "lucide-solid/icons/file-text";
 export { default as Film } from "lucide-solid/icons/film";
 export { default as Filter } from "lucide-solid/icons/filter";
+export { default as Flame } from "lucide-solid/icons/flame";
 export { default as FlaskConical } from "lucide-solid/icons/flask-conical";
 export { default as Folder } from "lucide-solid/icons/folder";
 export { default as FolderInput } from "lucide-solid/icons/folder-input";
@@ -189,6 +191,7 @@ export { default as TextQuote } from "lucide-solid/icons/text-quote";
 export { default as ToggleLeft } from "lucide-solid/icons/toggle-left";
 export { default as Trash2 } from "lucide-solid/icons/trash-2";
 export { default as TriangleAlert } from "lucide-solid/icons/triangle-alert";
+export { default as Trophy } from "lucide-solid/icons/trophy";
 export { default as Type } from "lucide-solid/icons/type";
 export { default as Undo2 } from "lucide-solid/icons/undo-2";
 export { default as Ungroup } from "lucide-solid/icons/ungroup";

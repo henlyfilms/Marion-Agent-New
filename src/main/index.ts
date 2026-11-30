@@ -95,6 +95,7 @@ import { linuxComputerIpcHandlers } from "./ipc/linux-computer-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
 import { marionImportIpcHandlers } from "./ipc/marion-import-handlers";
 import { marionLifeIpcHandlers } from "./ipc/marion-life-handlers";
+import { marionStatsIpcHandlers } from "./ipc/marion-stats-handlers";
 import { mcpServerIpcHandlers } from "./ipc/mcp-server-handlers";
 import { memoryIpcHandlers } from "./ipc/memory-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
@@ -108,6 +109,7 @@ import { providerIpcHandlers } from "./ipc/provider-handlers";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { screenshotIpcHandlers } from "./ipc/screenshot-handlers";
+import { sessionsIpcHandlers } from "./ipc/sessions-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
@@ -117,6 +119,7 @@ import { voiceIpcHandlers } from "./ipc/voice-handlers";
 import { webhookRelayIpcHandlers } from "./ipc/webhook-relay-handlers";
 import { workflowIpcHandlers } from "./ipc/workflow-handlers";
 import { KeepAwake } from "./keep-awake";
+import { releaseKeychain, runSecurity } from "./keychain-release";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { configureLinuxGpu, readLinuxGpuMode } from "./linux-gpu-mode";
@@ -311,6 +314,12 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (hasSingleInstanceLock) {
   startMainLog(join(app.getPath("userData"), "logs"));
   crashReporter.start({ uploadToServer: false });
+  if (process.platform === "darwin" && app.isPackaged)
+    releaseKeychain({
+      userDataPath: app.getPath("userData"),
+      serviceName: `${app.getName()} Safe Storage`,
+      security: runSecurity,
+    });
   ({ marker: runMarker, previous: previousUncleanExit } = RunMarker.start({
     userDataPath: app.getPath("userData"),
     crashDumpsPath: app.getPath("crashDumps"),
@@ -649,6 +658,7 @@ function registerIpcHandlers({
   agentImport,
   hermesImport,
   marionImport,
+  marionStats,
   learningIpc,
   instanceTransfer,
   voice,
@@ -760,6 +770,7 @@ function registerIpcHandlers({
     ...passwordManagersIpcHandlers({ passwordManagers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate }),
     ...routineFeedIpcHandlers({ routineFeed }),
+    ...sessionsIpcHandlers({ service }),
     ...eventsIpcHandlers({ events }),
     ...customProviderIpcHandlers(customProviderChanges),
     ...customAgentIpcHandlers({ changes: customAgentChanges }),
@@ -864,6 +875,7 @@ function registerIpcHandlers({
     ...webhookRelayIpcHandlers(webhookRelaySettings),
     ...linuxComputerIpcHandlers(linuxComputers),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
+    ...marionStatsIpcHandlers({ marionStats, getMainWindow: getDialogParent, translate: language.translate }),
     ...learningIpcHandlers(learningIpc),
     ...screenshotIpcHandlers({
       source: screenshotSourceFor(process.platform),

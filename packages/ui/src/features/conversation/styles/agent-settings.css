@@ -1140,6 +1140,33 @@
   gap: 2px;
 }
 
+.skill-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--marion-space-2);
+  margin: 0;
+  padding: var(--marion-space-2) var(--marion-space-2) var(--marion-space-1);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-semibold);
+}
+
+.skill-group-title:not(:first-child) {
+  margin-top: var(--marion-space-2);
+  border-top: 1px solid var(--marion-border);
+  padding-top: var(--marion-space-3);
+}
+
+.skill-group-count {
+  color: var(--marion-text-muted);
+  font-weight: var(--marion-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-skill-title .universal-skill-badge {
+  align-self: center;
+}
+
 .agent-skill-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

@@ -11,9 +11,11 @@ import {
   Search,
   Text,
 } from "@marion/ui";
+import { UniversalSkillBadge } from "@marion/ui/features/conversation/UniversalSkillBadge";
+import { groupUniversalSkills } from "@marion/ui/features/conversation/universal-skills";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, For, Match, Show, Switch } from "solid-js";
 import { DialogAgents, type DialogSkill } from "./MarketplaceAgentsDialog";
 import type { BrowseLists } from "./MarketplaceBrowse";
 import { SkillMark } from "./MarketplaceParts";
@@ -53,6 +55,7 @@ function LibraryRow(props: {
   iconUrl: string | null | undefined;
   line: string | undefined;
   fallback: string;
+  universal?: boolean | undefined;
   onOpen: () => void;
   children: JSX.Element;
 }) {
@@ -71,6 +74,9 @@ function LibraryRow(props: {
       <span class="marketplace-app-row-copy">
         <span class="marketplace-skill-name">
           <span class="marketplace-app-row-name">{props.name}</span>
+          <Show when={props.universal}>
+            <UniversalSkillBadge />
+          </Show>
         </span>
         <span class={{ "marketplace-app-row-tagline": true, "marketplace-skill-attention": props.line !== undefined }}>
           {props.line ?? props.fallback}
@@ -81,7 +87,7 @@ function LibraryRow(props: {
   );
 }
 
-function OwnRows(props: { scope: MarketplaceScope; skills: readonly InstalledSkill[] }) {
+function OwnRows(props: { scope: MarketplaceScope; skills: readonly InstalledSkill[]; universal?: boolean }) {
   const words = useSkillWords(() => props.scope.model);
   return (
     <ul class="marketplace-app-list marketplace-skill-list">
@@ -92,6 +98,7 @@ function OwnRows(props: { scope: MarketplaceScope; skills: readonly InstalledSki
             iconUrl={null}
             line={words.stateOn(skill().skillId)}
             fallback={words.restingLine(skill())}
+            universal={props.universal}
             onOpen={() => props.scope.nav.go({ kind: "localSkill", skillId: skill().skillId })}
           >
             <UpdateButton model={props.scope.model} skill={{ id: skill().skillId, name: skill().name }} />
@@ -277,6 +284,9 @@ export function SkillLibrary(props: { scope: MarketplaceScope; lists: BrowseList
   const searchHint = () => (model().readGithubSkills ? t("marketplace.skills.github.search") : undefined);
   const searching = () => nav().state.query.trim() !== "";
   const empty = () => (searching() ? props.noMatch : <NoSkills />);
+  const groups = createMemo(() =>
+    groupUniversalSkills(props.lists.skills(), (skill) => skill.skillId, model().universalSkillIds?.() ?? new Set()),
+  );
 
   return (
     <div class="marketplace-view marketplace-browse">
@@ -299,9 +309,36 @@ export function SkillLibrary(props: { scope: MarketplaceScope; lists: BrowseList
           when={githubLink()}
           fallback={
             <Show when={props.lists.skills().length > 0} fallback={empty()}>
-              <section class="marketplace-app-group" aria-label={t("marketplace.skills.yours")}>
-                <OwnRows scope={props.scope} skills={props.lists.skills()} />
-              </section>
+              <Show when={groups().universal.length > 0}>
+                <section class="marketplace-app-group" aria-labelledby="marketplace-skills-universal">
+                  <GroupHead
+                    id="marketplace-skills-universal"
+                    label={t("skill.universal.section")}
+                    count={groups().universal.length}
+                    more={false}
+                    onSeeAll={() => undefined}
+                  />
+                  <OwnRows scope={props.scope} skills={groups().universal} universal={true} />
+                </section>
+              </Show>
+              <Show when={groups().others.length > 0}>
+                <section
+                  class="marketplace-app-group"
+                  aria-label={groups().universal.length > 0 ? undefined : t("marketplace.skills.yours")}
+                  aria-labelledby={groups().universal.length > 0 ? "marketplace-skills-yours" : undefined}
+                >
+                  <Show when={groups().universal.length > 0}>
+                    <GroupHead
+                      id="marketplace-skills-yours"
+                      label={t("marketplace.skills.yours")}
+                      count={groups().others.length}
+                      more={false}
+                      onSeeAll={() => undefined}
+                    />
+                  </Show>
+                  <OwnRows scope={props.scope} skills={groups().others} />
+                </section>
+              </Show>
             </Show>
           }
         >

@@ -48,8 +48,10 @@ function shouldAutoCompactSidebar(
 
 const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set([
   "tasks",
+  "sessions",
   "workflows",
   "usage",
+  "stats",
   "library",
   "crm",
 ]);

@@ -17,6 +17,7 @@ import { ConnectorsProvider } from "./features/connectors/connectors-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { WorkspaceConversation } from "./features/conversation/WorkspaceConversation";
 import { useCustomAgentUsagePolling } from "./features/custom-agents/custom-agent-usage-polling";
+import { useHandsOffEntry } from "./features/hands-off/hands-off-entry";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
 import { useServerScope } from "./features/servers/server-scope";
@@ -166,7 +167,12 @@ export function WorkspaceShell(props: {
   );
 
   if (!chatWindow) {
+    const handsOffEntry = useHandsOffEntry();
     useWorkspaceShortcuts({
+      handsOff: () => {
+        if (!activeServer() || platform.landingPreview) return false;
+        return handsOffEntry.enter();
+      },
       newAgent: () => {
         if (!activeServer() || platform.landingPreview) return false;
         channels.close();

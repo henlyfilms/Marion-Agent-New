@@ -168,4 +168,10 @@ export const messages = defineMessages("error.import", {
   "error.import.marionManyExecutives": "The export has {count} executive agents. Only {name} is the executive.",
   "error.import.marionAgentRemoved": "{name}: you removed this agent after the last import. It is not imported again.",
   "error.import.marionArchived": "The export has {count} archived agents without contents. They are not imported.",
+  "error.import.statsUnreadable":
+    "Marion Agent could not read the stats file. Quit the old Marion Agent app, then try again.",
+  "error.import.statsNotMarion": "Choose the marion-agent.db file of the old app, or a stats export (.json).",
+  "error.import.statsTooLarge": "The stats export is larger than {limit} MB.",
+  "error.import.statsInvalid": "The stats export is damaged. Import the old marion-agent.db file again.",
+  "error.import.statsSaveFailed": "Marion Agent could not save the stats. Try again.",
 });

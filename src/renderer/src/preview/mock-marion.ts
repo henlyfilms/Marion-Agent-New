@@ -136,6 +136,7 @@ import {
   type LinuxComputerOverview,
   type LinuxComputerSettings,
   LOCAL_SERVER_ID,
+  MAC_ACCESS_ITEMS,
   MARION_LIFE_ENDPOINT,
   type MachineAlertSettings,
   type MacPermissionId,
@@ -244,8 +245,10 @@ import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
 import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
+import { createMockSessions, previewWorkRunMessages } from "./mock-sessions";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
 import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
+import { mockMarionStats } from "./mock-stats";
 import { createMockStorage } from "./mock-storage";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
 import { createMockVault } from "./mock-vault";
@@ -285,6 +288,7 @@ export interface MockMarionOptions
   fullAccess?: boolean;
   channels?: MockChannelSeed[];
   sidebarLayout?: SidebarLayoutSnapshot;
+  universalSkillIds?: readonly string[];
 }
 
 export interface MockSentMessage {
@@ -498,7 +502,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   const modelDefaultsListeners = new Set<(defaults: ModelDefaults) => void>();
   let universalMemories: UniversalMemoriesSnapshot = { memories: [] };
   const universalMemoryListeners = new Set<(snapshot: UniversalMemoriesSnapshot) => void>();
-  let universalSkills: UniversalSkillsSnapshot = { skillIds: [] };
+  let universalSkills: UniversalSkillsSnapshot = { skillIds: [...(options.universalSkillIds ?? [])] };
   const universalSkillListeners = new Set<(snapshot: UniversalSkillsSnapshot) => void>();
   let logoColorPreference: AppLogoColorPreference = { color: DEFAULT_APP_LOGO_COLOR };
   const logoColorListeners = new Set<(preference: AppLogoColorPreference) => void>();
@@ -668,6 +672,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   );
   const models = clone(options.models ?? STORY_MODELS);
   const snapshots = clone(options.snapshots ?? STORY_SNAPSHOTS);
+  const salesSnapshot = options.snapshots ? undefined : snapshots.sales;
+  if (salesSnapshot && salesSnapshot.messages.length === 0) salesSnapshot.messages = previewWorkRunMessages();
   let updateStatus = clone(options.updateStatus ?? STORY_UPDATE_STATUS);
   let updatePreference: UpdatePreference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false };
   const usage = clone(options.usage ?? STORY_USAGE);
@@ -1471,6 +1477,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     },
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
+      requestAll: async () => MAC_ACCESS_ITEMS.map((item) => ({ item, status: "granted" })),
     },
     linuxComputer: (() => {
       let overview: LinuxComputerOverview = {
@@ -1626,6 +1633,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       }),
       discard: async () => undefined,
     },
+    marionStats: mockMarionStats(() => agents),
     marionLife: (() => {
       let state: MarionLifeState = {
         hasKey: false,
@@ -1941,6 +1949,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     passwordManagers: createMockPasswordManagers(),
     vault: createMockVault(),
     routineFeed: createMockRoutineFeed(),
+    sessions: createMockSessions(),
     customProviders: {
       list: async () => clone(customProviders),
       save: async (input) => {

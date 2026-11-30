@@ -25,10 +25,13 @@ import {
 import { createScrollFades } from "@marion/ui/components/createScrollFades";
 import { SkillGlyph } from "@marion/ui/features/conversation/SkillGlyph";
 import { SkillLibraryToolbar } from "@marion/ui/features/conversation/SkillLibraryToolbar";
+import { SkillGroupTitle, UniversalSkillBadge } from "@marion/ui/features/conversation/UniversalSkillBadge";
+import { groupUniversalSkills } from "@marion/ui/features/conversation/universal-skills";
 import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { SkillPreview } from "../../components/SkillPreview";
 import { type AgentSkillCalls, agentSkillCalls, type SkillCatalogCalls, skillsPort } from "../../skills-port";
+import { createUniversalSkillIds } from "../../universal-skills";
 import { LocalSkillsLibrary } from "./LocalSkillsLibrary";
 
 export type AgentSkillsMode = "mutable" | "host" | "readonly" | "hidden";
@@ -87,6 +90,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const localLibrary = () => skillsMode() === "mutable";
   const calls = () => props.calls ?? agentSkillCalls(skillsMode() === "host" ? props.serverId : undefined);
   const catalogCalls = () => (props.catalog === undefined ? skillsPort().skills : props.catalog);
+  const sharedSkillIds = createUniversalSkillIds();
+  const universalSkillIds = createMemo(() => (skillsMode() === "host" ? new Set<string>() : sharedSkillIds()));
+  const isUniversal = (skill: InstalledSkill) => universalSkillIds().has(skill.skillId);
+  const skillGroups = createMemo(() =>
+    groupUniversalSkills(visibleSkills(), (skill) => skill.skillId, universalSkillIds()),
+  );
   const assignmentCount = createMemo(() => assignedSkillCount(skills()));
   const atCap = createMemo(() => assignmentCount() >= INPUT_LIMITS.agentSkills);
   const canAdd = createMemo(() => mutable() && !atCap() && props.onAddFromMarketplace !== undefined && !loading());
@@ -311,6 +320,57 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     queueMicrotask(() => confirmationTrigger?.focus());
   }
 
+  const skillRow = (skill: () => InstalledSkill) => (
+    <div class={isSkillEnabled(skill()) ? "agent-skill-row" : "agent-skill-row agent-skill-row-disabled"}>
+      <Button type="button" variant="ghost" class="agent-skill-open" onClick={() => void openDetail(skill())}>
+        <SkillGlyph iconUrl={catalog()[skill().skillId]?.iconUrl ?? null} />
+        <div class="agent-skill-copy">
+          <div class="agent-skill-title">
+            <strong>{skill().name}</strong>
+            <Show when={isUniversal(skill())}>
+              <UniversalSkillBadge />
+            </Show>
+          </div>
+          <small>
+            {isFolderSkill(skill())
+              ? (problemText(skill()) ?? skill().description ?? skill().location)
+              : (catalog()[skill().skillId]?.description ?? skillMeta(skill(), t))}
+          </small>
+        </div>
+      </Button>
+      <Show when={mutable() && !isFolderSkill(skill())}>
+        <Show when={skill().state === "update-available"}>
+          <Button
+            size="sm"
+            variant="ghost"
+            class="agent-skill-update"
+            aria-label={t("skill.updateName", { name: skill().name })}
+            disabled={savingId() !== null}
+            onClick={() => void install(skill(), false)}
+          >
+            {t("skill.update")}
+          </Button>
+        </Show>
+        <SkillMoreMenu
+          skill={skill()}
+          disabled={savingId() === skill().skillId}
+          onUpdate={() => (skill().state === "modified" ? requestReplace(skill()) : void install(skill(), false))}
+          onRepair={() => (skill().state === "modified" ? requestReplace(skill()) : void install(skill(), false))}
+          onUninstall={() => requestRemove(skill())}
+          triggerRef={(element) => {
+            confirmationTrigger = element;
+          }}
+        />
+        <Switch
+          aria-label={t("skill.enableName", { name: skill().name })}
+          checked={isSkillEnabled(skill())}
+          disabled={savingId() === skill().skillId}
+          onChange={(enabled) => void setEnabled(skill(), enabled)}
+        />
+      </Show>
+    </div>
+  );
+
   return (
     <>
       <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
@@ -334,6 +394,9 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                       </Button>
                       <ChevronRight class="agent-skills-crumb" aria-hidden="true" />
                       <Dialog.Title>{skill().name}</Dialog.Title>
+                      <Show when={isUniversal(skill())}>
+                        <UniversalSkillBadge />
+                      </Show>
                     </>
                   )}
                 </Show>
@@ -470,73 +533,23 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                     data-page-id="1"
                                     onScroll={scrollFades.measure}
                                   >
-                                    <For each={visibleSkills()} keyed={(skill) => skill.skillId}>
-                                      {(skill) => (
-                                        <div
-                                          class={
-                                            isSkillEnabled(skill())
-                                              ? "agent-skill-row"
-                                              : "agent-skill-row agent-skill-row-disabled"
-                                          }
-                                        >
-                                          <Button
-                                            type="button"
-                                            variant="ghost"
-                                            class="agent-skill-open"
-                                            onClick={() => void openDetail(skill())}
-                                          >
-                                            <SkillGlyph iconUrl={catalog()[skill().skillId]?.iconUrl ?? null} />
-                                            <div class="agent-skill-copy">
-                                              <div class="agent-skill-title">
-                                                <strong>{skill().name}</strong>
-                                              </div>
-                                              <small>
-                                                {isFolderSkill(skill())
-                                                  ? (problemText(skill()) ?? skill().description ?? skill().location)
-                                                  : (catalog()[skill().skillId]?.description ?? skillMeta(skill(), t))}
-                                              </small>
-                                            </div>
-                                          </Button>
-                                          <Show when={mutable() && !isFolderSkill(skill())}>
-                                            <Show when={skill().state === "update-available"}>
-                                              <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                class="agent-skill-update"
-                                                aria-label={t("skill.updateName", { name: skill().name })}
-                                                disabled={savingId() !== null}
-                                                onClick={() => void install(skill(), false)}
-                                              >
-                                                {t("skill.update")}
-                                              </Button>
-                                            </Show>
-                                            <SkillMoreMenu
-                                              skill={skill()}
-                                              disabled={savingId() === skill().skillId}
-                                              onUpdate={() =>
-                                                skill().state === "modified"
-                                                  ? requestReplace(skill())
-                                                  : void install(skill(), false)
-                                              }
-                                              onRepair={() =>
-                                                skill().state === "modified"
-                                                  ? requestReplace(skill())
-                                                  : void install(skill(), false)
-                                              }
-                                              onUninstall={() => requestRemove(skill())}
-                                              triggerRef={(element) => {
-                                                confirmationTrigger = element;
-                                              }}
-                                            />
-                                            <Switch
-                                              aria-label={t("skill.enableName", { name: skill().name })}
-                                              checked={isSkillEnabled(skill())}
-                                              disabled={savingId() === skill().skillId}
-                                              onChange={(enabled) => void setEnabled(skill(), enabled)}
-                                            />
-                                          </Show>
-                                        </div>
-                                      )}
+                                    <Show when={skillGroups().universal.length > 0}>
+                                      <SkillGroupTitle
+                                        label={t("skill.universal.section")}
+                                        count={skillGroups().universal.length}
+                                      />
+                                      <For each={skillGroups().universal} keyed={(skill) => skill.skillId}>
+                                        {skillRow}
+                                      </For>
+                                      <Show when={skillGroups().others.length > 0}>
+                                        <SkillGroupTitle
+                                          label={t("skill.universal.sectionOthers")}
+                                          count={skillGroups().others.length}
+                                        />
+                                      </Show>
+                                    </Show>
+                                    <For each={skillGroups().others} keyed={(skill) => skill.skillId}>
+                                      {skillRow}
                                     </For>
                                   </div>
                                 </Show>
