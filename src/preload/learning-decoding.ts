@@ -116,11 +116,17 @@ function decodeRevision(value: unknown): LearningRevision {
 }
 
 export function decodeLearningSettings(value: unknown): LearningSettings {
-  if (!isDynamicRecord(value) || typeof value.enabled !== "boolean" || typeof value.consolidation !== "boolean")
+  if (
+    !isDynamicRecord(value) ||
+    typeof value.enabled !== "boolean" ||
+    typeof value.consolidation !== "boolean" ||
+    typeof value.autoSaveMemories !== "boolean"
+  )
     invalid();
   return {
     enabled: value.enabled,
     consolidation: value.consolidation,
+    autoSaveMemories: value.autoSaveMemories,
     agentsOff: list(value.agentsOff, LEARNING_AGENT_LIST_LIMIT, (entry) => text(entry, ID_LIMIT)),
   };
 }

@@ -36,13 +36,22 @@ export function parseUndoLearningInput(value: unknown): UndoLearningInput {
 
 export function parseLearningSettings(value: unknown): LearningSettings {
   if (!isObject(value)) throw new Error("The learning settings are required.");
-  onlyKeys(value, ["enabled", "consolidation", "agentsOff"], "The learning settings are invalid.");
-  if (typeof value.enabled !== "boolean" || typeof value.consolidation !== "boolean")
+  onlyKeys(value, ["enabled", "consolidation", "autoSaveMemories", "agentsOff"], "The learning settings are invalid.");
+  if (
+    typeof value.enabled !== "boolean" ||
+    typeof value.consolidation !== "boolean" ||
+    typeof value.autoSaveMemories !== "boolean"
+  )
     throw new Error("The learning settings are invalid.");
   if (!Array.isArray(value.agentsOff) || value.agentsOff.length > LEARNING_AGENT_LIST_LIMIT)
     throw new Error("The learning settings are invalid.");
   const agentsOff = value.agentsOff.map((agentId) => requireString(agentId, "agentsOff"));
-  return { enabled: value.enabled, consolidation: value.consolidation, agentsOff: [...new Set(agentsOff)] };
+  return {
+    enabled: value.enabled,
+    consolidation: value.consolidation,
+    autoSaveMemories: value.autoSaveMemories,
+    agentsOff: [...new Set(agentsOff)],
+  };
 }
 
 export function parseLearnFromChatInput(value: unknown): LearnFromChatInput {

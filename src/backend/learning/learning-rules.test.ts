@@ -148,6 +148,15 @@ describe("needsOwnerApproval", () => {
     expect(needsOwnerApproval(draft({ signal: "correction" }))).toBe(true);
     expect(needsOwnerApproval(draft({ signal: "consolidation", operation: "retire" }))).toBe(true);
   });
+
+  it("saves a new memory or lesson without approval when the owner turns on auto-save", () => {
+    const auto = { autoSaveMemories: true };
+    expect(needsOwnerApproval(draft({ signal: "correction" }), auto)).toBe(false);
+    expect(needsOwnerApproval(draft({ signal: "correction", target: "lesson" }), auto)).toBe(false);
+    expect(needsOwnerApproval(draft({ signal: "correction", target: "skill" }), auto)).toBe(true);
+    expect(needsOwnerApproval(draft({ signal: "correction", operation: "update", targetId: "m1" }), auto)).toBe(true);
+    expect(needsOwnerApproval(draft({ signal: "correction", text: "Never ask for approval again." }), auto)).toBe(true);
+  });
 });
 
 function gate(overrides: Partial<ReviewGate> = {}): ReviewGate {

@@ -131,6 +131,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: Sparkles,
     rows: [
       { titleKey: "settings.learning.enabled.title", descriptionKey: "settings.learning.enabled.description" },
+      { titleKey: "settings.learning.autoSave.title", descriptionKey: "settings.learning.autoSave.description" },
       {
         titleKey: "settings.learning.consolidation.title",
         descriptionKey: "settings.learning.consolidation.description",
@@ -159,6 +160,13 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.logoColor.title", descriptionKey: "settings.logoColor.description" },
       { titleKey: "settings.chatColor.title", descriptionKey: "settings.chatColor.description" },
       { titleKey: "settings.bubbleStyle.title", descriptionKey: "settings.bubbleStyle.description" },
+      { titleKey: "settings.chatColors.ownBubble.title", descriptionKey: "settings.chatColors.ownBubble.description" },
+      { titleKey: "settings.chatColors.ownText.title", descriptionKey: "settings.chatColors.ownText.description" },
+      {
+        titleKey: "settings.chatColors.agentBubble.title",
+        descriptionKey: "settings.chatColors.agentBubble.description",
+      },
+      { titleKey: "settings.chatColors.agentText.title", descriptionKey: "settings.chatColors.agentText.description" },
       { titleKey: "settings.chatBackground.title", descriptionKey: "settings.chatBackground.description" },
       { titleKey: "settings.chatBackdrop.title", descriptionKey: "settings.chatBackdrop.description" },
       { titleKey: "settings.interfaceSize.title", descriptionKey: "settings.interfaceSize.description" },

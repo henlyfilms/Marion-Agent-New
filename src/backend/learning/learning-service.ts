@@ -325,7 +325,7 @@ export class LearningService {
         continue;
       }
       pending.add(proposal.fingerprint);
-      if (!needsOwnerApproval(proposal)) {
+      if (!needsOwnerApproval(proposal, this.#options.settings.settings())) {
         store.insertProposal({ ...proposal, status: "applied", decidedAt: createdAt });
         const applied = yield* this.#apply(proposal, known).pipe(
           Effect.as(true),

@@ -28,7 +28,7 @@ import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
-import { existingAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
+import { existingAgentFolders, unreachableAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
 
 function computerUseNotReadyRule(serverHost: boolean): string {
   const next = serverHost
@@ -412,6 +412,7 @@ export function developerInstructions(
     }),
   );
   const folders = existingAgentFolders(agent);
+  const unreachable = unreachableAgentFolders(agent);
   const excluded = workspaceExcludedFolders(agent);
   const instructionsFileName = options.instructionsFileName ?? "AGENTS.md";
   const style = options.responseStyle ?? DEFAULT_RESPONSE_STYLE;
@@ -522,6 +523,11 @@ export function developerInstructions(
     ...(folders.length
       ? [
           `The user also gave you these folders to work in: ${folders.join(", ")}. You can change files and run commands in them. They belong to the user: keep your own files in your working directory.`,
+        ]
+      : []),
+    ...(unreachable.length
+      ? [
+          `The user already added these folders in your settings, but this Mac does not let Marion Agent open them now: ${unreachable.join(", ")}. Do not ask the user to add them again. Tell the user to allow Marion Agent in System Settings > Privacy & Security > Files and Folders (or Full Disk Access), or to check that the folder still exists, and then send the next message.`,
         ]
       : []),
     agentProviderDescriptor(agent.provider).foldersInFullAccess

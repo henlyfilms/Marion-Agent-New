@@ -36,7 +36,13 @@ function fixture(settings: Partial<LearningSettings> = {}) {
   ]);
   let universal: UniversalMemory[] = [];
   let lastConsolidation: number | null = null;
-  const current: LearningSettings = { enabled: true, consolidation: true, agentsOff: [], ...settings };
+  const current: LearningSettings = {
+    enabled: true,
+    consolidation: true,
+    autoSaveMemories: false,
+    agentsOff: [],
+    ...settings,
+  };
   const memory = (agentId: string, text: string): AgentMemory => ({
     id: `mem-${++memoryId}`,
     agentId,

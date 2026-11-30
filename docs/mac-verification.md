@@ -290,3 +290,11 @@ stay for the owner's Mac:
 - [ ] Settings has no "server", "members", "invite", "phone" or "browser extension" text, and no
       "Local server settings" link. Settings > Agents and data opens providers, agent defaults,
       memory, vault, storage, import and transfer.
+
+## Owner fixes (2026-11-30)
+
+- [ ] Add a folder under `~/Desktop` in an agent's Folders. macOS asks once to let Marion Agent use
+      the Desktop folder. After you allow it, the agent works in the folder and does not ask to add
+      it again. If you deny it, the agent says to allow it in System Settings > Privacy & Security.
+- [ ] The traffic lights do not cover the back and forward buttons at the top left, in a wide and a
+      narrow window, with the sidebar open and compact.

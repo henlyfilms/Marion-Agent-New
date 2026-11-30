@@ -52,6 +52,10 @@ export function existingAgentFolders(agent: FolderAgent): string[] {
   return effectiveAgentFolders(agent).filter((folder) => foundFolders.get(folder) === true);
 }
 
+export function unreachableAgentFolders(agent: FolderAgent): string[] {
+  return effectiveAgentFolders(agent).filter((folder) => foundFolders.get(folder) === false);
+}
+
 export function workspaceWritableRoots(
   agent: Pick<AgentSummary, "id" | "additionalFolders" | "workspacePath">,
   sharedRoot: string,

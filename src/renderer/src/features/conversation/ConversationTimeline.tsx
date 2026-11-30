@@ -41,7 +41,7 @@ import {
   type MessageMenuItemsProps,
 } from "@marion/ui/features/conversation/MessageRendering";
 import { countableTimelineMessage } from "@marion/ui/features/conversation/new-message-tally";
-import { ownMessageAuthor } from "@marion/ui/features/conversation/own-bubble";
+import { agentMessageAuthor, ownMessageAuthor } from "@marion/ui/features/conversation/own-bubble";
 import { PendingSendStatus } from "@marion/ui/features/conversation/PendingSendStatus";
 import { SubagentDock, SubagentGroup } from "@marion/ui/features/conversation/Subagents";
 import { TaskList } from "@marion/ui/features/conversation/TaskList";
@@ -53,6 +53,7 @@ import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, 
 import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
+import { useChatColors } from "../../chat-color-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { speechModelReady } from "../speech/speech-model";
@@ -692,6 +693,7 @@ export function ConversationTimeline() {
     return agentEntry ? "agent" : "user";
   };
   const bubbleStyle = useChatBubbleStyle();
+  const chatColors = useChatColors();
   const turnTrace = useTurnTrace({ turnSteps, agentName: () => props.agent?.name, agents: () => props.agents });
   const traceAbove = (messageId: string | undefined, agentName?: string): AgentStepsTrace => ({
     ...turnTrace(messageId, agentName),
@@ -906,13 +908,14 @@ export function ConversationTimeline() {
                       style: channel ? "classic" : bubbleStyle(),
                       agent: props.agent,
                       chatColor: ownChatColor(),
+                      colors: chatColors(),
                     });
                   if (channel && current) return channel.author(current);
-                  return {
-                    kind: "agent",
+                  return agentMessageAuthor({
                     name: props.agent?.name ?? t("chat.message.agentFallback"),
                     agent: props.agent,
-                  };
+                    colors: chatColors(),
+                  });
                 });
                 const referencedMessage = createMemo(() => {
                   const replyToMessageId = message()?.replyToMessageId;

@@ -86,6 +86,13 @@ describe("resolveCoderFolder", () => {
     });
   });
 
+  it("accepts the parent name of a granted folder", () => {
+    const life = { workspace: roots.workspace, granted: ["/Users/henly/Desktop/Marion Life/main"] };
+    expect(resolveCoderFolder("Marion Life", life, lexicalPath)).toEqual({
+      folder: "/Users/henly/Desktop/Marion Life/main",
+    });
+  });
+
   it.each([
     ["/Users/henly/Code/Other", "not given"],
     ["/Users/henly/Code/Marion Agent/../Other", "not given"],
