@@ -65,7 +65,27 @@ function makeSigningKeychain(folder) {
   run("security", ["unlock-keychain", "-p", password, keychain]);
   run("security", ["import", bundle, "-k", keychain, "-P", password, "-T", "/usr/bin/codesign"]);
   run("security", ["set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", password, keychain]);
-  return { keychain, fingerprint };
+  return { keychain, fingerprint, certificate };
+}
+
+function trustForCodeSigning(certificate, keychain) {
+  run("sudo", [
+    "-n",
+    "security",
+    "add-trusted-cert",
+    "-d",
+    "-r",
+    "trustRoot",
+    "-p",
+    "codeSign",
+    "-k",
+    keychain,
+    certificate,
+  ]);
+}
+
+function removeTrust(certificate) {
+  run("sudo", ["-n", "security", "remove-trusted-cert", "-d", certificate]);
 }
 
 function searchList() {
@@ -104,11 +124,14 @@ export default async function signForInAppUpdates(context) {
   const folder = mkdtempSync(join(tmpdir(), "marion-signing-"));
   let keychain = null;
   let previousSearchList = null;
+  let trusted = null;
   try {
     const made = makeSigningKeychain(folder);
     keychain = made.keychain;
     previousSearchList = searchList();
     setSearchList([keychain, ...previousSearchList]);
+    trustForCodeSigning(made.certificate, keychain);
+    trusted = made.certificate;
     console.log(run("security", ["find-identity", "-p", "codesigning", keychain]));
     codesign(app, appInfo.id, made.fingerprint, keychain);
   } catch (error) {
@@ -116,6 +139,11 @@ export default async function signForInAppUpdates(context) {
     console.warn(`Signing with a certificate failed, so the app is signed ad hoc: ${error.message}`);
     codesign(app, appInfo.id, "-", null);
   } finally {
+    if (trusted) {
+      try {
+        removeTrust(trusted);
+      } catch {}
+    }
     if (previousSearchList) {
       try {
         setSearchList(previousSearchList);
