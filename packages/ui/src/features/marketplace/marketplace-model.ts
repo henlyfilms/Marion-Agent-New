@@ -158,6 +158,7 @@ export interface MarketplaceModel {
   readGithubSkills?: ((link: string) => Promise<GithubSkillRead>) | undefined;
   createSkill?: ((agentId: string) => void) | undefined;
   trySkill?: ((agentId: string, skill: MarketplaceSkillDetail) => void) | undefined;
+  universalSkillIds?: (() => ReadonlySet<string>) | undefined;
 
   apps: () => readonly MarketplaceApp[];
   canConnectApps: () => boolean;

@@ -285,6 +285,7 @@ export interface MockMarionOptions
   fullAccess?: boolean;
   channels?: MockChannelSeed[];
   sidebarLayout?: SidebarLayoutSnapshot;
+  universalSkillIds?: readonly string[];
 }
 
 export interface MockSentMessage {
@@ -498,7 +499,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   const modelDefaultsListeners = new Set<(defaults: ModelDefaults) => void>();
   let universalMemories: UniversalMemoriesSnapshot = { memories: [] };
   const universalMemoryListeners = new Set<(snapshot: UniversalMemoriesSnapshot) => void>();
-  let universalSkills: UniversalSkillsSnapshot = { skillIds: [] };
+  let universalSkills: UniversalSkillsSnapshot = { skillIds: [...(options.universalSkillIds ?? [])] };
   const universalSkillListeners = new Set<(snapshot: UniversalSkillsSnapshot) => void>();
   let logoColorPreference: AppLogoColorPreference = { color: DEFAULT_APP_LOGO_COLOR };
   const logoColorListeners = new Set<(preference: AppLogoColorPreference) => void>();

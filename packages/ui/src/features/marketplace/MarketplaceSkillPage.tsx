@@ -23,6 +23,7 @@ import {
 import { skillExamplePrompt, skillInstructions } from "@marion/ui/components/SkillPreview";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { MarkdownMessageText } from "@marion/ui/features/conversation/MarkdownMessageText";
+import { UniversalSkillBadge } from "@marion/ui/features/conversation/UniversalSkillBadge";
 import { useText } from "@marion/ui/text";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { IntegrationPage, type IntegrationStatus } from "../settings/IntegrationLayout";
@@ -403,6 +404,7 @@ export function MarketplaceLocalSkillPage(props: { scope: MarketplaceScope; skil
             class="marketplace-skill-page"
             logo={<SkillIcon url={null} />}
             name={skill().name}
+            nameMark={model().universalSkillIds?.().has(props.skillId) ? <UniversalSkillBadge /> : undefined}
             status={status(props.skillId).status}
             statusLabel={status(props.skillId).label}
             subtitle={subtitle(skill())}

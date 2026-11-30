@@ -302,7 +302,7 @@ export type ComposerAgent = Pick<
 export type ComposerSkill = Pick<
   InstalledSkill,
   "skillId" | "slug" | "name" | "state" | "enabled" | "origin" | "description" | "problem"
->;
+> & { universal?: boolean | undefined };
 
 export type ComposerMcpServer = Pick<
   McpServerConfig,

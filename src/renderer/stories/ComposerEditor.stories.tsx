@@ -222,6 +222,14 @@ export const SkillPicker: Story = {
   render: (storyArgs) => composerFrame(storyArgs, { width: "480px" }),
 };
 
+export const SkillPickerUniversal: Story = {
+  args: {
+    skills: installedSkills.map((skill, index) => (index === 0 ? { ...skill, universal: true } : skill)),
+    skillPickerRequest: 1,
+  },
+  render: (storyArgs) => composerFrame(storyArgs, { width: "480px" }),
+};
+
 export const McpServerPicker: Story = {
   args: {
     skills: installedSkills,

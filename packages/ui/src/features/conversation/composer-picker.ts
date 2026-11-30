@@ -1,6 +1,6 @@
 import type { DraftAttachment } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { Bot, File, Folder, Plug, type Puzzle, ShieldCheck, Store, UsersRound } from "@marion/ui";
+import { Bot, File, Folder, Globe2, Plug, type Puzzle, ShieldCheck, Store, UsersRound } from "@marion/ui";
 import type { ComposerAgent, ComposerBrowserTab, ComposerMcpServer, ComposerSkill, ComposerThread } from "../../data";
 import type { TextValue } from "../../text";
 import { browserDisplayUrl } from "../browser/browser-suggestions";
@@ -123,6 +123,7 @@ export function pickerOptionBadge(
   if (option.type === "everyone") return { label: t("composer.picker.badge.channel"), icon: UsersRound };
   if (option.type === "attachment") return { label: t("composer.picker.badge.file"), icon: File };
   if (option.type === "mcp") return { label: MCP_BADGE, icon: Plug };
+  if (option.skill.universal) return { label: t("skill.universal.badge"), icon: Globe2 };
   switch (option.skill.origin ?? "marketplace") {
     case "local":
       return { label: t("composer.picker.badge.custom"), icon: Folder };

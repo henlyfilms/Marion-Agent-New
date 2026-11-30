@@ -22,6 +22,9 @@ export const messages = defineMessages("skill", {
   "skill.uninstall": "Uninstall",
   "skill.version": "v{version}",
   "skill.versionUpdate": "v{installed} · v{available} available",
+  "skill.universal.badge": "Universal",
+  "skill.universal.section": "Universal skills",
+  "skill.universal.sectionOthers": "Skills",
 
   "skill.loadFailed": "Could not load skills.",
   "skill.loadDetailsFailed": "Could not load skill details.",

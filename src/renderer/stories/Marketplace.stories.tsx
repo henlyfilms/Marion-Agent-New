@@ -97,6 +97,16 @@ export const CustomServerEdit = at((nav) => {
 
 export const Skills = at(tab("skills"));
 
+export const SkillsWithUniversal = at(tab("skills"), { universalSkillIds: [LOCAL_SKILL.skillId] });
+
+export const LocalUniversalSkillPage = at(
+  (nav) => {
+    tab("skills")(nav);
+    nav.go({ kind: "localSkill", skillId: LOCAL_SKILL.skillId });
+  },
+  { universalSkillIds: [LOCAL_SKILL.skillId] },
+);
+
 export const SkillsFirstUse = at(tab("skills"), { noSkills: true });
 
 const firstSkillPage = (nav: MarketplaceNavigation) => {
