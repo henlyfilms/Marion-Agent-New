@@ -221,7 +221,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     provider: input.provider,
     model: decision.model,
     effort: decision.effort,
-    title: input.prompt,
+    title: context.redact(input.prompt),
     folder,
     step: { kind: "start", detail: folder },
   });
@@ -317,7 +317,7 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
     provider: "claude",
     model: null,
     effort: null,
-    title: input.goal,
+    title: context.redact(input.goal),
     folder: resolved.folder,
     step: input.repo ? { kind: "launch-repo", detail: input.repo } : { kind: "launch-folder", detail: resolved.folder },
   });
