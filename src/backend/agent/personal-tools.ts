@@ -163,6 +163,7 @@ export interface PersonalToolContext {
   agent: AgentSummary;
   grantedFolders: readonly string[];
   fullAccess: boolean;
+  ownerFullAccess: boolean;
   providerState(provider: CoderProvider): CoderProviderState;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
   showWorkRun(run: ConversationWorkRun): void;
@@ -203,7 +204,15 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   const { folder } = resolved;
   const alwaysAsk = approvalTextReason(input.prompt) !== null;
   const approvedFolders = new Set(host.coder.folderApproved(context.agent.id, folder) ? [folder] : []);
-  if (coderNeedsApproval({ folder, approvedFolders, fullAccess: context.fullAccess, alwaysAsk })) {
+  if (
+    coderNeedsApproval({
+      folder,
+      approvedFolders,
+      fullAccess: context.fullAccess,
+      alwaysAsk,
+      ownerFullAccess: context.ownerFullAccess,
+    })
+  ) {
     const label = CODER_DEFAULTS[input.provider].label;
     const answer = yield* context.approve(
       `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`,

@@ -20,6 +20,9 @@ export interface SettingsPort {
   getAgentMemoryLimitPreference: MarionDesktopApi["getAgentMemoryLimitPreference"];
   getAppBehaviorPreference: MarionDesktopApi["getAppBehaviorPreference"];
   getApprovalAutomation: MarionDesktopApi["getApprovalAutomation"];
+  getFullAccessPreference: MarionDesktopApi["getFullAccessPreference"];
+  setFullAccessPreference: MarionDesktopApi["setFullAccessPreference"];
+  onFullAccessPreference: MarionDesktopApi["onFullAccessPreference"];
   getBusyMessageModePreference: MarionDesktopApi["getBusyMessageModePreference"];
   getExternalLinkPreference: MarionDesktopApi["getExternalLinkPreference"];
   listExternalLinkBrowsers: MarionDesktopApi["listExternalLinkBrowsers"];

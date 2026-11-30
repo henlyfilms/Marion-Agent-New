@@ -104,6 +104,13 @@ export const messages = defineMessages("settings", {
   "settings.bubbleStyle.classic": "Classic",
   "settings.appBehavior.title": "App behavior",
   "settings.conversations.title": "Conversations",
+  "settings.fullAccess.section": "Permissions",
+  "settings.fullAccess.title": "Full access",
+  "settings.fullAccess.description":
+    "Agents and routines do what you ask without approval cards. They get full access to this Mac, and Claude Code, Codex and Gemini run without permission prompts. Payments and card fills still ask you. You can stop any run.",
+  "settings.fullAccess.indicator": "Full access",
+  "settings.fullAccess.indicatorLabel": "Full access is on. Open the setting.",
+  "settings.fullAccess.saveFailed": "Full access did not change. Try again.",
   "settings.launchAtLogin.title": "Launch Marion Agent at login",
   "settings.launchAtLogin.description": "Open the app when you sign in to this computer.",
   "settings.keepRunning.title": "Keep Marion Agent running in the background",

@@ -782,6 +782,20 @@ textarea {
   white-space: nowrap;
 }
 
+.sidebar-full-access {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  gap: var(--marion-space-1-5);
+  margin: var(--marion-space-1) var(--marion-space-2);
+  color: var(--marion-text-muted);
+}
+
+.sidebar-full-access-icon {
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  color: var(--marion-accent);
+}
+
 .dev-worktree-label-dot {
   width: var(--marion-space-2);
   height: var(--marion-space-2);

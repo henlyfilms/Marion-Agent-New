@@ -46,6 +46,7 @@ import { useLayout } from "../../layout";
 import { useLogoColorChoice } from "../../logo-color";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
+import { FullAccessSwitch } from "./FullAccessSwitch";
 import { MotionSwitches } from "./MotionSwitches";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
@@ -82,6 +83,11 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
       </Show>
 
       <Show when={props.part === "general"}>
+        <SettingsSection title={i18n.t("settings.fullAccess.section")}>
+          <ItemGroup class="settings-modal-card">
+            <FullAccessSwitch />
+          </ItemGroup>
+        </SettingsSection>
         <SettingsSection title={i18n.t("settings.conversations.title")}>
           <ItemGroup class="settings-modal-card">
             <Item data-settings-row="settings.sendShortcut.title" class="settings-modal-row">

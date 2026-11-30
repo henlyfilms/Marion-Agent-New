@@ -11,7 +11,6 @@ import {
   type McpSignInState,
   mcpConfigErrors,
   normalizeMcpConfig,
-  workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { isSecretName, registerSecretValues } from "@marion/logging";
@@ -24,6 +23,7 @@ import { providerMcpServerName } from "../mcp-provider-shapes";
 import { redactMcpSecrets } from "../mcp-redaction";
 import type { DynamicToolResult } from "../protocol";
 import type { McpGateway, McpGatewayFailed } from "./mcp-gateway";
+import { agentWorkspaceConfined } from "./owner-full-access";
 import { profileToolErrorMessage } from "./profile-tools";
 import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed, toolStep } from "./tool-operation";
@@ -136,7 +136,7 @@ export interface AgentMcpServers {
 }
 
 export function mcpFallbackRunsServer(config: McpServerConfig, agent: { access?: AgentAccess | undefined }): boolean {
-  return config.transport === "http" || !workspaceAccessEnforced(agent);
+  return config.transport === "http" || !agentWorkspaceConfined(agent);
 }
 
 export function agentFallbackMcpServers(

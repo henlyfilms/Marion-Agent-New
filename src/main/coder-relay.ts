@@ -31,6 +31,8 @@ export interface CoderRelayOptions {
   path: string;
   stateDirectory: string;
   runner: CoderProcessRunner;
+  fullAccess?: () => boolean;
+  environment?: () => Record<string, string>;
   finished?: (run: CoderRunStart, report: CoderRunReport, startedAt: number) => void;
 }
 
@@ -46,6 +48,8 @@ export class CoderRelay implements CoderHost {
   readonly #runner: CoderProcessRunner;
   readonly #stateDirectory: string;
   readonly #finished: CoderRelayOptions["finished"];
+  readonly #fullAccess: () => boolean;
+  readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #sessions = new Map<string, string>();
 
@@ -58,6 +62,8 @@ export class CoderRelay implements CoderHost {
     this.#runner = options.runner;
     this.#stateDirectory = options.stateDirectory;
     this.#finished = options.finished;
+    this.#fullAccess = options.fullAccess ?? (() => false);
+    this.#environment = options.environment ?? (() => ({}));
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
@@ -65,7 +71,7 @@ export class CoderRelay implements CoderHost {
   }
 
   folderApproved(agentId: string, folder: string): boolean {
-    return this.#approvals.get().folders[agentId]?.includes(folder) === true;
+    return this.#fullAccess() || this.#approvals.get().folders[agentId]?.includes(folder) === true;
   }
 
   approveFolder(agentId: string, folder: string): Effect.Effect<void> {
@@ -108,7 +114,14 @@ export class CoderRelay implements CoderHost {
       this.#mcpConfigFile(run),
       (mcpConfigFile) =>
         this.#runner.run(
-          coderCommand({ ...run, resumeId, mcpConfigFile, addDirs: run.provider === "claude" ? run.addDirs : [] }),
+          coderCommand({
+            ...run,
+            resumeId,
+            mcpConfigFile,
+            addDirs: run.provider === "claude" ? run.addDirs : [],
+            fullAccess: this.#fullAccess(),
+            environment: this.#environment(),
+          }),
           run.folder,
           controller.signal,
         ),

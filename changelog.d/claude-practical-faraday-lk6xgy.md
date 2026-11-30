@@ -11,6 +11,13 @@
 - Coder runs get the agent's MCP servers (such as Marion Life and Composio) and its folders.
 - The agent highlight slides when you switch agents. Pages, settings tabs, hovers and button
   presses move smoothly.
+- Settings > General > Full access. One switch lets all agents and routines do what you ask without
+  approval cards, with full access to your Mac. Claude Code, Codex and Gemini run without
+  permission prompts. Card fills and payments still ask you. You can stop any run. The sidebar shows
+  "Full access" while it is on. The first-run setup also offers it.
+- Agents can open pull requests. In a folder with a GitHub clone, ask "open a PR for this": the
+  agent makes a branch, commits, pushes and gives you the PR link. Connect GitHub in Settings >
+  Connections, or run `gh auth login` once.
 
 ### Fixed
 

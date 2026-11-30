@@ -34,6 +34,7 @@ import {
   type ExternalLinkBrowsers,
   type ExternalLinkFallback,
   type ExternalLinkPreference,
+  type FullAccessPreference,
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
   IDLE_RESTART_TARGETS,
@@ -64,6 +65,7 @@ import {
   isDetectedModelServer,
   isDiscoverModelsResult,
   isElevenLabsSpeechVoice,
+  isFullAccessPreference,
   isModelDefaults,
   isPlanStartAfterMs,
   isProviderDetectionSettings,
@@ -171,6 +173,11 @@ export function decodeAppSetupState(value: unknown): AppSetupState {
 export const decodeApprovalAutomationPreference: (value: unknown) => ApprovalAutomationPreference = guardedDecoder(
   isApprovalAutomationPreference,
   "approval automation preference",
+);
+
+export const decodeFullAccessPreference: (value: unknown) => FullAccessPreference = guardedDecoder(
+  isFullAccessPreference,
+  "full access preference",
 );
 
 export function decodeBusyMessageModePreference(value: unknown): BusyMessageModePreference {

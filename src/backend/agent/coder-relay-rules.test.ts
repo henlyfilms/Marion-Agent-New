@@ -172,20 +172,60 @@ describe("coderNeedsApproval", () => {
   const folder = "/Users/henly/Code/Marion Agent";
 
   it("asks the first time in a folder and not again", () => {
-    expect(coderNeedsApproval({ folder, approvedFolders: new Set(), fullAccess: false, alwaysAsk: false })).toBe(true);
     expect(
-      coderNeedsApproval({ folder, approvedFolders: new Set([folder]), fullAccess: false, alwaysAsk: false }),
+      coderNeedsApproval({
+        folder,
+        approvedFolders: new Set(),
+        fullAccess: false,
+        alwaysAsk: false,
+        ownerFullAccess: false,
+      }),
+    ).toBe(true);
+    expect(
+      coderNeedsApproval({
+        folder,
+        approvedFolders: new Set([folder]),
+        fullAccess: false,
+        alwaysAsk: false,
+        ownerFullAccess: false,
+      }),
     ).toBe(false);
   });
 
   it("does not ask an agent with full access", () => {
-    expect(coderNeedsApproval({ folder, approvedFolders: new Set(), fullAccess: true, alwaysAsk: false })).toBe(false);
+    expect(
+      coderNeedsApproval({
+        folder,
+        approvedFolders: new Set(),
+        fullAccess: true,
+        alwaysAsk: false,
+        ownerFullAccess: false,
+      }),
+    ).toBe(false);
   });
 
   it("always asks when the always-ask rules match, also with full access", () => {
-    expect(coderNeedsApproval({ folder, approvedFolders: new Set([folder]), fullAccess: true, alwaysAsk: true })).toBe(
-      true,
-    );
+    expect(
+      coderNeedsApproval({
+        folder,
+        approvedFolders: new Set([folder]),
+        fullAccess: true,
+        alwaysAsk: true,
+        ownerFullAccess: false,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("coderNeedsApproval with the owner's Full access", () => {
+  const folder = "/Users/henly/Code/Marion Agent";
+
+  it("never asks, also for a new folder and the always-ask rules", () => {
+    for (const alwaysAsk of [false, true])
+      for (const fullAccess of [false, true])
+        expect(
+          coderNeedsApproval({ folder, approvedFolders: new Set(), fullAccess, alwaysAsk, ownerFullAccess: true }),
+        ).toBe(false);
   });
 });
 

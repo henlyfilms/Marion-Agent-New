@@ -23,6 +23,7 @@ import {
   decodeCustomAgentUsage,
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
+  decodeFullAccessPreference,
   decodeInstalledFonts,
   decodeModelDefaults,
   decodeNotificationOpenedEvent,
@@ -222,6 +223,7 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
       autoApproveOverrides: { "agent-1": false },
     } satisfies ApprovalAutomationPreference,
   ],
+  ["full access on", decodeFullAccessPreference, { enabled: true }],
   ["language preference", decodeAppLanguagePreference, { language: "fr" }],
   [
     "appearance preference",
@@ -455,6 +457,7 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     { completed: true, preferredProvider: "other", preferredModel: null },
   ],
   ["approval automation without overrides", decodeApprovalAutomationPreference, { defaultAutoApprove: true }],
+  ["full access as a string", decodeFullAccessPreference, { enabled: "true" }],
   ["language preference with an unknown tag", decodeAppLanguagePreference, { language: "xx" }],
   ["appearance preference with no transparent window", decodeAppAppearancePreference, { appearance: "dark" }],
   [

@@ -95,7 +95,7 @@ import {
   isClaudeNoResponsePlaceholder,
 } from "./claude-history";
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
-import { CLAUDE_PERMISSION_MODE, decideUndecidedClaudeTool, type UndecidedClaudeTool } from "./claude-tool-permission";
+import { claudePermissionMode, decideUndecidedClaudeTool, type UndecidedClaudeTool } from "./claude-tool-permission";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -363,6 +363,7 @@ interface ThreadConfig {
   computerUse: boolean;
   channelTools: boolean;
   workspaceOnly: boolean;
+  bypassPermissions: boolean;
   excludedFolders: string[];
   writeAreas: string[];
   excludedInstructionFiles: string[];
@@ -1716,7 +1717,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
           settingSources,
           strictMcpConfig: true,
-          permissionMode: CLAUDE_PERMISSION_MODE,
+          permissionMode: claudePermissionMode(config.bypassPermissions),
+          ...(config.bypassPermissions ? { allowDangerouslySkipPermissions: true } : {}),
           includePartialMessages: true,
           persistSession: config.persistSession,
           additionalDirectories: config.additionalDirectories,
@@ -3164,7 +3166,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (answer === PLAN_APPROVE) return { behavior: "allow", updatedInput: input };
     if (answer && answer !== PLAN_STOP)
       return { behavior: "deny", message: `The user wants changes to the plan: ${answer}` };
-    yield* providerCall(() => runtime.query.setPermissionMode(CLAUDE_PERMISSION_MODE)).pipe(
+    yield* providerCall(() =>
+      runtime.query.setPermissionMode(claudePermissionMode(runtime.config.bypassPermissions)),
+    ).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
           queryLogger.warn("Claude stays in plan mode after the plan approval.", { error: error.cause }),
@@ -3624,6 +3628,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
     computerUse: computerUseParam(params),
     channelTools: isRecord(params) && params.channelTools === true,
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
+    bypassPermissions: isRecord(params) && params.bypassPermissions === true,
     excludedFolders:
       isRecord(params) && Array.isArray(params.excludedFolders)
         ? params.excludedFolders.filter((value): value is string => isString(value))

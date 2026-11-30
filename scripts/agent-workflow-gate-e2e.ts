@@ -218,6 +218,7 @@ const agents = new AgentService({
   channelRemotePerson: (personId) => personId === MEMBER.id,
   approvalAutomation: {
     autoApproves: () => true,
+    fullAccess: () => false,
     set: () => Effect.succeed({ defaultAutoApprove: true, autoApproveOverrides: {} }),
   },
   workflowTools: () => {

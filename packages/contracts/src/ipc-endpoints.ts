@@ -165,6 +165,7 @@ import type { AppBehaviorPreference, AppBehaviorPreferenceChange } from "./ipc-a
 import type {
   AgentApproval,
   ApprovalAutomationPreference,
+  FullAccessPreference,
   ReadPendingApprovalInput,
   RespondToApprovalInput,
   RespondToBrowserTakeoverInput,
@@ -626,6 +627,9 @@ export const IPC_ENDPOINTS = {
     reportRendererTiming: request<RendererTimingReport, void>()("app:report-renderer-timing"),
     getApprovalAutomation: request<undefined, ApprovalAutomationPreference>()("app:get-approval-automation"),
     approvalAutomation: event<ApprovalAutomationPreference>()("app:approval-automation"),
+    getFullAccessPreference: request<undefined, FullAccessPreference>()("app:get-full-access"),
+    setFullAccessPreference: request<FullAccessPreference, FullAccessPreference>()("app:set-full-access"),
+    fullAccessPreference: event<FullAccessPreference>()("app:full-access"),
     getBusyMessageModePreference: request<undefined, BusyMessageModePreference>()("app:get-busy-message-mode"),
     getAgentDefaults: request<undefined, AgentDefaults>()("app:get-agent-defaults"),
     getModelDefaults: request<undefined, ModelDefaults>()("app:get-model-defaults"),

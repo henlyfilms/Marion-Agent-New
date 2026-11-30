@@ -77,11 +77,13 @@ export interface ApprovalAutomationOptions {
   path: string;
   initial: ApprovalAutomationPreference;
   knownAgentIds: () => Iterable<string>;
+  fullAccess?: () => boolean;
 }
 
 export class ApprovalAutomation {
   readonly #path: string;
   readonly #knownAgentIds: () => Iterable<string>;
+  readonly #fullAccess: () => boolean;
   #preference: ApprovalAutomationPreference;
   #writes = Semaphore.makeUnsafe(1);
   readonly #deletingAgentIds = new Set<string>();
@@ -90,6 +92,7 @@ export class ApprovalAutomation {
   constructor(options: ApprovalAutomationOptions) {
     this.#path = options.path;
     this.#knownAgentIds = options.knownAgentIds;
+    this.#fullAccess = options.fullAccess ?? (() => false);
     this.#preference = options.initial;
   }
 
@@ -103,12 +106,20 @@ export class ApprovalAutomation {
     };
   }
 
+  fullAccess(): boolean {
+    return this.#fullAccess();
+  }
+
   autoApproves(agentId: string): boolean {
-    return (
-      !this.#deletingAgentIds.has(agentId) &&
-      new Set(this.#knownAgentIds()).has(agentId) &&
-      agentAutoApprovalEnabled(this.#preference, agentId)
-    );
+    return this.#known(agentId) && (this.#fullAccess() || agentAutoApprovalEnabled(this.#preference, agentId));
+  }
+
+  savedAutoApproves(agentId: string): boolean {
+    return this.#known(agentId) && agentAutoApprovalEnabled(this.#preference, agentId);
+  }
+
+  #known(agentId: string): boolean {
+    return !this.#deletingAgentIds.has(agentId) && new Set(this.#knownAgentIds()).has(agentId);
   }
 
   subscribe(listener: (preference: ApprovalAutomationPreference) => void): () => void {

@@ -91,6 +91,12 @@
   text-align: start;
 }
 
+.onboarding-full-access {
+  width: min(100%, 480px);
+  margin-top: var(--marion-space-6);
+  text-align: start;
+}
+
 .onboarding-provider .provider-picker-standalone {
   margin-top: 0;
 }

@@ -88,6 +88,31 @@ describe("coderCommand", () => {
     );
     expect(args.slice(-2)).toEqual(["--resume", "s1"]);
   });
+
+  it("asks no CLI for approvals when the owner turned on Full access", () => {
+    const base = { model: "m", effort: "medium" as const, prompt: "p", resumeId: null, fullAccess: true };
+    const claude = coderCommand({ ...base, provider: "claude" }).args;
+    expect(claude).toEqual(
+      expect.arrayContaining(["--permission-mode", "bypassPermissions", "--dangerously-skip-permissions"]),
+    );
+    const codex = coderCommand({ ...base, provider: "codex" }).args;
+    expect(codex).toContain("--dangerously-bypass-approvals-and-sandbox");
+    expect(codex).not.toContain("--sandbox");
+    expect(coderCommand({ ...base, provider: "gemini" }).args).toEqual(
+      expect.arrayContaining(["--approval-mode", "yolo"]),
+    );
+  });
+
+  it("keeps the approval modes when Full access is off", () => {
+    const base = { model: "m", effort: "medium" as const, prompt: "p", resumeId: null, fullAccess: false };
+    expect(coderCommand({ ...base, provider: "claude" }).args).not.toContain("--dangerously-skip-permissions");
+    expect(coderCommand({ ...base, provider: "codex" }).args).toEqual(
+      expect.arrayContaining(["--sandbox", "workspace-write"]),
+    );
+    expect(coderCommand({ ...base, provider: "gemini" }).args).toEqual(
+      expect.arrayContaining(["--approval-mode", "auto_edit"]),
+    );
+  });
 });
 
 describe("parseCoderOutput", () => {
@@ -146,6 +171,27 @@ describe("CoderRelay", () => {
     });
     const outcome = await Effect.runPromise(Effect.result(relay.start(run(join(folder, "missing")), () => undefined)));
     expect(outcome._tag).toBe("Failure");
+  });
+
+  it("approves every folder and runs without approvals while Full access is on", async () => {
+    const folder = await tempFolder();
+    let fullAccess = true;
+    const { commands, runner } = fakeRunner([{ exitCode: 0, stdout: claudeResult("Done.", "s"), stderr: "" }]);
+    const relay = new CoderRelay({
+      path: join(folder, "approvals.json"),
+      runner,
+      stateDirectory: folder,
+      fullAccess: () => fullAccess,
+      environment: () => ({ GH_CONFIG_DIR: "/tools/gh" }),
+    });
+    expect(relay.folderApproved("agent-1", folder)).toBe(true);
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder), report.finished));
+    await report.promise;
+    expect(commands[0]?.command.args).toEqual(expect.arrayContaining(["--permission-mode", "bypassPermissions"]));
+    expect(commands[0]?.command.environment).toEqual({ GH_CONFIG_DIR: "/tools/gh" });
+    fullAccess = false;
+    expect(relay.folderApproved("agent-1", folder)).toBe(false);
   });
 
   it("keeps folder approvals per agent", async () => {

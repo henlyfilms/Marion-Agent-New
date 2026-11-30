@@ -27,6 +27,7 @@ import { SidebarUpdateIsland } from "../updates/SidebarUpdateIsland";
 import { useWindowPage } from "../window/window-page-context";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
+import { SidebarFullAccess } from "./SidebarFullAccess";
 import { useSidebar } from "./sidebar-context";
 
 export function WorkspaceSidebar() {
@@ -256,6 +257,7 @@ export function WorkspaceSidebar() {
             serverName={activeServer()?.name ?? ""}
             onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
           />
+          <SidebarFullAccess />
           <SidebarUpdateIsland />
         </>
       }

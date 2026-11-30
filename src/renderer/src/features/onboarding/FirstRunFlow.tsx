@@ -4,6 +4,7 @@ import { Button, ErrorReference } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import { createEffect, createSignal, createStore, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
+import { FullAccessSwitch } from "../settings/FullAccessSwitch";
 import { FirstRunChoice, FirstRunTeam } from "./FirstRunChoice";
 import { FirstRunExistingServers, type FirstRunServer } from "./FirstRunExistingServers";
 import { FirstRunLaunch } from "./FirstRunLaunch";
@@ -359,6 +360,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
                   <h1 id="onboarding-title">{t("onboarding.computer.title")}</h1>
                   <OnboardingComputerVisual avatar={computerAvatar} />
                   <ComputerUseSetup variant="compact" />
+                  <FullAccessSwitch class="onboarding-full-access" />
                 </section>
               </Match>
             </Switch>

@@ -196,6 +196,7 @@ import {
   requireRunnableChange,
   requireRunnableProvider,
 } from "./model-tools";
+import { agentWorkspaceConfined } from "./owner-full-access";
 import { handlePersonalTool, PERSONAL_TOOLS, type PersonalToolsHost } from "./personal-tools";
 import {
   createAgentToolSchema,
@@ -2154,7 +2155,8 @@ export class MarionToolRouter {
       return yield* handlePersonalTool(params, this.#personalTools, {
         agent,
         grantedFolders: effectiveAgentFolders(agent),
-        fullAccess: !workspaceAccessEnforced(agent),
+        fullAccess: !agentWorkspaceConfined(agent),
+        ownerFullAccess: this.#approvalAutomation.fullAccess(),
         providerState: (provider) => {
           const chosen = CODER_DEFAULTS[provider];
           const limit = this.#hooks.coderUsageLimit?.(chosen.agentProvider, chosen.model) ?? {

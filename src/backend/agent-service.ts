@@ -295,6 +295,7 @@ import {
 } from "./agent/model-choice";
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
+import { agentWorkspaceConfined, setOwnerFullAccessSource } from "./agent/owner-full-access";
 import type { PersonalToolsHost } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
@@ -722,6 +723,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       busyMessageMode = () => DEFAULT_BUSY_MESSAGE_MODE,
       approvalAutomation,
     } = options;
+    setOwnerFullAccessSource(() => approvalAutomation?.fullAccess() ?? false);
     this.#developmentDefaults = developmentDefaults;
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
@@ -1282,7 +1284,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(approvalAutomation === undefined ? {} : { approvalAutomation }),
       workspaceSandboxed: (agentId) => {
         const agent = store.get(agentId);
-        return agent !== undefined && workspaceAccessEnforced(agent);
+        return agent !== undefined && agentWorkspaceConfined(agent);
       },
       confinedWritesAllowed: (agentId, paths) => {
         const agent = store.get(agentId);
@@ -3049,6 +3051,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   notifyAgentsChanged(): void {
     this.#attention.answerGrantedRequests();
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
+  }
+
+  notifyOwnerFullAccessChanged(): void {
+    for (const agent of this.#store.list()) this.#conversation.unloadAgentThreads(agent.id);
+    this.notifyAgentsChanged();
   }
 
   notifySkillsChanged(agentId: string): void {
@@ -8384,5 +8391,5 @@ function failureMessages(error: unknown): string[] {
 }
 
 function localWorkspaceAccess(agent: AgentSummary): { allowOutside: boolean; allowedRoots: readonly string[] } {
-  return { allowOutside: !workspaceAccessEnforced(agent), allowedRoots: effectiveAgentFolders(agent) };
+  return { allowOutside: !agentWorkspaceConfined(agent), allowedRoots: effectiveAgentFolders(agent) };
 }

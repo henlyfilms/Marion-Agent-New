@@ -135,9 +135,11 @@ export interface CoderApprovalInput {
   approvedFolders: ReadonlySet<string>;
   fullAccess: boolean;
   alwaysAsk: boolean;
+  ownerFullAccess: boolean;
 }
 
 export function coderNeedsApproval(input: CoderApprovalInput): boolean {
+  if (input.ownerFullAccess) return false;
   if (input.alwaysAsk) return true;
   if (input.fullAccess) return false;
   return !input.approvedFolders.has(input.folder);

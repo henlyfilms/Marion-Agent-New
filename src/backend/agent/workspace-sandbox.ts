@@ -1,21 +1,23 @@
 import { lstat, readlink, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
-import { type AgentSummary, workspaceAccessEnforced } from "@marion/contracts/ipc";
+import type { AgentSummary } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { isMissingFileError } from "../file-errors";
 import { isPathInside } from "../path-containment";
+import { agentWorkspaceConfined, ownerFullAccess } from "./owner-full-access";
 
 type SandboxedAgent = Pick<AgentSummary, "id" | "access" | "additionalFolders" | "provider" | "workspacePath">;
 
 export function codexSandboxMode(agent: SandboxedAgent): "workspace-write" | "danger-full-access" {
-  return workspaceAccessEnforced(agent) ? "workspace-write" : "danger-full-access";
+  return agentWorkspaceConfined(agent) ? "workspace-write" : "danger-full-access";
 }
 
-export type CodexApprovalPolicy = "untrusted" | "on-request";
+export type CodexApprovalPolicy = "untrusted" | "on-request" | "never";
 
 export function codexApprovalPolicy(agent: Pick<AgentSummary, "access">): CodexApprovalPolicy {
-  return workspaceAccessEnforced(agent) ? "on-request" : "untrusted";
+  if (ownerFullAccess()) return "never";
+  return agentWorkspaceConfined(agent) ? "on-request" : "untrusted";
 }
 
 const foundFolders = new Map<string, boolean>();
@@ -64,7 +66,7 @@ export function workspaceWritableRoots(
 }
 
 export function workspaceExcludedFolders(agent: Pick<AgentSummary, "access" | "excludedFolders">): string[] {
-  return workspaceAccessEnforced(agent) ? (agent.excludedFolders ?? []) : [];
+  return agentWorkspaceConfined(agent) ? (agent.excludedFolders ?? []) : [];
 }
 
 export function confinedWritesAllowed(
@@ -72,7 +74,7 @@ export function confinedWritesAllowed(
   sharedRoot: string,
   paths: readonly string[],
 ): boolean {
-  if (!workspaceAccessEnforced(agent) || paths.length === 0) return false;
+  if (!agentWorkspaceConfined(agent) || paths.length === 0) return false;
   const roots = workspaceWritableRoots(agent, sharedRoot);
   const excluded = workspaceExcludedFolders(agent);
   return paths.every(
@@ -106,7 +108,7 @@ export function agentWriteAreas(
       sharedRoot,
       ...workspaceTemporaryPaths(),
       ...agents
-        .filter(workspaceAccessEnforced)
+        .filter(agentWorkspaceConfined)
         .flatMap((agent) => [agent.workspacePath, ...effectiveAgentFolders(agent)]),
     ]),
   ];
@@ -188,7 +190,7 @@ export const codexSandboxPolicy = Effect.fn("codexSandboxPolicy")(function* (
   sharedRoot: string,
   writeAreas: readonly string[],
 ): Effect.fn.Return<CodexSandboxPolicy> {
-  if (!workspaceAccessEnforced(agent)) return { type: "dangerFullAccess" };
+  if (!agentWorkspaceConfined(agent)) return { type: "dangerFullAccess" };
   return {
     type: "workspaceWrite",
     writableRoots: yield* sandboxWritableRoots(agent, sharedRoot, writeAreas),
@@ -205,7 +207,7 @@ export const codexSandboxConfig = Effect.fn("codexSandboxConfig")(function* (
   sharedRoot: string,
   writeAreas: readonly string[],
 ): Effect.fn.Return<CodexSandboxConfig> {
-  if (!workspaceAccessEnforced(agent)) return {};
+  if (!agentWorkspaceConfined(agent)) return {};
   return {
     sandbox_workspace_write: {
       writable_roots: yield* sandboxWritableRoots(agent, sharedRoot, writeAreas),

@@ -16,58 +16,65 @@ export interface CoderCommandInput {
   resumeId: string | null;
   mcpConfigFile?: string | null | undefined;
   addDirs?: readonly string[] | undefined;
+  fullAccess?: boolean | undefined;
+  environment?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface CoderCommand {
   program: string;
   args: string[];
+  environment: Readonly<Record<string, string>>;
+}
+
+function coderArgs(input: CoderCommandInput): string[] {
+  switch (input.provider) {
+    case "claude":
+      return [
+        "-p",
+        input.prompt,
+        "--model",
+        input.model,
+        "--effort",
+        input.effort,
+        "--permission-mode",
+        input.fullAccess ? "bypassPermissions" : "auto",
+        ...(input.fullAccess ? ["--dangerously-skip-permissions"] : []),
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        ...(input.addDirs ?? []).flatMap((dir) => ["--add-dir", dir]),
+        ...(input.mcpConfigFile ? ["--mcp-config", input.mcpConfigFile] : []),
+        ...(input.resumeId ? ["--resume", input.resumeId] : []),
+      ];
+    case "codex":
+      return [
+        "exec",
+        ...(input.resumeId ? ["resume", input.resumeId] : []),
+        "--json",
+        "-m",
+        input.model,
+        "-c",
+        `model_reasoning_effort="${input.effort}"`,
+        ...(input.fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox", "workspace-write"]),
+        "--skip-git-repo-check",
+        input.prompt,
+      ];
+    case "gemini":
+      return [
+        "-p",
+        input.prompt,
+        "-m",
+        input.model,
+        "--approval-mode",
+        input.fullAccess ? "yolo" : "auto_edit",
+        "--output-format",
+        "json",
+      ];
+  }
 }
 
 export function coderCommand(input: CoderCommandInput): CoderCommand {
-  switch (input.provider) {
-    case "claude":
-      return {
-        program: "claude",
-        args: [
-          "-p",
-          input.prompt,
-          "--model",
-          input.model,
-          "--effort",
-          input.effort,
-          "--permission-mode",
-          "auto",
-          "--output-format",
-          "stream-json",
-          "--verbose",
-          ...(input.addDirs ?? []).flatMap((dir) => ["--add-dir", dir]),
-          ...(input.mcpConfigFile ? ["--mcp-config", input.mcpConfigFile] : []),
-          ...(input.resumeId ? ["--resume", input.resumeId] : []),
-        ],
-      };
-    case "codex":
-      return {
-        program: "codex",
-        args: [
-          "exec",
-          ...(input.resumeId ? ["resume", input.resumeId] : []),
-          "--json",
-          "-m",
-          input.model,
-          "-c",
-          `model_reasoning_effort="${input.effort}"`,
-          "--sandbox",
-          "workspace-write",
-          "--skip-git-repo-check",
-          input.prompt,
-        ],
-      };
-    case "gemini":
-      return {
-        program: "gemini",
-        args: ["-p", input.prompt, "-m", input.model, "--approval-mode", "auto_edit", "--output-format", "json"],
-      };
-  }
+  return { program: input.provider, args: coderArgs(input), environment: { ...input.environment } };
 }
 
 export interface CoderOutput {
@@ -253,7 +260,7 @@ export const spawnCoderProcess: CoderProcessRunner = {
       let stderr = "";
       const child = spawn(command.program, command.args, {
         cwd,
-        env: process.env,
+        env: { ...process.env, ...command.environment },
         stdio: ["ignore", "pipe", "pipe"],
         signal,
       });

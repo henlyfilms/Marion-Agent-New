@@ -311,3 +311,23 @@ stay for the owner's Mac:
       it again. If you deny it, the agent says to allow it in System Settings > Privacy & Security.
 - [ ] The traffic lights do not cover the back and forward buttons at the top left, in a wide and a
       narrow window, with the sidebar open and compact.
+
+## Full access and pull requests
+
+- [ ] Settings > General > Permissions > Full access is off on a new install. Turn it on: the
+      sidebar footer shows "Full access", and a click on it opens the setting.
+- [ ] With Full access on, ask a workspace-only agent to write a file in `~/Downloads` and to run
+      `git push`. No approval card shows, and both work.
+- [ ] With Full access on, a Claude Code agent and an `ask_coder` run do not stop for a permission
+      prompt. `ps -o command= -p <pid>` of the coder run shows `--permission-mode
+      bypassPermissions`. A Codex coder run shows `--dangerously-bypass-approvals-and-sandbox`.
+- [ ] With a card open (for example from `gh release create`), turn on Full access: the card goes
+      away and the run continues.
+- [ ] A card fill from the vault still shows a card with Full access on.
+- [ ] The stop button stops a run with Full access on.
+- [ ] Turn Full access off: each agent's own auto-approve and access settings are as before, and
+      the next `git push` shows a card again.
+- [ ] First run: the "Marion Agent might control your computer" step shows the Full access switch.
+- [ ] Connect GitHub in Settings > Connections, or run `gh auth login` once in Terminal. In a folder
+      with a GitHub clone, ask an agent "open a PR for this". It makes a branch, commits, pushes and
+      opens the PR, and its answer has the PR link. With Full access on, no card shows.

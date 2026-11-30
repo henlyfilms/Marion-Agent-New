@@ -24,6 +24,7 @@ import type { AppearanceService } from "../appearance-service";
 import type { ApprovalAutomation } from "../approval-automation-store";
 import type { BusyMessageModePreferenceStore } from "../busy-message-mode-preference-store";
 import type { ExternalLinkOpener, ExternalLinkPreferenceStore } from "../external-link-opener";
+import type { FullAccessPreferenceStore } from "../full-access-preference-store";
 import { listInstalledFonts } from "../installed-fonts";
 import type { InterfaceSizeService } from "../interface-size-service";
 import type { LanguageService } from "../language-service";
@@ -43,6 +44,7 @@ import {
   parseChatWindowTarget,
   parseExternalDestination,
   parseExternalLinkPreference,
+  parseFullAccessPreference,
   parseModelDefaultsChange,
   parseRendererTimingReport,
   parseSetup,
@@ -78,6 +80,7 @@ export interface AppIpcDependencies {
   updater: UpdateService;
   setupFile: string;
   approvalAutomation: ApprovalAutomation;
+  fullAccess: FullAccessPreferenceStore;
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
@@ -108,6 +111,7 @@ export function appIpcHandlers({
   updater,
   setupFile,
   approvalAutomation,
+  fullAccess,
   busyMessageMode,
   agentDefaults,
   agentMemoryLimit,
@@ -157,6 +161,10 @@ export function appIpcHandlers({
         resources.observeRendererTiming(report);
       }),
       getApprovalAutomation: handler(() => approvalAutomation.current()),
+      getFullAccessPreference: handler(() => fullAccess.get()),
+      setFullAccessPreference: payloadHandler(parseFullAccessPreference, (preference) =>
+        runCauseEffect(fullAccess.set(preference)),
+      ),
       getBusyMessageModePreference: handler(() => busyMessageMode.get()),
       getAgentDefaults: handler(() => agentDefaults.get()),
       getModelDefaults: handler(() => service.modelDefaults()),

@@ -17,7 +17,6 @@ import {
   type McpServerConfig,
   type ResponseStyle,
   type UniversalMemory,
-  workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
@@ -69,6 +68,7 @@ import {
   type SectionTeammates,
   type VaultContents,
 } from "./developer-instructions";
+import { githubCliInstalled } from "./github-cli";
 import {
   appendRoutineDigest,
   hasEarlierChat,
@@ -79,6 +79,7 @@ import {
 } from "./handoff-history";
 import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer } from "./mcp-tools";
+import { agentWorkspaceConfined, ownerFullAccess } from "./owner-full-access";
 import { isProviderTimeout } from "./provider-status";
 import { sessionSettingsIdentity } from "./session-settings";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
@@ -671,6 +672,7 @@ export class ThreadLifecycle {
       approvalsReviewer: "user",
       sandbox: codexSandboxMode(agent),
       ...this.#workspaceOnlyParam(agent, client),
+      ...fullAccessParam(),
       ...this.#computerUseParam(agent, client),
       ...this.#mcpAgentParam(agent, client),
       ...this.#channelToolsParam(client, publicThreadId),
@@ -685,6 +687,7 @@ export class ThreadLifecycle {
         mcpServers,
         instructionsFile,
         yield* this.#workspaceSkills(agent, client),
+        yield* githubCliInstalled(),
       ),
       serviceName: "marion",
       dynamicTools: visibleDynamicTools(client.provider),
@@ -967,7 +970,7 @@ export class ThreadLifecycle {
             agent.name,
             agent.title,
             agent.description,
-            ...(workspaceAccessEnforced(agent) ? ["workspace"] : []),
+            ...(agentWorkspaceConfined(agent) ? ["workspace"] : []),
             ...(folders.length ? [["folders", ...folders]] : []),
             ...(excluded.length ? [["excluded", ...excluded]] : []),
             ...(agentAutomationAllowed(agent, this.#store.agentDefaults()) ? ["automation"] : []),
@@ -1066,7 +1069,7 @@ export class ThreadLifecycle {
   ): { workspaceOnly?: true; excludedFolders?: string[]; writeAreas?: string[] } {
     if (
       agentProviderDescriptor(client.provider).workspaceEnforcement !== "tool-sandbox" ||
-      !workspaceAccessEnforced(agent)
+      !agentWorkspaceConfined(agent)
     )
       return {};
     const excluded = workspaceExcludedFolders(agent);
@@ -1200,6 +1203,7 @@ export class ThreadLifecycle {
     mcpServers: readonly McpServerConfig[],
     instructionsFile: InstructionsFileInPrompt,
     workspaceSkills: readonly string[] = [],
+    githubCli = false,
   ): DynamicRecord {
     const memoryEnabled = agentMemoryEnabled(agent);
     const universal = universalMemoryPromptEntries(this.#universalMemories());
@@ -1233,6 +1237,11 @@ export class ThreadLifecycle {
       httpMcpServers: mcpServers.some((config) => config.transport === "http"),
       mcpApps: mcpServers.some((config) => config.id !== COMPUTER_USE_MCP_SERVER_ID),
       marionLife: mcpServers.some((config) => config.id === MARION_LIFE_MCP_SERVER_ID),
+      githubPullRequests: mcpServers.some((config) => config.id === GITHUB_CONNECTOR_MCP_SERVER_ID)
+        ? ("connector" as const)
+        : githubCli
+          ? ("gh" as const)
+          : null,
       deferredMcpServers:
         client.provider === "codex"
           ? codexDeferredMcpServers(mcpServers).map((config) => config.name)
@@ -1293,7 +1302,7 @@ export class ThreadLifecycle {
     agent: AgentSummary,
     client: AgentClient,
   ) {
-    const enforced = workspaceAccessEnforced(agent);
+    const enforced = agentWorkspaceConfined(agent);
     const read =
       client.provider === "claude" && enforced
         ? []
@@ -1345,6 +1354,7 @@ export class ThreadLifecycle {
       approvalsReviewer: "user",
       sandbox: codexSandboxMode(agent),
       ...this.#workspaceOnlyParam(agent, client),
+      ...fullAccessParam(),
       ...this.#computerUseParam(agent, client),
       ...this.#mcpAgentParam(agent, client),
       ...this.#channelToolsParam(client, publicThreadId),
@@ -1359,6 +1369,7 @@ export class ThreadLifecycle {
         configs,
         instructionsFile,
         yield* this.#workspaceSkills(agent, client),
+        yield* githubCliInstalled(),
       ),
       ...(client.provider === "codex" ? {} : { dynamicTools: visibleDynamicTools(client.provider) }),
       ...(yield* this.codexConfigEffect(
@@ -1746,4 +1757,8 @@ function approvalRevoked(session: CodexToolApprovals, current: CodexToolApproval
 
 function missingSessionFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+function fullAccessParam(): { bypassPermissions?: true } {
+  return ownerFullAccess() ? { bypassPermissions: true } : {};
 }

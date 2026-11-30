@@ -3,6 +3,7 @@ import { Effect } from "effect";
 
 export interface ApprovalAutomationPolicy {
   autoApproves(agentId: string): boolean;
+  fullAccess(): boolean;
   set(input: {
     agentId: string;
     autoApprove: false;
@@ -11,6 +12,7 @@ export interface ApprovalAutomationPolicy {
 
 export const NO_APPROVAL_AUTOMATION: ApprovalAutomationPolicy = {
   autoApproves: () => false,
+  fullAccess: () => false,
   set: () => Effect.succeed({ defaultAutoApprove: false, autoApproveOverrides: {} }),
 };
 
@@ -23,5 +25,6 @@ export function approvesWithoutAsking(
   workspaceSandboxed: (agentId: string) => boolean,
   agentId: string,
 ): boolean {
+  if (policy.fullAccess()) return true;
   return !workspaceSandboxed(agentId) && shouldAutoApprove(policy, { agentId });
 }
