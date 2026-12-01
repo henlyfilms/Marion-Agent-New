@@ -1,0 +1,27 @@
+.app-frame[data-ui-mode="simple"] .sidebar-promo-deck,
+.app-frame[data-ui-mode="simple"] .sidebar-marketplace-button {
+  display: none;
+}
+
+.app-frame[data-ui-mode="simple"] .sidebar-agent-item {
+  border-radius: var(--marion-radius-lg);
+}
+
+@media (max-width: 768px) {
+  .app-frame[data-ui-mode="simple"] {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow-x: hidden;
+  }
+
+  .app-frame[data-ui-mode="simple"] .sidebar-topbar,
+  .app-frame[data-ui-mode="simple"] .conversation-header {
+    min-height: 44px;
+  }
+
+  .app-frame[data-ui-mode="simple"] .sidebar-icon-button,
+  .app-frame[data-ui-mode="simple"] .window-rail-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

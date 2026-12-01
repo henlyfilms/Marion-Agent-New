@@ -27,6 +27,7 @@ import {
 } from "./layout-constants";
 import { usePlatform } from "./platform";
 import { createSimpleContext } from "./simple-context";
+import { readUiMode, UI_MODE_STORAGE_KEY, type UiMode, writeUiMode } from "./ui-mode";
 
 type ServerView = "rail" | "menu";
 
@@ -106,6 +107,7 @@ const Layout = createSimpleContext({
       return PAGE_RAIL_PINNABLE_PAGES.filter((page) => choices[page] ?? RAIL_PINNED_BY_DEFAULT.has(page));
     });
     const [railHiddenChoices, setRailHiddenChoices] = createSignal<RailPinChoices>(readRailHiddenChoices());
+    const [uiMode, setUiModeSignal] = createSignal<UiMode>(readUiMode());
     const railHidden = createMemo(() => {
       const choices = railHiddenChoices();
       return PAGE_RAIL_HIDEABLE_ITEMS.filter((item) => choices[item] === true);
@@ -192,6 +194,23 @@ const Layout = createSimpleContext({
       setLeftPanelAutoCompact(false);
     }
 
+    function setUiMode(mode: UiMode): void {
+      setUiModeSignal(mode);
+      writeUiMode(mode);
+    }
+
+    function toggleUiMode(): void {
+      setUiMode(uiMode() === "simple" ? "advanced" : "simple");
+    }
+
+    onSettled(() => {
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === null || event.key === UI_MODE_STORAGE_KEY) setUiModeSignal(readUiMode());
+      };
+      window.addEventListener("storage", onStorage);
+      return () => window.removeEventListener("storage", onStorage);
+    });
+
     return {
       leftPanelWidth,
       setLeftPanelWidth,
@@ -210,6 +229,9 @@ const Layout = createSimpleContext({
       setRailPinned,
       railHidden,
       setRailHidden,
+      uiMode,
+      setUiMode,
+      toggleUiMode,
     };
   },
 });
