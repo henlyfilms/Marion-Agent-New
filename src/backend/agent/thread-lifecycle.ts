@@ -973,7 +973,7 @@ export class ThreadLifecycle {
             ...(agentWorkspaceConfined(agent) ? ["workspace"] : []),
             ...(folders.length ? [["folders", ...folders]] : []),
             ...(excluded.length ? [["excluded", ...excluded]] : []),
-            ...(agentAutomationAllowed(agent, this.#store.agentDefaults()) ? ["automation"] : []),
+            ...(agentAutomationAllowed(agent, this.#store.agentDefaults(), ownerFullAccess()) ? ["automation"] : []),
             ...(agentQuickAcknowledgementEnabled(agent, this.#store.agentDefaults()) ? ["quick-acknowledgement"] : []),
             ...(this.#store.agentDefaults().commitCoAuthor ? [] : ["no-commit-co-author"]),
           ],

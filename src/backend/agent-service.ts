@@ -2842,7 +2842,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #requireAutomationAllowed(agentId: string): void {
     const agent = this.listAgents().find((candidate) => candidate.id === agentId);
-    if (!agent || !agentAutomationAllowed(agent, this.#store.agentDefaults()))
+    if (!agent || !agentAutomationAllowed(agent, this.#store.agentDefaults(), ownerFullAccess()))
       throw new Error(sourceText("error.agent.automationOff"));
   }
 

@@ -50,6 +50,8 @@ export const messages = defineMessages("usage", {
   "usage.planLimits.resetsIn": "Resets {when}",
   "usage.planLimits.unavailable": "Usage unavailable",
   "usage.planLimits.noData": "No active plan limits reported yet.",
+  "usage.refreshedAt": "Refreshed at {time}",
+  "usage.refreshedJustNow": "Refreshed just now",
   "usage.totals.userMessages": "User messages",
   "usage.totals.assistantMessages": "Completed assistant messages",
   "usage.breakdown.title": "Breakdown",

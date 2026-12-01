@@ -142,7 +142,7 @@ function RailButton(props: {
   );
 }
 
-function UsageCard(props: { rows: AccountUsageProviderRow[] }) {
+function UsageCard(props: { rows: AccountUsageProviderRow[]; lastRefreshedAt?: number | null | undefined }) {
   const { t } = useText();
   return (
     <AccountUsageDetails
@@ -152,6 +152,7 @@ function UsageCard(props: { rows: AccountUsageProviderRow[] }) {
       refreshActive={false}
       refreshDisabled
       onRefresh={() => undefined}
+      lastRefreshedAt={props.lastRefreshedAt}
       title={<h2 class="account-usage-popover-title">{t("account.usage.title")}</h2>}
     />
   );
@@ -173,6 +174,8 @@ function paceTick(radius: number, pacePercent: number) {
 function UsageRings(props: {
   row: AccountUsageProviderRow;
   shared: readonly AccountUsageProviderRow[];
+  lastRefreshedAt?: number | null | undefined;
+  onHover?: (() => void) | undefined;
   onOpen: (button: HTMLElement) => void;
 }) {
   const { t, format } = useText();
@@ -202,8 +205,9 @@ function UsageRings(props: {
   return (
     <RailButton
       label={label()}
-      card={() => <UsageCard rows={rows()} />}
+      card={() => <UsageCard rows={rows()} lastRefreshedAt={props.lastRefreshedAt} />}
       class="window-rail-usage"
+      onPreload={props.onHover}
       onClick={props.onOpen}
     >
       <svg class="window-rail-usage-ring" viewBox={`0 0 ${RING.size} ${RING.size}`} fill="none" aria-hidden="true">
@@ -285,14 +289,20 @@ function providerRings(rings: readonly UsageRing[]): UsageRing[] {
   return [...byProvider.values()];
 }
 
-function MoreUsageRings(props: { rings: readonly UsageRing[]; onOpen: (button: HTMLElement) => void }) {
+function MoreUsageRings(props: {
+  rings: readonly UsageRing[];
+  lastRefreshedAt?: number | null | undefined;
+  onHover?: (() => void) | undefined;
+  onOpen: (button: HTMLElement) => void;
+}) {
   const { t } = useText();
   const rows = () => props.rings.flatMap((ring) => [ring.row, ...ring.shared]);
   return (
     <RailButton
       label={t("app.rail.moreUsage", { count: rows().length })}
-      card={() => <UsageCard rows={rows()} />}
+      card={() => <UsageCard rows={rows()} lastRefreshedAt={props.lastRefreshedAt} />}
       class="window-rail-usage window-rail-usage-more"
+      onPreload={props.onHover}
       onClick={props.onOpen}
     >
       <svg class="window-rail-usage-ring" viewBox={`0 0 ${RING.size} ${RING.size}`} fill="none" aria-hidden="true">
@@ -462,6 +472,8 @@ export interface PageRailProps {
   pinned: readonly PageRailPinnablePage[];
   onPinChange: (page: PageRailPinnablePage, pinned: boolean) => void;
   usageRows: readonly AccountUsageProviderRow[];
+  usageLastRefreshedAt?: number | null | undefined;
+  onUsageHover?: (() => void) | undefined;
   customAgentUsage?: readonly CustomAgentUsageRailRow[] | undefined;
   mediaCredits?: readonly MediaCreditsRailRow[] | undefined;
   onMediaCredits?: ((provider: MediaCreditsRailRow["provider"]) => void) | undefined;
@@ -803,10 +815,23 @@ export function PageRail(props: PageRailProps) {
             }}
           >
             <For each={ringLayout().shown} keyed={(ring) => accountUsageRowKey(ring.row)}>
-              {(ring) => <UsageRings row={ring().row} shared={ring().shared} onOpen={props.onUsage} />}
+              {(ring) => (
+                <UsageRings
+                  row={ring().row}
+                  shared={ring().shared}
+                  lastRefreshedAt={props.usageLastRefreshedAt}
+                  onHover={props.onUsageHover}
+                  onOpen={props.onUsage}
+                />
+              )}
             </For>
             <Show when={ringLayout().more.length > 0}>
-              <MoreUsageRings rings={ringLayout().more} onOpen={props.onUsage} />
+              <MoreUsageRings
+                rings={ringLayout().more}
+                lastRefreshedAt={props.usageLastRefreshedAt}
+                onHover={props.onUsageHover}
+                onOpen={props.onUsage}
+              />
             </Show>
             <For each={props.customAgentUsage ?? []} keyed={(row) => row.id}>
               {(row) => <CustomAgentUsageButton row={row()} onOpen={props.onUsage} />}

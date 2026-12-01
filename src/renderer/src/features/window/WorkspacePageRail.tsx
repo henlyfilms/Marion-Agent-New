@@ -8,6 +8,7 @@ import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
 import { isPageAllowedInUiMode } from "../../ui-mode";
+import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgents } from "../agents/agents-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
@@ -41,6 +42,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     return info && info.platform !== "darwin" ? { variant: info.variant } : undefined;
   };
   const usageRows = usePlanLimitRows();
+  const auth = useAuth();
   const { agentList } = useAgents();
   const agentTasks = useAgentTasks();
   const { approvals, pendingPrompts } = useTurns();
@@ -108,6 +110,8 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       pinned={layout.railPinned()}
       onPinChange={layout.setRailPinned}
       usageRows={usageRows()}
+      usageLastRefreshedAt={auth.accountUsageLastRefreshedAt()}
+      onUsageHover={() => void auth.refreshAccountUsageIfStale()}
       customAgentUsage={localAgentUsage()}
       mediaCredits={simpleMode() ? [] : mediaCredits()}
       onMediaCredits={

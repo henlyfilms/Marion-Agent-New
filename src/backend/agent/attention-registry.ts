@@ -251,9 +251,9 @@ function creditsSum(values: readonly number[]): number {
   return Math.round(values.reduce((total, value) => total + value, 0) * 1000) / 1000;
 }
 
-function ownerKeepsDeciding(pending: {
-  readonly media?: MediaApprovalOffer | undefined;
-  readonly creditsHold?: PendingCreditsHold | undefined;
+export function ownerKeepsDeciding(pending: {
+  readonly media?: object | undefined;
+  readonly creditsHold?: object | undefined;
   readonly needsPhone?: boolean | undefined;
   readonly payment?: boolean | undefined;
 }): boolean {

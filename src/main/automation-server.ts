@@ -31,6 +31,7 @@ import {
   requestedRuntime,
   requireRunnableChange,
 } from "../backend/agent/model-tools";
+import { ownerFullAccess } from "../backend/agent/owner-full-access";
 import type { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
@@ -112,7 +113,9 @@ export class AutomationServer {
       Effect.suspend(() => {
         const wanted =
           !this.#stopped &&
-          this.#options.listAgents().some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()));
+          this.#options
+            .listAgents()
+            .some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults(), ownerFullAccess()));
         if (wanted && !this.#server) return this.#start();
         if (!wanted) return this.#close();
         return Effect.void;
@@ -326,7 +329,7 @@ export class AutomationServer {
   #requireAgent(agentId: string, routine = false) {
     const agent = this.#options.listAgents().find((candidate) => candidate.id === agentId);
     if (!agent) throw new HttpError(404, "not found");
-    if (!agentAutomationAllowed(agent, this.#options.agentDefaults()))
+    if (!agentAutomationAllowed(agent, this.#options.agentDefaults(), ownerFullAccess()))
       throw new HttpError(
         403,
         routine ? sourceText("error.agent.automationOff") : sourceText("error.agent.localScriptsOff"),
@@ -385,7 +388,7 @@ export class AutomationServer {
   #listAgents() {
     return this.#options
       .listAgents()
-      .filter((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()))
+      .filter((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults(), ownerFullAccess()))
       .map((agent) => ({
         id: agent.id,
         name: agent.name,

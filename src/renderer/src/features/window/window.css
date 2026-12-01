@@ -51,7 +51,21 @@
   }
 
   .app-window > .window-rail:not([hidden]) ~ .app-frame-edge.app-frame-platform-darwin {
-    --top-row-controls-start: 28px;
+    --top-row-controls-start: 42px;
+  }
+
+  .app-window > .window-rail[hidden] ~ .app-frame-edge.app-frame-platform-darwin .sidebar-topbar {
+    padding-inline-start: 84px;
+  }
+
+  @media (display-mode: fullscreen) {
+    .app-window > .window-rail:not([hidden]) ~ .app-frame-edge.app-frame-platform-darwin {
+      --top-row-controls-start: 10px;
+    }
+
+    .app-window > .window-rail[hidden] ~ .app-frame-edge.app-frame-platform-darwin .sidebar-topbar {
+      padding-inline-start: 10px;
+    }
   }
 
   .app-window > .window-rail:not([hidden]) ~ .app-frame-edge:has(> .sidebar .sidebar-history-button) {
