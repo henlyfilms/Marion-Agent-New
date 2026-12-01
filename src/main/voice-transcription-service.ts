@@ -91,7 +91,7 @@ function hostLanguage(modelId: LocalVoiceModelId, language: VoiceSettings["langu
   return used === AUTOMATIC_VOICE_LANGUAGE ? "" : used;
 }
 
-const HOST_IDLE_MS = 60_000;
+const HOST_IDLE_MS = 5 * 60_000;
 const HOST_THREADS = transcriptionHostThreads();
 const WAV_HEADER_BYTES = 44;
 const BYTES_PER_SECOND = 32_000;

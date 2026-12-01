@@ -565,6 +565,13 @@ export const messages = defineMessages("settings", {
     "Marion Agent installs {target} when no agent works. New routine runs wait until then.",
   "settings.updates.idleRestart.relaunch": "Restart when idle",
   "settings.updates.idleRestart.update": "Install when idle",
+  "settings.updates.releaseBuild.queuedTitle": "New update queued on GitHub",
+  "settings.updates.releaseBuild.buildingTitle": "Building new update on GitHub…",
+  "settings.updates.releaseBuild.description":
+    "Marion Agent will check for the new release automatically once the GitHub build finishes.",
+  "settings.updates.releaseBuild.descriptionWithCommit":
+    "Building “{commit}”. Marion Agent will check automatically once it ships.",
+  "settings.updates.releaseBuild.view": "View build",
   "settings.voice.dictation.section": "Dictation",
   "settings.voice.dictationShortcut.title": "Dictation shortcut",
   "settings.voice.dictationShortcut.description": "Press these keys to start or stop dictation.",

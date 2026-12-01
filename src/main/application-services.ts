@@ -202,6 +202,7 @@ import { FULL_ACCESS_PREFERENCE_FILE, FullAccessPreferenceStore } from "./full-a
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
 import { GitHubConnectorStore } from "./github-connector-store";
+import { startReleaseBuildWatcher } from "./github-release-build";
 import { createGitHubRest, type WorkflowGitHubDirectory, workflowGitHubDirectory } from "./github-rest";
 import { githubSkillSource } from "./github-skill-source";
 import { HermesImportService } from "./hermes-import-service";
@@ -2825,7 +2826,16 @@ export async function createApplicationServices({
     appImagePath,
     updaterCacheDirectory,
   });
-  teardown.push(TEARDOWN_ORDER.updater, "the update service", () => Effect.runPromise(updater.stop()));
+  const stopReleaseBuildWatcher = updaterEnabled
+    ? startReleaseBuildWatcher({
+        onChange: (build) => updater.setReleaseBuild(build),
+        onCompleted: () => void runCauseEffect(updater.checkForUpdates()).catch(() => undefined),
+      })
+    : null;
+  teardown.push(TEARDOWN_ORDER.updater, "the update service", () => {
+    stopReleaseBuildWatcher?.();
+    return Effect.runPromise(updater.stop());
+  });
   const agentInitialization = new AgentInitializationGate((rosterLoaded) =>
     Effect.gen(function* () {
       yield* service.initialize({

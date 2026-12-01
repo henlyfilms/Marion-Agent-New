@@ -10,7 +10,7 @@ import type {
 
 const SAMPLE_RATE = 16_000;
 const WINDOWED_PARTS = { maximumSamples: 28 * SAMPLE_RATE, splitSearchSamples: 4 * SAMPLE_RATE };
-const TRANSDUCER_PARTS = { maximumSamples: 90 * SAMPLE_RATE, splitSearchSamples: 20 * SAMPLE_RATE };
+export const TRANSDUCER_PARTS = { maximumSamples: 30 * SAMPLE_RATE, splitSearchSamples: 6 * SAMPLE_RATE };
 const SPLIT_WINDOW_SAMPLES = SAMPLE_RATE / 50;
 const SPEECH_ABOVE_FLOOR_DB = 10;
 const SPEECH_BELOW_PEAK_DB = 40;
@@ -332,11 +332,13 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<string> {
   const loaded = await recognizerFor(request);
   useLanguage(loaded, request.language);
   if (request.pcm.byteLength < 2) return "";
-  const speech = loaded.engine === "whisper" ? speechOnly(recording) : undefined;
-  const samples = speech ?? recording;
+  const trimmed =
+    loaded.engine === "whisper" || loaded.engine === "nemo-transducer" ? speechOnly(recording) : undefined;
+  const samples = trimmed ?? recording;
   const parts = splitIntoParts(samples, loaded.engine === "nemo-transducer" ? TRANSDUCER_PARTS : WINDOWED_PARTS);
+  const padEnd = loaded.engine === "whisper" && trimmed !== undefined;
   let text = "";
-  for (const part of parts) text = joinText(text, await decode(loaded, speech ? withEndSilence(part) : part));
+  for (const part of parts) text = joinText(text, await decode(loaded, padEnd ? withEndSilence(part) : part));
   return text;
 }
 
@@ -366,7 +368,7 @@ function windowEnergy(samples: Float32Array, start: number): number {
   return energy;
 }
 
-function speechOnly(samples: Float32Array): Float32Array | undefined {
+export function speechOnly(samples: Float32Array): Float32Array | undefined {
   const frames = Math.floor(samples.length / SPLIT_WINDOW_SAMPLES);
   const loudness = new Float64Array(frames);
   for (let frame = 0; frame < frames; frame += 1)
@@ -391,7 +393,7 @@ function withEndSilence(part: Float32Array): Float32Array {
   return padded;
 }
 
-function splitIntoParts(
+export function splitIntoParts(
   samples: Float32Array,
   { maximumSamples, splitSearchSamples }: typeof WINDOWED_PARTS,
 ): Float32Array[] {
