@@ -675,7 +675,12 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   const salesSnapshot = options.snapshots ? undefined : snapshots.sales;
   if (salesSnapshot && salesSnapshot.messages.length === 0) salesSnapshot.messages = previewWorkRunMessages();
   let updateStatus = clone(options.updateStatus ?? STORY_UPDATE_STATUS);
-  let updatePreference: UpdatePreference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false };
+  let updatePreference: UpdatePreference = {
+    autoDownload: true,
+    allowRemoteUpdates: true,
+    autoInstall: false,
+    autoUpdateProviders: false,
+  };
   const usage = clone(options.usage ?? STORY_USAGE);
   const usageResets = new Map<string, number>();
   let agentCounter = agents.length;

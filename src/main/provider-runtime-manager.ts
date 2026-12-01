@@ -105,6 +105,7 @@ interface ProviderRuntimeManagerEvents {
 
 export interface ProviderRuntimeManagerOptions {
   isProviderOn?: (provider: AgentProviderId) => boolean;
+  autoUpdateProviders?: boolean;
   root: string;
   downloadRoot?: string;
   platform?: NodeJS.Platform;
@@ -170,11 +171,13 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   #checkRetentionMs = VERSION_RETENTION_MS;
   #revision = 0;
   #stopping = false;
+  #autoUpdateProviders: boolean;
   readonly #declined = new Map<ManagedRuntimeId, string>();
 
   constructor(options: ProviderRuntimeManagerOptions) {
     super();
     this.#isProviderOn = options.isProviderOn ?? (() => true);
+    this.#autoUpdateProviders = options.autoUpdateProviders ?? true;
     this.#root = options.root;
     this.#downloads = options.downloadRoot ?? join(options.root, ".downloads");
     this.#updateRuntime = options.updateRuntime ?? ((_runtime, install) => install().pipe(Effect.asVoid));
@@ -462,7 +465,18 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     );
   }
 
+  setAutoUpdateProviders(enabled: boolean): void {
+    if (this.#autoUpdateProviders === enabled) return;
+    this.#autoUpdateProviders = enabled;
+    this.#revision += 1;
+    this.emit("status", this.getStatus());
+    if (enabled && this.#target && !this.#stopping) {
+      Effect.runFork(Effect.forkIn(this.#startAutomaticUpdates(this.#target), this.#scope));
+    }
+  }
+
   #updatesAutomatically(provider: ManagedProviderId, target: RuntimeTarget): boolean {
+    if (!this.#autoUpdateProviders) return false;
     const { phase, version } = this.#statuses[provider];
     const offered = this.#targetSpec(provider, target).version;
     return (

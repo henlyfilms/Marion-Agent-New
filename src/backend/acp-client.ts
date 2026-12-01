@@ -524,7 +524,11 @@ export interface AcpProviderOptions {
 
 export type AcpCliRunner = (
   argv: readonly string[],
-  options: { readonly timeoutMs: number; readonly cwd?: string | undefined },
+  options: {
+    readonly timeoutMs: number;
+    readonly cwd?: string | undefined;
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  },
 ) => Effect.Effect<string, ProviderClientOperationError>;
 
 export class AcpAgentClient extends EventEmitter<ClientEvents> {
@@ -1242,7 +1246,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           const readRateLimits = this.options.readRateLimits;
           const response = readRateLimits
             ? yield* readRateLimits(this.#requireConnection(), this.#requestedModel(params), (argv, options) =>
-                this.#transport.run(argv, options.timeoutMs, options.cwd),
+                this.#transport.run(argv, options.timeoutMs, options.cwd, options.env),
               ).pipe(
                 Effect.timeoutOrElse({
                   duration: timeoutMs ?? this.#requestTimeoutMs,

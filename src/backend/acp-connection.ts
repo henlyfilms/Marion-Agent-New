@@ -188,6 +188,7 @@ export class AcpConnection {
     argv: readonly string[],
     timeoutMs: number,
     cwd?: string,
+    env?: Readonly<Record<string, string | undefined>>,
   ): Effect.fn.Return<string, ProviderClientOperationError> {
     const { stdout } = yield* Effect.tryPromise({
       try: (signal) => {
@@ -196,13 +197,14 @@ export class AcpConnection {
         return execFileAsync(target.command, target.args, {
           signal,
           timeout: timeoutMs,
-          maxBuffer: 64 * 1024,
+          maxBuffer: 128 * 1024,
           ...(cwd === undefined ? {} : { cwd }),
           env: {
             ...process.env,
             ...cliPathEnvironment(this.options.cli),
             ...this.options.env,
             ...this.options.extraEnv?.(),
+            ...env,
           },
           windowsHide: true,
         });

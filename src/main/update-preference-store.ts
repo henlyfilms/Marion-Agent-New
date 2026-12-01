@@ -6,7 +6,12 @@ import { readPreferenceFile, writePreferenceFile } from "./preference-file";
 
 export const UPDATE_PREFERENCE_FILE = "marion-update-preference-v1.json";
 
-const DEFAULT_PREFERENCE: UpdatePreference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false };
+const DEFAULT_PREFERENCE: UpdatePreference = {
+  autoDownload: true,
+  allowRemoteUpdates: true,
+  autoInstall: false,
+  autoUpdateProviders: false,
+};
 
 export const readUpdatePreference = Effect.fn("readUpdatePreference")((path: string) =>
   readPreferenceFile(path, (parsed): UpdatePreference => {
@@ -19,6 +24,9 @@ export const readUpdatePreference = Effect.fn("readUpdatePreference")((path: str
         ? parsed.allowRemoteUpdates
         : DEFAULT_PREFERENCE.allowRemoteUpdates,
       autoInstall: isBoolean(parsed.autoInstall) ? parsed.autoInstall : DEFAULT_PREFERENCE.autoInstall,
+      autoUpdateProviders: isBoolean(parsed.autoUpdateProviders)
+        ? parsed.autoUpdateProviders
+        : DEFAULT_PREFERENCE.autoUpdateProviders,
     };
   }).pipe(
     Effect.catch((failure) => {

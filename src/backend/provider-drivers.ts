@@ -1023,7 +1023,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             ? Effect.succeed({ rateLimits: null, rateLimitsByLimitId: null })
             : readAntigravityUsage(runCli, {
                 cli,
-                flags: antigravityFolderFlags({ ...process.env, ...context.accountEnvironment }),
+                tokenFile: antigravityTokenFile(context),
                 cwd: discoveryFolder("antigravity"),
                 model,
               }),

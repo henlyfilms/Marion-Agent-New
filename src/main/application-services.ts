@@ -1138,6 +1138,7 @@ export async function createApplicationServices({
   });
   const providerRuntimes = new ProviderRuntimeManager({
     isProviderOn: (provider) => !providerUse.off().includes(provider),
+    autoUpdateProviders: updatePreference.autoUpdateProviders,
     root: providerRuntimesRoot,
     downloadRoot: providerDownloads,
     hermesInstaller,
@@ -2873,6 +2874,9 @@ export async function createApplicationServices({
     preference: updatePreference,
     savePreference: (change) => writeUpdatePreference(updatePreferenceFile, change),
     log: (message) => logger.info(message),
+  });
+  requestedUpdate.on("preference", (preference) => {
+    providerRuntimes.setAutoUpdateProviders(preference.autoUpdateProviders);
   });
   teardown.push(TEARDOWN_ORDER.requestedUpdate, "the requested update", () =>
     Effect.runPromise(requestedUpdate.dispose()),

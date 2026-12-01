@@ -177,18 +177,26 @@
 }
 
 .window-rail-button.window-rail-usage {
+  gap: 0;
+  padding: 0;
   border-radius: var(--marion-radius-pill);
 }
 
 .window-rail-button .window-rail-usage-ring {
   position: absolute;
-  inset: 1px;
+  inset: 0;
+  margin: auto;
+  display: block;
   width: 34px;
   height: 34px;
   transform: rotate(-90deg);
 }
 
 .window-rail-button .window-rail-usage-logo {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
   width: var(--marion-icon-xs);
   height: var(--marion-icon-xs);
   overflow: visible;
