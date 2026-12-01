@@ -11,6 +11,11 @@ import {
 import { createSignal, createStore, flush, onSettled } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { accountPort } from "./account-port";
+import {
+  createUsageHoverRefreshGuard,
+  DEFAULT_USAGE_HOVER_COOLDOWN_MS,
+  hasSuccessfulUsageReading,
+} from "./usage-hover-refresh";
 
 const UNREADABLE_PROFILE: OwnerProfile = { id: LOCAL_OWNER_ID, name: null, avatarUrl: null, chatColor: null };
 
@@ -22,7 +27,8 @@ const Auth = createSimpleContext({
       targetKey: string | null;
       data: AccountUsage | null;
       refreshRevision: number;
-    }>({ targetKey: null, data: null, refreshRevision: 0 });
+      lastRefreshedAt: number | null;
+    }>({ targetKey: null, data: null, refreshRevision: 0, lastRefreshedAt: null });
     let accountUsageRequestGeneration = 0;
     let accountUsageTarget: string | null = null;
     let accountUsageEventIds = new Set<string>();
@@ -53,21 +59,36 @@ const Auth = createSimpleContext({
     const accountUsage = () => accountUsageState.data;
     const accountUsageRefreshRevision = () => accountUsageState.refreshRevision;
     const accountUsageTargetKey = () => accountUsageState.targetKey;
+    const accountUsageLastRefreshedAt = () => accountUsageState.lastRefreshedAt;
+
+    const hoverRefresh = createUsageHoverRefreshGuard({
+      refresh: (targetKey) => refreshAccountUsage(targetKey),
+      cooldownMs: DEFAULT_USAGE_HOVER_COOLDOWN_MS,
+      onRefreshed: (timestamp) => {
+        setAccountUsageState((state) => {
+          state.lastRefreshedAt = timestamp;
+        });
+      },
+    });
 
     function selectAccountUsageTarget(targetKey: string | null): void {
       if (accountUsageTarget === targetKey) return;
       accountUsageTarget = targetKey;
       accountUsageRequestGeneration += 1;
+      hoverRefresh.reset();
       setAccountUsageState((state) => {
         state.targetKey = targetKey;
+        state.lastRefreshedAt = null;
       });
     }
 
     function invalidateAccountUsage(): void {
       accountUsageRequestGeneration += 1;
+      hoverRefresh.reset();
       setAccountUsageState((state) => {
         state.data = null;
         state.refreshRevision += 1;
+        state.lastRefreshedAt = null;
       });
     }
 
@@ -88,6 +109,7 @@ const Auth = createSimpleContext({
         }
         state.data = { limits: [...byId.values()] };
       });
+      if (hasSuccessfulUsageReading(usage)) hoverRefresh.markRefreshed();
     }
 
     async function refreshAccountUsage(targetKey: string): Promise<AccountUsage> {
@@ -104,8 +126,13 @@ const Auth = createSimpleContext({
           }
           state.data = { limits: [...byId.values()] };
         });
+        if (hasSuccessfulUsageReading(usage)) hoverRefresh.markRefreshed();
       }
       return usage;
+    }
+
+    function refreshAccountUsageIfStale(cooldownMs = DEFAULT_USAGE_HOVER_COOLDOWN_MS): Promise<boolean> {
+      return hoverRefresh.trigger(accountUsageState.targetKey, cooldownMs);
     }
 
     return {
@@ -113,10 +140,12 @@ const Auth = createSimpleContext({
       accountUsage,
       accountUsageRefreshRevision,
       accountUsageTargetKey,
+      accountUsageLastRefreshedAt,
       selectAccountUsageTarget,
       invalidateAccountUsage,
       applyAccountUsage,
       refreshAccountUsage,
+      refreshAccountUsageIfStale,
       updateOwnerName,
       updateOwnerAvatar,
       setChatColor,
