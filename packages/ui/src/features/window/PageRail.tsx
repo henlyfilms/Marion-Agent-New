@@ -494,6 +494,8 @@ export interface PageRailProps {
   hiddenItems?: readonly PageRailHideableItem[] | undefined;
   onHiddenChange?: ((item: PageRailHideableItem, hidden: boolean) => void) | undefined;
   onSettings: (button: HTMLElement) => void;
+  uiMode?: "simple" | "advanced" | undefined;
+  onToggleUiMode?: (() => void) | undefined;
   settingsNotice?: string | undefined;
   help: JSX.Element;
   server?: JSX.Element;
@@ -849,6 +851,17 @@ export function PageRail(props: PageRailProps) {
               )}
             </Show>
             <Show when={shown("help")}>{props.help}</Show>
+            <Show when={props.onToggleUiMode}>
+              {(onToggleUiMode) => (
+                <RailButton
+                  label={props.uiMode === "simple" ? t("app.rail.switchToAdvanced") : t("app.rail.switchToSimple")}
+                  current={props.uiMode === "simple"}
+                  onClick={() => onToggleUiMode()()}
+                >
+                  <Sparkles aria-hidden="true" />
+                </RailButton>
+              )}
+            </Show>
             <RailButton
               label={
                 props.settingsNotice

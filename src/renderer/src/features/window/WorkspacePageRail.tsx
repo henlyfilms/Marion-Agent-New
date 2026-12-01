@@ -1,11 +1,13 @@
 import { isUpdateActivePhase } from "@marion/contracts/ipc";
 import { PageRail, type PageRailPage } from "@marion/ui/features/window/PageRail";
 import { useText } from "@marion/ui/text";
+import { createEffect } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
+import { isPageAllowedInUiMode } from "../../ui-mode";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgents } from "../agents/agents-context";
@@ -92,6 +94,15 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     }
     return page;
   };
+  const simpleMode = () => layout.uiMode() === "simple";
+  createEffect(
+    () => [windowPage.page(), layout.uiMode()] as const,
+    ([page, mode]) => {
+      if (!isPageAllowedInUiMode(page, mode)) {
+        windowPage.showAgents();
+      }
+    },
+  );
   return (
     <PageRail
       hidden={props.hidden}
@@ -102,30 +113,40 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       usageLastRefreshedAt={auth.accountUsageLastRefreshedAt()}
       onUsageHover={() => void auth.refreshAccountUsageIfStale()}
       customAgentUsage={localAgentUsage()}
-      mediaCredits={mediaCredits()}
-      onMediaCredits={(provider) => {
-        setPendingPluginConnect(false);
-        setPendingPluginSlug(provider);
-        setSkillsMarketplaceOpen(true);
-      }}
+      mediaCredits={simpleMode() ? [] : mediaCredits()}
+      onMediaCredits={
+        simpleMode()
+          ? undefined
+          : (provider) => {
+              setPendingPluginConnect(false);
+              setPendingPluginSlug(provider);
+              setSkillsMarketplaceOpen(true);
+            }
+      }
       onAgents={() => windowPage.showAgents()}
-      onWorkflows={() => windowPage.openWorkflows(null)}
-      onPreloadWorkflows={() => void WorkflowsPage.preload()}
-      onSchedule={windowPage.openSchedule}
+      onWorkflows={simpleMode() ? undefined : () => windowPage.openWorkflows(null)}
+      onPreloadWorkflows={simpleMode() ? undefined : () => void WorkflowsPage.preload()}
+      onSchedule={simpleMode() ? undefined : windowPage.openSchedule}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
       tasksBadge={tasksWaitingCount()}
-      onSessions={windowPage.openSessions}
+      onSessions={simpleMode() ? undefined : windowPage.openSessions}
       onUsage={windowPage.openUsage}
-      onStats={windowPage.openStats}
-      onLibrary={serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
-      onProviders={openProviders()}
-      onCrm={crmRailAction()}
-      onCrmConnectors={crmConnectorsAction()}
+      onStats={simpleMode() ? undefined : windowPage.openStats}
+      onLibrary={simpleMode() ? undefined : serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
+      onProviders={simpleMode() ? undefined : openProviders()}
+      onCrm={simpleMode() ? undefined : crmRailAction()}
+      onCrmConnectors={simpleMode() ? undefined : crmConnectorsAction()}
       hiddenItems={layout.railHidden()}
       onHiddenChange={layout.setRailHidden}
-      onMarketplace={() => {
-        setSkillsMarketplaceOpen(true);
-      }}
+      onMarketplace={
+        simpleMode()
+          ? undefined
+          : () => {
+              setSkillsMarketplaceOpen(true);
+            }
+      }
+      uiMode={layout.uiMode()}
+      onToggleUiMode={layout.toggleUiMode}
       onSettings={(button) => (updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button))}
       settingsNotice={updateNotice()}
       logo={logo()}

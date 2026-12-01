@@ -22,6 +22,7 @@
 @import "@marion/ui/features/agents/avatar-editor.css";
 @import "@marion/ui/features/agents/berry-avatar.css";
 @import "./styles/app-shell.css";
+@import "./styles/ui-mode.css";
 @import "@marion/ui/features/sidebar/sidebar-working-badge.css";
 @import "@marion/ui/features/sidebar/sidebar-felt-badges.css";
 @import "@marion/ui/features/sidebar/sidebar-filter.css";

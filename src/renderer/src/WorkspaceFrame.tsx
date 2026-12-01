@@ -58,6 +58,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
       ref={platform.setAppFrameElement}
       data-window-page={props.windowPage}
       data-window-page-kind={windowPageKind(props.windowPage)}
+      data-ui-mode={layout.uiMode()}
       class={[
         "app-frame",
         props.class,
