@@ -1729,7 +1729,7 @@ export class MarionToolRouter {
 
     if (params.tool === "start_new_chat") {
       const agent = this.#store.list().find((candidate) => candidate.id === senderAgentId);
-      if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults()))
+      if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults(), this.#approvalAutomation.fullAccess()))
         return marionToolFailure(
           "The user has not allowed you to start a new chat. Ask the user to allow it in your settings, or to start a new chat there.",
         );

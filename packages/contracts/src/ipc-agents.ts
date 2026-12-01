@@ -68,7 +68,7 @@ const MAX_AUTOMATION_RUNS_PER_HOUR = 10_000;
 
 export const DEFAULT_AGENT_DEFAULTS: AgentDefaults = {
   allowAutomation: false,
-  allowNewChat: false,
+  allowNewChat: true,
   quickAcknowledgement: false,
   planStartAfterMs: DEFAULT_PLAN_START_AFTER_MS,
   automationRunsPerHour: DEFAULT_AUTOMATION_RUNS_PER_HOUR,
@@ -112,8 +112,13 @@ export function agentAutomationAllowed(
   return agent.allowAutomation ?? defaults.allowAutomation;
 }
 
-export function agentNewChatAllowed(agent: { allowNewChat?: boolean | undefined }, defaults: AgentDefaults): boolean {
-  return agent.allowNewChat ?? defaults.allowNewChat;
+export function agentNewChatAllowed(
+  agent: { allowNewChat?: boolean | undefined },
+  defaults: AgentDefaults,
+  ownerFullAccess = false,
+): boolean {
+  if (agent.allowNewChat !== undefined) return agent.allowNewChat;
+  return ownerFullAccess || defaults.allowNewChat;
 }
 
 export function agentQuickAcknowledgementEnabled(
