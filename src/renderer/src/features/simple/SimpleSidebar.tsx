@@ -26,7 +26,7 @@ import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
 import { useSidebar } from "../sidebar/sidebar-context";
-import { collectWaitingOnYou } from "../tasks/waiting-on-you";
+import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
 import { useWindowPage } from "../window/window-page-context";
 
 function accountInitials(account: OwnerProfile): string {
@@ -354,8 +354,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               }}
             >
               <ListChecks aria-hidden="true" />
-              <Show when={tasksWaitingCount() > 0}>
-                <span class="simple-footer-badge">{tasksWaitingCount()}</span>
+              <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
+                {(badge) => <span class="simple-footer-badge">{badge()}</span>}
               </Show>
             </LabelTooltipTrigger>
           </LabelTooltip>

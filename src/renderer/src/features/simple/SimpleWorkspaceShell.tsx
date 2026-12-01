@@ -64,7 +64,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
             class="simple-mobile-back"
             aria-label={t("app.simple.backToChats")}
             onClick={() => {
-              if (pageOpen()) windowPage.showAgents();
+              if (props.windowPage !== "agents") windowPage.showAgents();
               setMobileChatOpen(false);
             }}
           >
@@ -72,20 +72,22 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
           </Button>
         </div>
 
-        <div
-          class="simple-main-panes server-connection-workspace"
-          inert={pageOpen()}
-          aria-hidden={pageOpen() ? "true" : undefined}
-        >
-          {props.connection}
-          <div class="server-connection-content" hidden={props.initialLoading}>
-            {props.children}
+        <div class="simple-main-content">
+          <div
+            class="simple-main-panes server-connection-workspace"
+            inert={pageOpen()}
+            aria-hidden={pageOpen() ? "true" : undefined}
+          >
+            {props.connection}
+            <div class="server-connection-content" hidden={props.initialLoading}>
+              {props.children}
+            </div>
           </div>
-        </div>
 
-        <Show when={pageOpen()}>
-          <div class="conversation-panel window-page simple-page-view">{props.page}</div>
-        </Show>
+          <Show when={pageOpen()}>
+            <div class="conversation-panel window-page simple-page-view">{props.page}</div>
+          </Show>
+        </div>
       </div>
 
       {props.after}

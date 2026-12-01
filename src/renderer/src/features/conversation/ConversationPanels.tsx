@@ -388,7 +388,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     () => ({ expanded: browserExpandedOpen(), suspended: props.globalOverlayOpen }),
     ({ expanded, suspended }) => {
       if (!expanded || suspended) return;
-      const frame = conversationPanelElement()?.closest<HTMLElement>(".app-frame");
+      const frame = conversationPanelElement()?.closest<HTMLElement>(".app-frame, .simple-shell");
       if (!frame) return;
       const wasInert = frame.inert;
       frame.inert = true;
