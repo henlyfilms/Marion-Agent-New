@@ -2,6 +2,7 @@ import { ProviderLogo } from "@marion/brand";
 import {
   type AgentReasoningEffort,
   type ConversationMemoryChange,
+  type ConversationWorkRunContext,
   countConversationMemoryChanges,
   isAgentProvider,
 } from "@marion/contracts/ipc";
@@ -13,6 +14,7 @@ import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { Brain, ChevronRight, Puzzle, Sparkles } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
+import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { ActivityShine } from "./ActivityShine";
 import { useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
@@ -233,6 +235,8 @@ export function AgentStepsDisclosure(props: {
   trace?: AgentStepsTrace | undefined;
   facts?: AgentStepsFacts | undefined;
   list?: boolean | undefined;
+  context?: ConversationWorkRunContext | null | undefined;
+  plan?: WorkRunPlanUsage | null | undefined;
 }) {
   const text = useText();
   const duration = useDuration();
@@ -284,34 +288,39 @@ export function AgentStepsDisclosure(props: {
   return (
     <Show when={props.steps.length > 0}>
       <div class="agent-steps" data-open={open() ? "" : undefined} data-work-card="true">
-        <Button
-          type="button"
-          variant="ghost"
-          class="agent-steps-header"
-          aria-expanded={expanded()}
-          aria-controls={controls()}
-          aria-haspopup={popup()}
-          onClick={activate}
-        >
-          <Show when={runtimeProvider()}>
-            {(provider) => <ProviderLogo provider={provider()} class="agent-work-card-logo" />}
+        <div class="agent-steps-bar">
+          <Button
+            type="button"
+            variant="ghost"
+            class="agent-steps-header"
+            aria-expanded={expanded()}
+            aria-controls={controls()}
+            aria-haspopup={popup()}
+            onClick={activate}
+          >
+            <Show when={runtimeProvider()}>
+              {(provider) => <ProviderLogo provider={provider()} class="agent-work-card-logo" />}
+            </Show>
+            <span class="agent-steps-summary">{stepsSummary(props.steps, text)}</span>
+            <Show when={props.facts}>
+              {(facts) => (
+                <>
+                  <Show when={facts().failed > 0}>
+                    <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failed })}</Badge>
+                  </Show>
+                  <Show when={facts().runtime}>
+                    {(runtime) => <span class="agent-steps-model">{runtimeLabel(runtime(), text)}</span>}
+                  </Show>
+                  <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>
+                </>
+              )}
+            </Show>
+            <ChevronRight class="agent-steps-chevron" aria-hidden="true" />
+          </Button>
+          <Show when={props.context || props.plan}>
+            <WorkRunMeters usage={null} context={props.context} plan={props.plan} live={false} size="sm" />
           </Show>
-          <span class="agent-steps-summary">{stepsSummary(props.steps, text)}</span>
-          <Show when={props.facts}>
-            {(facts) => (
-              <>
-                <Show when={facts().failed > 0}>
-                  <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failed })}</Badge>
-                </Show>
-                <Show when={facts().runtime}>
-                  {(runtime) => <span class="agent-steps-model">{runtimeLabel(runtime(), text)}</span>}
-                </Show>
-                <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>
-              </>
-            )}
-          </Show>
-          <ChevronRight class="agent-steps-chevron" aria-hidden="true" />
-        </Button>
+        </div>
         <Show when={traceUsed() && props.trace}>
           {(trace) => {
             const spans = createMemo(() => trace().spans());
