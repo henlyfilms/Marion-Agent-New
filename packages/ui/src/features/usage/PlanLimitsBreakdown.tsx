@@ -2,6 +2,7 @@ import { ProviderLogo } from "@marion/brand";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { Button, Gauge, RefreshCw } from "../../index";
 import { useText } from "../../text";
+import { formatUsageRefreshedAt } from "../account/AccountUsageDetails";
 import {
   type AccountUsageProviderRow,
   type AccountUsageWindowRow,
@@ -17,6 +18,7 @@ export interface PlanLimitsBreakdownProps {
   rows: readonly AccountUsageProviderRow[];
   loading?: boolean | undefined;
   error?: string | null | undefined;
+  lastRefreshedAt?: number | null | undefined;
   onRefresh?: (() => void) | undefined;
 }
 
@@ -74,6 +76,7 @@ export function PlanLimitsBreakdown(props: PlanLimitsBreakdownProps) {
   const clock = window.setInterval(() => setNow(Date.now()), RESET_CLOCK_MS);
   onCleanup(() => window.clearInterval(clock));
   const visibleRows = () => visiblePlanLimitRows(props.rows);
+  const refreshedLabel = () => formatUsageRefreshedAt(props.lastRefreshedAt, now(), text);
   return (
     <section class="plan-limits-breakdown" aria-label={t("usage.planLimits.title")}>
       <div class="plan-limits-header">
@@ -81,7 +84,7 @@ export function PlanLimitsBreakdown(props: PlanLimitsBreakdownProps) {
           <Gauge aria-hidden="true" />
           <div>
             <h3>{t("usage.planLimits.title")}</h3>
-            <p class="plan-limits-subtitle">{t("usage.planLimits.subtitle")}</p>
+            <p class="plan-limits-subtitle">{refreshedLabel() ?? t("usage.planLimits.subtitle")}</p>
           </div>
         </div>
         <Show when={props.onRefresh}>

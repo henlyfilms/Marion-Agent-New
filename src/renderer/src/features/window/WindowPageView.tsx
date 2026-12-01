@@ -65,6 +65,7 @@ export function WindowPageView() {
                         rows: planLimitRows(),
                         loading: refreshingLimits(),
                         error: limitsError(),
+                        lastRefreshedAt: auth.accountUsageLastRefreshedAt(),
                         onRefresh: refreshPlanLimits,
                       }
                     : undefined

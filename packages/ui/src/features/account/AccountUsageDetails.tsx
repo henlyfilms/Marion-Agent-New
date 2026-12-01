@@ -15,6 +15,17 @@ import {
 
 const RESET_CLOCK_MS = 30_000;
 
+export function formatUsageRefreshedAt(
+  timestamp: number | null | undefined,
+  now: number,
+  text: Pick<ReturnType<typeof useText>, "t" | "format">,
+): string | null {
+  if (timestamp == null || !Number.isFinite(timestamp)) return null;
+  if (Math.abs(now - timestamp) < 60_000) return text.t("usage.refreshedJustNow");
+  const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(timestamp));
+  return text.t("usage.refreshedAt", { time });
+}
+
 export function AccountUsageDetails(props: {
   rows: AccountUsageProviderRow[];
   loading: boolean;
@@ -23,6 +34,7 @@ export function AccountUsageDetails(props: {
   refreshDisabled: boolean;
   onRefresh: () => void;
   title: JSX.Element;
+  lastRefreshedAt?: number | null | undefined;
 }) {
   const text = useText();
   const { t } = text;
@@ -30,6 +42,7 @@ export function AccountUsageDetails(props: {
   const [now, setNow] = createSignal(Date.now());
   const clock = window.setInterval(() => setNow(Date.now()), RESET_CLOCK_MS);
   onCleanup(() => window.clearInterval(clock));
+  const refreshedLabel = () => formatUsageRefreshedAt(props.lastRefreshedAt, now(), text);
   const fades = createScrollFades();
   onCleanup(() => fades.stop());
   createEffect(
@@ -118,6 +131,7 @@ export function AccountUsageDetails(props: {
         </ul>
       </Show>
       <Show when={props.error}>{(message) => <p class="account-usage-popover-error">{message()}</p>}</Show>
+      <Show when={refreshedLabel()}>{(label) => <p class="account-usage-empty">{label()}</p>}</Show>
     </>
   );
 }
