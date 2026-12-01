@@ -1,0 +1,186 @@
+.plan-limits-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-4);
+  padding: var(--marion-space-5);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-surface);
+}
+
+.plan-limits-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--marion-space-3);
+}
+
+.plan-limits-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--marion-space-2);
+}
+
+.plan-limits-heading > svg {
+  margin-top: 2px;
+  color: var(--marion-text-secondary);
+  flex-shrink: 0;
+}
+
+.plan-limits-heading h3 {
+  margin: 0;
+  font-size: var(--marion-text-lg);
+  font-weight: var(--marion-weight-semibold);
+  color: var(--marion-text-primary);
+}
+
+.plan-limits-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--marion-text-sm);
+  color: var(--marion-text-secondary);
+}
+
+.plan-limits-error,
+.plan-limits-empty {
+  margin: 0;
+  font-size: var(--marion-text-sm);
+  color: var(--marion-text-secondary);
+}
+
+.plan-limits-error {
+  color: var(--marion-danger);
+}
+
+.plan-limits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--marion-space-4);
+}
+
+.plan-limits-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-3);
+  padding: var(--marion-space-4);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-canvas);
+}
+
+.plan-limits-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--marion-space-2);
+}
+
+.plan-limits-card-provider {
+  display: flex;
+  align-items: center;
+  gap: var(--marion-space-2);
+  min-width: 0;
+}
+
+.plan-limits-card-provider strong {
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-semibold);
+  color: var(--marion-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-limits-card-summary {
+  font-size: var(--marion-text-xs);
+  font-weight: var(--marion-weight-medium);
+  color: var(--marion-text-secondary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.plan-limits-card-summary[data-tone="warning"] {
+  color: var(--marion-warning);
+}
+
+.plan-limits-provider-logo {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.plan-limits-card-summary[data-tone="critical"] {
+  color: var(--marion-danger);
+}
+
+.plan-limits-card-empty {
+  margin: 0;
+  font-size: var(--marion-text-sm);
+  color: var(--marion-text-muted);
+}
+
+.plan-limits-windows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-3);
+}
+
+.plan-limits-window {
+  display: flex;
+  flex-direction: column;
+  gap: var(--marion-space-1);
+}
+
+.plan-limits-window-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--marion-space-2);
+  font-size: var(--marion-text-sm);
+}
+
+.plan-limits-window-label {
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-medium);
+}
+
+.plan-limits-window-values {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--marion-space-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--marion-text-primary);
+}
+
+.plan-limits-window-left {
+  font-size: var(--marion-text-xs);
+  color: var(--marion-text-secondary);
+}
+
+.plan-limits-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-bg-control);
+  overflow: hidden;
+}
+
+.plan-limits-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--marion-accent);
+  transition: width var(--marion-duration-normal) var(--marion-ease-out);
+}
+
+.plan-limits-window[data-tone="warning"] .plan-limits-bar-fill {
+  background: var(--marion-warning);
+}
+
+.plan-limits-window[data-tone="critical"] .plan-limits-bar-fill {
+  background: var(--marion-danger);
+}
+
+.plan-limits-window-reset {
+  font-size: var(--marion-text-xs);
+  color: var(--marion-text-muted);
+}

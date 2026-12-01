@@ -1,10 +1,12 @@
 import { useText } from "@marion/ui/text";
-import { Loading, Match, Show, Switch } from "solid-js";
+import { createSignal, Loading, Match, Show, Switch } from "solid-js";
 import { AgentUsagePanel, CrmPage, LibraryPanel, StatsPage, WorkflowsPage } from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
+import { useAuth } from "../account/account-context";
 import { SchedulePanel } from "../schedule/SchedulePanel";
 import { useServers } from "../servers/servers-context";
 import { SessionsPanel } from "../sessions/SessionsPanel";
+import { usePlanLimitRows } from "../usage/plan-limit-rows";
 import { UsageMachine } from "../usage/UsageMachine";
 import { useUsage } from "../usage/usage-context";
 import { SettingsPage } from "./SettingsPage";
@@ -14,7 +16,23 @@ export function WindowPageView() {
   const { t } = useText();
   const windowPage = useWindowPage();
   const usage = useUsage();
-  const { servers } = useServers();
+  const auth = useAuth();
+  const planLimitRows = usePlanLimitRows();
+  const { servers, activeServer } = useServers();
+  const [refreshingLimits, setRefreshingLimits] = createSignal(false);
+  const [limitsError, setLimitsError] = createSignal<string | null>(null);
+  const refreshPlanLimits = () => {
+    const targetKey = auth.accountUsageTargetKey();
+    if (!targetKey || refreshingLimits()) return;
+    setRefreshingLimits(true);
+    setLimitsError(null);
+    void auth
+      .refreshAccountUsage(targetKey)
+      .catch((error: unknown) => {
+        setLimitsError(error instanceof Error ? error.message : t("usage.planLimits.unavailable"));
+      })
+      .finally(() => setRefreshingLimits(false));
+  };
   const settingsKind = (): SettingsKind | null => {
     const page = windowPage.page();
     if (page === "settings") return "personal";
@@ -41,6 +59,16 @@ export function WindowPageView() {
                 agentId={usage.state.agentId}
                 onBack={usage.closeUsage}
                 machine={<UsageMachine serverId={serverId()} />}
+                planLimits={
+                  serverId() === activeServer()?.id
+                    ? {
+                        rows: planLimitRows(),
+                        loading: refreshingLimits(),
+                        error: limitsError(),
+                        onRefresh: refreshPlanLimits,
+                      }
+                    : undefined
+                }
               />
             </Loading>
           }
