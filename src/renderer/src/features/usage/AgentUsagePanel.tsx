@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@marion/ui";
 import { AgentUsageReport } from "@marion/ui/features/usage/AgentUsageReport";
+import { PlanLimitsBreakdown, type PlanLimitsBreakdownProps } from "@marion/ui/features/usage/PlanLimitsBreakdown";
 import {
   type UsageAgentLabel,
   type UsageMetric,
@@ -45,6 +46,7 @@ interface AgentUsagePanelProps {
   onBack: () => void;
   port?: UsagePort;
   machine?: JSX.Element;
+  planLimits?: PlanLimitsBreakdownProps | undefined;
 }
 interface UsageState {
   range: HostAnalyticsInput;
@@ -227,13 +229,17 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
             variant="outline"
             label={t("usage.panel.refresh")}
             disabled={state.phase === "loading"}
-            onClick={() => void load()}
+            onClick={() => {
+              void load();
+              props.planLimits?.onRefresh?.();
+            }}
           >
             <RefreshCw />
           </IconButton>
         </div>
       </PageHeader>
       <div ref={reportBody} class="agent-usage-body" aria-busy={state.phase === "loading" ? "true" : "false"}>
+        <Show when={props.planLimits}>{(limits) => <PlanLimitsBreakdown {...limits()} />}</Show>
         <Show when={state.phase === "loading" && !state.result}>
           <div class="agent-usage-loading" role="status">
             <span>{t("usage.panel.loading")}</span>
