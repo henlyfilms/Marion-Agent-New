@@ -217,6 +217,32 @@
   color: var(--marion-danger-text);
 }
 
+.tasks-page-waiting-row {
+  display: flex;
+  align-items: center;
+  gap: var(--marion-space-2);
+}
+
+.tasks-page-waiting-main.ui-button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tasks-page-waiting-dot {
+  width: 8px;
+  height: 8px;
+  justify-self: center;
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-warning);
+}
+
+.tasks-page-waiting-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--marion-space-1);
+}
+
 .tasks-page-show-all.ui-button {
   align-self: flex-start;
   color: var(--marion-text-muted);

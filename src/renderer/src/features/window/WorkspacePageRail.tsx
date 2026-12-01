@@ -5,11 +5,15 @@ import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
+import { useTurns } from "../../turns";
+import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
+import { useAgents } from "../agents/agents-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasStorage } from "../files/storage-usage";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { collectWaitingOnYou } from "../tasks/waiting-on-you";
 import { useUpdates } from "../updates/updates-context";
 import { useWhatsNew } from "../updates/whats-new-context";
 import { usePlanLimitRows } from "../usage/plan-limit-rows";
@@ -35,6 +39,19 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     return info && info.platform !== "darwin" ? { variant: info.variant } : undefined;
   };
   const usageRows = usePlanLimitRows();
+  const { agentList } = useAgents();
+  const agentTasks = useAgentTasks();
+  const { approvals, pendingPrompts } = useTurns();
+  const tasksWaitingCount = () => {
+    const agents = agentList();
+    const tasks = agents.flatMap((agent) => agentTasks.snapshot(agent.id)?.tasks ?? []);
+    return collectWaitingOnYou({
+      approvals: approvals(),
+      pendingPrompts: pendingPrompts(),
+      agents,
+      tasks,
+    }).length;
+  };
   const mediaCredits = createWorkflowMediaCredits(
     () => (windowPage.page() === "workflows" ? usage.state.serverId : null),
     desktopMediaCredits,
@@ -92,6 +109,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onPreloadWorkflows={() => void WorkflowsPage.preload()}
       onSchedule={windowPage.openSchedule}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
+      tasksBadge={tasksWaitingCount()}
       onSessions={windowPage.openSessions}
       onUsage={windowPage.openUsage}
       onStats={windowPage.openStats}

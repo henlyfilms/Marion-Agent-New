@@ -11,6 +11,7 @@ import {
   AUTOMATIC_VOICE_LANGUAGE,
   customProviderOfModel,
   isCustomProviderHarness,
+  LOCAL_SERVER_ID,
   type McpSignInRelayPage,
   relayableSignInLink,
   type UpdateAgentInput,
@@ -61,6 +62,7 @@ import type {
   RightPanelMode,
   SidePanelPane,
 } from "./conversation-types";
+import { createOfflinePromptQueue, OFFLINE_PROMPT_QUEUE_STORAGE_KEY } from "./offline-prompt-queue";
 import {
   clearQuotedTextHighlight,
   highlightQuotedText,
@@ -1301,6 +1303,50 @@ export function createConversationViewScope(props: ConversationProps) {
     const key = draftHeldPromptKey();
     return key !== null && key === openPromptKey() ? undefined : promptComposerAnswer();
   };
+  const offlineQueue = createOfflinePromptQueue({
+    isHealthy: (serverId) =>
+      props.server && props.server.id === serverId ? props.server.state === "online" : serverId === LOCAL_SERVER_ID,
+    send: (item) =>
+      props.onSendMessage(
+        item.text,
+        [],
+        item.replyToMessageId,
+        { agentId: item.agentId, serverId: item.serverId },
+        item.clientMessageId,
+      ),
+    onItemRejected: (item, error) =>
+      setComposerErrorForTarget({ agentId: item.agentId, serverId: item.serverId }, error),
+  });
+  const triggerOfflineFlush = () => {
+    offlineQueue.syncFromStorage();
+    if (typeof navigator === "undefined" || navigator.onLine) void offlineQueue.flush();
+  };
+  const onOfflineVisibility = () => {
+    if (document.visibilityState === "visible") triggerOfflineFlush();
+  };
+  const onOfflineStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === OFFLINE_PROMPT_QUEUE_STORAGE_KEY) {
+      offlineQueue.syncFromStorage();
+    }
+  };
+  const offlineRetryTimer = window.setInterval(() => {
+    if (offlineQueue.items().length > 0 && (typeof navigator === "undefined" || navigator.onLine)) {
+      void offlineQueue.flush();
+    }
+  }, 10_000);
+  window.addEventListener("online", triggerOfflineFlush);
+  window.addEventListener("focus", triggerOfflineFlush);
+  window.addEventListener("storage", onOfflineStorage);
+  document.addEventListener("visibilitychange", onOfflineVisibility);
+  onCleanup(() => {
+    window.clearInterval(offlineRetryTimer);
+    window.removeEventListener("online", triggerOfflineFlush);
+    window.removeEventListener("focus", triggerOfflineFlush);
+    window.removeEventListener("storage", onOfflineStorage);
+    document.removeEventListener("visibilitychange", onOfflineVisibility);
+  });
+  if (typeof navigator === "undefined" || navigator.onLine) void offlineQueue.flush();
+
   const actions = createComposerActions({
     props,
     attachmentBusy,
@@ -1380,6 +1426,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setConversationError,
     followSentMessage,
     pendingSends,
+    offlineQueue,
     attachmentPicker: () => attachmentPicker,
     promptComposerAnswer: composerPromptAnswer,
   });
@@ -3040,6 +3087,7 @@ export function createConversationViewScope(props: ConversationProps) {
     cancelVoiceRecording,
     submitComposer,
     steerComposer,
+    offlineQueue,
     composerAnswersPrompt,
     submitting,
     unreadDividerVisible,

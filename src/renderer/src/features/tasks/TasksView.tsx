@@ -25,7 +25,13 @@ import type { ComposerPasteResult, ComposerSelection } from "@marion/ui/features
 import type { SendShortcut } from "@marion/ui/features/conversation/send-shortcut";
 import { AgentThreadView, type AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
 import { TaskAnswerCard, TaskPanel } from "@marion/ui/features/tasks/TaskPanel";
-import { TASKS_SIDE_DEFAULT, TASKS_SIDE_MIN, TasksPage, type TasksVoice } from "@marion/ui/features/tasks/TasksPage";
+import {
+  TASKS_SIDE_DEFAULT,
+  TASKS_SIDE_MIN,
+  TasksPage,
+  type TasksVoice,
+  type TasksWaitingItem,
+} from "@marion/ui/features/tasks/TasksPage";
 import { currentText } from "@marion/ui/text";
 import { appendVoiceTranscript } from "@marion/ui/voice-recording";
 import type { JSX } from "@solidjs/web";
@@ -46,6 +52,7 @@ import { toAgentMessages } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { readPanelWidth, savePanelWidth } from "../../components/panel-width-storage";
 import { usePlatform } from "../../platform";
+import type { PendingAttentionPrompts } from "../agents/agent-runtime-snapshot";
 import { readAgentSelection, writeAgentSelection } from "../agents/agent-selection";
 import { insertAtSelection, insertPastedText, rowAttachments } from "../conversation/composer-draft";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
@@ -57,6 +64,7 @@ import { useTurnTrace } from "../conversation/turn-trace";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import type { TaskEvent, TasksSource } from "./tasks-port";
+import { collectWaitingOnYou } from "./waiting-on-you";
 
 const UNDO_MS = 6_000;
 const TASK_AGENT_STORAGE_KEY = "marion:task-agent:v1";
@@ -101,11 +109,14 @@ interface TasksViewProps {
   mediaSource?: AttachmentMediaSource | undefined;
   downloads?: AttachmentDownloads | undefined;
   approvals: readonly AgentApproval[];
+  pendingPrompts?: PendingAttentionPrompts | undefined;
   onRespondApproval: (approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>;
+  isApprovalBusy?: ((approval: AgentApproval) => boolean) | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
   onRead?: ((input: AgentTaskInput, messageId: string) => void) | undefined;
   waitsForAnswer?: ((task: AgentTask) => boolean) | undefined;
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
+  onOpenWaitingAgent?: ((agentId: string) => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   responseStyle?: ResponseStyle | undefined;
 }
@@ -857,6 +868,23 @@ export function TasksView(props: TasksViewProps) {
     return current && task ? { task, pending: current.pending } : null;
   };
 
+  const mainChatWaitingItems = createMemo((): TasksWaitingItem[] =>
+    collectWaitingOnYou({
+      approvals: props.approvals,
+      pendingPrompts: props.pendingPrompts ?? {},
+      agents: props.agents,
+      tasks: tasks(),
+    })
+      .filter((item) => item.taskId === null)
+      .map((item) => ({
+        id: item.id,
+        kind: item.kind,
+        agentId: item.agentId,
+        title: item.title,
+        approval: item.approval,
+      })),
+  );
+
   const headerFrame = createPageHeaderFrame();
   return (
     <TasksPage
@@ -865,6 +893,10 @@ export function TasksView(props: TasksViewProps) {
       frame={headerFrame()}
       agents={props.agents}
       tasks={tasks()}
+      waitingItems={mainChatWaitingItems()}
+      onOpenWaitingAgent={props.onOpenWaitingAgent}
+      onRespondWaitingApproval={props.onRespondApproval}
+      isWaitingApprovalBusy={props.isApprovalBusy}
       loaded={props.agents.length > 0 && props.agents.every((agent) => state.snapshots[agent.id] !== undefined)}
       agentId={agentId()}
       onAgentChange={(id) => {

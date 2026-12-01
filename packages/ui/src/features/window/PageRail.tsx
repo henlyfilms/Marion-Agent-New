@@ -469,6 +469,7 @@ export interface PageRailProps {
   onWorkflows?: (() => void) | undefined;
   onPreloadWorkflows?: (() => void) | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
+  tasksBadge?: number | undefined;
   onSessions?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
   onUsage: (button: HTMLElement) => void;
@@ -494,6 +495,7 @@ interface RailPage {
   open: (button: HTMLElement) => void;
   preload?: (() => void) | undefined;
   menu?: readonly RailMenuItem[] | undefined;
+  badge?: string | undefined;
 }
 
 function RailMoreMenu(props: {
@@ -687,7 +689,15 @@ export function PageRail(props: PageRailProps) {
       });
     }
     if (onTasks) {
-      list.push({ id: "tasks", label: t("app.rail.tasks"), icon: ListChecks, open: onTasks });
+      const count = props.tasksBadge ?? 0;
+      const badge = count > 0 ? (count > 99 ? "99+" : String(Math.floor(count))) : undefined;
+      list.push({
+        id: "tasks",
+        label: count > 0 ? t("app.rail.tasksWaiting", { count: Math.floor(count) }) : t("app.rail.tasks"),
+        icon: ListChecks,
+        open: onTasks,
+        badge,
+      });
     }
     if (onSessions) {
       list.push({ id: "sessions", label: t("app.rail.sessions"), icon: Layers, open: onSessions });
@@ -766,6 +776,13 @@ export function PageRail(props: PageRailProps) {
                 onPreload={page().preload}
               >
                 <Dynamic component={page().icon} aria-hidden="true" />
+                <Show when={page().badge}>
+                  {(badge) => (
+                    <span class="window-rail-badge" aria-hidden="true">
+                      {badge()}
+                    </span>
+                  )}
+                </Show>
               </RailButton>
             )}
           </For>

@@ -1,4 +1,4 @@
-import type { AgentTask, DraftAttachment } from "@marion/contracts/ipc";
+import type { AgentApproval, AgentTask, DraftAttachment } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import {
   plainTaskTitle,
@@ -50,6 +50,14 @@ export interface TasksVoice {
   blocked?: boolean | undefined;
 }
 
+export interface TasksWaitingItem {
+  readonly id: string;
+  readonly kind: "approval" | "answer" | "takeover";
+  readonly agentId: string;
+  readonly title: string;
+  readonly approval?: AgentApproval | undefined;
+}
+
 interface TasksTook {
   task: AgentTask;
   pending: boolean;
@@ -61,6 +69,12 @@ interface TasksPageProps {
   frame?: PageHeaderFrame | undefined;
   agents: AgentProfile[];
   tasks: readonly AgentTask[];
+  waitingItems?: readonly TasksWaitingItem[] | undefined;
+  onOpenWaitingAgent?: ((agentId: string) => void) | undefined;
+  onRespondWaitingApproval?:
+    | ((approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>)
+    | undefined;
+  isWaitingApprovalBusy?: ((approval: AgentApproval) => boolean) | undefined;
   loaded?: boolean | undefined;
   agentId: string;
   onAgentChange: (agentId: string) => void;
@@ -307,61 +321,149 @@ const SECTION_TITLE = {
   closed: "conversation.threads.archived",
 } as const satisfies Record<TasksSectionId, AppTextKey>;
 
+function WaitingRow(props: {
+  item: TasksWaitingItem;
+  agent: AgentProfile | undefined;
+  onOpen?: (() => void) | undefined;
+  onRespondApproval?: ((approval: AgentApproval, decision: "accept" | "decline") => Promise<boolean>) | undefined;
+  busy?: boolean | undefined;
+}) {
+  const { t } = useText();
+  const status = () => {
+    if (props.item.kind === "approval") return t("conversation.tasks.state.waitingApproval");
+    if (props.item.kind === "takeover") return t("chat.activity.waitingForBrowser");
+    return t("conversation.tasks.state.waitingAnswer");
+  };
+  return (
+    <div class="tasks-page-waiting-row">
+      <Button
+        type="button"
+        variant="ghost"
+        class="tasks-page-row tasks-page-waiting-main"
+        aria-label={t("conversation.tasks.page.row", {
+          title: props.item.title,
+          agent: props.agent?.name ?? props.item.agentId,
+          status: status(),
+        })}
+        onClick={() => props.onOpen?.()}
+      >
+        <span class="tasks-page-waiting-dot" aria-hidden="true" />
+        <span class="tasks-page-row-title" title={props.item.title}>
+          {props.item.title}
+        </span>
+        <span class="tasks-page-status" data-tone="attention">
+          {status()}
+        </span>
+        <AgentAvatar agent={props.agent} class="tasks-page-avatar" />
+      </Button>
+      <Show when={props.item.approval && props.onRespondApproval}>
+        <div class="tasks-page-waiting-actions">
+          <Button
+            type="button"
+            variant="default"
+            size="xs"
+            disabled={props.busy}
+            onClick={() => {
+              const approval = props.item.approval;
+              if (approval) void props.onRespondApproval?.(approval, "accept");
+            }}
+          >
+            {t("prompt.approval.allow")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={props.busy}
+            onClick={() => {
+              const approval = props.item.approval;
+              if (approval) void props.onRespondApproval?.(approval, "decline");
+            }}
+          >
+            {t("prompt.approval.deny")}
+          </Button>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 function TasksList(props: TasksPageProps) {
   const { t } = useText();
   const ids = createUniqueId();
   const [view, setView] = createStore({ showAllClosed: false });
   const waitOf = (task: AgentTask) => props.waitOf?.(task);
   const sections = () => taskSections(props.tasks, view.showAllClosed, undefined, (task) => waitOf(task) !== undefined);
+  const waitingItems = () => props.waitingItems ?? [];
   return (
     <For each={sections()} keyed={(section) => section.id}>
-      {(section) => (
-        <Show when={section().tasks.length > 0}>
-          <section
-            class="tasks-page-section"
-            data-closed={section().id === "closed" ? "" : undefined}
-            aria-labelledby={`${ids}-${section().id}`}
-          >
-            <h3 id={`${ids}-${section().id}`} class="tasks-page-section-heading">
-              <span>{t(SECTION_TITLE[section().id])}</span>
-              <span class="tasks-page-count">{section().count}</span>
-            </h3>
-            <ul class="tasks-page-list">
-              <For each={section().tasks} keyed={(task) => task.id}>
-                {(task) => (
-                  <li data-arrived={props.took?.task.id === task().id ? "" : undefined}>
-                    <TaskRow
-                      task={task()}
-                      agent={agentOf(props.agents, task().agentId)}
-                      selected={props.selectedId === task().id}
-                      wait={waitOf(task())}
-                      onOpen={() => props.onSelect(props.selectedId === task().id ? null : task().id)}
-                    />
-                  </li>
-                )}
-              </For>
-            </ul>
-            <Show when={section().id === "closed" && section().count > TASKS_CLOSED_SHOWN}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                class="tasks-page-show-all"
-                aria-expanded={view.showAllClosed ? "true" : "false"}
-                onClick={() =>
-                  setView((draft) => {
-                    draft.showAllClosed = !draft.showAllClosed;
-                  })
-                }
-              >
-                {view.showAllClosed
-                  ? t("conversation.tasks.showLess")
-                  : t("conversation.tasks.showAll", { count: section().count })}
-              </Button>
-            </Show>
-          </section>
-        </Show>
-      )}
+      {(section) => {
+        const extraWaiting = () => (section().id === "needsYou" ? waitingItems() : []);
+        const totalCount = () => section().count + extraWaiting().length;
+        return (
+          <Show when={section().tasks.length > 0 || extraWaiting().length > 0}>
+            <section
+              class="tasks-page-section"
+              data-closed={section().id === "closed" ? "" : undefined}
+              aria-labelledby={`${ids}-${section().id}`}
+            >
+              <h3 id={`${ids}-${section().id}`} class="tasks-page-section-heading">
+                <span>{t(SECTION_TITLE[section().id])}</span>
+                <span class="tasks-page-count">{totalCount()}</span>
+              </h3>
+              <ul class="tasks-page-list">
+                <For each={extraWaiting()} keyed={(item) => item.id}>
+                  {(item) => (
+                    <li>
+                      <WaitingRow
+                        item={item()}
+                        agent={agentOf(props.agents, item().agentId)}
+                        onOpen={() => props.onOpenWaitingAgent?.(item().agentId)}
+                        onRespondApproval={props.onRespondWaitingApproval}
+                        busy={(() => {
+                          const approval = item().approval;
+                          return approval ? props.isWaitingApprovalBusy?.(approval) : false;
+                        })()}
+                      />
+                    </li>
+                  )}
+                </For>
+                <For each={section().tasks} keyed={(task) => task.id}>
+                  {(task) => (
+                    <li data-arrived={props.took?.task.id === task().id ? "" : undefined}>
+                      <TaskRow
+                        task={task()}
+                        agent={agentOf(props.agents, task().agentId)}
+                        selected={props.selectedId === task().id}
+                        wait={waitOf(task())}
+                        onOpen={() => props.onSelect(props.selectedId === task().id ? null : task().id)}
+                      />
+                    </li>
+                  )}
+                </For>
+              </ul>
+              <Show when={section().id === "closed" && section().count > TASKS_CLOSED_SHOWN}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="tasks-page-show-all"
+                  aria-expanded={view.showAllClosed ? "true" : "false"}
+                  onClick={() =>
+                    setView((draft) => {
+                      draft.showAllClosed = !draft.showAllClosed;
+                    })
+                  }
+                >
+                  {view.showAllClosed
+                    ? t("conversation.tasks.showLess")
+                    : t("conversation.tasks.showAll", { count: section().count })}
+                </Button>
+              </Show>
+            </section>
+          </Show>
+        );
+      }}
     </For>
   );
 }
@@ -511,7 +613,7 @@ function markComposerStuck(scroll: HTMLElement): void {
 export function TasksPage(props: TasksPageProps) {
   const { t } = useText();
   const headingId = createUniqueId();
-  const empty = () => props.loaded === true && props.tasks.length === 0;
+  const empty = () => props.loaded === true && props.tasks.length === 0 && (props.waitingItems?.length ?? 0) === 0;
   return (
     <section class="tasks-page" aria-labelledby={headingId} data-empty={empty() ? "" : undefined}>
       <div class="tasks-page-scroll" onScroll={(event) => markComposerStuck(event.currentTarget)}>
