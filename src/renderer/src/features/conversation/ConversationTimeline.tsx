@@ -3,6 +3,7 @@ import { chatVisualReply } from "@marion/contracts/chat-visual";
 import {
   type AgentApproval,
   type ConversationMessageSender,
+  type ConversationWorkRunContext,
   type ConversationWorkRunProvider,
   LOCAL_SERVER_ID,
   type MessageReaction,
@@ -96,7 +97,7 @@ import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-s
 import { createSubagentDock } from "./subagent-dock";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
-import { workRunSessionUsage } from "./work-run-session";
+import { agentSessionUsage, workRunSessionUsage } from "./work-run-session";
 
 function markerOnlyMessage(message: AgentMessage): boolean {
   return Boolean(message.actionMarker);
@@ -235,6 +236,31 @@ export function ConversationTimeline() {
   const controller = useConversationController();
   const auth = useAuth();
   const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
+  const liveWorkContext = createMemo<ConversationWorkRunContext | null>(() => {
+    const usage = props.contextState?.usage;
+    if (!usage || !Number.isFinite(usage.usedTokens) || !Number.isFinite(usage.windowTokens) || usage.windowTokens <= 0)
+      return null;
+    return { used: usage.usedTokens, window: usage.windowTokens };
+  });
+  const liveWorkPlan = createMemo(() =>
+    agentSessionUsage(auth.accountUsage(), props.agent?.provider, props.agent?.providerAccountId),
+  );
+  const latestStepsMessageId = createMemo(() => {
+    if (channel) return null;
+    const messages = props.messages;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const candidate = messages[index];
+      if (!candidate) continue;
+      if (
+        turnSteps.stepsAbove(candidate.id) ||
+        ((candidate.kind === "memory-changes" || candidate.kind === "thinking") &&
+          turnSteps.stepsOfTurn(candidate.turnId).length > 0)
+      ) {
+        return candidate.id;
+      }
+    }
+    return null;
+  });
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
@@ -1331,6 +1357,16 @@ export function ConversationTimeline() {
                           <AgentStepsDisclosure
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
                             defaultOpen={showAgentSteps()}
+                            context={
+                              !channel && (message() ?? initialMessage).id === latestStepsMessageId()
+                                ? liveWorkContext()
+                                : undefined
+                            }
+                            plan={
+                              !channel && (message() ?? initialMessage).id === latestStepsMessageId()
+                                ? liveWorkPlan()
+                                : undefined
+                            }
                           />
                         </article>
                       </ChatRowBoundary>
@@ -1431,6 +1467,8 @@ export function ConversationTimeline() {
                           channel && author().kind === "agent" ? author().name : undefined,
                         )}
                         facts={turnSteps.factsAbove(message()?.id)}
+                        context={!channel && message()?.id === latestStepsMessageId() ? liveWorkContext() : undefined}
+                        plan={!channel && message()?.id === latestStepsMessageId() ? liveWorkPlan() : undefined}
                       />
                     )}
                   </Show>
@@ -1767,6 +1805,8 @@ export function ConversationTimeline() {
                       plain={plainActivity()}
                       outputShown={activeTurnOutputShown()}
                       activity={activeStepActivity()}
+                      context={liveWorkContext()}
+                      plan={liveWorkPlan()}
                     />
                   )}
                 </Show>

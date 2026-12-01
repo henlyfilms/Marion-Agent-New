@@ -1,5 +1,5 @@
 import { ProviderLogo } from "@marion/brand";
-import { type AgentStepActivity, isAgentProvider } from "@marion/contracts/ipc";
+import { type AgentStepActivity, type ConversationWorkRunContext, isAgentProvider } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
@@ -8,6 +8,7 @@ import type { AgentProfile } from "../../data";
 import { ChevronDown } from "../../icons";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { ActivityShine } from "./ActivityShine";
 import { type AgentStep, AgentStepList } from "./AgentSteps";
 import { shortModelLabel } from "./short-model-label";
@@ -82,6 +83,8 @@ export function AgentActivityIndicator(props: {
   plain?: boolean | undefined;
   outputShown?: boolean | undefined;
   activity?: AgentStepActivity | null | undefined;
+  context?: ConversationWorkRunContext | null | undefined;
+  plan?: WorkRunPlanUsage | null | undefined;
 }) {
   const { t, format } = useText();
   let reviewDetail: string | null | undefined;
@@ -177,6 +180,15 @@ export function AgentActivityIndicator(props: {
               <span>{chip().model}</span>
             </span>
           )}
+        </Show>
+        <Show when={workCard() && (props.context || props.plan)}>
+          <WorkRunMeters
+            usage={null}
+            context={props.context}
+            plan={props.plan}
+            live={props.phase !== "exiting"}
+            size="sm"
+          />
         </Show>
         <Show when={elapsed()}>{(time) => <span class="agent-activity-elapsed">{time()}</span>}</Show>
       </AgentActivityBody>

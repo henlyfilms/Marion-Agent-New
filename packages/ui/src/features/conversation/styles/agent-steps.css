@@ -85,6 +85,18 @@
   margin-bottom: var(--marion-space-2);
 }
 
+.agent-steps-bar {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+}
+
+.agent-steps-bar .agent-steps-header {
+  flex: 1 1 auto;
+}
+
 .agent-steps .agent-steps-header {
   display: flex;
   height: auto;

@@ -35,6 +35,16 @@ const LIMIT_LABEL = {
 const SMALL_PERCENT = 1;
 const SMALL_COST = 0.01;
 
+export function hasWorkRunPlan(plan: WorkRunPlanUsage | null | undefined): plan is WorkRunPlanUsage {
+  return plan !== null && plan !== undefined && Number.isFinite(plan.usedPercent);
+}
+
+export function shouldShowWorkRunMeters(props: Pick<WorkRunMetersProps, "usage" | "context" | "plan">): boolean {
+  const hasUsage = props.usage !== null && props.usage !== undefined;
+  const hasContext = (props.context?.used ?? props.usage?.contextTokens ?? null) !== null;
+  return hasUsage || hasWorkRunPlan(props.plan) || hasContext;
+}
+
 export function WorkRunMeters(props: WorkRunMetersProps) {
   const { t, format } = useText();
   const percentText = (value: number) =>
@@ -90,8 +100,16 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
     const tokens = contextTokens();
     return tokens === null ? null : t("chat.workRun.meter.contextTokensLabel", { used: format.number(tokens) });
   };
-  const label = () => [usageLabel(), contextLabel()].filter((part): part is string => part !== null).join(". ");
-  const shown = () => (props.usage !== null && props.usage !== undefined) || contextTokens() !== null;
+  const planUsage = () => (hasWorkRunPlan(props.plan) ? props.plan : null);
+  const planLabel = () => {
+    const plan = planUsage();
+    if (!plan) return null;
+    const percent = format.percent(clampPercent(plan.usedPercent) / 100);
+    return t("chat.workRun.sessionUsage", { percent });
+  };
+  const label = () =>
+    [usageLabel() ?? planLabel(), contextLabel()].filter((part): part is string => part !== null).join(". ");
+  const shown = () => shouldShowWorkRunMeters(props);
   return (
     <Show when={shown()}>
       <LabelTooltip content={<WorkRunMetersDetail {...props} />} class="work-run-meters-tip" placement="bottom-end">
@@ -103,7 +121,20 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
           tabindex="0"
           aria-label={label()}
         >
-          <Show when={props.usage}>
+          <Show
+            when={props.usage}
+            fallback={
+              <Show when={planUsage()}>
+                {(plan) => (
+                  <span class="work-run-meter" data-meter="usage">
+                    <UsageWheel percent={clampPercent(plan().usedPercent)} size={props.size} live={props.live} />
+                    <b class="work-run-meter-value">{percentText(clampPercent(plan().usedPercent))}</b>
+                    <small class="work-run-meter-caption">{t("chat.workRun.meter.usage")}</small>
+                  </span>
+                )}
+              </Show>
+            }
+          >
             {(usage) => (
               <span class="work-run-meter" data-meter="usage">
                 <UsageWheel percent={usage().taskPercent} size={props.size} live={props.live} />
@@ -204,6 +235,9 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
               </small>
             </>
           )}
+        </Show>
+        <Show when={!detail.usage && plan()}>
+          <strong>{t(detail.live ? "chat.workRun.usage.titleLive" : "chat.workRun.usage.title")}</strong>
         </Show>
         <Show when={plan()}>{(line) => <small>{line()}</small>}</Show>
         <Show when={contextTokens() !== null}>

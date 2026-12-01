@@ -1,13 +1,11 @@
 import { isUpdateActivePhase } from "@marion/contracts/ipc";
 import { PageRail, type PageRailPage } from "@marion/ui/features/window/PageRail";
 import { useText } from "@marion/ui/text";
-import { createEffect } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
-import { isPageAllowedInUiMode } from "../../ui-mode";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgents } from "../agents/agents-context";
@@ -95,14 +93,6 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     return page;
   };
   const simpleMode = () => layout.uiMode() === "simple";
-  createEffect(
-    () => [windowPage.page(), layout.uiMode()] as const,
-    ([page, mode]) => {
-      if (!isPageAllowedInUiMode(page, mode)) {
-        windowPage.showAgents();
-      }
-    },
-  );
   return (
     <PageRail
       hidden={props.hidden}

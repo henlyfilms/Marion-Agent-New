@@ -1,0 +1,96 @@
+import type { OwnerProfile } from "@marion/contracts/ipc";
+import { Button, ChevronLeft } from "@marion/ui";
+import { useText } from "@marion/ui/text";
+import type { JSX } from "@solidjs/web";
+import { createSignal, type ParentProps, Show } from "solid-js";
+import { useLayout } from "../../layout";
+import { usePlatform } from "../../platform";
+import { useWindowPage, type WindowPage, windowPageKind } from "../window/window-page-context";
+import { SimpleSidebar } from "./SimpleSidebar";
+
+export type SimpleWorkspaceShellProps = ParentProps<{
+  account: () => OwnerProfile;
+  windowPage: WindowPage;
+  page?: JSX.Element;
+  connection?: JSX.Element;
+  initialLoading?: boolean;
+  after?: JSX.Element;
+}>;
+
+export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
+  const { t } = useText();
+  const layout = useLayout();
+  const platform = usePlatform();
+  const windowPage = useWindowPage();
+  const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
+
+  const pageOpen = () => windowPageKind(props.windowPage) !== "agents";
+  const mobileDetailShown = () => mobileChatOpen() || pageOpen();
+  const collapsed = () => layout.leftPanelNarrow();
+  const isDarwin = () => platform.appInfo()?.platform === "darwin";
+
+  const toggleCollapse = () => {
+    layout.setSidebarCollapsed(!collapsed());
+  };
+
+  return (
+    <div
+      ref={platform.setAppFrameElement}
+      data-ui-mode="simple"
+      data-window-page={props.windowPage}
+      data-window-page-kind={windowPageKind(props.windowPage)}
+      class={[
+        "simple-shell",
+        {
+          "simple-shell-platform-darwin": isDarwin(),
+          "simple-shell-mobile-chat": mobileDetailShown(),
+        },
+      ]}
+    >
+      <SimpleSidebar
+        account={props.account}
+        collapsed={collapsed}
+        onToggleCollapse={toggleCollapse}
+        onOpenChat={() => setMobileChatOpen(true)}
+        onOpenPage={() => setMobileChatOpen(true)}
+      />
+
+      <div class="simple-main">
+        <div class="simple-mobile-topbar">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="simple-mobile-back"
+            aria-label={t("app.simple.backToChats")}
+            onClick={() => {
+              if (props.windowPage !== "agents") windowPage.showAgents();
+              setMobileChatOpen(false);
+            }}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+        </div>
+
+        <div class="simple-main-content">
+          <div
+            class="simple-main-panes server-connection-workspace"
+            inert={pageOpen()}
+            aria-hidden={pageOpen() ? "true" : undefined}
+          >
+            {props.connection}
+            <div class="server-connection-content" hidden={props.initialLoading}>
+              {props.children}
+            </div>
+          </div>
+
+          <Show when={pageOpen()}>
+            <div class="conversation-panel window-page simple-page-view">{props.page}</div>
+          </Show>
+        </div>
+      </div>
+
+      {props.after}
+    </div>
+  );
+}

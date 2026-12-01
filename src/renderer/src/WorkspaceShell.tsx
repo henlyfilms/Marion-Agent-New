@@ -24,6 +24,7 @@ import { useServerScope } from "./features/servers/server-scope";
 import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
+import { SimpleWorkspaceShell } from "./features/simple/SimpleWorkspaceShell";
 import { TasksPanel } from "./features/tasks/TasksPanel";
 import { useUsage } from "./features/usage/usage-context";
 import { finishRestartedStart, startsAfterRestart } from "./features/window/restarted-start";
@@ -35,6 +36,7 @@ import { useWorkspaceShortcuts } from "./features/window/workspace-shortcuts";
 import { useLayout } from "./layout";
 import { usePlatform } from "./platform";
 import { startupLoadingScene } from "./startup-animation-preference";
+import { isPageAllowedInUiMode } from "./ui-mode";
 import { WorkspaceFrame } from "./WorkspaceFrame";
 import { WorkspaceOverlays } from "./WorkspaceOverlays";
 
@@ -88,6 +90,14 @@ export function WorkspaceShell(props: {
     () => usage.state.serverId !== null && usage.state.view === "crm" && usage.crmEnabled() === false,
     (unsupported) => {
       if (unsupported) usage.closeUsage();
+    },
+  );
+  createEffect(
+    () => [windowPage.page(), layout.uiMode()] as const,
+    ([page, mode]) => {
+      if (!isPageAllowedInUiMode(page, mode)) {
+        windowPage.showAgents();
+      }
     },
   );
   const connectionFailure = () => (scope.connection.failed ? scope.connection.failure : null);
@@ -180,6 +190,10 @@ export function WorkspaceShell(props: {
         return true;
       },
       toggleSidebar: () => {
+        if (layout.uiMode() === "simple") {
+          layout.setSidebarCollapsed(!layout.leftPanelNarrow());
+          return true;
+        }
         if (layout.sidebarClosed()) layout.expandSidebar();
         else layout.setSidebarClosed(true);
         return true;
@@ -192,71 +206,101 @@ export function WorkspaceShell(props: {
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
   }
 
+  const simpleMode = () => !chatWindow && layout.uiMode() === "simple";
+
+  const sharedConnectionNotices = () => (
+    <>
+      <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
+      <Show when={scope.loaded() && agentChatOpen()}>
+        <ConversationLoadNotice
+          name={activeAgent()?.name ?? ""}
+          loading={!activeConversation()?.loaded && activeConversation()?.loading === true}
+          error={activeConversation()?.loadError ?? null}
+          onRetry={retryConversationLoad}
+        />
+      </Show>
+      <Show when={scope.loaded() && scope.connection.panelsFailed}>
+        <ServerPanelLoadNotice
+          busy={scope.connection.panelsLoading}
+          onRetry={() => {
+            void scope.retryPanels();
+          }}
+        />
+      </Show>
+    </>
+  );
+
+  const sharedMainPanes = () => (
+    <>
+      <Show when={middlePane() === "tasks" ? usage.state.serverId : null}>
+        {(serverId) => (
+          <TasksPanel
+            serverId={serverId()}
+            hostName={servers().find((server) => server.id === serverId())?.name ?? t("app.page.serverFallback")}
+            onBack={usage.closeUsage}
+          />
+        )}
+      </Show>
+      <Show when={middlePane() === "agent-setup"}>
+        <WorkspaceAgentSetup />
+      </Show>
+      <Show when={agentChatOpen() && !chatHeld()}>
+        <WorkspaceConversation account={props.account} />
+      </Show>
+      <Show when={middlePane() === "channel"}>
+        <WorkspaceChannelConversation account={props.account} />
+      </Show>
+    </>
+  );
+
+  const sharedAfter = () => (
+    <>
+      <WorkspaceOverlays account={props.account} />
+      <Show when={!chatWindow}>
+        <AgentDockHost />
+      </Show>
+    </>
+  );
+
   return (
     <ConnectorsProvider>
       <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
-      <div class="app-window">
-        <WorkspacePageRail hidden={chatWindow} />
-        <WorkspaceFrame
-          class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
-          compact={layout.leftPanelCompact()}
-          initialLoading={!serversLoaded() || !scope.connection.synced}
-          connection={
+      <div class={["app-window", { "app-window-simple": simpleMode() }]}>
+        <Show
+          when={simpleMode()}
+          fallback={
             <>
-              <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
-              <Show when={scope.loaded() && agentChatOpen()}>
-                <ConversationLoadNotice
-                  name={activeAgent()?.name ?? ""}
-                  loading={!activeConversation()?.loaded && activeConversation()?.loading === true}
-                  error={activeConversation()?.loadError ?? null}
-                  onRetry={retryConversationLoad}
-                />
-              </Show>
-              <Show when={scope.loaded() && scope.connection.panelsFailed}>
-                <ServerPanelLoadNotice
-                  busy={scope.connection.panelsLoading}
-                  onRetry={() => {
-                    void scope.retryPanels();
-                  }}
-                />
-              </Show>
-            </>
-          }
-          windowPage={windowPage.page()}
-          left={
-            <Show when={!chatWindow}>
-              <WorkspaceSidebar />
-            </Show>
-          }
-          page={<WindowPageView />}
-          after={
-            <>
-              <WorkspaceOverlays account={props.account} />
-              <Show when={!chatWindow}>
-                <AgentDockHost />
-              </Show>
+              <WorkspacePageRail hidden={chatWindow} />
+              <WorkspaceFrame
+                class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
+                compact={layout.leftPanelCompact()}
+                initialLoading={!serversLoaded() || !scope.connection.synced}
+                connection={sharedConnectionNotices()}
+                windowPage={windowPage.page()}
+                left={
+                  <Show when={!chatWindow}>
+                    <WorkspaceSidebar />
+                  </Show>
+                }
+                page={<WindowPageView />}
+                after={sharedAfter()}
+              >
+                {sharedMainPanes()}
+              </WorkspaceFrame>
             </>
           }
         >
-          <Show when={middlePane() === "tasks" ? usage.state.serverId : null}>
-            {(serverId) => (
-              <TasksPanel
-                serverId={serverId()}
-                hostName={servers().find((server) => server.id === serverId())?.name ?? t("app.page.serverFallback")}
-                onBack={usage.closeUsage}
-              />
-            )}
-          </Show>
-          <Show when={middlePane() === "agent-setup"}>
-            <WorkspaceAgentSetup />
-          </Show>
-          <Show when={agentChatOpen() && !chatHeld()}>
-            <WorkspaceConversation account={props.account} />
-          </Show>
-          <Show when={middlePane() === "channel"}>
-            <WorkspaceChannelConversation account={props.account} />
-          </Show>
-        </WorkspaceFrame>
+          <SimpleWorkspaceShell
+            account={props.account}
+            windowPage={windowPage.page()}
+            initialLoading={!serversLoaded() || !scope.connection.synced}
+            connection={sharedConnectionNotices()}
+            page={<WindowPageView />}
+            after={sharedAfter()}
+          >
+            {sharedMainPanes()}
+          </SimpleWorkspaceShell>
+        </Show>
         <Show when={loadingCover()}>{connectionNotice(true)}</Show>
         <Show when={fullWindowLoading() && !loadingCover() && props.behindSplash?.()}>
           {connectionNotice(true, false)}
