@@ -297,7 +297,7 @@ import {
 } from "./agent/model-choice";
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
-import { agentWorkspaceConfined, setOwnerFullAccessSource } from "./agent/owner-full-access";
+import { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } from "./agent/owner-full-access";
 import type { PersonalToolsHost } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
@@ -5574,7 +5574,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #startRequestedNewChat(agentId: string, queuedRuns: readonly string[] = []): Effect.Effect<void> {
     if (!this.#requestedNewChats.has(agentId)) return Effect.void;
     const agent = this.#store.get(agentId);
-    if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults())) {
+    if (!agent || !agentNewChatAllowed(agent, this.#store.agentDefaults(), ownerFullAccess())) {
       this.#requestedNewChats.delete(agentId);
       return Effect.void;
     }

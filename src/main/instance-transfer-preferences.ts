@@ -101,8 +101,7 @@ export const applyPreferences = Effect.fn("InstanceTransfer.applyPreferences")(f
   if (value.fastMode === true && value.ultrafast === true) update.ultrafast = true;
   if (value.allowAutomation === false) update.allowAutomation = false;
   if (value.allowAutomation === true) warnings.push(sourceText("error.import.transferLocalScripts", { name }));
-  if (value.allowNewChat === false) update.allowNewChat = false;
-  if (value.allowNewChat === true) warnings.push(sourceText("error.import.transferAgentNewChats", { name }));
+  if (typeof value.allowNewChat === "boolean") update.allowNewChat = value.allowNewChat;
   if (isAgentBackupModels(value.backupModels)) update.backupModels = value.backupModels;
   if (Object.keys(update).length > 1) yield* step(agents.updateAgent(update));
   if (value.access === "workspace") yield* step(agents.updateAgent({ agentId: agent.id, access: "workspace" }));

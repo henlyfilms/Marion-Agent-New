@@ -308,7 +308,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     permission: untrack(() => currentPermission()),
     computerUse: true,
     allowAutomation: false,
-    allowNewChat: false,
+    allowNewChat: true,
     quickAcknowledgement: false,
     memory: true,
     browserProfile: "shared",
