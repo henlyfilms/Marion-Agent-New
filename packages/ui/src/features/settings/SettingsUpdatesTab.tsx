@@ -251,6 +251,13 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
                 label={t("settings.updates.autoInstall.title")}
                 description={t("settings.updates.autoInstall.description")}
               />
+              <SwitchField
+                data-settings-row="settings.updates.autoUpdateProviders.title"
+                checked={props.value.autoUpdateProviders}
+                onChange={(checked) => props.onUpdateSetting("autoUpdateProviders", checked)}
+                label={t("settings.updates.autoUpdateProviders.title")}
+                description={t("settings.updates.autoUpdateProviders.description")}
+              />
             </>
           }
         >

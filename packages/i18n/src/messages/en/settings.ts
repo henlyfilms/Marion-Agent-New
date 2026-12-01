@@ -558,6 +558,9 @@ export const messages = defineMessages("settings", {
   "settings.updates.autoInstall.title": "Install updates automatically",
   "settings.updates.autoInstall.description":
     "Marion Agent restarts into a downloaded update when the agents are idle.",
+  "settings.updates.autoUpdateProviders.title": "Update providers automatically",
+  "settings.updates.autoUpdateProviders.description":
+    "Download and install new Claude, Codex, and Gemini CLI updates in the background.",
   "settings.updates.idleRestart.title": "Restart Marion Agent",
   "settings.updates.idleRestart.relaunchDescription":
     "Marion Agent restarts when no agent works. New routine runs wait until then.",

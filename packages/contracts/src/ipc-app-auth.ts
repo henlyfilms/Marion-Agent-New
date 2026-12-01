@@ -87,6 +87,7 @@ export interface UpdatePreference {
   autoDownload: boolean;
   allowRemoteUpdates: boolean;
   autoInstall: boolean;
+  autoUpdateProviders: boolean;
 }
 
 export type UpdatePreferenceChange = Partial<UpdatePreference>;

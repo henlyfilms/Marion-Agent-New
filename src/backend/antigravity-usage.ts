@@ -1,15 +1,22 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type AccountUsageGroup, type AccountUsageWindow, usageQuotaForModel } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Option, Result, Schema } from "effect";
 import type { AcpCliRunner } from "./acp-client";
+import { ANTIGRAVITY_TOKEN_FILE } from "./antigravity-token-import";
 import type { AgentCliInfo } from "./cli";
+import { isMissingFileError } from "./file-errors";
 import { type AccountRateLimitsReadResult, bindingWindow } from "./protocol";
 
 const logger = createMarionLogger("antigravity-usage");
 
 const ANTIGRAVITY_USAGE_TIMEOUT_MS = 12_000;
 const ANTIGRAVITY_USAGE_ARGS = ["--mode", "plan", "--print", "/usage", "--output-format", "json"] as const;
+const ANTIGRAVITY_CLI_APP_DATA = "antigravity-cli";
+const AUTH_REQUIRED_OUTPUT = /authentication required|not authenticated|sign in to antigravity/iu;
 const NAMED_WINDOW_MINS: Readonly<Record<string, number>> = {
   daily: 1_440,
   weekly: 10_080,
@@ -45,7 +52,7 @@ const decodeUsageGroup = Schema.decodeUnknownOption(UsageGroup);
 
 export interface AntigravityUsageRequest {
   readonly cli: Pick<AgentCliInfo, "executable" | "version">;
-  readonly flags: readonly string[];
+  readonly tokenFile: string;
   readonly cwd: string;
   readonly model: string | null;
 }
@@ -56,18 +63,33 @@ export const readAntigravityUsage = Effect.fn("Antigravity.readUsage")(function*
 ) {
   const cliKey = `${request.cli.executable}\u0000${request.cli.version}`;
   if (cliWithoutUsageCommand.has(cliKey)) return NO_USAGE;
+  const token = yield* readTokenFile(request.tokenFile);
+  if (token === null) return NO_USAGE;
+
+  const staged = yield* Effect.result(stageUsageHome(token));
+  if (Result.isFailure(staged)) {
+    logger.warn("Marion Agent could not stage the Gemini usage folder.", { cause: String(staged.failure) });
+    return NO_USAGE;
+  }
+  const tempHome = staged.success;
   const output = yield* Effect.result(
-    runCli([...request.flags, ...ANTIGRAVITY_USAGE_ARGS], {
+    runCli(ANTIGRAVITY_USAGE_ARGS, {
       timeoutMs: ANTIGRAVITY_USAGE_TIMEOUT_MS,
       cwd: request.cwd,
+      env: { HOME: tempHome, USERPROFILE: tempHome },
     }),
-  );
+  ).pipe(Effect.ensuring(Effect.promise(() => rm(tempHome, { recursive: true, force: true }).catch(() => undefined))));
+
   if (Result.isFailure(output)) {
     logger.warn("Gemini did not give its plan usage.", usageFailureFields(output.failure.cause));
     return NO_USAGE;
   }
   const groups = usageReportGroups(output.success);
   if (Option.isNone(groups)) {
+    if (AUTH_REQUIRED_OUTPUT.test(output.success)) {
+      logger.warn("Gemini asked to sign in before reporting plan usage.");
+      return NO_USAGE;
+    }
     cliWithoutUsageCommand.add(cliKey);
     logger.warn("Gemini gave no plan usage report. Marion Agent stops asking this CLI version.", {
       version: request.cli.version,
@@ -76,6 +98,34 @@ export const readAntigravityUsage = Effect.fn("Antigravity.readUsage")(function*
   }
   return antigravityRateLimits(groups.value, request.model);
 });
+
+function readTokenFile(path: string): Effect.Effect<string | null> {
+  return Effect.tryPromise(() => readFile(path, "utf8")).pipe(
+    Effect.map((content) => (content.trim() ? content : null)),
+    Effect.catch((error) => {
+      const cause = isDynamicRecord(error) && "cause" in error ? error.cause : error;
+      if (!isMissingFileError(cause)) {
+        logger.warn("Marion Agent could not read the Gemini sign-in token for usage.", { cause: String(cause) });
+      }
+      return Effect.succeed(null);
+    }),
+  );
+}
+
+function stageUsageHome(token: string): Effect.Effect<string, unknown> {
+  return Effect.tryPromise(async () => {
+    const tempHome = await mkdtemp(join(tmpdir(), "marion-antigravity-usage-"));
+    try {
+      const cliDir = join(tempHome, ".gemini", ANTIGRAVITY_CLI_APP_DATA);
+      await mkdir(cliDir, { recursive: true, mode: 0o700 });
+      await writeFile(join(cliDir, ANTIGRAVITY_TOKEN_FILE), token, { mode: 0o600 });
+      return tempHome;
+    } catch (error) {
+      await rm(tempHome, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+  });
+}
 
 function usageFailureFields(cause: unknown): { timedOut: boolean; exitCode: number | string | null } {
   if (!isDynamicRecord(cause)) return { timedOut: false, exitCode: null };
