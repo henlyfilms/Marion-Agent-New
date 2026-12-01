@@ -1,5 +1,6 @@
 import { SIDEBAR_UNASSIGNED_SECTION_ID, type SidebarLayoutSnapshot } from "@marion/contracts/ipc";
 import { type SidebarPinnedItem, withExecutiveFirst } from "./sidebar-pins";
+import type { SidebarChatOrder } from "./sidebar-types";
 
 export function sortByLayoutOrder<T extends { id: string }>(items: readonly T[], agentOrder: readonly string[]): T[] {
   const orderIndex = new Map(agentOrder.map((chatId, index) => [chatId, index]));
@@ -55,4 +56,57 @@ export function sidebarAgentOrder<T extends { id: string; executive?: boolean | 
   );
   const sectionIds = [...new Set([...view.layout.order, ...bySection.keys()])];
   return [...pinned, ...sectionIds.flatMap((sectionId) => bySection.get(sectionId) ?? []), ...hidden];
+}
+
+export type SortableSidebarChatItem =
+  | { kind: "agent"; id: string; agent: { name: string; provider: string } }
+  | { kind: "channel"; id: string; channel: { name: string } };
+
+function sidebarChatDisplayName(item: SortableSidebarChatItem): string {
+  return (item.kind === "agent" ? item.agent.name : item.channel.name).trim();
+}
+
+function compareDisplayName(left: SortableSidebarChatItem, right: SortableSidebarChatItem): number {
+  const nameDiff = sidebarChatDisplayName(left).localeCompare(sidebarChatDisplayName(right), undefined, {
+    sensitivity: "base",
+    numeric: true,
+  });
+  if (nameDiff !== 0) return nameDiff;
+  return left.id.localeCompare(right.id);
+}
+
+function sidebarChatProviderRank(item: SortableSidebarChatItem): { group: number; provider: string } {
+  if (item.kind !== "agent") return { group: 1, provider: "" };
+  const provider = String(item.agent.provider ?? "")
+    .trim()
+    .toLowerCase();
+  return { group: 0, provider };
+}
+
+export function sortSidebarChatItems<T extends SortableSidebarChatItem>(
+  items: readonly T[],
+  order: SidebarChatOrder,
+  options: {
+    activityById?: ReadonlyMap<string, number> | undefined;
+    unreadIds?: ReadonlySet<string> | undefined;
+  } = {},
+): T[] {
+  if (order === "manual" || order === "unread-group") return [...items];
+  if (order === "name") return [...items].sort(compareDisplayName);
+  if (order === "provider") {
+    return [...items].sort((left, right) => {
+      const leftRank = sidebarChatProviderRank(left);
+      const rightRank = sidebarChatProviderRank(right);
+      if (leftRank.group !== rightRank.group) return leftRank.group - rightRank.group;
+      const providerDiff = leftRank.provider.localeCompare(rightRank.provider, undefined, { sensitivity: "base" });
+      if (providerDiff !== 0) return providerDiff;
+      return compareDisplayName(left, right);
+    });
+  }
+  const activity = options.activityById;
+  const recent = [...items].sort((left, right) => (activity?.get(right.id) ?? 0) - (activity?.get(left.id) ?? 0));
+  if (order === "recent") return recent;
+  const unread = options.unreadIds;
+  if (!unread || unread.size === 0) return recent;
+  return [...recent.filter((item) => unread.has(item.id)), ...recent.filter((item) => !unread.has(item.id))];
 }

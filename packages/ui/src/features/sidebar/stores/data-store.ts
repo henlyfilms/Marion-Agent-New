@@ -11,7 +11,7 @@ import { createMemo, createSignal } from "solid-js";
 import type { AgentProfile } from "../../../data";
 import { currentText } from "../../../text";
 import { teamMemberName } from "../../team/TeamPersonAvatar";
-import { sidebarSectionResolver, sortByLayoutOrder } from "../sidebar-agent-order";
+import { sidebarSectionResolver, sortByLayoutOrder, sortSidebarChatItems } from "../sidebar-agent-order";
 import {
   SIDEBAR_NO_LIST_FILTER,
   type SidebarChatFacts,
@@ -272,15 +272,11 @@ export function createSidebarDataStore(deps: {
   };
   const filteredChats = createChatItems(
     () => ({ channels: filteredChannels(), agents: filteredAgents() }),
-    (items) => {
-      if (chatOrder() === "recent") return byRecent(items);
-      if (chatOrder() !== "unread-first") return items;
-      const recent = byRecent(items);
-      return [
-        ...recent.filter((item) => unreadIds().has(item.id)),
-        ...recent.filter((item) => !unreadIds().has(item.id)),
-      ];
-    },
+    (items) =>
+      sortSidebarChatItems(items, chatOrder(), {
+        activityById: activityById(),
+        unreadIds: unreadIds(),
+      }),
   );
   const waitingChats = createChatItems(() => ({
     channels: listedChannels().filter((channel) => chatWaits(channel.id) && chatShown(channel.id)),
