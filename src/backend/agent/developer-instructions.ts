@@ -25,7 +25,7 @@ import { automationRunCommand } from "../automation-command";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
-import { agentWorkspaceConfined } from "./owner-full-access";
+import { agentWorkspaceConfined, ownerFullAccess } from "./owner-full-access";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
 import { existingAgentFolders, unreachableAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
@@ -570,7 +570,9 @@ export function developerInstructions(
         : options.computerUseInOwnChat
           ? "This conversation runs next to your own chat, and only your own chat uses Computer Use. Here, do not control desktop applications outside the embedded browser or use another desktop-control plugin; when the task needs one, say so, so that the user can continue that step in your own chat."
           : "The user turned Computer Use off for you. Do not control desktop applications outside the embedded browser or use a desktop-control plugin. Delegate such work to a teammate with Computer Use on (marion.read_agent shows it); when none has it, say that the user can turn it on in your settings.",
-    ...(agentAutomationAllowed(agent, agentDefaults) ? [automationInstructions(agent.id, automationRoot)] : []),
+    ...(agentAutomationAllowed(agent, agentDefaults, ownerFullAccess())
+      ? [automationInstructions(agent.id, automationRoot)]
+      : []),
     ...(agentQuickAcknowledgementEnabled(agent, agentDefaults)
       ? [
           "Before a long task, such as a fix, a build, research, or a change in many files, describe and call marion.acknowledge_request first: it shows the user one acknowledgement line and your plan, and the work starts when the user presses start, or after the wait that the user set. Do not call it for a quick answer, a question, a small change, a routine run, or an external chat. The card is your first line; after it, do not repeat the plan as prose.",

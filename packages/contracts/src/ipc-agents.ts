@@ -108,8 +108,10 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
 export function agentAutomationAllowed(
   agent: { allowAutomation?: boolean | undefined },
   defaults: AgentDefaults,
+  ownerFullAccess = false,
 ): boolean {
-  return agent.allowAutomation ?? defaults.allowAutomation;
+  if (agent.allowAutomation !== undefined) return agent.allowAutomation;
+  return ownerFullAccess || defaults.allowAutomation;
 }
 
 export function agentNewChatAllowed(
