@@ -1,4 +1,5 @@
-import type { AgentStepActivity } from "@marion/contracts/ipc";
+import { ProviderLogo } from "@marion/brand";
+import { type AgentStepActivity, isAgentProvider } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
@@ -9,6 +10,7 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { ActivityShine } from "./ActivityShine";
 import { type AgentStep, AgentStepList } from "./AgentSteps";
+import { shortModelLabel } from "./short-model-label";
 
 export const AGENT_ACTIVITY_LABELS = [
   "Working on it…",
@@ -54,6 +56,19 @@ export function nextAgentActivityLabel(
 
 const ELAPSED_VISIBLE_AFTER_MS = 5_000;
 const PLAIN_ELAPSED_VISIBLE_AFTER_MS = 60_000;
+const WORK_CARD_ELAPSED_VISIBLE_AFTER_MS = 1_000;
+
+export function shouldRenderWorkCard(steps?: readonly AgentStep[] | null): boolean {
+  return (steps?.length ?? 0) > 0;
+}
+
+export function formatLiveWorkElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1_000));
+  const seconds = total % 60;
+  if (total < 60) return `${seconds}s`;
+  const minutes = Math.floor(total / 60);
+  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
 
 export function AgentActivityIndicator(props: {
   agent: AgentProfile | undefined;
@@ -93,10 +108,12 @@ export function AgentActivityIndicator(props: {
   const waiting = () => (props.waitingFor ? "true" : undefined);
   const plain = () => (props.plain ? "true" : undefined);
   const avatarActivity = () => (props.plain && !props.waitingFor ? (props.activity ?? null) : undefined);
-  const shownSteps = () => (props.plain && !props.stepsOpenByDefault ? undefined : props.steps);
+  const workCard = () => shouldRenderWorkCard(props.steps);
+  const shownSteps = () => (workCard() ? props.steps : undefined);
   const elapsedMs = createElapsed(() => (props.phase === "exiting" ? undefined : props.since));
   const elapsed = createMemo(() => {
     const ms = elapsedMs();
+    if (workCard()) return ms >= WORK_CARD_ELAPSED_VISIBLE_AFTER_MS ? formatLiveWorkElapsed(ms) : null;
     if (ms < (props.plain ? PLAIN_ELAPSED_VISIBLE_AFTER_MS : ELAPSED_VISIBLE_AFTER_MS)) return null;
     if (props.plain && (plainGeneralLabel() || (!props.waitingFor && detail() !== props.detail))) return null;
     const total = Math.floor(ms / 1_000);
@@ -105,12 +122,22 @@ export function AgentActivityIndicator(props: {
     const minutes = format.number(Math.floor(total / 60), { style: "unit", unit: "minute", unitDisplay: "narrow" });
     return `${minutes} ${seconds}`;
   });
+  const providerChip = () => {
+    const agent = props.agent;
+    if (!workCard() || !agent) return null;
+    const model = shortModelLabel(agent.provider, agent.model);
+    return {
+      provider: isAgentProvider(agent.provider) ? agent.provider : null,
+      model,
+    };
+  };
   return (
     <div
       class="agent-activity-entry"
       data-state={props.phase ?? "active"}
       data-waiting={waiting()}
       data-plain={plain()}
+      data-work-card={workCard() ? "true" : undefined}
     >
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true" aria-label={statusLabel()} />
       <AgentActivityBody
@@ -141,6 +168,16 @@ export function AgentActivityIndicator(props: {
             )}
           </Show>
         </Show>
+        <Show when={providerChip()}>
+          {(chip) => (
+            <span class="agent-work-card-runtime">
+              <Show when={chip().provider}>
+                {(provider) => <ProviderLogo provider={provider()} class="agent-work-card-logo" />}
+              </Show>
+              <span>{chip().model}</span>
+            </span>
+          )}
+        </Show>
         <Show when={elapsed()}>{(time) => <span class="agent-activity-elapsed">{time()}</span>}</Show>
       </AgentActivityBody>
     </div>
@@ -163,7 +200,7 @@ export function AgentActivityBody(props: {
     if (!has) setStepsChoice(undefined);
   });
   return (
-    <div class="agent-activity-body">
+    <div class="agent-activity-body" data-work-card={hasSteps() ? "true" : undefined}>
       <section
         class={props.class ? `agent-activity-content ${props.class}` : "agent-activity-content"}
         aria-label={t("chat.activity.current")}

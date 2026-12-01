@@ -1,5 +1,10 @@
-import type { AgentReasoningEffort, ConversationMemoryChange } from "@marion/contracts/ipc";
-import { countConversationMemoryChanges } from "@marion/contracts/ipc";
+import { ProviderLogo } from "@marion/brand";
+import {
+  type AgentReasoningEffort,
+  type ConversationMemoryChange,
+  countConversationMemoryChanges,
+  isAgentProvider,
+} from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { Badge } from "../../badge";
@@ -272,56 +277,65 @@ export function AgentStepsDisclosure(props: {
     setFocus(null);
     setChoice(!open());
   };
+  const runtimeProvider = () => {
+    const provider = props.facts?.runtime?.provider;
+    return provider && isAgentProvider(provider) ? provider : null;
+  };
   return (
-    <div class="agent-steps" data-open={open() ? "" : undefined}>
-      <Button
-        type="button"
-        variant="ghost"
-        class="agent-steps-header"
-        aria-expanded={expanded()}
-        aria-controls={controls()}
-        aria-haspopup={popup()}
-        onClick={activate}
-      >
-        <span class="agent-steps-summary">{stepsSummary(props.steps, text)}</span>
-        <Show when={props.facts}>
-          {(facts) => (
-            <>
-              <Show when={facts().failed > 0}>
-                <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failed })}</Badge>
-              </Show>
-              <Show when={facts().runtime}>
-                {(runtime) => <span class="agent-steps-model">{runtimeLabel(runtime(), text)}</span>}
-              </Show>
-              <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>
-            </>
-          )}
+    <Show when={props.steps.length > 0}>
+      <div class="agent-steps" data-open={open() ? "" : undefined} data-work-card="true">
+        <Button
+          type="button"
+          variant="ghost"
+          class="agent-steps-header"
+          aria-expanded={expanded()}
+          aria-controls={controls()}
+          aria-haspopup={popup()}
+          onClick={activate}
+        >
+          <Show when={runtimeProvider()}>
+            {(provider) => <ProviderLogo provider={provider()} class="agent-work-card-logo" />}
+          </Show>
+          <span class="agent-steps-summary">{stepsSummary(props.steps, text)}</span>
+          <Show when={props.facts}>
+            {(facts) => (
+              <>
+                <Show when={facts().failed > 0}>
+                  <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failed })}</Badge>
+                </Show>
+                <Show when={facts().runtime}>
+                  {(runtime) => <span class="agent-steps-model">{runtimeLabel(runtime(), text)}</span>}
+                </Show>
+                <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>
+              </>
+            )}
+          </Show>
+          <ChevronRight class="agent-steps-chevron" aria-hidden="true" />
+        </Button>
+        <Show when={traceUsed() && props.trace}>
+          {(trace) => {
+            const spans = createMemo(() => trace().spans());
+            return (
+              <TraceWaterfallDialog
+                open={traceOpenedAt() !== null}
+                onOpenChange={(next) => {
+                  if (!next) setTraceOpenedAt(null);
+                }}
+                spans={spans()}
+                now={traceOpenedAt() ?? 0}
+                keyboard={trace().keyboard}
+                canSelectSpan={canSelectSpan}
+                onSelectSpan={selectSpan}
+              />
+            );
+          }}
         </Show>
-        <ChevronRight class="agent-steps-chevron" aria-hidden="true" />
-      </Button>
-      <Show when={traceUsed() && props.trace}>
-        {(trace) => {
-          const spans = createMemo(() => trace().spans());
-          return (
-            <TraceWaterfallDialog
-              open={traceOpenedAt() !== null}
-              onOpenChange={(next) => {
-                if (!next) setTraceOpenedAt(null);
-              }}
-              spans={spans()}
-              now={traceOpenedAt() ?? 0}
-              keyboard={trace().keyboard}
-              canSelectSpan={canSelectSpan}
-              onSelectSpan={selectSpan}
-            />
-          );
-        }}
-      </Show>
-      <Show when={open()}>
-        <div class="agent-steps-panel">
-          <AgentStepList id={panelId} steps={props.steps} live={false} focus={focus()} />
-        </div>
-      </Show>
-    </div>
+        <Show when={open()}>
+          <div class="agent-steps-panel">
+            <AgentStepList id={panelId} steps={props.steps} live={false} focus={focus()} />
+          </div>
+        </Show>
+      </div>
+    </Show>
   );
 }
