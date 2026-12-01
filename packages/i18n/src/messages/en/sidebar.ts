@@ -32,6 +32,8 @@ export const messages = defineMessages("sidebar", {
   "sidebar.order.title": "Sort chats",
   "sidebar.order.manual": "Manual",
   "sidebar.order.recent": "Recent activity",
+  "sidebar.order.name": "Name (A–Z)",
+  "sidebar.order.provider": "Provider",
   "sidebar.order.unreadGroup": "Unread in a group",
   "sidebar.order.unreadFirst": "Unread first in folders",
   "sidebar.topbar.openSettings": "Open settings for {name}",
