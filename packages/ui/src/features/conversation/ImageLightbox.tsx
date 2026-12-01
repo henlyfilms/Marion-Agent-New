@@ -136,7 +136,15 @@ export function ImageGallery(props: {
         {(image, index) => {
           const box = () => layout().boxes[index];
           const [loaded, setLoaded] = createSignal(false);
-          const copy = () => copies()?.copyUrl(image());
+          const [copyFailed, setCopyFailed] = createSignal(false);
+          const rawCopy = () => copies()?.copyUrl(image());
+          createEffect(
+            () => [image().id, rawCopy()] as const,
+            () => {
+              setCopyFailed(false);
+            },
+          );
+          const copy = () => (copyFailed() ? undefined : rawCopy());
           const url = createSteadyImageUrl(() => copy() ?? image().previewUrl);
           const key = () => url() ?? image().id;
           const isMissing = () => missing[key()] === true;
@@ -198,11 +206,15 @@ export function ImageGallery(props: {
                       element = node;
                     }}
                     onLoad={(event) => measure(event.currentTarget)}
-                    onError={() =>
+                    onError={() => {
+                      if (!copyFailed() && untrack(rawCopy) && image().previewUrl) {
+                        setCopyFailed(true);
+                        return;
+                      }
                       setMissing((state) => {
                         state[key()] = true;
-                      })
-                    }
+                      });
+                    }}
                   />
                 </Show>
               </Button>
