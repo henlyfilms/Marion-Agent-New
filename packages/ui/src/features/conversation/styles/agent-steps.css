@@ -4,6 +4,31 @@
   overflow-clip-margin: var(--marion-space-3);
 }
 
+.agent-activity-body[data-work-card="true"] {
+  width: 100%;
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-card);
+  background: var(--marion-bg-surface);
+  padding: var(--marion-space-2-5) var(--marion-space-3);
+}
+
+.agent-work-card-runtime {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--marion-space-1);
+  margin-inline-start: auto;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-xs);
+  white-space: nowrap;
+}
+
+.agent-work-card-logo {
+  width: var(--marion-icon-xs);
+  height: var(--marion-icon-xs);
+  flex: 0 0 auto;
+  fill: currentcolor;
+}
+
 .agent-activity-entry[data-state="exiting"] .agent-activity-body {
   overflow-clip-margin: 0;
 }
@@ -49,6 +74,17 @@
   margin-bottom: var(--marion-space-1);
 }
 
+.agent-steps[data-work-card="true"] {
+  width: 100%;
+  justify-items: stretch;
+  gap: var(--marion-space-1-5);
+  border: 1px solid var(--marion-border-strong);
+  border-radius: var(--marion-radius-card);
+  background: var(--marion-bg-surface);
+  padding: var(--marion-space-2) var(--marion-space-3);
+  margin-bottom: var(--marion-space-2);
+}
+
 .agent-steps .agent-steps-header {
   display: flex;
   height: auto;
@@ -64,6 +100,12 @@
   font-weight: var(--marion-weight-regular);
   line-height: var(--marion-leading-md);
   text-align: start;
+}
+
+.agent-steps[data-work-card="true"] .agent-steps-header {
+  width: 100%;
+  margin-inline-start: 0;
+  padding: var(--marion-space-0-5) 0;
 }
 
 .agent-steps .agent-steps-header[aria-expanded="true"]:not(:hover) {
