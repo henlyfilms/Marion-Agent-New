@@ -53,6 +53,32 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
 
   return (
     <SettingsSection title={t("settings.updates.title")}>
+      <Show when={props.store.releaseBuild()}>
+        {(build) => (
+          <Alert tone="neutral" role="status">
+            <AlertIcon>
+              <Clock3 />
+            </AlertIcon>
+            <AlertContent>
+              <AlertTitle>
+                {build().status === "queued"
+                  ? t("settings.updates.releaseBuild.queuedTitle")
+                  : t("settings.updates.releaseBuild.buildingTitle")}
+              </AlertTitle>
+              <AlertDescription>
+                {build().commitTitle
+                  ? t("settings.updates.releaseBuild.descriptionWithCommit", { commit: build().commitTitle ?? "" })
+                  : t("settings.updates.releaseBuild.description")}
+              </AlertDescription>
+            </AlertContent>
+            <AlertActions>
+              <Button as="a" href={build().url} target="_blank" rel="noreferrer" variant="outline" size="sm">
+                {t("settings.updates.releaseBuild.view")}
+              </Button>
+            </AlertActions>
+          </Alert>
+        )}
+      </Show>
       <Show when={props.store.scheduledRestart()}>
         {(restart) => (
           <Alert tone="neutral" role="status">

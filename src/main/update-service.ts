@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type {
   IdleRestart,
+  ReleaseBuildStatus,
   ScheduledUpdateRestart,
   UpdateBusyPhase,
   UpdateFailureCode,
@@ -207,6 +208,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   #stagedVersion: string | null = null;
   #requiredVersion: string | null = null;
   #installReadyVersion: string | null = null;
+  #releaseBuild: ReleaseBuildStatus | null = null;
 
   constructor(updater: UpdateAdapter, options: UpdateServiceOptions) {
     super();
@@ -315,7 +317,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     if (this.#idleRestart) status.idleRestart = { ...this.#idleRestart, waitingFor: [...this.#idleRestart.waitingFor] };
     if (this.#stagedVersion && status.phase === "up-to-date") status.stagedVersion = this.#stagedVersion;
     if (this.#requiredVersion) status.requiredVersion = this.#requiredVersion;
+    if (this.#releaseBuild) status.releaseBuild = { ...this.#releaseBuild };
     return status;
+  }
+
+  setReleaseBuild(build: ReleaseBuildStatus | null): void {
+    this.#releaseBuild = build ? { ...build } : null;
+    this.emit("status", this.getStatus());
   }
 
   setRequiredVersion(version: string | null): void {

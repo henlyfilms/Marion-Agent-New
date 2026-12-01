@@ -307,7 +307,16 @@ export function decodeOwnerProfile(value: unknown): OwnerProfile {
 
 export function decodeUpdateStatus(value: unknown): UpdateStatus {
   const status = decodeRecord(value, "update status");
-  const { phase, errorCode, managedByHost, scheduledRestart, idleRestart, stagedVersion, requiredVersion } = status;
+  const {
+    phase,
+    errorCode,
+    managedByHost,
+    scheduledRestart,
+    idleRestart,
+    stagedVersion,
+    requiredVersion,
+    releaseBuild,
+  } = status;
   if (!isOneOf(UPDATE_PHASES, phase)) throw new Error("Invalid phase.");
   if (errorCode !== null && !isOneOf(["check_failed", "download_failed", "install_failed"] as const, errorCode)) {
     throw new Error("Invalid errorCode.");
@@ -328,6 +337,19 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
     ...(idleRestart === undefined ? {} : { idleRestart: decodeIdleRestart(idleRestart) }),
     ...(stagedVersion === undefined ? {} : { stagedVersion }),
     ...(requiredVersion === undefined ? {} : { requiredVersion }),
+    ...(releaseBuild === undefined ? {} : { releaseBuild: decodeReleaseBuild(releaseBuild) }),
+  };
+}
+
+function decodeReleaseBuild(value: unknown): NonNullable<UpdateStatus["releaseBuild"]> {
+  const build = decodeRecord(value, "release build");
+  const { status } = build;
+  if (!isOneOf(["queued", "in_progress"] as const, status)) throw new Error("Invalid release build status.");
+  return {
+    status,
+    url: requiredString(build, "url"),
+    startedAt: requiredString(build, "startedAt"),
+    commitTitle: nullableString(build, "commitTitle"),
   };
 }
 

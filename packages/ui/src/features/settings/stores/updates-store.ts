@@ -117,6 +117,7 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
 
   const [idleRestartBusy, setIdleRestartBusy] = createSignal(false);
   const idleRestart = () => (props.updateStatus.phase === "installing" ? undefined : props.updateStatus.idleRestart);
+  const releaseBuild = () => props.updateStatus.releaseBuild;
   const idleRestartInstalls = () => props.updateStatus.phase === "ready" && !presentation().managed;
   const idleRestartOffered = () => Boolean(props.onRestartWhenIdle) && props.updateStatus.phase !== "installing";
 
@@ -144,6 +145,7 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
     cancelling,
     cancelScheduledRestart,
     idleRestart,
+    releaseBuild,
     idleRestartInstalls,
     idleRestartOffered,
     idleRestartBusy,

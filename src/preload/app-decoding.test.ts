@@ -297,6 +297,19 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
       chatColor: "#3b82f6",
     } satisfies OwnerProfile,
   ],
+  [
+    "update status with an active GitHub release build",
+    decodeUpdateStatus,
+    {
+      ...updateStatus,
+      releaseBuild: {
+        status: "in_progress",
+        url: "https://github.com/henlyfilms/Marion-Agent-New/actions/runs/99",
+        startedAt: "2026-11-30T21:25:00Z",
+        commitTitle: "Ship updates",
+      },
+    } satisfies UpdateStatus,
+  ],
   ["update status", decodeUpdateStatus, updateStatus],
   ["host-managed update status", decodeUpdateStatus, { ...updateStatus, managedByHost: true } satisfies UpdateStatus],
   [

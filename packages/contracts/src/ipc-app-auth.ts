@@ -56,6 +56,13 @@ export function isUpdateActivePhase(phase: UpdatePhase): boolean {
   return ACTIVE_PHASES.has(phase);
 }
 
+export interface ReleaseBuildStatus {
+  status: "queued" | "in_progress";
+  url: string;
+  startedAt: string;
+  commitTitle: string | null;
+}
+
 export interface UpdateStatus {
   phase: UpdatePhase;
   currentVersion: string;
@@ -69,6 +76,7 @@ export interface UpdateStatus {
   idleRestart?: IdleRestart;
   stagedVersion?: string;
   requiredVersion?: string;
+  releaseBuild?: ReleaseBuildStatus;
 }
 
 export const IDLE_RESTART_TARGETS = ["relaunch", "update"] as const;
