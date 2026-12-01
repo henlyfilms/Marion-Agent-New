@@ -38,6 +38,7 @@ import {
 import { composerDraftKey } from "../conversation-keys";
 import { conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
+import type { OfflinePromptQueue } from "../offline-prompt-queue";
 import { conversationOwnerId } from "./composer-store";
 import type { PendingSend, PendingSendStore } from "./pending-send-store";
 
@@ -157,6 +158,7 @@ export interface ComposerActionsDeps {
   setConversationError: (target: ConversationTarget, message: string) => void;
   followSentMessage: () => void;
   pendingSends: PendingSendStore;
+  offlineQueue?: OfflinePromptQueue | undefined;
   attachmentPicker: () => HTMLInputElement | undefined;
   persistQueueEdit: boolean;
   promptComposerAnswer: () => QuestionPromptComposerAnswer | undefined;
@@ -813,6 +815,28 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     stopTeamTyping();
     deps.setComposerError(null, target);
     deps.clearConversationError(target);
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    const hasQueuedOffline = Boolean(
+      !deps.props.channel && deps.offlineQueue && deps.offlineQueue.itemsFor(target).length > 0,
+    );
+    if (!deps.props.channel && deps.offlineQueue && (offline || hasQueuedOffline)) {
+      if (draft.attachments.length > 0) {
+        deps.setComposerError(t("composer.offline.attachmentsNotQueued"), target);
+        return false;
+      }
+      const queuedOffline = deps.offlineQueue.enqueue({
+        serverId: target.serverId,
+        agentId: target.agentId,
+        text,
+        attachmentsCount: 0,
+        replyToMessageId: draft.replyToMessageId,
+      });
+      if (queuedOffline.queued) {
+        deps.clearSubmittedDraft(target, submittedSnapshot ?? draft);
+        if (!offline) void deps.offlineQueue.flush();
+        return true;
+      }
+    }
     queueSend(target, draft, text, voice, steer);
     deps.clearSubmittedDraft(target, submittedSnapshot ?? draft);
     return true;

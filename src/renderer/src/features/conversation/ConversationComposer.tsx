@@ -122,6 +122,7 @@ export function ConversationComposer() {
     cancelVoiceRecording,
     submitComposer,
     steerComposer,
+    offlineQueue,
     composerAnswersPrompt,
     submitting,
     rowDraftAttachments,
@@ -637,6 +638,42 @@ export function ConversationComposer() {
                 }
               />
             )}
+          </ComposerStackCard>
+          <ComposerStackCard
+            when={(() => {
+              const target = props.agent
+                ? { agentId: props.agent.id, serverId: props.server?.id ?? "local" }
+                : undefined;
+              const queued = offlineQueue.itemsFor(target);
+              return queued.length > 0 ? queued : undefined;
+            })()}
+          >
+            {(queued) => {
+              const first = () => queued()[0];
+              const preview = () => {
+                const text = first()?.text.trim() ?? "";
+                return text.length > 80 ? `${text.slice(0, 77)}…` : text;
+              };
+              return (
+                <ComposerNotice
+                  tone="info"
+                  title={t("composer.offline.queuedTitle", { count: queued().length })}
+                  body={t("composer.offline.queuedBody", { preview: preview() })}
+                  action={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      onClick={() => {
+                        for (const item of queued()) offlineQueue.remove(item.id);
+                      }}
+                    >
+                      {t("composer.offline.clear")}
+                    </Button>
+                  }
+                />
+              );
+            }}
           </ComposerStackCard>
           <ComposerStackCard when={feedbackFix()}>
             {(request) => (

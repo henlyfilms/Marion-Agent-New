@@ -50,6 +50,7 @@ export const messages = defineMessages("app", {
   "app.rail.agents": "Agents",
   "app.rail.schedule": "Schedule",
   "app.rail.tasks": "Threads",
+  "app.rail.tasksWaiting": "Threads ({count} waiting on you)",
   "app.rail.sessions": "Sessions",
   "app.rail.workflows": "Workflows",
   "app.rail.usage": "Usage",

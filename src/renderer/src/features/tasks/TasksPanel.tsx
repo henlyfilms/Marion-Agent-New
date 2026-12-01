@@ -22,6 +22,7 @@ import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
 import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./TasksView";
 import { desktopTasksSource } from "./tasks-port";
+import { createApprovalDecisionGuard } from "./waiting-on-you";
 
 const VOICE_TARGET_AGENT_ID = "tasks";
 
@@ -56,13 +57,26 @@ export function TasksPanel(props: TasksPanelProps) {
     },
   });
 
+  const approvalGuard = createApprovalDecisionGuard();
+  const [busyApprovals, setBusyApprovals] = createSignal(0);
   const respondApproval = (approval: AgentApproval, decision: "accept" | "decline") =>
-    respondToApprovalRequest(approval.agentId, approval.requestId, decision, {
-      onError: (error) => {
-        const { t, errorMessage } = currentText();
-        actionToast.error(errorMessage(error, t("app.errorStatus.approval")));
-      },
+    approvalGuard.run(approval.agentId, approval.requestId, async () => {
+      setBusyApprovals((n) => n + 1);
+      try {
+        return await respondToApprovalRequest(approval.agentId, approval.requestId, decision, {
+          onError: (error) => {
+            const { t, errorMessage } = currentText();
+            actionToast.error(errorMessage(error, t("app.errorStatus.approval")));
+          },
+        });
+      } finally {
+        setBusyApprovals((n) => n + 1);
+      }
     });
+  const isApprovalBusy = (approval: AgentApproval) => {
+    void busyApprovals();
+    return approvalGuard.isBusy(approval.agentId, approval.requestId);
+  };
 
   return (
     <TasksView
@@ -80,11 +94,16 @@ export function TasksPanel(props: TasksPanelProps) {
         discard: (id, serverId) => window.marion.agent.discardDraftAttachment(id, serverId),
       }}
       approvals={approvals()}
+      pendingPrompts={pendingPrompts()}
       waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
       onOpenInChat={(task) => {
         tabs.open(task.agentId, task.id);
         selectAgent(task.agentId);
       }}
+      onOpenWaitingAgent={(agentId) => {
+        selectAgent(agentId);
+      }}
+      isApprovalBusy={isApprovalBusy}
       sendShortcut={deviceSendShortcut(platform.appInfo()?.platform)}
       responseStyle={responseStyle()}
       onRead={(input, messageId) => threads.markTaskRead(input.agentId, input.taskId, messageId)}
