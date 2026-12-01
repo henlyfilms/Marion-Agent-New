@@ -1597,7 +1597,7 @@ textarea {
 .sidebar-agent-item {
   position: relative;
   transform: translate3d(var(--sidebar-drag-x), var(--sidebar-drag-y), 0);
-  transition: transform var(--marion-duration-fast) var(--marion-ease-out);
+  transition: transform var(--marion-duration-normal) var(--marion-ease-out);
 
   content-visibility: auto;
   contain-intrinsic-size: auto 62px;
@@ -1613,8 +1613,15 @@ textarea {
 }
 
 .agent-list[data-sidebar-dragging="chat"] .sidebar-agent-item {
-  transition: none;
+  transition: transform var(--marion-duration-normal) var(--marion-ease-out);
   will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-agent-item,
+  .agent-list[data-sidebar-dragging="chat"] .sidebar-agent-item {
+    transition: none;
+  }
 }
 
 .agent-list[data-sidebar-dragging="person"] .sidebar-person-item {

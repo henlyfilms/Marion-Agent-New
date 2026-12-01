@@ -4,6 +4,11 @@ import type { createScrollFades } from "../../components/createScrollFades";
 
 import { clearSidebarDragDecorations, createSidebarChatDragCard, measureSidebarDragSlots } from "./sidebar-drag-dom";
 import {
+  captureSidebarChatPositions,
+  computeEdgeAutoScrollSpeed,
+  createSidebarDropFlipController,
+} from "./sidebar-drag-flip";
+import {
   type ChatDragSlot,
   type DragOffset,
   type DragSlot,
@@ -100,7 +105,10 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
 
   const dragPreview = createBoundedDragPreview();
 
+  const dropFlip = createSidebarDropFlipController();
+
   function stopSidebarDragging(): void {
+    dropFlip.cancel();
     if (dragTargetFrame !== null) cancelAnimationFrame(dragTargetFrame);
     if (dragScrollFrame !== null) cancelAnimationFrame(dragScrollFrame);
     window.removeEventListener("blur", stopSidebarDragging);
@@ -372,12 +380,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
   function updateSidebarDragAutoScroll(clientY: number): void {
     const bounds = dragGeometry.list;
     if (!bounds) return;
-    const edgeSize = Math.min(40, bounds.height / 4);
-    if (clientY < bounds.top + edgeSize) {
-      dragScrollSpeed = -Math.min(12, Math.ceil(((bounds.top + edgeSize - clientY) / edgeSize) * 12));
-    } else if (clientY > bounds.bottom - edgeSize) {
-      dragScrollSpeed = Math.min(12, Math.ceil(((clientY - (bounds.bottom - edgeSize)) / edgeSize) * 12));
-    } else dragScrollSpeed = 0;
+    dragScrollSpeed = computeEdgeAutoScrollSpeed(clientY, bounds);
     if (dragScrollSpeed !== 0 && dragScrollFrame === null) {
       dragScrollFrame = requestAnimationFrame(runSidebarDragAutoScroll);
     } else if (dragScrollSpeed === 0 && dragScrollFrame !== null) {
@@ -421,9 +424,12 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       dragState.emptyPinnedDropVisible() && dragTarget?.kind === "pinned" ? dragTarget : null;
     if (dragState.emptyPinnedDropVisible() && !animatedPinnedTarget) measureSidebarDragTargets();
     const target = animatedPinnedTarget ?? flushSidebarDragTarget({ clientX: event.clientX, clientY: event.clientY });
+    const list = deps.getAgentList();
+    const flipSnapshot = dragSession.source.kind === "chat" ? captureSidebarChatPositions(list) : null;
     commitSidebarDrop(dragSession.source, target);
     suppressSidebarClickUntil = Date.now() + 250;
     stopSidebarDragging();
+    if (flipSnapshot) dropFlip.settle(list, flipSnapshot);
   }
 
   function endChatDragging(event: DragEvent): void {
