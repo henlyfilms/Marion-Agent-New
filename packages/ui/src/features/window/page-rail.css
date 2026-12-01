@@ -196,39 +196,46 @@
 }
 
 .window-rail-button.window-rail-usage {
+  position: relative;
   gap: 0;
   padding: 0;
   border-radius: var(--marion-radius-pill);
+  transition:
+    background-color var(--marion-duration-fast) var(--marion-ease-out),
+    transform var(--marion-duration-fast) var(--marion-ease-out);
 }
 
 .window-rail-button .window-rail-usage-ring {
   position: absolute;
-  inset: 0;
-  margin: auto;
+  top: 50%;
+  left: 50%;
   display: block;
   width: 34px;
   height: 34px;
-  transform: rotate(-90deg);
+  transform: translate(-50%, -50%) rotate(-90deg);
 }
 
 .window-rail-button .window-rail-usage-logo {
   position: absolute;
-  inset: 0;
-  margin: auto;
+  top: 50%;
+  left: 50%;
   display: block;
   width: var(--marion-icon-xs);
   height: var(--marion-icon-xs);
+  transform: translate(-50%, -50%);
   overflow: visible;
   fill: var(--marion-provider-current);
+  pointer-events: none;
 }
 
 .window-rail-usage-track {
   stroke: currentcolor;
-  opacity: 0.15;
+  opacity: 0.18;
 }
 
 .window-rail-usage-arc {
   stroke: var(--marion-success);
+  transition: stroke-dasharray var(--marion-duration-normal) var(--marion-ease-out);
 }
 
 .window-rail-usage-arc[data-usage-tone="warning"] {
