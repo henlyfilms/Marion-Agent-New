@@ -48,8 +48,13 @@ export function AttachmentCards(props: {
   const [missing, setMissing] = createSignal<ReadonlySet<string>>(new Set());
   const mediaKind = (attachment: AttachmentSummary) =>
     playableMediaKind(attachment.mimeType || attachmentMimeTypeForName(attachment.name));
-  const isMissing = (attachment: AttachmentSummary) => missing().has(attachment.id);
-  const markMissing = (attachment: AttachmentSummary) => setMissing((current) => new Set(current).add(attachment.id));
+  const sourceUrl = (attachment: AttachmentSummary) =>
+    attachment.previewUrl ? undefined : props.mediaSource?.url(attachment.id);
+  const imageUrl = (attachment: AttachmentSummary) => attachment.previewUrl ?? sourceUrl(attachment);
+  const missingKey = (attachment: AttachmentSummary) => `${attachment.id}\0${imageUrl(attachment) ?? ""}`;
+  const isMissing = (attachment: AttachmentSummary) => missing().has(missingKey(attachment));
+  const markMissing = (attachment: AttachmentSummary) =>
+    setMissing((current) => new Set(current).add(missingKey(attachment)));
   const [loadingMedia, setLoadingMedia] = createSignal<ReadonlySet<string>>(new Set());
   const [playRequested, setPlayRequested] = createSignal<ReadonlySet<string>>(new Set());
   const started = (attachment: AttachmentSummary) => {
@@ -63,9 +68,6 @@ export function AttachmentCards(props: {
   const [unplayable, setUnplayable] = createSignal<ReadonlySet<string>>(new Set());
   const markUnplayable = (attachment: AttachmentSummary) =>
     setUnplayable((current) => new Set(current).add(attachment.id));
-  const sourceUrl = (attachment: AttachmentSummary) =>
-    attachment.previewUrl ? undefined : props.mediaSource?.url(attachment.id);
-  const imageUrl = (attachment: AttachmentSummary) => attachment.previewUrl ?? sourceUrl(attachment);
   const canLoadMedia = (attachment: AttachmentSummary) =>
     !attachment.previewUrl &&
     Boolean(mediaKind(attachment)) &&

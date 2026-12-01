@@ -7,29 +7,18 @@ on:
       - "**/*.md"
       - "docs/**"
       - "changelog.d/**"
-  pull_request:
-    branches: [main]
-    paths:
-      - ".github/workflows/release.yml"
-      - "electron-builder.yml"
-      - "build/mac-update-signature.mjs"
-      - "build/entitlements.mac.plist"
-      - "build/entitlements.mac.inherit.plist"
-      - "scripts/mac-update-install-e2e.ts"
-      - "src/main/update-service.ts"
-      - "src/main/mac-update-staging.ts"
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  group: release-main
   cancel-in-progress: true
 
 jobs:
   macos:
     name: Build the macOS app
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 60
     permissions:
       contents: read
