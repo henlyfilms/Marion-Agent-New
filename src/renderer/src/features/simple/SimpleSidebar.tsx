@@ -1,6 +1,9 @@
 import type { OwnerProfile } from "@marion/contracts/ipc";
 import {
+  ArrowDownWideNarrow,
   Button,
+  Check,
+  DropdownMenu,
   Gauge,
   Hash,
   LabelTooltip,
@@ -14,7 +17,11 @@ import {
   Star,
 } from "@marion/ui";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
-import type { SidebarAgentState } from "@marion/ui/features/sidebar/sidebar-types";
+import {
+  SIDEBAR_CHAT_ORDER_LABEL,
+  SIDEBAR_CHAT_ORDERS,
+  type SidebarAgentState,
+} from "@marion/ui/features/sidebar/sidebar-types";
 import { useText } from "@marion/ui/text";
 import { createMemo, For, Show } from "solid-js";
 import { useLayout } from "../../layout";
@@ -28,6 +35,7 @@ import { useConversation } from "../conversation/conversation-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
 import { useWindowPage } from "../window/window-page-context";
+import { orderSimpleSidebarAgents } from "./simple-sidebar-order";
 
 function accountInitials(account: OwnerProfile): string {
   const source = (account.name || "M").trim();
@@ -62,20 +70,26 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     () => new Set(pinnedSidebarItems().flatMap((item) => (item.kind === "agent" ? [item.id] : []))),
   );
 
+  const currentOrder = () => layout.sidebarChatOrder();
+
   const visibleAgents = createMemo(() => {
     const hidden = new Set(userHiddenAgents().map((item) => item.agentId));
-    const pinned = pinnedAgentIds();
+    const pinnedIds = pinnedAgentIds();
     const unread = agentUnreadReplies();
+    const unreadIds = new Set(
+      Object.entries(unread)
+        .filter(([, count]) => count > 0)
+        .map(([id]) => id),
+    );
+    const activityById = new Map<string, number>();
     const list = agentList().filter((agent) => !hidden.has(agent.id));
-    return [...list].sort((a, b) => {
-      const aPinned = pinned.has(a.id) || a.executive === true ? 1 : 0;
-      const bPinned = pinned.has(b.id) || b.executive === true ? 1 : 0;
-      if (aPinned !== bPinned) return bPinned - aPinned;
-      const aUnread = (unread[a.id] ?? 0) > 0 ? 1 : 0;
-      const bUnread = (unread[b.id] ?? 0) > 0 ? 1 : 0;
-      if (aUnread !== bUnread) return bUnread - aUnread;
-      return a.name.localeCompare(b.name);
-    });
+    for (const agent of list) {
+      const messages = conversations[agent.id]?.messages;
+      const last = messages && messages.length > 0 ? messages[messages.length - 1] : undefined;
+      const timestamp = last?.createdAt ? Date.parse(last.createdAt) : Number.NaN;
+      if (Number.isFinite(timestamp)) activityById.set(agent.id, timestamp);
+    }
+    return orderSimpleSidebarAgents(list, currentOrder(), { pinnedIds, unreadIds, activityById });
   });
 
   const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
@@ -148,6 +162,46 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         <Show when={!props.collapsed()}>
           <span class="simple-sidebar-brand">{t("app.simple.brand")}</span>
           <div class="simple-sidebar-controls">
+            <DropdownMenu.Root placement="bottom-end" gutter={4}>
+              <DropdownMenu.Trigger
+                class="simple-sidebar-icon-btn no-drag"
+                aria-label={t("sidebar.order.title")}
+                title={t("sidebar.order.title")}
+              >
+                <ArrowDownWideNarrow aria-hidden="true" />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  class="ui-action-menu sidebar-filter-menu-content"
+                  aria-label={t("sidebar.order.title")}
+                >
+                  <DropdownMenu.RadioGroup
+                    value={currentOrder()}
+                    onChange={(value: string) => {
+                      const order = SIDEBAR_CHAT_ORDERS.find((candidate) => candidate === value);
+                      if (order) layout.setSidebarChatOrder(order);
+                    }}
+                  >
+                    <For each={SIDEBAR_CHAT_ORDERS}>
+                      {(order) => (
+                        <DropdownMenu.RadioItem value={order} closeOnSelect>
+                          <span
+                            class="ui-menu-check"
+                            data-checked={currentOrder() === order ? "" : undefined}
+                            aria-hidden="true"
+                          >
+                            <Show when={currentOrder() === order}>
+                              <Check />
+                            </Show>
+                          </span>
+                          <span>{t(SIDEBAR_CHAT_ORDER_LABEL[order])}</span>
+                        </DropdownMenu.RadioItem>
+                      )}
+                    </For>
+                  </DropdownMenu.RadioGroup>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
             <LabelTooltip content={t("app.simple.searchChats")} placement="bottom">
               <LabelTooltipTrigger
                 as={Button}
