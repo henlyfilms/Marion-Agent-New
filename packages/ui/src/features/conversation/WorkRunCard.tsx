@@ -9,8 +9,10 @@ import type {
 import type { AppTextKey, AppTranslate } from "@marion/i18n";
 import { Badge, Button, CircleCheck, Cloud, ExternalLink, FolderOpen, Square, TriangleAlert } from "@marion/ui";
 import { For, Match, Show, Switch } from "solid-js";
+import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
+import { type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
 import { createClock, timeOf, useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
 
@@ -18,6 +20,7 @@ export type WorkRunSessionUsage = WorkRunPlanUsage;
 
 export interface WorkRunCardProps {
   run: ConversationWorkRun;
+  trace?: AgentStepsTrace | undefined;
   session?: WorkRunSessionUsage | null | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
 }
@@ -108,6 +111,7 @@ export function WorkRunCard(props: WorkRunCardProps) {
     [
       providerName(),
       props.run.model ? shortModelLabel(props.run.provider, props.run.model) : null,
+      props.run.effort ? t(REASONING_LABEL[props.run.effort]) : null,
       t(cloud() ? "chat.workRun.location.cloud" : "chat.workRun.location.local"),
     ]
       .filter((part): part is string => part !== null)
@@ -134,6 +138,7 @@ export function WorkRunCard(props: WorkRunCardProps) {
           live={props.run.status === "running"}
           plan={props.session}
         />
+        <Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>
         <Badge variant={STATUS_BADGE[props.run.status]} class="work-run-status">
           {statusText(t, props.run, elapsed())}
         </Badge>

@@ -8,6 +8,7 @@ import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { useTurns } from "../../turns";
+import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { remoteAgentError } from "../agents/agent-error-text";
@@ -35,6 +36,7 @@ interface TasksPanelProps {
 export function TasksPanel(props: TasksPanelProps) {
   const { agentList } = useAgents();
   const { approvals, pendingPrompts, respondToApprovalRequest } = useTurns();
+  const auth = useAuth();
   const threads = useAgentTasks();
   const tabs = useAgentThreads();
   const { selectAgent } = useNavigation();
@@ -80,6 +82,7 @@ export function TasksPanel(props: TasksPanelProps) {
 
   return (
     <TasksView
+      accountUsage={auth.accountUsage()}
       {...props}
       source={desktopTasksSource()}
       failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}

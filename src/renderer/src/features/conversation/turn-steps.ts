@@ -314,8 +314,9 @@ export function createTurnSteps(deps: {
         ...(runtime ? { runtime } : {}),
       };
     },
-    traceAbove(messageId: string | undefined, labels: TraceLabels): TraceSpan[] {
-      const turnId = messageId === undefined ? undefined : turnOfAnswer().get(messageId);
+    turnOfAnswer: (messageId: string | undefined) =>
+      messageId === undefined ? undefined : turnOfAnswer().get(messageId),
+    traceForTurn(turnId: string | undefined, labels: TraceLabels): TraceSpan[] {
       const turn = turnId === undefined ? undefined : turnBounds(turnId);
       if (!turnId || !turn) return [];
       const { sent, replies } = sources();
@@ -328,7 +329,7 @@ export function createTurnSteps(deps: {
           kind: "model",
           icon: "agent",
           start: turnStart,
-          end: turnEnd,
+          end: turnId === deps.activeTurnId() && !stored ? null : turnEnd,
           ...(stored?.tokens === undefined
             ? {}
             : {

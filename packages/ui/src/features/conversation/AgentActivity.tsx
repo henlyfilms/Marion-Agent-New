@@ -10,7 +10,7 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { ActivityShine } from "./ActivityShine";
-import { type AgentStep, AgentStepList } from "./AgentSteps";
+import { type AgentStep, AgentStepList, type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
 import { shortModelLabel } from "./short-model-label";
 
 export const AGENT_ACTIVITY_LABELS = [
@@ -72,6 +72,7 @@ export function formatLiveWorkElapsed(ms: number): string {
 }
 
 export function AgentActivityIndicator(props: {
+  trace?: AgentStepsTrace | undefined;
   agent: AgentProfile | undefined;
   detail?: string | null;
   label: AgentActivityLabel;
@@ -190,6 +191,7 @@ export function AgentActivityIndicator(props: {
             size="sm"
           />
         </Show>
+        <Show when={workCard() && props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>
         <Show when={elapsed()}>{(time) => <span class="agent-activity-elapsed">{time()}</span>}</Show>
       </AgentActivityBody>
     </div>

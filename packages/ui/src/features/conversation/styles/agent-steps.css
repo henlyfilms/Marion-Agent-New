@@ -33,6 +33,7 @@
   overflow-clip-margin: 0;
 }
 
+.agent-activity-content .work-trace-button,
 .agent-activity-content .agent-steps-toggle,
 .agent-activity-steps {
   pointer-events: auto;

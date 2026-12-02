@@ -245,22 +245,6 @@ export function ConversationTimeline() {
   const liveWorkPlan = createMemo(() =>
     agentSessionUsage(auth.accountUsage(), props.agent?.provider, props.agent?.providerAccountId),
   );
-  const latestStepsMessageId = createMemo(() => {
-    if (channel) return null;
-    const messages = props.messages;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const candidate = messages[index];
-      if (!candidate) continue;
-      if (
-        turnSteps.stepsAbove(candidate.id) ||
-        ((candidate.kind === "memory-changes" || candidate.kind === "thinking") &&
-          turnSteps.stepsOfTurn(candidate.turnId).length > 0)
-      ) {
-        return candidate.id;
-      }
-    }
-    return null;
-  });
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
@@ -427,15 +411,25 @@ export function ConversationTimeline() {
       agentName={interactionAgentName()}
       sending={heldFeedback() !== undefined}
       onApprove={() => approve(approval)}
-      onReject={() => props.onRespondToApproval("decline")}
+      onReject={() => respond(approval, "decline")}
       onAlwaysAllow={props.onAlwaysAllowApproval}
     />
   );
+  async function respond(approval: AgentApproval, decision: "accept" | "decline") {
+    const pending = props.approval;
+    if (
+      pending?.agentId !== approval.agentId ||
+      pending.turnId !== approval.turnId ||
+      String(pending.requestId) !== String(approval.requestId)
+    )
+      return false;
+    return props.onRespondToApproval(decision);
+  }
   async function approve(approval: AgentApproval) {
     if (feedbackApproval(approval)) {
       setSendingFeedback({ approval, rows: props.messages.length, turnId: props.activeTurnId });
     }
-    const accepted = await props.onRespondToApproval("accept");
+    const accepted = await respond(approval, "accept");
     if (!accepted) setSendingFeedback(null);
     return accepted;
   }
@@ -697,6 +691,22 @@ export function ConversationTimeline() {
     lines: () => props.turnStepLines,
     activeTurnId: () => props.activeTurnId,
   });
+  const latestStepsMessageId = createMemo(() => {
+    if (channel) return null;
+    const messages = props.messages;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const candidate = messages[index];
+      if (!candidate) continue;
+      if (
+        turnSteps.stepsAbove(candidate.id) ||
+        ((candidate.kind === "memory-changes" || candidate.kind === "thinking") &&
+          turnSteps.stepsOfTurn(candidate.turnId).length > 0)
+      ) {
+        return candidate.id;
+      }
+    }
+    return null;
+  });
   const showAgentSteps = useShowAgentSteps();
   const compactActions = useCompactMessageActions();
   const rowDayMarker = (current: AgentMessage, previous: AgentMessage | undefined) => {
@@ -735,7 +745,7 @@ export function ConversationTimeline() {
   const chatColors = useChatColors();
   const turnTrace = useTurnTrace({ turnSteps, agentName: () => props.agent?.name, agents: () => props.agents });
   const traceAbove = (messageId: string | undefined, agentName?: string): AgentStepsTrace => ({
-    ...turnTrace(messageId, agentName),
+    ...turnTrace.above(messageId, agentName),
     canSelectSpan: (id) => id.startsWith(SUBAGENT_SPAN_PREFIX),
     onSelectSpan: (id) => {
       const subagentId = id.slice(SUBAGENT_SPAN_PREFIX.length);
@@ -786,6 +796,7 @@ export function ConversationTimeline() {
     presentedQueueDeliveries().length === 0 &&
     !(props.queue?.welcome && props.queue.agentId === props.agent?.id) &&
     !renderedAgentActivity() &&
+    !props.approval &&
     !props.prompt
       ? props.agent
       : undefined,
@@ -1115,6 +1126,11 @@ export function ConversationTimeline() {
                                                         instructions={changeMarkerActions.instructions}
                                                         onOpenInstructions={changeMarkerActions.onOpenInstructions}
                                                         onSignInProvider={signInAction(message())}
+                                                        workRunTrace={
+                                                          message()?.turnId
+                                                            ? turnTrace.forTurn(message()?.turnId)
+                                                            : undefined
+                                                        }
                                                         workRunSession={workRunSession}
                                                       />
                                                     }
@@ -1355,6 +1371,7 @@ export function ConversationTimeline() {
                       <ChatRowBoundary>
                         <article data-chat-search-message={message()?.id}>
                           <AgentStepsDisclosure
+                            trace={turnTrace.forTurn((message() ?? initialMessage).turnId)}
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
                             defaultOpen={showAgentSteps()}
                             context={
@@ -1799,6 +1816,7 @@ export function ConversationTimeline() {
                       label={activity().label}
                       phase={activity().phase}
                       since={activity().since}
+                      trace={turnTrace.forTurn(props.activeTurnId ?? undefined)}
                       steps={turnSteps.activeSteps()}
                       stepsOpenByDefault={showAgentSteps()}
                       waitingFor={waitingProviderName()}

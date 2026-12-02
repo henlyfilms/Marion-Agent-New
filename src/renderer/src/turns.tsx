@@ -23,6 +23,7 @@ import type { PromptAnswerOptions } from "./features/conversation/conversation-t
 import type { TurnStepLines } from "./features/conversation/turn-step-lines";
 import { useDynamicIsland } from "./features/dynamic-island/dynamic-island-context";
 import { useServers } from "./features/servers/servers-context";
+import { createApprovalDecisionGuard } from "./features/tasks/waiting-on-you";
 import { cancelQueueEdit, type QueueEdit, queueWithEdit, reorderQueueEdit, steerQueueEdit } from "./queue-optimistic";
 import { queuedDeliveriesInOrder } from "./queue-reconciliation";
 import { isQuietSteerRefusal } from "./quiet-steer-refusal";
@@ -256,7 +257,7 @@ const Turns = createSimpleContext({
       const agent = activeAgent();
       const prompt = agent ? pendingPrompts()[attentionKey(agent.id, threadId ?? agent.threadId)] : undefined;
       if (!agent || prompt?.type !== "prompt") return false;
-      const mark = threadId === undefined ? agent.id : attentionKey(agent.id, threadId);
+      const mark = prompt.threadId === agent.threadId ? agent.id : attentionKey(agent.id, prompt.threadId);
       return submitPromptAnswers(agent.id, mark, prompt, answers, options);
     }
 
@@ -280,10 +281,9 @@ const Turns = createSimpleContext({
       options?: PromptAnswerOptions,
     ): Promise<boolean> {
       const serverId = activeServerId();
-      setSubmittedPromptRequests((current) => ({
-        ...current,
-        [mark]: promptRequestKey(prompt.turnId, prompt.requestId) ?? undefined,
-      }));
+      const request = promptRequestKey(prompt.turnId, prompt.requestId) ?? undefined;
+      if (request && submittedPromptRequests()[mark] === request) return false;
+      setSubmittedPromptRequests((current) => ({ ...current, [mark]: request }));
       try {
         await turnsPort().agent.respondToPrompt({
           requestId: prompt.requestId,
@@ -291,12 +291,16 @@ const Turns = createSimpleContext({
         });
         return true;
       } catch (error) {
-        setSubmittedPromptRequests((current) => ({ ...current, [mark]: undefined }));
+        setSubmittedPromptRequests((current) =>
+          current[mark] === request ? { ...current, [mark]: undefined } : current,
+        );
         if (options?.onError) options.onError(error);
         else appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
         return false;
       }
     }
+
+    const approvalGuard = createApprovalDecisionGuard();
 
     async function respondToApprovalRequest(
       agentId: string,
@@ -309,18 +313,20 @@ const Turns = createSimpleContext({
         (item) => item.agentId === agentId && String(item.requestId) === String(requestId),
       );
       if (!approval) return false;
-      try {
-        await turnsPort().agent.respondToApproval({
-          requestId: approval.requestId,
-          decision,
-        });
-        forgetApproval(agentId, approval.requestId);
-        return true;
-      } catch (error) {
-        if (options?.onError) options.onError(error);
-        else appendUiError(agentId, error, currentText().t("app.errorStatus.approval"), serverId);
-        return false;
-      }
+      return approvalGuard.run(agentId, requestId, async () => {
+        try {
+          await turnsPort().agent.respondToApproval({
+            requestId: approval.requestId,
+            decision,
+          });
+          forgetApproval(agentId, approval.requestId);
+          return true;
+        } catch (error) {
+          if (options?.onError) options.onError(error);
+          else appendUiError(agentId, error, currentText().t("app.errorStatus.approval"), serverId);
+          return false;
+        }
+      });
     }
 
     async function respondToApproval(decision: "accept" | "decline"): Promise<boolean> {

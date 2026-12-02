@@ -14,7 +14,7 @@ import {
 } from "@marion/contracts/ui-blocks";
 import { Effect } from "effect";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
-import { ForbiddenAttentionAnswer } from "../src/backend/agent/inactive-attention-request";
+import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../src/backend/agent/inactive-attention-request";
 import { locationFormSpec } from "../src/backend/agent/prompts";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -56,6 +56,7 @@ class RecordingClient extends CodexAppServerClient {
   }
 
   override respond(id: RequestId, result: unknown): void {
+    assert.ok(!this.answers.has(id), "the provider received two responses to one request");
     const raw = JSON.stringify(result);
     const parsed: { success?: boolean; contentItems?: Array<{ text?: string }> } = JSON.parse(raw);
     const text = parsed.contentItems?.[0]?.text;
@@ -233,6 +234,8 @@ try {
     assert.equal(message.uiBlock?.state.status, "answered");
     assert.deepEqual(message.uiBlock?.state.response, { actionId: "send", values: { from: "ops@example.com" } });
     assert.equal(message.questionPrompt?.resolution?.status, "answered");
+    await assert.rejects(answer(id, {}, OWNER), InactiveAttentionRequest);
+    assert.equal(client.answers.get(id), sent);
     return { agentGot: sent?.value, stored: message.uiBlock?.state };
   });
 

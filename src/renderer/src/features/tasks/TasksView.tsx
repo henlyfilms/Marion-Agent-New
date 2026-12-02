@@ -5,6 +5,7 @@ import {
 } from "@marion/contracts/attachment-references";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type {
+  AccountUsage,
   AgentApproval,
   AgentTask,
   AgentTaskInput,
@@ -61,6 +62,7 @@ import { importPastedFiles, type PastePreview, pastePreviewTracker } from "../co
 import { createTurnSteps } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { useTurnTrace } from "../conversation/turn-trace";
+import { agentSessionUsage } from "../conversation/work-run-session";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import type { TaskEvent, TasksSource } from "./tasks-port";
@@ -96,6 +98,7 @@ export type TasksVoiceAdapter = TasksVoice & {
 };
 
 interface TasksViewProps {
+  accountUsage?: AccountUsage | null | undefined;
   serverId: string;
   hostName: string;
   failureText?: ((error: string) => string) | undefined;
@@ -851,7 +854,9 @@ export function TasksView(props: TasksViewProps) {
               attention={answerCard(agent().name)}
               stepsAbove={turnSteps.stepsAbove}
               factsAbove={turnSteps.factsAbove}
-              traceAbove={turnTrace}
+              sessionUsage={(provider, accountId) => agentSessionUsage(props.accountUsage, provider, accountId)}
+              traceAbove={turnTrace.above}
+              traceForTurn={turnTrace.forTurn}
               activeSteps={turnSteps.activeSteps()}
               stepsOpenByDefault={showAgentSteps()}
               sendShortcut={props.sendShortcut}

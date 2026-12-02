@@ -9,9 +9,9 @@ import {
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { Badge } from "../../badge";
-import { Button } from "../../button";
+import { Button, IconButton } from "../../button";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
-import { Brain, ChevronRight, Puzzle, Sparkles } from "../../icons";
+import { Brain, ChevronRight, Puzzle, Sparkles, Workflow } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
@@ -212,6 +212,45 @@ export interface AgentStepsTrace {
   onSelectSpan?: (id: string) => void;
 }
 
+function WorkTraceIcon(props: { onOpen: () => void }) {
+  const { t } = useText();
+  return (
+    <IconButton
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      class="work-trace-button"
+      label={t("chat.trace.title")}
+      aria-haspopup="dialog"
+      onClick={props.onOpen}
+    >
+      <Workflow aria-hidden="true" />
+    </IconButton>
+  );
+}
+
+export function WorkTraceButton(props: { trace: AgentStepsTrace }) {
+  const [openedAt, setOpenedAt] = createSignal<number | null>(null);
+  return (
+    <>
+      <WorkTraceIcon onOpen={() => setOpenedAt(Date.now())} />
+      <Show when={openedAt()}>
+        {(at) => (
+          <TraceWaterfallDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setOpenedAt(null);
+            }}
+            spans={props.trace.spans()}
+            now={at()}
+            keyboard={props.trace.keyboard}
+          />
+        )}
+      </Show>
+    </>
+  );
+}
+
 export interface AgentStepsRuntime {
   provider: string;
   model: string;
@@ -259,7 +298,7 @@ export function AgentStepsDisclosure(props: {
     setChoice(true);
     setFocus({ id });
   };
-  const opensTrace = () => props.trace !== undefined && !open();
+  const opensTrace = () => props.trace !== undefined && props.list === false;
   const expanded = () => {
     if (opensTrace()) return undefined;
     return open() ? "true" : "false";
@@ -272,10 +311,13 @@ export function AgentStepsDisclosure(props: {
     if (opensTrace()) return "dialog";
     return undefined;
   };
+  const openTrace = () => {
+    setTraceUsed(true);
+    setTraceOpenedAt(Date.now());
+  };
   const activate = () => {
     if (opensTrace()) {
-      setTraceUsed(true);
-      setTraceOpenedAt(Date.now());
+      openTrace();
       return;
     }
     setFocus(null);
@@ -296,6 +338,7 @@ export function AgentStepsDisclosure(props: {
             aria-expanded={expanded()}
             aria-controls={controls()}
             aria-haspopup={popup()}
+            aria-label={opensTrace() ? text.t("chat.trace.title") : undefined}
             onClick={activate}
           >
             <Show when={runtimeProvider()}>
@@ -315,8 +358,13 @@ export function AgentStepsDisclosure(props: {
                 </>
               )}
             </Show>
-            <ChevronRight class="agent-steps-chevron" aria-hidden="true" />
+            <Show when={opensTrace()} fallback={<ChevronRight class="agent-steps-chevron" aria-hidden="true" />}>
+              <Workflow aria-hidden="true" />
+            </Show>
           </Button>
+          <Show when={!opensTrace() && props.trace}>
+            <WorkTraceIcon onOpen={openTrace} />
+          </Show>
           <Show when={props.context || props.plan}>
             <WorkRunMeters usage={null} context={props.context} plan={props.plan} live={false} size="sm" />
           </Show>
