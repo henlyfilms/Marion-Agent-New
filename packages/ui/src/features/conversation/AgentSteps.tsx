@@ -3,6 +3,7 @@ import {
   type AgentReasoningEffort,
   type ConversationMemoryChange,
   type ConversationWorkRunContext,
+  type ConversationWorkRunUsage,
   countConversationMemoryChanges,
   isAgentProvider,
 } from "@marion/contracts/ipc";
@@ -275,6 +276,7 @@ export function AgentStepsDisclosure(props: {
   facts?: AgentStepsFacts | undefined;
   list?: boolean | undefined;
   context?: ConversationWorkRunContext | null | undefined;
+  usage?: ConversationWorkRunUsage | null | undefined;
   plan?: WorkRunPlanUsage | null | undefined;
 }) {
   const text = useText();
@@ -365,8 +367,8 @@ export function AgentStepsDisclosure(props: {
           <Show when={!opensTrace() && props.trace}>
             <WorkTraceIcon onOpen={openTrace} />
           </Show>
-          <Show when={props.context || props.plan}>
-            <WorkRunMeters usage={null} context={props.context} plan={props.plan} live={false} size="sm" />
+          <Show when={props.usage || props.context}>
+            <WorkRunMeters usage={props.usage ?? null} context={props.context} live={false} size="sm" />
           </Show>
         </div>
         <Show when={traceUsed() && props.trace}>
