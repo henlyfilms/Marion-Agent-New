@@ -207,15 +207,19 @@
 
 .composer-button,
 .dictation-button,
-.voice-button {
-  display: grid;
+.voice-button,
+.composer-button.ui-button,
+.dictation-button.ui-button,
+.voice-button.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
-  place-items: center;
   border: 0;
   border-radius: var(--marion-radius-pill);
-
+  line-height: 0;
   padding: 0;
   background: var(--marion-hover);
   color: var(--marion-text-muted);
@@ -501,8 +505,10 @@
 .composer-button svg,
 .dictation-button svg,
 .voice-button svg {
+  display: block;
   width: 16px;
   height: 16px;
+  flex: 0 0 auto;
 }
 
 .composer-spinner {

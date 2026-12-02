@@ -188,7 +188,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           <div class="simple-sidebar-controls">
             <DropdownMenu.Root placement="bottom-end" gutter={4}>
               <DropdownMenu.Trigger
-                class="simple-sidebar-icon-btn no-drag"
+                class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "simple-sidebar-icon-btn", "no-drag"]}
                 aria-label={t("sidebar.order.title")}
                 title={t("sidebar.order.title")}
               >
