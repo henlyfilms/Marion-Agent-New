@@ -1,33 +1,55 @@
 import type { OwnerProfile } from "@marion/contracts/ipc";
 import {
+  ArrowDownWideNarrow,
+  Bell,
+  BellOff,
   Button,
+  buttonVariants,
+  Check,
+  CheckCheck,
+  CircleDot,
+  ContextMenu,
+  DropdownMenu,
+  Flame,
   Gauge,
   Hash,
   LabelTooltip,
   LabelTooltipTrigger,
+  Layers,
   LayoutGrid,
   ListChecks,
+  Moon,
   PanelLeft,
+  Pencil,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Settings,
   Star,
 } from "@marion/ui";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
-import type { SidebarAgentState } from "@marion/ui/features/sidebar/sidebar-types";
+import {
+  SIDEBAR_CHAT_ORDER_LABEL,
+  SIDEBAR_CHAT_ORDERS,
+  type SidebarAgentState,
+} from "@marion/ui/features/sidebar/sidebar-types";
 import { useText } from "@marion/ui/text";
 import { createMemo, For, Show } from "solid-js";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
 import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
+import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
+import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
 import { useWindowPage } from "../window/window-page-context";
+import { orderSimpleSidebarAgents } from "./simple-sidebar-order";
 
 function accountInitials(account: OwnerProfile): string {
   const source = (account.name || "M").trim();
@@ -50,32 +72,42 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const layout = useLayout();
   const windowPage = useWindowPage();
   const channels = useChannels();
-  const { agentList, activeAgent, openAgentSetup, userHiddenAgents, userPausedAgentIds } = useAgents();
-  const { agentUnreadReplies, conversations } = useConversation();
+  const { agentList, activeAgent, openAgentSetup, userHiddenAgents, userPausedAgentIds, mutedAgentIds } = useAgents();
+  const { editAgent, setAgentHiddenByUser, setAgentMuted } = useAgentActions();
+  const { activeServer } = useServers();
+  const { agentUnreadReplies, conversations, markAgentChatRead, markAgentChatUnread } = useConversation();
   const { selectAgent, setGlobalSearchVisibility } = useNavigation();
-  const { pinnedSidebarItems } = useSidebar();
+  const { pinnedSidebarItems, pinSidebarItem, unpinSidebarItem } = useSidebar();
   const { agentStates, agentMoods } = createAgentActivity();
   const agentTasks = useAgentTasks();
   const { approvals, pendingPrompts } = useTurns();
+  const hideAllowed = () => activeServer() !== undefined;
 
   const pinnedAgentIds = createMemo(
     () => new Set(pinnedSidebarItems().flatMap((item) => (item.kind === "agent" ? [item.id] : []))),
   );
 
+  const currentOrder = () => layout.sidebarChatOrder();
+
   const visibleAgents = createMemo(() => {
     const hidden = new Set(userHiddenAgents().map((item) => item.agentId));
-    const pinned = pinnedAgentIds();
+    const pinnedIds = pinnedAgentIds();
     const unread = agentUnreadReplies();
+    const unreadIds = new Set(
+      Object.entries(unread)
+        .filter(([, count]) => count > 0)
+        .map(([id]) => id),
+    );
+    const activityById = new Map<string, number>();
     const list = agentList().filter((agent) => !hidden.has(agent.id));
-    return [...list].sort((a, b) => {
-      const aPinned = pinned.has(a.id) || a.executive === true ? 1 : 0;
-      const bPinned = pinned.has(b.id) || b.executive === true ? 1 : 0;
-      if (aPinned !== bPinned) return bPinned - aPinned;
-      const aUnread = (unread[a.id] ?? 0) > 0 ? 1 : 0;
-      const bUnread = (unread[b.id] ?? 0) > 0 ? 1 : 0;
-      if (aUnread !== bUnread) return bUnread - aUnread;
-      return a.name.localeCompare(b.name);
-    });
+    for (const agent of list) {
+      const messages = conversations[agent.id]?.messages;
+      const last = messages && messages.length > 0 ? messages[messages.length - 1] : undefined;
+      const raw = last?.createdAt ?? agent.updatedAt;
+      const timestamp = raw ? Date.parse(raw) : Number.NaN;
+      if (Number.isFinite(timestamp)) activityById.set(agent.id, timestamp);
+    }
+    return orderSimpleSidebarAgents(list, currentOrder(), { pinnedIds, unreadIds, activityById });
   });
 
   const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
@@ -100,6 +132,13 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     props.onOpenChat();
   };
 
+  const openAgentSettings = (agentId: string) => {
+    channels.close();
+    windowPage.showAgents();
+    editAgent(agentId);
+    props.onOpenChat();
+  };
+
   const openChannel = (channelId: string) => {
     windowPage.showAgents();
     void channels.open(channelId);
@@ -121,6 +160,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       const last = messages[messages.length - 1];
       const text = last?.body?.trim();
       if (text) return text;
+      const workRunTitle = last?.actionMarker?.kind === "work-run" ? last.actionMarker.run.title.trim() : undefined;
+      if (workRunTitle) return workRunTitle;
+      const attachmentName = last?.attachments?.[0]?.name?.trim();
+      if (attachmentName) return attachmentName;
     }
     return t("app.simple.noMessages");
   };
@@ -148,6 +191,46 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         <Show when={!props.collapsed()}>
           <span class="simple-sidebar-brand">{t("app.simple.brand")}</span>
           <div class="simple-sidebar-controls">
+            <DropdownMenu.Root placement="bottom-end" gutter={4}>
+              <DropdownMenu.Trigger
+                class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "simple-sidebar-icon-btn", "no-drag"]}
+                aria-label={t("sidebar.order.title")}
+                title={t("sidebar.order.title")}
+              >
+                <ArrowDownWideNarrow aria-hidden="true" />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  class="ui-action-menu sidebar-filter-menu-content"
+                  aria-label={t("sidebar.order.title")}
+                >
+                  <DropdownMenu.RadioGroup
+                    value={currentOrder()}
+                    onChange={(value: string) => {
+                      const order = SIDEBAR_CHAT_ORDERS.find((candidate) => candidate === value);
+                      if (order) layout.setSidebarChatOrder(order);
+                    }}
+                  >
+                    <For each={SIDEBAR_CHAT_ORDERS}>
+                      {(order) => (
+                        <DropdownMenu.RadioItem value={order} closeOnSelect>
+                          <span
+                            class="ui-menu-check"
+                            data-checked={currentOrder() === order ? "" : undefined}
+                            aria-hidden="true"
+                          >
+                            <Show when={currentOrder() === order}>
+                              <Check />
+                            </Show>
+                          </span>
+                          <span>{t(SIDEBAR_CHAT_ORDER_LABEL[order])}</span>
+                        </DropdownMenu.RadioItem>
+                      )}
+                    </For>
+                  </DropdownMenu.RadioGroup>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
             <LabelTooltip content={t("app.simple.searchChats")} placement="bottom">
               <LabelTooltipTrigger
                 as={Button}
@@ -204,56 +287,121 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               const working = () => state()?.kind === "working";
               const waiting = () => state()?.kind === "waiting";
               const pinned = () => pinnedAgentIds().has(agent.id) || agent.executive === true;
+              const explicitPinned = () => pinnedAgentIds().has(agent.id);
+              const muted = () => mutedAgentIds().has(agent.id);
+              const hasUnread = () => unread() > 0;
 
               const rowButton = (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  class={[
-                    "simple-bot-row",
-                    {
-                      "is-selected": selected(),
-                      "is-working": working(),
-                    },
-                  ]}
-                  aria-label={agent.name}
-                  aria-current={selected() ? "page" : undefined}
-                  onClick={() => openAgent(agent.id)}
-                >
-                  <span class={["simple-bot-avatar", { "is-working": working() }]}>
-                    <AgentAvatar agent={agent} mood={mood()} />
-                    <Show when={waiting()}>
-                      <span class="simple-status-dot is-attention" aria-hidden="true" />
-                    </Show>
-                    <Show when={!waiting() && !working() && unread() > 0}>
-                      <span class="simple-status-dot is-unread" aria-hidden="true" />
-                    </Show>
-                  </span>
-                  <Show when={!props.collapsed()}>
-                    <span class="simple-bot-text">
-                      <span class="simple-bot-title">
-                        <span class="simple-bot-name">{agent.name}</span>
-                        <Show when={pinned()}>
-                          <Star class="simple-bot-star" aria-hidden="true" />
-                        </Show>
-                      </span>
-                      <span class="simple-bot-preview">{previewText(agent.id, state())}</span>
+                <ContextMenu.Root modal={false}>
+                  <ContextMenu.Trigger
+                    as="button"
+                    type="button"
+                    class={[
+                      buttonVariants({ variant: "ghost" }),
+                      "simple-bot-row",
+                      {
+                        "is-selected": selected(),
+                        "is-working": working(),
+                      },
+                    ]}
+                    aria-label={agent.name}
+                    aria-current={selected() ? "page" : undefined}
+                    onClick={() => openAgent(agent.id)}
+                  >
+                    <span class={["simple-bot-avatar", { "is-working": working() }]}>
+                      <AgentAvatar agent={agent} mood={mood()} />
+                      <Show when={waiting()}>
+                        <span class="simple-status-dot is-attention" aria-hidden="true" />
+                      </Show>
+                      <Show when={!waiting() && !working() && unread() > 0}>
+                        <span class="simple-status-dot is-unread" aria-hidden="true" />
+                      </Show>
                     </span>
-                    <Show when={waiting() || working() || unread() > 0}>
-                      <span class="simple-bot-meta">
-                        <Show when={waiting()}>
-                          <span class="simple-bot-badge is-attention">{t("app.simple.waiting")}</span>
-                        </Show>
-                        <Show when={!waiting() && working()}>
-                          <span class="simple-bot-spinner" aria-hidden="true" />
-                        </Show>
-                        <Show when={!waiting() && !working() && unread() > 0}>
-                          <span class="simple-bot-unread">{unread()}</span>
-                        </Show>
+                    <Show when={!props.collapsed()}>
+                      <span class="simple-bot-text">
+                        <span class="simple-bot-title">
+                          <span class="simple-bot-name">{agent.name}</span>
+                          <Show when={pinned()}>
+                            <Star class="simple-bot-star" aria-hidden="true" />
+                          </Show>
+                        </span>
+                        <span class="simple-bot-preview">{previewText(agent.id, state())}</span>
                       </span>
+                      <Show when={waiting() || working() || unread() > 0}>
+                        <span class="simple-bot-meta">
+                          <Show when={waiting()}>
+                            <span class="simple-bot-badge is-attention">{t("app.simple.waiting")}</span>
+                          </Show>
+                          <Show when={!waiting() && working()}>
+                            <span class="simple-bot-spinner" aria-hidden="true" />
+                          </Show>
+                          <Show when={!waiting() && !working() && unread() > 0}>
+                            <span class="simple-bot-unread">{formatWaitingBadgeCount(unread())}</span>
+                          </Show>
+                        </span>
+                      </Show>
                     </Show>
-                  </Show>
-                </Button>
+                  </ContextMenu.Trigger>
+                  <ContextMenu.Portal>
+                    <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.agentMenu.label")}>
+                      <Show when={agent.executive !== true}>
+                        <ContextMenu.Item
+                          data-cuelume-tap="toggle"
+                          onSelect={() => {
+                            const ref = { kind: "agent" as const, id: agent.id };
+                            if (explicitPinned()) unpinSidebarItem(ref);
+                            else pinSidebarItem(ref);
+                          }}
+                        >
+                          <Show
+                            when={explicitPinned()}
+                            fallback={<Pin class="agent-context-icon size-4" aria-hidden="true" />}
+                          >
+                            <PinOff class="agent-context-icon size-4" aria-hidden="true" />
+                          </Show>
+                          <span>{explicitPinned() ? t("sidebar.unpin") : t("sidebar.pin")}</span>
+                        </ContextMenu.Item>
+                      </Show>
+                      <Show
+                        when={hasUnread()}
+                        fallback={
+                          <ContextMenu.Item onSelect={() => void markAgentChatUnread(agent.id)}>
+                            <CircleDot class="agent-context-icon size-4" aria-hidden="true" />
+                            <span>{t("sidebar.agentMenu.markUnread")}</span>
+                          </ContextMenu.Item>
+                        }
+                      >
+                        <ContextMenu.Item onSelect={() => void markAgentChatRead(agent.id)}>
+                          <CheckCheck class="agent-context-icon size-4" aria-hidden="true" />
+                          <span>{t("sidebar.agentMenu.markRead")}</span>
+                        </ContextMenu.Item>
+                      </Show>
+                      <ContextMenu.Item
+                        data-cuelume-tap="toggle"
+                        onSelect={() => void setAgentMuted(agent.id, !muted())}
+                      >
+                        <Show
+                          when={muted()}
+                          fallback={<BellOff class="agent-context-icon size-4" aria-hidden="true" />}
+                        >
+                          <Bell class="agent-context-icon size-4" aria-hidden="true" />
+                        </Show>
+                        <span>{muted() ? t("sidebar.agentMenu.unmute") : t("sidebar.agentMenu.mute")}</span>
+                      </ContextMenu.Item>
+                      <ContextMenu.Item onSelect={() => openAgentSettings(agent.id)}>
+                        <Pencil class="agent-context-icon size-4" aria-hidden="true" />
+                        <span>{t("sidebar.agentMenu.edit")}</span>
+                      </ContextMenu.Item>
+                      <Show when={hideAllowed()}>
+                        <ContextMenu.Separator />
+                        <ContextMenu.Item onSelectAfterClose={() => void setAgentHiddenByUser(agent.id, true)}>
+                          <Moon class="agent-context-icon size-4" aria-hidden="true" />
+                          <span>{t("sidebar.agentMenu.hide")}</span>
+                        </ContextMenu.Item>
+                      </Show>
+                    </ContextMenu.Content>
+                  </ContextMenu.Portal>
+                </ContextMenu.Root>
               );
 
               return (
@@ -360,6 +508,24 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             </LabelTooltipTrigger>
           </LabelTooltip>
 
+          <LabelTooltip content={t("app.rail.sessions")} placement={props.collapsed() ? "right" : "top"}>
+            <LabelTooltipTrigger
+              as={Button}
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "sessions" }]}
+              aria-label={t("app.rail.sessions")}
+              onClick={(event: MouseEvent) => {
+                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+                windowPage.openSessions(target);
+                props.onOpenPage();
+              }}
+            >
+              <Layers aria-hidden="true" />
+            </LabelTooltipTrigger>
+          </LabelTooltip>
+
           <LabelTooltip content={t("app.rail.usage")} placement={props.collapsed() ? "right" : "top"}>
             <LabelTooltipTrigger
               as={Button}
@@ -375,6 +541,24 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               }}
             >
               <Gauge aria-hidden="true" />
+            </LabelTooltipTrigger>
+          </LabelTooltip>
+
+          <LabelTooltip content={t("app.rail.stats")} placement={props.collapsed() ? "right" : "top"}>
+            <LabelTooltipTrigger
+              as={Button}
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "stats" }]}
+              aria-label={t("app.rail.stats")}
+              onClick={(event: MouseEvent) => {
+                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+                windowPage.openStats(target);
+                props.onOpenPage();
+              }}
+            >
+              <Flame aria-hidden="true" />
             </LabelTooltipTrigger>
           </LabelTooltip>
 

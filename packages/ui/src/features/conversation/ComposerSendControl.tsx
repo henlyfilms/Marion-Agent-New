@@ -28,6 +28,7 @@ export function ComposerSendControl(props: ComposerSendControlProps) {
       fallback={
         <Button
           variant="ghost"
+          size="icon-sm"
           type={sendType()}
           class="voice-button"
           aria-label={props.label}
@@ -46,6 +47,7 @@ export function ComposerSendControl(props: ComposerSendControlProps) {
       <Match when={props.stop}>
         <Button
           variant="ghost"
+          size="icon-sm"
           type="button"
           class="voice-button voice-button-active"
           aria-label={t("composer.send.stop")}
@@ -58,6 +60,7 @@ export function ComposerSendControl(props: ComposerSendControlProps) {
       <Match when={props.voice && props.onVoice}>
         <Button
           variant="ghost"
+          size="icon-sm"
           type="button"
           class="voice-button"
           aria-label={voiceLabel()}

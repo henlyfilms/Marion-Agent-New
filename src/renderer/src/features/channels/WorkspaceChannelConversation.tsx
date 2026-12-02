@@ -51,6 +51,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
     refreshMcpSignIns,
     generalSettings,
     openAppSettingRow,
+    openAppSettings,
   } = useSettings();
   const { agentStatus, agentList, updateAgent, setAgentAvatar, userPausedAgentIds } = useAgents();
   const { approvals, pendingPrompts, usageLimits } = useTurns();
@@ -168,6 +169,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => O
       onSelectAgent={selectAgent}
       onUpdateAgent={updateAgent}
       onSetAgentAvatar={setAgentAvatar}
+      onOpenVoiceSettings={() => openAppSettings(null, "voice")}
       onSendMessage={view.onSendMessage}
       onMarkRead={view.onMarkRead}
       onLoadOlder={view.onLoadOlder}

@@ -198,6 +198,7 @@ export function SideQuestionPanel(props: SideQuestionPanelProps) {
               <Button
                 type="submit"
                 variant="ghost"
+                size="icon-sm"
                 class="voice-button"
                 aria-label={t("conversation.sideQuestion.send")}
                 disabled={asking() || props.draft.trim().length === 0}

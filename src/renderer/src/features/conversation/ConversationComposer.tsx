@@ -2,6 +2,7 @@ import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@m
 import {
   type AccountUsageLimit,
   type AgentWait,
+  AUTOMATIC_VOICE_LANGUAGE,
   CUSTOM_PROVIDER_DEFAULT_INPUTS,
   CUSTOM_PROVIDER_INPUT_KINDS,
   type CustomProviderModel,
@@ -9,11 +10,14 @@ import {
   canPreviewAttachment,
   customProviderOfModel,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  isVoiceModelId,
   type QueueSnapshot,
   queueHoldWorker,
   routineRunsTurn,
   savedCustomModelId,
   VOICE_MODELS,
+  type VoiceModelStatus,
+  type VoiceSettings,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { spentUsageWindow } from "@marion/team-client/plan-limits";
@@ -39,7 +43,7 @@ import {
 } from "@marion/ui/features/conversation/ContextUsage";
 import { type OpenWaitItem, OpenWaits } from "@marion/ui/features/conversation/OpenWaits";
 import { SpeakingBar } from "@marion/ui/features/conversation/SpeakingBar";
-import { ComposerVoiceControls } from "@marion/ui/features/conversation/VoiceRecordingMorph";
+import { ComposerVoiceControls, type ComposerVoiceMenu } from "@marion/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@marion/ui/text";
 import { usesTouchLayout } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
@@ -47,6 +51,7 @@ import { appPort } from "../../app-port";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
+import { voicePort } from "../settings/voice-port";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { ConversationBrowserTabNotice } from "./ConversationBrowserTabNotice";
@@ -55,6 +60,7 @@ import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
+import { selectableDictationModels } from "./dictation-model-picker";
 import { ScreenshotPicker } from "./ScreenshotPicker";
 import { screenshotsPort } from "./screenshots-port";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
@@ -236,6 +242,50 @@ export function ConversationComposer() {
   const waitsVisible = () => waitItems().length > 0 && Boolean(props.onCancelWait);
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
   const voiceAvailable = () => true;
+  const [voiceSettings, setVoiceSettings] = createSignal<VoiceSettings | null>(null);
+  const [voiceStatuses, setVoiceStatuses] = createSignal<VoiceModelStatus[]>([]);
+  let voiceMenuGeneration = 0;
+  const refreshVoiceMenu = () => {
+    const generation = ++voiceMenuGeneration;
+    const voice = voicePort().voice;
+    void Promise.all([voice.getSettings(), voice.getModelStatuses()])
+      .then(([settings, statuses]) => {
+        if (generation === voiceMenuGeneration) setVoiceSettings(settings);
+        setVoiceStatuses(statuses);
+      })
+      .catch(() => undefined);
+  };
+  const selectVoiceModel = (modelId: string) => {
+    if (!isVoiceModelId(modelId)) return;
+    const generation = ++voiceMenuGeneration;
+    const previous = voiceSettings();
+    const voice = voicePort().voice;
+    void (async () => {
+      try {
+        const base = previous ?? (await voice.getSettings().catch(() => null));
+        if (generation !== voiceMenuGeneration) return;
+        const next: VoiceSettings = base ? { ...base, modelId } : { modelId, language: AUTOMATIC_VOICE_LANGUAGE };
+        setVoiceSettings(next);
+        const saved = await voice.setSettings(next);
+        if (generation === voiceMenuGeneration) setVoiceSettings(saved);
+      } catch (error: unknown) {
+        if (generation === voiceMenuGeneration) setVoiceSettings(previous);
+        toast.error(errorMessage(error, t("settings.voice.saveFailed")), {});
+      }
+    })();
+  };
+  const voiceMenu = createMemo<ComposerVoiceMenu>(() => ({
+    models: selectableDictationModels(voiceSettings()?.modelId, voiceStatuses()).map((model) => ({
+      id: model.id,
+      name: model.name,
+    })),
+    selectedModelId: voiceSettings()?.modelId ?? null,
+    onSelectModel: selectVoiceModel,
+    onOpenSettings: props.onOpenVoiceSettings,
+    onOpenChange: (open) => {
+      if (open) refreshVoiceMenu();
+    },
+  }));
   const speaking = () => {
     const reading = speechReading();
     return reading &&
@@ -950,6 +1000,7 @@ export function ConversationComposer() {
                   onFinish={stopVoiceRecording}
                   onSend={threadVoiceBusy() ? () => {} : sendFromButton}
                   send={<SendControl />}
+                  menu={voiceMenu()}
                 />
               </Show>
             </div>

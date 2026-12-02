@@ -8,9 +8,7 @@ export const ADVANCED_ONLY_PAGES: ReadonlySet<WindowPage> = new Set<WindowPage>(
   "workflows",
   "crm",
   "library",
-  "stats",
   "schedule",
-  "sessions",
   "marketplace",
 ]);
 

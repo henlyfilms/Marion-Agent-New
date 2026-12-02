@@ -68,11 +68,23 @@
 
 .simple-sidebar-toggle,
 .simple-sidebar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   width: 36px;
   height: 36px;
   flex: 0 0 36px;
   border-radius: var(--marion-radius-full);
   color: var(--marion-text-secondary);
+}
+
+.simple-sidebar-toggle svg,
+.simple-sidebar-icon-btn svg {
+  display: block;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  flex: 0 0 auto;
 }
 
 .simple-sidebar-brand {
@@ -208,6 +220,13 @@
   color: var(--marion-text-secondary);
 }
 
+.simple-channel-avatar svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
 .simple-status-dot {
   position: absolute;
   right: -1px;
@@ -329,9 +348,10 @@
 
 .simple-sidebar-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--marion-space-1-5);
+  gap: var(--marion-space-2) var(--marion-space-1-5);
   padding: var(--marion-space-2-5) var(--marion-space-3);
   border-top: 1px solid var(--marion-border);
   flex-shrink: 0;
@@ -339,6 +359,7 @@
 
 .simple-sidebar.is-collapsed .simple-sidebar-footer {
   flex-direction: column;
+  flex-wrap: nowrap;
   justify-content: center;
   padding-inline: var(--marion-space-1-5);
   gap: var(--marion-space-1-5);
@@ -346,7 +367,7 @@
 
 .simple-account-btn {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 112px;
   min-width: 0;
   height: 36px;
   align-items: center;
@@ -385,9 +406,11 @@
 
 .simple-footer-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--marion-space-1);
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .simple-sidebar.is-collapsed .simple-footer-actions {
@@ -396,11 +419,23 @@
 
 .simple-footer-icon-btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 0;
   width: 34px;
   height: 34px;
   border-radius: var(--marion-radius-full);
   border: 1px solid var(--marion-border);
   color: var(--marion-text-secondary);
+}
+
+.simple-footer-icon-btn svg {
+  display: block;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  flex: 0 0 auto;
 }
 
 .simple-footer-icon-btn.is-active {
@@ -479,9 +514,21 @@
 }
 
 .simple-mobile-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 0;
   width: 44px;
   height: 44px;
   border-radius: var(--marion-radius-full);
+}
+
+.simple-mobile-back svg {
+  display: block;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  flex: 0 0 auto;
 }
 
 /* Classic floating-pill header styling in Simple Mode without overlapping Cmd+F search or side threads */
@@ -492,6 +539,9 @@
 }
 
 .simple-shell[data-ui-mode="simple"] .conversation-heading-group {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   border-radius: var(--marion-radius-full);
   background: var(--marion-bg-surface);
   border: 1px solid var(--marion-border-strong);

@@ -2,7 +2,7 @@ import type { OwnerProfile } from "@marion/contracts/ipc";
 import { Button, ChevronLeft } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createSignal, type ParentProps, Show } from "solid-js";
+import { createSignal, onCleanup, type ParentProps, Show } from "solid-js";
 import { useLayout } from "../../layout";
 import { usePlatform } from "../../platform";
 import { useWindowPage, type WindowPage, windowPageKind } from "../window/window-page-context";
@@ -23,10 +23,17 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const platform = usePlatform();
   const windowPage = useWindowPage();
   const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
+  const mobileMedia = typeof window !== "undefined" ? window.matchMedia("(max-width: 700px)") : null;
+  const [mobileLayout, setMobileLayout] = createSignal(mobileMedia?.matches ?? false);
+  if (mobileMedia) {
+    const onChange = (event: MediaQueryListEvent) => setMobileLayout(event.matches);
+    mobileMedia.addEventListener("change", onChange);
+    onCleanup(() => mobileMedia.removeEventListener("change", onChange));
+  }
 
   const pageOpen = () => windowPageKind(props.windowPage) !== "agents";
   const mobileDetailShown = () => mobileChatOpen() || pageOpen();
-  const collapsed = () => layout.leftPanelNarrow();
+  const collapsed = () => !mobileLayout() && layout.leftPanelNarrow();
   const isDarwin = () => platform.appInfo()?.platform === "darwin";
 
   const toggleCollapse = () => {
