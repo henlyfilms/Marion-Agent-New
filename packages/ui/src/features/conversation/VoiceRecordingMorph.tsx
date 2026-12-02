@@ -1,6 +1,6 @@
 import { VOICE_AUDIO_LIMITS } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { Button, Check, LoaderCircle, Mic, X } from "@marion/ui";
+import { Button, buttonVariants, Check, ContextMenu, LoaderCircle, Mic, Settings, X } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createUniqueId, For, Show } from "solid-js";
 import { useText } from "../../text";
@@ -137,6 +137,19 @@ export function VoiceRecordingMorph(props: {
   );
 }
 
+export interface ComposerVoiceMenuOption {
+  id: string;
+  name: string;
+}
+
+export interface ComposerVoiceMenu {
+  models: readonly ComposerVoiceMenuOption[];
+  selectedModelId: string | null;
+  onSelectModel: (modelId: string) => void;
+  onOpenSettings?: (() => void) | undefined;
+  onOpenChange?: ((open: boolean) => void) | undefined;
+}
+
 export function ComposerVoiceControls(props: {
   phase: VoicePhase;
   levels: readonly number[];
@@ -148,8 +161,14 @@ export function ComposerVoiceControls(props: {
   onFinish: () => void;
   onSend: () => void;
   send: JSX.Element;
+  menu?: ComposerVoiceMenu | undefined;
 }): JSX.Element {
   const { t } = useText();
+  const icon = () => (
+    <Show when={props.phase !== "idle"} fallback={<Mic aria-hidden="true" />}>
+      <LoaderCircle class="composer-spinner" aria-hidden="true" />
+    </Show>
+  );
   return (
     <>
       <Show when={props.phase === "preparing" && props.modelProgress !== null}>
@@ -166,18 +185,71 @@ export function ComposerVoiceControls(props: {
         onSend={() => props.onSend()}
         send={props.send}
       >
-        <Button
-          variant="ghost"
-          type="button"
-          class="dictation-button"
-          aria-label={t(voiceButtonLabel(props.phase, props.modelProgress))}
-          disabled={props.blocked || props.phase !== "idle"}
-          onClick={() => props.onStart()}
+        <Show
+          when={props.menu}
+          fallback={
+            <Button
+              variant="ghost"
+              type="button"
+              class="dictation-button"
+              aria-label={t(voiceButtonLabel(props.phase, props.modelProgress))}
+              disabled={props.blocked || props.phase !== "idle"}
+              onClick={() => props.onStart()}
+            >
+              {icon()}
+            </Button>
+          }
         >
-          <Show when={props.phase !== "idle"} fallback={<Mic aria-hidden="true" />}>
-            <LoaderCircle class="composer-spinner" aria-hidden="true" />
-          </Show>
-        </Button>
+          {(menu) => (
+            <ContextMenu.Root modal={false} onOpenChange={(open) => menu().onOpenChange?.(open)}>
+              <ContextMenu.Trigger
+                as="button"
+                type="button"
+                class={[buttonVariants({ variant: "ghost" }), "dictation-button"]}
+                aria-label={t(voiceButtonLabel(props.phase, props.modelProgress))}
+                disabled={props.blocked || props.phase !== "idle"}
+                onClick={() => props.onStart()}
+              >
+                {icon()}
+              </ContextMenu.Trigger>
+              <ContextMenu.Portal>
+                <ContextMenu.Content class="agent-context-menu" aria-label={t("settings.voice.model.title")}>
+                  <ContextMenu.RadioGroup
+                    value={menu().selectedModelId ?? ""}
+                    onChange={(value: string) => menu().onSelectModel(value)}
+                  >
+                    <For each={menu().models}>
+                      {(model) => {
+                        const selected = () => menu().selectedModelId === model.id;
+                        return (
+                          <ContextMenu.RadioItem value={model.id} closeOnSelect>
+                            <span class="ui-menu-check" data-checked={selected() ? "" : undefined} aria-hidden="true">
+                              <Show when={selected()}>
+                                <Check />
+                              </Show>
+                            </span>
+                            <span>{model.name}</span>
+                          </ContextMenu.RadioItem>
+                        );
+                      }}
+                    </For>
+                  </ContextMenu.RadioGroup>
+                  <Show when={menu().onOpenSettings}>
+                    {(openSettings) => (
+                      <>
+                        <ContextMenu.Separator />
+                        <ContextMenu.Item onSelect={() => openSettings()()}>
+                          <Settings class="agent-context-icon size-4" aria-hidden="true" />
+                          <span>{t("settings.tab.voice.title")}</span>
+                        </ContextMenu.Item>
+                      </>
+                    )}
+                  </Show>
+                </ContextMenu.Content>
+              </ContextMenu.Portal>
+            </ContextMenu.Root>
+          )}
+        </Show>
       </VoiceRecordingMorph>
     </>
   );

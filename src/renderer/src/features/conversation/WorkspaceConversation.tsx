@@ -74,6 +74,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     agentAutoApproves,
     generalSettings,
     openNotificationLevels,
+    openAppSettings,
     openAppSettingRow,
   } = useSettings();
   const {
@@ -432,6 +433,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         onManageProviders={openProviderSettings}
         onManageBrowserProfiles={manageBrowserProfiles() ? openBrowserProfileSettings : undefined}
         onOpenNotificationSettings={openNotificationLevels}
+        onOpenVoiceSettings={() => openAppSettings(null, "voice")}
         agent={conversationAgent()}
         agents={agentList()}
         mentionAgents={agentList().filter((agent) => !userPausedAgentIds().has(agent.id))}
