@@ -130,6 +130,7 @@ export interface ConversationProps {
   onManageProviders?: ((trigger: HTMLElement) => void) | undefined;
   onManageBrowserProfiles?: ((trigger: HTMLElement) => void) | undefined;
   onOpenNotificationSettings?: ((serverId: string, trigger: HTMLElement) => void) | undefined;
+  onOpenVoiceSettings?: (() => void) | undefined;
   agent: AgentProfile | undefined;
   agents: AgentProfile[];
   mentionAgents?: AgentProfile[] | undefined;
