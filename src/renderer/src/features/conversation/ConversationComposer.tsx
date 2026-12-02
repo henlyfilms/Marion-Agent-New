@@ -244,27 +244,35 @@ export function ConversationComposer() {
   const voiceAvailable = () => true;
   const [voiceSettings, setVoiceSettings] = createSignal<VoiceSettings | null>(null);
   const [voiceStatuses, setVoiceStatuses] = createSignal<VoiceModelStatus[]>([]);
+  let voiceMenuGeneration = 0;
   const refreshVoiceMenu = () => {
+    const generation = ++voiceMenuGeneration;
     const voice = voicePort().voice;
     void Promise.all([voice.getSettings(), voice.getModelStatuses()])
       .then(([settings, statuses]) => {
-        setVoiceSettings(settings);
+        if (generation === voiceMenuGeneration) setVoiceSettings(settings);
         setVoiceStatuses(statuses);
       })
       .catch(() => undefined);
   };
   const selectVoiceModel = (modelId: string) => {
     if (!isVoiceModelId(modelId)) return;
-    const current = voiceSettings();
-    const next: VoiceSettings = current ? { ...current, modelId } : { modelId, language: AUTOMATIC_VOICE_LANGUAGE };
-    setVoiceSettings(next);
-    void voicePort()
-      .voice.setSettings(next)
-      .then((saved) => setVoiceSettings(saved))
-      .catch((error: unknown) => {
-        setVoiceSettings(current);
+    const generation = ++voiceMenuGeneration;
+    const previous = voiceSettings();
+    const voice = voicePort().voice;
+    void (async () => {
+      try {
+        const base = previous ?? (await voice.getSettings().catch(() => null));
+        if (generation !== voiceMenuGeneration) return;
+        const next: VoiceSettings = base ? { ...base, modelId } : { modelId, language: AUTOMATIC_VOICE_LANGUAGE };
+        setVoiceSettings(next);
+        const saved = await voice.setSettings(next);
+        if (generation === voiceMenuGeneration) setVoiceSettings(saved);
+      } catch (error: unknown) {
+        if (generation === voiceMenuGeneration) setVoiceSettings(previous);
         toast.error(errorMessage(error, t("settings.voice.saveFailed")), {});
-      });
+      }
+    })();
   };
   const voiceMenu = createMemo<ComposerVoiceMenu>(() => ({
     models: selectableDictationModels(voiceSettings()?.modelId, voiceStatuses()).map((model) => ({

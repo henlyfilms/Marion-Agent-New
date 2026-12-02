@@ -674,6 +674,7 @@ export function BrowserDock(props: BrowserDockProps) {
               <Button
                 type="submit"
                 variant="ghost"
+                size="icon-sm"
                 class="voice-button"
                 aria-label={editing() ? t("composer.send.saveQueued") : t("composer.send.message")}
               >
@@ -684,6 +685,7 @@ export function BrowserDock(props: BrowserDockProps) {
             <Button
               type="button"
               variant="ghost"
+              size="icon-sm"
               class="voice-button voice-button-active"
               aria-label={t("composer.send.stop")}
               onClick={() => props.onStop()}

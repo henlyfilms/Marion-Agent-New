@@ -334,6 +334,7 @@ export function AgentDockChat(props: {
       <Button
         type="submit"
         variant="ghost"
+        size="icon-sm"
         class="voice-button"
         aria-label={label()}
         title={label()}

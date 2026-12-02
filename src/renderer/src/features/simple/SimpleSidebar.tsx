@@ -103,7 +103,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     for (const agent of list) {
       const messages = conversations[agent.id]?.messages;
       const last = messages && messages.length > 0 ? messages[messages.length - 1] : undefined;
-      const timestamp = last?.createdAt ? Date.parse(last.createdAt) : Number.NaN;
+      const raw = last?.createdAt ?? agent.updatedAt;
+      const timestamp = raw ? Date.parse(raw) : Number.NaN;
       if (Number.isFinite(timestamp)) activityById.set(agent.id, timestamp);
     }
     return orderSimpleSidebarAgents(list, currentOrder(), { pinnedIds, unreadIds, activityById });
@@ -159,6 +160,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       const last = messages[messages.length - 1];
       const text = last?.body?.trim();
       if (text) return text;
+      const workRunTitle = last?.actionMarker?.kind === "work-run" ? last.actionMarker.run.title.trim() : undefined;
+      if (workRunTitle) return workRunTitle;
+      const attachmentName = last?.attachments?.[0]?.name?.trim();
+      if (attachmentName) return attachmentName;
     }
     return t("app.simple.noMessages");
   };
@@ -331,7 +336,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                             <span class="simple-bot-spinner" aria-hidden="true" />
                           </Show>
                           <Show when={!waiting() && !working() && unread() > 0}>
-                            <span class="simple-bot-unread">{unread()}</span>
+                            <span class="simple-bot-unread">{formatWaitingBadgeCount(unread())}</span>
                           </Show>
                         </span>
                       </Show>

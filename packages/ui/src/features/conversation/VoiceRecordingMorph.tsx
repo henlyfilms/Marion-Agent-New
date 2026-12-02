@@ -113,6 +113,7 @@ export function VoiceRecordingMorph(props: {
             <VoiceLimitNotice limit={limit} />
             <Button
               variant="ghost"
+              size="icon-xs"
               type="button"
               class="voice-recording-cancel"
               aria-label={t("composer.voice.cancel")}
@@ -122,6 +123,7 @@ export function VoiceRecordingMorph(props: {
             </Button>
             <Button
               variant="ghost"
+              size="icon-xs"
               type="button"
               class="voice-recording-finish"
               aria-label={t("composer.voice.stop")}
@@ -190,6 +192,7 @@ export function ComposerVoiceControls(props: {
           fallback={
             <Button
               variant="ghost"
+              size="icon-sm"
               type="button"
               class="dictation-button"
               aria-label={t(voiceButtonLabel(props.phase, props.modelProgress))}
@@ -205,7 +208,7 @@ export function ComposerVoiceControls(props: {
               <ContextMenu.Trigger
                 as="button"
                 type="button"
-                class={[buttonVariants({ variant: "ghost" }), "dictation-button"]}
+                class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "dictation-button"]}
                 aria-label={t(voiceButtonLabel(props.phase, props.modelProgress))}
                 disabled={props.blocked || props.phase !== "idle"}
                 onClick={() => props.onStart()}

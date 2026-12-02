@@ -220,6 +220,13 @@
   color: var(--marion-text-secondary);
 }
 
+.simple-channel-avatar svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
 .simple-status-dot {
   position: absolute;
   right: -1px;
@@ -412,11 +419,23 @@
 
 .simple-footer-icon-btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 0;
   width: 34px;
   height: 34px;
   border-radius: var(--marion-radius-full);
   border: 1px solid var(--marion-border);
   color: var(--marion-text-secondary);
+}
+
+.simple-footer-icon-btn svg {
+  display: block;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  flex: 0 0 auto;
 }
 
 .simple-footer-icon-btn.is-active {
@@ -495,9 +514,21 @@
 }
 
 .simple-mobile-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 0;
   width: 44px;
   height: 44px;
   border-radius: var(--marion-radius-full);
+}
+
+.simple-mobile-back svg {
+  display: block;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  flex: 0 0 auto;
 }
 
 /* Classic floating-pill header styling in Simple Mode without overlapping Cmd+F search or side threads */

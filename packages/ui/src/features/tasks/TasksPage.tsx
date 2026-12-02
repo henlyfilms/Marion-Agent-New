@@ -124,6 +124,7 @@ function TasksComposer(props: TasksPageProps) {
     <Button
       type="submit"
       variant="ghost"
+      size="icon-sm"
       class="voice-button"
       aria-label={phase() === "recording" ? t("composer.send.voice") : t("conversation.tasks.page.start")}
       disabled={!canStart()}
@@ -211,6 +212,7 @@ function TasksComposer(props: TasksPageProps) {
                     <Button
                       type="button"
                       variant="ghost"
+                      size="icon-sm"
                       class="dictation-button"
                       aria-label={t(voiceButtonLabel(phase(), voice().modelProgress))}
                       disabled={busy() || voice().blocked === true}
