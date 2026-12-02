@@ -5,6 +5,7 @@ import {
   Hash,
   LabelTooltip,
   LabelTooltipTrigger,
+  Layers,
   LayoutGrid,
   ListChecks,
   PanelLeft,
@@ -357,6 +358,24 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
                 {(badge) => <span class="simple-footer-badge">{badge()}</span>}
               </Show>
+            </LabelTooltipTrigger>
+          </LabelTooltip>
+
+          <LabelTooltip content={t("app.rail.sessions")} placement={props.collapsed() ? "right" : "top"}>
+            <LabelTooltipTrigger
+              as={Button}
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "sessions" }]}
+              aria-label={t("app.rail.sessions")}
+              onClick={(event: MouseEvent) => {
+                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+                windowPage.openSessions(target);
+                props.onOpenPage();
+              }}
+            >
+              <Layers aria-hidden="true" />
             </LabelTooltipTrigger>
           </LabelTooltip>
 
