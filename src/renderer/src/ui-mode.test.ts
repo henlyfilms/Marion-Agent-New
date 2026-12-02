@@ -29,16 +29,16 @@ describe("Simple vs Advanced UI mode", () => {
   it("allows core pages in Simple mode and blocks Advanced-only pages so navigation redirects", () => {
     expect(isPageAllowedInUiMode("agents", "simple")).toBe(true);
     expect(isPageAllowedInUiMode("tasks", "simple")).toBe(true);
+    expect(isPageAllowedInUiMode("sessions", "simple")).toBe(true);
     expect(isPageAllowedInUiMode("usage", "simple")).toBe(true);
+    expect(isPageAllowedInUiMode("stats", "simple")).toBe(true);
     expect(isPageAllowedInUiMode("settings", "simple")).toBe(true);
     expect(isPageAllowedInUiMode("server-settings", "simple")).toBe(true);
 
     expect(isPageAllowedInUiMode("workflows", "simple")).toBe(false);
     expect(isPageAllowedInUiMode("crm", "simple")).toBe(false);
     expect(isPageAllowedInUiMode("library", "simple")).toBe(false);
-    expect(isPageAllowedInUiMode("stats", "simple")).toBe(false);
     expect(isPageAllowedInUiMode("schedule", "simple")).toBe(false);
-    expect(isPageAllowedInUiMode("sessions", "simple")).toBe(false);
     expect(isPageAllowedInUiMode("marketplace", "simple")).toBe(false);
 
     expect(isPageAllowedInUiMode("workflows", "advanced")).toBe(true);
