@@ -329,9 +329,10 @@
 
 .simple-sidebar-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--marion-space-1-5);
+  gap: var(--marion-space-2) var(--marion-space-1-5);
   padding: var(--marion-space-2-5) var(--marion-space-3);
   border-top: 1px solid var(--marion-border);
   flex-shrink: 0;
@@ -339,6 +340,7 @@
 
 .simple-sidebar.is-collapsed .simple-sidebar-footer {
   flex-direction: column;
+  flex-wrap: nowrap;
   justify-content: center;
   padding-inline: var(--marion-space-1-5);
   gap: var(--marion-space-1-5);
@@ -346,7 +348,7 @@
 
 .simple-account-btn {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 112px;
   min-width: 0;
   height: 36px;
   align-items: center;
@@ -385,9 +387,11 @@
 
 .simple-footer-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--marion-space-1);
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .simple-sidebar.is-collapsed .simple-footer-actions {
