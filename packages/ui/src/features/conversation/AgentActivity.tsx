@@ -1,5 +1,10 @@
 import { ProviderLogo } from "@marion/brand";
-import { type AgentStepActivity, type ConversationWorkRunContext, isAgentProvider } from "@marion/contracts/ipc";
+import {
+  type AgentStepActivity,
+  type ConversationWorkRunContext,
+  type ConversationWorkRunUsage,
+  isAgentProvider,
+} from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
@@ -10,7 +15,7 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { ActivityShine } from "./ActivityShine";
-import { type AgentStep, AgentStepList } from "./AgentSteps";
+import { type AgentStep, AgentStepList, type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
 import { shortModelLabel } from "./short-model-label";
 
 export const AGENT_ACTIVITY_LABELS = [
@@ -72,6 +77,7 @@ export function formatLiveWorkElapsed(ms: number): string {
 }
 
 export function AgentActivityIndicator(props: {
+  trace?: AgentStepsTrace | undefined;
   agent: AgentProfile | undefined;
   detail?: string | null;
   label: AgentActivityLabel;
@@ -84,6 +90,7 @@ export function AgentActivityIndicator(props: {
   outputShown?: boolean | undefined;
   activity?: AgentStepActivity | null | undefined;
   context?: ConversationWorkRunContext | null | undefined;
+  usage?: ConversationWorkRunUsage | null | undefined;
   plan?: WorkRunPlanUsage | null | undefined;
 }) {
   const { t, format } = useText();
@@ -181,15 +188,15 @@ export function AgentActivityIndicator(props: {
             </span>
           )}
         </Show>
-        <Show when={workCard() && (props.context || props.plan)}>
+        <Show when={workCard() && (props.usage || props.context)}>
           <WorkRunMeters
-            usage={null}
+            usage={props.usage ?? null}
             context={props.context}
-            plan={props.plan}
             live={props.phase !== "exiting"}
             size="sm"
           />
         </Show>
+        <Show when={workCard() && props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>
         <Show when={elapsed()}>{(time) => <span class="agent-activity-elapsed">{time()}</span>}</Show>
       </AgentActivityBody>
     </div>

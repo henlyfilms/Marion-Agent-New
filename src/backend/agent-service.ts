@@ -4916,6 +4916,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       (choice) =>
         !sameAgentModelChoice(choice, current) &&
         this.#usageLimitReady(choice) &&
+        (!this.#paidKeyPath(choice) || choice.providerAccountId === CLAUDE_API_KEY_ACCOUNT_ID) &&
         !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
     );
   }

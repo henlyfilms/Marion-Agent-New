@@ -231,11 +231,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       else if (failure) showFailure(target, failure, message, false);
       else deps.setConversationError(target, message);
     };
-    const stillOpen = () =>
-      threadKey === undefined
-        ? !deps.viewIsMounted() || deps.thread?.openDraftKey() === undefined
-        : deps.viewIsMounted() &&
-          (deps.thread?.openDraftKey() === threadKey || deps.thread?.besideDraftKey?.() === threadKey);
+    const sessionActive = () => !resources.voiceDisposed && resources.voiceRequestGeneration === generation;
     if (threadKey === undefined) {
       deps.setVoiceLimitReached?.(target, false);
       deps.clearConversationError(target);
@@ -263,9 +259,10 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         }),
         voice.prepareModel(),
       ]);
-      if (resources.voiceDisposed || resources.voiceRequestGeneration !== generation) return;
+      if (!sessionActive()) return;
       if (modelStatus.phase !== "ready") {
         deps.setVoicePhase("idle");
+        deps.setVoiceThreadKey(undefined);
         deps.setVoiceModelProgress(null);
         fail(
           currentText().errorMessage(modelStatus.message, currentText().t("composer.voice.prepareFailed")),
@@ -273,20 +270,14 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         );
         return;
       }
-      if (!stillOpen()) {
-        deps.setVoicePhase("idle");
-        deps.setVoiceModelProgress(null);
-        return;
-      }
       deps.setVoicePhase("requesting");
       deps.setVoiceModelProgress(null);
       stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      if (resources.voiceDisposed || !stillOpen() || resources.voiceRequestGeneration !== generation) {
+      if (!sessionActive()) {
         for (const track of stream.getTracks()) track.stop();
-        if (!resources.voiceDisposed && resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
         return;
       }
-      cloud = streamed ? await openCloudStream(destination, fail, stillOpen, generation) : undefined;
+      cloud = streamed ? await openCloudStream(destination, fail, sessionActive, generation) : undefined;
       if (streamed && !cloud) {
         for (const track of stream.getTracks()) track.stop();
         return;
@@ -326,7 +317,11 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         }
       }
       if (cloud && resources.voiceCloudStream === cloud) cancelCloudStream();
-      if (resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
+      if (resources.voiceRequestGeneration === generation) {
+        deps.setVoicePhase("idle");
+        deps.setVoiceThreadKey(undefined);
+        deps.setVoiceModelProgress(null);
+      }
       fail(voiceCaptureError(error), captureFailure(error, deps.platform()));
     }
   }
@@ -334,7 +329,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   async function openCloudStream(
     destination: Omit<VoiceLiveTranscript, "text">,
     fail: (message: string) => void,
-    stillOpen: () => boolean,
+    sessionActive: () => boolean,
     generation: number,
   ): Promise<VoiceCloudStream | undefined> {
     const voice = conversationRuntime().voice;
@@ -342,13 +337,15 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     try {
       ({ streamId } = await voice.startStream());
     } catch (error) {
-      if (resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
+      if (resources.voiceRequestGeneration === generation) {
+        deps.setVoicePhase("idle");
+        deps.setVoiceThreadKey(undefined);
+      }
       fail(voiceTranscriptionError(error));
       return undefined;
     }
-    if (resources.voiceDisposed || !stillOpen() || resources.voiceRequestGeneration !== generation) {
+    if (!sessionActive()) {
       void voice.cancelStream({ streamId }).catch(() => {});
-      if (!resources.voiceDisposed && resources.voiceRequestGeneration === generation) deps.setVoicePhase("idle");
       return undefined;
     }
     const stopTranscript = voice.onStreamTranscript((event) => {
@@ -426,8 +423,19 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
   }
 
   function cancelVoiceRecording(): void {
+    const phase = deps.voicePhase();
     const recorder = resources.voiceRecorder;
-    if (deps.voicePhase() !== "recording" || !recorder) return;
+    if (phase === "preparing" || phase === "requesting") {
+      resources.voiceRequestGeneration += 1;
+      stopVoiceStream();
+      cancelCloudStream();
+      deps.setVoiceLiveTranscript(null);
+      deps.setVoiceModelProgress(null);
+      deps.setVoiceThreadKey(undefined);
+      deps.setVoicePhase("idle");
+      return;
+    }
+    if (phase !== "recording" || !recorder) return;
     stopVoiceElapsedTimer();
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
     resources.voiceRecordingTimer = undefined;
@@ -441,6 +449,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     stopVoiceStream();
     cancelCloudStream();
     deps.setVoiceLiveTranscript(null);
+    deps.setVoiceThreadKey(undefined);
     deps.setVoicePhase("idle");
   }
 
@@ -582,6 +591,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       if (!resources.voiceDisposed) {
         deps.setVoiceLiveTranscript(null);
         deps.setVoicePhase("idle");
+        deps.setVoiceThreadKey(undefined);
       }
     }
   }

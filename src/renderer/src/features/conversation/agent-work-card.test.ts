@@ -30,7 +30,7 @@ describe("unified agent work card helpers", () => {
 });
 
 describe("dual work card usage meters", () => {
-  it("shows meters when plan + context are present without run usage", () => {
+  it("shows per-session context without falling back to cumulative 5-hour plan usage", () => {
     expect(
       shouldShowWorkRunMeters({
         usage: null,
@@ -44,11 +44,11 @@ describe("dual work card usage meters", () => {
         context: null,
         plan: { usedPercent: 18, resetsAt: null },
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(hasWorkRunPlan({ usedPercent: Number.NaN, resetsAt: null })).toBe(false);
   });
 
-  it("preserves WorkRunCard usage + plan visibility and hides when all inputs are absent", () => {
+  it("shows per-session usage when present and hides when only cumulative plan or nothing is present", () => {
     expect(
       shouldShowWorkRunMeters({
         usage: {

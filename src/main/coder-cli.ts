@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
+import { homedir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { Effect, Option, Schema } from "effect";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
 import { coderUsageFromLines } from "../backend/agent/coder-usage-meter";
 import type { CoderRunUsage } from "../backend/agent/personal-tools";
+import { agentLaunchPath } from "../backend/cli";
 
 const OUTPUT_HEAD_LIMIT = 2 * 1024 * 1024;
 const OUTPUT_TAIL_LIMIT = 2 * 1024 * 1024;
@@ -50,7 +53,6 @@ function coderArgs(input: CoderCommandInput): string[] {
     case "codex":
       return [
         "exec",
-        ...(input.resumeId ? ["resume", input.resumeId] : []),
         "--json",
         "-m",
         input.model,
@@ -58,6 +60,7 @@ function coderArgs(input: CoderCommandInput): string[] {
         `model_reasoning_effort="${input.effort}"`,
         ...(input.fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox", "workspace-write"]),
         "--skip-git-repo-check",
+        ...(input.resumeId ? ["resume", input.resumeId] : []),
         input.prompt,
       ];
     case "gemini":
@@ -182,27 +185,50 @@ export interface CoderProcessRunner {
 
 export const spawnCoderProcess: CoderProcessRunner = {
   run: (command, cwd, signal, onStdout) =>
-    Effect.callback<CoderProcessResult, Error>((resume) => {
-      let head = "";
-      let tail = "";
-      let stderr = "";
-      const child = spawn(command.program, command.args, {
-        cwd,
-        env: { ...process.env, ...command.environment },
-        stdio: ["ignore", "pipe", "pipe"],
-        signal,
-      });
-      child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-        onStdout?.(chunk);
-        if (head.length < OUTPUT_HEAD_LIMIT) head += chunk;
-        else tail = (tail + chunk).slice(-OUTPUT_TAIL_LIMIT);
-      });
-      child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-        stderr = (stderr + chunk).slice(-ERROR_TAIL);
-      });
-      child.once("error", (error) => resume(Effect.fail(error)));
-      child.once("close", (exitCode) =>
-        resume(Effect.succeed({ exitCode, stdout: tail ? `${head}\n${tail}` : head, stderr })),
-      );
+    Effect.gen(function* () {
+      const loginPath = yield* agentLaunchPath();
+      const paths = [
+        ...(command.environment.PATH ?? "").split(delimiter),
+        ...(loginPath ?? "").split(delimiter),
+        join(homedir(), ".local", "bin"),
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin",
+      ];
+      const PATH = [...new Set(paths.filter(isAbsolute))].join(delimiter);
+      return yield* runCoderChild(command, cwd, signal, PATH, onStdout);
     }),
 };
+
+function runCoderChild(
+  command: CoderCommand,
+  cwd: string,
+  signal: AbortSignal,
+  PATH: string,
+  onStdout?: (chunk: string) => void,
+): Effect.Effect<CoderProcessResult, Error> {
+  return Effect.callback<CoderProcessResult, Error>((resume) => {
+    let head = "";
+    let tail = "";
+    let stderr = "";
+    const child = spawn(command.program, command.args, {
+      cwd,
+      env: { ...process.env, ...command.environment, PATH },
+      stdio: ["ignore", "pipe", "pipe"],
+      signal,
+    });
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      onStdout?.(chunk);
+      if (head.length < OUTPUT_HEAD_LIMIT) head += chunk;
+      else tail = (tail + chunk).slice(-OUTPUT_TAIL_LIMIT);
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr = (stderr + chunk).slice(-ERROR_TAIL);
+    });
+    child.once("error", (error) => resume(Effect.fail(error)));
+    child.once("close", (exitCode) =>
+      resume(Effect.succeed({ exitCode, stdout: tail ? `${head}\n${tail}` : head, stderr })),
+    );
+  });
+}

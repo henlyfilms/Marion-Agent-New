@@ -89,6 +89,24 @@ describe("coderCommand", () => {
     expect(args.slice(-2)).toEqual(["--resume", "s1"]);
   });
 
+  it("passes Codex sandbox options to exec before resuming a session", () => {
+    const { args } = coderCommand({
+      provider: "codex",
+      model: "gpt-6.2-astra",
+      effort: "medium",
+      prompt: "Continue",
+      resumeId: "s1",
+    });
+    expect(args.slice(-6)).toEqual([
+      "--sandbox",
+      "workspace-write",
+      "--skip-git-repo-check",
+      "resume",
+      "s1",
+      "Continue",
+    ]);
+  });
+
   it("asks no CLI for approvals when the owner turned on Full access", () => {
     const base = { model: "m", effort: "medium" as const, prompt: "p", resumeId: null, fullAccess: true };
     const claude = coderCommand({ ...base, provider: "claude" }).args;

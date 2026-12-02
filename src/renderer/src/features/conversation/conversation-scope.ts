@@ -140,7 +140,8 @@ const MEDIA_LAYOUT_EVENTS = ["load", "error", "loadedmetadata"] as const;
 const SENT_MESSAGE_PIN_MS = 400;
 const NEW_ROWS_LIMIT = 8;
 const ANSWER_START_GAP_PX = 16;
-const WAITING_QUESTION_CARD = '.question-prompt-bubble:not([data-state="done"])';
+const WAITING_INTERACTION_CARD =
+  '.question-prompt-bubble:not([data-state="done"]), .ui-block-card[data-status="pending"]';
 
 export function createConversationViewScope(props: ConversationProps) {
   const controller = useConversationController();
@@ -1165,16 +1166,8 @@ export function createConversationViewScope(props: ConversationProps) {
     if (threadComposer.openDraftKey() === key) setThreadFocusRequest((current) => current + 1);
     else if (besideDraftKey() === key) setBesideFocusRequest((current) => current + 1);
   }
-  const threadDraftShown = (key: string | undefined) =>
-    key === threadComposer.openDraftKey() || (key !== undefined && key === besideDraftKey());
   const threadVoiceOwned = (key: string | undefined) =>
     key !== undefined && voicePhase() !== "idle" && voiceThreadKey() === key;
-  createEffect(
-    () => ({ shown: threadDraftShown(voiceThreadKey()), recording: voicePhase() === "recording" }),
-    ({ shown, recording }) => {
-      if (recording && !shown) stopVoiceRecording();
-    },
-  );
   const voiceLiveText = () => {
     const live = voiceLiveTranscript();
     return live &&
@@ -1570,10 +1563,14 @@ export function createConversationViewScope(props: ConversationProps) {
     sentMessagePinUntil = performance.now() + SENT_MESSAGE_PIN_MS;
   }
   function requiredInteractionScrollTop(element: HTMLDivElement): number | undefined {
-    const card = requiredInteractionElement;
-    if (!card?.matches(WAITING_QUESTION_CARD) || !element.contains(card)) return undefined;
+    const question = requiredInteractionElement;
+    const card =
+      question?.matches(WAITING_INTERACTION_CARD) && element.contains(question)
+        ? question
+        : props.approval && element.querySelector<HTMLElement>(".conversation-live .approval-card");
+    if (!card) return undefined;
     const style = getComputedStyle(card);
-    const slideOffset = new DOMMatrixReadOnly(style.transform).m42;
+    const slideOffset = style.transform === "none" ? 0 : new DOMMatrixReadOnly(style.transform).m42;
     const cardTop = card.getBoundingClientRect().top - slideOffset - element.getBoundingClientRect().top;
     return Math.max(0, Math.round(element.scrollTop + cardTop - Number.parseFloat(style.scrollMarginTop)));
   }

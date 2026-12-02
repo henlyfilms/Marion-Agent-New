@@ -17,6 +17,7 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
+import { useAuth } from "../account/account-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
@@ -30,6 +31,7 @@ import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { createTurnSteps } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
 import { useTurnTrace } from "./turn-trace";
+import { agentSessionUsage } from "./work-run-session";
 
 export function ConversationSideThread(props: { threadId: string; resizer: JSX.Element }) {
   const {
@@ -93,6 +95,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     lines: () => undefined,
     activeTurnId: () => thread()?.task.activeTurnId,
   });
+  const auth = useAuth();
   const turnTrace = useTurnTrace({
     turnSteps,
     agentName: () => view.agent?.name,
@@ -300,7 +303,9 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             focusMessage={current().thread.focusMessage}
             stepsAbove={turnSteps.stepsAbove}
             factsAbove={turnSteps.factsAbove}
-            traceAbove={turnTrace}
+            sessionUsage={(provider, accountId) => agentSessionUsage(auth.accountUsage(), provider, accountId)}
+            traceAbove={turnTrace.above}
+            traceForTurn={turnTrace.forTurn}
             activeSteps={turnSteps.activeSteps()}
             backgroundWorkSince={threadBackgroundWorkSince(current().thread.task?.id)}
             stepsOpenByDefault={showAgentSteps()}

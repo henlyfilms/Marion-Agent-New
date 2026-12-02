@@ -36,6 +36,7 @@ import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import type { AgentInstructionsFileCalls } from "./AgentInstructionsView";
+import type { AgentStepsTrace } from "./AgentSteps";
 import { formatChatTimestamp } from "./chat-timestamp";
 import { FeedbackSentCard } from "./FeedbackSentCard";
 import { InstructionsChangeActions } from "./InstructionsChangeActions";
@@ -62,6 +63,7 @@ interface ChatActionMarkerProps {
   instructions?: AgentInstructionsFileCalls | undefined;
   onOpenInstructions?: ((agentId: string) => void) | undefined;
   onSignInProvider?: ((provider: AgentProviderId) => void) | undefined;
+  workRunTrace?: AgentStepsTrace | undefined;
   workRunSession?: ((provider: ConversationWorkRunProvider) => WorkRunSessionUsage | null) | undefined;
 }
 
@@ -162,6 +164,7 @@ export function ChatActionMarker(props: ChatActionMarkerProps) {
                   {(marker) => (
                     <WorkRunCard
                       run={marker().run}
+                      trace={props.workRunTrace}
                       session={props.workRunSession?.(marker().run.provider) ?? null}
                       onOpenLink={props.onOpenLink}
                     />

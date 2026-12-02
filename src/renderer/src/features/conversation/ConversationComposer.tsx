@@ -940,15 +940,15 @@ export function ConversationComposer() {
               </Show>
               <Show when={voiceAvailable()} fallback={<SendControl />}>
                 <ComposerVoiceControls
-                  phase={voicePhase()}
+                  phase={sharedVoicePhase()}
                   levels={voiceLevels()}
                   elapsedSeconds={voiceElapsedSeconds()}
                   modelProgress={voiceModelProgress()}
-                  blocked={!(props.agent || channel) || !agentReady() || threadVoiceBusy()}
+                  blocked={!(props.agent || channel) || !agentReady()}
                   onStart={() => void startVoiceRecording()}
                   onCancel={cancelVoiceRecording}
                   onFinish={stopVoiceRecording}
-                  onSend={sendFromButton}
+                  onSend={threadVoiceBusy() ? () => {} : sendFromButton}
                   send={<SendControl />}
                 />
               </Show>

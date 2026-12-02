@@ -31,6 +31,7 @@ const home = join(root, "home");
 const turnLog = join(root, "claude-turns.jsonl");
 const failingFile = join(root, "failing.json");
 const refusedModelsFile = join(root, "refused-models.json");
+const codexAccountFile = join(root, "codex-account.json");
 const claudeExecutable = join(root, "claude");
 const codexExecutable = join(root, "codex");
 const codexLog = join(root, "codex-turns.jsonl");
@@ -280,7 +281,12 @@ const answer = (request) => {
   const thread = threads.get(params.threadId) ?? { id: params.threadId, turns: [] };
   switch (request.method) {
     case "initialize": return reply({});
-    case "account/read": return reply({ account: { type: "chatgpt", email: "codex@example.com" } });
+    case "account/read": {
+      const account = fs.existsSync(${JSON.stringify(codexAccountFile)})
+        ? JSON.parse(fs.readFileSync(${JSON.stringify(codexAccountFile)}, "utf8"))
+        : { type: "chatgpt", email: "codex@example.com" };
+      return reply({ account });
+    }
     case "account/rateLimits/read": return reply({ rateLimits: { limitId: "codex", primary: { usedPercent: reset ? 0 : 100, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 }, secondary: null }, rateLimitsByLimitId: null });
     case "account/rateLimitResetCredit/consume": reset = true; return reply({ outcome: "reset" });
     case "model/list": return reply({ data: [{ model: ${JSON.stringify(CODEX_MODEL)}, displayName: "Codex" }] });
@@ -533,6 +539,8 @@ function turns(): { model: string; failed: boolean; input: string; pid: number }
 
 const failing = (models: string[]) => writeFileSync(failingFile, JSON.stringify(models));
 const refuseModelSwitch = (models: string[]) => writeFileSync(refusedModelsFile, JSON.stringify(models));
+const setCodexAccount = (account: { type: "chatgpt"; email: string } | { type: "apiKey" }) =>
+  writeFileSync(codexAccountFile, JSON.stringify(account));
 
 let closeBeforeRunAgain = false;
 
@@ -1773,6 +1781,54 @@ try {
       .map((turn) => turn.model);
     assert.deepEqual(nextModels, [BACKUP], "The next message does not try the refused sign-in again.");
     return { models, shown, nextModels };
+  });
+
+  await check("ready backup skips an apiKeyInUse provider unless explicitly authorized", async () => {
+    setCodexAccount({ type: "apiKey" });
+    try {
+      await restart();
+      assert.equal(
+        service.getStatus().providers?.find((status) => status.id === "codex")?.apiKeyInUse,
+        true,
+        "Codex reports apiKeyInUse when signed in with an API key.",
+      );
+      const agent = await create("PaidGuard");
+      await waitFor("the first turn of PaidGuard to end", () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: agent.id,
+          backupModels: {
+            automatic: true,
+            order: [
+              { provider: "codex", model: CODEX_MODEL, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID },
+              { provider: "claude", model: BACKUP, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID },
+            ],
+          },
+        }),
+      );
+      failing([PRIMARY]);
+      const before = turns().length;
+      const beforeCodex = readLog<CodexTurn>(codexLog).length;
+      const outcome = await send(agent.id, "paid-key guard check");
+      assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+      const ran = turns()
+        .slice(before)
+        .map((turn) => turn.model);
+      assert.deepEqual(
+        ran,
+        [PRIMARY, BACKUP],
+        "The paid Codex API key backup is skipped in favor of the non-paid backup.",
+      );
+      const afterCodex = readLog<CodexTurn>(codexLog).length;
+      assert.equal(afterCodex, beforeCodex, "No turn runs on the apiKeyInUse Codex provider.");
+      assert.equal(agentOf(agent.id).provider, "claude", "The agent stays on Claude.");
+      assert.equal(agentOf(agent.id).model, BACKUP, "The agent moved to the non-paid Claude backup.");
+      return { ran, codexDelta: afterCodex - beforeCodex };
+    } finally {
+      setCodexAccount({ type: "chatgpt", email: "codex@example.com" });
+    }
   });
 
   report.passed = true;
