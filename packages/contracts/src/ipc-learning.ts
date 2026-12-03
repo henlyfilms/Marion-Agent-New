@@ -77,6 +77,7 @@ export interface LearningSettings {
   enabled: boolean;
   consolidation: boolean;
   autoSaveMemories: boolean;
+  learnEveryTurn: boolean;
   agentsOff: string[];
 }
 

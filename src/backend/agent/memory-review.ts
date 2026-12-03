@@ -138,8 +138,14 @@ export class MemoryReview {
         conversation.turns += 1;
         conversation.trigger = this.#learningTrigger(agentId, threadId) ?? conversation.trigger;
       }
-      if (conversation.trigger && conversation.trigger !== "idle")
-        yield* this.#start(conversation, conversation.trigger);
+      const everyTurn = counts && this.#options.learning?.learnEveryTurn() === true;
+      const immediateTrigger =
+        conversation.trigger && conversation.trigger !== "idle"
+          ? conversation.trigger
+          : everyTurn
+            ? "every_turn"
+            : null;
+      if (immediateTrigger) yield* this.#start(conversation, immediateTrigger);
       yield* this.#startWaiting();
       yield* this.#startIdle(conversation);
       return;
@@ -796,6 +802,7 @@ export class MemoryReview {
 
 function learningSignal(trigger: ReviewTrigger): ProposalDraft["signal"] {
   if (trigger === "correction" || trigger === "verified_outcome" || trigger === "repeated_failure") return trigger;
+  if (trigger === "every_turn") return "verified_outcome";
   return "consolidation";
 }
 

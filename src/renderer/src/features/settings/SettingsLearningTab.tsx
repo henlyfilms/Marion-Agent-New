@@ -216,6 +216,16 @@ export function SettingsLearningTab() {
             description={t("settings.learning.autoSave.description")}
           />
           <SwitchField
+            data-settings-row="settings.learning.learnEveryTurn.title"
+            checked={overview()?.settings.learnEveryTurn ?? false}
+            disabled={busy() || !overview() || overview()?.settings.enabled === false}
+            onChange={(checked) =>
+              void saveSettings(checked ? { learnEveryTurn: true, autoSaveMemories: true } : { learnEveryTurn: false })
+            }
+            label={t("settings.learning.learnEveryTurn.title")}
+            description={t("settings.learning.learnEveryTurn.description")}
+          />
+          <SwitchField
             data-settings-row="settings.learning.consolidation.title"
             checked={overview()?.settings.consolidation ?? false}
             disabled={busy() || !overview()}

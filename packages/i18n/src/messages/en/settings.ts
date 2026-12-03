@@ -860,6 +860,9 @@ export const messages = defineMessages("settings", {
   "settings.learning.autoSave.title": "Save memories without approval",
   "settings.learning.autoSave.description":
     "Agents add new memories and lessons at once. Rules about approvals, models, effort, permissions and secrets still wait for you.",
+  "settings.learning.learnEveryTurn.title": "Learn after every response",
+  "settings.learning.learnEveryTurn.description":
+    "Review every completed reply in the background and automatically save preferences, facts, and corrections to memory so agents keep improving over time.",
   "settings.learning.enabled.title": "Learn from chats",
   "settings.learning.enabled.description":
     "When an agent is idle, one short review on its own provider proposes changes for you to approve.",

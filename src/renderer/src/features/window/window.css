@@ -50,15 +50,27 @@
     );
   }
 
+  .app-window:has(> .app-frame-edge.app-frame-platform-darwin),
+  .app-window > .app-frame-edge.app-frame-platform-darwin {
+    --left-header-height: 44px;
+    --top-row-padding-block: 0;
+  }
+
   .app-window > .window-rail:not([hidden]) ~ .app-frame-edge.app-frame-platform-darwin {
-    --top-row-controls-start: 42px;
+    --top-row-controls-start: 54px;
   }
 
   .app-window > .window-rail[hidden] ~ .app-frame-edge.app-frame-platform-darwin .sidebar-topbar {
-    padding-inline-start: 84px;
+    padding-inline-start: 94px;
   }
 
   @media (display-mode: fullscreen) {
+    .app-window:has(> .app-frame-edge.app-frame-platform-darwin),
+    .app-window > .app-frame-edge.app-frame-platform-darwin {
+      --left-header-height: 38px;
+      --top-row-padding-block: 2px 0;
+    }
+
     .app-window > .window-rail:not([hidden]) ~ .app-frame-edge.app-frame-platform-darwin {
       --top-row-controls-start: 10px;
     }

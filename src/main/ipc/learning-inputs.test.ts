@@ -20,11 +20,18 @@ describe("learning inputs", () => {
     expect(parseUndoLearningInput({ revisionId: "r1" })).toEqual({ revisionId: "r1" });
     expect(parseUndoLearningInput({ batchId: "b1" })).toEqual({ batchId: "b1" });
     expect(
-      parseLearningSettings({ enabled: true, consolidation: false, autoSaveMemories: true, agentsOff: ["a", "a"] }),
+      parseLearningSettings({
+        enabled: true,
+        consolidation: false,
+        autoSaveMemories: true,
+        learnEveryTurn: true,
+        agentsOff: ["a", "a"],
+      }),
     ).toEqual({
       enabled: true,
       consolidation: false,
       autoSaveMemories: true,
+      learnEveryTurn: true,
       agentsOff: ["a"],
     });
     expect(parseLearnFromChatInput({ agentId: "pip" })).toEqual({ agentId: "pip" });

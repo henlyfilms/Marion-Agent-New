@@ -3020,7 +3020,9 @@ export async function createApplicationServices({
       setSettings: (settings) =>
         learningPreference.set(settings).pipe(
           Effect.tap(() => Effect.sync(learningChanged)),
-          Effect.tap((saved) => (saved.autoSaveMemories ? service.saveWaitingMemories() : Effect.void)),
+          Effect.tap((saved) =>
+            saved.autoSaveMemories || saved.learnEveryTurn ? service.saveWaitingMemories() : Effect.void,
+          ),
           Effect.orDie,
         ),
       learnFromChat: (agentId) => service.learnFromChat(agentId),

@@ -43,7 +43,13 @@ const revision = {
 };
 
 const overview = {
-  settings: { enabled: true, consolidation: false, autoSaveMemories: true, agentsOff: ["quokka"] },
+  settings: {
+    enabled: true,
+    consolidation: false,
+    autoSaveMemories: true,
+    learnEveryTurn: false,
+    agentsOff: ["quokka"],
+  },
   pending: [proposal],
   history: [revision],
   pendingCount: 1,

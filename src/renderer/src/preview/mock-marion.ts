@@ -1537,7 +1537,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     })(),
     learning: {
       overview: async () => ({
-        settings: { enabled: true, consolidation: false, autoSaveMemories: true, agentsOff: [] },
+        settings: { enabled: true, consolidation: false, autoSaveMemories: true, learnEveryTurn: false, agentsOff: [] },
         pending: [
           {
             id: "preview-learning-1",
