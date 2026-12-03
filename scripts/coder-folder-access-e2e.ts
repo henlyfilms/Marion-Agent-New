@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentSummary } from "@marion/contracts/ipc";
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
+import { coderQuotaReserve } from "../src/backend/agent/account-usage";
 import { agentFolderRefusal, grantAgentFolder } from "../src/backend/agent/agent-folder-grant";
 import type { ToolApprovalDecision } from "../src/backend/agent/attention-registry";
 import {
@@ -13,6 +14,8 @@ import {
   type PersonalToolContext,
   type PersonalToolsHost,
 } from "../src/backend/agent/personal-tools";
+
+import { CoderRelay } from "../src/main/coder-relay";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/coder-folder-access-e2e");
 const root = realpathSync(await mkdtemp(join(tmpdir(), "marion-coder-folder-")));
@@ -93,6 +96,7 @@ function context(options: { ownerFullAccess: boolean; answer: ToolApprovalDecisi
     grantedFolders: agent.additionalFolders ?? [],
     fullAccess: options.ownerFullAccess,
     ownerFullAccess: options.ownerFullAccess,
+    executionThreadId: "thread",
     providerState: () => ({
       status: { id: "claude", state: "available", message: null },
       limited: false,
@@ -107,7 +111,7 @@ function context(options: { ownerFullAccess: boolean; answer: ToolApprovalDecisi
     grantFolder: (folder) => grantAgentFolder(grantHost, agent.id, folder),
     showWorkRun: () => {},
     coderMcpServers: () => Effect.succeed({}),
-    deliverReport: () => {},
+    deliverReport: () => Effect.void,
     showSetting: () => {},
     redact: (text) => text,
   };
@@ -232,6 +236,134 @@ try {
     assert.match(resultText(response), /usage limit/);
     assert.equal(cards.length, 1);
     assert.equal(started.length, before);
+  });
+
+  await step("The quota reserve includes active work and checks every applicable window", async () => {
+    const window = { usedPercent: 96, windowDurationMins: 10_080, resetsAt: 2_000_000_000 };
+    const usage = { limits: [{ id: "default", primary: null, secondary: window }] };
+    assert.equal(coderQuotaReserve(usage, "claude", "claude-opus-5-5", 0)?.limited, false);
+    assert.equal(coderQuotaReserve(usage, "claude", "claude-opus-5-5", 2)?.limited, true);
+    const groupedUsage = {
+      limits: [
+        {
+          id: "default",
+          primary: { ...window, usedPercent: 10 },
+          secondary: null,
+          groups: [
+            { name: "Gemini Neon", models: ["gemini neon"], primary: { ...window, usedPercent: 100 }, secondary: null },
+          ],
+        },
+      ],
+    };
+    assert.equal(coderQuotaReserve(groupedUsage, "antigravity", "gemini-4-neon", 0)?.limited, true);
+    assert.equal(coderQuotaReserve(groupedUsage, "antigravity", "gemini-4-flash", 0)?.limited, false);
+    assert.equal(
+      coderQuotaReserve(
+        { limits: [...usage.limits, { id: "unreadable", primary: null, secondary: null, readFailed: true }] },
+        "claude",
+        "claude-opus-5-5",
+        0,
+      ),
+      null,
+    );
+  });
+
+  await step("A limited Builder hands off before launch only with an approved backup list", async () => {
+    const cards: string[] = [];
+    const toolContext = context({ ownerFullAccess: false, answer: "accept", cards });
+    toolContext.providerState = (provider) => ({
+      status: { id: provider === "gemini" ? "antigravity" : provider, state: "available", message: null },
+      limited: provider === "claude",
+      resetsAt: null,
+    });
+    toolContext.readProviderReserve = (provider) => Effect.succeed(toolContext.providerState(provider));
+    const request = askCoder(workspace);
+    const before = started.length;
+    assert.equal((await Effect.runPromise(handlePersonalTool(request, host, toolContext))).success, false);
+    assert.equal(started.length, before);
+    const multi = { ...request, arguments: { ...request.arguments, quota_fallbacks: ["gemini"] } };
+    toolContext.approve = (reason) =>
+      Effect.sync(() => {
+        cards.push(reason);
+        return "decline" as const;
+      });
+    const declined = await Effect.runPromise(handlePersonalTool(multi, host, toolContext));
+    assert.equal(declined.success, false);
+    assert.match(cards.at(-1) ?? "", /Gemini/);
+    assert.equal(started.length, before);
+    toolContext.approve = () => Effect.succeed("accept");
+    const outcome = await Effect.runPromise(handlePersonalTool(multi, host, toolContext));
+    assert.match(resultText(outcome), /handedOffFrom/);
+    assert.equal(started.length, before + 1);
+    assert.equal(started.at(-1)?.provider, "gemini");
+    assert.equal(started.at(-1)?.newSession, true);
+  });
+
+  await step("Restart recovers an interrupted Builder even with no provider session or output", async () => {
+    const run = started.at(-1);
+    assert.ok(run?.recovery);
+    const launched = await Effect.runPromise(Deferred.make<void>());
+    const runner = {
+      run: () => Deferred.succeed(launched, undefined).pipe(Effect.andThen(Effect.never)),
+    };
+    const options = { path: join(userData, "coder.json"), runner, stateDirectory: userData };
+    const relay = new CoderRelay(options);
+    await Effect.runPromise(relay.start(run, () => {}));
+    await Effect.runPromise(Deferred.await(launched));
+    const restarted = new CoderRelay({
+      ...options,
+      runner: { run: () => Effect.die(new Error("Unverified work must not relaunch")) },
+    });
+    await Effect.runPromise(restarted.load());
+    const restored: string[] = [];
+    const recover = () =>
+      restarted.recoverInterrupted(({ agentId, recovery }) =>
+        Effect.sync(() => {
+          assert.equal(agentId, run.agentId);
+          assert.equal(recovery.handoff, run.prompt);
+          restored.push(recovery.card.id);
+        }),
+      );
+    await Effect.runPromise(recover());
+    await Effect.runPromise(recover());
+    assert.deepEqual(restored, [run.runId]);
+    relay.dispose();
+  });
+
+  await step("Keep the Builder checkpoint until its report is saved", async () => {
+    const run = started.at(-1);
+    assert.ok(run?.recovery);
+    const reporting = await Effect.runPromise(Deferred.make<void>());
+    const allowReport = await Effect.runPromise(Deferred.make<void>());
+    const finalized = await Effect.runPromise(Deferred.make<void>());
+    const options = {
+      path: join(userData, "coder.json"),
+      stateDirectory: userData,
+      runner: { run: () => Effect.succeed({ exitCode: 0, stdout: '{"response":"Done"}', stderr: "" }) },
+    };
+    const relay = new CoderRelay({
+      ...options,
+      finished: () => {
+        Effect.runSync(Deferred.succeed(finalized, undefined));
+      },
+    });
+    await Effect.runPromise(
+      relay.start(run, () => Deferred.succeed(reporting, undefined).pipe(Effect.andThen(Deferred.await(allowReport)))),
+    );
+    try {
+      await Effect.runPromise(Deferred.await(reporting));
+      const stored = JSON.parse(readFileSync(join(userData, "marion-coder-recovery-v1.json"), "utf8"));
+      assert.ok(stored.runs[run.runId]);
+      assert.equal(
+        relay.running().some(({ runId }) => runId === run.runId),
+        true,
+      );
+    } finally {
+      await Effect.runPromise(Deferred.succeed(allowReport, undefined));
+    }
+    await Effect.runPromise(Deferred.await(finalized));
+    const stored = JSON.parse(readFileSync(join(userData, "marion-coder-recovery-v1.json"), "utf8"));
+    assert.equal(stored.runs[run.runId], undefined);
   });
 
   report.passed = true;

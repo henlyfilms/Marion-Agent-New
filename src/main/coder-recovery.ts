@@ -1,0 +1,42 @@
+import { isConversationWorkRun } from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import type { CoderRunStart } from "../backend/agent/personal-tools";
+
+export interface CoderRecoveryEntry {
+  agentId: string;
+  recovery: NonNullable<CoderRunStart["recovery"]>;
+}
+
+export interface CoderRecoveryState {
+  runs: Record<string, CoderRecoveryEntry>;
+}
+
+export function decodeCoderRecovery(value: unknown): CoderRecoveryState | null {
+  if (!isDynamicRecord(value) || value.version !== 1 || !isDynamicRecord(value.runs)) return null;
+  const runs: CoderRecoveryState["runs"] = {};
+  for (const [id, entry] of Object.entries(value.runs)) {
+    if (!/^[a-f0-9]{16}$/u.test(id) || !isDynamicRecord(entry) || typeof entry.agentId !== "string") continue;
+    const recovery = entry.recovery;
+    if (
+      !isDynamicRecord(recovery) ||
+      typeof recovery.threadId !== "string" ||
+      typeof recovery.turnId !== "string" ||
+      typeof recovery.handoff !== "string" ||
+      recovery.handoff.length > 40_000 ||
+      !isConversationWorkRun(recovery.card) ||
+      recovery.card.id !== id ||
+      recovery.card.kind !== "coder"
+    )
+      continue;
+    runs[id] = {
+      agentId: entry.agentId,
+      recovery: {
+        threadId: recovery.threadId,
+        turnId: recovery.turnId,
+        card: recovery.card,
+        handoff: recovery.handoff,
+      },
+    };
+  }
+  return { runs };
+}

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentSummary,
@@ -46,7 +46,12 @@ export const PERSONAL_TOOLS: ReadonlySet<string> = new Set([
 const PROMPT_LIMIT = 20_000;
 
 const askCoderToolSchema = z.strictObject({
-  provider: z.enum(CODER_PROVIDERS).describe("The coding CLI to use. Marion Agent never uses another one."),
+  provider: z.enum(CODER_PROVIDERS).describe("The first coding CLI to use."),
+  quota_fallbacks: z
+    .array(z.enum(CODER_PROVIDERS))
+    .max(2)
+    .optional()
+    .describe("Ordered backups when the owner authorizes multiple providers. Never set for a single-provider request."),
   prompt: z.string().trim().min(1).max(PROMPT_LIMIT).describe("Everything the coder needs; it does not see this chat."),
   folder: z
     .string()
@@ -92,7 +97,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses exactly the provider you ask for: when that provider is signed out or at its limit, the call fails and you tell the owner. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
+      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. A run that may have made changes requires reconciliation before a new run. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
     shape: askCoderToolSchema.shape,
   },
   {
@@ -121,6 +126,7 @@ export interface CoderRunStart {
   label: string;
   mcpServers: Record<string, ClaudeMcpServer>;
   addDirs: readonly string[];
+  recovery?: { threadId: string; turnId: string; card: ConversationWorkRun; handoff: string } | undefined;
 }
 
 export interface CoderRunUsage {
@@ -144,10 +150,10 @@ export interface CoderRunReport {
 export interface CoderHost {
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
-  running(): ReadonlyArray<{ runId: string; agentId: string; folder: string }>;
+  running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
   start(
     run: CoderRunStart,
-    finished: (report: CoderRunReport) => void,
+    finished: (report: CoderRunReport) => Effect.Effect<void, ToolOperationFailed> | void,
     progress?: (usage: CoderRunUsage) => void,
   ): Effect.Effect<void, ToolOperationFailed>;
 }
@@ -176,27 +182,34 @@ export interface PersonalToolContext {
   grantedFolders: readonly string[];
   fullAccess: boolean;
   ownerFullAccess: boolean;
+  executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
+  readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
   folderRefusal(folder: string): Effect.Effect<FolderRefusal | null>;
   grantFolder(folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
+  existingWorkRun?(runId: string): ConversationWorkRun | undefined;
   showWorkRun(run: ConversationWorkRun): void;
   coderMcpServers(): Effect.Effect<Record<string, ClaudeMcpServer>>;
-  deliverReport(text: string, idempotencyKey: string): void;
+  deliverReport(text: string, idempotencyKey: string): Effect.Effect<void, ToolOperationFailed>;
   showSetting(): void;
   redact(text: string): string;
 }
 
 const REPORT_TEXT_LIMIT = 6000;
 
-function coderReportText(report: CoderRunReport): string {
+function coderReportText(report: CoderRunReport, handoff: string): string {
   const body = report.text.length > REPORT_TEXT_LIMIT ? `${report.text.slice(0, REPORT_TEXT_LIMIT)}…` : report.text;
   return [
     `Coder report (Marion Agent note): ${report.label}, ${report.model}, run ${report.runId}.`,
     `Status: ${report.status}`,
     ...(report.error ? [`Error: ${report.error}`] : []),
     ...(report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error)
-      ? ["The requested provider hit its usage limit. Check what this run already changed before reissuing any work."]
+      ? [
+          "The requested provider hit its usage limit. Check what this run already changed before continuing.",
+          "Saved task:",
+          handoff,
+        ]
       : []),
     "Result:",
     body || "(no answer)",
@@ -224,13 +237,48 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
 ) {
   const parsed = askCoderToolSchema.safeParse(params.arguments ?? {});
   if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
+  const runId = createHash("sha256")
+    .update(JSON.stringify([context.agent.id, params.threadId, params.turnId, params.callId]))
+    .digest("hex")
+    .slice(0, 16);
+  if (context.existingWorkRun?.(runId)) {
+    return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
+  }
   const input = parsed.data;
-  const decision = decideCoderRun(input, context.providerState(input.provider, input.model));
-  if (decision.kind === "refuse") return marionToolFailure(decision.message);
+  const primary = decideCoderRun(input, context.providerState(input.provider, input.model));
+  if (primary.kind === "refuse" && primary.reason !== "limited") return marionToolFailure(primary.message);
+  const providers = [...new Set([input.provider, ...(input.quota_fallbacks ?? [])])];
+  let decision = primary.kind === "run" ? primary : null;
+  const backupsAllowed = providers.length > 1;
+  if (backupsAllowed && context.readProviderReserve) {
+    decision = null;
+    for (const provider of providers) {
+      const request = provider === input.provider ? input : { provider };
+      const model = (provider === input.provider ? input.model : undefined) ?? CODER_DEFAULTS[provider].model;
+      const state = yield* context.readProviderReserve(provider, model);
+      if (!state) {
+        if (provider === input.provider) break;
+        continue;
+      }
+      const candidate = decideCoderRun(request, state);
+      if (candidate.kind === "run") {
+        decision = candidate;
+        break;
+      }
+      if (provider === input.provider && candidate.reason !== "limited") break;
+    }
+  }
+  if (!decision) {
+    return marionToolFailure(
+      primary.kind === "refuse" ? primary.message : "No approved coder has verified capacity for this request.",
+    );
+  }
+  const { provider, model, effort } = decision;
+  const handedOff = provider !== input.provider;
   const access = yield* coderFolder(input.folder, context);
   if ("error" in access) return marionToolFailure(access.error);
   const { folder, needsGrant } = access;
-  const alwaysAsk = approvalTextReason(input.prompt) !== null;
+  const alwaysAsk = handedOff || approvalTextReason(input.prompt) !== null;
   const approvedFolders = new Set(host.coder.folderApproved(context.agent.id, folder) ? [folder] : []);
   if (
     needsGrant ||
@@ -242,7 +290,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
       ownerFullAccess: context.ownerFullAccess,
     })
   ) {
-    const label = CODER_DEFAULTS[input.provider].label;
+    const label = CODER_DEFAULTS[provider].label;
     const run = `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`;
     const answer = yield* context.approve(needsGrant ? folderGrantRequest(context.agent.name, folder, run) : run);
     if (answer !== "accept")
@@ -253,24 +301,32 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     }
     if (!alwaysAsk) yield* host.coder.approveFolder(context.agent.id, folder);
   }
-  const { label, sameFolder } = coderRunLabel(input.provider, folder, host.coder.running());
-  const runId = randomUUID().slice(0, 8);
-  const newSession = input.new_session === true;
+  const { label, sameFolder } = coderRunLabel(provider, folder, host.coder.running());
+  const newSession = handedOff || input.new_session === true;
   const card = startWorkRun({
     id: runId,
     kind: "coder",
-    provider: input.provider,
-    model: decision.model,
-    effort: decision.effort,
+    provider,
+    model,
+    effort,
     title: context.redact(input.prompt),
     folder,
-    step: { kind: "start", detail: folder },
+    step: {
+      kind: "start",
+      detail: handedOff ? `${CODER_DEFAULTS[input.provider].label} → ${label} (${folder})` : folder,
+    },
   });
-  const mcpServers = input.provider === "claude" ? yield* context.coderMcpServers() : {};
-  const dispatchDecision = decideCoderRun(input, context.providerState(input.provider, decision.model));
+  const mcpServers = provider === "claude" ? yield* context.coderMcpServers() : {};
+  const dispatchState =
+    backupsAllowed && context.readProviderReserve
+      ? yield* context.readProviderReserve(provider, model)
+      : context.providerState(provider, model);
+  if (!dispatchState) return marionToolFailure("The coder's capacity could not be confirmed after approval.");
+  const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState);
   if (dispatchDecision.kind === "refuse") return marionToolFailure(dispatchDecision.message);
   let done = false;
   let latest: CoderRunUsage | null = null;
+  const handoff = context.redact(input.prompt);
   const progress = (usage: CoderRunUsage) => {
     if (done) return;
     latest = usage;
@@ -278,32 +334,46 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   };
   const finished = (report: CoderRunReport) => {
     done = true;
-    context.showWorkRun(
-      endWorkRun(card, {
-        status: report.status,
-        error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-        model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
-        context: report.usage?.context ?? latest?.context ?? null,
-        usage: report.usage?.usage ?? latest?.usage ?? null,
-      }),
+    return context.deliverReport(context.redact(coderReportText(report, handoff)), `coder-report:${report.runId}`).pipe(
+      Effect.tap(() =>
+        Effect.sync(() =>
+          context.showWorkRun(
+            endWorkRun(card, {
+              status: report.status,
+              error: report.status === "failed" && report.error ? context.redact(report.error) : null,
+              model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
+              context: report.usage?.context ?? latest?.context ?? null,
+              usage: report.usage?.usage ?? latest?.usage ?? null,
+            }),
+          ),
+        ),
+      ),
     );
-    context.deliverReport(context.redact(coderReportText(report)), `coder-report:${report.runId}`);
   };
+  if (context.existingWorkRun?.(runId)) {
+    return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
+  }
   context.showWorkRun(card);
   yield* host.coder
     .start(
       {
         runId,
         agentId: context.agent.id,
-        provider: input.provider,
-        model: decision.model,
-        effort: decision.effort,
+        provider,
+        model,
+        effort,
         folder,
         prompt: input.prompt,
         newSession,
         label,
         mcpServers,
         addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
+        recovery: {
+          threadId: context.executionThreadId,
+          turnId: params.turnId,
+          card,
+          handoff,
+        },
       },
       finished,
       progress,
@@ -321,10 +391,11 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     status: "started",
     runId,
     label,
-    provider: input.provider,
-    model: decision.model,
-    effort: decision.effort,
+    provider,
+    model,
+    effort,
     folder,
+    ...(handedOff ? { handedOffFrom: input.provider } : {}),
     ...(sameFolder > 0 ? { otherRunsInFolder: sameFolder } : {}),
     note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
   });

@@ -4,7 +4,9 @@ import {
   type AccountUsageGroup,
   type AccountUsageLimit,
   type AccountUsageWindow,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   MAX_USAGE_GROUPS,
+  usageQuotaForModel,
 } from "@marion/contracts/ipc";
 import { isNumber } from "@marion/contracts/runtime-values";
 import type { AccountRateLimitGroupResult, AccountRateLimitResult, AccountRateLimitsReadResult } from "../protocol";
@@ -93,4 +95,34 @@ function normalizeUsageWindow(window: AccountRateLimitResult["primary"]): Accoun
 
 export function finiteNumberOrNull(value: unknown): number | null {
   return isNumber(value) && Number.isFinite(value) ? value : null;
+}
+
+export function coderQuotaReserve(
+  usage: AccountUsage,
+  provider: string,
+  model: string,
+  outstanding: number,
+): { limited: boolean; resetsAt: number | null } | null {
+  const applicable = usage.limits.filter(
+    (limit) => limit.accountId === undefined || limit.accountId === DEFAULT_PROVIDER_ACCOUNT_ID,
+  );
+  if (applicable.length === 0 || applicable.some((limit) => limit.readFailed)) return null;
+  const windows = applicable
+    .flatMap((limit) => [
+      ...usageWindows(limit),
+      ...(limit.groups ?? [])
+        .filter((group) => group.models.length === 0 || usageQuotaForModel({ ...limit, groups: [group] }, model))
+        .flatMap(usageWindows),
+    ])
+    .filter((window) => window != null);
+  if (windows.length === 0) return null;
+  const reached = windows.filter((window) => {
+    const recovery = provider === "claude" && (window.windowDurationMins ?? 0) >= 10_080 ? 1 : 2;
+    const proposedRun = 1;
+    return window.usedPercent + outstanding + recovery + proposedRun >= 100;
+  });
+  const resetsAt = reached.every((window) => window.resetsAt !== null)
+    ? Math.max(0, ...reached.map((window) => (window.resetsAt ?? 0) * 1_000)) || null
+    : null;
+  return { limited: reached.length > 0, resetsAt };
 }

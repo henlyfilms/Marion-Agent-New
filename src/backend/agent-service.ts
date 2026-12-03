@@ -214,6 +214,7 @@ import { createMarionLogger, redactText, toLogValue } from "@marion/logging";
 import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@marion/team-client/workflow-decoding";
 import { type CauseCode, classifyFailure, isCauseCode } from "@marion/user-errors/failure-cause";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
+import { coderQuotaReserve } from "./agent/account-usage";
 import { type AgentFolderGrantHost, agentFolderRefusal, grantAgentFolder } from "./agent/agent-folder-grant";
 import { AgentMemories } from "./agent/agent-memories";
 import { AgentMessageLimits } from "./agent/agent-message-limits";
@@ -234,6 +235,7 @@ import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
+import { CODER_DEFAULTS } from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { ContextCompaction, compactsOnRequest } from "./agent/context-compaction";
@@ -298,7 +300,7 @@ import {
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
 import { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } from "./agent/owner-full-access";
-import type { PersonalToolsHost } from "./agent/personal-tools";
+import type { CoderRunStart, PersonalToolsHost } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -348,6 +350,7 @@ import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/u
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
+import { endWorkRun } from "./agent/work-run-cards";
 import {
   workflowGenerationError,
   workflowMediaAnswerError,
@@ -2222,6 +2225,29 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         agentModels: (choice) => this.#agentModels(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
+        readCoderReserve: (provider, model) =>
+          this.#providers.usage({ provider, model }).pipe(
+            Effect.map((usage) => {
+              const builders =
+                options.personalTools?.coder
+                  .running()
+                  .filter((run) => run.provider && CODER_DEFAULTS[run.provider].agentProvider === provider).length ?? 0;
+              const reporters = new Set<string>();
+              for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
+                const agent = this.#store.get(agentId);
+                if (
+                  snapshot.activeTurnId &&
+                  agent &&
+                  providerForAgent(agent) === provider &&
+                  !agentProviderAccount(agent)
+                ) {
+                  reporters.add(agentId);
+                }
+              }
+              return coderQuotaReserve(usage, provider, model, builders + reporters.size);
+            }),
+            Effect.catch(() => Effect.succeed(null)),
+          ),
         coderUsageLimit: (provider, model) => {
           const limit = usageLimitOf({ provider, model });
           const resetSeconds = this.#usageLimits.resetsAt(limit);
@@ -2230,7 +2256,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             resetsAt: resetSeconds === null ? null : resetSeconds * 1_000,
           };
         },
-        deliverAgentReport: (agentId, text, idempotencyKey) => this.#deliverAgentReport(agentId, text, idempotencyKey),
+        deliverAgentReport: (agentId, text, idempotencyKey) =>
+          this.#stopping
+            ? Effect.fail(new ToolOperationFailed({ cause: new Error("Marion Agent is stopping.") }))
+            : this.#enqueueAgentReport(agentId, text, idempotencyKey).pipe(
+                Effect.mapError((failure) => new ToolOperationFailed({ cause: failure.cause })),
+              ),
         agentFolderRefusal: (agentId, folder) => agentFolderRefusal(this.#folderGrantHost(), agentId, folder),
         grantAgentFolder: (agentId, folder) => grantAgentFolder(this.#folderGrantHost(), agentId, folder),
         coderMcpServers: (agentId) =>
@@ -6844,32 +6875,57 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
-  #deliverAgentReport(agentId: string, text: string, idempotencyKey: string): void {
-    if (this.#stopping || !this.#store.get(agentId)) return;
-    if (this.#mailbox.deliveryForKey(idempotencyKey)) return;
-    Effect.runFork(
-      this.#mailbox
-        .enqueue({
-          sender: { kind: "agent", agentId },
-          recipientAgentIds: [agentId],
-          text,
-          replyToMessageId: null,
-          expectsReply: false,
-          idempotencyKey,
-        })
-        .pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              this.#mailboxSync.emitQueue(agentId);
-              this.#drain.scheduleDrain(agentId);
-            }),
-          ),
-          Effect.catch((failure) =>
-            Effect.sync(() => logger.warn("Could not queue a coder report.", { agentId, error: failure.cause })),
-          ),
-          Effect.forkIn(this.#scope, { startImmediately: true }),
-        ),
+  readonly recoverCoderRun = Effect.fn("AgentService.recoverCoderRun")(function* (
+    this: AgentService,
+    agentId: string,
+    recovery: NonNullable<CoderRunStart["recovery"]>,
+  ) {
+    if (!this.#store.get(agentId)) return;
+    const error = sourceText("error.agent.coderRestarted");
+    const work = recovery.card;
+    const recovered = yield* Effect.sync(() =>
+      this.#tools.recoverCoderRun(
+        agentId,
+        recovery.threadId,
+        recovery.turnId,
+        endWorkRun(work, { status: "failed", error }),
+      ),
     );
+    if (!recovered) return;
+    yield* this.#enqueueAgentReport(
+      agentId,
+      [
+        error,
+        `Builder: ${work.provider}, ${work.model}. Folder: ${work.folder}.`,
+        "Saved task:",
+        recovery.handoff,
+      ].join("\n"),
+      `coder-report:${work.id}`,
+    );
+  });
+
+  #enqueueAgentReport(agentId: string, text: string, idempotencyKey: string) {
+    if (this.#stopping || !this.#store.get(agentId) || this.#mailbox.deliveryForKey(idempotencyKey)) {
+      return Effect.void;
+    }
+    return this.#mailbox
+      .enqueue({
+        sender: { kind: "agent", agentId },
+        recipientAgentIds: [agentId],
+        text,
+        replyToMessageId: null,
+        expectsReply: false,
+        idempotencyKey,
+      })
+      .pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            this.#mailboxSync.emitQueue(agentId);
+            this.#drain.scheduleDrain(agentId);
+          }),
+        ),
+        Effect.asVoid,
+      );
   }
 
   turnAnswerText(agentId: string, turnId: string, threadId?: string): string | null {

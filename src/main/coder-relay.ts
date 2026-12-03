@@ -9,6 +9,7 @@ import type { CoderHost, CoderRunReport, CoderRunStart, CoderRunUsage } from "..
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
+import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
 export const CODER_FOLDERS_FILE = "marion-coder-folders-v1.json";
@@ -66,11 +67,13 @@ interface ActiveRun {
   agentId: string;
   folder: string;
   controller: AbortController;
+  provider: CoderRunStart["provider"];
 }
 
 export class CoderRelay implements CoderHost {
   readonly #approvals: PreferenceStore<CoderFolderApprovals>;
   readonly #checkpoints: PreferenceStore<CoderSessionCheckpoints>;
+  readonly #recovery: PreferenceStore<CoderRecoveryState>;
   readonly #runner: CoderProcessRunner;
   readonly #stateDirectory: string;
   readonly #finished: CoderRelayOptions["finished"];
@@ -90,6 +93,11 @@ export class CoderRelay implements CoderHost {
       defaultValue: { sessions: {} },
       decode: decodeSessionCheckpoints,
     });
+    this.#recovery = new PreferenceStore({
+      path: join(dirname(options.path), "marion-coder-recovery-v1.json"),
+      defaultValue: { runs: {} },
+      decode: decodeCoderRecovery,
+    });
     this.#runner = options.runner;
     this.#stateDirectory = options.stateDirectory;
     this.#finished = options.finished;
@@ -101,6 +109,7 @@ export class CoderRelay implements CoderHost {
     return this.#approvals
       .load()
       .pipe(
+        Effect.andThen(this.#recovery.load()),
         Effect.andThen(
           this.#checkpoints
             .load()
@@ -111,6 +120,27 @@ export class CoderRelay implements CoderHost {
             ),
         ),
       );
+  }
+
+  recoverInterrupted<E>(
+    restore: (entry: CoderRecoveryEntry) => Effect.Effect<void, E>,
+  ): Effect.Effect<void, PreferenceFileFailure | E> {
+    return Effect.gen({ self: this }, function* () {
+      for (const [id, entry] of Object.entries(this.#recovery.get().runs)) {
+        if (this.#runs.has(id)) continue;
+        yield* restore(entry);
+        yield* this.#clearRecovery(id);
+      }
+    });
+  }
+
+  #clearRecovery(runId: string): Effect.Effect<void, PreferenceFileFailure> {
+    return this.#recovery
+      .update(({ runs }) => {
+        const { [runId]: _cleared, ...remaining } = runs;
+        return { runs: remaining };
+      })
+      .pipe(Effect.asVoid);
   }
 
   folderApproved(agentId: string, folder: string): boolean {
@@ -131,22 +161,21 @@ export class CoderRelay implements CoderHost {
       );
   }
 
-  running(): ReadonlyArray<{ runId: string; agentId: string; folder: string }> {
-    return [...this.#runs.values()].map(({ runId, agentId, folder }) => ({ runId, agentId, folder }));
+  running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
+    return [...this.#runs.values()].map(({ runId, agentId, folder, provider }) => ({
+      runId,
+      agentId,
+      folder,
+      provider,
+    }));
   }
 
   readonly start = Effect.fn("CoderRelay.start")(function* (
     this: CoderRelay,
     run: CoderRunStart,
-    finished: (report: CoderRunReport) => void,
+    finished: (report: CoderRunReport) => Effect.Effect<void, ToolOperationFailed> | void,
     progress?: (usage: CoderRunUsage) => void,
   ) {
-    const folder = yield* Effect.tryPromise({
-      try: () => stat(run.folder),
-      catch: () => new ToolOperationFailed({ cause: new Error(`The folder ${run.folder} does not exist.`) }),
-    });
-    if (!folder.isDirectory())
-      return yield* new ToolOperationFailed({ cause: new Error(`${run.folder} is not a folder.`) });
     const { runId } = run;
     const sessionKey = createHash("sha256")
       .update(JSON.stringify([run.agentId, run.provider, run.folder]))
@@ -155,7 +184,43 @@ export class CoderRelay implements CoderHost {
       ? null
       : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
     const controller = new AbortController();
-    this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller });
+    if (this.#runs.has(runId) || this.#recovery.get().runs[runId]) {
+      return yield* new ToolOperationFailed({
+        cause: new Error("This coder run already started. Check its work card."),
+      });
+    }
+    this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller, provider: run.provider });
+    yield* Effect.tryPromise({
+      try: () => stat(run.folder),
+      catch: () => new ToolOperationFailed({ cause: new Error(`The folder ${run.folder} does not exist.`) }),
+    }).pipe(
+      Effect.flatMap((folder) =>
+        folder.isDirectory()
+          ? Effect.void
+          : Effect.fail(new ToolOperationFailed({ cause: new Error(`${run.folder} is not a folder.`) })),
+      ),
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          if (exit._tag === "Failure") this.#runs.delete(runId);
+        }),
+      ),
+    );
+    const recovery = run.recovery;
+    if (recovery) {
+      yield* this.#recovery
+        .update(({ runs }) => ({
+          runs: { ...runs, [runId]: { agentId: run.agentId, recovery } },
+        }))
+        .pipe(
+          Effect.uninterruptible,
+          Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })),
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              if (exit._tag === "Failure") this.#runs.delete(runId);
+            }),
+          ),
+        );
+    }
     const startedAt = Date.now();
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
     const execution = Effect.acquireUseRelease(
@@ -205,10 +270,19 @@ export class CoderRelay implements CoderHost {
           : Effect.succeed(report);
       }),
       Effect.tap((report) =>
+        Effect.gen({ self: this }, function* () {
+          if (controller.signal.aborted) return;
+          yield* finished(report) ?? Effect.void;
+          if (recovery) yield* this.#clearRecovery(runId);
+          this.#finished?.(run, report, startedAt);
+        }),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() => logger.warn("Could not finish recording a coder run.", { error: failure.cause })),
+      ),
+      Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
-          finished(report);
-          this.#finished?.(run, report, startedAt);
         }),
       ),
     );

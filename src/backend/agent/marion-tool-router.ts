@@ -141,7 +141,7 @@ import {
 } from "./channel-agent-tools";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
 import { type ClientBrowser, isClientBrowserCall, runClientBrowserTool, withClientTabs } from "./client-browser-tools";
-import { CODER_DEFAULTS, type FolderRefusal } from "./coder-relay-rules";
+import { CODER_DEFAULTS, type CoderProvider, type CoderProviderState, type FolderRefusal } from "./coder-relay-rules";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { CRM_TOOL_NAMES, handleCrmTool } from "./crm-tool";
@@ -415,8 +415,12 @@ export interface MarionToolRouterHooks {
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
+  readCoderReserve?(
+    provider: AgentProvider,
+    model: string,
+  ): Effect.Effect<{ limited: boolean; resetsAt: number | null } | null>;
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
-  deliverAgentReport?(agentId: string, text: string, idempotencyKey: string): void;
+  deliverAgentReport?(agentId: string, text: string, idempotencyKey: string): Effect.Effect<void, ToolOperationFailed>;
   coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
   agentFolderRefusal?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null>;
   grantAgentFolder?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
@@ -2154,30 +2158,40 @@ export class MarionToolRouter {
 
     if (PERSONAL_TOOLS.has(params.tool)) {
       const agent = this.#requireAgent(senderAgentId);
+      const providerState = (provider: CoderProvider, model?: string): CoderProviderState => {
+        const chosen = CODER_DEFAULTS[provider];
+        const limit = this.#hooks.coderUsageLimit?.(chosen.agentProvider, model ?? chosen.model) ?? {
+          limited: false,
+          resetsAt: null,
+        };
+        return { status: this.#hooks.providerStatuses().find((row) => row.id === chosen.agentProvider), ...limit };
+      };
       return yield* handlePersonalTool(params, this.#personalTools, {
         agent,
         grantedFolders: effectiveAgentFolders(agent),
         fullAccess: !agentWorkspaceConfined(agent),
         ownerFullAccess: this.#approvalAutomation.fullAccess(),
-        providerState: (provider, model) => {
-          const chosen = CODER_DEFAULTS[provider];
-          const limit = this.#hooks.coderUsageLimit?.(chosen.agentProvider, model ?? chosen.model) ?? {
-            limited: false,
-            resetsAt: null,
-          };
-          return {
-            status: this.#hooks.providerStatuses().find((row) => row.id === chosen.agentProvider),
-            ...limit,
-          };
+        executionThreadId,
+        providerState,
+        readProviderReserve: (provider, model) => {
+          const state = providerState(provider, model);
+          if (state.limited) return Effect.succeed(state);
+          return (
+            this.#hooks.readCoderReserve?.(CODER_DEFAULTS[provider].agentProvider, model) ?? Effect.succeed(null)
+          ).pipe(Effect.map((reserve) => (reserve ? { ...state, ...reserve } : null)));
         },
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
         folderRefusal: (folder) => this.#hooks.agentFolderRefusal?.(senderAgentId, folder) ?? Effect.succeed(null),
         grantFolder: (folder) =>
           this.#hooks.grantAgentFolder?.(senderAgentId, folder) ??
           Effect.fail(new ToolOperationFailed({ cause: new Error(sourceText("error.agent.toolRequestInvalid")) })),
+        existingWorkRun: (runId) =>
+          this.#conversation
+            .ensureSnapshot(senderAgentId, executionThreadId)
+            .messages.find(({ id }) => id === workRunMessageId(runId))?.workRun,
         showWorkRun: (run) => this.#showWorkRun(senderAgentId, executionThreadId, params.turnId, run),
         coderMcpServers: () => this.#hooks.coderMcpServers?.(senderAgentId) ?? Effect.succeed({}),
-        deliverReport: (text, key) => this.#hooks.deliverAgentReport?.(senderAgentId, text, key),
+        deliverReport: (text, key) => this.#hooks.deliverAgentReport?.(senderAgentId, text, key) ?? Effect.void,
         showSetting: () =>
           this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
             itemType: settingLinkItemType("connections.composio"),
@@ -2760,6 +2774,15 @@ export class MarionToolRouter {
       eventType: "vault.changed",
       detail: {},
     });
+  }
+
+  recoverCoderRun(agentId: string, threadId: string, turnId: string, run: ConversationWorkRun): boolean {
+    const message = this.#conversation
+      .ensureSnapshot(agentId, threadId)
+      .messages.find(({ id }) => id === workRunMessageId(run.id));
+    if (message?.workRun?.status === "completed") return false;
+    if (message?.workRun?.status !== "failed") this.#writeWorkRun(agentId, threadId, turnId, run);
+    return true;
   }
 
   #showWorkRun(agentId: string, threadId: string, turnId: string, run: ConversationWorkRun): void {
