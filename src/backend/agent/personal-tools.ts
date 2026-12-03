@@ -29,6 +29,7 @@ import {
 } from "./coder-relay-rules";
 import { approvalTextReason } from "./owner-approval-rules";
 import { isUsageLimitDiagnostic } from "./provider-diagnostics";
+import type { QuotaReading } from "./quota-reservations";
 import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 import { endWorkRun, startWorkRun } from "./work-run-cards";
@@ -214,6 +215,7 @@ export interface CoderHost {
     run: CoderRunStart,
     finished: CoderFinished,
     progress?: (usage: CoderRunUsage) => void,
+    terminal?: () => void,
   ): Effect.Effect<void, ToolOperationFailed>;
 }
 
@@ -243,6 +245,7 @@ export interface PersonalToolContext {
   ownerFullAccess: boolean;
   executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
+  readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
   folderRefusal(folder: string): Effect.Effect<FolderRefusal | null>;
@@ -330,7 +333,20 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     return marionToolFailure(primary.message);
   }
   const providers = [...new Set([input.provider, ...(input.quota_fallbacks ?? [])])];
-  const readReserve = resume || providers.length > 1 ? context.readProviderReserve : undefined;
+  const readReserve =
+    resume || providers.length > 1
+      ? (context.readProviderReserve ??
+        (context.readQuota
+          ? (provider: CoderProvider, model: string) =>
+              Effect.gen(function* () {
+                const state = context.providerState(provider, model);
+                if (state.limited) return state;
+                const reading = yield* context.readQuota?.(provider, model) ?? Effect.succeed(null);
+                const reserve = reading?.check();
+                return reserve ? { ...state, ...reserve } : null;
+              })
+          : undefined))
+      : undefined;
   const access = yield* coderFolder(input.folder, context);
   if ("error" in access) {
     if (parked) yield* discard();
@@ -402,11 +418,18 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
       },
     });
     const mcpServers = provider === "claude" ? yield* context.coderMcpServers() : {};
+    const quota = yield* context.readQuota?.(provider, model) ?? Effect.succeed(null);
     const dispatched = yield* coderDispatchLock(host.coder).withPermit(
       Effect.gen(function* () {
-        const dispatchState = readReserve
-          ? yield* readReserve(provider, model)
-          : context.providerState(provider, model);
+        const currentState = context.providerState(provider, model);
+        const pressure = quota?.check();
+        const dispatchState = quota
+          ? currentState.limited || !readReserve || pressure
+            ? currentState
+            : null
+          : readReserve
+            ? yield* readReserve(provider, model)
+            : currentState;
         if (resume && !host.coder.parked?.(context.agent.id, runId)) {
           return marionToolFailure("This parked Builder request was already handled.");
         }
@@ -450,35 +473,55 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         if (context.existingWorkRun?.(runId)) {
           return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
         }
-        context.showWorkRun(card);
-        yield* host.coder
-          .start(
-            {
-              runId,
-              agentId: context.agent.id,
-              provider,
-              model,
-              effort,
-              folder,
-              prompt: input.prompt,
-              newSession,
-              label,
-              mcpServers,
-              addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
-              recovery,
-            },
-            finished,
-            progress,
-          )
-          .pipe(
-            Effect.tapError((failure) =>
-              Effect.sync(() =>
-                context.showWorkRun(
-                  endWorkRun(card, { status: "failed", error: context.redact(toolFailureText(failure.cause)) }),
-                ),
+        const admission = quota?.reserve();
+        if (admission && !("lease" in admission)) {
+          quotaResets.push(admission.waitsForRelease ? null : admission.resetsAt);
+          const refusal = decideCoderRun({ provider, model, effort }, { ...currentState, ...admission });
+          if (refusal.kind === "refuse") lastRefusal = refusal.message;
+          return null;
+        }
+        const release = admission?.lease;
+        yield* Effect.sync(() => context.showWorkRun(card)).pipe(
+          Effect.andThen(
+            Effect.suspend(() =>
+              host.coder.start(
+                {
+                  runId,
+                  agentId: context.agent.id,
+                  provider,
+                  model,
+                  effort,
+                  folder,
+                  prompt: input.prompt,
+                  newSession,
+                  label,
+                  mcpServers,
+                  addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
+                  recovery,
+                },
+                (report, checkpoint) => {
+                  release?.();
+                  return finished(report, checkpoint);
+                },
+                progress,
+                release,
               ),
             ),
-          );
+          ),
+          Effect.uninterruptible,
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              if (exit._tag === "Failure") release?.();
+            }),
+          ),
+          Effect.tapError((failure) =>
+            Effect.sync(() =>
+              context.showWorkRun(
+                endWorkRun(card, { status: "failed", error: context.redact(toolFailureText(failure.cause)) }),
+              ),
+            ),
+          ),
+        );
         return marionToolResult({
           status: "started",
           runId,

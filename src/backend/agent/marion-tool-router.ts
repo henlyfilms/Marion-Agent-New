@@ -211,6 +211,7 @@ import {
   widensAgentSettings,
 } from "./profile-tools";
 import { apiKeyFormSpec, browserUserControlResult, locationFormSpec } from "./prompts";
+import type { QuotaReading } from "./quota-reservations";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 import type { RoutineScheduler } from "./routine-scheduler";
 import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
@@ -415,10 +416,7 @@ export interface MarionToolRouterHooks {
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   searchWeb(agentId: string, query: string): Effect.Effect<string, ToolOperationFailed>;
   providerVersion(provider: AgentProvider): string | null;
-  readCoderReserve?(
-    provider: AgentProvider,
-    model: string,
-  ): Effect.Effect<{ limited: boolean; resetsAt: number | null } | null>;
+  readCoderQuota?(provider: AgentProvider, model: string): Effect.Effect<QuotaReading>;
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
   settleCoderRun?(agentId: string, recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
   coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
@@ -2173,13 +2171,12 @@ export class MarionToolRouter {
         ownerFullAccess: this.#approvalAutomation.fullAccess(),
         executionThreadId,
         providerState,
-        readProviderReserve: (provider, model) => {
-          const state = providerState(provider, model);
-          if (state.limited) return Effect.succeed(state);
-          return (
-            this.#hooks.readCoderReserve?.(CODER_DEFAULTS[provider].agentProvider, model) ?? Effect.succeed(null)
-          ).pipe(Effect.map((reserve) => (reserve ? { ...state, ...reserve } : null)));
-        },
+        ...(this.#hooks.readCoderQuota
+          ? {
+              readQuota: (provider: CoderProvider, model: string) =>
+                this.#hooks.readCoderQuota?.(CODER_DEFAULTS[provider].agentProvider, model) ?? Effect.succeed(null),
+            }
+          : {}),
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
         folderRefusal: (folder) => this.#hooks.agentFolderRefusal?.(senderAgentId, folder) ?? Effect.succeed(null),
         grantFolder: (folder) =>

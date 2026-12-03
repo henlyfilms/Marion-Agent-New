@@ -214,7 +214,6 @@ import { createMarionLogger, redactText, toLogValue } from "@marion/logging";
 import { workflowMediaCreditsOf, workflowMediaProvidersOf } from "@marion/team-client/workflow-decoding";
 import { type CauseCode, classifyFailure, isCauseCode } from "@marion/user-errors/failure-cause";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
-import { coderQuotaReserve } from "./agent/account-usage";
 import { type AgentFolderGrantHost, agentFolderRefusal, grantAgentFolder } from "./agent/agent-folder-grant";
 import { AgentMemories } from "./agent/agent-memories";
 import { AgentMessageLimits } from "./agent/agent-message-limits";
@@ -324,6 +323,7 @@ import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } f
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
 import { decideQuotaFallback, type QuotaFallbackDecision, quotaFallbackCandidates } from "./agent/quota-fallback";
+import { QuotaReservations, type QuotaScope } from "./agent/quota-reservations";
 import {
   type FollowsUpOwnAnswer,
   quietRoutineRun,
@@ -667,6 +667,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
   readonly #drain: DrainScheduler;
+  readonly #quota = new QuotaReservations((scope) => this.#drain.quotaReleased(scope));
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
   readonly #liveVoiceRelayed = new Map<string, LiveVoiceRelayed>();
@@ -1871,6 +1872,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       threads: this.#threads,
       memory: this.#memoryHold,
       usageLimits: this.#usageLimits,
+      readQuota: (scope) => this.#readQuota(scope),
       planContinuation: this.#planContinuation,
       tasks: this.#tasks,
       hooks: {
@@ -2039,6 +2041,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : {}),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
+        quotaTurnStarted: (deliveryId, turnId) => this.#drain.quotaTurnStarted(deliveryId, turnId),
+        quotaTurnEnded: (turnId) => this.#drain.quotaTurnEnded(turnId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
         backupsAtLimit: (agentId) => this.#backupsAtLimit(agentId),
@@ -2232,7 +2236,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         agentModels: (choice) => this.#agentModels(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
-        readCoderReserve: (provider, model) => this.#readCoderReserve(provider, model, options.personalTools?.coder),
+        readCoderQuota: (provider, model) => this.#readQuota({ provider, model, accountId: null }),
         coderUsageLimit: (provider, model) => {
           const limit = usageLimitOf({ provider, model });
           const resetSeconds = this.#usageLimits.resetsAt(limit);
@@ -6859,22 +6863,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
-  #readCoderReserve(provider: AgentProvider, model: string, coder: CoderHost | undefined) {
-    return this.#providers.usage({ provider, model }).pipe(
-      Effect.map((usage) => {
-        const builders =
-          coder?.running().filter((run) => run.provider && CODER_DEFAULTS[run.provider].agentProvider === provider)
-            .length ?? 0;
-        const reporters = new Set<string>();
-        for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
-          const agent = this.#store.get(agentId);
-          if (snapshot.activeTurnId && agent && providerForAgent(agent) === provider && !agentProviderAccount(agent)) {
-            reporters.add(agentId);
-          }
-        }
-        return coderQuotaReserve(usage, provider, model, builders + reporters.size);
-      }),
-      Effect.catch(() => Effect.succeed(null)),
+  #readQuota(scope: QuotaScope) {
+    const { provider, model, accountId } = scope;
+    return this.#providers.usage({ provider, model, ...(accountId ? { accountId } : {}), reservation: true }).pipe(
+      Effect.catch(() => Effect.succeed({ limits: [] })),
+      Effect.map((usage) => this.#quota.reading(scope, usage)),
     );
   }
 
@@ -6919,7 +6912,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         else if (provider === request.provider) break;
         continue;
       }
-      const quota = yield* this.#readCoderReserve(bound, model, coder);
+      const reading = yield* this.#readQuota({ provider: bound, model, accountId: null });
+      const quota = reading.check();
       if (!quota || quota.limited) {
         waiting = true;
         continue;

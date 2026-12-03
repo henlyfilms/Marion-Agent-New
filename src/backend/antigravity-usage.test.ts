@@ -6,7 +6,7 @@ import { reportedUsageWindows } from "@marion/team-client/plan-limits";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AcpCliRunner } from "./acp-client";
-import { coderQuotaReserve, normalizeAccountUsage } from "./agent/account-usage";
+import { normalizeAccountUsage, quotaWindows } from "./agent/account-usage";
 import { readAntigravityUsage } from "./antigravity-usage";
 import { ProviderClientOperationError } from "./provider-client-effects";
 
@@ -105,8 +105,8 @@ describe("readAntigravityUsage", () => {
       "Gemini Models",
       "Gemini Models",
     ]);
-    expect(coderQuotaReserve(usage, "antigravity", "claude-gpt", 0)).toBeNull();
-    expect(coderQuotaReserve(usage, "antigravity", "gemini-4-neon", 0)?.limited).toBe(false);
+    expect(quotaWindows(usage, "antigravity", "claude-gpt", "default").complete).toBe(false);
+    expect(quotaWindows(usage, "antigravity", "gemini-4-neon", "default").complete).toBe(true);
     const mixed = {
       limits: usage.limits.map((limit) => ({
         ...limit,
@@ -116,7 +116,7 @@ describe("readAntigravityUsage", () => {
         ],
       })),
     };
-    expect(coderQuotaReserve(mixed, "antigravity", "gemini-4-neon", 0)).toBeNull();
+    expect(quotaWindows(mixed, "antigravity", "gemini-4-neon", "default").complete).toBe(false);
   });
 
   it("returns empty usage without spawning or disabling the CLI when the token file is missing", async () => {

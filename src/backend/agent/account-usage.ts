@@ -6,14 +6,17 @@ import {
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
-  DEFAULT_PROVIDER_ACCOUNT_ID,
   MAX_USAGE_GROUPS,
   usageQuotaForModel,
 } from "@marion/contracts/ipc";
 import { isNumber } from "@marion/contracts/runtime-values";
 import type { AccountRateLimitGroupResult, AccountRateLimitResult, AccountRateLimitsReadResult } from "../protocol";
 
-export function normalizeAccountUsage(rateLimits: AccountRateLimitsReadResult | null, model?: string): AccountUsage {
+export function normalizeAccountUsage(
+  rateLimits: AccountRateLimitsReadResult | null,
+  model?: string,
+  reservation = false,
+): AccountUsage {
   const entries = rateLimits?.rateLimitsByLimitId
     ? Object.entries(rateLimits.rateLimitsByLimitId).filter((entry): entry is [string, AccountRateLimitResult] =>
         Boolean(entry[1]),
@@ -22,7 +25,11 @@ export function normalizeAccountUsage(rateLimits: AccountRateLimitsReadResult | 
   const fallback: [string, AccountRateLimitResult] | null = rateLimits?.rateLimits
     ? [rateLimits.rateLimits.limitId ?? "codex", rateLimits.rateLimits]
     : null;
-  const selectedEntries = model ? selectModelRateLimits(entries, model, fallback) : fallback ? [fallback] : entries;
+  const selectedEntries = model
+    ? selectModelRateLimits(entries, model, fallback, reservation)
+    : fallback
+      ? [fallback]
+      : entries;
   const limits = selectedEntries.map(([id, limit]) => normalizeAccountLimit(id, limit));
   const groups = rateLimits?.groups?.slice(0, MAX_USAGE_GROUPS).map(normalizeUsageGroup);
   if (groups?.length && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], groups };
@@ -66,12 +73,19 @@ function selectModelRateLimits(
   entries: Array<[string, AccountRateLimitResult]>,
   model: string,
   fallback: [string, AccountRateLimitResult] | null,
+  reservation: boolean,
 ): Array<[string, AccountRateLimitResult]> {
   const normalizedModel = model.trim().toLowerCase();
   const modelSpecific = entries.filter(([, limit]) =>
     [limit.limitName, limit.normalModelSlug].some((candidate) => candidate?.trim().toLowerCase() === normalizedModel),
   );
-  if (modelSpecific.length > 0) return modelSpecific;
+  if (modelSpecific.length > 0) {
+    if (!reservation) return modelSpecific;
+    const common = entries.find(([id, limit]) => (limit.limitId ?? id) === "codex") ?? fallback;
+    if (!common || modelSpecific.some(([id, limit]) => (limit.limitId ?? id) === (common[1].limitId ?? common[0])))
+      return modelSpecific;
+    return [common, ...modelSpecific];
+  }
   if (fallback) return [fallback];
   return entries.filter(([id, limit]) => id === "codex" || limit.limitId === "codex");
 }
@@ -99,33 +113,42 @@ export function finiteNumberOrNull(value: unknown): number | null {
   return isNumber(value) && Number.isFinite(value) ? value : null;
 }
 
-export function coderQuotaReserve(
+export interface QuotaWindow extends AccountUsageWindow {
+  bucket: string;
+}
+
+export function quotaWindows(
   usage: AccountUsage,
   provider: AgentProviderId,
   model: string,
-  outstanding: number,
-): { limited: boolean; resetsAt: number | null } | null {
-  if (!accountUsageCoversModel(provider, model)) return null;
-  const applicable = usage.limits.filter(
-    (limit) => limit.accountId === undefined || limit.accountId === DEFAULT_PROVIDER_ACCOUNT_ID,
-  );
-  if (applicable.length === 0 || applicable.some((limit) => limit.readFailed)) return null;
-  const relevantGroups = applicable.flatMap((limit) =>
-    (limit.groups ?? []).filter(
+  accountId: string,
+): { windows: QuotaWindow[]; complete: boolean } {
+  if (!accountUsageCoversModel(provider, model)) return { windows: [], complete: false };
+  const applicable = usage.limits.filter((limit) => limit.accountId === undefined || limit.accountId === accountId);
+  const windows: QuotaWindow[] = [];
+  let complete = applicable.length > 0;
+  for (const limit of applicable) {
+    if (limit.readFailed) {
+      complete = false;
+      continue;
+    }
+    const groups = (limit.groups ?? []).filter(
       (group) => group.models.length === 0 || usageQuotaForModel({ ...limit, groups: [group] }, model),
-    ),
-  );
-  if (relevantGroups.some((group) => !group.primary && !group.secondary)) return null;
-  const windows = [...applicable, ...relevantGroups].flatMap(usageWindows).filter((window) => window != null);
-  if (provider === "antigravity" && windows.some(({ resetsAt }) => resetsAt === 0)) return null;
-  if (windows.length === 0) return null;
-  const reached = windows.filter((window) => {
-    const recovery = provider === "claude" && (window.windowDurationMins ?? 0) >= 10_080 ? 1 : 2;
-    const proposedRun = 1;
-    return window.usedPercent + outstanding + recovery + proposedRun >= 100;
-  });
-  const resetsAt = reached.every((window) => window.resetsAt !== null)
-    ? Math.max(0, ...reached.map((window) => (window.resetsAt ?? 0) * 1_000)) || null
-    : null;
-  return { limited: reached.length > 0, resetsAt };
+    );
+    const buckets = groups.map((group) => ({ id: ["group", limit.id, group.name], windows: usageWindows(group) }));
+    if (provider !== "antigravity" || !limit.groups?.length)
+      buckets.push({ id: ["limit", limit.id], windows: usageWindows(limit) });
+    for (const bucket of buckets) {
+      if (bucket.id[0] === "group" && !bucket.windows.some(Boolean)) complete = false;
+      for (const [index, window] of bucket.windows.entries()) {
+        if (!window) continue;
+        if (provider === "antigravity" && window.resetsAt === 0) {
+          complete = false;
+          continue;
+        }
+        windows.push({ ...window, bucket: JSON.stringify([...bucket.id, index]) });
+      }
+    }
+  }
+  return { windows, complete: complete && windows.length > 0 };
 }

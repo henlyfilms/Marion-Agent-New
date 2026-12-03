@@ -278,6 +278,8 @@ export interface TurnHooks {
   checkFinish?(agentId: string, input: FinishCheckInput): Effect.Effect<FinishCheckResult | null>;
   emitToolUsage(usage: ToolUsageSignal): void;
   turnModel(agentId: string, turnId: string): string | null;
+  quotaTurnStarted?(deliveryId: string, turnId: string): void;
+  quotaTurnEnded?(turnId: string): void;
   mayFailOver(agentId: string): boolean;
   backupReadyAt(agentId: string): number | null;
   backupsAtLimit(agentId: string): boolean;
@@ -651,6 +653,7 @@ export class TurnLifecycle {
     for (const [turnId, turn] of this.#runningTurns) {
       if (turn.client !== client) continue;
       this.#runningTurns.delete(turnId);
+      this.#hooks.quotaTurnEnded?.(turnId);
       this.#turnRetries.delete(turnId);
       this.#capacityNotices.delete(turnId);
       this.#retryNotices.delete(turnId);
@@ -3071,6 +3074,7 @@ export class TurnLifecycle {
 
   #markEnded(turnId: string): void {
     this.#endedTurns.add(turnId);
+    this.#hooks.quotaTurnEnded?.(turnId);
     if (this.#endedTurns.size > ENDED_TURN_LIMIT) {
       const [oldest] = this.#endedTurns;
       if (oldest !== undefined) this.#endedTurns.delete(oldest);
@@ -3213,6 +3217,7 @@ export class TurnLifecycle {
     if (deliveries.length === 0) return;
     yield* Effect.gen({ self: this }, function* () {
       for (const { delivery } of deliveries) {
+        this.#hooks.quotaTurnStarted?.(delivery.id, turnId);
         yield* this.#mailbox.markRunning(delivery.id, turnId).pipe(toTurnOperationFailed);
         yield* turnStep(() => this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id));
       }

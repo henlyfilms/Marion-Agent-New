@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentSummary } from "@marion/contracts/ipc";
 import { Deferred, Effect } from "effect";
-import { coderQuotaReserve } from "../src/backend/agent/account-usage";
 import { agentFolderRefusal, grantAgentFolder } from "../src/backend/agent/agent-folder-grant";
 import type { ToolApprovalDecision } from "../src/backend/agent/attention-registry";
 import {
@@ -14,6 +13,7 @@ import {
   type PersonalToolContext,
   type PersonalToolsHost,
 } from "../src/backend/agent/personal-tools";
+import { QuotaReservations } from "../src/backend/agent/quota-reservations";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 
 import { CoderRelay } from "../src/main/coder-relay";
@@ -242,8 +242,12 @@ try {
   await step("The quota reserve includes active work and checks every applicable window", async () => {
     const window = { usedPercent: 96, windowDurationMins: 10_080, resetsAt: 2_000_000_000 };
     const usage = { limits: [{ id: "default", primary: null, secondary: window }] };
-    assert.equal(coderQuotaReserve(usage, "claude", "claude-opus-5-5", 0)?.limited, false);
-    assert.equal(coderQuotaReserve(usage, "claude", "claude-opus-5-5", 2)?.limited, true);
+    const ledger = new QuotaReservations();
+    const claude = { provider: "claude", accountId: null, model: "claude-opus-5-5" } as const;
+    assert.equal(ledger.reading(claude, usage).check()?.limited, false);
+    assert.ok("lease" in ledger.reading(claude, usage).reserve());
+    assert.ok("lease" in ledger.reading(claude, usage).reserve());
+    assert.equal(ledger.reading(claude, usage).check()?.limited, true);
     const groupedUsage = {
       limits: [
         {
@@ -256,15 +260,15 @@ try {
         },
       ],
     };
-    assert.equal(coderQuotaReserve(groupedUsage, "antigravity", "gemini-4-neon", 0)?.limited, true);
-    assert.equal(coderQuotaReserve(groupedUsage, "antigravity", "gemini-4-flash", 0)?.limited, false);
+    const gemini = { provider: "antigravity", accountId: null, model: "gemini-4-neon" } as const;
+    assert.equal(ledger.reading(gemini, groupedUsage).check()?.limited, true);
+    assert.equal(ledger.reading({ ...gemini, model: "gemini-4-flash" }, groupedUsage).check(), null);
     assert.equal(
-      coderQuotaReserve(
-        { limits: [...usage.limits, { id: "unreadable", primary: null, secondary: null, readFailed: true }] },
-        "claude",
-        "claude-opus-5-5",
-        0,
-      ),
+      new QuotaReservations()
+        .reading(claude, {
+          limits: [...usage.limits, { id: "unreadable", primary: null, secondary: null, readFailed: true }],
+        })
+        .check(),
       null,
     );
   });
@@ -396,6 +400,67 @@ try {
     const results = await Promise.all([one, two]);
     assert.equal(results.filter((result) => result.success).length, 1);
     assert.equal(started.length, before + 1);
+  });
+
+  await step("Builder launch shares overlapping reservations and returns capacity at terminal exit", async () => {
+    const ledger = new QuotaReservations();
+    const scope = { provider: "claude", model: "claude-opus-5-5", accountId: null } as const;
+    const resetsAt = Math.floor(Date.now() / 1_000) + 600;
+    const read = (accountId: string | null, end = resetsAt) =>
+      ledger.reading(
+        { ...scope, accountId },
+        {
+          limits: [
+            {
+              id: "claude",
+              primary: { usedPercent: 96, windowDurationMins: 60, resetsAt: end },
+              secondary: null,
+            },
+          ],
+        },
+      );
+    const reporter = read(null).reserve();
+    assert.ok("lease" in reporter);
+    assert.equal("lease" in read(null, resetsAt + 10).reserve(), false);
+    const otherAccount = read("account-other").reserve();
+    const nextWindow = read(null, resetsAt + 3_600).reserve();
+    assert.ok("lease" in otherAccount);
+    assert.ok("lease" in nextWindow);
+    otherAccount.lease();
+    nextWindow.lease();
+
+    const toolContext = context({ ownerFullAccess: true, answer: "accept", cards: [] });
+    toolContext.readQuota = () => Effect.succeed(read(null));
+    const call = askCoder(workspace);
+    const launches: Array<() => void> = [];
+    let rejectLaunch = false;
+    const scopedHost: PersonalToolsHost = {
+      ...host,
+      coder: {
+        ...host.coder,
+        start: (_run, _finished, _progress, terminal) => {
+          if (rejectLaunch) return Effect.fail(new ToolOperationFailed({ cause: new Error("Fake launch rejected") }));
+          return Effect.sync(() => {
+            assert.ok(terminal);
+            launches.push(terminal);
+          });
+        },
+      },
+    };
+    assert.equal((await Effect.runPromise(handlePersonalTool(call, scopedHost, toolContext))).success, false);
+    assert.equal(launches.length, 0);
+    reporter.lease();
+    assert.equal((await Effect.runPromise(handlePersonalTool(call, scopedHost, toolContext))).success, true);
+    assert.equal("lease" in read(null).reserve(), false);
+    launches[0]?.();
+    const routine = read(null).reserve();
+    assert.ok("lease" in routine);
+    routine.lease();
+    rejectLaunch = true;
+    await assert.rejects(Effect.runPromise(handlePersonalTool({ ...call, callId: "reject" }, scopedHost, toolContext)));
+    const afterRejection = read(null).reserve();
+    assert.ok("lease" in afterRejection);
+    afterRejection.lease();
   });
 
   await step("Reserve lost during approval tries only separately approved backups", async () => {

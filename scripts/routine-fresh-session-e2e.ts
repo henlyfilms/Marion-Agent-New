@@ -14,6 +14,8 @@ import {
   parseRoutineRunConversationEventItemType,
 } from "@marion/contracts/ipc";
 import { Effect } from "effect";
+import { NO_APPROVAL_AUTOMATION } from "../src/backend/agent/approval-automation";
+import type { CoderHost } from "../src/backend/agent/personal-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { getRecord, getString } from "../src/backend/protocol";
 
@@ -24,6 +26,9 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const fakeHold = join(root, "hold");
+const fakeQuota = join(root, "quota");
+const builderFolder = join(root, "builder-project");
+mkdirSync(builderFolder);
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -48,7 +53,7 @@ const PASSWORD = "fixture-routine-password";
 const CODE = "739182";
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
@@ -85,7 +90,13 @@ const answer = (message) => {
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
+    case "account/rateLimits/read": {
+      const primary = existsSync(${JSON.stringify(fakeQuota)})
+        ? { usedPercent: Number(readFileSync(${JSON.stringify(fakeQuota)}, "utf8") || "96"), windowDurationMins: 300, resetsAt: 2000000000 }
+        : null;
+      if (primary) log({ method: "quota/read" });
+      return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary, secondary: null }, rateLimitsByLimitId: null } });
+    }
     case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
@@ -110,6 +121,10 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = "turn-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      if (text.includes("QUOTA reporter rejection")) {
+        log({ method: "turn/start", threadId: params.threadId, turnId, text });
+        return write({ id: message.id, error: { code: -32000, message: "Fake start rejection" } });
+      }
       const state = context.get(params.threadId) ?? { characters: 0, prompt: 0, input: 0, cached: 0, output: 0 };
       state.characters += text.length;
       const prompt = BASE + Math.ceil(state.characters / 4);
@@ -121,6 +136,7 @@ const answer = (message) => {
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const tokenUsage = { total: breakdown(state.input, state.cached, state.output), last: breakdown(prompt, cached, 100), modelContextWindow: 1000000 };
       write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage } });
+      if (text.includes("QUOTA reporter hold")) return;
       const second = text.includes(${JSON.stringify(SECOND_MARK)});
       const subagent = text.includes(${JSON.stringify(SUBAGENT_MARK)});
       const routine = !second && text.includes(${JSON.stringify(ROUTINE_MARK)});
@@ -156,6 +172,8 @@ const answer = (message) => {
         secret("password", true),
       ] : second ? [
         { tool: "await_event", arguments: { note: "Report when the docs change." } },
+      ] : text.includes("QUOTA start Builder") ? [
+        { tool: "tool_call", arguments: { name: "marion.ask_coder", arguments: { provider: "codex", model: "gpt-6-luna", folder: ${JSON.stringify(builderFolder)}, prompt: "Quota fixture Builder" } } },
       ] : [];
       callNext({ threadId: params.threadId, turnId, calls, finish });
       return;
@@ -344,11 +362,29 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 const database = new MarionDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+let builderTerminal: (() => void) | undefined;
+let builderStarts = 0;
+let fixtureAllowsBuilder = false;
+const coder: CoderHost = {
+  folderApproved: () => true,
+  approveFolder: () => Effect.void,
+  running: () => [],
+  start: (_run, _finished, _progress, terminal) =>
+    Effect.sync(() => {
+      builderStarts += 1;
+      builderTerminal = terminal;
+    }),
+};
 const agents = new AgentService({
   store,
   mailbox,
   browser,
   preferredProvider: "codex",
+  approvalAutomation: { ...NO_APPROVAL_AUTOMATION, fullAccess: () => fixtureAllowsBuilder },
+  personalTools: {
+    coder,
+    cloud: { supported: () => Effect.succeed({ supported: false, reason: null }), launch: unused },
+  },
   passwordVault: {
     connected: () => true,
     loginsFor: (origin) => {
@@ -774,6 +810,83 @@ try {
     "A routine with no run place answers in the chat and gets no thread",
     report.chatRoutine.threads === 0 && report.chatRoutine.answersInChat === 1 && chatRunStatus === "succeeded",
   );
+  fixtureAllowsBuilder = true;
+  const reporter = await runCauseEffect(
+    agents.createAgent({
+      name: "Reporter",
+      description: "Holds quota in the fake provider.",
+      avatarSeed: "quota-reporter",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor("the Reporter setup turn to end", () =>
+    agents.listQueue(reporter.id).deliveries.every(({ status }) => status === "completed"),
+  );
+  const quotaRoutine = agents.createRoutine({
+    agentId: agent.id,
+    name: "Quota check",
+    instruction: "QUOTA routine check",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "08:00" },
+    runIn: "thread",
+  });
+  await writeFile(fakeQuota, "");
+  const rejected = await runCauseEffect(agents.sendMessage({ agentId: reporter.id, text: "QUOTA reporter rejection" }));
+  const rejectedId = rejected.deliveries[0]?.id;
+  assert.ok(rejectedId);
+  await waitFor(
+    "confirmed Reporter start rejection",
+    () => mailbox.getDelivery(rejectedId)?.delivery.status === "failed",
+  );
+  const held = await runCauseEffect(agents.sendMessage({ agentId: reporter.id, text: "QUOTA reporter hold" }));
+  const heldId = held.deliveries[0]?.id;
+  assert.ok(heldId);
+  const active = await waitFor("Reporter holds its quota lease", () => {
+    const delivery = mailbox.getDelivery(heldId)?.delivery;
+    return delivery?.status === "running" ? delivery.turnId : null;
+  });
+  const quotaReads = fakeEntries().filter(({ method }) => method === "quota/read").length;
+  const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: quotaRoutine.id }));
+  assert.ok(run.deliveryId);
+  const waitingId = run.deliveryId;
+  await waitFor(
+    "routine has read quota",
+    () => fakeEntries().filter(({ method }) => method === "quota/read").length > quotaReads,
+  );
+  assert.equal(mailbox.getDelivery(waitingId)?.delivery.status, "queued");
+  await runCauseEffect(agents.interrupt(reporter.id, active));
+  await settled(waitingId, "routine wakes after Reporter cancellation", 20_000);
+  await send(reporter.id, "QUOTA after routine completion", "routine completion releases quota", 20_000);
+  await writeFile(fakeQuota, "95");
+  await send(reporter.id, "QUOTA start Builder", "Reporter starts the fake Builder");
+  assert.equal(builderStarts, 1, JSON.stringify(fakeEntries().filter(({ tool }) => tool === "marion.ask_coder")));
+  assert.ok(builderTerminal);
+  const secondHold = await runCauseEffect(agents.sendMessage({ agentId: reporter.id, text: "QUOTA reporter hold" }));
+  const secondHoldId = secondHold.deliveries[0]?.id;
+  assert.ok(secondHoldId);
+  const reporterTurn = await waitFor("a Reporter and Builder hold the two quota leases", () => {
+    const delivery = mailbox.getDelivery(secondHoldId)?.delivery;
+    return delivery?.status === "running" ? delivery.turnId : null;
+  });
+  const readsBeforeRoutine = fakeEntries().filter(({ method }) => method === "quota/read").length;
+  const sharedRun = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: quotaRoutine.id }));
+  assert.ok(sharedRun.deliveryId);
+  const sharedId = sharedRun.deliveryId;
+  await waitFor(
+    "the second routine checks the shared quota",
+    () => fakeEntries().filter(({ method }) => method === "quota/read").length > readsBeforeRoutine,
+  );
+  assert.equal(mailbox.getDelivery(sharedId)?.delivery.status, "queued");
+  builderTerminal();
+  await settled(sharedId, "Builder release wakes routine while Reporter still runs");
+  assert.equal(mailbox.getDelivery(secondHoldId)?.delivery.status, "running");
+  await runCauseEffect(agents.interrupt(reporter.id, reporterTurn));
+  await rm(fakeQuota);
+  pass("Reporter and Builder leases jointly defer a routine until a lease is released", true);
+  pass("Reporter rejection, Reporter cancellation, and routine completion release the shared quota", true);
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -199,6 +199,7 @@ export class CoderRelay implements CoderHost {
     run: CoderRunStart,
     finished: CoderFinished,
     progress?: (usage: CoderRunUsage) => void,
+    terminal?: () => void,
   ) {
     const { runId } = run;
     const sessionKey = createHash("sha256")
@@ -327,6 +328,7 @@ export class CoderRelay implements CoderHost {
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
+          terminal?.();
         }),
       ),
     );

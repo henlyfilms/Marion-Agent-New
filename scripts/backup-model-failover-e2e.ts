@@ -34,6 +34,7 @@ const turnLog = join(root, "claude-turns.jsonl");
 const failingFile = join(root, "failing.json");
 const refusedModelsFile = join(root, "refused-models.json");
 const codexAccountFile = join(root, "codex-account.json");
+const codexQuotaHoldFile = join(root, "codex-quota-hold");
 const claudeExecutable = join(root, "claude");
 const codexExecutable = join(root, "codex");
 const codexLog = join(root, "codex-turns.jsonl");
@@ -275,6 +276,7 @@ if (process.argv.includes("--version")) { console.log("codex-cli 0.160.1"); proc
 const threads = new Map();
 const active = new Map();
 let reset = false;
+let exhausted = false;
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const answer = (request) => {
@@ -289,7 +291,7 @@ const answer = (request) => {
         : { type: "chatgpt", email: "codex@example.com" };
       return reply({ account });
     }
-    case "account/rateLimits/read": return reply({ rateLimits: { limitId: "codex", primary: { usedPercent: reset ? 0 : 100, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 }, secondary: null }, rateLimitsByLimitId: null });
+    case "account/rateLimits/read": return reply({ rateLimits: { limitId: "codex", primary: { usedPercent: (exhausted && !reset) || fs.existsSync(${JSON.stringify(codexQuotaHoldFile)}) ? 100 : 0, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 }, secondary: null }, rateLimitsByLimitId: null });
     case "account/rateLimitResetCredit/consume": reset = true; return reply({ outcome: "reset" });
     case "model/list": return reply({ data: [{ model: ${JSON.stringify(CODEX_MODEL)}, displayName: "Codex" }] });
     case "plugin/list": return reply({ marketplaces: [] });
@@ -335,6 +337,7 @@ const answer = (request) => {
           if (current.includes("capacity-wait")) return;
         }
         if (limited) {
+          exhausted = true;
           const error = current.includes("usage-spent")
             ? { message: "Your credit balance is too low to continue.", codexErrorInfo: "usageLimitExceeded" }
             : { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
@@ -1122,6 +1125,31 @@ try {
     );
     return { outcome, models: ran.map((turn) => turn.model) };
   });
+
+  await check(
+    "confirmed quota before dispatch uses the authorized backup without probing the limited model",
+    async () => {
+      await restart();
+      const agent = await createCodex("Known quota hold", automaticBackups);
+      const beforeCodex = readLog<CodexTurn>(codexLog).length;
+      const beforeClaude = turns().length;
+      await writeFile(codexQuotaHoldFile, "");
+      try {
+        const outcome = await send(agent.id, "Please complete the quota preflight fixture.");
+        assert.equal(outcome.status, "completed");
+        assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex);
+        assert.deepEqual(
+          turns()
+            .slice(beforeClaude)
+            .map(({ model }) => model),
+          [PRIMARY],
+        );
+        return { deliveryId: outcome.deliveryId };
+      } finally {
+        await rm(codexQuotaHoldFile);
+      }
+    },
+  );
 
   for (const mode of ["partial", "tool-only", "chain", "chain-empty"]) {
     await check(`Codex ${mode} work continues on another provider`, async () => {
