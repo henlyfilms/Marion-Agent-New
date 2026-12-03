@@ -1,4 +1,4 @@
-import { removeAttachmentReferences } from "@marion/contracts/attachment-references";
+import { attachmentReferences } from "@marion/contracts/attachment-references";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { EMPTY_DRAFT } from "./composer-draft";
 import type { ComposerDraft } from "./conversation-types";
@@ -12,12 +12,18 @@ export interface DraftTransferResult {
   skippedAttachments: number;
 }
 
-/**
- * Atomically moves prompt text and/or attached files from one chat draft to another.
- * Deduplicates attachments by ID, respects INPUT_LIMITS.attachments without dropping
- * anything from the source if the target is at capacity, and strips moved inline
- * attachment reference tokens from the source text in `files-only` mode.
- */
+function stripMovedReferences(text: string, movedIds: Set<string>): string {
+  for (const reference of attachmentReferences(text).reverse()) {
+    if (!movedIds.has(reference.attachmentId)) continue;
+    const betweenWords =
+      reference.start > 1 &&
+      /\S /u.test(text.slice(reference.start - 2, reference.start)) &&
+      /^ \S/u.test(text.slice(reference.end, reference.end + 2));
+    text = text.slice(0, reference.start) + text.slice(reference.end + Number(betweenWords));
+  }
+  return text;
+}
+
 export function transferComposerDraft(
   drafts: Record<string, ComposerDraft>,
   input: {
@@ -52,7 +58,6 @@ export function transferComposerDraft(
 
   for (const attachment of source.attachments) {
     if (targetIds.has(attachment.id)) {
-      // Already present on target; avoid duplicate while freeing it from source.
       movedIds.add(attachment.id);
       continue;
     }
@@ -75,15 +80,18 @@ export function transferComposerDraft(
 
   if (mode === "prompt-and-files") {
     if (hasSourceText) {
-      nextTargetText = target.text.trim() ? `${target.text}\n\n${source.text}` : source.text;
-      nextSourceText = "";
+      const skippedIds = new Set(keptInSource.map(({ id }) => id));
+      const skipped = attachmentReferences(source.text).filter(({ attachmentId }) => skippedIds.has(attachmentId));
+      let transferred = source.text;
+      for (const { start, end, name } of [...skipped].reverse()) {
+        transferred = transferred.slice(0, start) + name + transferred.slice(end);
+      }
+      nextTargetText = target.text ? `${target.text}\n\n${transferred}` : transferred;
+      nextSourceText = skipped.map(({ marker }) => marker).join(" ");
       movedText = true;
     }
   } else {
-    for (const id of movedIds) {
-      nextSourceText = removeAttachmentReferences(nextSourceText, id);
-    }
-    nextSourceText = nextSourceText.replace(/[ \t]{2,}/gu, " ").trim();
+    nextSourceText = stripMovedReferences(source.text, movedIds);
   }
 
   if (!movedText && movedAttachments === 0 && keptInSource.length === source.attachments.length) {

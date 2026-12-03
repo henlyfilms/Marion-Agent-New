@@ -1,3 +1,4 @@
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type { DraftAttachment } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import { transferComposerDraft } from "./composer-draft-transfer";
@@ -90,6 +91,31 @@ describe("transferComposerDraft", () => {
       attachments: [fileA],
       replyToMessageId: null,
     });
+  });
+
+  it("keeps skipped references with their files when the target is full", () => {
+    const marker = "@[shot.png](attachment:shot)";
+    const file = makeFile("shot");
+    const attachments = Array.from({ length: INPUT_LIMITS.attachments }, (_, index) => makeFile(String(index)));
+    const result = transferComposerDraft(
+      {
+        source: { text: `See ${marker}`, attachments: [file], replyToMessageId: null },
+        target: { text: "", attachments, replyToMessageId: null },
+      },
+      { sourceKey: "source", targetKey: "target", mode: "prompt-and-files" },
+    );
+    expect(result.skippedAttachments).toBe(1);
+    expect(result.drafts.source).toMatchObject({ text: marker, attachments: [file] });
+    expect(result.drafts.target).toMatchObject({ text: "See shot.png", attachments });
+  });
+
+  it("preserves unrelated spaces and code indentation when moving files", () => {
+    const text = "Keep  aligned\n    code and text\n";
+    const result = transferComposerDraft(
+      { source: { text, attachments: [makeFile("shot")], replyToMessageId: null } },
+      { sourceKey: "source", targetKey: "target", mode: "files-only" },
+    );
+    expect(result.drafts.source?.text).toBe(text);
   });
 
   it("is a no-op when source and target keys are identical", () => {
