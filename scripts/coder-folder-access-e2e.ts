@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,6 +17,7 @@ import {
 import { QuotaReservations } from "../src/backend/agent/quota-reservations";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 
+import type { CoderCommand } from "../src/main/coder-cli";
 import { CoderRelay } from "../src/main/coder-relay";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/coder-folder-access-e2e");
@@ -635,6 +637,194 @@ try {
       );
       assert.equal(unavailable.success, false);
       assert.match(resultText(unavailable), /signed out/);
+    } finally {
+      restarted.dispose();
+    }
+  });
+
+  await step("A late Builder limit survives restart and continues only verified unfinished work once", async () => {
+    const state = join(userData, "late-quota");
+    const folder = join(workspace, "late-quota-project");
+    mkdirSync(folder, { recursive: true });
+    mkdirSync(state, { recursive: true });
+    const completedPath = join(folder, "completed.txt");
+    const outputPath = join(folder, "remaining.txt");
+    const completed = "first change\n";
+    const originalPrompt = "Write the first change, then write the remaining result.";
+    const remaining = "Write the result to remaining.txt.";
+    const launches: CoderCommand[] = [];
+    const waitForStop = async (relay: CoderRelay) => {
+      for (let n = 0; n < 100 && relay.running().length > 0; n += 1) {
+        await new Promise((done) => setTimeout(done, 10));
+      }
+      assert.equal(relay.running().length, 0);
+    };
+    const options = {
+      path: join(state, "folders.json"),
+      stateDirectory: state,
+      runner: {
+        run: (command: CoderCommand) =>
+          Effect.sync(() => {
+            launches.push(command);
+            if (command.program === "claude") {
+              appendFileSync(completedPath, completed);
+              return { exitCode: 1, stdout: "", stderr: "You hit your usage limit. Try again later." };
+            }
+            assert.equal(command.program, "codex");
+            assert.match(command.args.at(-1) ?? "", /Write the result to remaining\.txt/);
+            assert.ok(!command.args.includes("resume"));
+            assert.ok(!(command.args.at(-1) ?? "").includes(originalPrompt));
+            appendFileSync(outputPath, "remaining change\n");
+            return { exitCode: 0, stdout: "", stderr: "" };
+          }),
+      },
+    };
+    const relay = new CoderRelay(options);
+    const toolContext = context({ ownerFullAccess: true, answer: "accept", cards: [] });
+    toolContext.providerState = (provider) => ({
+      status: { id: provider === "gemini" ? "antigravity" : provider, state: "available", message: null },
+      limited: false,
+      resetsAt: null,
+    });
+    const ledger = new QuotaReservations();
+    let quotaReadable = true;
+    toolContext.readQuota = (provider, model) =>
+      Effect.succeed(
+        ledger.reading(
+          { provider: provider === "gemini" ? "antigravity" : provider, model, accountId: null },
+          {
+            limits: quotaReadable
+              ? [
+                  {
+                    id: provider,
+                    primary: { usedPercent: 10, resetsAt: 2_000_000_000, windowDurationMins: 300 },
+                    secondary: null,
+                  },
+                ]
+              : [],
+          },
+        ),
+      );
+    toolContext.settleCoderRun = () =>
+      Effect.fail(new ToolOperationFailed({ cause: new Error("Fixture closed before report enqueue.") }));
+    const start = askCoder(folder);
+    const response = await Effect.runPromise(
+      handlePersonalTool(
+        { ...start, arguments: { ...start.arguments, prompt: originalPrompt, quota_fallbacks: ["codex"] } },
+        { ...host, coder: relay },
+        toolContext,
+      ),
+    );
+    assert.equal(response.success, true);
+    const runId = JSON.parse(resultText(response)).runId;
+    assert.ok(typeof runId === "string");
+    await waitForStop(relay);
+    assert.equal(readFileSync(completedPath, "utf8"), completed);
+    assert.equal(launches.length, 1);
+    assert.equal(relay.continuation(agent.id, runId), undefined);
+    relay.dispose();
+
+    const restarted = new CoderRelay(options);
+    await Effect.runPromise(restarted.load());
+    const reports: string[] = [];
+    const recover = () =>
+      restarted.recoverInterrupted(({ recovery }) =>
+        Effect.sync(() => {
+          assert.equal(recovery.card.id, runId);
+          assert.ok(recovery.completion);
+          reports.push(recovery.completion.text);
+        }),
+      );
+    try {
+      await Effect.runPromise(recover());
+      await Effect.runPromise(recover());
+      assert.equal(reports.length, 1);
+      assert.match(reports[0] ?? "", /continue_run_id/);
+      assert.deepEqual(
+        restarted.continuation(agent.id, runId)?.routes.map(({ provider }) => provider),
+        ["claude", "codex"],
+      );
+      toolContext.settleCoderRun = () => Effect.void;
+      const proposal = {
+        ...start,
+        callId: "review",
+        arguments: {
+          continue_run_id: runId,
+          provider: "codex",
+          observed_file: {
+            path: "completed.txt",
+            sha256: createHash("sha256").update(readFileSync(completedPath)).digest("hex"),
+          },
+          completed_work: "The first change is present in completed.txt.",
+          remaining_work: remaining,
+        },
+      };
+      const call = (arguments_: unknown, callId = proposal.callId) =>
+        Effect.runPromise(
+          handlePersonalTool(
+            { ...proposal, callId, arguments: arguments_ },
+            { ...host, coder: restarted },
+            toolContext,
+          ),
+        );
+      let approvals = 0;
+      toolContext.approve = (reason, reconciliation) =>
+        Effect.sync(() => {
+          approvals += 1;
+          assert.equal(reconciliation, true);
+          assert.match(reason, /first change is present/);
+          assert.match(reason, /Write the result to remaining\.txt/);
+          return "decline" as const;
+        });
+      assert.equal((await call({ ...proposal.arguments, provider: "gemini" })).success, false);
+      assert.equal(
+        (await call({ ...proposal.arguments, observed_file: { path: "completed.txt", sha256: "0".repeat(64) } }))
+          .success,
+        false,
+      );
+      quotaReadable = false;
+      assert.equal((await call(proposal.arguments)).success, false);
+      quotaReadable = true;
+      assert.equal(approvals, 0);
+      assert.equal((await call(proposal.arguments)).success, false);
+      assert.equal(approvals, 1);
+      assert.equal(launches.length, 1);
+
+      toolContext.approve = (_, reconciliation) =>
+        Effect.sync(() => {
+          assert.equal(reconciliation, true);
+          appendFileSync(completedPath, "changed after review\n");
+          return "accept" as const;
+        });
+      assert.match(resultText(await call(proposal.arguments)), /reviewed file changed/i);
+      assert.equal(launches.length, 1);
+      writeFileSync(completedPath, completed);
+      let folderAllowed = true;
+      toolContext.continuationFolderAllowed = () => folderAllowed;
+      toolContext.approve = () =>
+        Effect.sync(() => {
+          folderAllowed = false;
+          return "accept" as const;
+        });
+      assert.match(resultText(await call(proposal.arguments)), /folder changed/);
+      assert.equal(launches.length, 1);
+      folderAllowed = true;
+      toolContext.approve = (_, reconciliation) =>
+        Effect.sync(() => {
+          assert.equal(reconciliation, true);
+          return "accept" as const;
+        });
+      const attempts = await Promise.all([call(proposal.arguments, "one"), call(proposal.arguments, "two")]);
+      assert.equal(attempts.filter(({ success }) => success).length, 1);
+      await waitForStop(restarted);
+      assert.equal(launches.length, 2);
+      assert.equal(readFileSync(completedPath, "utf8"), completed);
+      assert.equal(readFileSync(outputPath, "utf8"), "remaining change\n");
+      assert.equal(restarted.continuation(agent.id, runId), undefined);
+      const fresh = new CoderRelay(options);
+      await Effect.runPromise(fresh.load());
+      assert.equal(fresh.continuation(agent.id, runId), undefined);
+      fresh.dispose();
     } finally {
       restarted.dispose();
     }

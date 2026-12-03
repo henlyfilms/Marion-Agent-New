@@ -4,8 +4,10 @@ import { dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
+import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
 import type {
+  CoderContinuation,
   CoderFinished,
   CoderHost,
   CoderRunReport,
@@ -138,21 +140,32 @@ export class CoderRelay implements CoderHost {
   ): Effect.Effect<void, PreferenceFileFailure | ToolOperationFailed | E> {
     return Effect.gen({ self: this }, function* () {
       for (const [id, entry] of Object.entries(this.#recovery.get().runs)) {
-        if (this.#runs.has(id)) continue;
+        if (this.#runs.has(id) || entry.reported) continue;
         if (this.waiting.get(entry.agentId, id)) yield* this.waiting.discard(entry.agentId, id);
         yield* restore(entry);
-        yield* this.#clearRecovery(id);
+        yield* this.#finishRecovery(id);
       }
     });
   }
 
-  #clearRecovery(runId: string): Effect.Effect<void, PreferenceFileFailure> {
+  #finishRecovery(runId: string): Effect.Effect<void, PreferenceFileFailure> {
     return this.#recovery
       .update(({ runs }) => {
+        const entry = runs[runId];
+        if (entry?.recovery.completion?.continuationRoutes)
+          return { runs: { ...runs, [runId]: { ...entry, reported: true } } };
         const { [runId]: _cleared, ...remaining } = runs;
         return { runs: remaining };
       })
       .pipe(Effect.asVoid);
+  }
+
+  continuation(agentId: string, runId: string): CoderContinuation | undefined {
+    const entry = this.#recovery.get().runs[runId];
+    if (entry?.agentId !== agentId || !entry.reported || this.#runs.has(runId)) return undefined;
+    const { card, completion } = entry.recovery;
+    if (!card.folder || !completion?.continuationRoutes) return undefined;
+    return { folder: card.folder, routes: completion.continuationRoutes };
   }
 
   parked(agentId: string, runId: string) {
@@ -214,6 +227,8 @@ export class CoderRelay implements CoderHost {
         cause: new Error("This coder run already started. Check its work card."),
       });
     }
+    if (run.continuation && [...this.#runs.values()].some(({ folder }) => folder === run.folder))
+      return yield* new ToolOperationFailed({ cause: new Error("A Builder is working in the reviewed folder.") });
     this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller, provider: run.provider });
     yield* Effect.tryPromise({
       try: () => stat(run.folder),
@@ -231,11 +246,36 @@ export class CoderRelay implements CoderHost {
       ),
     );
     const recovery = run.recovery;
+    const continuation = run.continuation;
+    if (continuation && (!recovery || !(yield* coderFileMatches(run.folder, continuation.evidence)))) {
+      this.#runs.delete(runId);
+      return yield* new ToolOperationFailed({
+        cause: new Error("The reviewed file changed. Reconcile the effects again."),
+      });
+    }
     if (recovery) {
+      let registered = false;
       yield* this.#recovery
-        .update(({ runs }) => ({
-          runs: { ...runs, [runId]: { agentId: run.agentId, recovery } },
-        }))
+        .update(({ runs }) => {
+          if (!continuation) {
+            registered = true;
+            return { runs: { ...runs, [runId]: { agentId: run.agentId, recovery } } };
+          }
+          const prior = this.continuation(run.agentId, continuation.runId);
+          if (
+            !prior ||
+            prior.folder !== run.folder ||
+            !run.newSession ||
+            !prior.routes.some(
+              ({ provider, model, effort }) =>
+                provider === run.provider && model === run.model && effort === run.effort,
+            )
+          )
+            return { runs };
+          const { [continuation.runId]: _consumed, ...remaining } = runs;
+          registered = true;
+          return { runs: { ...remaining, [runId]: { agentId: run.agentId, recovery } } };
+        })
         .pipe(
           Effect.uninterruptible,
           Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })),
@@ -245,6 +285,12 @@ export class CoderRelay implements CoderHost {
             }),
           ),
         );
+      if (!registered) {
+        this.#runs.delete(runId);
+        return yield* new ToolOperationFailed({
+          cause: new Error("This Builder continuation is no longer available."),
+        });
+      }
     }
     if (this.waiting.get(run.agentId, runId)) {
       yield* this.waiting.discard(run.agentId, runId).pipe(
@@ -318,7 +364,7 @@ export class CoderRelay implements CoderHost {
                   )
               : Effect.void,
           ) ?? Effect.void;
-          if (recovery) yield* this.#clearRecovery(runId);
+          if (recovery) yield* this.#finishRecovery(runId);
           this.#finished?.(run, report, startedAt);
         }),
       ),

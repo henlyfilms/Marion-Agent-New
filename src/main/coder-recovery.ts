@@ -1,9 +1,14 @@
 import { isConversationWorkRun } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
-import type { CoderCompletion, CoderRunStart } from "../backend/agent/personal-tools";
+import {
+  type CoderCompletion,
+  type CoderRunStart,
+  coderContinuationRoutesSchema,
+} from "../backend/agent/personal-tools";
 
 export interface CoderRecoveryEntry {
   agentId: string;
+  reported?: true;
   recovery: NonNullable<CoderRunStart["recovery"]>;
 }
 
@@ -41,10 +46,16 @@ export function decodeCoderRecovery(value: unknown): CoderRecoveryState | null {
         storedCompletion.card.status === "running"
       )
         continue;
-      completion = { card: storedCompletion.card, text: storedCompletion.text };
+      const routes = coderContinuationRoutesSchema.safeParse(storedCompletion.continuationRoutes);
+      completion = {
+        card: storedCompletion.card,
+        text: storedCompletion.text,
+        ...(routes.success && storedCompletion.card.status === "failed" ? { continuationRoutes: routes.data } : {}),
+      };
     }
     runs[id] = {
       agentId: entry.agentId,
+      ...(entry.reported === true && completion?.continuationRoutes ? { reported: true } : {}),
       recovery: {
         threadId: recovery.threadId,
         turnId: recovery.turnId,

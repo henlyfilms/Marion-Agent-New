@@ -141,7 +141,14 @@ import {
 } from "./channel-agent-tools";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
 import { type ClientBrowser, isClientBrowserCall, runClientBrowserTool, withClientTabs } from "./client-browser-tools";
-import { CODER_DEFAULTS, type CoderProvider, type CoderProviderState, type FolderRefusal } from "./coder-relay-rules";
+import {
+  CODER_DEFAULTS,
+  type CoderProvider,
+  type CoderProviderState,
+  coderFolderAccess,
+  type FolderRefusal,
+  resolveCoderFolder,
+} from "./coder-relay-rules";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { CRM_TOOL_NAMES, handleCrmTool } from "./crm-tool";
@@ -1295,6 +1302,7 @@ export class MarionToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     reason: string,
+    reconciliation?: true,
   ) {
     return this.#attention.awaitToolApproval(
       client,
@@ -1311,7 +1319,7 @@ export class MarionToolRouter {
         grantRoot: null,
         permissions: null,
       },
-      { ownerOnly: true },
+      { ownerOnly: true, ...(reconciliation ? { reconciliation } : {}) },
     );
   }
 
@@ -2177,7 +2185,17 @@ export class MarionToolRouter {
                 this.#hooks.readCoderQuota?.(CODER_DEFAULTS[provider].agentProvider, model) ?? Effect.succeed(null),
             }
           : {}),
-        approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
+        approve: (reason, reconciliation) =>
+          this.#ownerApproval(client, request, params, senderAgentId, reason, reconciliation),
+        continuationFolderAllowed: (folder) => {
+          const current = this.#store.get(senderAgentId);
+          if (!current) return false;
+          const access = coderFolderAccess(
+            resolveCoderFolder(folder, { workspace: current.workspacePath, granted: effectiveAgentFolders(current) }),
+            !agentWorkspaceConfined(current) || this.#approvalAutomation.fullAccess(),
+          );
+          return "folder" in access && access.folder === folder && !access.needsGrant;
+        },
         folderRefusal: (folder) => this.#hooks.agentFolderRefusal?.(senderAgentId, folder) ?? Effect.succeed(null),
         grantFolder: (folder) =>
           this.#hooks.grantAgentFolder?.(senderAgentId, folder) ??

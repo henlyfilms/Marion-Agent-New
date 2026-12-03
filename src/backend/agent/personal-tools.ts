@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { ClaudeMcpServer } from "../mcp-provider-shapes";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ToolApprovalDecision } from "./attention-registry";
+import { type CoderFileEvidence, coderFileMatches } from "./coder-file-evidence";
 import {
   CODER_DEFAULTS,
   CODER_EFFORTS,
@@ -67,7 +68,35 @@ export const coderRequestSchema = z.strictObject({
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
 });
 
+const continuationToolSchema = z.strictObject({
+  continue_run_id: z.string().regex(/^[a-f0-9]{16}$/u),
+  provider: coderRequestSchema.shape.provider,
+  observed_file: z.strictObject({
+    path: z.string().trim().min(1).max(INPUT_LIMITS.path),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+  }),
+  completed_work: z.string().trim().min(1).max(400),
+  remaining_work: z.string().trim().min(1).max(600),
+});
+
+export const coderContinuationRoutesSchema = z
+  .array(
+    z.strictObject({
+      provider: coderRequestSchema.shape.provider,
+      model: coderRequestSchema.shape.model.unwrap(),
+      effort: coderRequestSchema.shape.effort.unwrap(),
+    }),
+  )
+  .min(1)
+  .max(3);
+
+export interface CoderContinuation {
+  folder: string;
+  routes: z.infer<typeof coderContinuationRoutesSchema>;
+}
+
 const askCoderToolSchema = z.union([
+  continuationToolSchema,
   coderRequestSchema,
   z.strictObject({ resume_request_id: z.string().regex(/^[a-f0-9]{16}$/u) }),
 ]);
@@ -130,9 +159,23 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. A run that may have made changes requires reconciliation before a new run. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
+      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
+      continue_run_id: continuationToolSchema.shape.continue_run_id
+        .optional()
+        .describe(
+          "ID of a Builder stopped by a late quota failure. Use only with provider, observed_file, completed_work and remaining_work.",
+        ),
+      observed_file: continuationToolSchema.shape.observed_file
+        .optional()
+        .describe("A verified file changed by the earlier run. Specify its folder-relative path and current SHA-256."),
+      completed_work: continuationToolSchema.shape.completed_work
+        .optional()
+        .describe("The local effect you verified independently of the Builder report."),
+      remaining_work: continuationToolSchema.shape.remaining_work
+        .optional()
+        .describe("Only the unfinished steps. Stop for review if any effects remain unclear."),
       resume_request_id: z
         .string()
         .optional()
@@ -154,6 +197,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
 ] as const;
 
 export interface CoderCompletion {
+  continuationRoutes?: CoderContinuation["routes"];
   card: ConversationWorkRun;
   text: string;
 }
@@ -184,6 +228,7 @@ export interface CoderRunStart {
   mcpServers: Record<string, ClaudeMcpServer>;
   addDirs: readonly string[];
   recovery?: CoderRecovery | undefined;
+  continuation?: { runId: string; evidence: CoderFileEvidence };
 }
 
 export interface CoderRunUsage {
@@ -205,6 +250,7 @@ export interface CoderRunReport {
 }
 
 export interface CoderHost {
+  continuation?(agentId: string, runId: string): CoderContinuation | undefined;
   parked?(agentId: string, runId: string): ParkedCoderRequest | undefined;
   park?(request: ParkedCoderRequest): Effect.Effect<void, ToolOperationFailed>;
   discardParked?(agentId: string, runId: string): Effect.Effect<void, ToolOperationFailed>;
@@ -247,7 +293,8 @@ export interface PersonalToolContext {
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
   readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
-  approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
+  approve(reason: string, reconciliation?: true): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
+  continuationFolderAllowed?(folder: string): boolean;
   folderRefusal(folder: string): Effect.Effect<FolderRefusal | null>;
   grantFolder(folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
   existingWorkRun?(runId: string): ConversationWorkRun | undefined;
@@ -270,7 +317,7 @@ function coderDispatchLock(host: CoderHost): Semaphore.Semaphore {
   return lock;
 }
 
-function coderReportText(report: CoderRunReport, handoff: string): string {
+function coderReportText(report: CoderRunReport, handoff: string, canContinue: boolean): string {
   const body = report.text.length > REPORT_TEXT_LIMIT ? `${report.text.slice(0, REPORT_TEXT_LIMIT)}…` : report.text;
   return [
     `Coder report (Marion Agent note): ${report.label}, ${report.model}, run ${report.runId}.`,
@@ -278,7 +325,12 @@ function coderReportText(report: CoderRunReport, handoff: string): string {
     ...(report.error ? [`Error: ${report.error}`] : []),
     ...(report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error)
       ? [
-          "The requested provider hit its usage limit. Check what this run already changed before continuing.",
+          "The requested provider hit its usage limit. Check the actual effects. Do not replay the original request.",
+          ...(canContinue
+            ? [
+                `After reconciling local changes, propose the unfinished work with continue_run_id "${report.runId}" for owner review.`,
+              ]
+            : []),
           "Saved task:",
           handoff,
         ]
@@ -309,6 +361,21 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
 ) {
   const parsed = askCoderToolSchema.safeParse(params.arguments ?? {});
   if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
+  const continuation = "continue_run_id" in parsed.data ? parsed.data : null;
+  const saved = continuation ? host.coder.continuation?.(context.agent.id, continuation.continue_run_id) : undefined;
+  const route = continuation && saved?.routes.find(({ provider }) => provider === continuation.provider);
+  if (continuation && (!saved || !route))
+    return marionToolFailure(
+      "This Builder continuation or provider is unavailable. Review the work before starting anything else.",
+    );
+  if (
+    continuation &&
+    (context.redact(continuation.completed_work) !== continuation.completed_work ||
+      context.redact(continuation.remaining_work) !== continuation.remaining_work ||
+      context.redact(continuation.observed_file.path) !== continuation.observed_file.path)
+  )
+    return marionToolFailure("Review the continuation details and remove private data before requesting approval.");
+
   const resumeId = "resume_request_id" in parsed.data ? parsed.data.resume_request_id : undefined;
   const resume = resumeId !== undefined;
   const parked = resumeId ? host.coder.parked?.(context.agent.id, resumeId) : undefined;
@@ -316,13 +383,34 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   const runId =
     parked?.runId ??
     createHash("sha256")
-      .update(JSON.stringify([context.agent.id, params.threadId, params.turnId, params.callId]))
+      .update(
+        JSON.stringify(
+          continuation
+            ? ["coder-continuation", context.agent.id, continuation.continue_run_id]
+            : [context.agent.id, params.threadId, params.turnId, params.callId],
+        ),
+      )
       .digest("hex")
       .slice(0, 16);
-  if (context.existingWorkRun?.(runId)) {
+  if (!continuation && context.existingWorkRun?.(runId)) {
     return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
   }
-  const input = parked?.request ?? coderRequestSchema.parse(parsed.data);
+  const input =
+    continuation && saved && route
+      ? {
+          ...route,
+          folder: saved.folder,
+          new_session: true,
+          prompt: [
+            "Continue only the unfinished work below. Do not repeat earlier operations.",
+            `Reviewed local file: ${continuation.observed_file.path} (SHA-256 ${continuation.observed_file.sha256}).`,
+            `Completed work to leave in place: ${continuation.completed_work}`,
+            "Stop and report any uncertainty about prior effects.",
+            "Unfinished work:",
+            continuation.remaining_work,
+          ].join("\n"),
+        }
+      : (parked?.request ?? coderRequestSchema.parse(parsed.data));
   const prior = host.coder.parked?.(context.agent.id, runId);
   if (prior && (!resume || (prior.wakeAt !== null && prior.wakeAt > Date.now())))
     return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
@@ -334,7 +422,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   }
   const providers = [...new Set([input.provider, ...(input.quota_fallbacks ?? [])])];
   const readReserve =
-    resume || providers.length > 1
+    continuation || resume || providers.length > 1
       ? (context.readProviderReserve ??
         (context.readQuota
           ? (provider: CoderProvider, model: string) =>
@@ -347,6 +435,8 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
               })
           : undefined))
       : undefined;
+  if (continuation && !readReserve)
+    return marionToolFailure("Verify provider quota before requesting a Builder continuation.");
   const access = yield* coderFolder(input.folder, context);
   if ("error" in access) {
     if (parked) yield* discard();
@@ -354,6 +444,13 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   }
   const { folder } = access;
   let { needsGrant } = access;
+  if (
+    continuation &&
+    (needsGrant || folder !== saved?.folder || !(yield* coderFileMatches(folder, continuation.observed_file)))
+  )
+    return marionToolFailure(
+      "The reviewed file or folder could not be verified. Reconcile the effects before requesting a continuation.",
+    );
   let lastRefusal = primary.kind === "refuse" ? primary.message : null;
   const quotaResets: (number | null)[] = [];
   for (const candidateProvider of readReserve ? providers : [input.provider]) {
@@ -376,9 +473,10 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     }
     const { provider, model, effort } = decision;
     const handedOff = provider !== input.provider;
-    const alwaysAsk = resume || handedOff || approvalTextReason(input.prompt) !== null;
+    const alwaysAsk = continuation !== null || resume || handedOff || approvalTextReason(input.prompt) !== null;
     const approvedFolders = new Set(host.coder.folderApproved(context.agent.id, folder) ? [folder] : []);
     if (
+      continuation ||
       needsGrant ||
       coderNeedsApproval({
         folder,
@@ -390,7 +488,16 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     ) {
       const label = CODER_DEFAULTS[provider].label;
       const run = `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`;
-      const answer = yield* context.approve(needsGrant ? folderGrantRequest(context.agent.name, folder, run) : run);
+      const answer = yield* continuation
+        ? context.approve(
+            [
+              `Review continuation of Builder ${continuation.continue_run_id} with ${label} (${model}, ${effort}) in ${folder}.`,
+              "Approve only after checking all prior effects. If anything is uncertain or outside this folder, decline.",
+              input.prompt,
+            ].join("\n"),
+            true,
+          )
+        : context.approve(needsGrant ? folderGrantRequest(context.agent.name, folder, run) : run);
       if (answer !== "accept") {
         if (parked) yield* discard();
         return marionToolFailure("The owner did not approve this coder run. Do not retry it in this turn.");
@@ -433,6 +540,14 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         if (resume && !host.coder.parked?.(context.agent.id, runId)) {
           return marionToolFailure("This parked Builder request was already handled.");
         }
+        if (continuation && !host.coder.continuation?.(context.agent.id, continuation.continue_run_id))
+          return marionToolFailure("This Builder continuation was already handled.");
+        if (continuation && !pressure)
+          return marionToolFailure("Provider quota could not be verified. Review again when it is available.");
+        if (continuation && context.continuationFolderAllowed?.(folder) === false)
+          return marionToolFailure("Access to the reviewed folder changed. Review the folder grant before continuing.");
+        if (continuation && !(yield* coderFileMatches(folder, continuation.observed_file)))
+          return marionToolFailure("The reviewed file changed. Reconcile the effects again.");
         if (!dispatchState) {
           if (parked) quotaResets.push(null);
           return null;
@@ -458,6 +573,21 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         const recovery: CoderRecovery = { threadId: context.executionThreadId, turnId: params.turnId, card, handoff };
         const finished: CoderFinished = (report, checkpoint) => {
           done = true;
+          const lateQuota = report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error);
+          const continuationRoutes =
+            lateQuota && host.coder.continuation
+              ? providers.map((candidate) =>
+                  candidate === provider
+                    ? { provider, model, effort }
+                    : {
+                        provider: candidate,
+                        model:
+                          (candidate === input.provider ? input.model : undefined) ?? CODER_DEFAULTS[candidate].model,
+                        effort:
+                          (candidate === input.provider ? input.effort : undefined) ?? CODER_DEFAULTS[candidate].effort,
+                      },
+                )
+              : undefined;
           const completion = {
             card: endWorkRun(card, {
               status: report.status,
@@ -466,11 +596,13 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
               context: report.usage?.context ?? latest?.context ?? null,
               usage: report.usage?.usage ?? latest?.usage ?? null,
             }),
-            text: context.redact(coderReportText(report, handoff)),
+            text: context.redact(coderReportText(report, handoff, continuationRoutes !== undefined)),
+            ...(continuationRoutes ? { continuationRoutes } : {}),
           };
           return checkpoint(completion).pipe(Effect.andThen(context.settleCoderRun({ ...recovery, completion })));
         };
-        if (context.existingWorkRun?.(runId)) {
+        const existing = context.existingWorkRun?.(runId);
+        if (existing && (!continuation || existing.status !== "failed")) {
           return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
         }
         const admission = quota?.reserve();
@@ -496,8 +628,13 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                   newSession,
                   label,
                   mcpServers,
-                  addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
+                  addDirs: continuation
+                    ? []
+                    : [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
                   recovery,
+                  ...(continuation
+                    ? { continuation: { runId: continuation.continue_run_id, evidence: continuation.observed_file } }
+                    : {}),
                 },
                 (report, checkpoint) => {
                   release?.();
@@ -538,7 +675,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     );
     if (dispatched) return dispatched;
   }
-  if (quotaResets.length > 0 && host.coder.park && context.redact(input.prompt) === input.prompt) {
+  if (!continuation && quotaResets.length > 0 && host.coder.park && context.redact(input.prompt) === input.prompt) {
     const resets = quotaResets.filter((reset): reset is number => reset !== null && reset > Date.now());
     const wakeAt = Math.min(Date.now() + 15 * 60_000, ...resets);
     const due = resets.length === quotaResets.length ? Math.min(...resets) : wakeAt;
