@@ -4,6 +4,8 @@ import {
   type AccountUsageGroup,
   type AccountUsageLimit,
   type AccountUsageWindow,
+  type AgentProviderId,
+  accountUsageCoversModel,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   MAX_USAGE_GROUPS,
   usageQuotaForModel,
@@ -99,22 +101,23 @@ export function finiteNumberOrNull(value: unknown): number | null {
 
 export function coderQuotaReserve(
   usage: AccountUsage,
-  provider: string,
+  provider: AgentProviderId,
   model: string,
   outstanding: number,
 ): { limited: boolean; resetsAt: number | null } | null {
+  if (!accountUsageCoversModel(provider, model)) return null;
   const applicable = usage.limits.filter(
     (limit) => limit.accountId === undefined || limit.accountId === DEFAULT_PROVIDER_ACCOUNT_ID,
   );
   if (applicable.length === 0 || applicable.some((limit) => limit.readFailed)) return null;
-  const windows = applicable
-    .flatMap((limit) => [
-      ...usageWindows(limit),
-      ...(limit.groups ?? [])
-        .filter((group) => group.models.length === 0 || usageQuotaForModel({ ...limit, groups: [group] }, model))
-        .flatMap(usageWindows),
-    ])
-    .filter((window) => window != null);
+  const relevantGroups = applicable.flatMap((limit) =>
+    (limit.groups ?? []).filter(
+      (group) => group.models.length === 0 || usageQuotaForModel({ ...limit, groups: [group] }, model),
+    ),
+  );
+  if (relevantGroups.some((group) => !group.primary && !group.secondary)) return null;
+  const windows = [...applicable, ...relevantGroups].flatMap(usageWindows).filter((window) => window != null);
+  if (provider === "antigravity" && windows.some(({ resetsAt }) => resetsAt === 0)) return null;
   if (windows.length === 0) return null;
   const reached = windows.filter((window) => {
     const recovery = provider === "claude" && (window.windowDurationMins ?? 0) >= 10_080 ? 1 : 2;

@@ -366,6 +366,37 @@ try {
     assert.equal(stored.runs[run.runId], undefined);
   });
 
+  await step("Concurrent Builder launches cannot spend the same reserve", async () => {
+    const before = started.length;
+    const first = await Effect.runPromise(Deferred.make<void>());
+    const release = await Effect.runPromise(Deferred.make<void>());
+    const hostWithDelayedStart: PersonalToolsHost = {
+      ...host,
+      coder: {
+        ...host.coder,
+        start: (run) =>
+          Deferred.succeed(first, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.andThen(Effect.sync(() => void started.push(run))),
+          ),
+      },
+    };
+    const toolContext = context({ ownerFullAccess: true, answer: "accept", cards: [] });
+    toolContext.readProviderReserve = (provider) =>
+      Effect.succeed({ ...toolContext.providerState(provider), limited: started.length > before });
+    const input = askCoder(workspace);
+    const request = { ...input, arguments: { ...input.arguments, quota_fallbacks: ["gemini"] } };
+    const one = Effect.runPromise(handlePersonalTool(request, hostWithDelayedStart, toolContext));
+    await Effect.runPromise(Deferred.await(first));
+    const two = Effect.runPromise(
+      handlePersonalTool({ ...request, callId: "second-reserve-call" }, hostWithDelayedStart, toolContext),
+    );
+    await Effect.runPromise(Deferred.succeed(release, undefined));
+    const results = await Promise.all([one, two]);
+    assert.equal(results.filter((result) => result.success).length, 1);
+    assert.equal(started.length, before + 1);
+  });
+
   report.passed = true;
 } finally {
   mkdirSync(OUT, { recursive: true });

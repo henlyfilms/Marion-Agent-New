@@ -7,7 +7,7 @@ import {
   type ConversationWorkRunUsage,
   isComposioUrl,
 } from "@marion/contracts/ipc";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import type { ClaudeMcpServer } from "../mcp-provider-shapes";
 import type { DynamicToolCallParams } from "../protocol";
@@ -216,6 +216,16 @@ export interface PersonalToolContext {
 
 const REPORT_TEXT_LIMIT = 6000;
 
+const coderDispatchLocks = new WeakMap<CoderHost, Semaphore.Semaphore>();
+
+function coderDispatchLock(host: CoderHost): Semaphore.Semaphore {
+  const existing = coderDispatchLocks.get(host);
+  if (existing) return existing;
+  const lock = Semaphore.makeUnsafe(1);
+  coderDispatchLocks.set(host, lock);
+  return lock;
+}
+
 function coderReportText(report: CoderRunReport, handoff: string): string {
   const body = report.text.length > REPORT_TEXT_LIMIT ? `${report.text.slice(0, REPORT_TEXT_LIMIT)}…` : report.text;
   return [
@@ -335,80 +345,84 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     },
   });
   const mcpServers = provider === "claude" ? yield* context.coderMcpServers() : {};
-  const dispatchState =
-    backupsAllowed && context.readProviderReserve
-      ? yield* context.readProviderReserve(provider, model)
-      : context.providerState(provider, model);
-  if (!dispatchState) return marionToolFailure("The coder's capacity could not be confirmed after approval.");
-  const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState);
-  if (dispatchDecision.kind === "refuse") return marionToolFailure(dispatchDecision.message);
-  let done = false;
-  let latest: CoderRunUsage | null = null;
-  const handoff = context.redact(input.prompt);
-  const progress = (usage: CoderRunUsage) => {
-    if (done) return;
-    latest = usage;
-    context.showWorkRun(withRunUsage(card, usage, decision.model));
-  };
-  const recovery: CoderRecovery = { threadId: context.executionThreadId, turnId: params.turnId, card, handoff };
-  const finished: CoderFinished = (report, checkpoint) => {
-    done = true;
-    const completion = {
-      card: endWorkRun(card, {
-        status: report.status,
-        error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-        model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
-        context: report.usage?.context ?? latest?.context ?? null,
-        usage: report.usage?.usage ?? latest?.usage ?? null,
-      }),
-      text: context.redact(coderReportText(report, handoff)),
-    };
-    return checkpoint(completion).pipe(Effect.andThen(context.settleCoderRun({ ...recovery, completion })));
-  };
-  if (context.existingWorkRun?.(runId)) {
-    return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
-  }
-  context.showWorkRun(card);
-  yield* host.coder
-    .start(
-      {
+  return yield* coderDispatchLock(host.coder).withPermit(
+    Effect.gen(function* () {
+      const dispatchState =
+        backupsAllowed && context.readProviderReserve
+          ? yield* context.readProviderReserve(provider, model)
+          : context.providerState(provider, model);
+      if (!dispatchState) return marionToolFailure("The coder's capacity could not be confirmed after approval.");
+      const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState);
+      if (dispatchDecision.kind === "refuse") return marionToolFailure(dispatchDecision.message);
+      let done = false;
+      let latest: CoderRunUsage | null = null;
+      const handoff = context.redact(input.prompt);
+      const progress = (usage: CoderRunUsage) => {
+        if (done) return;
+        latest = usage;
+        context.showWorkRun(withRunUsage(card, usage, decision.model));
+      };
+      const recovery: CoderRecovery = { threadId: context.executionThreadId, turnId: params.turnId, card, handoff };
+      const finished: CoderFinished = (report, checkpoint) => {
+        done = true;
+        const completion = {
+          card: endWorkRun(card, {
+            status: report.status,
+            error: report.status === "failed" && report.error ? context.redact(report.error) : null,
+            model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
+            context: report.usage?.context ?? latest?.context ?? null,
+            usage: report.usage?.usage ?? latest?.usage ?? null,
+          }),
+          text: context.redact(coderReportText(report, handoff)),
+        };
+        return checkpoint(completion).pipe(Effect.andThen(context.settleCoderRun({ ...recovery, completion })));
+      };
+      if (context.existingWorkRun?.(runId)) {
+        return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
+      }
+      context.showWorkRun(card);
+      yield* host.coder
+        .start(
+          {
+            runId,
+            agentId: context.agent.id,
+            provider,
+            model,
+            effort,
+            folder,
+            prompt: input.prompt,
+            newSession,
+            label,
+            mcpServers,
+            addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
+            recovery,
+          },
+          finished,
+          progress,
+        )
+        .pipe(
+          Effect.tapError((failure) =>
+            Effect.sync(() =>
+              context.showWorkRun(
+                endWorkRun(card, { status: "failed", error: context.redact(toolFailureText(failure.cause)) }),
+              ),
+            ),
+          ),
+        );
+      return marionToolResult({
+        status: "started",
         runId,
-        agentId: context.agent.id,
+        label,
         provider,
         model,
         effort,
         folder,
-        prompt: input.prompt,
-        newSession,
-        label,
-        mcpServers,
-        addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
-        recovery,
-      },
-      finished,
-      progress,
-    )
-    .pipe(
-      Effect.tapError((failure) =>
-        Effect.sync(() =>
-          context.showWorkRun(
-            endWorkRun(card, { status: "failed", error: context.redact(toolFailureText(failure.cause)) }),
-          ),
-        ),
-      ),
-    );
-  return marionToolResult({
-    status: "started",
-    runId,
-    label,
-    provider,
-    model,
-    effort,
-    folder,
-    ...(handedOff ? { handedOffFrom: input.provider } : {}),
-    ...(sameFolder > 0 ? { otherRunsInFolder: sameFolder } : {}),
-    note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
-  });
+        ...(handedOff ? { handedOffFrom: input.provider } : {}),
+        ...(sameFolder > 0 ? { otherRunsInFolder: sameFolder } : {}),
+        note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
+      });
+    }),
+  );
 });
 
 function withRunUsage(card: ConversationWorkRun, usage: CoderRunUsage, requested: string): ConversationWorkRun {
