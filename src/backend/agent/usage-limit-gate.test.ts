@@ -95,3 +95,66 @@ it.each<{ evidence: string; reading: AccountUsage | null }>([
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+it("waits to return to a provider until the binding quota is verified", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const now = Date.UTC(2026, 11, 3, 6);
+  vi.setSystemTime(now);
+  const limit = { provider: "antigravity" as const, model: "gemini-4-neon", accountId: null };
+  let usage: AccountUsage | null = null;
+  const readUsage = vi.fn(() => Effect.succeed(usage));
+  const released = vi.fn();
+  const gate = new UsageLimitGate({
+    store: { list: () => [] },
+    checkpoints: new UsageLimitCheckpoints("unused"),
+    hooks: {
+      emit: () => {},
+      emitRuntimeSnapshot: () => {},
+      scheduleDrain: () => {},
+      readUsage,
+      held: () => Effect.void,
+      released: (key) => Effect.sync(() => released(key)),
+    },
+  });
+  try {
+    expect(gate.returnConfirmed(limit)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    for (const reading of [
+      { limits: [] },
+      { limits: [healthyWindow, { id: "failed", readFailed: true as const, primary: null, secondary: null }] },
+      {
+        limits: [
+          { ...healthyWindow, groups: [{ name: "Neon", models: ["gemini neon"], primary: null, secondary: null }] },
+        ],
+      },
+    ]) {
+      expect(gate.returnConfirmed(limit)).toBe(false);
+      expect(gate.isLimited(limit)).toBe(false);
+      expect(released).not.toHaveBeenCalled();
+      usage = reading;
+      await vi.advanceTimersByTimeAsync(15 * 60_000 + 1);
+    }
+    expect(gate.returnConfirmed(limit)).toBe(false);
+    expect(released).not.toHaveBeenCalled();
+
+    const reset = (Date.now() + 60 * 60_000) / 1_000;
+    usage = {
+      limits: [{ ...healthyWindow, primary: { ...healthyWindow.primary, usedPercent: 100, resetsAt: reset } }],
+    };
+    await vi.advanceTimersByTimeAsync(15 * 60_000 + 1);
+    const readsAtLimit = readUsage.mock.calls.length;
+    expect(readsAtLimit).toBe(5);
+    expect(gate.isLimited(limit)).toBe(true);
+    usage = { limits: [healthyWindow] };
+    await vi.advanceTimersByTimeAsync(reset * 1_000 - Date.now() + 29_999);
+    expect(readUsage).toHaveBeenCalledTimes(readsAtLimit);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(gate.returnConfirmed(limit)).toBe(true);
+    expect(released).toHaveBeenCalledExactlyOnceWith(limit);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(released).toHaveBeenCalledTimes(1);
+  } finally {
+    await Effect.runPromise(gate.dispose());
+    vi.useRealTimers();
+  }
+});

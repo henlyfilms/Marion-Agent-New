@@ -397,6 +397,66 @@ try {
     assert.equal(started.length, before + 1);
   });
 
+  await step("Reserve lost during approval tries only separately approved backups", async () => {
+    const before = started.length;
+    const cards: string[] = [];
+    const toolContext = context({ ownerFullAccess: false, answer: "accept", cards });
+    const input = askCoder(workspace);
+    const request = {
+      ...input,
+      arguments: { ...input.arguments, prompt: "Review this change.", quota_fallbacks: ["gemini"] },
+    };
+    const scopedHost: PersonalToolsHost = {
+      ...host,
+      coder: { ...host.coder, folderApproved: () => false },
+    };
+    toolContext.readProviderReserve = (provider) =>
+      Effect.succeed({
+        status: { id: provider === "gemini" ? "antigravity" : provider, state: "available", message: null },
+        limited: provider === "claude" && cards.length > 0,
+        resetsAt: null,
+      });
+    toolContext.approve = (reason) =>
+      Effect.sync(() => {
+        cards.push(reason);
+        return reason.includes("Gemini") ? "decline" : "accept";
+      });
+    const declined = await Effect.runPromise(handlePersonalTool(request, scopedHost, toolContext));
+    assert.equal(declined.success, false);
+    assert.match(cards[0] ?? "", /Claude/);
+    assert.match(cards[1] ?? "", /Gemini/);
+    assert.equal(started.length, before);
+
+    cards.length = 0;
+    toolContext.approve = (reason) =>
+      Effect.sync(() => {
+        cards.push(reason);
+        return "accept";
+      });
+    const result = await Effect.runPromise(handlePersonalTool(request, scopedHost, toolContext));
+    assert.equal(result.success, true, resultText(result));
+    assert.equal(cards.length, 2);
+    assert.equal(started.length, before + 1);
+    assert.equal(started.at(-1)?.provider, "gemini");
+
+    cards.length = 0;
+    const readReserve = toolContext.readProviderReserve;
+    toolContext.readProviderReserve = (provider, model) =>
+      readReserve(provider, model).pipe(
+        Effect.map(
+          (state) =>
+            state && {
+              ...state,
+              limited: state.limited || provider === "gemini",
+            },
+        ),
+      );
+    const unavailable = await Effect.runPromise(handlePersonalTool(request, scopedHost, toolContext));
+    assert.equal(unavailable.success, false);
+    assert.equal(cards.length, 1);
+    assert.equal(started.length, before + 1);
+  });
+
   report.passed = true;
 } finally {
   mkdirSync(OUT, { recursive: true });

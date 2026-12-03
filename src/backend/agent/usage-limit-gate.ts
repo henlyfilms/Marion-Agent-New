@@ -1,5 +1,10 @@
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
-import type { AccountUsage, AgentEvent, AgentRuntimeSnapshot } from "@marion/contracts/ipc";
+import {
+  type AccountUsage,
+  type AgentEvent,
+  type AgentRuntimeSnapshot,
+  usageQuotaForModel,
+} from "@marion/contracts/ipc";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
@@ -65,8 +70,7 @@ interface UsageLimit extends UsageLimitKey {
 }
 
 interface ReturnHold {
-  spent: boolean;
-  resetsAt: number | null;
+  state: "checking" | "unknown" | "spent";
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -165,7 +169,7 @@ export class UsageLimitGate {
 
   isLimited(limit: UsageLimitKey): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
-    return this.#limits.has(key) || this.#returnHolds.get(key)?.spent === true;
+    return this.#limits.has(key) || this.#returnHolds.get(key)?.state === "spent";
   }
 
   resetsAt(limit: UsageLimitKey): number | null {
@@ -173,14 +177,14 @@ export class UsageLimitGate {
   }
 
   returnPending(limit: UsageLimitKey): boolean {
-    return this.#returnHolds.get(limitKey(limit.provider, limit.accountId, limit.model))?.spent === false;
+    return this.#returnHolds.get(limitKey(limit.provider, limit.accountId, limit.model))?.state === "checking";
   }
 
   returnConfirmed(limit: UsageLimitKey): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     if (this.#seen.has(key)) return true;
     if (!this.#returnHolds.has(key)) {
-      const hold: ReturnHold = { spent: false, resetsAt: null, timer: null };
+      const hold: ReturnHold = { state: "checking", timer: null };
       this.#returnHolds.set(key, hold);
       this.#readReturn(key, limit, hold);
     }
@@ -452,13 +456,8 @@ export class UsageLimitGate {
     );
     if (this.#limits.get(key) !== limit) return null;
     if (limit.resetsAt !== null) return limit.resetsAt;
-    if (
-      !usage?.limits.length ||
-      usage.limits.some((reading) => reading.readFailed || (!reading.primary && !reading.secondary))
-    )
-      return undefined;
-    const resetsAt = spentWindowReset(usage);
-    if (resetsAt === null) return hasSpentWindow(usage) ? undefined : null;
+    const resetsAt = verifiedQuotaReset(usage, limit.model);
+    if (typeof resetsAt !== "number") return resetsAt;
     limit.resetsAt = resetsAt;
     this.#arm(key, limit);
     yield* this.#saveCheckpoints();
@@ -507,18 +506,12 @@ export class UsageLimitGate {
       Effect.catch(() => Effect.succeed(null)),
     );
     if (this.#returnHolds.get(key) !== hold) return;
-    const resetsAt = usage?.limits.some((reading) => reading.primary || reading.secondary)
-      ? spentWindowReset(usage)
-      : hold.resetsAt;
-    if (resetsAt !== null && resetsAt * 1_000 + RESET_GRACE_MS > Date.now()) {
-      const waited = !hold.spent;
-      hold.spent = true;
-      hold.resetsAt = resetsAt;
-      const untilReset = resetsAt * 1_000 - Date.now() + RESET_GRACE_MS;
-      hold.timer = setTimeout(
-        () => this.#readReturn(key, limit, hold),
-        Math.max(0, Math.min(untilReset, USAGE_LIMIT_RECHECK_MS)),
-      );
+    const resetsAt = verifiedQuotaReset(usage, limit.model);
+    if (resetsAt !== null) {
+      const waited = hold.state === "checking";
+      hold.state = resetsAt === undefined ? "unknown" : "spent";
+      const delay = resetsAt === undefined ? USAGE_LIMIT_RECHECK_MS : resetsAt * 1_000 - Date.now() + RESET_GRACE_MS;
+      hold.timer = setTimeout(() => this.#readReturn(key, limit, hold), Math.max(0, Math.min(delay, MAX_TIMER_MS)));
       if (waited) this.#wakeReturning(limit.provider, limit.model);
       return;
     }
@@ -558,22 +551,38 @@ function limitKey(provider: AgentProvider, accountId: string | null, model: stri
   return `${provider}\u0000${accountId ?? ""}\u0000${model}`;
 }
 
-function hasSpentWindow(usage: AccountUsage): boolean {
-  return usage.limits.some(
-    ({ primary, secondary }) => (primary?.usedPercent ?? 0) >= 100 || (secondary?.usedPercent ?? 0) >= 100,
-  );
-}
-
-function spentWindowReset(usage: AccountUsage): number | null {
-  const now = Date.now() / 1_000;
+function verifiedQuotaReset(usage: AccountUsage | null, model: string): number | null | undefined {
+  if (!usage?.limits.length) return undefined;
+  let unknown = false;
   let latest: number | null = null;
+  const now = Date.now() / 1_000;
   for (const limit of usage.limits) {
-    for (const window of [limit.primary, limit.secondary]) {
-      if (!window || window.usedPercent < 100 || window.resetsAt === null || window.resetsAt <= now) continue;
-      latest = Math.max(latest ?? window.resetsAt, window.resetsAt);
+    const relevant = [
+      limit,
+      ...(limit.groups ?? []).filter(
+        (group) => group.models.length === 0 || usageQuotaForModel({ ...limit, groups: [group] }, model),
+      ),
+    ];
+    if (limit.readFailed) {
+      unknown = true;
+      continue;
+    }
+    for (const entry of relevant) {
+      const windows = [entry.primary, entry.secondary, "tertiary" in entry ? entry.tertiary : undefined];
+      if (windows.every((window) => !window)) unknown = true;
+      for (const window of windows) {
+        if (!window) continue;
+        if (window.resetsAt === 0) {
+          unknown = true;
+          continue;
+        }
+        if (window.usedPercent < 100) continue;
+        if (window.resetsAt === null || window.resetsAt <= now) unknown = true;
+        else latest = Math.max(latest ?? window.resetsAt, window.resetsAt);
+      }
     }
   }
-  return latest;
+  return latest ?? (unknown ? undefined : null);
 }
 
 export class UsageReadFailed extends Schema.TaggedError<UsageReadFailed>()("UsageReadFailed", {
