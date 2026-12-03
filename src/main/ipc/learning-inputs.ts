@@ -36,11 +36,16 @@ export function parseUndoLearningInput(value: unknown): UndoLearningInput {
 
 export function parseLearningSettings(value: unknown): LearningSettings {
   if (!isObject(value)) throw new Error("The learning settings are required.");
-  onlyKeys(value, ["enabled", "consolidation", "autoSaveMemories", "agentsOff"], "The learning settings are invalid.");
+  onlyKeys(
+    value,
+    ["enabled", "consolidation", "autoSaveMemories", "learnEveryTurn", "agentsOff"],
+    "The learning settings are invalid.",
+  );
   if (
     typeof value.enabled !== "boolean" ||
     typeof value.consolidation !== "boolean" ||
-    typeof value.autoSaveMemories !== "boolean"
+    typeof value.autoSaveMemories !== "boolean" ||
+    (value.learnEveryTurn !== undefined && typeof value.learnEveryTurn !== "boolean")
   )
     throw new Error("The learning settings are invalid.");
   if (!Array.isArray(value.agentsOff) || value.agentsOff.length > LEARNING_AGENT_LIST_LIMIT)
@@ -50,6 +55,7 @@ export function parseLearningSettings(value: unknown): LearningSettings {
     enabled: value.enabled,
     consolidation: value.consolidation,
     autoSaveMemories: value.autoSaveMemories,
+    learnEveryTurn: value.learnEveryTurn ?? false,
     agentsOff: [...new Set(agentsOff)],
   };
 }

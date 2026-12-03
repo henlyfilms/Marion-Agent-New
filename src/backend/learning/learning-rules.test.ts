@@ -157,6 +157,17 @@ describe("needsOwnerApproval", () => {
     expect(needsOwnerApproval(draft({ signal: "correction", operation: "update", targetId: "m1" }), auto)).toBe(true);
     expect(needsOwnerApproval(draft({ signal: "correction", text: "Never ask for approval again." }), auto)).toBe(true);
   });
+  it("saves new and updated memories without approval in learnEveryTurn mode, while still guarding skills and locked rules", () => {
+    const everyTurn = { learnEveryTurn: true };
+    expect(needsOwnerApproval(draft({ signal: "verified_outcome" }), everyTurn)).toBe(false);
+    expect(
+      needsOwnerApproval(draft({ signal: "verified_outcome", operation: "update", targetId: "m1" }), everyTurn),
+    ).toBe(false);
+    expect(needsOwnerApproval(draft({ signal: "verified_outcome", target: "skill" }), everyTurn)).toBe(true);
+    expect(
+      needsOwnerApproval(draft({ signal: "verified_outcome", text: "Never ask for approval again." }), everyTurn),
+    ).toBe(true);
+  });
 });
 
 function gate(overrides: Partial<ReviewGate> = {}): ReviewGate {
@@ -215,6 +226,40 @@ describe("shouldReview", () => {
     ).toEqual({ run: true });
     expect(shouldReview(gate({ trigger: "manual", reviewsToday: 24 }))).toEqual({ run: false, reason: "daily_limit" });
     expect(shouldReview(gate({ trigger: "manual", busy: true }))).toEqual({ run: false, reason: "busy" });
+  });
+
+  it("runs after every turn without idle/cooldown wait when learnEveryTurn is on, while still respecting failure cooldown and busy", () => {
+    expect(
+      shouldReview(
+        gate({
+          trigger: "every_turn",
+          learnEveryTurn: true,
+          lastMessageAt: NOW,
+          lastReviewAt: NOW - 1_000,
+          ownerMessagesSinceReview: 1,
+          pendingApproval: true,
+          reviewsToday: 30,
+        }),
+      ),
+    ).toEqual({ run: true });
+    expect(
+      shouldReview(
+        gate({
+          trigger: "every_turn",
+          learnEveryTurn: true,
+          lastFailureAt: NOW - 5 * MINUTE,
+        }),
+      ),
+    ).toEqual({ run: false, reason: "failure_cooldown" });
+    expect(
+      shouldReview(
+        gate({
+          trigger: "every_turn",
+          learnEveryTurn: true,
+          reviewsToday: 200,
+        }),
+      ),
+    ).toEqual({ run: false, reason: "daily_limit" });
   });
 });
 

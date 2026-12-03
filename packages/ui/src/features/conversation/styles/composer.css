@@ -211,14 +211,16 @@
 .composer-button.ui-button,
 .dictation-button.ui-button,
 .voice-button.ui-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   width: 28px;
   height: 28px;
-  flex: 0 0 auto;
+  min-width: 28px;
+  min-height: 28px;
+  flex: 0 0 28px;
   border: 0;
   border-radius: var(--marion-radius-pill);
+  gap: 0;
   line-height: 0;
   padding: 0;
   background: var(--marion-hover);
@@ -514,6 +516,7 @@
   display: block;
   width: 16px;
   height: 16px;
+  margin: 0;
   flex: 0 0 auto;
 }
 

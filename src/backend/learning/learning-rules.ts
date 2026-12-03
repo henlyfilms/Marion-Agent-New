@@ -17,6 +17,7 @@ export const LEARNING_LIMITS = {
   proposalsPerReview: 4,
   reviewCooldownMs: 30 * MINUTE,
   reviewsPerDay: 24,
+  everyTurnReviewsPerDay: 200,
   failureCooldownMs: 30 * MINUTE,
   idleBeforeReviewMs: 10 * MINUTE,
   ownerMessagesBeforeReview: 3,
@@ -191,10 +192,17 @@ export function judgeProposal(
 
 export function needsOwnerApproval(
   draft: Pick<ProposalDraft, "signal" | "operation" | "text" | "target">,
-  options: { readonly autoSaveMemories?: boolean } = {},
+  options: { readonly autoSaveMemories?: boolean; readonly learnEveryTurn?: boolean } = {},
 ): boolean {
   if (draft.operation === "confirm") return false;
-  if (draft.operation !== "add" || isLockedRule(draft.text)) return true;
+  if (isLockedRule(draft.text)) return true;
+  if (
+    options.learnEveryTurn === true &&
+    draft.target !== "skill" &&
+    (draft.operation === "add" || draft.operation === "update")
+  )
+    return false;
+  if (draft.operation !== "add") return true;
   if (draft.signal === "explicit") return false;
   return !(options.autoSaveMemories === true && draft.target !== "skill");
 }
@@ -293,12 +301,13 @@ export function overCap(items: readonly KnownItem[], scope: LearningScope, targe
   return items.filter((item) => item.scope === scope && item.target === target).length >= capFor(scope, target);
 }
 
-export type ReviewTrigger = "idle" | "correction" | "verified_outcome" | "repeated_failure" | "manual";
+export type ReviewTrigger = "idle" | "correction" | "verified_outcome" | "repeated_failure" | "every_turn" | "manual";
 
 export interface ReviewGate {
   readonly trigger: ReviewTrigger;
   readonly enabled: boolean;
   readonly agentEnabled: boolean;
+  readonly learnEveryTurn?: boolean;
   readonly now: number;
   readonly lastMessageAt: number;
   readonly ownerMessagesSinceReview: number;
@@ -326,11 +335,13 @@ export function shouldReview(gate: ReviewGate): ReviewDecision {
   if (!gate.enabled) return { run: false, reason: "off" };
   if (!gate.agentEnabled) return { run: false, reason: "agent_off" };
   if (gate.busy) return { run: false, reason: "busy" };
-  if (gate.reviewsToday >= LEARNING_LIMITS.reviewsPerDay) return { run: false, reason: "daily_limit" };
+  const dailyLimit = gate.learnEveryTurn ? LEARNING_LIMITS.everyTurnReviewsPerDay : LEARNING_LIMITS.reviewsPerDay;
+  if (gate.reviewsToday >= dailyLimit) return { run: false, reason: "daily_limit" };
   if (gate.trigger === "manual") return { run: true };
-  if (gate.pendingApproval) return { run: false, reason: "pending_approval" };
   if (gate.lastFailureAt !== null && gate.now - gate.lastFailureAt < LEARNING_LIMITS.failureCooldownMs)
     return { run: false, reason: "failure_cooldown" };
+  if (gate.learnEveryTurn && gate.trigger === "every_turn") return { run: true };
+  if (gate.pendingApproval) return { run: false, reason: "pending_approval" };
   if (gate.lastReviewAt !== null && gate.now - gate.lastReviewAt < LEARNING_LIMITS.reviewCooldownMs)
     return { run: false, reason: "cooldown" };
   if (gate.trigger !== "idle") return { run: true };

@@ -8,6 +8,7 @@ interface LearningPreferenceFile {
   enabled: boolean;
   consolidation: boolean;
   autoSaveMemories: boolean;
+  learnEveryTurn: boolean;
   agentsOff: string[];
   lastConsolidationAt: number | null;
 }
@@ -16,6 +17,7 @@ const DEFAULT_FILE: LearningPreferenceFile = {
   enabled: true,
   consolidation: false,
   autoSaveMemories: true,
+  learnEveryTurn: false,
   agentsOff: [],
   lastConsolidationAt: null,
 };
@@ -27,6 +29,7 @@ function decodeLearningPreference(parsed: unknown): LearningPreferenceFile | nul
     consolidation: typeof parsed.consolidation === "boolean" ? parsed.consolidation : DEFAULT_FILE.consolidation,
     autoSaveMemories:
       typeof parsed.autoSaveMemories === "boolean" ? parsed.autoSaveMemories : DEFAULT_FILE.autoSaveMemories,
+    learnEveryTurn: typeof parsed.learnEveryTurn === "boolean" ? parsed.learnEveryTurn : DEFAULT_FILE.learnEveryTurn,
     agentsOff: Array.isArray(parsed.agentsOff)
       ? [...new Set(parsed.agentsOff.filter(isString))].slice(0, LEARNING_AGENT_LIST_LIMIT)
       : [],
@@ -47,8 +50,8 @@ export class LearningPreferenceStore implements LearningSettingsSource {
   }
 
   settings(): LearningSettings {
-    const { enabled, consolidation, autoSaveMemories, agentsOff } = this.#store.get();
-    return { enabled, consolidation, autoSaveMemories, agentsOff: [...agentsOff] };
+    const { enabled, consolidation, autoSaveMemories, learnEveryTurn, agentsOff } = this.#store.get();
+    return { enabled, consolidation, autoSaveMemories, learnEveryTurn, agentsOff: [...agentsOff] };
   }
 
   lastConsolidationAt(): number | null {
@@ -78,6 +81,7 @@ export class LearningPreferenceStore implements LearningSettingsSource {
       enabled: settings.enabled,
       consolidation: settings.consolidation,
       autoSaveMemories: settings.autoSaveMemories,
+      learnEveryTurn: settings.learnEveryTurn,
       agentsOff: [...new Set(settings.agentsOff)].slice(0, LEARNING_AGENT_LIST_LIMIT),
     }));
     const current = this.settings();

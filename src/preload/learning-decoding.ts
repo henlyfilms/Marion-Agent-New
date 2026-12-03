@@ -120,13 +120,15 @@ export function decodeLearningSettings(value: unknown): LearningSettings {
     !isDynamicRecord(value) ||
     typeof value.enabled !== "boolean" ||
     typeof value.consolidation !== "boolean" ||
-    typeof value.autoSaveMemories !== "boolean"
+    typeof value.autoSaveMemories !== "boolean" ||
+    (value.learnEveryTurn !== undefined && typeof value.learnEveryTurn !== "boolean")
   )
     invalid();
   return {
     enabled: value.enabled,
     consolidation: value.consolidation,
     autoSaveMemories: value.autoSaveMemories,
+    learnEveryTurn: value.learnEveryTurn ?? false,
     agentsOff: list(value.agentsOff, LEARNING_AGENT_LIST_LIMIT, (entry) => text(entry, ID_LIMIT)),
   };
 }

@@ -147,12 +147,19 @@ export class LearningService {
     return settings.enabled && (agentId === undefined || !settings.agentsOff.includes(agentId));
   }
 
+  learnEveryTurn(): boolean {
+    const settings = this.#options.settings.settings();
+    return settings.enabled && settings.learnEveryTurn;
+  }
+
   gate(input: ReviewGateInput): ReviewDecision {
     const now = this.#now();
+    const settings = this.#options.settings.settings();
     return shouldReview({
       trigger: input.trigger,
-      enabled: this.#options.settings.settings().enabled,
+      enabled: settings.enabled,
       agentEnabled: this.enabled(input.agentId),
+      learnEveryTurn: settings.learnEveryTurn,
       now,
       lastMessageAt: input.lastMessageAt,
       ownerMessagesSinceReview: input.ownerMessagesSinceReview,
@@ -463,7 +470,7 @@ export class LearningService {
 
   readonly saveWaitingMemories = Effect.fn("Learning.saveWaitingMemories")(function* (this: LearningService) {
     const settings = this.#options.settings.settings();
-    if (!settings.autoSaveMemories) return 0;
+    if (!settings.autoSaveMemories && !settings.learnEveryTurn) return 0;
     const waiting = this.#options.store
       .pending(LEARNING_LIST_LIMIT)
       .filter((proposal) => !needsOwnerApproval(proposal, settings));

@@ -25,12 +25,11 @@
 
 .side-panel-header::before {
   position: absolute;
-  top: 50%;
+  top: var(--marion-space-2);
+  bottom: 0;
   inset-inline-start: 0;
   width: 1px;
-  height: var(--marion-icon-lg);
-  translate: 0 -50%;
-  background: var(--marion-border-strong);
+  background: var(--marion-border);
   content: "";
   pointer-events: none;
 }

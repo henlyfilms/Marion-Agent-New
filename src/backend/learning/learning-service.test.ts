@@ -40,6 +40,7 @@ function fixture(settings: Partial<LearningSettings> = {}) {
     enabled: true,
     consolidation: true,
     autoSaveMemories: false,
+    learnEveryTurn: false,
     agentsOff: [],
     ...settings,
   };
