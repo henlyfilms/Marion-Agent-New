@@ -6,6 +6,7 @@ import {
 } from "@marion/contracts/agent-providers";
 import {
   type AccountUsageLimit,
+  type AgentReasoningEffort,
   type AgentWait,
   AUTOMATIC_VOICE_LANGUAGE,
   agentNextProviderAccountId,
@@ -28,8 +29,19 @@ import {
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { spentUsageWindow } from "@marion/team-client/plan-limits";
-import { Button, CopyButton, Input, toast } from "@marion/ui";
-import { ProviderModelPicker } from "@marion/ui/components/ProviderModelPicker";
+import {
+  Button,
+  CopyButton,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  toast,
+} from "@marion/ui";
+import { ProviderModelPicker, reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
+import { findModelOption } from "@marion/ui/components/provider-accounts";
 import { AwaitingReplies } from "@marion/ui/features/conversation/AwaitingReplies";
 import { ComposerAddMenu } from "@marion/ui/features/conversation/ComposerAddMenu";
 import { ComposerAttachmentRow } from "@marion/ui/features/conversation/ComposerAttachmentRow";
@@ -910,38 +922,78 @@ export function ConversationComposer() {
           </ComposerStackCard>
         </div>
         <Show when={simpleMode() && !channel && props.agent}>
-          {(agent) => (
-            <div class="simple-composer-runtime-bar">
-              <ProviderModelPicker
-                provider={settingsProvider()}
-                foreignProvider={foreignProvider(agent().provider)}
-                value={settingsModel()}
-                reasoningEffort={settingsReasoning()}
-                modelOptions={props.modelOptions}
-                agentStatus={props.agentStatus}
-                runtimeStatuses={props.providerRuntimeStatuses}
-                customProviders={props.customProviders}
-                customAgents={props.customAgents}
-                onDownloadProvider={props.onDownloadProvider}
-                onCancelProviderDownload={props.onCancelProviderDownload}
-                onConnectProvider={props.onConnectProvider}
-                canConnectProvider={props.canConnectProvider}
-                onManageProviders={props.onManageProviders}
-                disabledReason={t("conversation.header.modelsUnavailable")}
-                accountChoice={true}
-                providerAccountId={agentNextProviderAccountId(agent())}
-                workspaceOnly={workspaceAccessEnforced(agent())}
-                accountUsage={props.accountUsage}
-                onChange={(model, provider, accountId, effort) =>
-                  void selectAndConfirmModel(model, provider, accountId, effort)
-                }
-                onReasoningEffortChange={(effort) => void selectAndConfirmReasoning(effort)}
-                fastMode={fastMode()}
-                ultrafast={ultrafast()}
-                onFastModeChange={fastModeChange()}
-              />
-            </div>
-          )}
+          {(agent) => {
+            const effortOptions = createMemo(() => {
+              const option = findModelOption(
+                props.modelOptions,
+                props.agentStatus?.providers,
+                settingsProvider(),
+                settingsModel(),
+              );
+              if (!option || option.reasoningEffortConfigurable === false) return [];
+              return option.supportedReasoningEfforts.map((id) => ({
+                id,
+                name: reasoningLabel(id, t),
+              }));
+            });
+            return (
+              <div class="simple-composer-runtime-bar">
+                <ProviderModelPicker
+                  provider={settingsProvider()}
+                  foreignProvider={foreignProvider(agent().provider)}
+                  value={settingsModel()}
+                  reasoningEffort={settingsReasoning()}
+                  hideTriggerEffort={effortOptions().length > 0}
+                  modelOptions={props.modelOptions}
+                  agentStatus={props.agentStatus}
+                  runtimeStatuses={props.providerRuntimeStatuses}
+                  customProviders={props.customProviders}
+                  customAgents={props.customAgents}
+                  onDownloadProvider={props.onDownloadProvider}
+                  onCancelProviderDownload={props.onCancelProviderDownload}
+                  onConnectProvider={props.onConnectProvider}
+                  canConnectProvider={props.canConnectProvider}
+                  onManageProviders={props.onManageProviders}
+                  disabledReason={t("conversation.header.modelsUnavailable")}
+                  accountChoice={true}
+                  providerAccountId={agentNextProviderAccountId(agent())}
+                  workspaceOnly={workspaceAccessEnforced(agent())}
+                  accountUsage={props.accountUsage}
+                  onChange={(model, provider, accountId, effort) =>
+                    void selectAndConfirmModel(model, provider, accountId, effort)
+                  }
+                  onReasoningEffortChange={(effort) => void selectAndConfirmReasoning(effort)}
+                  fastMode={fastMode()}
+                  ultrafast={ultrafast()}
+                  onFastModeChange={fastModeChange()}
+                />
+                <Show when={effortOptions().length > 0}>
+                  <Select<{ id: AgentReasoningEffort; name: string }>
+                    class="simple-effort-select"
+                    options={effortOptions()}
+                    optionValue="id"
+                    optionTextValue="name"
+                    value={effortOptions().find((option) => option.id === settingsReasoning()) ?? effortOptions()[0]}
+                    onChange={(option) => {
+                      if (option && option.id !== settingsReasoning()) void selectAndConfirmReasoning(option.id);
+                    }}
+                    itemComponent={(item) => <SelectItem item={item.item}>{item.item.rawValue.name}</SelectItem>}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      class="simple-effort-trigger"
+                      aria-label={t("provider.picker.effortLabel")}
+                    >
+                      <SelectValue<{ id: AgentReasoningEffort; name: string }>>
+                        {(state) => state.selectedOption()?.name ?? reasoningLabel(settingsReasoning(), t)}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent />
+                  </Select>
+                </Show>
+              </div>
+            );
+          }}
         </Show>
         <div
           ref={composerResize.ref}

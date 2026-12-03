@@ -167,7 +167,7 @@
 }
 
 .plan-limits-window-left {
-  font-size: var(--marion-text-xs);
+  font-size: var(--marion-text-sm);
   color: var(--marion-text-secondary);
 }
 
@@ -196,6 +196,6 @@
 }
 
 .plan-limits-window-reset {
-  font-size: var(--marion-text-xs);
+  font-size: var(--marion-text-sm);
   color: var(--marion-text-muted);
 }

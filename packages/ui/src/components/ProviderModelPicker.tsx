@@ -85,6 +85,7 @@ interface ProviderModelPickerProps {
   label?: string;
   icon?: JSX.Element;
   reasoningEffort?: AgentReasoningEffort | undefined;
+  hideTriggerEffort?: boolean | undefined;
   onReasoningEffortChange?: ((effort: AgentReasoningEffort) => void) | undefined;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
@@ -630,7 +631,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               }}
             </For>
             <SwapLabel class="provider-model-trigger-name" text={triggerShownName()} motion={TRIGGER_SWAP} />
-            <Show when={triggerEffort()}>
+            <Show when={!props.hideTriggerEffort && triggerEffort()}>
               {(effort) => (
                 <span class="provider-model-trigger-effort">
                   <SwapLabel text={effort()} motion={TRIGGER_SWAP} />

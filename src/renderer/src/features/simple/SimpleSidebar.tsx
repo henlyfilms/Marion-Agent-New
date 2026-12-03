@@ -457,14 +457,14 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
       </div>
 
       <div class="simple-sidebar-nav-row">
-        <LabelTooltip content={t("app.rail.tasks")} placement={props.collapsed() ? "right" : "top"}>
+        <LabelTooltip content={t("app.simple.tasks")} placement={props.collapsed() ? "right" : "top"}>
           <LabelTooltipTrigger
             as={Button}
             type="button"
             variant="ghost"
             size={props.collapsed() ? "icon-sm" : "sm"}
             class={["simple-nav-pill-btn", { "is-active": windowPage.page() === "tasks" }]}
-            aria-label={t("app.rail.tasks")}
+            aria-label={t("app.simple.tasks")}
             onClick={(event: MouseEvent) => {
               const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
               windowPage.openTasks(target);
@@ -473,7 +473,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           >
             <ListChecks aria-hidden="true" />
             <Show when={!props.collapsed()}>
-              <span>{t("app.rail.tasks")}</span>
+              <span>{t("app.simple.tasks")}</span>
             </Show>
             <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
               {(badge) => <span class="simple-footer-badge">{badge()}</span>}

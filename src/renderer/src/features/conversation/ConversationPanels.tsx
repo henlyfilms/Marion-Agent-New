@@ -71,6 +71,7 @@ const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
 
 import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Loading, lazy, onSettled, Show, untrack } from "solid-js";
+import { useLayout } from "../../layout";
 import { agentRuntimeDefaultsView, createModelDefaults } from "../settings/model-defaults-view";
 import { agentFolderCalls, agentInstructionsCalls } from "./agent-folders-port";
 import { conversationPort } from "./conversation-port";
@@ -257,6 +258,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const { t, errorMessage } = useText();
+  const layout = useLayout();
+  const simpleMode = () => layout.uiMode() === "simple";
   const modelDefaults = createModelDefaults();
   const runtimeDefaults = () => {
     const defaults = modelDefaults();
@@ -791,7 +794,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   };
   return (
     <>
-      <Show when={sidePanelOpen()}>
+      <Show when={sidePanelOpen() && !simpleMode()}>
         <BrowserPageCover value={coverBrowserPage}>
           <SidePanelHeader
             panes={sidePanel().panes}
@@ -835,7 +838,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         </BrowserPageCover>
       </Show>
 
-      <Show when={sidePanelToggle()}>
+      <Show when={!simpleMode() ? sidePanelToggle() : undefined}>
         {(toggle) => (
           <div class="side-panel-toggle-slot no-drag">
             <SidePanelToggle {...toggle()} />
@@ -843,7 +846,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         )}
       </Show>
 
-      <Show when={launcherShown()}>
+      <Show when={launcherShown() && !simpleMode()}>
         <aside
           id="side-panel-launcher"
           class="browser-panel side-panel-empty"
