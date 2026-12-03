@@ -1,5 +1,5 @@
-import type { AccountUsageWindow } from "@marion/contracts/ipc";
-import { describe, expect, it } from "vitest";
+import type { AccountUsage, AccountUsageWindow } from "@marion/contracts/ipc";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeAccountUsage } from "./account-usage";
 import { QuotaReservations } from "./quota-reservations";
 
@@ -62,5 +62,66 @@ describe("QuotaReservations", () => {
     expect(read(98).reserve(true)).toMatchObject({ limited: true, waitsForRelease: true });
     wake.lease();
     expect(read(98).reserve(true)).toHaveProperty("lease");
+  });
+
+  it("preserves binding pressure through consecutive failed and partial reads", () => {
+    const ledger = new QuotaReservations();
+    const read = (limits: AccountUsage["limits"], model = "gpt-6.2-sol") =>
+      ledger.reading({ provider: "codex", accountId: null, model }, { limits });
+    const shared = { id: "codex", primary: quotaWindow(96), secondary: quotaWindow(20, 10_080) };
+    const first = read([shared]).reserve();
+    if (!("lease" in first)) throw new Error("Expected the first lease.");
+    const delayed = read([]);
+    expect(delayed.reserve()).toMatchObject({ limited: true, waitsForRelease: true });
+    expect(read([], "gpt-6.2-other").reserve()).toMatchObject({ limited: true });
+    const partial = { ...shared, primary: null };
+    expect(read([partial]).reserve()).toMatchObject({ limited: true });
+    const failed = { ...partial, secondary: null, readFailed: true } as const;
+    expect(read([failed]).reserve()).toMatchObject({ limited: true });
+    first.lease();
+
+    const recovery = read([{ ...shared, primary: quotaWindow(20) }]);
+    expect(recovery.check()).toMatchObject({ limited: false });
+    expect(recovery.reserve()).toHaveProperty("lease");
+    expect(recovery.reserve()).toHaveProperty("lease");
+  });
+
+  it("bounds cold unknown admission across models and roles, with account isolation", () => {
+    const released = vi.fn();
+    const ledger = new QuotaReservations(released);
+    const unknown = (accountId: string | null, model: string) =>
+      ledger.reading({ provider: "codex", accountId, model }, { limits: [] });
+    const reporter = unknown(null, "gpt-6.2-sol").reserve();
+    if (!("lease" in reporter)) throw new Error("Expected one bounded admission.");
+    expect(unknown(null, "gpt-6.2-sol").reserve()).toMatchObject({ limited: true, waitsForRelease: true });
+    expect(unknown(null, "gpt-6.2-other").reserve(true)).toMatchObject({ limited: true, waitsForRelease: true });
+    expect(unknown("another-account", "gpt-6.2-sol").reserve()).toHaveProperty("lease");
+    reporter.lease();
+    reporter.lease();
+    expect(released).toHaveBeenCalledOnce();
+    expect(unknown(null, "gpt-6.2-other").reserve(true)).toHaveProperty("lease");
+  });
+
+  it("retains recent hard exhaustion across models and expires it on window reset", () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const ledger = new QuotaReservations();
+      const read = (limits: AccountUsage["limits"], model: string) =>
+        ledger.reading({ provider: "codex", accountId: null, model }, { limits });
+      const beforeReading = read([], "gpt-6.2-other");
+      const primary = { ...quotaWindow(100), resetsAt: (now + 60_000) / 1000 };
+      expect(read([{ id: "codex", primary, secondary: null }], "gpt-6.2-sol").reserve()).toMatchObject({
+        limited: true,
+        exhausted: true,
+      });
+      expect(beforeReading.reserve(true)).toMatchObject({ limited: true, exhausted: true });
+      clock.mockReturnValue(now + 61_000);
+      expect(read([], "gpt-6.2-other").check()).toBeNull();
+      expect(read([], "gpt-6.2-other").reserve(true)).toHaveProperty("lease");
+      expect(read([], "gpt-6.2-sol").reserve(true)).toMatchObject({ limited: true, exhausted: false });
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

@@ -91,11 +91,15 @@ const answer = (message) => {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
     case "account/rateLimits/read": {
-      const primary = existsSync(${JSON.stringify(fakeQuota)})
-        ? { usedPercent: Number(readFileSync(${JSON.stringify(fakeQuota)}, "utf8") || "96"), windowDurationMins: 300, resetsAt: 2000000000 }
-        : null;
-      if (primary) log({ method: "quota/read" });
-      return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary, secondary: null }, rateLimitsByLimitId: null } });
+      const sample = existsSync(${JSON.stringify(fakeQuota)})
+        ? readFileSync(${JSON.stringify(fakeQuota)}, "utf8") || "96"
+        : "0";
+      const primary = sample === "missing" || sample === "partial"
+        ? null
+        : { usedPercent: Number(sample), windowDurationMins: 300, resetsAt: 2000000000 };
+      const secondary = sample === "missing" ? null : { usedPercent: 12, windowDurationMins: 10080, resetsAt: 2000000000 };
+      log({ method: "quota/read", text: sample });
+      return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary, secondary }, rateLimitsByLimitId: null } });
     }
     case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
@@ -847,15 +851,17 @@ try {
     const delivery = mailbox.getDelivery(heldId)?.delivery;
     return delivery?.status === "running" ? delivery.turnId : null;
   });
-  const quotaReads = fakeEntries().filter(({ method }) => method === "quota/read").length;
+  await writeFile(fakeQuota, "partial");
+  const quotaReads = fakeEntries().filter(({ method, text }) => method === "quota/read" && text === "partial").length;
   const run = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: quotaRoutine.id }));
   assert.ok(run.deliveryId);
   const waitingId = run.deliveryId;
   await waitFor(
-    "routine has read quota",
-    () => fakeEntries().filter(({ method }) => method === "quota/read").length > quotaReads,
+    "routine has read partial quota",
+    () => fakeEntries().filter(({ method, text }) => method === "quota/read" && text === "partial").length > quotaReads,
   );
   assert.equal(mailbox.getDelivery(waitingId)?.delivery.status, "queued");
+  await writeFile(fakeQuota, "96");
   await runCauseEffect(agents.interrupt(reporter.id, active));
   await settled(waitingId, "routine wakes after Reporter cancellation", 20_000);
   await send(reporter.id, "QUOTA after routine completion", "routine completion releases quota", 20_000);
@@ -870,22 +876,27 @@ try {
     const delivery = mailbox.getDelivery(secondHoldId)?.delivery;
     return delivery?.status === "running" ? delivery.turnId : null;
   });
+  await writeFile(fakeQuota, "missing");
   const readsBeforeRoutine = fakeEntries().filter(({ method }) => method === "quota/read").length;
   const sharedRun = await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: quotaRoutine.id }));
   assert.ok(sharedRun.deliveryId);
   const sharedId = sharedRun.deliveryId;
   await waitFor(
-    "the second routine checks the shared quota",
+    "the second routine checks the shared quota without a reading",
     () => fakeEntries().filter(({ method }) => method === "quota/read").length > readsBeforeRoutine,
   );
   assert.equal(mailbox.getDelivery(sharedId)?.delivery.status, "queued");
+  await writeFile(fakeQuota, "95");
   builderTerminal();
-  await settled(sharedId, "Builder release wakes routine while Reporter still runs");
+  await settled(sharedId, "Builder release and healthy telemetry wake the routine while Reporter still runs");
   assert.equal(mailbox.getDelivery(secondHoldId)?.delivery.status, "running");
   await runCauseEffect(agents.interrupt(reporter.id, reporterTurn));
   await rm(fakeQuota);
-  pass("Reporter and Builder leases jointly defer a routine until a lease is released", true);
-  pass("Reporter rejection, Reporter cancellation, and routine completion release the shared quota", true);
+  pass(
+    "Reporter and Builder leases jointly defer a routine through a missing read and resume on healthy telemetry",
+    true,
+  );
+  pass("Partial quota preserves the hold and rejection, cancellation, and completion release leases", true);
 
   report.passed = true;
 } catch (error) {

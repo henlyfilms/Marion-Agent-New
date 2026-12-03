@@ -115,6 +115,7 @@ export function finiteNumberOrNull(value: unknown): number | null {
 
 export interface QuotaWindow extends AccountUsageWindow {
   bucket: string;
+  shared: boolean;
 }
 
 export function quotaWindows(
@@ -135,9 +136,13 @@ export function quotaWindows(
     const groups = (limit.groups ?? []).filter(
       (group) => group.models.length === 0 || usageQuotaForModel({ ...limit, groups: [group] }, model),
     );
-    const buckets = groups.map((group) => ({ id: ["group", limit.id, group.name], windows: usageWindows(group) }));
+    const buckets = groups.map((group) => ({
+      id: ["group", limit.id, group.name],
+      windows: usageWindows(group),
+      shared: group.models.length === 0,
+    }));
     if (provider !== "antigravity" || !limit.groups?.length)
-      buckets.push({ id: ["limit", limit.id], windows: usageWindows(limit) });
+      buckets.push({ id: ["limit", limit.id], windows: usageWindows(limit), shared: limit.id === provider });
     for (const bucket of buckets) {
       if (bucket.id[0] === "group" && !bucket.windows.some(Boolean)) complete = false;
       for (const [index, window] of bucket.windows.entries()) {
@@ -146,7 +151,7 @@ export function quotaWindows(
           complete = false;
           continue;
         }
-        windows.push({ ...window, bucket: JSON.stringify([...bucket.id, index]) });
+        windows.push({ ...window, bucket: JSON.stringify([...bucket.id, index]), shared: bucket.shared });
       }
     }
   }
