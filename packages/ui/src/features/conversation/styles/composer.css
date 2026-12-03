@@ -673,6 +673,21 @@
   display: inline;
 }
 
+.composer-dictation-live-bar {
+  max-height: 72px;
+  overflow-y: auto;
+  margin-top: var(--marion-space-1-5);
+  padding: var(--marion-space-1-5) var(--marion-space-2);
+  border: 1px solid var(--marion-border);
+  border-radius: var(--marion-radius-md);
+  background: var(--marion-bg-surface);
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .composer-dictation-word {
   animation: composer-dictation-word-in var(--marion-duration-slow) var(--marion-ease-out) both;
   transition: color var(--marion-duration-slow) var(--marion-ease-out);

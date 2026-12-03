@@ -73,10 +73,14 @@
 }
 
 .covered-voice-recording-label {
-  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 160px;
+  flex: 0 1 auto;
+  overflow: hidden;
   color: var(--marion-text-secondary);
   font-size: var(--marion-text-sm);
   line-height: var(--marion-leading-sm);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

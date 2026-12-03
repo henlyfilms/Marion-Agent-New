@@ -50,6 +50,7 @@ import { createAttachmentImportSounds } from "./attachment-import-sounds";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
+import { type DraftTransferMode, transferComposerDraft } from "./composer-draft-transfer";
 import { useConversationController } from "./conversation-controller-context";
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
@@ -199,6 +200,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceLiveTranscript,
     voiceThreadKey,
     setVoiceThreadKey,
+    voiceRecordingTarget,
+    setVoiceRecordingTarget,
     voiceLevels,
     setVoiceLevels,
     voiceLimitReached,
@@ -1003,6 +1006,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceLiveTranscript,
     voiceThreadKey,
     setVoiceThreadKey,
+    setVoiceRecordingTarget,
     setVoiceLevels,
     drafts,
     setDrafts,
@@ -1061,6 +1065,47 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceFailure,
     downloadVoiceModel,
   } = voice;
+  const voiceRecordingInOtherChat = () => {
+    if (voicePhase() !== "recording") return false;
+    const recording = voiceRecordingTarget();
+    if (!recording) return false;
+    const current = currentTarget();
+    if (!current) return true;
+    return recording.agentId !== current.agentId || recording.serverId !== current.serverId;
+  };
+  const voiceRecordingTargetName = () => {
+    const recording = voiceRecordingTarget();
+    if (!recording) return undefined;
+    if (props.channel?.id === recording.agentId) return props.channel.name();
+    const match = props.agents?.find((candidate) => candidate.id === recording.agentId);
+    if (match) return match.name;
+    if (props.agent?.id === recording.agentId) return props.agent.name;
+    return undefined;
+  };
+  const moveDraftToAgent = (targetAgentId: string, mode: DraftTransferMode) => {
+    if (channel) return;
+    const source = currentTarget();
+    if (!source || source.agentId === targetAgentId) return;
+    const targetAgent = props.agents.find((candidate) => candidate.id === targetAgentId);
+    const sourceKey = composerDraftKey(source);
+    const targetKey = composerDraftKey({ serverId: source.serverId, agentId: targetAgentId });
+    let result = transferComposerDraft(agentDrafts(), { sourceKey, targetKey, mode });
+    if (!result.movedText && result.movedAttachments === 0) return;
+    setAgentDrafts((current) => {
+      result = transferComposerDraft(current, { sourceKey, targetKey, mode });
+      return result.drafts;
+    });
+    const targetName = targetAgent?.name ?? targetAgentId;
+    if (mode === "prompt-and-files") {
+      toast.info(currentText().t("composer.move.movedPromptAndFiles", { name: targetName }));
+      props.onSelectAgent(targetAgentId);
+      setComposerFocusRequest((current) => current + 1);
+    } else if (result.movedAttachments === 1) {
+      toast.info(currentText().t("composer.move.movedFileOnly", { name: targetName }));
+    } else if (result.movedAttachments > 1) {
+      toast.info(currentText().t("composer.move.movedFilesOnly", { count: result.movedAttachments, name: targetName }));
+    }
+  };
   const currentVoiceFailure = () => {
     const notice = voiceFailure();
     const target = currentTarget();
@@ -3092,6 +3137,7 @@ export function createConversationViewScope(props: ConversationProps) {
     rowDraftAttachments,
     currentPastePreviews,
     updateCurrentDraft,
+    moveDraftToAgent,
     updateScrollFade,
     updateTeamTyping,
     updateUnreadDividerVisibility,
@@ -3105,6 +3151,9 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceLiveText,
     voicePhase,
     voiceThreadKey,
+    voiceRecordingTarget,
+    voiceRecordingInOtherChat,
+    voiceRecordingTargetName,
     voiceModelProgress,
     currentVoiceFailure,
     retryHeldDictation,

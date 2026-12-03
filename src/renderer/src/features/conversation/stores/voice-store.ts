@@ -102,6 +102,7 @@ export interface VoiceStoreDeps {
   setVoiceLiveTranscript: (transcript: VoiceLiveTranscript | null) => void;
   voiceThreadKey: () => string | undefined;
   setVoiceThreadKey: (key: string | undefined) => void;
+  setVoiceRecordingTarget?: (target: ConversationTarget | null) => void;
   setVoiceLevels: (levels: number[]) => void;
   drafts: () => Record<string, ComposerDraft>;
   setDrafts: (update: (current: Record<string, ComposerDraft>) => Record<string, ComposerDraft>) => void;
@@ -288,6 +289,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       resources.voiceRecorder = recorder;
       resources.voiceAgentId = agentId;
       resources.voiceServerId = serverId;
+      deps.setVoiceRecordingTarget?.({ agentId, serverId });
       resources.voiceThreadSend = false;
       resources.voiceChunks = [];
       deps.setVoiceLiveTranscript(null);
@@ -443,6 +445,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     resources.voiceRecorder = undefined;
     resources.voiceAgentId = undefined;
     resources.voiceServerId = undefined;
+    deps.setVoiceRecordingTarget?.(null);
     resources.voiceThreadSend = false;
     resources.voiceChunks = [];
     resources.voiceSubmitRequest = undefined;
@@ -492,6 +495,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     resources.voiceRecorder = undefined;
     resources.voiceAgentId = undefined;
     resources.voiceServerId = undefined;
+    deps.setVoiceRecordingTarget?.(null);
     resources.voiceThreadSend = false;
     resources.voiceChunks = [];
     resources.voiceSubmitRequest = undefined;

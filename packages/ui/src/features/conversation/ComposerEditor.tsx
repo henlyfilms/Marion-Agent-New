@@ -85,6 +85,7 @@ import {
   syncSkillTokens,
   truncateComposerValue,
 } from "./composer-tokens";
+import { isDictationEditKey, isDictationScrollNearBottom, shouldShowDictationOverlay } from "./dictation-editing";
 import {
   matchParts,
   trackEnteringPickerRows,
@@ -589,11 +590,21 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
   const dictationWords = createMemo(() => props.dictation?.text.trim().split(/\s+/u).filter(Boolean) ?? []);
   const dictating = () => dictationWords().length > 0;
+  const [editingDuringDictation, setEditingDuringDictation] = createSignal(false);
+  const [dictationStickyBottom, setDictationStickyBottom] = createSignal(true);
+  const dictationOverlayActive = () =>
+    shouldShowDictationOverlay({ dictating: dictating(), editingDuringDictation: editingDuringDictation() });
   let dictationView: HTMLDivElement | undefined;
   let dictationDraft: HTMLDivElement | undefined;
+  createEffect(dictating, (active) => {
+    if (!active) {
+      setEditingDuringDictation(false);
+      setDictationStickyBottom(true);
+    }
+  });
   createEffect(
     () => ({
-      shown: dictating(),
+      shown: dictationOverlayActive(),
       value: props.value,
       agents: props.agents,
       skills: props.skills ?? [],
@@ -609,7 +620,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
     },
   );
   createEffect(dictationWords, () => {
-    if (dictationView) dictationView.scrollTop = dictationView.scrollHeight;
+    if (dictationView && dictationStickyBottom()) {
+      dictationView.scrollTop = dictationView.scrollHeight;
+    }
   });
 
   onSettled(() => {
@@ -1080,7 +1093,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
   }
 
   return (
-    <div class="composer-editor-root" data-size={props.size ?? "default"} data-dictating={dictating() ? "" : undefined}>
+    <div
+      class="composer-editor-root"
+      data-size={props.size ?? "default"}
+      data-dictating={dictationOverlayActive() ? "" : undefined}
+    >
       <Show when={!props.value && !dictating()}>
         <span class="composer-editor-placeholder" aria-hidden="true">
           {props.placeholder}
@@ -1109,7 +1126,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
           updateMention();
         }}
         onClick={handleEditorClick}
-        onKeyDown={handleKeyDown}
+        onKeyDown={(event) => {
+          if (dictationOverlayActive() && isDictationEditKey(event)) {
+            setEditingDuringDictation(true);
+          }
+          handleKeyDown(event);
+        }}
         onBeforeInput={handleBeforeInput}
         onCompositionStart={() => {
           isComposing = true;
@@ -1132,23 +1154,37 @@ export function ComposerEditor(props: ComposerEditorProps) {
       <Show when={dictating()}>
         <div
           ref={(element) => (dictationView = element)}
-          class="composer-editor-surface composer-dictation"
+          class={
+            dictationOverlayActive() ? "composer-editor-surface composer-dictation" : "composer-dictation-live-bar"
+          }
           data-final={props.dictation?.final ? "" : undefined}
-          onPointerDown={(event) => {
-            event.preventDefault();
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            setDictationStickyBottom(
+              isDictationScrollNearBottom({
+                scrollTop: el.scrollTop,
+                scrollHeight: el.scrollHeight,
+                clientHeight: el.clientHeight,
+              }),
+            );
+          }}
+          onPointerDown={() => {
+            if (!dictationOverlayActive()) return;
+            setEditingDuringDictation(true);
             if (!editor) return;
             editor.focus({ preventScroll: true });
-            placeCaretAtEnd(editor);
           }}
         >
-          <div
-            ref={(element) => (dictationDraft = element)}
-            class="composer-dictation-draft"
-            aria-hidden="true"
-            inert
-          />
+          <Show when={dictationOverlayActive()}>
+            <div
+              ref={(element) => (dictationDraft = element)}
+              class="composer-dictation-draft"
+              aria-hidden="true"
+              inert
+            />
+          </Show>
           <span aria-live="polite">
-            {props.value && !/\s$/u.test(props.value) ? " " : ""}
+            {dictationOverlayActive() && props.value && !/\s$/u.test(props.value) ? " " : ""}
             <For each={dictationWords()}>
               {(word, index) => (
                 <span

@@ -293,19 +293,20 @@ export function ComposerVoiceControls(props: {
 export function CoveredVoiceRecording(props: {
   levels: readonly number[];
   elapsedSeconds: number;
+  targetName?: string | undefined;
   onCancel: () => void;
   onFinish: () => void;
 }): JSX.Element {
   const { t } = useText();
   const limit = voiceLimit(() => props.elapsedSeconds);
+  const label = () =>
+    props.targetName ? `${t("composer.voice.recording")} · ${props.targetName}` : t("composer.voice.recording");
   return (
-    <section
-      class="covered-voice-recording"
-      data-tone={limit.warning() ? "warning" : undefined}
-      aria-label={t("composer.voice.recording")}
-    >
+    <section class="covered-voice-recording" data-tone={limit.warning() ? "warning" : undefined} aria-label={label()}>
       <Mic class="covered-voice-recording-icon" aria-hidden="true" />
-      <span class="covered-voice-recording-label">{t("composer.voice.recording")}</span>
+      <span class="covered-voice-recording-label" title={label()}>
+        {label()}
+      </span>
       <VoiceWaveform levels={props.levels} class="covered-voice-recording-waveform" />
       <Show
         when={limit.countingDown()}

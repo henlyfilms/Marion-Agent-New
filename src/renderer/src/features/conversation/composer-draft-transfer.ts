@@ -1,0 +1,114 @@
+import { removeAttachmentReferences } from "@marion/contracts/attachment-references";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
+import { EMPTY_DRAFT } from "./composer-draft";
+import type { ComposerDraft } from "./conversation-types";
+
+export type DraftTransferMode = "prompt-and-files" | "files-only";
+
+export interface DraftTransferResult {
+  drafts: Record<string, ComposerDraft>;
+  movedText: boolean;
+  movedAttachments: number;
+  skippedAttachments: number;
+}
+
+/**
+ * Atomically moves prompt text and/or attached files from one chat draft to another.
+ * Deduplicates attachments by ID, respects INPUT_LIMITS.attachments without dropping
+ * anything from the source if the target is at capacity, and strips moved inline
+ * attachment reference tokens from the source text in `files-only` mode.
+ */
+export function transferComposerDraft(
+  drafts: Record<string, ComposerDraft>,
+  input: {
+    sourceKey: string;
+    targetKey: string;
+    mode: DraftTransferMode;
+  },
+): DraftTransferResult {
+  const { sourceKey, targetKey, mode } = input;
+  if (sourceKey === targetKey) {
+    return { drafts, movedText: false, movedAttachments: 0, skippedAttachments: 0 };
+  }
+
+  const source = drafts[sourceKey] ?? EMPTY_DRAFT;
+  const target = drafts[targetKey] ?? EMPTY_DRAFT;
+
+  const hasSourceText = source.text.trim().length > 0;
+  const hasSourceFiles = source.attachments.length > 0;
+
+  if (mode === "files-only" && !hasSourceFiles) {
+    return { drafts, movedText: false, movedAttachments: 0, skippedAttachments: 0 };
+  }
+  if (mode === "prompt-and-files" && !hasSourceText && !hasSourceFiles) {
+    return { drafts, movedText: false, movedAttachments: 0, skippedAttachments: 0 };
+  }
+
+  const targetIds = new Set(target.attachments.map((attachment) => attachment.id));
+  const remainingCapacity = Math.max(0, INPUT_LIMITS.attachments - target.attachments.length);
+  const toMove = [];
+  const keptInSource = [];
+  const movedIds = new Set<string>();
+
+  for (const attachment of source.attachments) {
+    if (targetIds.has(attachment.id)) {
+      // Already present on target; avoid duplicate while freeing it from source.
+      movedIds.add(attachment.id);
+      continue;
+    }
+    if (toMove.length < remainingCapacity) {
+      toMove.push(attachment);
+      targetIds.add(attachment.id);
+      movedIds.add(attachment.id);
+    } else {
+      keptInSource.push(attachment);
+    }
+  }
+
+  const nextTargetAttachments = [...target.attachments, ...toMove];
+  const movedAttachments = toMove.length;
+  const skippedAttachments = keptInSource.length;
+
+  let nextSourceText = source.text;
+  let nextTargetText = target.text;
+  let movedText = false;
+
+  if (mode === "prompt-and-files") {
+    if (hasSourceText) {
+      nextTargetText = target.text.trim() ? `${target.text}\n\n${source.text}` : source.text;
+      nextSourceText = "";
+      movedText = true;
+    }
+  } else {
+    for (const id of movedIds) {
+      nextSourceText = removeAttachmentReferences(nextSourceText, id);
+    }
+    nextSourceText = nextSourceText.replace(/[ \t]{2,}/gu, " ").trim();
+  }
+
+  if (!movedText && movedAttachments === 0 && keptInSource.length === source.attachments.length) {
+    return { drafts, movedText: false, movedAttachments: 0, skippedAttachments };
+  }
+
+  const nextSource: ComposerDraft = {
+    text: nextSourceText,
+    attachments: keptInSource,
+    replyToMessageId: source.replyToMessageId,
+  };
+  const nextTarget: ComposerDraft = {
+    text: nextTargetText,
+    attachments: nextTargetAttachments,
+    replyToMessageId: target.replyToMessageId,
+  };
+
+  return {
+    drafts: {
+      ...drafts,
+      [sourceKey]: nextSource,
+      [targetKey]: nextTarget,
+    },
+    movedText,
+    movedAttachments,
+    skippedAttachments,
+  };
+}

@@ -7,8 +7,18 @@ import type {
   ConversationWorkRunStepKind,
 } from "@marion/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@marion/i18n";
-import { Badge, Button, CircleCheck, Cloud, ExternalLink, FolderOpen, Square, TriangleAlert } from "@marion/ui";
-import { For, Match, Show, Switch } from "solid-js";
+import {
+  Badge,
+  Button,
+  ChevronDown,
+  CircleCheck,
+  Cloud,
+  ExternalLink,
+  FolderOpen,
+  Square,
+  TriangleAlert,
+} from "@marion/ui";
+import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
@@ -22,6 +32,7 @@ export interface WorkRunCardProps {
   run: ConversationWorkRun;
   trace?: AgentStepsTrace | undefined;
   session?: WorkRunSessionUsage | null | undefined;
+  showFiveHourPercent?: boolean | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
 }
 
@@ -100,22 +111,27 @@ function StepIcon(props: { kind: ConversationWorkRunStepKind }) {
   );
 }
 
+const VISIBLE_STEPS_COLLAPSED = 4;
+
 export function WorkRunCard(props: WorkRunCardProps) {
   const { t } = useText();
   const duration = useDuration();
   const now = createClock(() => props.run.status === "running");
+  const [stepsExpanded, setStepsExpanded] = createSignal(false);
   const elapsed = () => duration(timeOf(props.run.endedAt, now()) - timeOf(props.run.startedAt, now()));
   const cloud = () => props.run.kind === "cloud";
+  const running = () => props.run.status === "running";
   const providerName = () => t(PROVIDER_LABEL[cloud() ? "cloud" : props.run.provider]);
-  const subtitle = () =>
-    [
-      providerName(),
-      props.run.model ? shortModelLabel(props.run.provider, props.run.model) : null,
-      props.run.effort ? t(REASONING_LABEL[props.run.effort]) : null,
-      t(cloud() ? "chat.workRun.location.cloud" : "chat.workRun.location.local"),
-    ]
+  const modelLabel = () => (props.run.model ? shortModelLabel(props.run.provider, props.run.model) : null);
+  const effortLabel = () => (props.run.effort ? t(REASONING_LABEL[props.run.effort]) : null);
+  const locationLabel = () => t(cloud() ? "chat.workRun.location.cloud" : "chat.workRun.location.local");
+  const subtitleTitle = () =>
+    [providerName(), modelLabel(), effortLabel(), locationLabel()]
       .filter((part): part is string => part !== null)
       .join(" · ");
+  const hasCollapsedSteps = () => props.run.steps.length > VISIBLE_STEPS_COLLAPSED;
+  const visibleSteps = () =>
+    stepsExpanded() || !hasCollapsedSteps() ? props.run.steps : props.run.steps.slice(-VISIBLE_STEPS_COLLAPSED);
   return (
     <section
       class="work-run-card"
@@ -130,44 +146,90 @@ export function WorkRunCard(props: WorkRunCardProps) {
           <span class="work-run-title" title={props.run.title}>
             {props.run.title}
           </span>
-          <span class="work-run-subtitle">{subtitle()}</span>
+          <span class="work-run-subtitle" title={subtitleTitle()}>
+            <span>{providerName()}</span>
+            <Show when={modelLabel()}>
+              {(model) => (
+                <>
+                  {" · "}
+                  <span class="work-run-model">{model()}</span>
+                </>
+              )}
+            </Show>
+            <Show when={effortLabel()}>
+              {(effort) => (
+                <span class="work-run-effort">
+                  {" · "}
+                  {effort()}
+                </span>
+              )}
+            </Show>
+            {" · "}
+            <span>{locationLabel()}</span>
+          </span>
         </span>
         <WorkRunMeters
           usage={props.run.usage}
           context={props.run.context}
-          live={props.run.status === "running"}
+          live={running()}
           plan={props.session}
+          showFiveHourPercent={props.showFiveHourPercent}
         />
         <Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>
         <Badge variant={STATUS_BADGE[props.run.status]} class="work-run-status">
+          <Show when={running()}>
+            <span class="work-run-pulse" aria-hidden="true" />
+          </Show>
           {statusText(t, props.run, elapsed())}
         </Badge>
       </header>
-      <ol class="work-run-steps">
-        <For each={props.run.steps} keyed={(step) => step.id}>
-          {(step) => (
-            <li class="work-run-step" data-kind={step().kind}>
-              <span class="work-run-step-provider">{providerName()}</span>
-              <StepIcon kind={step().kind} />
-              <span class="work-run-step-text">{stepText(t, step())}</span>
-              <Show when={step().kind === "link" && props.onOpenLink && props.run.url}>
-                {(url) => (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    class="work-run-open"
-                    onClick={() => props.onOpenLink?.(url())}
-                  >
-                    {t("chat.workRun.openSession")}
-                    <ExternalLink data-icon="inline-end" aria-hidden="true" />
-                  </Button>
-                )}
-              </Show>
-            </li>
-          )}
-        </For>
-      </ol>
+      <Show when={props.run.steps.length > 0}>
+        <div class="work-run-feed">
+          <Show when={hasCollapsedSteps()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              class="work-run-more"
+              aria-expanded={stepsExpanded() ? "true" : "false"}
+              data-expanded={stepsExpanded() ? "" : undefined}
+              onClick={() => setStepsExpanded((open) => !open)}
+            >
+              <span>
+                {stepsExpanded()
+                  ? t("chat.workRun.steps.showLess")
+                  : t("chat.workRun.steps.showAll", { count: props.run.steps.length })}
+              </span>
+              <ChevronDown class="work-run-more-icon" aria-hidden="true" />
+            </Button>
+          </Show>
+          <ol class="work-run-steps">
+            <For each={visibleSteps()} keyed={(step) => step.id}>
+              {(step) => (
+                <li class="work-run-step" data-kind={step().kind}>
+                  <span class="work-run-step-provider">{providerName()}</span>
+                  <StepIcon kind={step().kind} />
+                  <span class="work-run-step-text">{stepText(t, step())}</span>
+                  <Show when={step().kind === "link" && props.onOpenLink && props.run.url}>
+                    {(url) => (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        class="work-run-open"
+                        onClick={() => props.onOpenLink?.(url())}
+                      >
+                        {t("chat.workRun.openSession")}
+                        <ExternalLink data-icon="inline-end" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ol>
+        </div>
+      </Show>
     </section>
   );
 }

@@ -9,6 +9,7 @@ import { LabelTooltip, LabelTooltipTrigger } from "@marion/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { clampPercent, UsageWheel } from "./UsageWheel";
+import { resolveFiveHourSessionMeter } from "./work-run-five-hour";
 
 export interface WorkRunPlanUsage {
   usedPercent: number;
@@ -20,6 +21,7 @@ export interface WorkRunMetersProps {
   context: ConversationWorkRunContext | null | undefined;
   live: boolean;
   plan?: WorkRunPlanUsage | null | undefined;
+  showFiveHourPercent?: boolean | undefined;
   costEstimated?: boolean | undefined;
   size?: "sm" | "md" | undefined;
 }
@@ -39,10 +41,13 @@ export function hasWorkRunPlan(plan: WorkRunPlanUsage | null | undefined): plan 
   return plan !== null && plan !== undefined && Number.isFinite(plan.usedPercent);
 }
 
-export function shouldShowWorkRunMeters(props: Pick<WorkRunMetersProps, "usage" | "context" | "plan">): boolean {
+export function shouldShowWorkRunMeters(
+  props: Pick<WorkRunMetersProps, "usage" | "context" | "plan" | "showFiveHourPercent">,
+): boolean {
   const hasUsage = props.usage !== null && props.usage !== undefined;
   const hasContext = (props.context?.used ?? props.usage?.contextTokens ?? null) !== null;
-  return hasUsage || hasContext;
+  const hasFiveHour = Boolean(props.showFiveHourPercent && resolveFiveHourSessionMeter(props.usage, props.plan));
+  return hasUsage || hasContext || hasFiveHour;
 }
 
 export function WorkRunMeters(props: WorkRunMetersProps) {
@@ -100,7 +105,19 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
     const tokens = contextTokens();
     return tokens === null ? null : t("chat.workRun.meter.contextTokensLabel", { used: format.number(tokens) });
   };
-  const label = () => [usageLabel(), contextLabel()].filter((part): part is string => part !== null).join(". ");
+  const fiveHour = () => (props.showFiveHourPercent ? resolveFiveHourSessionMeter(props.usage, props.plan) : null);
+  const fiveHourValue = () => {
+    const meter = fiveHour();
+    if (!meter) return "";
+    const text = percentText(meter.percent);
+    return meter.isDelta ? t("chat.workRun.meter.limitValue", { percent: text }) : text;
+  };
+  const fiveHourLabel = () => {
+    const meter = fiveHour();
+    return meter ? t("chat.workRun.meter.fiveHourLabel", { percent: fiveHourValue() }) : null;
+  };
+  const label = () =>
+    [usageLabel(), contextLabel(), fiveHourLabel()].filter((part): part is string => part !== null).join(". ");
   const shown = () => shouldShowWorkRunMeters(props);
   return (
     <Show when={shown()}>
@@ -128,6 +145,15 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
               <b class="work-run-meter-value">{contextValue()}</b>
               <small class="work-run-meter-caption">{t("chat.workRun.meter.context")}</small>
             </span>
+          </Show>
+          <Show when={fiveHour()}>
+            {(meter) => (
+              <span class="work-run-meter" data-meter="five-hour">
+                <UsageWheel percent={clampPercent(meter().percent)} size={props.size} live={props.live} />
+                <b class="work-run-meter-value">{fiveHourValue()}</b>
+                <small class="work-run-meter-caption">{t("chat.workRun.meter.fiveHour")}</small>
+              </span>
+            )}
           </Show>
         </LabelTooltipTrigger>
       </LabelTooltip>
