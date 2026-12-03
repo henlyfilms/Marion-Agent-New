@@ -114,11 +114,11 @@ export function PlanLimitsBreakdown(props: PlanLimitsBreakdownProps) {
         <div class="plan-limits-grid">
           <For each={visibleRows()} keyed={accountUsageRowKey}>
             {(row) => (
-              <article class="plan-limits-card" data-tone={row().tone}>
+              <article class="plan-limits-card" data-tone={row().tone} aria-label={accountUsageRowLabel(row(), text)}>
                 <header class="plan-limits-card-head">
                   <div class="plan-limits-card-provider">
                     <ProviderLogo provider={row().provider} class="plan-limits-provider-logo" />
-                    <strong>{accountUsageRowLabel(row(), text)}</strong>
+                    <strong>{row().name}</strong>
                   </div>
                   <Show when={row().remainingPercent !== null}>
                     <span class="plan-limits-card-summary" data-tone={row().tone}>

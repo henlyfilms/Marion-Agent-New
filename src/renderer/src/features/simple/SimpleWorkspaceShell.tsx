@@ -32,6 +32,8 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   }
 
   const pageOpen = () => windowPageKind(props.windowPage) !== "agents";
+  const settingsOpen = () => windowPageKind(props.windowPage) === "settings";
+  const fullPageOpen = () => pageOpen() && !settingsOpen();
   const mobileDetailShown = () => mobileChatOpen() || pageOpen();
   const collapsed = () => !mobileLayout() && layout.leftPanelNarrow();
   const isDarwin = () => platform.appInfo()?.platform === "darwin";
@@ -82,6 +84,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
         <div class="simple-main-content">
           <div
             class="simple-main-panes server-connection-workspace"
+            hidden={fullPageOpen()}
             inert={pageOpen()}
             aria-hidden={pageOpen() ? "true" : undefined}
           >
@@ -91,11 +94,42 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
             </div>
           </div>
 
-          <Show when={pageOpen()}>
+          <Show when={fullPageOpen()}>
             <div class="conversation-panel window-page simple-page-view">{props.page}</div>
           </Show>
         </div>
       </div>
+
+      <Show when={settingsOpen()}>
+        <div class="simple-settings-backdrop">
+          <Button
+            type="button"
+            variant="ghost"
+            class="simple-settings-scrim"
+            aria-label={t("common.close")}
+            tabindex={-1}
+            onClick={() => windowPage.showAgents()}
+          />
+          <section class="simple-settings-modal" aria-label={t("app.rail.settings")}>
+            <div class="simple-settings-modal-header">
+              <div class="simple-settings-modal-spacer" aria-hidden="true" />
+              <span class="simple-settings-modal-title">{t("app.rail.settings")}</span>
+              <div class="simple-settings-modal-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="simple-settings-done-btn"
+                  onClick={() => windowPage.showAgents()}
+                >
+                  {t("common.done")}
+                </Button>
+              </div>
+            </div>
+            <div class="simple-settings-modal-body">{props.page}</div>
+          </section>
+        </div>
+      </Show>
 
       {props.after}
     </div>

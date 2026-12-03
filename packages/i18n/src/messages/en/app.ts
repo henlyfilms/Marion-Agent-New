@@ -74,6 +74,7 @@ export const messages = defineMessages("app", {
   "app.simple.working": "Working…",
   "app.simple.waiting": "Needs input",
   "app.simple.emptyCreate": "Create a Bot",
+  "app.simple.tasks": "Tasks",
   "app.rail.hideItem": "Hide {name}",
   "app.rail.showItem": "Show {name}",
   "app.rail.itemHidden": "{name} is hidden",

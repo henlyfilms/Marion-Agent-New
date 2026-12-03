@@ -1,8 +1,15 @@
-import { type AgentProviderId, agentSteersTurns, isKnownAgentProvider } from "@marion/contracts/agent-providers";
+import {
+  type AgentProviderId,
+  agentSteersTurns,
+  foreignProvider,
+  isKnownAgentProvider,
+} from "@marion/contracts/agent-providers";
 import {
   type AccountUsageLimit,
+  type AgentReasoningEffort,
   type AgentWait,
   AUTOMATIC_VOICE_LANGUAGE,
+  agentNextProviderAccountId,
   CUSTOM_PROVIDER_DEFAULT_INPUTS,
   CUSTOM_PROVIDER_INPUT_KINDS,
   type CustomProviderModel,
@@ -18,10 +25,23 @@ import {
   VOICE_MODELS,
   type VoiceModelStatus,
   type VoiceSettings,
+  workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { spentUsageWindow } from "@marion/team-client/plan-limits";
-import { Button, CopyButton, Input, toast } from "@marion/ui";
+import {
+  Button,
+  CopyButton,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  toast,
+} from "@marion/ui";
+import { ProviderModelPicker, reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
+import { findModelOption } from "@marion/ui/components/provider-accounts";
 import { AwaitingReplies } from "@marion/ui/features/conversation/AwaitingReplies";
 import { ComposerAddMenu } from "@marion/ui/features/conversation/ComposerAddMenu";
 import { ComposerAttachmentRow } from "@marion/ui/features/conversation/ComposerAttachmentRow";
@@ -48,6 +68,7 @@ import { useText } from "@marion/ui/text";
 import { usesTouchLayout } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
 import { appPort } from "../../app-port";
+import { useLayout } from "../../layout";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
@@ -65,6 +86,12 @@ import { ScreenshotPicker } from "./ScreenshotPicker";
 import { screenshotsPort } from "./screenshots-port";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import { VoiceFailureCard } from "./VoiceFailureCard";
+import {
+  listAudioInputDevices,
+  readVoiceInputDeviceId,
+  type VoiceInputDeviceOption,
+  writeVoiceInputDeviceId,
+} from "./voice-input-device";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
 const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<string, Record<string, string>>>({});
@@ -171,7 +198,17 @@ export function ConversationComposer() {
     attachScreenshot,
     screenshotShortcutLabel,
     isScreenshotShortcut,
+    settingsProvider,
+    settingsModel,
+    settingsReasoning,
+    selectAndConfirmModel,
+    selectAndConfirmReasoning,
+    fastMode,
+    ultrafast,
+    fastModeChange,
   } = useConversationViewScope();
+  const layout = useLayout();
+  const simpleMode = () => layout.uiMode() === "simple";
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
@@ -244,16 +281,25 @@ export function ConversationComposer() {
   const voiceAvailable = () => true;
   const [voiceSettings, setVoiceSettings] = createSignal<VoiceSettings | null>(null);
   const [voiceStatuses, setVoiceStatuses] = createSignal<VoiceModelStatus[]>([]);
+  const [voiceMicrophones, setVoiceMicrophones] = createSignal<VoiceInputDeviceOption[]>([
+    { id: "", name: "System Default" },
+  ]);
+  const [selectedMicrophoneId, setSelectedMicrophoneId] = createSignal<string>(readVoiceInputDeviceId());
   let voiceMenuGeneration = 0;
   const refreshVoiceMenu = () => {
     const generation = ++voiceMenuGeneration;
     const voice = voicePort().voice;
+    void listAudioInputDevices().then((devices) => setVoiceMicrophones(devices));
     void Promise.all([voice.getSettings(), voice.getModelStatuses()])
       .then(([settings, statuses]) => {
         if (generation === voiceMenuGeneration) setVoiceSettings(settings);
         setVoiceStatuses(statuses);
       })
       .catch(() => undefined);
+  };
+  const selectVoiceMicrophone = (deviceId: string) => {
+    setSelectedMicrophoneId(deviceId);
+    writeVoiceInputDeviceId(deviceId);
   };
   const selectVoiceModel = (modelId: string) => {
     if (!isVoiceModelId(modelId)) return;
@@ -275,6 +321,9 @@ export function ConversationComposer() {
     })();
   };
   const voiceMenu = createMemo<ComposerVoiceMenu>(() => ({
+    microphones: voiceMicrophones(),
+    selectedMicrophoneId: selectedMicrophoneId(),
+    onSelectMicrophone: selectVoiceMicrophone,
     models: selectableDictationModels(voiceSettings()?.modelId, voiceStatuses()).map((model) => ({
       id: model.id,
       name: model.name,
@@ -872,6 +921,80 @@ export function ConversationComposer() {
             )}
           </ComposerStackCard>
         </div>
+        <Show when={simpleMode() && !channel && props.agent}>
+          {(agent) => {
+            const effortOptions = createMemo(() => {
+              const option = findModelOption(
+                props.modelOptions,
+                props.agentStatus?.providers,
+                settingsProvider(),
+                settingsModel(),
+              );
+              if (!option || option.reasoningEffortConfigurable === false) return [];
+              return option.supportedReasoningEfforts.map((id) => ({
+                id,
+                name: reasoningLabel(id, t),
+              }));
+            });
+            return (
+              <div class="simple-composer-runtime-bar">
+                <ProviderModelPicker
+                  provider={settingsProvider()}
+                  foreignProvider={foreignProvider(agent().provider)}
+                  value={settingsModel()}
+                  reasoningEffort={settingsReasoning()}
+                  hideTriggerEffort={effortOptions().length > 0}
+                  modelOptions={props.modelOptions}
+                  agentStatus={props.agentStatus}
+                  runtimeStatuses={props.providerRuntimeStatuses}
+                  customProviders={props.customProviders}
+                  customAgents={props.customAgents}
+                  onDownloadProvider={props.onDownloadProvider}
+                  onCancelProviderDownload={props.onCancelProviderDownload}
+                  onConnectProvider={props.onConnectProvider}
+                  canConnectProvider={props.canConnectProvider}
+                  onManageProviders={props.onManageProviders}
+                  disabledReason={t("conversation.header.modelsUnavailable")}
+                  accountChoice={true}
+                  providerAccountId={agentNextProviderAccountId(agent())}
+                  workspaceOnly={workspaceAccessEnforced(agent())}
+                  accountUsage={props.accountUsage}
+                  onChange={(model, provider, accountId, effort) =>
+                    void selectAndConfirmModel(model, provider, accountId, effort)
+                  }
+                  onReasoningEffortChange={(effort) => void selectAndConfirmReasoning(effort)}
+                  fastMode={fastMode()}
+                  ultrafast={ultrafast()}
+                  onFastModeChange={fastModeChange()}
+                />
+                <Show when={effortOptions().length > 0}>
+                  <Select<{ id: AgentReasoningEffort; name: string }>
+                    class="simple-effort-select"
+                    options={effortOptions()}
+                    optionValue="id"
+                    optionTextValue="name"
+                    value={effortOptions().find((option) => option.id === settingsReasoning()) ?? effortOptions()[0]}
+                    onChange={(option) => {
+                      if (option && option.id !== settingsReasoning()) void selectAndConfirmReasoning(option.id);
+                    }}
+                    itemComponent={(item) => <SelectItem item={item.item}>{item.item.rawValue.name}</SelectItem>}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      class="simple-effort-trigger"
+                      aria-label={t("provider.picker.effortLabel")}
+                    >
+                      <SelectValue<{ id: AgentReasoningEffort; name: string }>>
+                        {(state) => state.selectedOption()?.name ?? reasoningLabel(settingsReasoning(), t)}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent />
+                  </Select>
+                </Show>
+              </div>
+            );
+          }}
+        </Show>
         <div
           ref={composerResize.ref}
           class="composer"

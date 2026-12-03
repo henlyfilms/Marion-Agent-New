@@ -145,6 +145,9 @@ export interface ComposerVoiceMenuOption {
 }
 
 export interface ComposerVoiceMenu {
+  microphones?: readonly ComposerVoiceMenuOption[] | undefined;
+  selectedMicrophoneId?: string | undefined;
+  onSelectMicrophone?: ((deviceId: string) => void) | undefined;
   models: readonly ComposerVoiceMenuOption[];
   selectedModelId: string | null;
   onSelectModel: (modelId: string) => void;
@@ -217,6 +220,35 @@ export function ComposerVoiceControls(props: {
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
                 <ContextMenu.Content class="agent-context-menu" aria-label={t("settings.voice.model.title")}>
+                  <Show when={menu().microphones?.length && menu().onSelectMicrophone}>
+                    <div class="ui-menu-section-label" role="presentation">
+                      {t("settings.macAccess.item.microphone")}
+                    </div>
+                    <ContextMenu.RadioGroup
+                      value={menu().selectedMicrophoneId ?? ""}
+                      onChange={(value: string) => menu().onSelectMicrophone?.(value)}
+                    >
+                      <For each={menu().microphones}>
+                        {(mic) => {
+                          const selected = () => (menu().selectedMicrophoneId ?? "") === mic.id;
+                          return (
+                            <ContextMenu.RadioItem value={mic.id} closeOnSelect>
+                              <span class="ui-menu-check" data-checked={selected() ? "" : undefined} aria-hidden="true">
+                                <Show when={selected()}>
+                                  <Check />
+                                </Show>
+                              </span>
+                              <span>{mic.name}</span>
+                            </ContextMenu.RadioItem>
+                          );
+                        }}
+                      </For>
+                    </ContextMenu.RadioGroup>
+                    <ContextMenu.Separator />
+                  </Show>
+                  <div class="ui-menu-section-label" role="presentation">
+                    {t("settings.voice.model.title")}
+                  </div>
                   <ContextMenu.RadioGroup
                     value={menu().selectedModelId ?? ""}
                     onChange={(value: string) => menu().onSelectModel(value)}
