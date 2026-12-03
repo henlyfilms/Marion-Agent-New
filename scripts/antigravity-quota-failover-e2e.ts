@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import type { CoderRecoveryEntry } from "../src/main/coder-recovery";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/antigravity-quota-failover-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-antigravity-quota-failover-"));
@@ -30,6 +31,9 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
+const { startWorkRun, endWorkRun } = await import("../src/backend/agent/work-run-cards");
+const { ToolOperationFailed } = await import("../src/backend/agent/tool-operation");
+const { CoderRelay } = await import("../src/main/coder-relay");
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -725,6 +729,109 @@ try {
     errors: 0,
     passed: true,
   });
+  for (const scenario of ["after mailbox write", "after shutdown"] as const) {
+    const reporter = await createReporter(`Builder recovery ${scenario}`, BACKUP);
+    const { threadId } = await runCauseEffect(agents.readConversation(reporter.id));
+    assert.ok(threadId);
+    const runId = randomUUID().replaceAll("-", "").slice(0, 16);
+    const key = `coder-report:${runId}`;
+    const text = `Builder finished ${runId}`;
+    const card = startWorkRun({
+      id: runId,
+      kind: "coder",
+      provider: "gemini",
+      model: BACKUP,
+      effort: "medium",
+      title: "Prepare files",
+      folder: home,
+      step: { kind: "start", detail: home },
+    });
+    const recovery = { threadId, turnId: runId, card, handoff: "Prepare files" };
+    const completion = { card: endWorkRun(card, { status: "completed", error: null }), text };
+    const options = {
+      path: join(userData, "builder-approvals.json"),
+      stateDirectory: userData,
+      runner: { run: () => Effect.succeed({ exitCode: 0, stdout: '{"response":"Done"}', stderr: "" }) },
+    };
+    let observed: string | undefined;
+    const relay = new CoderRelay(options);
+    await runCauseEffect(
+      relay.start(
+        {
+          runId,
+          agentId: reporter.id,
+          provider: "gemini",
+          model: BACKUP,
+          effort: "medium",
+          folder: home,
+          prompt: recovery.handoff,
+          newSession: true,
+          label: "Builder",
+          mcpServers: {},
+          addDirs: [],
+          recovery,
+        },
+        (_, checkpoint) =>
+          checkpoint(completion).pipe(
+            Effect.andThen(
+              Effect.gen(function* () {
+                if (scenario === "after mailbox write") {
+                  yield* mailbox
+                    .enqueue({
+                      sender: { kind: "agent", agentId: reporter.id },
+                      recipientAgentIds: [reporter.id],
+                      text,
+                      replyToMessageId: null,
+                      expectsReply: false,
+                      idempotencyKey: key,
+                    })
+                    .pipe(Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })));
+                  observed = mailbox.deliveryForKey(key)?.delivery.id;
+                  return yield* new ToolOperationFailed({
+                    cause: new Error("Injected crash before the terminal card write."),
+                  });
+                }
+                yield* Effect.promise(() => runCauseEffect(agents.stop()));
+                const stopped = yield* Effect.result(agents.recoverCoderRun(reporter.id, { ...recovery, completion }));
+                observed = stopped._tag;
+                assert.equal(mailbox.deliveryForKey(key), null);
+                if (stopped._tag === "Failure") return yield* stopped.failure;
+              }),
+            ),
+          ),
+      ),
+    );
+    await waitFor("the Builder settlement attempt to end", () => relay.running().length === 0);
+    assert.ok(observed);
+    if (scenario === "after mailbox write") await runCauseEffect(agents.stop());
+    else assert.equal(observed, "Failure");
+    database.close();
+    ({ database, store, mailbox, agents } = newBackend());
+    await runCauseEffect(agents.initialize());
+
+    const restarted = new CoderRelay(options);
+    await runCauseEffect(restarted.load());
+    const restore = ({ agentId, recovery }: CoderRecoveryEntry) => agents.recoverCoderRun(agentId, recovery);
+    await runCauseEffect(restarted.recoverInterrupted(restore));
+    const delivery = mailbox.deliveryForKey(key);
+    assert.ok(delivery);
+    await runCauseEffect(restarted.recoverInterrupted(restore));
+    assert.equal(mailbox.deliveryForKey(key)?.delivery.id, delivery.delivery.id);
+    const journal = JSON.parse(readFileSync(join(userData, "marion-coder-recovery-v1.json"), "utf8"));
+    assert.equal(journal.runs[runId], undefined);
+    if (scenario === "after mailbox write") assert.equal(delivery.delivery.id, observed);
+    const snapshot = await runCauseEffect(agents.readConversation(reporter.id));
+    assert.equal(snapshot.messages.find(({ workRun }) => workRun?.id === runId)?.workRun?.status, "completed");
+    report.cases.push({
+      name: `Builder completion survives ${scenario}`,
+      status: "completed",
+      model: BACKUP,
+      prompts: [],
+      errors: 0,
+      passed: true,
+    });
+  }
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -197,7 +197,7 @@ import {
   requireRunnableProvider,
 } from "./model-tools";
 import { agentWorkspaceConfined } from "./owner-full-access";
-import { handlePersonalTool, PERSONAL_TOOLS, type PersonalToolsHost } from "./personal-tools";
+import { type CoderRecovery, handlePersonalTool, PERSONAL_TOOLS, type PersonalToolsHost } from "./personal-tools";
 import {
   createAgentToolSchema,
   defaultChoiceInput,
@@ -420,7 +420,7 @@ export interface MarionToolRouterHooks {
     model: string,
   ): Effect.Effect<{ limited: boolean; resetsAt: number | null } | null>;
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
-  deliverAgentReport?(agentId: string, text: string, idempotencyKey: string): Effect.Effect<void, ToolOperationFailed>;
+  settleCoderRun?(agentId: string, recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
   coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
   agentFolderRefusal?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null>;
   grantAgentFolder?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
@@ -2191,7 +2191,7 @@ export class MarionToolRouter {
             .messages.find(({ id }) => id === workRunMessageId(runId))?.workRun,
         showWorkRun: (run) => this.#showWorkRun(senderAgentId, executionThreadId, params.turnId, run),
         coderMcpServers: () => this.#hooks.coderMcpServers?.(senderAgentId) ?? Effect.succeed({}),
-        deliverReport: (text, key) => this.#hooks.deliverAgentReport?.(senderAgentId, text, key) ?? Effect.void,
+        settleCoderRun: (recovery) => this.#hooks.settleCoderRun?.(senderAgentId, recovery) ?? Effect.void,
         showSetting: () =>
           this.#postSystemCard(senderAgentId, executionThreadId, params.turnId, {
             itemType: settingLinkItemType("connections.composio"),
@@ -2776,12 +2776,20 @@ export class MarionToolRouter {
     });
   }
 
-  recoverCoderRun(agentId: string, threadId: string, turnId: string, run: ConversationWorkRun): boolean {
-    const message = this.#conversation
-      .ensureSnapshot(agentId, threadId)
-      .messages.find(({ id }) => id === workRunMessageId(run.id));
-    if (message?.workRun?.status === "completed") return false;
-    if (message?.workRun?.status !== "failed") this.#writeWorkRun(agentId, threadId, turnId, run);
+  restoreCoderCard(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    run: ConversationWorkRun,
+    interrupted: boolean,
+  ): boolean {
+    if (interrupted) {
+      const saved = this.#conversation
+        .ensureSnapshot(agentId, threadId)
+        .messages.find(({ id }) => id === workRunMessageId(run.id))?.workRun;
+      if (saved?.status === "completed" || saved?.status === "stopped") return false;
+    }
+    this.#writeWorkRun(agentId, threadId, turnId, run);
     return true;
   }
 

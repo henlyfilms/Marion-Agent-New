@@ -300,7 +300,7 @@ import {
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
 import { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } from "./agent/owner-full-access";
-import type { CoderRunStart, PersonalToolsHost } from "./agent/personal-tools";
+import type { CoderRecovery, PersonalToolsHost } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -2256,12 +2256,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             resetsAt: resetSeconds === null ? null : resetSeconds * 1_000,
           };
         },
-        deliverAgentReport: (agentId, text, idempotencyKey) =>
-          this.#stopping
-            ? Effect.fail(new ToolOperationFailed({ cause: new Error("Marion Agent is stopping.") }))
-            : this.#enqueueAgentReport(agentId, text, idempotencyKey).pipe(
-                Effect.mapError((failure) => new ToolOperationFailed({ cause: failure.cause })),
-              ),
+        settleCoderRun: (agentId, recovery) => this.recoverCoderRun(agentId, recovery),
         agentFolderRefusal: (agentId, folder) => agentFolderRefusal(this.#folderGrantHost(), agentId, folder),
         grantAgentFolder: (agentId, folder) => grantAgentFolder(this.#folderGrantHost(), agentId, folder),
         coderMcpServers: (agentId) =>
@@ -6878,36 +6873,40 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly recoverCoderRun = Effect.fn("AgentService.recoverCoderRun")(function* (
     this: AgentService,
     agentId: string,
-    recovery: NonNullable<CoderRunStart["recovery"]>,
+    recovery: CoderRecovery,
   ) {
+    if (this.#stopping) return yield* new ToolOperationFailed({ cause: new Error("Marion Agent is stopping.") });
     if (!this.#store.get(agentId)) return;
+    const { card, completion, threadId, turnId } = recovery;
+    const key = `coder-report:${card.id}`;
+    const persistCard = (work: typeof card, interrupted: boolean) =>
+      Effect.try({
+        try: () => this.#tools.restoreCoderCard(agentId, threadId, turnId, work, interrupted),
+        catch: (cause) => new ToolOperationFailed({ cause }),
+      });
+    if (completion) {
+      yield* this.#enqueueAgentReport(agentId, completion.text, key);
+      if (this.#stopping) return yield* new ToolOperationFailed({ cause: new Error("Marion Agent is stopping.") });
+      yield* persistCard(completion.card, false);
+      return;
+    }
+    if (this.#mailbox.deliveryForKey(key)) return;
     const error = sourceText("error.agent.coderRestarted");
-    const work = recovery.card;
-    const recovered = yield* Effect.sync(() =>
-      this.#tools.recoverCoderRun(
-        agentId,
-        recovery.threadId,
-        recovery.turnId,
-        endWorkRun(work, { status: "failed", error }),
-      ),
-    );
-    if (!recovered) return;
+    if (!(yield* persistCard(endWorkRun(card, { status: "failed", error }), true))) return;
     yield* this.#enqueueAgentReport(
       agentId,
       [
         error,
-        `Builder: ${work.provider}, ${work.model}. Folder: ${work.folder}.`,
+        `Builder: ${card.provider}, ${card.model}. Folder: ${card.folder}.`,
         "Saved task:",
         recovery.handoff,
       ].join("\n"),
-      `coder-report:${work.id}`,
+      key,
     );
   });
 
   #enqueueAgentReport(agentId: string, text: string, idempotencyKey: string) {
-    if (this.#stopping || !this.#store.get(agentId) || this.#mailbox.deliveryForKey(idempotencyKey)) {
-      return Effect.void;
-    }
+    if (this.#mailbox.deliveryForKey(idempotencyKey)) return Effect.void;
     return this.#mailbox
       .enqueue({
         sender: { kind: "agent", agentId },
@@ -6924,6 +6923,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#drain.scheduleDrain(agentId);
           }),
         ),
+        Effect.mapError((failure) => new ToolOperationFailed({ cause: failure.cause })),
         Effect.asVoid,
       );
   }

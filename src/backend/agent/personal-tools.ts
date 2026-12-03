@@ -114,6 +114,24 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   },
 ] as const;
 
+export interface CoderCompletion {
+  card: ConversationWorkRun;
+  text: string;
+}
+
+export interface CoderRecovery {
+  threadId: string;
+  turnId: string;
+  card: ConversationWorkRun;
+  handoff: string;
+  completion?: CoderCompletion;
+}
+
+export type CoderFinished = (
+  report: CoderRunReport,
+  checkpoint: (completion: CoderCompletion) => Effect.Effect<void, ToolOperationFailed>,
+) => Effect.Effect<void, ToolOperationFailed> | void;
+
 export interface CoderRunStart {
   runId: string;
   agentId: string;
@@ -126,7 +144,7 @@ export interface CoderRunStart {
   label: string;
   mcpServers: Record<string, ClaudeMcpServer>;
   addDirs: readonly string[];
-  recovery?: { threadId: string; turnId: string; card: ConversationWorkRun; handoff: string } | undefined;
+  recovery?: CoderRecovery | undefined;
 }
 
 export interface CoderRunUsage {
@@ -153,7 +171,7 @@ export interface CoderHost {
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
   start(
     run: CoderRunStart,
-    finished: (report: CoderRunReport) => Effect.Effect<void, ToolOperationFailed> | void,
+    finished: CoderFinished,
     progress?: (usage: CoderRunUsage) => void,
   ): Effect.Effect<void, ToolOperationFailed>;
 }
@@ -191,7 +209,7 @@ export interface PersonalToolContext {
   existingWorkRun?(runId: string): ConversationWorkRun | undefined;
   showWorkRun(run: ConversationWorkRun): void;
   coderMcpServers(): Effect.Effect<Record<string, ClaudeMcpServer>>;
-  deliverReport(text: string, idempotencyKey: string): Effect.Effect<void, ToolOperationFailed>;
+  settleCoderRun(recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
   showSetting(): void;
   redact(text: string): string;
 }
@@ -332,23 +350,20 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     latest = usage;
     context.showWorkRun(withRunUsage(card, usage, decision.model));
   };
-  const finished = (report: CoderRunReport) => {
+  const recovery: CoderRecovery = { threadId: context.executionThreadId, turnId: params.turnId, card, handoff };
+  const finished: CoderFinished = (report, checkpoint) => {
     done = true;
-    return context.deliverReport(context.redact(coderReportText(report, handoff)), `coder-report:${report.runId}`).pipe(
-      Effect.tap(() =>
-        Effect.sync(() =>
-          context.showWorkRun(
-            endWorkRun(card, {
-              status: report.status,
-              error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-              model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
-              context: report.usage?.context ?? latest?.context ?? null,
-              usage: report.usage?.usage ?? latest?.usage ?? null,
-            }),
-          ),
-        ),
-      ),
-    );
+    const completion = {
+      card: endWorkRun(card, {
+        status: report.status,
+        error: report.status === "failed" && report.error ? context.redact(report.error) : null,
+        model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
+        context: report.usage?.context ?? latest?.context ?? null,
+        usage: report.usage?.usage ?? latest?.usage ?? null,
+      }),
+      text: context.redact(coderReportText(report, handoff)),
+    };
+    return checkpoint(completion).pipe(Effect.andThen(context.settleCoderRun({ ...recovery, completion })));
   };
   if (context.existingWorkRun?.(runId)) {
     return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
@@ -368,12 +383,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         label,
         mcpServers,
         addDirs: [context.agent.workspacePath, ...context.grantedFolders].filter((dir) => dir !== folder),
-        recovery: {
-          threadId: context.executionThreadId,
-          turnId: params.turnId,
-          card,
-          handoff,
-        },
+        recovery,
       },
       finished,
       progress,

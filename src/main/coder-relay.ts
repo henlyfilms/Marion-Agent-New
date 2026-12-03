@@ -5,7 +5,13 @@ import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
 import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
-import type { CoderHost, CoderRunReport, CoderRunStart, CoderRunUsage } from "../backend/agent/personal-tools";
+import type {
+  CoderFinished,
+  CoderHost,
+  CoderRunReport,
+  CoderRunStart,
+  CoderRunUsage,
+} from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
@@ -173,7 +179,7 @@ export class CoderRelay implements CoderHost {
   readonly start = Effect.fn("CoderRelay.start")(function* (
     this: CoderRelay,
     run: CoderRunStart,
-    finished: (report: CoderRunReport) => Effect.Effect<void, ToolOperationFailed> | void,
+    finished: CoderFinished,
     progress?: (usage: CoderRunUsage) => void,
   ) {
     const { runId } = run;
@@ -272,7 +278,18 @@ export class CoderRelay implements CoderHost {
       Effect.tap((report) =>
         Effect.gen({ self: this }, function* () {
           if (controller.signal.aborted) return;
-          yield* finished(report) ?? Effect.void;
+          yield* finished(report, (completion) =>
+            recovery
+              ? this.#recovery
+                  .update(({ runs }) => ({
+                    runs: { ...runs, [runId]: { agentId: run.agentId, recovery: { ...recovery, completion } } },
+                  }))
+                  .pipe(
+                    Effect.asVoid,
+                    Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })),
+                  )
+              : Effect.void,
+          ) ?? Effect.void;
           if (recovery) yield* this.#clearRecovery(runId);
           this.#finished?.(run, report, startedAt);
         }),

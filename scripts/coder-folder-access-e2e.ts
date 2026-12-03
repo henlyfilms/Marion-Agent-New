@@ -111,7 +111,7 @@ function context(options: { ownerFullAccess: boolean; answer: ToolApprovalDecisi
     grantFolder: (folder) => grantAgentFolder(grantHost, agent.id, folder),
     showWorkRun: () => {},
     coderMcpServers: () => Effect.succeed({}),
-    deliverReport: () => Effect.void,
+    settleCoderRun: () => Effect.void,
     showSetting: () => {},
     redact: (text) => text,
   };
