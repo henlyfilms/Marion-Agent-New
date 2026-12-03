@@ -237,7 +237,7 @@ import type { ClientBrowser } from "./agent/client-browser-tools";
 import { CODER_DEFAULTS, decideCoderRun } from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
-import { ContextCompaction, compactsOnRequest } from "./agent/context-compaction";
+import { ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
 import { ConversationRuntime } from "./agent/conversation-runtime";
 import { CustomEndpoints, toEndpointChangeFailed } from "./agent/custom-endpoints";
@@ -5594,7 +5594,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #mayCompactOnRequest(agent: AgentSummary): boolean {
     const mode = this.#providers.lastCompactionMode(agent) ?? fixedContextCompaction(agent.provider);
-    return mode === undefined || compactsOnRequest(mode);
+    // Claude is the only native client, and it compacts when Marion asks.
+    return mode === undefined || compactsOnBudget({ contextCompaction: mode, compactsOnDemand: mode === "native" });
   }
 
   #startRequestedNewChat(agentId: string, queuedRuns: readonly string[] = []): Effect.Effect<void> {

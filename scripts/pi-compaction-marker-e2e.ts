@@ -177,7 +177,8 @@ try {
     }),
   );
   await waitFor("the first turn to end", () => idle(agent.id) && contextState(agent.id)?.usage?.usedTokens);
-  await runCauseEffect(agents.compactAgentContext(agent.id));
+  // 611K tokens is above the 75K compaction ceiling, so the budget compaction starts when the turn ends.
+  if (!contextState(agent.id)?.compaction) await runCauseEffect(agents.compactAgentContext(agent.id));
   const compaction = await waitFor("the compaction to end", () => {
     const current = contextState(agent.id)?.compaction;
     return current?.status === "completed" ? current : null;

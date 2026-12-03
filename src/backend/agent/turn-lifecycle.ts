@@ -66,7 +66,7 @@ import { AgentMessageLimits } from "./agent-message-limits";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
-import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
+import { type ContextCompaction, compactsOnBudget, effectiveCompactionShare } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { HANDOFF_START } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
@@ -1635,7 +1635,7 @@ export class TurnLifecycle {
             last.totalTokens,
             usage.modelContextWindow,
             source.contextCompaction === "native" || source.compactsItself === true,
-            compactsOnRequest(source.contextCompaction) ? 0.8 : null,
+            compactsOnBudget(source) ? effectiveCompactionShare(usage.modelContextWindow) : null,
             usage.estimated === true,
             isAgentContextCategories(usage.categories) ? usage.categories : undefined,
           );
@@ -1678,6 +1678,7 @@ export class TurnLifecycle {
         const status = getString(params, "status");
         if (status !== "running" && status !== "completed" && status !== "failed") return;
         if (source.compactsOnDemand === true && this.#compaction.requested(threadId)) return;
+        if (status === "completed") this.#compaction.nativeCompacted(threadId);
         this.#compaction.observeCompaction(threadId, status, "none");
         return;
       }
