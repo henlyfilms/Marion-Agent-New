@@ -102,24 +102,34 @@ describe("QuotaReservations", () => {
     expect(unknown(null, "gpt-6.2-other").reserve(true)).toHaveProperty("lease");
   });
 
-  it("retains recent hard exhaustion across models and expires it on window reset", () => {
-    const now = Date.now();
+  it("retains hard exhaustion across missing reads until the known reset", () => {
+    const now = Math.floor(Date.now() / 1_000) * 1_000;
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);
     try {
       const ledger = new QuotaReservations();
       const read = (limits: AccountUsage["limits"], model: string) =>
         ledger.reading({ provider: "codex", accountId: null, model }, { limits });
       const beforeReading = read([], "gpt-6.2-other");
-      const primary = { ...quotaWindow(100), resetsAt: (now + 60_000) / 1000 };
+      const resetAt = now + 3_600_000;
+      const primary = { ...quotaWindow(100), resetsAt: resetAt / 1_000 };
       expect(read([{ id: "codex", primary, secondary: null }], "gpt-6.2-sol").reserve()).toMatchObject({
         limited: true,
         exhausted: true,
       });
       expect(beforeReading.reserve(true)).toMatchObject({ limited: true, exhausted: true });
-      clock.mockReturnValue(now + 61_000);
+      clock.mockReturnValue(now + 301_000);
+      const missing = read([], "gpt-6.2-other");
+      expect(missing.check()).toMatchObject({ limited: true, exhausted: true, resetsAt: resetAt });
+      expect(missing.reserve()).toMatchObject({ exhausted: true, waitsForRelease: false });
+      expect(missing.reserve(true)).toMatchObject({ exhausted: true, waitsForRelease: false });
+      clock.mockReturnValue(resetAt);
+      expect(read([{ id: "codex", primary, secondary: null }], "gpt-6.2-sol").check()).toBeNull();
       expect(read([], "gpt-6.2-other").check()).toBeNull();
       expect(read([], "gpt-6.2-other").reserve(true)).toHaveProperty("lease");
       expect(read([], "gpt-6.2-sol").reserve(true)).toMatchObject({ limited: true, exhausted: false });
+      const healthy = read([{ id: "codex", primary: quotaWindow(10), secondary: null }], "gpt-6.2-sol");
+      expect(healthy.check()).toMatchObject({ limited: false, exhausted: false });
+      expect(healthy.reserve()).toHaveProperty("lease");
     } finally {
       clock.mockRestore();
     }

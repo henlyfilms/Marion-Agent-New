@@ -83,7 +83,9 @@ export class QuotaReservations {
       const windows: QuotaWindow[] = [];
       const current = this.#recent.get(account);
       for (const [bucket, sample] of current ?? []) {
-        if (now - sample.observedAt >= RECENT_USAGE_MS || !windowIsCurrent(sample.window, now)) {
+        const confirmedHold = sample.window.usedPercent >= 100 && sample.window.resetsAt !== null;
+        const sampleExpired = now - sample.observedAt >= RECENT_USAGE_MS;
+        if (!windowIsCurrent(sample.window, now) || (sampleExpired && !confirmedHold)) {
           current?.delete(bucket);
           continue;
         }
