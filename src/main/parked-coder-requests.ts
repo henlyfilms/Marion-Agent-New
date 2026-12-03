@@ -1,7 +1,12 @@
-import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { isDynamicRecord, isOneOf } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Semaphore } from "effect";
-import { coderRequestSchema, type ParkedCoderRequest } from "../backend/agent/personal-tools";
+import {
+  CODER_WAKE_STOP_REASONS,
+  type CoderWakeResult,
+  coderRequestSchema,
+  type ParkedCoderRequest,
+} from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { PreferenceStore } from "./preference-file";
 
@@ -9,7 +14,7 @@ const RECHECK_MS = 15 * 60_000;
 const MAX_TIMER_MS = 2_147_483_647;
 const logger = createMarionLogger("parked-coder-requests");
 
-type WakeRequest = (request: ParkedCoderRequest) => Effect.Effect<boolean, ToolOperationFailed>;
+type WakeRequest = (request: ParkedCoderRequest) => Effect.Effect<CoderWakeResult, ToolOperationFailed>;
 
 function decode(value: unknown): { requests: Record<string, ParkedCoderRequest> } | null {
   if (!isDynamicRecord(value) || value.version !== 1 || !isDynamicRecord(value.requests)) return null;
@@ -20,7 +25,19 @@ function decode(value: unknown): { requests: Record<string, ParkedCoderRequest> 
     if (wakeAt !== null && (typeof wakeAt !== "number" || !Number.isFinite(wakeAt))) continue;
     if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 1) continue;
     const decoded = coderRequestSchema.safeParse(row.request);
-    if (decoded.success) requests[runId] = { runId, agentId: row.agentId, wakeAt, generation, request: decoded.data };
+    if (!decoded.success) continue;
+    const stopped = isOneOf(CODER_WAKE_STOP_REASONS, row.wakeStopped) ? row.wakeStopped : undefined;
+    requests[runId] = {
+      runId,
+      agentId: row.agentId,
+      wakeAt: stopped ? null : (wakeAt ?? Date.now()),
+      generation,
+      request: decoded.data,
+      ...(stopped ? { wakeStopped: stopped } : {}),
+      ...(typeof row.wakeReceiptId === "string" ? { wakeReceiptId: row.wakeReceiptId } : {}),
+      ...(typeof row.threadId === "string" ? { threadId: row.threadId } : {}),
+      ...(typeof row.turnId === "string" ? { turnId: row.turnId } : {}),
+    };
   }
   return { requests };
 }
@@ -80,24 +97,36 @@ export class ParkedCoderRequests {
     this.#arm();
   }
 
-  sweep(): Effect.Effect<void> {
+  sweep(now = Date.now()): Effect.Effect<void> {
     return this.#sweepLock
       .withPermit(
         Effect.gen({ self: this }, function* () {
           const wake = this.#wake;
           if (!wake) return;
           for (const request of Object.values(this.#store.get().requests)) {
-            if (request.wakeAt === null || request.wakeAt > Date.now()) continue;
+            if (request.wakeAt === null || request.wakeAt > now) continue;
             if (!this.get(request.agentId, request.runId)) continue;
-            const delivered = yield* wake(request).pipe(Effect.catch(() => Effect.succeed(false)));
+            const result = yield* wake(request).pipe(Effect.catch(() => Effect.succeed({ status: "retry" } as const)));
+            if (this.#wake !== wake) return;
             yield* this.#store
               .update(({ requests }) => {
                 const current = requests[request.runId];
                 if (!current || current.generation !== request.generation) return { requests };
+                if (result.status === "discarded") {
+                  const { [request.runId]: _removed, ...remaining } = requests;
+                  return { requests: remaining };
+                }
+                const receipt =
+                  result.status === "pending" || result.status === "stopped" ? result.receiptId : undefined;
                 return {
                   requests: {
                     ...requests,
-                    [request.runId]: { ...current, wakeAt: delivered ? null : Date.now() + RECHECK_MS },
+                    [request.runId]: {
+                      ...current,
+                      wakeAt: result.status === "stopped" ? null : now + RECHECK_MS,
+                      ...(receipt ? { wakeReceiptId: receipt } : {}),
+                      ...(result.status === "stopped" ? { wakeStopped: result.reason } : {}),
+                    },
                   },
                 };
               })

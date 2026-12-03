@@ -524,7 +524,7 @@ try {
           );
           assert.equal(JSON.parse(resultText(result)).status, "started");
           yield* Deferred.succeed(woke, undefined);
-          return true;
+          return { status: "discarded" } as const;
         }),
       );
       await Effect.runPromise(Deferred.await(waking).pipe(Effect.timeout("5 seconds")));
@@ -541,6 +541,27 @@ try {
         false,
       );
       assert.equal(restarted.parked(agent.id, parked.runId), undefined);
+
+      const declinedRunId = "0123456789abcdef";
+      await Effect.runPromise(
+        restarted.park({
+          agentId: agent.id,
+          runId: declinedRunId,
+          wakeAt: null,
+          wakeStopped: "completed",
+          generation: 1,
+          request: { provider: "claude", folder: workspace, prompt: "Review the output." },
+        }),
+      );
+      ctx.approve = () => Effect.succeed("decline");
+      const declined = { ...resumed, arguments: { resume_request_id: declinedRunId } };
+      const refusal = await Effect.runPromise(handlePersonalTool(declined, resumedHost, ctx));
+      assert.match(resultText(refusal), /did not approve/);
+      assert.equal(restarted.parked(agent.id, declinedRunId), undefined);
+      await Effect.runPromise(restarted.waiting.sweep(Date.now() + 60 * 60_000));
+      assert.equal((await Effect.runPromise(handlePersonalTool(declined, resumedHost, ctx))).success, false);
+      assert.equal(wakes, 1);
+      assert.equal(launches, 1);
 
       signedOut = true;
       limited = true;

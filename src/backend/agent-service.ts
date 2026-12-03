@@ -300,7 +300,14 @@ import {
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
 import { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } from "./agent/owner-full-access";
-import type { CoderHost, CoderRecovery, ParkedCoderRequest, PersonalToolsHost } from "./agent/personal-tools";
+import type {
+  CoderHost,
+  CoderRecovery,
+  CoderWakeResult,
+  CoderWakeStopReason,
+  ParkedCoderRequest,
+  PersonalToolsHost,
+} from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -350,7 +357,7 @@ import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/u
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
-import { endWorkRun } from "./agent/work-run-cards";
+import { endWorkRun, startWorkRun } from "./agent/work-run-cards";
 import {
   workflowGenerationError,
   workflowMediaAnswerError,
@@ -6875,9 +6882,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     entry: ParkedCoderRequest,
     coder: CoderHost,
-  ) {
-    if (this.#stopping) return false;
-    if (!this.#store.get(entry.agentId)) return true;
+  ): Effect.fn.Return<CoderWakeResult, ToolOperationFailed> {
+    if (this.#stopping) return { status: "retry" };
+    const agent = this.#store.get(entry.agentId);
+    if (!agent || !coder.parked?.(entry.agentId, entry.runId)) return { status: "discarded" };
+    const key = `coder-wake:${entry.runId}:${entry.generation}`;
+    const existing =
+      this.#mailbox.deliveryForKey(key) ??
+      (entry.wakeReceiptId ? this.#mailbox.getDelivery(entry.wakeReceiptId) : null);
+    if (existing) {
+      const { id, status } = existing.delivery;
+      if (status === "queued" || status === "starting" || status === "running")
+        return { status: "pending", receiptId: id };
+      yield* this.#stopParkedCoder(entry, agent.threadId, status);
+      return { status: "stopped", reason: status, receiptId: id };
+    }
+    if (entry.wakeReceiptId) {
+      yield* this.#stopParkedCoder(entry, agent.threadId, "receipt-missing");
+      return { status: "stopped", reason: "receipt-missing", receiptId: entry.wakeReceiptId };
+    }
     const { request } = entry;
     let waiting = false;
     for (const provider of new Set([request.provider, ...(request.quota_fallbacks ?? [])])) {
@@ -6901,22 +6924,51 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         waiting = true;
         continue;
       }
-      if (this.#stopping) return false;
+      if (this.#stopping) return { status: "retry" };
       yield* this.#enqueueAgentReport(
         entry.agentId,
         `Parked Builder request ${entry.runId} can be reviewed again. Call ask_coder with only resume_request_id "${entry.runId}" to recheck access, quota, and approval before launch.`,
-        `coder-wake:${entry.runId}:${entry.generation}`,
+        key,
       );
-      return true;
+      const receipt = this.#mailbox.deliveryForKey(key);
+      return receipt ? { status: "pending", receiptId: receipt.delivery.id } : { status: "retry" };
     }
-    if (waiting || this.#stopping) return false;
-    yield* this.#enqueueAgentReport(
-      entry.agentId,
-      `Parked Builder request ${entry.runId} needs attention because the requested provider is unavailable. Check provider sign-in and settings before requesting the work again.`,
-      `coder-wake:${entry.runId}:${entry.generation}`,
-    );
-    return true;
+    if (waiting || this.#stopping) return { status: "retry" };
+    yield* this.#stopParkedCoder(entry, agent.threadId, "provider-unavailable");
+    return { status: "stopped", reason: "provider-unavailable" };
   });
+
+  #stopParkedCoder(entry: ParkedCoderRequest, activeThreadId: string | null, reason: CoderWakeStopReason) {
+    const threadId = entry.threadId ?? activeThreadId;
+    if (!threadId) return Effect.void;
+    const { provider, folder } = entry.request;
+    const chosen = CODER_DEFAULTS[provider];
+    const error = sourceText(
+      reason === "provider-unavailable" ? "error.agent.coderWakeProviderUnavailable" : "error.agent.coderWakeStopped",
+      { requestId: entry.runId },
+    );
+    const card = startWorkRun({
+      id: `${entry.runId}-wake-${entry.generation}`,
+      kind: "coder",
+      provider,
+      model: entry.request.model ?? chosen.model,
+      effort: entry.request.effort ?? chosen.effort,
+      title: sourceText("error.agent.coderWakeTitle"),
+      folder,
+      step: { kind: "start", detail: folder },
+    });
+    return Effect.try({
+      try: () =>
+        this.#tools.restoreCoderCard(
+          entry.agentId,
+          threadId,
+          entry.turnId ?? entry.runId,
+          endWorkRun(card, { status: "stopped", error }),
+          false,
+        ),
+      catch: (cause) => new ToolOperationFailed({ cause }),
+    }).pipe(Effect.asVoid);
+  }
 
   readonly recoverCoderRun = Effect.fn("AgentService.recoverCoderRun")(function* (
     this: AgentService,

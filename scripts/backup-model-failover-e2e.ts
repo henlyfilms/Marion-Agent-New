@@ -17,12 +17,14 @@ import {
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
+import type { ParkedCoderRequest } from "../src/backend/agent/personal-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { CoderRelay } from "../src/main/coder-relay";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/backup-model-failover-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-backup-model-failover-"));
@@ -382,6 +384,9 @@ const TWO_EFFORTS = {
   supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "low" }],
 };
 
+let healthyWakeQuota = false;
+let wakeTurnLimit: number | null = null;
+
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
   readonly contextCompaction = "native";
@@ -435,7 +440,22 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
       case "account/read":
         return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
       case "account/rateLimits/read":
-        return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
+        return providerSync(() =>
+          decoder({
+            rateLimits: healthyWakeQuota
+              ? {
+                  limitId: "claude",
+                  primary: {
+                    usedPercent: 5,
+                    windowDurationMins: 300,
+                    resetsAt: Math.floor(Date.now() / 1_000) + 3_600,
+                  },
+                  secondary: null,
+                }
+              : null,
+            rateLimitsByLimitId: null,
+          }),
+        );
       case "model/list":
         return providerSync(() =>
           decoder({
@@ -578,6 +598,7 @@ function startService() {
     mailbox,
     browser,
     preferredProvider: "claude",
+    hostTurnLimits: { turnLimit: () => wakeTurnLimit, agentTaskLimit: () => 4 },
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude" && provider !== "codex"),
     clientFactory: (provider, cli) => {
       if (provider === "codex") return new CodexAppServerClient(cli.executable, 30000);
@@ -1830,6 +1851,96 @@ try {
       setCodexAccount({ type: "chatgpt", email: "codex@example.com" });
     }
   });
+
+  for (const scenario of ["completed", "failed", "cancelled"] as const) {
+    await check(`A ${scenario} Reporter wake without a Builder launch stops once across restart`, async () => {
+      await restart();
+      failing([]);
+      healthyWakeQuota = true;
+      const reporter = await create(`Wake-${scenario}`);
+      await waitFor("the Reporter setup turn to end", () =>
+        service.listQueue(reporter.id).deliveries.every(({ status }) => status === "completed"),
+      );
+      const { threadId } = await runCauseEffect(service.readConversation(reporter.id));
+      assert.ok(threadId);
+      let blocker: { agentId: string; turnId: string } | null = null;
+      if (scenario === "cancelled") {
+        const other = await createCodex("Wake slot blocker");
+        const before = readLog<CodexTurn>(codexLog).length;
+        await runCauseEffect(service.sendMessage({ agentId: other.id, text: "usage-wait case:wake-slot" }));
+        const active = await waitFor(
+          "a different Reporter to hold the slot",
+          () => readLog<CodexTurn>(codexLog)[before],
+        );
+        blocker = { agentId: other.id, turnId: active.turnId };
+        wakeTurnLimit = 1;
+        service.turnLimitsChanged();
+      }
+      if (scenario === "failed") failing([PRIMARY]);
+      const entry: ParkedCoderRequest = {
+        agentId: reporter.id,
+        threadId,
+        turnId: randomUUID(),
+        runId: randomUUID().replaceAll("-", "").slice(0, 16),
+        request: { provider: "claude", folder: reporter.workspacePath, prompt: "Verify the notes." },
+        wakeAt: Date.now() - 100,
+        generation: 1,
+      };
+      const options = {
+        path: join(userData, "wake-test-folders.json"),
+        stateDirectory: userData,
+        runner: { run: () => Effect.die(new Error("The Builder must not launch without approval.")) },
+      };
+      const relay = new CoderRelay(options);
+      await runCauseEffect(relay.load());
+      await runCauseEffect(relay.park(entry));
+      const sweep = (current: CoderRelay, now?: number) => runCauseEffect(current.waiting.sweep(now));
+      const key = `coder-wake:${entry.runId}:1`;
+      const beforeWakeTurns = turns().length;
+      relay.waiting.start((request) => service.wakeParkedCoder(request, relay));
+      await Promise.all([sweep(relay), sweep(relay)]);
+      const receiptId = relay.parked(reporter.id, entry.runId)?.wakeReceiptId;
+      assert.ok(receiptId);
+      assert.equal(mailbox.deliveryForKey(key)?.delivery.id, receiptId);
+      if (blocker) {
+        assert.equal(mailbox.getDelivery(receiptId)?.delivery.status, "queued");
+        await sweep(relay, Date.now() + 16 * 60_000);
+        assert.equal(relay.parked(reporter.id, entry.runId)?.wakeStopped, undefined);
+        await runCauseEffect(service.cancelQueuedMessage(reporter.id, receiptId));
+        await runCauseEffect(service.interrupt(blocker.agentId, blocker.turnId));
+        wakeTurnLimit = null;
+        service.turnLimitsChanged();
+      }
+      await waitFor("the Reporter wake to end", () => mailbox.getDelivery(receiptId)?.delivery.status === scenario);
+      const wakeTurns = turns().slice(beforeWakeTurns);
+      assert.equal(
+        wakeTurns.filter(({ input }) => input.includes(entry.runId)).length,
+        scenario === "cancelled" ? 0 : 1,
+      );
+      relay.dispose();
+
+      await restart();
+      const reloaded = new CoderRelay(options);
+      await runCauseEffect(reloaded.load());
+      assert.equal(reloaded.parked(reporter.id, entry.runId)?.wakeReceiptId, receiptId);
+      reloaded.waiting.start((request) => service.wakeParkedCoder(request, reloaded));
+      const reconcileAt = Date.now() + 60 * 60_000;
+      await Promise.all([sweep(reloaded, reconcileAt), sweep(reloaded, reconcileAt)]);
+      const stopped = reloaded.parked(reporter.id, entry.runId);
+      assert.equal(stopped?.wakeStopped, scenario);
+      assert.equal(stopped?.wakeAt, null);
+      const conversation = await runCauseEffect(service.readConversation(reporter.id));
+      const cards = conversation.messages.filter(({ workRun }) => workRun?.id === `${entry.runId}-wake-1`);
+      assert.equal(cards.length, 1);
+      assert.equal(cards[0]?.workRun?.status, "stopped");
+      assert.ok(cards[0]?.workRun?.error?.includes(entry.runId));
+      assert.equal(mailbox.deliveryForKey(key)?.delivery.id, receiptId);
+      reloaded.dispose();
+      healthyWakeQuota = false;
+      failing([]);
+      return { status: stopped?.wakeStopped, receiptRetained: true };
+    });
+  }
 
   report.passed = true;
 } catch (error) {

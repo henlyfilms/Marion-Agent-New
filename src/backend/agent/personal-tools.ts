@@ -71,12 +71,31 @@ const askCoderToolSchema = z.union([
   z.strictObject({ resume_request_id: z.string().regex(/^[a-f0-9]{16}$/u) }),
 ]);
 
+export const CODER_WAKE_STOP_REASONS = [
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+  "receipt-missing",
+  "provider-unavailable",
+] as const;
+export type CoderWakeStopReason = (typeof CODER_WAKE_STOP_REASONS)[number];
+
+export type CoderWakeResult =
+  | { status: "retry" | "discarded" }
+  | { status: "pending"; receiptId: string }
+  | { status: "stopped"; reason: CoderWakeStopReason; receiptId?: string };
+
 export interface ParkedCoderRequest {
   agentId: string;
   runId: string;
   request: z.infer<typeof coderRequestSchema>;
   wakeAt: number | null;
   generation: number;
+  wakeReceiptId?: string;
+  wakeStopped?: CoderWakeStopReason;
+  threadId?: string;
+  turnId?: string;
 }
 
 const startCloudSessionToolSchema = z.strictObject({
@@ -486,6 +505,8 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
       request: { ...input, folder },
       wakeAt: due,
       generation: (parked?.generation ?? 0) + 1,
+      threadId: parked?.threadId ?? context.executionThreadId,
+      turnId: parked?.turnId ?? params.turnId,
     });
     return marionToolResult({
       status: "parked",
