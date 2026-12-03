@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderSimpleSidebarAgents, type SimpleSidebarAgentItem } from "./simple-sidebar-order";
+import { orderSimpleSidebarAgents, type SimpleSidebarAgentItem, stripMarkdownPreview } from "./simple-sidebar-order";
 
 function agent(id: string, name: string, provider: string, executive = false): SimpleSidebarAgentItem {
   return { id, name, provider, executive };
@@ -61,5 +61,12 @@ describe("orderSimpleSidebarAgents", () => {
       "a-alpha",
       "a-beta",
     ]);
+  });
+
+  it("strips markdown syntax from sidebar message previews", () => {
+    expect(stripMarkdownPreview("Sent **GO** QA sign-off for `v0.81.11`")).toBe("Sent GO QA sign-off for v0.81.11");
+    expect(stripMarkdownPreview("### Ready\n- See [PR #31](https://example.com) and _notes_")).toBe(
+      "Ready See PR #31 and notes",
+    );
   });
 });
