@@ -8,13 +8,16 @@ import {
   providerDisplayName,
   workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
+import { Button, PanelRight } from "@marion/ui";
 import { reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "@marion/ui/components/provider-accounts";
+import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { ConversationHeader as SharedConversationHeader } from "@marion/ui/features/conversation/ConversationHeader";
 import { ThreadHeader } from "@marion/ui/features/conversation/threads/ThreadHeader";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { useLayout } from "../../layout";
 import { useHandsOffEntry } from "../hands-off/hands-off-entry";
 import { useConversationViewScope } from "./conversation-scope";
 
@@ -31,7 +34,10 @@ import { useText } from "@marion/ui/text";
 
 export function ConversationHeader() {
   const { t } = useText();
+  const layout = useLayout();
+  const simpleMode = () => layout.uiMode() === "simple";
   const {
+    activeRightPanel,
     agentActivity,
     channel,
     fastMode,
@@ -127,49 +133,90 @@ export function ConversationHeader() {
       return undefined;
     return { running: runtimeLabel(running, next), next: runtimeLabel(next, running) };
   };
+  const toggleSimpleDetails = () => {
+    void loadAgentSettingsPanel();
+    setActiveRightPanel(activeRightPanel() === "settings" ? "none" : "settings");
+  };
   return (
-    <SharedConversationHeader
-      agent={props.agent}
-      title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
-      onSettingsIntent={() => void loadAgentSettingsPanel()}
-      onOpenSettings={() => setActiveRightPanel("settings")}
-      onOpenChat={openMainChat()}
-      titleSelected={titleSelected()}
-      pendingModel={pendingModel()}
-      modelPicker={{
-        provider: settingsProvider(),
-        foreignProvider: props.agent ? foreignProvider(props.agent.provider) : undefined,
-        value: settingsModel(),
-        reasoningEffort: settingsReasoning(),
-        modelOptions: props.modelOptions,
-        agentStatus: props.agentStatus,
-        runtimeStatuses: props.providerRuntimeStatuses,
-        customProviders: props.customProviders,
-        customAgents: props.customAgents,
-        onDownloadProvider: props.onDownloadProvider,
-        onCancelProviderDownload: props.onCancelProviderDownload,
-        onConnectProvider: props.onConnectProvider,
-        canConnectProvider: props.canConnectProvider,
-        onManageProviders: props.onManageProviders,
-        disabledReason: t("conversation.header.modelsUnavailable"),
-        accountChoice: true,
-        providerAccountId: props.agent ? agentNextProviderAccountId(props.agent) : undefined,
-        workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
-        accountUsage: props.accountUsage,
-        onChange: (model, provider, accountId, effort) =>
-          void selectAndConfirmModel(model, provider, accountId, effort),
-        onReasoningEffortChange: (effort) => void selectAndConfirmReasoning(effort),
-        fastMode: fastMode(),
-        ultrafast: ultrafast(),
-        onFastModeChange: fastModeChange(),
-      }}
-      threads={
-        <Show when={props.threads}>
-          {(threads) => <ThreadHeader {...threads().header} onNew={startNewThread} onMoveToSide={moveThreadToPanel} />}
-        </Show>
+    <Show
+      when={simpleMode() && !channel && props.agent}
+      fallback={
+        <SharedConversationHeader
+          agent={props.agent}
+          title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
+          onSettingsIntent={() => void loadAgentSettingsPanel()}
+          onOpenSettings={() => setActiveRightPanel("settings")}
+          onOpenChat={openMainChat()}
+          titleSelected={titleSelected()}
+          pendingModel={pendingModel()}
+          modelPicker={{
+            provider: settingsProvider(),
+            foreignProvider: props.agent ? foreignProvider(props.agent.provider) : undefined,
+            value: settingsModel(),
+            reasoningEffort: settingsReasoning(),
+            modelOptions: props.modelOptions,
+            agentStatus: props.agentStatus,
+            runtimeStatuses: props.providerRuntimeStatuses,
+            customProviders: props.customProviders,
+            customAgents: props.customAgents,
+            onDownloadProvider: props.onDownloadProvider,
+            onCancelProviderDownload: props.onCancelProviderDownload,
+            onConnectProvider: props.onConnectProvider,
+            canConnectProvider: props.canConnectProvider,
+            onManageProviders: props.onManageProviders,
+            disabledReason: t("conversation.header.modelsUnavailable"),
+            accountChoice: true,
+            providerAccountId: props.agent ? agentNextProviderAccountId(props.agent) : undefined,
+            workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
+            accountUsage: props.accountUsage,
+            onChange: (model, provider, accountId, effort) =>
+              void selectAndConfirmModel(model, provider, accountId, effort),
+            onReasoningEffortChange: (effort) => void selectAndConfirmReasoning(effort),
+            fastMode: fastMode(),
+            ultrafast: ultrafast(),
+            onFastModeChange: fastModeChange(),
+          }}
+          threads={
+            <Show when={props.threads}>
+              {(threads) => (
+                <ThreadHeader {...threads().header} onNew={startNewThread} onMoveToSide={moveThreadToPanel} />
+              )}
+            </Show>
+          }
+          pinnedMessages={pinnedMessages()}
+          onHandsOff={openHandsOff()}
+        />
       }
-      pinnedMessages={pinnedMessages()}
-      onHandsOff={openHandsOff()}
-    />
+    >
+      {(agent) => (
+        <header class="simple-chat-header">
+          <div class="simple-chat-header-spacer" aria-hidden="true" />
+          <Button
+            type="button"
+            variant="ghost"
+            class="simple-chat-pill"
+            aria-label={agent().name}
+            onPointerEnter={() => void loadAgentSettingsPanel()}
+            onClick={toggleSimpleDetails}
+          >
+            <AgentAvatar agent={agent()} class="simple-chat-pill-avatar" />
+            <span class="simple-chat-pill-name">{agent().name}</span>
+          </Button>
+          <div class="simple-chat-header-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              class={["simple-chat-header-btn", { "is-active": activeRightPanel() === "settings" }]}
+              aria-label={t("app.rail.settings")}
+              title={t("app.rail.settings")}
+              onClick={toggleSimpleDetails}
+            >
+              <PanelRight aria-hidden="true" />
+            </Button>
+          </div>
+        </header>
+      )}
+    </Show>
   );
 }

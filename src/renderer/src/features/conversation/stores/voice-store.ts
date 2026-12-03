@@ -33,6 +33,7 @@ import {
   transcriptionFailure,
   type VoiceFailureNotice,
 } from "../dictation-failure";
+import { requestVoiceInputStream } from "../voice-input-device";
 import { voiceCaptureError, voiceTranscriptionError } from "../voice-status";
 import { conversationOwnerId } from "./composer-store";
 
@@ -272,7 +273,7 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
       }
       deps.setVoicePhase("requesting");
       deps.setVoiceModelProgress(null);
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      stream = await requestVoiceInputStream();
       if (!sessionActive()) {
         for (const track of stream.getTracks()) track.stop();
         return;

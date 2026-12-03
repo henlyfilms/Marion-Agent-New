@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--marion-space-4);
-  padding: var(--marion-space-5);
+  padding: var(--marion-space-4);
   border: 1px solid var(--marion-border);
   border-radius: var(--marion-radius-lg);
   background: var(--marion-bg-surface);
@@ -91,7 +91,7 @@
 }
 
 .plan-limits-card-summary {
-  font-size: var(--marion-text-xs);
+  font-size: var(--marion-text-sm);
   font-weight: var(--marion-weight-medium);
   color: var(--marion-text-secondary);
   font-variant-numeric: tabular-nums;
@@ -103,9 +103,24 @@
 }
 
 .plan-limits-provider-logo {
+  display: block;
   width: 18px;
   height: 18px;
   flex-shrink: 0;
+  color: var(--marion-text-primary);
+  fill: currentColor;
+}
+
+.plan-limits-provider-logo[data-provider="claude"] {
+  color: var(--marion-provider-claude);
+}
+
+.plan-limits-provider-logo[data-provider="codex"] {
+  color: var(--marion-provider-codex);
+}
+
+.plan-limits-provider-logo[data-provider="antigravity"] {
+  color: var(--marion-provider-antigravity);
 }
 
 .plan-limits-card-summary[data-tone="critical"] {

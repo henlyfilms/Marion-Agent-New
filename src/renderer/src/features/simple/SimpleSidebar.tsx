@@ -1,3 +1,4 @@
+import { AppLogo } from "@marion/brand";
 import type { OwnerProfile } from "@marion/contracts/ipc";
 import {
   ArrowDownWideNarrow,
@@ -189,7 +190,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         </LabelTooltip>
 
         <Show when={!props.collapsed()}>
-          <span class="simple-sidebar-brand">{t("app.simple.brand")}</span>
+          <span class="simple-sidebar-brand-group">
+            <AppLogo variant="production" class="simple-sidebar-logo" />
+            <span class="simple-sidebar-brand">{t("app.simple.brand")}</span>
+          </span>
           <div class="simple-sidebar-controls">
             <DropdownMenu.Root placement="bottom-end" gutter={4}>
               <DropdownMenu.Trigger
@@ -231,19 +235,6 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            <LabelTooltip content={t("app.simple.searchChats")} placement="bottom">
-              <LabelTooltipTrigger
-                as={Button}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                class="simple-sidebar-icon-btn"
-                aria-label={t("app.simple.searchChats")}
-                onClick={() => setGlobalSearchVisibility(true)}
-              >
-                <Search aria-hidden="true" />
-              </LabelTooltipTrigger>
-            </LabelTooltip>
             <LabelTooltip content={t("app.simple.newBot")} placement="bottom">
               <LabelTooltipTrigger
                 as={Button}
@@ -465,6 +456,53 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         </div>
       </div>
 
+      <div class="simple-sidebar-nav-row">
+        <LabelTooltip content={t("app.rail.tasks")} placement={props.collapsed() ? "right" : "top"}>
+          <LabelTooltipTrigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size={props.collapsed() ? "icon-sm" : "sm"}
+            class={["simple-nav-pill-btn", { "is-active": windowPage.page() === "tasks" }]}
+            aria-label={t("app.rail.tasks")}
+            onClick={(event: MouseEvent) => {
+              const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+              windowPage.openTasks(target);
+              props.onOpenPage();
+            }}
+          >
+            <ListChecks aria-hidden="true" />
+            <Show when={!props.collapsed()}>
+              <span>{t("app.rail.tasks")}</span>
+            </Show>
+            <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
+              {(badge) => <span class="simple-footer-badge">{badge()}</span>}
+            </Show>
+          </LabelTooltipTrigger>
+        </LabelTooltip>
+
+        <LabelTooltip content={t("app.rail.sessions")} placement={props.collapsed() ? "right" : "top"}>
+          <LabelTooltipTrigger
+            as={Button}
+            type="button"
+            variant="ghost"
+            size={props.collapsed() ? "icon-sm" : "sm"}
+            class={["simple-nav-pill-btn", { "is-active": windowPage.page() === "sessions" }]}
+            aria-label={t("app.rail.sessions")}
+            onClick={(event: MouseEvent) => {
+              const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+              windowPage.openSessions(target);
+              props.onOpenPage();
+            }}
+          >
+            <Layers aria-hidden="true" />
+            <Show when={!props.collapsed()}>
+              <span>{t("app.rail.sessions")}</span>
+            </Show>
+          </LabelTooltipTrigger>
+        </LabelTooltip>
+      </div>
+
       <div class="simple-sidebar-footer">
         <LabelTooltip content={t("app.rail.settings")} placement={props.collapsed() ? "right" : "top"}>
           <LabelTooltipTrigger
@@ -487,45 +525,6 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
         </LabelTooltip>
 
         <div class="simple-footer-actions">
-          <LabelTooltip content={t("app.rail.tasks")} placement={props.collapsed() ? "right" : "top"}>
-            <LabelTooltipTrigger
-              as={Button}
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "tasks" }]}
-              aria-label={t("app.rail.tasks")}
-              onClick={(event: MouseEvent) => {
-                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-                windowPage.openTasks(target);
-                props.onOpenPage();
-              }}
-            >
-              <ListChecks aria-hidden="true" />
-              <Show when={formatWaitingBadgeCount(tasksWaitingCount())}>
-                {(badge) => <span class="simple-footer-badge">{badge()}</span>}
-              </Show>
-            </LabelTooltipTrigger>
-          </LabelTooltip>
-
-          <LabelTooltip content={t("app.rail.sessions")} placement={props.collapsed() ? "right" : "top"}>
-            <LabelTooltipTrigger
-              as={Button}
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              class={["simple-footer-icon-btn", { "is-active": windowPage.page() === "sessions" }]}
-              aria-label={t("app.rail.sessions")}
-              onClick={(event: MouseEvent) => {
-                const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-                windowPage.openSessions(target);
-                props.onOpenPage();
-              }}
-            >
-              <Layers aria-hidden="true" />
-            </LabelTooltipTrigger>
-          </LabelTooltip>
-
           <LabelTooltip content={t("app.rail.usage")} placement={props.collapsed() ? "right" : "top"}>
             <LabelTooltipTrigger
               as={Button}
@@ -587,15 +586,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               as={Button}
               type="button"
               variant="ghost"
-              size={props.collapsed() ? "icon-sm" : "sm"}
-              class="simple-mode-toggle-btn"
+              size="icon-sm"
+              class="simple-footer-icon-btn simple-mode-toggle-btn"
               aria-label={t("app.rail.switchToAdvanced")}
               onClick={layout.toggleUiMode}
             >
               <LayoutGrid aria-hidden="true" />
-              <Show when={!props.collapsed()}>
-                <span>{t("app.simple.advancedShort")}</span>
-              </Show>
             </LabelTooltipTrigger>
           </LabelTooltip>
         </div>

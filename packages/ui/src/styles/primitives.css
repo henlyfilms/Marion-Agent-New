@@ -303,6 +303,16 @@
   pointer-events: none;
 }
 
+.ui-menu-section-label {
+  padding: 6px 10px 4px;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
 .ui-button-full {
   width: 100%;
 }

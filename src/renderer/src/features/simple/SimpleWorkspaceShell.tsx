@@ -82,6 +82,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
         <div class="simple-main-content">
           <div
             class="simple-main-panes server-connection-workspace"
+            hidden={pageOpen()}
             inert={pageOpen()}
             aria-hidden={pageOpen() ? "true" : undefined}
           >
