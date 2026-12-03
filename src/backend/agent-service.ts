@@ -235,7 +235,7 @@ import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
-import { CODER_DEFAULTS } from "./agent/coder-relay-rules";
+import { CODER_DEFAULTS, decideCoderRun } from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { ContextCompaction, compactsOnRequest } from "./agent/context-compaction";
@@ -300,7 +300,7 @@ import {
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
 import { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } from "./agent/owner-full-access";
-import type { CoderRecovery, PersonalToolsHost } from "./agent/personal-tools";
+import type { CoderHost, CoderRecovery, ParkedCoderRequest, PersonalToolsHost } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -2225,29 +2225,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         agentModels: (choice) => this.#agentModels(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
-        readCoderReserve: (provider, model) =>
-          this.#providers.usage({ provider, model }).pipe(
-            Effect.map((usage) => {
-              const builders =
-                options.personalTools?.coder
-                  .running()
-                  .filter((run) => run.provider && CODER_DEFAULTS[run.provider].agentProvider === provider).length ?? 0;
-              const reporters = new Set<string>();
-              for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
-                const agent = this.#store.get(agentId);
-                if (
-                  snapshot.activeTurnId &&
-                  agent &&
-                  providerForAgent(agent) === provider &&
-                  !agentProviderAccount(agent)
-                ) {
-                  reporters.add(agentId);
-                }
-              }
-              return coderQuotaReserve(usage, provider, model, builders + reporters.size);
-            }),
-            Effect.catch(() => Effect.succeed(null)),
-          ),
+        readCoderReserve: (provider, model) => this.#readCoderReserve(provider, model, options.personalTools?.coder),
         coderUsageLimit: (provider, model) => {
           const limit = usageLimitOf({ provider, model });
           const resetSeconds = this.#usageLimits.resetsAt(limit);
@@ -6873,6 +6851,72 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }
     }
   }
+
+  #readCoderReserve(provider: AgentProvider, model: string, coder: CoderHost | undefined) {
+    return this.#providers.usage({ provider, model }).pipe(
+      Effect.map((usage) => {
+        const builders =
+          coder?.running().filter((run) => run.provider && CODER_DEFAULTS[run.provider].agentProvider === provider)
+            .length ?? 0;
+        const reporters = new Set<string>();
+        for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
+          const agent = this.#store.get(agentId);
+          if (snapshot.activeTurnId && agent && providerForAgent(agent) === provider && !agentProviderAccount(agent)) {
+            reporters.add(agentId);
+          }
+        }
+        return coderQuotaReserve(usage, provider, model, builders + reporters.size);
+      }),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  }
+
+  readonly wakeParkedCoder = Effect.fn("AgentService.wakeParkedCoder")(function* (
+    this: AgentService,
+    entry: ParkedCoderRequest,
+    coder: CoderHost,
+  ) {
+    if (this.#stopping) return false;
+    if (!this.#store.get(entry.agentId)) return true;
+    const { request } = entry;
+    let waiting = false;
+    for (const provider of new Set([request.provider, ...(request.quota_fallbacks ?? [])])) {
+      const bound = CODER_DEFAULTS[provider].agentProvider;
+      const model = (provider === request.provider ? request.model : undefined) ?? CODER_DEFAULTS[provider].model;
+      const status = this.getStatus().providers?.find(({ id }) => id === bound);
+      if (status?.state === "checking" || status?.connectionState === "connecting") {
+        waiting = true;
+        continue;
+      }
+      const limit = usageLimitOf({ provider: bound, model });
+      const limited = this.#usageLimits.isLimited(limit) || this.#usageLimits.isSpent(limit);
+      const decision = decideCoderRun({ provider, model }, { status, limited, resetsAt: null });
+      if (decision.kind === "refuse") {
+        if (decision.reason === "limited") waiting = true;
+        else if (provider === request.provider) break;
+        continue;
+      }
+      const quota = yield* this.#readCoderReserve(bound, model, coder);
+      if (!quota || quota.limited) {
+        waiting = true;
+        continue;
+      }
+      if (this.#stopping) return false;
+      yield* this.#enqueueAgentReport(
+        entry.agentId,
+        `Parked Builder request ${entry.runId} can be reviewed again. Call ask_coder with only resume_request_id "${entry.runId}" to recheck access, quota, and approval before launch.`,
+        `coder-wake:${entry.runId}:${entry.generation}`,
+      );
+      return true;
+    }
+    if (waiting || this.#stopping) return false;
+    yield* this.#enqueueAgentReport(
+      entry.agentId,
+      `Parked Builder request ${entry.runId} needs attention because the requested provider is unavailable. Check provider sign-in and settings before requesting the work again.`,
+      `coder-wake:${entry.runId}:${entry.generation}`,
+    );
+    return true;
+  });
 
   readonly recoverCoderRun = Effect.fn("AgentService.recoverCoderRun")(function* (
     this: AgentService,

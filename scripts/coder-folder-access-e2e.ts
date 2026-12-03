@@ -14,6 +14,7 @@ import {
   type PersonalToolContext,
   type PersonalToolsHost,
 } from "../src/backend/agent/personal-tools";
+import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 
 import { CoderRelay } from "../src/main/coder-relay";
 
@@ -455,6 +456,102 @@ try {
     assert.equal(unavailable.success, false);
     assert.equal(cards.length, 1);
     assert.equal(started.length, before + 1);
+  });
+
+  await step("A parked request survives restart and concurrent wakes launch once after fresh approval", async () => {
+    const cards: string[] = [];
+    const options = {
+      path: join(userData, "parked-coder.json"),
+      stateDirectory: userData,
+      runner: { run: () => Effect.succeed({ exitCode: 0, stdout: '{"response":"Done"}', stderr: "" }) },
+    };
+    const first = new CoderRelay(options);
+    await Effect.runPromise(first.load());
+    await Effect.runPromise(first.approveFolder(agent.id, workspace));
+    const ctx = context({ ownerFullAccess: false, answer: "accept", cards });
+    const reset = Date.now() + 100;
+    let limited = true;
+    let signedOut = false;
+    ctx.providerState = (provider) => ({
+      status: {
+        id: provider === "gemini" ? "antigravity" : provider,
+        state: signedOut ? "sign-in-required" : "available",
+        message: null,
+      },
+      limited,
+      resetsAt: limited ? reset : null,
+    });
+    ctx.readProviderReserve = (provider) => Effect.succeed(ctx.providerState(provider));
+    const call = askCoder(workspace);
+    const request = { ...call, arguments: { ...call.arguments, quota_fallbacks: ["gemini"] } };
+    const before = await Effect.runPromise(handlePersonalTool(request, { ...host, coder: first }, ctx));
+    const parked = JSON.parse(resultText(before));
+    assert.equal(parked.status, "parked");
+    assert.equal(parked.wakeAt, reset);
+    assert.equal(cards.length, 0);
+    first.dispose();
+    let launches = 0;
+    let wakes = 0;
+    const woke = await Effect.runPromise(Deferred.make<void>());
+    const waking = await Effect.runPromise(Deferred.make<void>());
+    const releaseWake = await Effect.runPromise(Deferred.make<void>());
+    const completed = await Effect.runPromise(Deferred.make<void>());
+    const restarted = new CoderRelay({
+      ...options,
+      runner: {
+        run: () =>
+          Effect.sync(() => {
+            launches += 1;
+            return { exitCode: 0, stdout: "", stderr: "" };
+          }),
+      },
+      finished: () => Effect.runSync(Deferred.succeed(completed, undefined)),
+    });
+    await Effect.runPromise(restarted.load());
+    assert.equal(restarted.parked(agent.id, parked.runId)?.wakeAt, reset);
+    assert.equal(restarted.folderApproved(agent.id, workspace), true);
+    const resumed = { ...call, arguments: { resume_request_id: parked.runId } };
+    const resumedHost = { ...host, coder: restarted };
+    try {
+      restarted.waiting.start(() =>
+        Effect.gen(function* () {
+          wakes += 1;
+          yield* Deferred.succeed(waking, undefined);
+          yield* Deferred.await(releaseWake);
+          limited = false;
+          const result = yield* handlePersonalTool(resumed, resumedHost, ctx).pipe(
+            Effect.mapError((failure) => new ToolOperationFailed({ cause: failure })),
+          );
+          assert.equal(JSON.parse(resultText(result)).status, "started");
+          yield* Deferred.succeed(woke, undefined);
+          return true;
+        }),
+      );
+      await Effect.runPromise(Deferred.await(waking).pipe(Effect.timeout("5 seconds")));
+      const concurrent = [Effect.runPromise(restarted.waiting.sweep()), Effect.runPromise(restarted.waiting.sweep())];
+      await Effect.runPromise(Deferred.succeed(releaseWake, undefined));
+      await Effect.runPromise(Deferred.await(woke).pipe(Effect.timeout("5 seconds")));
+      await Promise.all(concurrent);
+      await Effect.runPromise(Deferred.await(completed));
+      assert.equal(wakes, 1);
+      assert.equal(launches, 1);
+      assert.match(cards[0] ?? "", /Claude Code/);
+      assert.equal(
+        await Effect.runPromise(handlePersonalTool(resumed, resumedHost, ctx)).then((result) => result.success),
+        false,
+      );
+      assert.equal(restarted.parked(agent.id, parked.runId), undefined);
+
+      signedOut = true;
+      limited = true;
+      const unavailable = await Effect.runPromise(
+        handlePersonalTool({ ...request, callId: "signed-out" }, resumedHost, ctx),
+      );
+      assert.equal(unavailable.success, false);
+      assert.match(resultText(unavailable), /signed out/);
+    } finally {
+      restarted.dispose();
+    }
   });
 
   report.passed = true;

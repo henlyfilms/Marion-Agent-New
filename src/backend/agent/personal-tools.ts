@@ -45,7 +45,7 @@ export const PERSONAL_TOOLS: ReadonlySet<string> = new Set([
 
 const PROMPT_LIMIT = 20_000;
 
-const askCoderToolSchema = z.strictObject({
+export const coderRequestSchema = z.strictObject({
   provider: z.enum(CODER_PROVIDERS).describe("The first coding CLI to use."),
   quota_fallbacks: z
     .array(z.enum(CODER_PROVIDERS))
@@ -65,6 +65,19 @@ const askCoderToolSchema = z.strictObject({
   effort: z.enum(CODER_EFFORTS).optional(),
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
 });
+
+const askCoderToolSchema = z.union([
+  coderRequestSchema,
+  z.strictObject({ resume_request_id: z.string().regex(/^[a-f0-9]{16}$/u) }),
+]);
+
+export interface ParkedCoderRequest {
+  agentId: string;
+  runId: string;
+  request: z.infer<typeof coderRequestSchema>;
+  wakeAt: number | null;
+  generation: number;
+}
 
 const startCloudSessionToolSchema = z.strictObject({
   folder: z
@@ -98,7 +111,13 @@ export const PERSONAL_TOOL_DEFINITIONS = [
     name: ASK_CODER_TOOL,
     description:
       "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. A run that may have made changes requires reconciliation before a new run. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
-    shape: askCoderToolSchema.shape,
+    shape: {
+      ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
+      resume_request_id: z
+        .string()
+        .optional()
+        .describe("Resume a parked request using the ID from its wake message. Pass only this field."),
+    },
   },
   {
     name: START_CLOUD_SESSION_TOOL,
@@ -166,6 +185,9 @@ export interface CoderRunReport {
 }
 
 export interface CoderHost {
+  parked?(agentId: string, runId: string): ParkedCoderRequest | undefined;
+  park?(request: ParkedCoderRequest): Effect.Effect<void, ToolOperationFailed>;
+  discardParked?(agentId: string, runId: string): Effect.Effect<void, ToolOperationFailed>;
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
@@ -265,39 +287,61 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
 ) {
   const parsed = askCoderToolSchema.safeParse(params.arguments ?? {});
   if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
-  const runId = createHash("sha256")
-    .update(JSON.stringify([context.agent.id, params.threadId, params.turnId, params.callId]))
-    .digest("hex")
-    .slice(0, 16);
+  const resumeId = "resume_request_id" in parsed.data ? parsed.data.resume_request_id : undefined;
+  const resume = resumeId !== undefined;
+  const parked = resumeId ? host.coder.parked?.(context.agent.id, resumeId) : undefined;
+  if (resume && !parked) return marionToolFailure("This parked Builder request is no longer available.");
+  const runId =
+    parked?.runId ??
+    createHash("sha256")
+      .update(JSON.stringify([context.agent.id, params.threadId, params.turnId, params.callId]))
+      .digest("hex")
+      .slice(0, 16);
   if (context.existingWorkRun?.(runId)) {
     return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
   }
-  const input = parsed.data;
+  const input = parked?.request ?? coderRequestSchema.parse(parsed.data);
+  const prior = host.coder.parked?.(context.agent.id, runId);
+  if (prior && (!resume || (prior.wakeAt !== null && prior.wakeAt > Date.now())))
+    return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
+  const discard = () => host.coder.discardParked?.(context.agent.id, runId) ?? Effect.void;
   const primary = decideCoderRun(input, context.providerState(input.provider, input.model));
-  if (primary.kind === "refuse" && primary.reason !== "limited") return marionToolFailure(primary.message);
+  if (primary.kind === "refuse" && primary.reason !== "limited") {
+    if (parked) yield* discard();
+    return marionToolFailure(primary.message);
+  }
   const providers = [...new Set([input.provider, ...(input.quota_fallbacks ?? [])])];
-  const readReserve = providers.length > 1 ? context.readProviderReserve : undefined;
+  const readReserve = resume || providers.length > 1 ? context.readProviderReserve : undefined;
   const access = yield* coderFolder(input.folder, context);
-  if ("error" in access) return marionToolFailure(access.error);
+  if ("error" in access) {
+    if (parked) yield* discard();
+    return marionToolFailure(access.error);
+  }
   const { folder } = access;
   let { needsGrant } = access;
   let lastRefusal = primary.kind === "refuse" ? primary.message : null;
+  const quotaResets: (number | null)[] = [];
   for (const candidateProvider of readReserve ? providers : [input.provider]) {
     const request = candidateProvider === input.provider ? input : { provider: candidateProvider };
     const candidateModel =
       (candidateProvider === input.provider ? input.model : undefined) ?? CODER_DEFAULTS[candidateProvider].model;
     const state = readReserve ? yield* readReserve(candidateProvider, candidateModel) : null;
-    if (readReserve && !state) continue;
+    if (readReserve && !state) {
+      if (parked) quotaResets.push(null);
+      continue;
+    }
     const decision = state ? decideCoderRun(request, state) : primary;
     if (decision.kind === "refuse") {
       if (candidateProvider === input.provider && decision.reason !== "limited")
         return marionToolFailure(decision.message);
       lastRefusal = decision.message;
+      if (decision.reason === "limited")
+        quotaResets.push(state?.resetsAt ?? context.providerState(candidateProvider, candidateModel).resetsAt);
       continue;
     }
     const { provider, model, effort } = decision;
     const handedOff = provider !== input.provider;
-    const alwaysAsk = handedOff || approvalTextReason(input.prompt) !== null;
+    const alwaysAsk = resume || handedOff || approvalTextReason(input.prompt) !== null;
     const approvedFolders = new Set(host.coder.folderApproved(context.agent.id, folder) ? [folder] : []);
     if (
       needsGrant ||
@@ -312,8 +356,10 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
       const label = CODER_DEFAULTS[provider].label;
       const run = `${label} (${decision.model}, ${decision.effort}) works in ${folder}: ${input.prompt.slice(0, 400)}`;
       const answer = yield* context.approve(needsGrant ? folderGrantRequest(context.agent.name, folder, run) : run);
-      if (answer !== "accept")
+      if (answer !== "accept") {
+        if (parked) yield* discard();
         return marionToolFailure("The owner did not approve this coder run. Do not retry it in this turn.");
+      }
       if (needsGrant) {
         const refusal = yield* context.grantFolder(folder);
         if (refusal !== null) return marionToolFailure(folderRefusalText(refusal, folder));
@@ -342,13 +388,22 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         const dispatchState = readReserve
           ? yield* readReserve(provider, model)
           : context.providerState(provider, model);
-        if (!dispatchState) return null;
+        if (resume && !host.coder.parked?.(context.agent.id, runId)) {
+          return marionToolFailure("This parked Builder request was already handled.");
+        }
+        if (!dispatchState) {
+          if (parked) quotaResets.push(null);
+          return null;
+        }
         const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState);
         if (dispatchDecision.kind === "refuse") {
           lastRefusal = dispatchDecision.message;
-          return readReserve && dispatchDecision.reason === "limited"
-            ? null
-            : marionToolFailure(dispatchDecision.message);
+          if (dispatchDecision.reason === "limited" && (readReserve || host.coder.park)) {
+            quotaResets.push(dispatchState.resetsAt);
+            return null;
+          }
+          if (parked) yield* discard();
+          return marionToolFailure(dispatchDecision.message);
         }
         let done = false;
         let latest: CoderRunUsage | null = null;
@@ -421,6 +476,25 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     );
     if (dispatched) return dispatched;
   }
+  if (quotaResets.length > 0 && host.coder.park && context.redact(input.prompt) === input.prompt) {
+    const resets = quotaResets.filter((reset): reset is number => reset !== null && reset > Date.now());
+    const wakeAt = Math.min(Date.now() + 15 * 60_000, ...resets);
+    const due = resets.length === quotaResets.length ? Math.min(...resets) : wakeAt;
+    yield* host.coder.park({
+      agentId: context.agent.id,
+      runId,
+      request: { ...input, folder },
+      wakeAt: due,
+      generation: (parked?.generation ?? 0) + 1,
+    });
+    return marionToolResult({
+      status: "parked",
+      runId,
+      wakeAt: due,
+      note: "Marion Agent will recheck quota and notify you when this request can be reviewed again.",
+    });
+  }
+  if (parked) yield* discard();
   return marionToolFailure(lastRefusal ?? "No approved coder has verified capacity for this request.");
 });
 

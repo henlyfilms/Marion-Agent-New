@@ -2853,6 +2853,7 @@ export async function createApplicationServices({
             ),
           ),
         );
+      coderRelay.waiting.start((entry) => service.wakeParkedCoder(entry, coderRelay));
       yield* eventsRuntime.start();
       yield* automation.sync();
       yield* routineFlowRuntime.sweep();

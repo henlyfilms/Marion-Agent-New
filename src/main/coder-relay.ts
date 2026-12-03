@@ -11,11 +11,13 @@ import type {
   CoderRunReport,
   CoderRunStart,
   CoderRunUsage,
+  ParkedCoderRequest,
 } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
+import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
 export const CODER_FOLDERS_FILE = "marion-coder-folders-v1.json";
@@ -77,6 +79,7 @@ interface ActiveRun {
 }
 
 export class CoderRelay implements CoderHost {
+  readonly waiting: ParkedCoderRequests;
   readonly #approvals: PreferenceStore<CoderFolderApprovals>;
   readonly #checkpoints: PreferenceStore<CoderSessionCheckpoints>;
   readonly #recovery: PreferenceStore<CoderRecoveryState>;
@@ -89,6 +92,7 @@ export class CoderRelay implements CoderHost {
   readonly #sessions = new Map<string, string>();
 
   constructor(options: CoderRelayOptions) {
+    this.waiting = new ParkedCoderRequests(join(dirname(options.path), "marion-coder-waiting-v1.json"));
     this.#approvals = new PreferenceStore({
       path: options.path,
       defaultValue: { folders: {} },
@@ -115,6 +119,7 @@ export class CoderRelay implements CoderHost {
     return this.#approvals
       .load()
       .pipe(
+        Effect.andThen(this.waiting.load()),
         Effect.andThen(this.#recovery.load()),
         Effect.andThen(
           this.#checkpoints
@@ -130,10 +135,11 @@ export class CoderRelay implements CoderHost {
 
   recoverInterrupted<E>(
     restore: (entry: CoderRecoveryEntry) => Effect.Effect<void, E>,
-  ): Effect.Effect<void, PreferenceFileFailure | E> {
+  ): Effect.Effect<void, PreferenceFileFailure | ToolOperationFailed | E> {
     return Effect.gen({ self: this }, function* () {
       for (const [id, entry] of Object.entries(this.#recovery.get().runs)) {
         if (this.#runs.has(id)) continue;
+        if (this.waiting.get(entry.agentId, id)) yield* this.waiting.discard(entry.agentId, id);
         yield* restore(entry);
         yield* this.#clearRecovery(id);
       }
@@ -147,6 +153,18 @@ export class CoderRelay implements CoderHost {
         return { runs: remaining };
       })
       .pipe(Effect.asVoid);
+  }
+
+  parked(agentId: string, runId: string) {
+    return this.waiting.get(agentId, runId);
+  }
+
+  park(request: ParkedCoderRequest) {
+    return this.waiting.park(request);
+  }
+
+  discardParked(agentId: string, runId: string) {
+    return this.waiting.discard(agentId, runId);
   }
 
   folderApproved(agentId: string, folder: string): boolean {
@@ -226,6 +244,15 @@ export class CoderRelay implements CoderHost {
             }),
           ),
         );
+    }
+    if (this.waiting.get(run.agentId, runId)) {
+      yield* this.waiting.discard(run.agentId, runId).pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            this.#runs.delete(runId);
+          }),
+        ),
+      );
     }
     const startedAt = Date.now();
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
@@ -335,6 +362,7 @@ export class CoderRelay implements CoderHost {
   }
 
   dispose(): void {
+    this.waiting.stop();
     for (const run of this.#runs.values()) run.controller.abort();
     this.#runs.clear();
   }
