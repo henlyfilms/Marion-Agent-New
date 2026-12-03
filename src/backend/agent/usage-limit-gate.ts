@@ -5,6 +5,7 @@ import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
+import type { UsageLimitCheckpoints } from "./usage-limit-checkpoints";
 
 export const USAGE_LIMIT_METHOD = "marion/usageLimit";
 
@@ -34,8 +35,9 @@ export interface UsageLimitHooks {
 }
 
 export interface UsageLimitGateOptions {
-  store: AgentStore;
+  store: Pick<AgentStore, "list">;
   hooks: UsageLimitHooks;
+  checkpoints: UsageLimitCheckpoints;
 }
 
 export interface UsageLimitKey {
@@ -59,8 +61,6 @@ interface Refusal {
 
 interface UsageLimit extends UsageLimitKey {
   resetsAt: number | null;
-  resetFromUsage: boolean;
-  readBlind: boolean;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -71,21 +71,58 @@ interface ReturnHold {
 }
 
 export class UsageLimitGate {
-  readonly #store: AgentStore;
+  readonly #store: Pick<AgentStore, "list">;
   readonly #hooks: UsageLimitHooks;
+  readonly #checkpoints: UsageLimitCheckpoints;
   readonly #limits = new Map<string, UsageLimit>();
   #scope = Scope.makeUnsafe();
   readonly #announced = new Set<AgentProvider>();
   readonly #failures = new Map<string, ProviderFailure>();
   readonly #refusals = new Map<string, Refusal>();
   readonly #tries = new Map<string, string>();
-  readonly #readReleased = new Map<string, number>();
   readonly #seen = new Set<string>();
   readonly #returnHolds = new Map<string, ReturnHold>();
 
   constructor(options: UsageLimitGateOptions) {
     this.#store = options.store;
     this.#hooks = options.hooks;
+    this.#checkpoints = options.checkpoints;
+  }
+
+  readonly restore = Effect.fn("UsageLimitGate.restore")(function* (
+    this: UsageLimitGate,
+    hasWaitingWork: (agentId: string) => boolean,
+  ) {
+    const checkpoints = yield* this.#checkpoints.load();
+    const waiting = this.#store.list().filter(({ id }) => hasWaitingWork(id));
+    if (
+      !waiting.some((agent) =>
+        checkpoints.some(
+          (limit) =>
+            limit.provider === providerForAgent(agent) &&
+            limit.accountId === accountOf(agent) &&
+            limit.model === agent.model,
+        ),
+      )
+    )
+      return;
+    for (const saved of checkpoints) {
+      const key = limitKey(saved.provider, saved.accountId, saved.model);
+      const limit = { ...saved, timer: null };
+      this.#limits.set(key, limit);
+      this.#arm(key, limit);
+    }
+  }).bind(this);
+
+  #saveCheckpoints(): Effect.Effect<void> {
+    return this.#checkpoints.save(() =>
+      [...this.#limits.values()].map(({ provider, accountId, model, resetsAt }) => ({
+        provider,
+        accountId,
+        model,
+        resetsAt,
+      })),
+    );
   }
 
   mayDrain(agentId: string): boolean {
@@ -283,20 +320,14 @@ export class UsageLimitGate {
       accountId,
       model: turnModel,
       resetsAt: null,
-      resetFromUsage: false,
-      readBlind: false,
       timer: null,
     };
     const future = (value: number | null) => (value !== null && value * 1_000 > Date.now() ? value : null);
     const named = future(resetsAt);
     limit.resetsAt = named ?? future(limit.resetsAt);
-    if (named !== null) limit.resetFromUsage = false;
-    const readReleased = this.#readReleased.get(key);
-    this.#readReleased.delete(key);
-    if (named !== null && readReleased !== undefined && readReleased * 1_000 > Date.now()) limit.readBlind = true;
-    else if (limit.resetsAt === null) limit.readBlind = false;
     this.#limits.set(key, limit);
     this.#arm(key, limit);
+    yield* this.#saveCheckpoints();
     if (dropped) this.#wakeReturning(provider, turnModel);
     yield* this.#hooks.held(this.#heldAgents(limit).map((held) => held.id));
     this.#hooks.emitRuntimeSnapshot();
@@ -323,7 +354,6 @@ export class UsageLimitGate {
     if (!agent) return;
     const provider = providerForAgent(agent);
     const key = limitKey(provider, accountOf(agent), model ?? agent.model);
-    this.#readReleased.delete(key);
     this.#refusals.delete(key);
     if (this.#forgetReturnHold(key))
       yield* this.#hooks.released({ provider, accountId: accountOf(agent), model: model ?? agent.model });
@@ -338,7 +368,6 @@ export class UsageLimitGate {
     accountId: string | null,
   ) {
     const account = limitKey(provider, accountId, "");
-    for (const key of [...this.#readReleased.keys()]) if (key.startsWith(account)) this.#readReleased.delete(key);
     for (const key of [...this.#returnHolds.keys()])
       if (key.startsWith(account) && this.#forgetReturnHold(key))
         yield* this.#hooks.released({ provider, accountId, model: key.slice(account.length) });
@@ -364,7 +393,6 @@ export class UsageLimitGate {
     this.#failures.clear();
     this.#refusals.clear();
     this.#tries.clear();
-    this.#readReleased.clear();
     for (const hold of this.#returnHolds.values()) if (hold.timer) clearTimeout(hold.timer);
     this.#returnHolds.clear();
     this.#seen.clear();
@@ -393,32 +421,24 @@ export class UsageLimitGate {
     if (limit.timer) clearTimeout(limit.timer);
     const untilReset =
       limit.resetsAt === null ? USAGE_LIMIT_RECHECK_MS : limit.resetsAt * 1_000 - Date.now() + RESET_GRACE_MS;
-    const delay = limit.readBlind ? untilReset : Math.min(untilReset, USAGE_LIMIT_RECHECK_MS);
     limit.timer = setTimeout(
       () => Effect.runFork(this.#fire(key, limit).pipe(Effect.forkIn(this.#scope))),
-      Math.max(0, Math.min(delay, MAX_TIMER_MS)),
+      Math.max(0, Math.min(untilReset, MAX_TIMER_MS)),
     );
   }
 
   readonly #fire = Effect.fn("UsageLimitGate.fire")(function* (this: UsageLimitGate, key: string, limit: UsageLimit) {
     if (this.#limits.get(key) !== limit) return;
     limit.timer = null;
-    if (limit.resetsAt !== null && limit.resetsAt * 1_000 + RESET_GRACE_MS <= Date.now()) {
-      yield* this.#release(key, true);
-      return;
-    }
-    if (limit.readBlind) {
+    if (limit.resetsAt !== null && limit.resetsAt * 1_000 + RESET_GRACE_MS > Date.now()) {
       this.#arm(key, limit);
       return;
     }
-    const known = limit.resetsAt;
-    const named = limit.resetFromUsage ? null : known;
+    limit.resetsAt = null;
     const resetsAt = yield* this.#readReset(key, limit);
     if (this.#limits.get(key) !== limit || limit.timer !== null || typeof resetsAt === "number") return;
-    if (resetsAt === null || known === null) {
-      if (named !== null) this.#readReleased.set(key, named);
-      yield* this.#release(key);
-    } else this.#arm(key, limit);
+    if (resetsAt === null) yield* this.#release(key, true);
+    else this.#arm(key, limit);
   });
 
   readonly #readReset = Effect.fn("UsageLimitGate.readReset")(function* (
@@ -426,24 +446,20 @@ export class UsageLimitGate {
     key: string,
     limit: UsageLimit,
   ) {
-    const named = limit.resetFromUsage ? null : limit.resetsAt;
-    const usage = yield* this.#hooks
-      .readUsage(limit.provider, limit.model, limit.accountId)
-      .pipe(Effect.catch(() => Effect.succeed(null)));
+    const usage = yield* this.#hooks.readUsage(limit.provider, limit.model, limit.accountId).pipe(
+      Effect.timeoutOrElse({ duration: RETURN_READ_TIMEOUT_MS, orElse: () => Effect.succeed(null) }),
+      Effect.catch(() => Effect.succeed(null)),
+    );
     if (this.#limits.get(key) !== limit) return null;
-    if (limit.resetsAt !== null && !limit.resetFromUsage && limit.resetsAt !== named) return limit.resetsAt;
-    if (!usage?.limits.some((reading) => reading.primary || reading.secondary)) return undefined;
+    if (limit.resetsAt !== null) return limit.resetsAt;
+    if (!usage?.limits.some((reading) => !reading.readFailed && (reading.primary || reading.secondary)))
+      return undefined;
     const resetsAt = spentWindowReset(usage);
-    if (resetsAt === null) return null;
-    if (named !== null) {
-      this.#arm(key, limit);
-      return named;
-    }
-    const changed = limit.resetsAt !== resetsAt;
+    if (resetsAt === null) return hasSpentWindow(usage) ? undefined : null;
     limit.resetsAt = resetsAt;
-    limit.resetFromUsage = true;
     this.#arm(key, limit);
-    if (changed) this.#hooks.emitRuntimeSnapshot();
+    yield* this.#saveCheckpoints();
+    this.#hooks.emitRuntimeSnapshot();
     return resetsAt;
   });
 
@@ -452,6 +468,7 @@ export class UsageLimitGate {
     if (!limit) return;
     if (limit.timer) clearTimeout(limit.timer);
     this.#limits.delete(key);
+    yield* this.#saveCheckpoints();
     for (const [agentId, tryKey] of this.#tries) if (tryKey === key) this.#tries.delete(agentId);
     if (reset && ![...this.#limits.values()].some((other) => other.provider === limit.provider))
       this.#announced.delete(limit.provider);
@@ -536,6 +553,12 @@ export class UsageLimitGate {
 
 function limitKey(provider: AgentProvider, accountId: string | null, model: string): string {
   return `${provider}\u0000${accountId ?? ""}\u0000${model}`;
+}
+
+function hasSpentWindow(usage: AccountUsage): boolean {
+  return usage.limits.some(
+    ({ primary, secondary }) => (primary?.usedPercent ?? 0) >= 100 || (secondary?.usedPercent ?? 0) >= 100,
+  );
 }
 
 function spentWindowReset(usage: AccountUsage): number | null {

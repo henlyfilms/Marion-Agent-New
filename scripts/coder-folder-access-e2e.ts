@@ -208,6 +208,32 @@ try {
     return { text: resultText(response) };
   });
 
+  await step("A selected model that hits its quota during approval does not launch", async () => {
+    const cards: string[] = [];
+    const before = started.length;
+    const toolContext = context({ ownerFullAccess: false, answer: "accept", cards });
+    let checked = false;
+    toolContext.providerState = (provider, model) => {
+      assert.equal(provider, "claude");
+      assert.equal(model, "claude-sonnet-5-5");
+      const limited = checked;
+      checked = true;
+      return { status: { id: "claude", state: "available", message: null }, limited, resetsAt: null };
+    };
+    const request = askCoder(workspace);
+    const response = await Effect.runPromise(
+      handlePersonalTool(
+        { ...request, arguments: { ...request.arguments, model: "claude-sonnet-5-5" } },
+        host,
+        toolContext,
+      ),
+    );
+    assert.equal(response.success, false);
+    assert.match(resultText(response), /usage limit/);
+    assert.equal(cards.length, 1);
+    assert.equal(started.length, before);
+  });
+
   report.passed = true;
 } finally {
   mkdirSync(OUT, { recursive: true });

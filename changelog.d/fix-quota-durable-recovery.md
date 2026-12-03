@@ -1,0 +1,5 @@
+### Fixed
+
+- Keep delegated requests and routine runs queued when Gemini reaches its quota. Include completed tool steps when the work resumes.
+- Keep quota waits through a restart. Check provider usage before waking parked work.
+- Show quota errors from coding tools and keep the Claude or Codex session for the next request.

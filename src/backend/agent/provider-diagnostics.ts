@@ -203,8 +203,14 @@ const GOOGLE_QUOTA_RESET_DELAY = new RegExp(String.raw`\bquotaResetDelay:${GOOGL
 const GOOGLE_RETRY_DELAY = new RegExp(String.raw`\bretryDelay:${GOOGLE_DURATION}`, "u");
 const GOOGLE_RESET_STAMP = /\bquotaResetTimeStamp:(\d{4}-\d\d-\d\dT[^\s\]]+)/u;
 
-export const GOOGLE_RESET_FIELDS = new RegExp(
-  `${GOOGLE_QUOTA_RESET_DELAY.source}|${GOOGLE_RETRY_DELAY.source}|${GOOGLE_RESET_STAMP.source}`,
+const GOOGLE_QUOTA_REASON = /\breason:\s*QUOTA_EXHAUSTED\b/u;
+
+export function isAntigravityPlanLimit(message: string): boolean {
+  return GOOGLE_QUOTA_REASON.test(message) || /\bYou have reached your current quota for this period\b/iu.test(message);
+}
+
+export const GOOGLE_QUOTA_DETAILS = new RegExp(
+  `${GOOGLE_QUOTA_REASON.source}|${GOOGLE_QUOTA_RESET_DELAY.source}|${GOOGLE_RETRY_DELAY.source}|${GOOGLE_RESET_STAMP.source}`,
   "gu",
 );
 
@@ -216,18 +222,18 @@ function durationMs(text: string): number {
   return delay;
 }
 
-function googleResetDelayMs(message: string): number {
+function googleResetDelayMs(message: string, allowRetryDelay: boolean): number {
   const quota = GOOGLE_QUOTA_RESET_DELAY.exec(message)?.[1];
   if (quota) return durationMs(quota);
   const stamp = Date.parse(GOOGLE_RESET_STAMP.exec(message)?.[1] ?? "");
   if (Number.isFinite(stamp)) return stamp - Date.now();
-  const retry = GOOGLE_RETRY_DELAY.exec(message)?.[1];
+  const retry = allowRetryDelay ? GOOGLE_RETRY_DELAY.exec(message)?.[1] : undefined;
   return retry ? durationMs(retry) : 0;
 }
 
-export function providerResetDelayMs(message: string): number | null {
+export function providerResetDelayMs(message: string, options: { allowRetryDelay?: boolean } = {}): number | null {
   const named = RESET_DELAY.exec(message)?.[1];
-  const delay = named ? durationMs(named) : googleResetDelayMs(message);
+  const delay = named ? durationMs(named) : googleResetDelayMs(message, options.allowRetryDelay ?? true);
   return delay > 0 ? delay : null;
 }
 

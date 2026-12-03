@@ -28,6 +28,7 @@ import {
   resolveCoderFolder,
 } from "./coder-relay-rules";
 import { approvalTextReason } from "./owner-approval-rules";
+import { isUsageLimitDiagnostic } from "./provider-diagnostics";
 import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 import { ToolOperationFailed } from "./tool-operation";
 import { endWorkRun, startWorkRun } from "./work-run-cards";
@@ -175,7 +176,7 @@ export interface PersonalToolContext {
   grantedFolders: readonly string[];
   fullAccess: boolean;
   ownerFullAccess: boolean;
-  providerState(provider: CoderProvider): CoderProviderState;
+  providerState(provider: CoderProvider, model?: string): CoderProviderState;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
   folderRefusal(folder: string): Effect.Effect<FolderRefusal | null>;
   grantFolder(folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
@@ -194,6 +195,9 @@ function coderReportText(report: CoderRunReport): string {
     `Coder report (Marion Agent note): ${report.label}, ${report.model}, run ${report.runId}.`,
     `Status: ${report.status}`,
     ...(report.error ? [`Error: ${report.error}`] : []),
+    ...(report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error)
+      ? ["The requested provider hit its usage limit. Check what this run already changed before reissuing any work."]
+      : []),
     "Result:",
     body || "(no answer)",
   ].join("\n");
@@ -221,7 +225,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   const parsed = askCoderToolSchema.safeParse(params.arguments ?? {});
   if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
   const input = parsed.data;
-  const decision = decideCoderRun(input, context.providerState(input.provider));
+  const decision = decideCoderRun(input, context.providerState(input.provider, input.model));
   if (decision.kind === "refuse") return marionToolFailure(decision.message);
   const access = yield* coderFolder(input.folder, context);
   if ("error" in access) return marionToolFailure(access.error);
@@ -263,6 +267,8 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     step: { kind: "start", detail: folder },
   });
   const mcpServers = input.provider === "claude" ? yield* context.coderMcpServers() : {};
+  const dispatchDecision = decideCoderRun(input, context.providerState(input.provider, decision.model));
+  if (dispatchDecision.kind === "refuse") return marionToolFailure(dispatchDecision.message);
   let done = false;
   let latest: CoderRunUsage | null = null;
   const progress = (usage: CoderRunUsage) => {

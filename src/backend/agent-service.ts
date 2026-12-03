@@ -343,6 +343,7 @@ import { TurnContext } from "./agent/turn-context";
 import { type AgentBrowserHost, FAILOVER_CAUSES, isStreamingDelta, TurnLifecycle } from "./agent/turn-lifecycle";
 import type { UniversalTeamSource } from "./agent/universal-team-source";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
+import { UsageLimitCheckpoints } from "./agent/usage-limit-checkpoints";
 import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
@@ -1801,6 +1802,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#usageLimits = new UsageLimitGate({
       store,
+      checkpoints: new UsageLimitCheckpoints(join(store.database.userDataPath, "usage-limit-checkpoints.json")),
       hooks: {
         emit: (event) => this.#emit(event),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
@@ -2220,10 +2222,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         agentModels: (choice) => this.#agentModels(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
-        coderUsageLimit: (provider, model) => ({
-          limited: !this.#usageLimitReady({ provider, model }),
-          resetsAt: this.#usageLimits.resetsAt(usageLimitOf({ provider, model })),
-        }),
+        coderUsageLimit: (provider, model) => {
+          const limit = usageLimitOf({ provider, model });
+          const resetSeconds = this.#usageLimits.resetsAt(limit);
+          return {
+            limited: this.#usageLimits.isLimited(limit) || this.#usageLimits.isSpent(limit),
+            resetsAt: resetSeconds === null ? null : resetSeconds * 1_000,
+          };
+        },
         deliverAgentReport: (agentId, text, idempotencyKey) => this.#deliverAgentReport(agentId, text, idempotencyKey),
         agentFolderRefusal: (agentId, folder) => agentFolderRefusal(this.#folderGrantHost(), agentId, folder),
         grantAgentFolder: (agentId, folder) => grantAgentFolder(this.#folderGrantHost(), agentId, folder),
@@ -5800,6 +5806,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "reconcile provider sessions", cause: failure.cause }),
         ),
       );
+    yield* this.#usageLimits.restore((agentId) => this.#hasWaitingWork(agentId));
     yield* lifecycleStep("recover agent state", () => {
       this.#boot.recoverPersistedTurns();
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();

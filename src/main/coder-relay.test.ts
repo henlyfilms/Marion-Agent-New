@@ -180,6 +180,59 @@ describe("CoderRelay", () => {
     expect(commands.map((entry) => entry.command.program)).toEqual(["codex"]);
   });
 
+  it("preserves partial results and the pinned provider after a nested quota failure", async () => {
+    const folder = await tempFolder();
+    const error = "You've hit your usage limit.";
+    const stdout = [
+      { type: "thread.started", thread_id: "session-1" },
+      { type: "item.completed", item: { type: "agent_message", text: "Edited the first file." } },
+      { type: "turn.failed", error: { message: error } },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n");
+    const { commands, runner } = fakeRunner([{ exitCode: 1, stdout, stderr: "" }]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder, { provider: "codex", model: "gpt-6.2-sol" }), report.finished));
+    expect(await report.promise).toMatchObject({ status: "failed", error, text: "Edited the first file." });
+    expect(commands.map((entry) => entry.command.program)).toEqual(["codex"]);
+
+    const restarted = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    await Effect.runPromise(restarted.load());
+    expect(commands).toHaveLength(1);
+
+    const continued = waitForReport();
+    await Effect.runPromise(
+      restarted.start(
+        run(folder, {
+          provider: "codex",
+          model: "gpt-6.2-sol",
+          prompt: "Inspect the first file, then finish the rest.",
+        }),
+        continued.finished,
+      ),
+    );
+    await continued.promise;
+    expect(commands).toHaveLength(2);
+    expect(commands[1]?.command.args.slice(-3)).toEqual([
+      "resume",
+      "session-1",
+      "Inspect the first file, then finish the rest.",
+    ]);
+  });
+
+  it("reports Gemini quota failure from a formatted CLI result without switching providers", async () => {
+    const folder = await tempFolder();
+    const error = "Quota exhausted. Resets in 2 hours 40 minutes.";
+    const stdout = JSON.stringify({ session_id: "session-1", error: { message: error, code: 429 } }, null, 2);
+    const { commands, runner } = fakeRunner([{ exitCode: 1, stdout, stderr: "" }]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder, { provider: "gemini", model: "gemini-4-neon" }), report.finished));
+    expect(await report.promise).toMatchObject({ status: "failed", error, provider: "gemini" });
+    expect(commands.map((entry) => entry.command.program)).toEqual(["gemini"]);
+  });
+
   it("refuses a folder that does not exist", async () => {
     const folder = await tempFolder();
     const relay = new CoderRelay({

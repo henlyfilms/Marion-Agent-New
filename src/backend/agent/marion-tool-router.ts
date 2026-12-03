@@ -2159,9 +2159,9 @@ export class MarionToolRouter {
         grantedFolders: effectiveAgentFolders(agent),
         fullAccess: !agentWorkspaceConfined(agent),
         ownerFullAccess: this.#approvalAutomation.fullAccess(),
-        providerState: (provider) => {
+        providerState: (provider, model) => {
           const chosen = CODER_DEFAULTS[provider];
-          const limit = this.#hooks.coderUsageLimit?.(chosen.agentProvider, chosen.model) ?? {
+          const limit = this.#hooks.coderUsageLimit?.(chosen.agentProvider, model ?? chosen.model) ?? {
             limited: false,
             resetsAt: null,
           };

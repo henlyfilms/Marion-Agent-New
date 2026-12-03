@@ -47,7 +47,7 @@ import type { MailboxSync } from "./mailbox-sync";
 import type { MemoryHold } from "./memory-hold";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
-import { isPlanLimitDiagnostic, providerResetDelayMs } from "./provider-diagnostics";
+import { isAntigravityPlanLimit, isPlanLimitDiagnostic, providerResetDelayMs } from "./provider-diagnostics";
 import type { ProviderRuntime } from "./provider-runtime";
 import type { RoutineScheduler } from "./routine-scheduler";
 import { RoutineStartRetry } from "./routine-start-retry";
@@ -1303,15 +1303,19 @@ export class DrainScheduler {
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
-          if (isPlanLimitDiagnostic(reason)) {
+          const geminiPlanLimit =
+            !channelDelivery && recipient?.provider === "antigravity" && isAntigravityPlanLimit(reason);
+          if (isPlanLimitDiagnostic(reason) || geminiPlanLimit) {
+            const delay = geminiPlanLimit ? providerResetDelayMs(reason, { allowRetryDelay: false }) : null;
+            const resetsAt = delay === null ? null : Math.ceil((Date.now() + delay) / 1_000);
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
-              yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel);
+              yield* this.#usageLimits.reached(delivery.recipientAgentId, resetsAt, requestedModel);
               return;
             }
-            yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel);
+            yield* this.#usageLimits.reached(delivery.recipientAgentId, resetsAt, requestedModel);
             if (
               context.resumeAfterUsageLimit &&
               this.#hooks.mayContinueOnBackup(delivery.recipientAgentId) &&

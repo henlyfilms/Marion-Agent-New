@@ -30,7 +30,6 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
-const { providerResetDelayMs } = await import("../src/backend/agent/provider-diagnostics");
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -41,7 +40,7 @@ if (process.argv[2] === "--version") {
 }
 const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringify(entry) + NL);
 const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
-const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-flash"];
+const MODELS = ["gemini-quota-a", "gemini-quota-b", "gemini-quota-c", "gemini-quota-d", "gemini-quota-e", "gemini-spent", "gemini-rate", "gemini-rate-b", "gemini-net", "gemini-gone", "gemini-gone-b", "gemini-gone-c", "gemini-gone-d", "gemini-license", "gemini-credits-a", "gemini-credits-b", "gemini-lost", "gemini-reset", "gemini-reset-b", "gemini-reset-c", "gemini-reset-d", "gemini-flash"];
 const models = { availableModels: MODELS.map((modelId) => ({ modelId, name: modelId })) };
 const current = new Map();
 const setup = (sessionId) => ({ sessionId, models: { ...models, currentModelId: current.get(sessionId) ?? MODELS[0] } });
@@ -68,7 +67,12 @@ function handle(message) {
     const license = model === "gemini-license" && text.includes("LICENSE-NOW");
     const credits = model.startsWith("gemini-credits-") && text.includes("CREDITS-NOW");
     const lost = model === "gemini-lost" && text.includes("LOST-NOW");
-    const reset = model === "gemini-reset" && text.includes("RESET-NOW");
+    const reset = model.startsWith("gemini-reset") && text.includes("RESET-NOW");
+    const wrote = text.includes("WRITE-FIRST") && !text.includes(${JSON.stringify(CONTINUATION)});
+    if (wrote) {
+      fs.appendFileSync(process.env.FAKE_AGY_LOG + ".effect", "write" + NL);
+      update(params.sessionId, { sessionUpdate: "tool_call", toolCallId: "write-" + Date.now(), title: "Write result.txt", kind: "edit", status: "completed", rawInput: { path: "result.txt" } });
+    }
     log({ model, quota: quota || credits || reset, rate: rate || net || gone || license || lost, text });
     if (lost || reset) {
       if (text.includes("ACT-FIRST"))
@@ -196,18 +200,22 @@ function prompts(): Prompt[] {
 
 await mkdir(join(install, "1.5.4", "bin"), { recursive: true });
 await writeFile(fakeAgy, FAKE_AGY, { mode: 0o755 });
-const database = new MarionDatabase(userData);
-const store = new AgentStore(userData, home, database);
-const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const agents = new AgentService({
-  store,
-  mailbox,
-  browser,
-  preferredProvider: "antigravity",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
-});
 const events: AgentEvent[] = [];
-agents.on("event", (event) => events.push(event));
+function newBackend() {
+  const database = new MarionDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "antigravity",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+  });
+  agents.on("event", (event) => events.push(event));
+  return { database, store, mailbox, agents };
+}
+let { database, store, mailbox, agents } = newBackend();
 
 const idle = (agentId: string) =>
   agents
@@ -357,36 +365,172 @@ try {
   );
   lostAfter.passed = true;
 
-  {
-    const name = "quota with a Google reset delay, no backup";
+  async function createReporter(name: string, model: string) {
     const agent = await runCauseEffect(
       agents.createAgent({
         name,
-        description: "Checks a Google reset delay.",
-        avatarSeed: "gemini-reset",
+        description: "Checks a Google quota rejection.",
+        avatarSeed: model,
         avatarHue: null,
         provider: "antigravity",
-        model: "gemini-reset",
+        model,
         initialMessage: "Hello.",
       }),
     );
     await waitFor(`${name}: the first turn`, () => idle(agent.id));
-    const receipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "RESET-NOW" }));
-    const deliveryId = receipt.deliveries[0]?.id;
-    assert.ok(deliveryId, `${name}: the message has a delivery`);
-    const error = await waitFor(`${name}: the error`, () => mailbox.getDelivery(deliveryId)?.delivery.error);
-    const resetDelayMs = providerResetDelayMs(error);
-    report.cases.push({
-      name,
-      status: mailbox.getDelivery(deliveryId)?.delivery.status ?? "unknown",
-      model: "gemini-reset",
-      prompts: [],
-      errors: 0,
-      passed: resetDelayMs === 3_600_000,
-    });
-    assert.ok(error.includes("quotaResetDelay:1h0m0s"), `${name}: the error keeps Google's reset delay: ${error}`);
-    assert.equal(resetDelayMs, 3_600_000, `${name}: the hold uses quotaResetDelay, not retryDelay`);
+    return agent;
   }
+
+  const requester = await createReporter("Requester", BACKUP);
+  const reporter = await createReporter("Reporter", "gemini-reset");
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: reporter.id,
+      backupModels: { automatic: true, order: [{ provider: "antigravity", model: "gemini-reset-b" }] },
+    }),
+  );
+  const delegatedText = "WRITE-FIRST RESET-NOW. Preserve this delegated request.";
+  const parkedAt = Date.now();
+  const delegatedEvents = events.length;
+  const delegated = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: requester.id },
+      recipientAgentIds: [reporter.id],
+      text: delegatedText,
+      expectsReply: true,
+    }),
+  );
+  const delegatedId = delegated.deliveries[0]?.id;
+  assert.ok(delegatedId);
+  agents.turnLimitsChanged();
+  const held = await waitFor("both reporter models to reach quota", () => {
+    const snapshot = agents.getRuntimeSnapshot();
+    if (
+      !snapshot.usageLimitedModels?.some(({ model }) => model === "gemini-reset") ||
+      !snapshot.usageLimitedModels?.some(({ model }) => model === "gemini-reset-b") ||
+      mailbox.getDelivery(delegatedId)?.delivery.status !== "queued"
+    )
+      return null;
+    return snapshot.usageLimits?.find(({ agentId }) => agentId === reporter.id);
+  });
+  assert.ok(held.resetsAt !== null && held.resetsAt * 1000 - parkedAt >= 3_600_000);
+  assert.equal(mailbox.hasReplyFrom(reporter.id, delegated.messageId), false);
+  const parked = mailbox.getDelivery(delegatedId);
+  assert.equal(parked?.delivery.text, delegatedText);
+  assert.ok(parked?.resumeAfterUsageLimit?.workSteps.includes("Write result.txt"));
+  const knownHold = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: requester.id },
+      recipientAgentIds: [reporter.id],
+      text: "Preflight checks the existing quota hold.",
+    }),
+  );
+  const preflightId = knownHold.deliveries[0]?.id;
+  assert.ok(preflightId);
+  agents.turnLimitsChanged();
+  assert.equal(mailbox.getDelivery(preflightId)?.delivery.status, "queued");
+  assert.equal(prompts().filter(({ text }) => text.includes(delegatedText)).length, 2);
+
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: reporter.id,
+      backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
+    }),
+  );
+  await waitFor(
+    "the original delegation to finish",
+    () => mailbox.getDelivery(delegatedId)?.delivery.status === "completed",
+  );
+  await waitFor(
+    "the request held at preflight to finish",
+    () => mailbox.getDelivery(preflightId)?.delivery.status === "completed",
+  );
+  const attempts = prompts().filter(({ text }) => text.includes(delegatedText));
+  assert.deepEqual(
+    attempts.map(({ model, text }) => [model, text.includes(CONTINUATION)]),
+    [
+      ["gemini-reset", false],
+      ["gemini-reset-b", true],
+      [BACKUP, true],
+    ],
+  );
+  const preflightAttempts = prompts().filter(({ text }) => text.includes("Preflight checks the existing quota hold."));
+  assert.deepEqual(
+    preflightAttempts.map(({ model }) => model),
+    [BACKUP],
+  );
+  assert.equal(readFileSync(`${logPath}.effect`, "utf8"), "write\n");
+  assert.ok(!events.slice(delegatedEvents).some((event) => event.type === "error" && event.agentId === reporter.id));
+  report.cases.push({
+    name: "delegated quota after an effect, all models limited, and preflight",
+    status: "completed",
+    model: BACKUP,
+    prompts: attempts.map(({ model, quota, rate, text }) => ({
+      model,
+      quota,
+      rate,
+      continuation: text.includes(CONTINUATION),
+      workSteps: text.includes("Write result.txt"),
+    })),
+    errors: 0,
+    passed: true,
+  });
+
+  const routineReporter = await createReporter("Routine Reporter", "gemini-reset-c");
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: routineReporter.id,
+      backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
+    }),
+  );
+  const routine = agents.createRoutine({
+    agentId: routineReporter.id,
+    name: "Quota routine",
+    instruction: "WRITE-FIRST RESET-NOW. Finish this routine.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+    runIn: "thread",
+    limitPolicy: "wait",
+  });
+  const routineEvents = events.length;
+  const run = await runCauseEffect(agents.testRoutine({ agentId: routineReporter.id, routineId: routine.id }));
+  assert.ok(run.deliveryId);
+  const routineDelivery = run.deliveryId;
+  await waitFor(
+    "the original routine delivery to finish",
+    () => mailbox.getDelivery(routineDelivery)?.delivery.status === "completed",
+  );
+  const routineAttempts = prompts().filter(({ text }) => text.includes(routine.instruction));
+  assert.deepEqual(
+    routineAttempts.map(({ model, text }) => [model, text.includes(CONTINUATION)]),
+    [
+      ["gemini-reset-c", false],
+      [BACKUP, true],
+    ],
+  );
+  assert.ok(
+    routineAttempts[1]?.text.includes("Write result.txt"),
+    "The routine continuation carries its completed write.",
+  );
+  assert.equal(readFileSync(`${logPath}.effect`, "utf8"), "write\nwrite\n");
+  assert.ok(
+    !events.slice(routineEvents).some((event) => event.type === "error" && event.agentId === routineReporter.id),
+  );
+  report.cases.push({
+    name: "routine quota after a tool completes",
+    status: "completed",
+    model: BACKUP,
+    prompts: routineAttempts.map(({ model, quota, rate, text }) => ({
+      model,
+      quota,
+      rate,
+      continuation: text.includes(CONTINUATION),
+      workSteps: text.includes("Write result.txt"),
+    })),
+    errors: 0,
+    passed: true,
+  });
 
   for (const [name, model, text] of [
     ["dropped connection before work", "gemini-net", "NET-NOW"],
@@ -519,6 +663,68 @@ try {
   assert.equal(channelCase.status, "completed", `${channelCase.name}: the next channel task completes`);
   assert.equal(channelCase.model, BACKUP, `${channelCase.name}: the agent is on the backup model`);
   channelCase.passed = true;
+
+  const restarting = await createReporter("Restart Reporter", "gemini-reset-d");
+  const restartText = "WRITE-FIRST RESET-NOW. Resume this request after restart.";
+  const restartEvents = events.length;
+  const restartReceipt = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: requester.id },
+      recipientAgentIds: [restarting.id],
+      text: restartText,
+      expectsReply: true,
+    }),
+  );
+  const restartId = restartReceipt.deliveries[0]?.id;
+  assert.ok(restartId);
+  agents.turnLimitsChanged();
+  await waitFor(
+    "the restart request to park",
+    () =>
+      mailbox.getDelivery(restartId)?.delivery.status === "queued" &&
+      agents.getRuntimeSnapshot().usageLimits?.some(({ agentId }) => agentId === restarting.id),
+  );
+  await runCauseEffect(agents.stop());
+  database.close();
+  ({ database, store, mailbox, agents } = newBackend());
+  await runCauseEffect(agents.initialize());
+  assert.ok(agents.getRuntimeSnapshot().usageLimits?.some(({ agentId }) => agentId === restarting.id));
+  assert.equal(mailbox.getDelivery(restartId)?.delivery.status, "queued");
+  assert.equal(prompts().filter(({ text }) => text.includes(restartText)).length, 1);
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: restarting.id,
+      backupModels: { automatic: true, order: [{ provider: "antigravity", model: BACKUP }] },
+    }),
+  );
+  await waitFor(
+    "the parked request to finish after restart",
+    () => mailbox.getDelivery(restartId)?.delivery.status === "completed",
+  );
+  const restartPrompts = prompts().filter(({ text }) => text.includes(restartText));
+  assert.deepEqual(
+    restartPrompts.map(({ quota, text }) => [quota, text.includes(CONTINUATION), text.includes("Write result.txt")]),
+    [
+      [true, false, false],
+      [false, true, true],
+    ],
+  );
+  assert.equal(readFileSync(`${logPath}.effect`, "utf8"), "write\nwrite\nwrite\n");
+  assert.ok(!events.slice(restartEvents).some((event) => event.type === "error" && event.agentId === restarting.id));
+  report.cases.push({
+    name: "parked delegation through backend restart and an available backup",
+    status: "completed",
+    model: BACKUP,
+    prompts: restartPrompts.map(({ model, quota, rate, text }) => ({
+      model,
+      quota,
+      rate,
+      continuation: text.includes(CONTINUATION),
+      workSteps: text.includes("Write result.txt"),
+    })),
+    errors: 0,
+    passed: true,
+  });
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
@@ -13,6 +15,7 @@ export const CODER_FOLDERS_FILE = "marion-coder-folders-v1.json";
 
 const ERROR_LIMIT = 500;
 const APPROVED_FOLDER_LIMIT = 200;
+const CODER_SESSION_LIMIT = 200;
 const LIVE_USAGE_INTERVAL_MS = 10_000;
 const PARTIAL_LINE_LIMIT = 4 * 1024 * 1024;
 
@@ -28,6 +31,25 @@ function decodeApprovals(parsed: unknown): CoderFolderApprovals | null {
   for (const [agentId, list] of Object.entries(parsed.folders))
     if (Array.isArray(list)) folders[agentId] = list.filter(isString).slice(0, APPROVED_FOLDER_LIMIT);
   return { folders };
+}
+
+interface CoderSessionCheckpoints {
+  sessions: Record<string, string>;
+}
+
+function decodeSessionCheckpoints(parsed: unknown): CoderSessionCheckpoints | null {
+  if (!isDynamicRecord(parsed) || parsed.version !== 1 || !isDynamicRecord(parsed.sessions)) return null;
+  const entries = Object.entries(parsed.sessions)
+    .filter((entry): entry is [string, string] => {
+      const [key, session] = entry;
+      return /^[a-f0-9]{64}$/u.test(key) && isString(session) && isCoderSessionId(session);
+    })
+    .slice(-CODER_SESSION_LIMIT);
+  return { sessions: Object.fromEntries(entries) };
+}
+
+function isCoderSessionId(value: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,255}$/iu.test(value);
 }
 
 export interface CoderRelayOptions {
@@ -48,6 +70,7 @@ interface ActiveRun {
 
 export class CoderRelay implements CoderHost {
   readonly #approvals: PreferenceStore<CoderFolderApprovals>;
+  readonly #checkpoints: PreferenceStore<CoderSessionCheckpoints>;
   readonly #runner: CoderProcessRunner;
   readonly #stateDirectory: string;
   readonly #finished: CoderRelayOptions["finished"];
@@ -62,6 +85,11 @@ export class CoderRelay implements CoderHost {
       defaultValue: { folders: {} },
       decode: decodeApprovals,
     });
+    this.#checkpoints = new PreferenceStore({
+      path: join(dirname(options.path), "marion-coder-sessions-v1.json"),
+      defaultValue: { sessions: {} },
+      decode: decodeSessionCheckpoints,
+    });
     this.#runner = options.runner;
     this.#stateDirectory = options.stateDirectory;
     this.#finished = options.finished;
@@ -70,7 +98,19 @@ export class CoderRelay implements CoderHost {
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
-    return this.#approvals.load();
+    return this.#approvals
+      .load()
+      .pipe(
+        Effect.andThen(
+          this.#checkpoints
+            .load()
+            .pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => logger.warn("Could not load coder session checkpoints.", { error: failure.cause })),
+              ),
+            ),
+        ),
+      );
   }
 
   folderApproved(agentId: string, folder: string): boolean {
@@ -108,8 +148,12 @@ export class CoderRelay implements CoderHost {
     if (!folder.isDirectory())
       return yield* new ToolOperationFailed({ cause: new Error(`${run.folder} is not a folder.`) });
     const { runId } = run;
-    const sessionKey = [run.agentId, run.provider, run.folder].join("\u0000");
-    const resumeId = run.newSession ? null : (this.#sessions.get(sessionKey) ?? null);
+    const sessionKey = createHash("sha256")
+      .update(JSON.stringify([run.agentId, run.provider, run.folder]))
+      .digest("hex");
+    const resumeId = run.newSession
+      ? null
+      : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
     const controller = new AbortController();
     this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller });
     const startedAt = Date.now();
@@ -137,26 +181,28 @@ export class CoderRelay implements CoderHost {
     );
     const work = execution.pipe(
       Effect.result,
-      Effect.map((outcome): CoderRunReport => {
+      Effect.flatMap((outcome): Effect.Effect<CoderRunReport> => {
         if (Result.isFailure(outcome))
-          return {
+          return Effect.succeed({
             ...base,
             status: controller.signal.aborted ? "stopped" : "failed",
             text: "",
             error: outcome.failure.message.slice(0, ERROR_LIMIT),
             usage: null,
-          };
+          });
         const parsed = parseCoderOutput(run.provider, outcome.success.stdout, run.model);
-        if (parsed.sessionId) this.#sessions.set(sessionKey, parsed.sessionId);
         const failed = outcome.success.exitCode !== 0 || parsed.error !== null;
         const errorText = parsed.error ?? (outcome.success.stderr.trim() || `Exit code ${outcome.success.exitCode}`);
-        return {
+        const report: CoderRunReport = {
           ...base,
           status: failed ? "failed" : "completed",
           text: parsed.text,
           error: failed ? errorText.slice(0, ERROR_LIMIT) : null,
           usage: parsed.usage,
         };
+        return parsed.sessionId && isCoderSessionId(parsed.sessionId) && run.provider !== "gemini"
+          ? this.#saveSession(sessionKey, parsed.sessionId).pipe(Effect.as(report))
+          : Effect.succeed(report);
       }),
       Effect.tap((report) =>
         Effect.sync(() => {
@@ -168,6 +214,22 @@ export class CoderRelay implements CoderHost {
     );
     Effect.runFork(work);
   });
+
+  #saveSession(key: string, session: string): Effect.Effect<void> {
+    this.#sessions.set(key, session);
+    return this.#checkpoints
+      .update(({ sessions }) => {
+        const { [key]: _previous, ...earlier } = sessions;
+        const entries = [...Object.entries(earlier), [key, session]].slice(-CODER_SESSION_LIMIT);
+        return { sessions: Object.fromEntries(entries) };
+      })
+      .pipe(
+        Effect.asVoid,
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("Could not save a coder session checkpoint.", { error: failure.cause })),
+        ),
+      );
+  }
 
   #mcpConfigFile(run: CoderRunStart): Effect.Effect<string | null> {
     if (run.provider !== "claude" || Object.keys(run.mcpServers).length === 0) return Effect.succeed(null);

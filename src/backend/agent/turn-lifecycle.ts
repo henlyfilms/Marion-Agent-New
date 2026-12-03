@@ -90,6 +90,7 @@ import { PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { codexAppNeedsAutoReview } from "./prompts";
 import {
   GEMINI_INVALID_CREDENTIALS,
+  isAntigravityPlanLimit,
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
   isImageCountDiagnostic,
@@ -1705,7 +1706,17 @@ export class TurnLifecycle {
         const error = getRecord(params, "error");
         const message = getString(params, "message") ?? getString(error, "message") ?? "";
         const reportedCause = isRecord(params) && isCauseCode(params.causeCode) ? params.causeCode : null;
-        const causeCode = reportedCause ?? classifyFailure(error ?? message);
+        const errorTurnId = getString(params, "turnId");
+        const geminiPlanLimit =
+          notification.method === "error" &&
+          source.provider === "antigravity" &&
+          errorTurnId !== null &&
+          this.#runningTurns.get(errorTurnId)?.client === source &&
+          isAntigravityPlanLimit(message) &&
+          agentId !== undefined &&
+          threadId !== null &&
+          this.#conversation.channelForThread(this.#conversation.publicThreadId(agentId, threadId)) === null;
+        const causeCode = geminiPlanLimit ? "usage_limit" : (reportedCause ?? classifyFailure(error ?? message));
         if (notification.method === "warning" && isNonActionableCodexWarning(message)) {
           logger.info("A provider warning needs no action.", {
             provider: source.provider,
@@ -1714,25 +1725,18 @@ export class TurnLifecycle {
           return;
         }
         if (isRecord(params) && params.willRetry === true) {
-          const retriedTurnId = getString(params, "turnId");
-          if (
-            agentId &&
-            threadId &&
-            retriedTurnId &&
-            this.#compaction.providerRetried(agentId, threadId, retriedTurnId)
-          )
+          if (agentId && threadId && errorTurnId && this.#compaction.providerRetried(agentId, threadId, errorTurnId))
             return;
           const details = getString(error, "additionalDetails");
           this.#providerRetried(
             agentId,
             threadId,
-            getString(params, "turnId"),
+            errorTurnId,
             source.provider,
             modelAtCapacity(error, details) ? (details ?? message) : null,
           );
           return;
         }
-        const errorTurnId = getString(params, "turnId");
         if (
           notification.method === "error" &&
           causeCode === "empty_answer" &&
@@ -1780,6 +1784,7 @@ export class TurnLifecycle {
           if (backupReadyAt !== null) this.#limitedTurns.set(errorTurnId, backupReadyAt);
         }
         if (
+          geminiPlanLimit ||
           error?.codexErrorInfo === "usageLimitExceeded" ||
           (isUsageLimitDiagnostic(message) &&
             ((source.provider !== "antigravity" &&
@@ -1791,13 +1796,14 @@ export class TurnLifecycle {
           (errorTurnId !== null && this.#limitedTurns.has(errorTurnId))
         ) {
           const planLimit =
+            geminiPlanLimit ||
             isPlanLimitDiagnostic(message) ||
             (error?.codexErrorInfo === "usageLimitExceeded" && !isBalanceDiagnostic(message));
           if (planLimit && notification.method === "error" && errorTurnId && this.#runningTurns.has(errorTurnId)) {
             const resetDelayMs =
               agentProviderDescriptor(source.provider).reportsUsage && source.provider !== "antigravity"
                 ? null
-                : providerResetDelayMs(message);
+                : providerResetDelayMs(message, { allowRetryDelay: !geminiPlanLimit });
             const namedReset =
               resetDelayMs === null ? null : Math.ceil((Date.now() + resetDelayMs + TEXT_RESET_MARGIN_MS) / 1_000);
             this.#limitedTurns.set(errorTurnId, this.#limitedTurns.get(errorTurnId) ?? namedReset);
@@ -2459,15 +2465,18 @@ export class TurnLifecycle {
               .filter((step) => step.kind === "tool")
               .map(
                 (step) =>
-                  `${step.command ?? step.text ?? "tool"} (${step.endedAt === null ? "interrupted" : step.failed ? "failed" : "completed"})`,
+                  `${step.command ?? toolOutcomes.get(step.id)?.tool ?? step.text ?? "tool"} (${step.endedAt === null ? "interrupted" : step.failed ? "failed" : "completed"})`,
               )
               .join("\n")
           : "";
         return {
           turnId,
           previousTurnIds: [turnId],
-          workSteps: this.#hooks.redactMcp(
-            workSteps || (traceSteps ? `Full tool results are unavailable. Verify the saved work.\n${traceSteps}` : ""),
+          workSteps: redactText(
+            this.#hooks.redactMcp(
+              workSteps ||
+                (traceSteps ? `Full tool results are unavailable. Verify the saved work.\n${traceSteps}` : ""),
+            ),
           ),
         };
       });
@@ -3717,11 +3726,11 @@ export class TurnLifecycle {
         failed,
         text: toolProgress,
         error: failure,
+        tool: toolCallName(item),
         ...toolTraceDetail(item),
         ...(this.#hooks.checkFinish === undefined
           ? {}
           : {
-              tool: toolCallName(item),
               result: completed ? toolResultText(item, (text) => redactText(this.#hooks.redactMcp(text))) : null,
             }),
       });
