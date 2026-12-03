@@ -7,7 +7,19 @@ import { expect, it, vi } from "vitest";
 import { UsageLimitCheckpoints } from "./usage-limit-checkpoints";
 import { UsageLimitGate } from "./usage-limit-gate";
 
-it("restores parked work and wakes it once after a verified reset", async () => {
+const healthyWindow = {
+  id: "codex",
+  primary: { usedPercent: 0, windowDurationMins: 300, resetsAt: null },
+  secondary: null,
+};
+
+it.each<{ evidence: string; reading: AccountUsage | null }>([
+  { evidence: "missing usage", reading: null },
+  {
+    evidence: "a healthy window mixed with a failed quota read",
+    reading: { limits: [healthyWindow, { id: "model-limit", primary: null, secondary: null, readFailed: true }] },
+  },
+])("keeps restored work parked with $evidence until quota is confirmed", async ({ reading: firstReading }) => {
   const folder = await mkdtemp(join(tmpdir(), "marion-quota-checkpoint-"));
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const now = Date.UTC(2026, 11, 3, 6);
@@ -31,7 +43,7 @@ it("restores parked work and wakes it once after a verified reset", async () => 
     avatarUrl: null,
   };
   const resetsAt = now / 1_000 + 60;
-  let reading: AccountUsage | null = null;
+  let reading = firstReading;
   const readUsage = vi.fn(() => Effect.succeed(reading));
   const scheduleDrain = vi.fn();
   let resolveRelease: () => void = () => {};
@@ -69,9 +81,7 @@ it("restores parked work and wakes it once after a verified reset", async () => 
     expect(restored.mayDrain(agent.id)).toBe(false);
     expect(scheduleDrain).not.toHaveBeenCalled();
 
-    reading = {
-      limits: [{ id: "codex", primary: { usedPercent: 0, windowDurationMins: 300, resetsAt: null }, secondary: null }],
-    };
+    reading = { limits: [healthyWindow, { ...healthyWindow, id: "model-limit" }] };
     await vi.advanceTimersByTimeAsync(15 * 60_000);
     await released;
 

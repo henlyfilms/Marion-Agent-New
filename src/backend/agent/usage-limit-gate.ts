@@ -452,7 +452,10 @@ export class UsageLimitGate {
     );
     if (this.#limits.get(key) !== limit) return null;
     if (limit.resetsAt !== null) return limit.resetsAt;
-    if (!usage?.limits.some((reading) => !reading.readFailed && (reading.primary || reading.secondary)))
+    if (
+      !usage?.limits.length ||
+      usage.limits.some((reading) => reading.readFailed || (!reading.primary && !reading.secondary))
+    )
       return undefined;
     const resetsAt = spentWindowReset(usage);
     if (resetsAt === null) return hasSpentWindow(usage) ? undefined : null;
