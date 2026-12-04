@@ -9,7 +9,8 @@ import {
   GEMINI_INVALID_ARGUMENT,
   GEMINI_INVALID_CREDENTIALS,
   GEMINI_UNREADABLE_HISTORY,
-  GOOGLE_RESET_FIELDS,
+  GOOGLE_QUOTA_DETAILS,
+  isAntigravityPlanLimit,
 } from "./agent/provider-diagnostics";
 import { getRecord, getString, isRecord } from "./protocol";
 
@@ -114,10 +115,10 @@ function geminiRequestFailureText(key: GeminiRequestFailureKey, text: string, fu
   if (key === "error.provider.antigravityNetwork")
     return sourceText(key, { cause: GEMINI_NETWORK_FAILURE.exec(text)?.[0] ?? "" });
   const detail = shownFailureDetail(text);
-  const resets = Array.from(fullText.matchAll(GOOGLE_RESET_FIELDS), ([field]) => field).filter(
+  const quotaDetails = Array.from(fullText.matchAll(GOOGLE_QUOTA_DETAILS), ([field]) => field).filter(
     (field) => !detail.includes(field),
   );
-  return sourceText(key, { detail: resets.length > 0 ? `${detail}\n${resets.join(" ")}` : detail });
+  return sourceText(key, { detail: quotaDetails.length > 0 ? `${detail}\n${quotaDetails.join(" ")}` : detail });
 }
 
 function geminiAnswerFailure(answer: string): { message: string; key: GeminiRequestFailureKey | null } {
@@ -130,7 +131,9 @@ function geminiAnswerFailure(answer: string): { message: string; key: GeminiRequ
     return { message: sourceText("error.provider.antigravityConnectionLost"), key: null };
   if (GEMINI_UNREADABLE_HISTORY.test(text))
     return { message: GEMINI_API_ERROR_MESSAGE.exec(text)?.[1] ?? text, key: null };
-  const key = GEMINI_REQUEST_FAILURES.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
+  const key = isAntigravityPlanLimit(text)
+    ? "error.provider.antigravityQuotaReached"
+    : (GEMINI_REQUEST_FAILURES.find(([, pattern]) => pattern.test(text))?.[0] ?? null);
   const logged = GEMINI_EXECUTOR_ERROR.test(text);
   if (key) {
     const shown =

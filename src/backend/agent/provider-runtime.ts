@@ -569,8 +569,8 @@ export class ProviderRuntime implements ProviderPort {
               ([agentId, confined]) => this.#stopConfined(agentId, confined).pipe(Effect.ignore),
               { concurrency: "unbounded", discard: true },
             ),
-          readUsage: (client, model) =>
-            this.#refreshUsage(client, model, false).pipe(
+          readUsage: (client, model, reservation) =>
+            this.#refreshUsage(client, model, false, reservation).pipe(
               Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
             ),
           readModels: (client) => {
@@ -1000,9 +1000,13 @@ export class ProviderRuntime implements ProviderPort {
     return this.#preferredModel;
   }
 
+  quotaAccountId(provider: AgentProvider, accountId: string | undefined): string | null {
+    return this.#providerAccounts?.account(provider, accountId)?.id ?? null;
+  }
+
   readonly usage = Effect.fn("ProviderRuntime.usage")(function* (
     this: ProviderRuntime,
-    scope?: { provider: AgentProvider; model: string; accountId?: string },
+    scope?: { provider: AgentProvider; model: string; accountId?: string; reservation?: true },
     only?: AgentProvider,
   ) {
     const deadline = Effect.timeoutOrElse({
@@ -1138,21 +1142,25 @@ export class ProviderRuntime implements ProviderPort {
       );
       return { limits: structuredClone([...collected.values()]) };
     }
-    if (!accountUsageCoversModel(scope.provider, scope.model)) return { limits: [] };
+    if (
+      (scope.reservation && !agentProviderDescriptor(scope.provider).reportsUsage) ||
+      !accountUsageCoversModel(scope.provider, scope.model)
+    )
+      return { limits: [] };
     const account = this.#providerAccounts?.account(scope.provider, scope.accountId);
     if (account && this.#providerAccounts)
       return yield* this.#providerAccounts
-        .usageFor(scope.provider, account.id, scope.model)
-        .pipe(toProviderOperationFailed);
+        .usageFor(scope.provider, account.id, scope.model, scope.reservation)
+        .pipe(toProviderOperationFailed, deadline);
     const client = this.#clients.get(scope.provider);
     const releasedCli = client ? undefined : this.#releasedUsageCli(scope.provider);
     const read = client
-      ? this.#refreshUsage(client, scope.model, false)
+      ? this.#refreshUsage(client, scope.model, false, scope.reservation).pipe(deadline)
       : releasedCli
         ? this.#pacedReleasedUsage(
             scope.provider,
-            scope.model,
-            this.#readReleasedUsage(scope.provider, releasedCli, scope.model).pipe(deadline),
+            scope.reservation ? `${scope.model}\u0000reservation` : scope.model,
+            this.#readReleasedUsage(scope.provider, releasedCli, scope.model, scope.reservation).pipe(deadline),
           )
         : undefined;
     if (!read) return { limits: [] };
@@ -1203,10 +1211,11 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     cli: AgentCliInfo,
     model: string | undefined,
+    reservation = false,
   ) {
     return yield* Effect.acquireUseRelease(
       this.#authenticateClient(provider, cli, { interruptibleStart: true }),
-      ({ client }) => this.#refreshUsage(client, model, false),
+      ({ client }) => this.#refreshUsage(client, model, false, reservation),
       ({ client }) =>
         client.stop().pipe(Effect.ignore, Effect.andThen(this.#hooks.onClientStopped(client)), Effect.ignore),
     );
@@ -4535,6 +4544,7 @@ export class ProviderRuntime implements ProviderPort {
     client: AgentClient,
     model?: string,
     emit = true,
+    reservation = false,
   ) {
     if (client.provider === "codex" && !(yield* this.#readCodexRoute(client))) {
       if (this.#clients.get(client.provider) === client) {
@@ -4547,7 +4557,7 @@ export class ProviderRuntime implements ProviderPort {
     const rateLimits = yield* client
       .request(
         "account/rateLimits/read",
-        client.provider === "codex" ? undefined : { model },
+        client.provider === "codex" ? undefined : { model, ...(reservation ? { reservation } : {}) },
         decodeAccountRateLimitsReadResult,
       )
       .pipe(toProviderOperationFailed);
@@ -4556,12 +4566,12 @@ export class ProviderRuntime implements ProviderPort {
       this.#resetCredits.set(client, available);
       if (this.#clients.get(client.provider) === client) this.#ownResetCredits.set(client.provider, available);
     }
-    const usage = normalizeAccountUsage(rateLimits, client.provider === "codex" ? model : undefined);
+    const usage = normalizeAccountUsage(rateLimits, client.provider === "codex" ? model : undefined, reservation);
     this.#noteCredits(
       client,
       usage.limits.find((limit) => limit.id === client.provider),
     );
-    if (this.#clients.get(client.provider) === client && model === defaultUsageModel(client.provider)) {
+    if (!reservation && this.#clients.get(client.provider) === client && model === defaultUsageModel(client.provider)) {
       this.#keepUsage(client.provider, usage);
       this.#usageGate(client.provider).succeeded();
     }

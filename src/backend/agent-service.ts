@@ -234,9 +234,10 @@ import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
+import { CODER_DEFAULTS, decideCoderRun } from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
-import { ContextCompaction, compactsOnRequest } from "./agent/context-compaction";
+import { ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
 import { ConversationRuntime } from "./agent/conversation-runtime";
 import { CustomEndpoints, toEndpointChangeFailed } from "./agent/custom-endpoints";
@@ -298,7 +299,14 @@ import {
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
 import { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } from "./agent/owner-full-access";
-import type { PersonalToolsHost } from "./agent/personal-tools";
+import type {
+  CoderHost,
+  CoderRecovery,
+  CoderWakeResult,
+  CoderWakeStopReason,
+  ParkedCoderRequest,
+  PersonalToolsHost,
+} from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
 import { ProfileClients } from "./agent/profile-clients";
 import {
@@ -315,6 +323,7 @@ import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } f
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
 import { decideQuotaFallback, type QuotaFallbackDecision, quotaFallbackCandidates } from "./agent/quota-fallback";
+import { QuotaReservations, type QuotaScope } from "./agent/quota-reservations";
 import {
   type FollowsUpOwnAnswer,
   quietRoutineRun,
@@ -343,10 +352,12 @@ import { TurnContext } from "./agent/turn-context";
 import { type AgentBrowserHost, FAILOVER_CAUSES, isStreamingDelta, TurnLifecycle } from "./agent/turn-lifecycle";
 import type { UniversalTeamSource } from "./agent/universal-team-source";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
+import { UsageLimitCheckpoints } from "./agent/usage-limit-checkpoints";
 import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
+import { endWorkRun, startWorkRun } from "./agent/work-run-cards";
 import {
   workflowGenerationError,
   workflowMediaAnswerError,
@@ -656,6 +667,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
   readonly #drain: DrainScheduler;
+  readonly #quota = new QuotaReservations((scope) => this.#drain.quotaReleased(scope));
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
   readonly #liveVoiceRelayed = new Map<string, LiveVoiceRelayed>();
@@ -1801,6 +1813,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#usageLimits = new UsageLimitGate({
       store,
+      checkpoints: new UsageLimitCheckpoints(join(store.database.userDataPath, "usage-limit-checkpoints.json")),
       hooks: {
         emit: (event) => this.#emit(event),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
@@ -1859,6 +1872,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       threads: this.#threads,
       memory: this.#memoryHold,
       usageLimits: this.#usageLimits,
+      readQuota: (scope) => this.#readQuota(scope),
       planContinuation: this.#planContinuation,
       tasks: this.#tasks,
       hooks: {
@@ -2027,6 +2041,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : {}),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
+        quotaTurnStarted: (deliveryId, turnId) => this.#drain.quotaTurnStarted(deliveryId, turnId),
+        quotaTurnEnded: (turnId) => this.#drain.quotaTurnEnded(turnId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
         backupsAtLimit: (agentId) => this.#backupsAtLimit(agentId),
@@ -2220,11 +2236,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         agentModels: (choice) => this.#agentModels(choice),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
-        coderUsageLimit: (provider, model) => ({
-          limited: !this.#usageLimitReady({ provider, model }),
-          resetsAt: this.#usageLimits.resetsAt(usageLimitOf({ provider, model })),
-        }),
-        deliverAgentReport: (agentId, text, idempotencyKey) => this.#deliverAgentReport(agentId, text, idempotencyKey),
+        readCoderQuota: (provider, model) => this.#readQuota({ provider, model, accountId: null }),
+        coderUsageLimit: (provider, model) => {
+          const limit = usageLimitOf({ provider, model });
+          const resetSeconds = this.#usageLimits.resetsAt(limit);
+          return {
+            limited: this.#usageLimits.isLimited(limit) || this.#usageLimits.isSpent(limit),
+            resetsAt: resetSeconds === null ? null : resetSeconds * 1_000,
+          };
+        },
+        settleCoderRun: (agentId, recovery) => this.recoverCoderRun(agentId, recovery),
         agentFolderRefusal: (agentId, folder) => agentFolderRefusal(this.#folderGrantHost(), agentId, folder),
         grantAgentFolder: (agentId, folder) => grantAgentFolder(this.#folderGrantHost(), agentId, folder),
         coderMcpServers: (agentId) =>
@@ -4616,7 +4637,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const move = (choice: AgentModelChoice, reasoningEffort = agent.reasoningEffort) =>
       this.#moveInput(agentId, choice, reasoningEffort);
     const returnTo = agent.usageLimitReturn && this.#returnTarget(agent.usageLimitReturn);
-    if (returnTo && this.#usageLimitReady(returnTo) && this.#usageLimits.returnConfirmed(usageLimitOf(returnTo)))
+    if (
+      returnTo &&
+      this.#usageLimitReady(returnTo) &&
+      (returnTo.cause === "provider-error" || this.#usageLimits.returnConfirmed(usageLimitOf(returnTo)))
+    )
       return {
         input: {
           ...move(returnTo, returnTo.reasoningEffort),
@@ -5569,7 +5594,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #mayCompactOnRequest(agent: AgentSummary): boolean {
     const mode = this.#providers.lastCompactionMode(agent) ?? fixedContextCompaction(agent.provider);
-    return mode === undefined || compactsOnRequest(mode);
+    // Claude is the only native client, and it compacts when Marion asks.
+    return mode === undefined || compactsOnBudget({ contextCompaction: mode, compactsOnDemand: mode === "native" });
   }
 
   #startRequestedNewChat(agentId: string, queuedRuns: readonly string[] = []): Effect.Effect<void> {
@@ -5800,6 +5826,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "reconcile provider sessions", cause: failure.cause }),
         ),
       );
+    yield* this.#usageLimits.restore((agentId) => this.#hasWaitingWork(agentId));
     yield* lifecycleStep("recover agent state", () => {
       this.#boot.recoverPersistedTurns();
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
@@ -6837,32 +6864,163 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
-  #deliverAgentReport(agentId: string, text: string, idempotencyKey: string): void {
-    if (this.#stopping || !this.#store.get(agentId)) return;
-    if (this.#mailbox.deliveryForKey(idempotencyKey)) return;
-    Effect.runFork(
-      this.#mailbox
-        .enqueue({
-          sender: { kind: "agent", agentId },
-          recipientAgentIds: [agentId],
-          text,
-          replyToMessageId: null,
-          expectsReply: false,
-          idempotencyKey,
-        })
-        .pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              this.#mailboxSync.emitQueue(agentId);
-              this.#drain.scheduleDrain(agentId);
-            }),
-          ),
-          Effect.catch((failure) =>
-            Effect.sync(() => logger.warn("Could not queue a coder report.", { agentId, error: failure.cause })),
-          ),
-          Effect.forkIn(this.#scope, { startImmediately: true }),
-        ),
+  #readQuota(scope: QuotaScope) {
+    const { provider, model, accountId } = scope;
+    return this.#providers.usage({ provider, model, ...(accountId ? { accountId } : {}), reservation: true }).pipe(
+      Effect.catch(() => Effect.succeed({ limits: [] })),
+      Effect.map((usage) => this.#quota.reading(scope, usage)),
     );
+  }
+
+  readonly wakeParkedCoder = Effect.fn("AgentService.wakeParkedCoder")(function* (
+    this: AgentService,
+    entry: ParkedCoderRequest,
+    coder: CoderHost,
+  ): Effect.fn.Return<CoderWakeResult, ToolOperationFailed> {
+    if (this.#stopping) return { status: "retry" };
+    const agent = this.#store.get(entry.agentId);
+    if (!agent || !coder.parked?.(entry.agentId, entry.runId)) return { status: "discarded" };
+    const key = `coder-wake:${entry.runId}:${entry.generation}`;
+    const existing =
+      this.#mailbox.deliveryForKey(key) ??
+      (entry.wakeReceiptId ? this.#mailbox.getDelivery(entry.wakeReceiptId) : null);
+    if (existing) {
+      const { id, status } = existing.delivery;
+      if (status === "queued" || status === "starting" || status === "running")
+        return { status: "pending", receiptId: id };
+      yield* this.#stopParkedCoder(entry, agent.threadId, status);
+      return { status: "stopped", reason: status, receiptId: id };
+    }
+    if (entry.wakeReceiptId) {
+      yield* this.#stopParkedCoder(entry, agent.threadId, "receipt-missing");
+      return { status: "stopped", reason: "receipt-missing", receiptId: entry.wakeReceiptId };
+    }
+    const { request } = entry;
+    let waiting = false;
+    for (const provider of new Set([request.provider, ...(request.quota_fallbacks ?? [])])) {
+      const bound = CODER_DEFAULTS[provider].agentProvider;
+      const model = (provider === request.provider ? request.model : undefined) ?? CODER_DEFAULTS[provider].model;
+      const status = this.getStatus().providers?.find(({ id }) => id === bound);
+      if (status?.state === "checking" || status?.connectionState === "connecting") {
+        waiting = true;
+        continue;
+      }
+      const limit = usageLimitOf({ provider: bound, model });
+      const limited = this.#usageLimits.isLimited(limit) || this.#usageLimits.isSpent(limit);
+      const decision = decideCoderRun({ provider, model }, { status, limited, resetsAt: null });
+      if (decision.kind === "refuse") {
+        if (decision.reason === "limited") waiting = true;
+        else if (provider === request.provider) break;
+        continue;
+      }
+      const reading = yield* this.#readQuota({ provider: bound, model, accountId: null });
+      const quota = reading.check();
+      if (!quota || quota.limited) {
+        waiting = true;
+        continue;
+      }
+      if (this.#stopping) return { status: "retry" };
+      yield* this.#enqueueAgentReport(
+        entry.agentId,
+        `Parked Builder request ${entry.runId} can be reviewed again. Call ask_coder with only resume_request_id "${entry.runId}" to recheck access, quota, and approval before launch.`,
+        key,
+      );
+      const receipt = this.#mailbox.deliveryForKey(key);
+      return receipt ? { status: "pending", receiptId: receipt.delivery.id } : { status: "retry" };
+    }
+    if (waiting || this.#stopping) return { status: "retry" };
+    yield* this.#stopParkedCoder(entry, agent.threadId, "provider-unavailable");
+    return { status: "stopped", reason: "provider-unavailable" };
+  });
+
+  #stopParkedCoder(entry: ParkedCoderRequest, activeThreadId: string | null, reason: CoderWakeStopReason) {
+    const threadId = entry.threadId ?? activeThreadId;
+    if (!threadId) return Effect.void;
+    const { provider, folder } = entry.request;
+    const chosen = CODER_DEFAULTS[provider];
+    const error = sourceText(
+      reason === "provider-unavailable" ? "error.agent.coderWakeProviderUnavailable" : "error.agent.coderWakeStopped",
+      { requestId: entry.runId },
+    );
+    const card = startWorkRun({
+      id: `${entry.runId}-wake-${entry.generation}`,
+      kind: "coder",
+      provider,
+      model: entry.request.model ?? chosen.model,
+      effort: entry.request.effort ?? chosen.effort,
+      title: sourceText("error.agent.coderWakeTitle"),
+      folder,
+      step: { kind: "start", detail: folder },
+    });
+    return Effect.try({
+      try: () =>
+        this.#tools.restoreCoderCard(
+          entry.agentId,
+          threadId,
+          entry.turnId ?? entry.runId,
+          endWorkRun(card, { status: "stopped", error }),
+          false,
+        ),
+      catch: (cause) => new ToolOperationFailed({ cause }),
+    }).pipe(Effect.asVoid);
+  }
+
+  readonly recoverCoderRun = Effect.fn("AgentService.recoverCoderRun")(function* (
+    this: AgentService,
+    agentId: string,
+    recovery: CoderRecovery,
+  ) {
+    if (this.#stopping) return yield* new ToolOperationFailed({ cause: new Error("Marion Agent is stopping.") });
+    if (!this.#store.get(agentId)) return;
+    const { card, completion, threadId, turnId } = recovery;
+    const key = `coder-report:${card.id}`;
+    const persistCard = (work: typeof card, interrupted: boolean) =>
+      Effect.try({
+        try: () => this.#tools.restoreCoderCard(agentId, threadId, turnId, work, interrupted),
+        catch: (cause) => new ToolOperationFailed({ cause }),
+      });
+    if (completion) {
+      yield* this.#enqueueAgentReport(agentId, completion.text, key);
+      if (this.#stopping) return yield* new ToolOperationFailed({ cause: new Error("Marion Agent is stopping.") });
+      yield* persistCard(completion.card, false);
+      return;
+    }
+    if (this.#mailbox.deliveryForKey(key)) return;
+    const error = sourceText("error.agent.coderRestarted");
+    if (!(yield* persistCard(endWorkRun(card, { status: "failed", error }), true))) return;
+    yield* this.#enqueueAgentReport(
+      agentId,
+      [
+        error,
+        `Builder: ${card.provider}, ${card.model}. Folder: ${card.folder}.`,
+        "Saved task:",
+        recovery.handoff,
+      ].join("\n"),
+      key,
+    );
+  });
+
+  #enqueueAgentReport(agentId: string, text: string, idempotencyKey: string) {
+    if (this.#mailbox.deliveryForKey(idempotencyKey)) return Effect.void;
+    return this.#mailbox
+      .enqueue({
+        sender: { kind: "agent", agentId },
+        recipientAgentIds: [agentId],
+        text,
+        replyToMessageId: null,
+        expectsReply: false,
+        idempotencyKey,
+      })
+      .pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            this.#mailboxSync.emitQueue(agentId);
+            this.#drain.scheduleDrain(agentId);
+          }),
+        ),
+        Effect.mapError((failure) => new ToolOperationFailed({ cause: failure.cause })),
+        Effect.asVoid,
+      );
   }
 
   turnAnswerText(agentId: string, turnId: string, threadId?: string): string | null {

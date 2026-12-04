@@ -1127,7 +1127,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         return yield* providerSync(() => decoder(response));
       }
       case "account/rateLimits/read": {
-        const response = yield* this.#readUsageEffect(getString(params, "model"), timeoutMs ?? this.#requestTimeoutMs);
+        const response = yield* this.#readUsageEffect(
+          getString(params, "model"),
+          timeoutMs ?? this.#requestTimeoutMs,
+          isDynamicRecord(params) && params.reservation === true,
+        );
         return yield* providerSync(() => decoder(response));
       }
       case "model/list": {
@@ -1336,6 +1340,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this: ClaudeAgentClient,
     model: string | null,
     timeoutMs: number,
+    reservation: boolean,
   ): Effect.fn.Return<AccountRateLimitsReadResult, ProviderClientOperationError, Scope.Scope> {
     const options = yield* this.#probeOptionsEffect();
     const input = new AsyncMessageQueue();
@@ -1358,7 +1363,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         return yield* providerFailure(new Error("Claude could not read the plan usage."));
       if (model === defaultProviderModel("claude") && isDynamicRecord(usage) && isDynamicRecord(usage.rate_limits))
         this.#weeklyLimitKey = claudeWeeklyKey(usage.rate_limits, model);
-      return yield* providerSync(() => claudeRateLimits(usage, model));
+      return yield* providerSync(() => claudeRateLimits(usage, model, reservation));
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -3501,13 +3506,23 @@ function claudeEnvironment(cli: ClaudeCliInfo): NodeJS.ProcessEnv {
   };
 }
 
-function claudeRateLimits(value: unknown, model: string | null): AccountRateLimitsReadResult {
+function claudeRateLimits(value: unknown, model: string | null, reservation: boolean): AccountRateLimitsReadResult {
   if (!isDynamicRecord(value) || value.rate_limits_available !== true || !isDynamicRecord(value.rate_limits)) {
     return { rateLimits: null, rateLimitsByLimitId: null };
   }
   const rateLimits = value.rate_limits;
   const primary = claudeUsageWindow(rateLimits.five_hour, 300);
-  const secondary = claudeUsageWindow(rateLimits[claudeWeeklyKey(rateLimits, model)], 10_080);
+  const secondary = claudeUsageWindow(
+    rateLimits[reservation ? "seven_day" : claudeWeeklyKey(rateLimits, model)],
+    10_080,
+  );
+  if (reservation) {
+    const groups = ["opus", "sonnet"].flatMap((family) => {
+      const weekly = claudeUsageWindow(rateLimits[`seven_day_${family}`], 10_080);
+      return weekly ? [{ name: family, models: [family], primary: null, secondary: weekly }] : [];
+    });
+    return { rateLimits: { limitId: "claude", primary, secondary }, groups, rateLimitsByLimitId: null };
+  }
   if (!primary && !secondary) return { rateLimits: null, rateLimitsByLimitId: null };
   return {
     rateLimits: { limitId: "claude", primary, secondary },

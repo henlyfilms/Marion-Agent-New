@@ -117,7 +117,7 @@ function jsonLines(stdout: string): unknown[] {
 }
 
 export function parseCoderOutput(provider: CoderProvider, stdout: string, model: string | null = null): CoderOutput {
-  const lines = jsonLines(stdout);
+  const lines = provider === "gemini" ? jsonLine(stdout) : jsonLines(stdout);
   if (provider === "claude") {
     const result = lines
       .map((line) => decodeClaudeResult(line))
@@ -147,7 +147,9 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
         isString(item.text)
       )
         text = item.text;
-      if ((line.type === "error" || line.type === "turn.failed") && isString(line.message)) error = line.message;
+      if (line.type !== "error" && line.type !== "turn.failed") continue;
+      if (isString(line.message)) error = line.message;
+      else if (isDynamicRecord(line.error) && isString(line.error.message)) error = line.error.message;
     }
     return {
       text: text || (lines.length === 0 ? stdout.trim() : ""),
@@ -156,7 +158,8 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
       usage: usageOf(provider, model, lines),
     };
   }
-  const result = lines.at(-1);
+  const geminiLines = lines.length > 0 ? lines : jsonLines(stdout);
+  const result = geminiLines.at(-1);
   if (!isDynamicRecord(result)) return { text: stdout.trim(), sessionId: null, error: null, usage: null };
   const text = isString(result.response) ? result.response : "";
   const failure = isDynamicRecord(result.error) && isString(result.error.message) ? result.error.message : null;
@@ -164,7 +167,7 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
     text,
     sessionId: isString(result.session_id) ? result.session_id : null,
     error: failure,
-    usage: usageOf(provider, null, lines),
+    usage: usageOf(provider, null, geminiLines),
   };
 }
 

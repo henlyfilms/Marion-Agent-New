@@ -94,7 +94,11 @@ export interface ProviderAccountsHost {
   agentClient(provider: AgentProviderId, accountId: string): AgentClient | null;
   isAccountBusy(provider: AgentProviderId, accountId: string): boolean;
   stopAgentClients(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
-  readUsage(client: AgentClient, model?: string): Effect.Effect<AccountUsage, ProviderAccountFailed>;
+  readUsage(
+    client: AgentClient,
+    model?: string,
+    reservation?: true,
+  ): Effect.Effect<AccountUsage, ProviderAccountFailed>;
   readModels(client: AgentClient): Effect.Effect<AgentModelOption[] | null>;
   resetCredits(client: AgentClient): number | null | undefined;
   consumeUsageReset(client: AgentClient): Effect.Effect<ProviderUsageResetOutcome, ProviderAccountFailed>;
@@ -741,14 +745,16 @@ export class ProviderAccounts {
     provider: AgentProviderId,
     accountId: string,
     model: string,
+    reservation?: true,
   ) {
     const client = this.#host.agentClient(provider, accountId);
     if (client)
       return yield* this.#usageGate(accountId).unlessWaiting({
-        read: this.#host.readUsage(client, model),
+        read: this.#host.readUsage(client, model, reservation),
         waiting: (): AccountUsage => ({ limits: [] }),
       });
     const kept = this.#usage.get(accountId)?.limit;
+    if (reservation) return { limits: kept ? [kept] : [] };
     const quota = kept && usageQuotaForModel(kept, model);
     return {
       limits: kept && quota ? [{ ...kept, primary: quota.primary, secondary: quota.secondary }] : [],

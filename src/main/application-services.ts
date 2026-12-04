@@ -2844,6 +2844,16 @@ export async function createApplicationServices({
         rosterLoaded,
         beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
       });
+      yield* coderRelay
+        .recoverInterrupted(({ agentId, recovery }) => service.recoverCoderRun(agentId, recovery))
+        .pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() =>
+              logger.warn("Could not clear interrupted Builder checkpoints.", { error: failure.cause }),
+            ),
+          ),
+        );
+      coderRelay.waiting.start((entry) => service.wakeParkedCoder(entry, coderRelay));
       yield* eventsRuntime.start();
       yield* automation.sync();
       yield* routineFlowRuntime.sweep();

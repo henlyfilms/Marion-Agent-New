@@ -256,12 +256,14 @@ export function ownerKeepsDeciding(pending: {
   readonly creditsHold?: object | undefined;
   readonly needsPhone?: boolean | undefined;
   readonly payment?: boolean | undefined;
+  readonly reconciliation?: boolean | undefined;
 }): boolean {
   return (
     pending.media !== undefined ||
     pending.creditsHold !== undefined ||
     pending.needsPhone === true ||
-    pending.payment === true
+    pending.payment === true ||
+    pending.reconciliation === true
   );
 }
 
@@ -279,6 +281,7 @@ interface PendingApproval {
   ownerOnly?: boolean;
   needsPhone?: boolean;
   payment?: boolean;
+  reconciliation?: boolean;
 }
 
 export type ToolApprovalDecision = "accept" | "decline" | "cancel";
@@ -1380,7 +1383,12 @@ export class AttentionRegistry {
     client: AgentClient,
     request: AppServerRequest,
     approval: AgentApproval,
-    options: { readonly alwaysAsk?: boolean; readonly ownerOnly?: boolean; readonly payment?: boolean } = {},
+    options: {
+      readonly alwaysAsk?: boolean;
+      readonly ownerOnly?: boolean;
+      readonly payment?: boolean;
+      readonly reconciliation?: boolean;
+    } = {},
   ) {
     return (yield* this.#awaitToolAnswer(client, request, approval, options)).decision;
   }).bind(this);
@@ -1446,6 +1454,7 @@ export class AttentionRegistry {
       readonly needsPhone?: boolean;
       readonly media?: MediaApprovalOffer;
       readonly payment?: boolean;
+      readonly reconciliation?: boolean;
     },
   ) {
     if (request.signal?.aborted) return { decision: "cancel" } as const;
@@ -1480,6 +1489,7 @@ export class AttentionRegistry {
       ...(options.ownerOnly ? { ownerOnly: true } : {}),
       ...(options.needsPhone ? { needsPhone: true } : {}),
       ...(options.payment ? { payment: true } : {}),
+      ...(options.reconciliation ? { reconciliation: true } : {}),
     });
     return yield* Deferred.await(answer);
   }).bind(this);

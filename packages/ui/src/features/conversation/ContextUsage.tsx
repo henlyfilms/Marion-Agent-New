@@ -74,11 +74,20 @@ function usedShare(usage: ContextUsageView): number {
   return usage.windowTokens > 0 ? Math.min(1, Math.max(0, usage.usedTokens / usage.windowTokens)) : 0;
 }
 
+// The meter warns at 7/8 of the auto-compaction share and stays quiet below 5/8 of it: 70% and 50% for the
+// usual 80%, and 6.6% and 4.7% when a 1M window compacts at 75K tokens (7.5%).
+const WARNING_SHARE_OF_AUTO_COMPACT = 0.875;
+const QUIET_SHARE_OF_AUTO_COMPACT = 0.625;
+
 function meterLevel(usage: ContextUsageView): "quiet" | "normal" | RadialProgressTone {
   const share = usedShare(usage);
-  if (!usage.nativeManaged && usage.autoCompactAt === null && share >= 0.9) return "danger";
-  if (share >= (usage.autoCompactAt ?? 0.9) - 0.1) return "warning";
-  return share < 0.5 ? "quiet" : "normal";
+  if (usage.autoCompactAt === null) {
+    if (!usage.nativeManaged && share >= 0.9) return "danger";
+    if (share >= 0.8) return "warning";
+    return share < 0.5 ? "quiet" : "normal";
+  }
+  if (share >= usage.autoCompactAt * WARNING_SHARE_OF_AUTO_COMPACT) return "warning";
+  return share < usage.autoCompactAt * QUIET_SHARE_OF_AUTO_COMPACT ? "quiet" : "normal";
 }
 
 export function ContextUsageMeter(props: {
@@ -193,7 +202,7 @@ export function ContextUsageMeter(props: {
                 fallback={t(props.usage.nativeManaged ? "composer.context.nativeAuto" : "composer.context.noAuto")}
               >
                 {(at) => (
-                  <>{t("composer.context.autoAt", { percent: format.percent(at(), { maximumFractionDigits: 0 }) })}</>
+                  <>{t("composer.context.autoAt", { percent: format.percent(at(), { maximumFractionDigits: 1 }) })}</>
                 )}
               </Show>
               <Show when={props.usage.lastCompaction}>

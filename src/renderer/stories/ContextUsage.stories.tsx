@@ -163,6 +163,32 @@ export const RingStates: Story = {
   ),
 };
 
+const CAPPED: ContextUsageView = {
+  usedTokens: 55_000,
+  windowTokens: 1_000_000,
+  autoCompactAt: 0.075,
+  compacting: false,
+};
+
+export const CappedAutoCompaction: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "20px" }}>
+      <Row label="1M window, 3% — quiet below 5/8 of the 75K compaction point">
+        <Composer usage={{ ...CAPPED, usedTokens: 30_000 }} />
+      </Row>
+      <Row label="1M window, 5.5% — visible, no action needed">
+        <Composer usage={CAPPED} />
+      </Row>
+      <Row label="1M window, 7% — the next turns reach the 75K compaction point (7.5%)">
+        <Composer usage={{ ...CAPPED, usedTokens: 70_000 }} />
+      </Row>
+      <Row label="64K window, 72% — small windows still compact at 80%">
+        <Composer usage={{ ...CAPPED, usedTokens: 46_000, windowTokens: 64_000, autoCompactAt: 0.8 }} />
+      </Row>
+    </div>
+  ),
+};
+
 export const ClaudeEstimate: Story = {
   args: { usage: CLAUDE },
   render: (args) => <Composer usage={args.usage} />,

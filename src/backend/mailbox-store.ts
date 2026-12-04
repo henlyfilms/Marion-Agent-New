@@ -542,6 +542,12 @@ export class MailboxStore {
     return delivery ? this.#context(delivery) : null;
   }
 
+  deliveryHasKeyPrefix(messageId: string, prefixes: readonly string[]): boolean {
+    return Object.entries(this.#state.idempotency).some(
+      ([key, id]) => id === messageId && prefixes.some((prefix) => key.startsWith(prefix)),
+    );
+  }
+
   messagingOrigin(deliveryId: string): MessagingOrigin | null {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery ? this.#messageById(delivery.messageId) : undefined;
