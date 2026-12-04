@@ -1,14 +1,9 @@
-import { ProviderLogo } from "@marion/brand";
-import {
-  type AgentStepActivity,
-  type ConversationWorkRunContext,
-  type ConversationWorkRunUsage,
-  isAgentProvider,
-} from "@marion/contracts/ipc";
+import type { AgentStepActivity, ConversationWorkRunContext, ConversationWorkRunUsage } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import { Button } from "../../button";
+import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import type { AgentProfile } from "../../data";
 import { ChevronDown } from "../../icons";
 import { useText } from "../../text";
@@ -17,6 +12,13 @@ import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { ActivityShine } from "./ActivityShine";
 import { type AgentStep, AgentStepList, type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
 import { shortModelLabel } from "./short-model-label";
+import {
+  WorkCardCollapse,
+  WorkCardHeader,
+  workCardProviderLogo,
+  workCardProviderName,
+  workCardSubtitle,
+} from "./WorkCard";
 
 export const AGENT_ACTIVITY_LABELS = [
   "Working on it…",
@@ -62,7 +64,6 @@ export function nextAgentActivityLabel(
 
 const ELAPSED_VISIBLE_AFTER_MS = 5_000;
 const PLAIN_ELAPSED_VISIBLE_AFTER_MS = 60_000;
-const WORK_CARD_ELAPSED_VISIBLE_AFTER_MS = 1_000;
 
 export function shouldRenderWorkCard(steps?: readonly AgentStep[] | null): boolean {
   return (steps?.length ?? 0) > 0;
@@ -119,11 +120,9 @@ export function AgentActivityIndicator(props: {
   const plain = () => (props.plain ? "true" : undefined);
   const avatarActivity = () => (props.plain && !props.waitingFor ? (props.activity ?? null) : undefined);
   const workCard = () => shouldRenderWorkCard(props.steps);
-  const shownSteps = () => (workCard() ? props.steps : undefined);
   const elapsedMs = createElapsed(() => (props.phase === "exiting" ? undefined : props.since));
   const elapsed = createMemo(() => {
     const ms = elapsedMs();
-    if (workCard()) return ms >= WORK_CARD_ELAPSED_VISIBLE_AFTER_MS ? formatLiveWorkElapsed(ms) : null;
     if (ms < (props.plain ? PLAIN_ELAPSED_VISIBLE_AFTER_MS : ELAPSED_VISIBLE_AFTER_MS)) return null;
     if (props.plain && (plainGeneralLabel() || (!props.waitingFor && detail() !== props.detail))) return null;
     const total = Math.floor(ms / 1_000);
@@ -132,15 +131,7 @@ export function AgentActivityIndicator(props: {
     const minutes = format.number(Math.floor(total / 60), { style: "unit", unit: "minute", unitDisplay: "narrow" });
     return `${minutes} ${seconds}`;
   });
-  const providerChip = () => {
-    const agent = props.agent;
-    if (!workCard() || !agent) return null;
-    const model = shortModelLabel(agent.provider, agent.model);
-    return {
-      provider: isAgentProvider(agent.provider) ? agent.provider : null,
-      model,
-    };
-  };
+  const liveElapsed = createMemo<number>((previous) => (props.phase === "exiting" ? (previous ?? 0) : elapsedMs()));
   return (
     <div
       class="agent-activity-entry"
@@ -150,56 +141,118 @@ export function AgentActivityIndicator(props: {
       data-work-card={workCard() ? "true" : undefined}
     >
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true" aria-label={statusLabel()} />
-      <AgentActivityBody
-        steps={shownSteps()}
-        stepsOpenByDefault={props.stepsOpenByDefault}
-        live={props.phase !== "exiting"}
-      >
-        <AgentAvatar agent={props.agent} mood={mood()} activity={avatarActivity()} class="agent-activity-avatar" />
-        <Show
-          when={plain()}
-          fallback={
-            <Show when={shownLabel()}>
-              {(text) => (
-                <span class="agent-activity-label">
-                  {text()}
-                  <ActivityShine text={text()} />
-                </span>
-              )}
-            </Show>
-          }
-        >
-          <Show when={shownLabel()} keyed>
-            {(text) => (
-              <span class="agent-activity-label">
-                {text}
-                <ActivityShine text={text} />
-              </span>
-            )}
-          </Show>
-        </Show>
-        <Show when={providerChip()}>
-          {(chip) => (
-            <span class="agent-work-card-runtime">
-              <Show when={chip().provider}>
-                {(provider) => <ProviderLogo provider={provider()} class="agent-work-card-logo" />}
+      <Show
+        when={workCard()}
+        fallback={
+          <AgentActivityBody live={props.phase !== "exiting"}>
+            <AgentAvatar agent={props.agent} mood={mood()} activity={avatarActivity()} class="agent-activity-avatar" />
+            <Show
+              when={plain()}
+              fallback={
+                <Show when={shownLabel()}>
+                  {(text) => (
+                    <span class="agent-activity-label">
+                      {text()}
+                      <ActivityShine text={text()} />
+                    </span>
+                  )}
+                </Show>
+              }
+            >
+              <Show when={shownLabel()} keyed>
+                {(text) => (
+                  <span class="agent-activity-label">
+                    {text}
+                    <ActivityShine text={text} />
+                  </span>
+                )}
               </Show>
-              <span>{chip().model}</span>
-            </span>
-          )}
-        </Show>
-        <Show when={workCard() && (props.usage || props.context)}>
+            </Show>
+            <Show when={elapsed()}>{(time) => <span class="agent-activity-elapsed">{time()}</span>}</Show>
+          </AgentActivityBody>
+        }
+      >
+        <div class="agent-activity-card-slot">
+          <LiveWorkCard
+            agent={props.agent}
+            label={label()}
+            steps={props.steps ?? []}
+            stepsOpenByDefault={props.stepsOpenByDefault}
+            live={props.phase !== "exiting"}
+            elapsed={formatLiveWorkElapsed(liveElapsed())}
+            trace={props.trace}
+            context={props.context}
+            usage={props.usage}
+            plan={props.plan}
+          />
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+function LiveWorkCard(props: {
+  agent: AgentProfile | undefined;
+  label: string;
+  steps: readonly AgentStep[];
+  stepsOpenByDefault: boolean | undefined;
+  live: boolean;
+  elapsed: string;
+  trace: AgentStepsTrace | undefined;
+  context: ConversationWorkRunContext | null | undefined;
+  usage: ConversationWorkRunUsage | null | undefined;
+  plan: WorkRunPlanUsage | null | undefined;
+}) {
+  const { t } = useText();
+  const stepsId = createUniqueId();
+  const [stepsChoice, setStepsChoice] = createSignal<boolean>();
+  const stepsOpen = () => stepsChoice() ?? props.stepsOpenByDefault === true;
+  const subtitleText = () => {
+    const agent = props.agent;
+    if (!agent) return "";
+    return workCardSubtitle([
+      workCardProviderName(agent.provider),
+      shortModelLabel(agent.provider, agent.model),
+      t(REASONING_LABEL[agent.reasoningEffort]),
+    ]);
+  };
+  return (
+    <section class="work-run-card agent-activity-card" data-status="running" aria-label={t("chat.activity.current")}>
+      <WorkCardHeader
+        provider={workCardProviderLogo(props.agent?.provider)}
+        title={
+          <span class="agent-activity-label">
+            {props.label}
+            <ActivityShine text={props.label} />
+          </span>
+        }
+        titleText={props.label}
+        subtitle={subtitleText()}
+        subtitleText={subtitleText()}
+        meters={
           <WorkRunMeters
             usage={props.usage ?? null}
             context={props.context}
-            live={props.phase !== "exiting"}
+            live={props.live}
+            plan={props.plan}
+            showFiveHourPercent
             size="sm"
           />
-        </Show>
-        <Show when={workCard() && props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>
-        <Show when={elapsed()}>{(time) => <span class="agent-activity-elapsed">{time()}</span>}</Show>
-      </AgentActivityBody>
-    </div>
+        }
+        trace={<Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>}
+        state="running"
+        status={t("chat.workRun.status.running", { time: props.elapsed })}
+        toggle={{
+          expanded: stepsOpen(),
+          controls: stepsId,
+          label: stepsOpen() ? t("chat.steps.hide") : t("chat.steps.show"),
+          onActivate: () => setStepsChoice(!stepsOpen()),
+        }}
+      />
+      <WorkCardCollapse open={stepsOpen()} id={stepsId}>
+        <AgentStepList steps={props.steps} live={props.live} />
+      </WorkCardCollapse>
+    </section>
   );
 }
 
@@ -240,10 +293,12 @@ export function AgentActivityBody(props: {
           </Button>
         </Show>
       </section>
-      <Show when={stepsOpen()}>
-        <div class="agent-activity-steps">
-          <AgentStepList id={stepsId} steps={props.steps ?? []} live={props.live} />
-        </div>
+      <Show when={hasSteps()}>
+        <WorkCardCollapse open={stepsOpen()} id={stepsId}>
+          <div class="agent-activity-steps">
+            <AgentStepList steps={props.steps ?? []} live={props.live} />
+          </div>
+        </WorkCardCollapse>
       </Show>
     </div>
   );

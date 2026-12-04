@@ -1,5 +1,63 @@
 [
   {
+    "version": "0.81.13",
+    "date": "2026-12-03",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "A Help button in Simple mode. Select the question mark next to Marion Agent at the top of the sidebar to see recent changes and open What's new.",
+          "Every work card shows its 5-hour usage. Hover the meters to see how much of your 5-hour window the run used and when the window resets, in Simple and Advanced mode."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "One work card for every agent. Claude, Codex, Gemini, Pi and coding helpers all show the same compact card with the provider logo, model, effort, usage meters and a Working or Done timer.",
+          "Steps open and close smoothly. While an agent works, the step list follows the newest step, and pauses when you scroll up to read.",
+          "Usage details separate active context from cache reads. The card shows the context the agent holds right now next to the total tokens and cache reads for the run, so long tool loops no longer look like a full context."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["What's new is never empty. Each release now ships with its notes."]
+      }
+    ]
+  },
+  {
+    "version": "0.81.12",
+    "date": "2026-12-03",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Move a draft to another chat. In the composer's add menu, move the prompt and files, or only the files, to another agent.",
+          "Edit dictation while you speak. Click into the live transcript or use arrow keys to fix words without stopping the recording.",
+          "Recent screenshots have a History button. Press Command-Shift-S or select History in the screenshot picker, in Simple and Advanced mode."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Work cards have a cleaner look. They show the provider logo, model and effort, a pulsing dot while running, the last steps with Show all, and the Trace button.",
+          "Long chats compact at 75K tokens. Agents summarize earlier context sooner, which keeps replies fast and uses less of your plan.",
+          "No limit on chat attachments. Attach as many files as you need to one message.",
+          "Simple mode polish. Starred agents use a yellow star, previews drop Markdown symbols, and Stats and Sessions have clearer layouts."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Work survives provider usage limits. Queued and interrupted tasks wait for your quota to reset and then continue, instead of being lost.",
+          "Usage refreshes right after a limit resets. Usage rings no longer show an expired window for several minutes.",
+          "If you switch chats while dictating, the recording stays with the agent you started it in."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.81.1",
     "date": "2026-11-29",
     "notices": ["Install this version from its DMG one time. Later versions install from the Update button."],

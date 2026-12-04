@@ -37,6 +37,7 @@ import {
 } from "@marion/ui/features/sidebar/sidebar-types";
 import { useText } from "@marion/ui/text";
 import { createMemo, For, Show } from "solid-js";
+import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
 import { useTurns } from "../../turns";
@@ -49,6 +50,8 @@ import { useConversation } from "../conversation/conversation-context";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
+import { useWhatsNew } from "../updates/whats-new-context";
+import { RailHelpMenu } from "../window/RailHelpMenu";
 import { useWindowPage } from "../window/window-page-context";
 import { orderSimpleSidebarAgents, stripMarkdownPreview } from "./simple-sidebar-order";
 
@@ -71,6 +74,7 @@ export interface SimpleSidebarProps {
 export function SimpleSidebar(props: SimpleSidebarProps) {
   const { t } = useText();
   const layout = useLayout();
+  const whatsNew = useWhatsNew();
   const windowPage = useWindowPage();
   const channels = useChannels();
   const { agentList, activeAgent, openAgentSetup, userHiddenAgents, userPausedAgentIds, mutedAgentIds } = useAgents();
@@ -193,6 +197,14 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           <span class="simple-sidebar-brand-group">
             <AppLogo variant="production" class="simple-sidebar-logo" />
             <span class="simple-sidebar-brand">{t("app.simple.brand")}</span>
+            <RailHelpMenu
+              version={whatsNew.state.version}
+              onOpenWhatsNew={whatsNew.reopen}
+              onOpenUrl={appPort().openUrl}
+              triggerClass={`${buttonVariants({ variant: "ghost", size: "icon-sm" })} simple-sidebar-icon-btn simple-sidebar-help-btn no-drag`}
+              placement="bottom-start"
+              tooltipPlacement="bottom"
+            />
           </span>
           <div class="simple-sidebar-controls">
             <DropdownMenu.Root placement="bottom-end" gutter={4}>

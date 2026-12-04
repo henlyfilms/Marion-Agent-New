@@ -97,6 +97,22 @@
   min-width: 0;
 }
 
+.simple-sidebar-help-btn {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  margin-inline-start: calc(-1 * var(--marion-space-1));
+  transition:
+    background-color var(--marion-duration-fast) var(--marion-ease-out),
+    color var(--marion-duration-fast) var(--marion-ease-out);
+}
+
+.simple-sidebar-help-btn:hover,
+.simple-sidebar-help-btn[data-expanded] {
+  background: var(--marion-bg-control-hover);
+  color: var(--marion-text-primary);
+}
+
 .simple-sidebar-logo {
   width: 22px;
   height: 22px;

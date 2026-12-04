@@ -10,6 +10,8 @@ export interface HelpMenuNews {
 export interface HelpMenuProps {
   news: readonly HelpMenuNews[];
   triggerClass?: string;
+  placement?: "right-end" | "bottom-start" | "bottom-end";
+  tooltipPlacement?: "right" | "bottom";
   onOpen?: () => void;
   onOpenWhatsNew: () => void;
 }
@@ -24,14 +26,14 @@ export function HelpMenu(props: HelpMenuProps) {
   const [open, setOpen] = createSignal(false);
   return (
     <DropdownMenu.Root
-      placement="right-end"
-      gutter={10}
+      placement={props.placement ?? "right-end"}
+      gutter={props.placement?.startsWith("bottom") ? 4 : 10}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) props.onOpen?.();
       }}
     >
-      <MotionTooltip content={t("app.help.label")} suppressed={open()}>
+      <MotionTooltip content={t("app.help.label")} placement={props.tooltipPlacement} suppressed={open()}>
         <DropdownMenu.Trigger class={props.triggerClass} aria-label={t("app.help.label")}>
           <CircleQuestionMark aria-hidden="true" />
         </DropdownMenu.Trigger>

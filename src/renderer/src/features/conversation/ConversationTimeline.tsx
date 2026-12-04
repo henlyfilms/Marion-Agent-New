@@ -58,7 +58,6 @@ import { planItems, planTitle, replacedPlanIds } from "../../app-message-project
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useChatColors } from "../../chat-color-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
-import { useLayout } from "../../layout";
 import { useAuth } from "../account/account-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { speechModelReady } from "../speech/speech-model";
@@ -236,7 +235,6 @@ export function ConversationTimeline() {
   const { t, format } = useText();
   const controller = useConversationController();
   const auth = useAuth();
-  const layout = useLayout();
   const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
   const liveWorkContext = createMemo<ConversationWorkRunContext | null>(() => {
     const usage = props.contextState?.usage;
@@ -1134,7 +1132,7 @@ export function ConversationTimeline() {
                                                             : undefined
                                                         }
                                                         workRunSession={workRunSession}
-                                                        showWorkRunFiveHour={layout.uiMode() === "advanced"}
+                                                        showWorkRunFiveHour
                                                       />
                                                     }
                                                   >

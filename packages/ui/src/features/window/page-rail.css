@@ -98,6 +98,11 @@
   }
 }
 
+.window-rail-button[data-expanded] {
+  background: var(--marion-bg-control-hover);
+  color: var(--marion-text-primary);
+}
+
 .window-rail-button[aria-current="page"],
 .window-rail-button[aria-current="page"]:hover:not(:disabled):not([data-disabled]) {
   background: var(--marion-bg-control-active);

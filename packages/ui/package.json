@@ -390,6 +390,7 @@
     "./features/sessions/SessionsPage": "./src/features/sessions/SessionsPage.tsx",
     "./features/sessions/session-list-view": "./src/features/sessions/session-list-view.ts",
     "./features/usage/usage-format": "./src/features/usage/usage-format.ts",
+    "./features/usage/work-run-five-hour": "./src/features/usage/work-run-five-hour.ts",
     "./features/files/AgentFilesView": "./src/features/files/AgentFilesView.tsx",
     "./features/files/ConversationFilesPanel": "./src/features/files/ConversationFilesPanel.tsx",
     "./features/files/FileList": "./src/features/files/FileList.tsx",
