@@ -36,10 +36,11 @@ export function Select<Option, OptGroup = never, T extends ValidComponent = "div
 export type SelectTriggerProps = PolymorphicProps<"button", SelectPrimitive.SelectTriggerProps<"button">> &
   Pick<ComponentProps<"button">, "class" | "children"> & {
     size?: "sm" | "md" | undefined;
+    indicator?: "chevrons" | "chevron" | undefined;
   };
 
 export function SelectTrigger(rawProps: SelectTriggerProps): JSX.Element {
-  const others = omit(rawProps, "class", "children", "size");
+  const others = omit(rawProps, "class", "children", "size", "indicator");
   const press = createPressedPopupCue();
   return (
     <SelectPrimitive.Trigger
@@ -52,8 +53,12 @@ export function SelectTrigger(rawProps: SelectTriggerProps): JSX.Element {
       ref={[rawProps.ref, press.ref]}
     >
       {rawProps.children}
-      <SelectPrimitive.Icon class="ui-select-trigger-icon">
-        <ChevronsUpDown aria-hidden="true" />
+      <SelectPrimitive.Icon class="ui-select-trigger-icon" data-indicator={rawProps.indicator ?? "chevrons"}>
+        <Show when={rawProps.indicator === "chevron"} fallback={<ChevronsUpDown aria-hidden="true" />}>
+          <svg class="ui-select-chevron ui-glyph-16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m4.5 6.25 3.5 3.5 3.5-3.5" />
+          </svg>
+        </Show>
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

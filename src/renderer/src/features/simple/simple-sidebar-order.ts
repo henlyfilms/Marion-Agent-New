@@ -1,5 +1,12 @@
-import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@marion/contracts/ipc";
-import { SIDEBAR_UNASSIGNED_SECTION_ID } from "@marion/contracts/ipc";
+import {
+  SIDEBAR_FOLDER_LEVELS,
+  SIDEBAR_UNASSIGNED_SECTION_ID,
+  type SidebarLayoutAction,
+  type SidebarLayoutSnapshot,
+  sidebarFolderAncestors,
+  sidebarFolderHeight,
+  sidebarFolderParents,
+} from "@marion/contracts/ipc";
 import {
   sidebarAgentOrder,
   sidebarSectionResolver,
@@ -147,6 +154,175 @@ export function reorderSimplePinnedItems(
     seen.add(key);
     return true;
   });
+}
+
+export interface SimpleSidebarFolderNode<T, C = never> {
+  id: string;
+  custom: boolean;
+  name: string;
+  depth: number;
+  parentId: string | null;
+  agents: T[];
+  channels: C[];
+  childIds: string[];
+}
+
+export interface SimpleSidebarFolderTree<T, C = never> {
+  rootIds: string[];
+  nodes: ReadonlyMap<string, SimpleSidebarFolderNode<T, C>>;
+  parents: ReadonlyMap<string, string>;
+  headed: boolean;
+}
+
+function groupBySection<T extends { id: string }>(
+  items: readonly T[],
+  custom: ReadonlyMap<string, unknown>,
+  sectionOf: (chatId: string) => string,
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const resolved = sectionOf(item.id);
+    const sectionId = custom.has(resolved) ? resolved : SIDEBAR_UNASSIGNED_SECTION_ID;
+    const group = groups.get(sectionId);
+    if (group) group.push(item);
+    else groups.set(sectionId, [item]);
+  }
+  return groups;
+}
+
+export function buildSimpleSidebarFolders<T extends { id: string }, C extends { id: string } = never>(
+  listed: readonly T[],
+  layout: SidebarLayoutSnapshot,
+  sectionOf: (chatId: string) => string = sidebarSectionResolver(layout),
+  channels: readonly C[] = [],
+): SimpleSidebarFolderTree<T, C> {
+  const custom = new Map(layout.sections.map((section) => [section.id, section]));
+  const agentsBySection = groupBySection(listed, custom, sectionOf);
+  const channelsBySection = groupBySection(channels, custom, sectionOf);
+  const parents = sidebarFolderParents(layout);
+  const hasUnassigned =
+    (agentsBySection.get(SIDEBAR_UNASSIGNED_SECTION_ID)?.length ?? 0) > 0 ||
+    (channelsBySection.get(SIDEBAR_UNASSIGNED_SECTION_ID)?.length ?? 0) > 0;
+  const visible = layout.order.filter(
+    (sectionId) => custom.has(sectionId) || (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID && hasUnassigned),
+  );
+  if (hasUnassigned && !visible.includes(SIDEBAR_UNASSIGNED_SECTION_ID)) visible.push(SIDEBAR_UNASSIGNED_SECTION_ID);
+  const nodes = new Map<string, SimpleSidebarFolderNode<T, C>>();
+  const rootIds: string[] = [];
+  for (const sectionId of visible) {
+    const parentId = parents.get(sectionId) ?? null;
+    nodes.set(sectionId, {
+      id: sectionId,
+      custom: custom.has(sectionId),
+      name: custom.get(sectionId)?.name ?? "",
+      depth: sidebarFolderAncestors(parents, sectionId).length,
+      parentId,
+      agents: agentsBySection.get(sectionId) ?? [],
+      channels: channelsBySection.get(sectionId) ?? [],
+      childIds: [],
+    });
+  }
+  for (const sectionId of visible) {
+    const parentId = nodes.get(sectionId)?.parentId ?? null;
+    const parent = parentId === null ? undefined : nodes.get(parentId);
+    if (parent) parent.childIds.push(sectionId);
+    else rootIds.push(sectionId);
+  }
+  return { rootIds, nodes, parents, headed: layout.sections.length > 0 };
+}
+
+export function simpleFolderChildren<T, C>(tree: SimpleSidebarFolderTree<T, C>, parentId: string | null): string[] {
+  return parentId === null ? tree.rootIds : (tree.nodes.get(parentId)?.childIds ?? []);
+}
+
+export function simpleFolderAgents<T, C>(
+  tree: SimpleSidebarFolderTree<T, C>,
+  open: (sectionId: string) => boolean = () => true,
+): T[] {
+  const visit = (sectionId: string): T[] => {
+    const node = tree.nodes.get(sectionId);
+    if (!node || !open(sectionId)) return [];
+    return [...node.agents, ...node.childIds.flatMap(visit)];
+  };
+  return tree.rootIds.flatMap(visit);
+}
+
+export function simpleFolderAgentsDeep<T, C>(tree: SimpleSidebarFolderTree<T, C>, sectionId: string): T[] {
+  const node = tree.nodes.get(sectionId);
+  if (!node) return [];
+  return [...node.agents, ...node.childIds.flatMap((childId) => simpleFolderAgentsDeep(tree, childId))];
+}
+
+export function simpleFolderChatCount<T, C>(tree: SimpleSidebarFolderTree<T, C>, sectionId: string): number {
+  const node = tree.nodes.get(sectionId);
+  if (!node) return 0;
+  return (
+    node.agents.length +
+    node.channels.length +
+    node.childIds.reduce((total, childId) => total + simpleFolderChatCount(tree, childId), 0)
+  );
+}
+
+export function simpleFolderLabel<T, C>(tree: SimpleSidebarFolderTree<T, C>, sectionId: string): string {
+  return [...sidebarFolderAncestors(tree.parents, sectionId), sectionId]
+    .map((id) => tree.nodes.get(id)?.name ?? "")
+    .filter(Boolean)
+    .join(" / ");
+}
+
+export function simpleFolderCanNest<T, C>(
+  tree: SimpleSidebarFolderTree<T, C>,
+  sectionId: string,
+  parentId: string | null,
+): boolean {
+  if (!tree.nodes.get(sectionId)?.custom) return parentId === null;
+  if (parentId === null) return true;
+  const parent = tree.nodes.get(parentId);
+  if (!parent?.custom) return false;
+  if (parentId === sectionId || sidebarFolderAncestors(tree.parents, parentId).includes(sectionId)) return false;
+  return parent.depth + 1 + sidebarFolderHeight(tree.parents, sectionId) < SIDEBAR_FOLDER_LEVELS;
+}
+
+export function simpleFolderDestinations<T, C>(tree: SimpleSidebarFolderTree<T, C>, sectionId: string): string[] {
+  const parentId = tree.nodes.get(sectionId)?.parentId ?? null;
+  return [...tree.nodes.values()]
+    .filter((node) => node.custom && node.id !== parentId && simpleFolderCanNest(tree, sectionId, node.id))
+    .map((node) => node.id);
+}
+
+export function simpleFolderSiblingIndex<T, C>(
+  tree: SimpleSidebarFolderTree<T, C>,
+  sectionId: string,
+): { index: number; total: number } {
+  const siblings = simpleFolderChildren(tree, tree.nodes.get(sectionId)?.parentId ?? null);
+  return { index: siblings.indexOf(sectionId), total: siblings.length };
+}
+
+export function planSimpleFolderMove<T, C>(
+  tree: SimpleSidebarFolderTree<T, C>,
+  sectionId: string,
+  direction: "up" | "down",
+): SidebarLayoutAction | null {
+  const parentId = tree.nodes.get(sectionId)?.parentId ?? null;
+  const siblings = simpleFolderChildren(tree, parentId);
+  const index = siblings.indexOf(sectionId);
+  if (index < 0) return null;
+  if (direction === "up") {
+    const before = siblings[index - 1];
+    return before ? { type: "nest", sectionId, parentId, beforeSectionId: before } : null;
+  }
+  if (index + 1 >= siblings.length) return null;
+  return { type: "nest", sectionId, parentId, beforeSectionId: siblings[index + 2] ?? null };
+}
+
+export function planSimpleFolderNest<T, C>(
+  tree: SimpleSidebarFolderTree<T, C>,
+  sectionId: string,
+  parentId: string | null,
+): SidebarLayoutAction | null {
+  if ((tree.nodes.get(sectionId)?.parentId ?? null) === parentId) return null;
+  if (!simpleFolderCanNest(tree, sectionId, parentId)) return null;
+  return { type: "nest", sectionId, parentId, beforeSectionId: null };
 }
 
 export function stripMarkdownPreview(text: string): string {

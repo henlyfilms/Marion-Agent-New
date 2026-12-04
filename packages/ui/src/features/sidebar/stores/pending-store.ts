@@ -26,9 +26,12 @@ interface SidebarPending {
   sectionEditor: SidebarSectionEditor | null;
 }
 
+export type SidebarPendingProps = Pick<SidebarProps, "agents" | "channels" | "layout" | "onExpand" | "onMutateLayout"> &
+  Partial<Pick<SidebarProps, "onDeleteAgent" | "onDeleteChannel">>;
+
 export function createSidebarPendingStore(deps: {
-  customSectionById: () => Map<string, SidebarSection>;
-  props: SidebarProps;
+  customSectionById: () => ReadonlyMap<string, SidebarSection>;
+  props: SidebarPendingProps;
 }) {
   const { customSectionById, props } = deps;
 

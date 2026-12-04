@@ -1,6 +1,7 @@
 ### Added
 
-- Add a Help button next to Marion Agent at the top of the Simple mode sidebar. It shows recent changes and opens What's new.
+- Add a Hint button with a light bulb at the top right of the Simple mode sidebar, next to Sort and New bot. It shows recent changes and opens What's new.
+- Show your folders in the Simple mode sidebar. Open and close a folder with a click, and right-click it to rename, move, nest or delete it. Make a folder from the Sort menu, and move an agent to a folder from its menu or by dragging it.
 - Show starred agents in a 3-column grid at the top of the Simple mode sidebar.
 - Drag agents to sort them in the Simple mode sidebar, in the list and in the starred grid. A drop in the list changes the sort to Manual and keeps the order you see.
 - Show 5-hour usage on every work card in Simple and Advanced mode. The usage details show how much of the 5-hour window the run used, the window now, and when it resets.
@@ -12,6 +13,7 @@
 
 ### Changed
 
+- Give the Model and Effort buttons above the Simple mode composer the same height, text and single down arrow.
 - Show Builder runs from Claude, Codex and Gemini in Usage. Their tokens and cost now count in Daily cost, Totals, By model and By agent, also for past runs, and each run counts once.
 - Show each provider's share of all tokens in Stats. Chat turns and Builder runs are counted apart, and only Builder runs show a completion rate.
 - Show the top models with token bars under Providers in Stats, so both columns end at the same height.

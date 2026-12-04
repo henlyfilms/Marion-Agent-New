@@ -815,6 +815,24 @@ html.ui-textarea-resizing {
   height: 100%;
 }
 
+.ui-select-chevron {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--marion-duration-normal) var(--marion-ease-out);
+}
+
+.ui-select-trigger[data-expanded] .ui-select-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-select-chevron {
+    transition: none;
+  }
+}
+
 .ui-select-content {
   z-index: var(--marion-layer-popover);
   max-height: 320px;

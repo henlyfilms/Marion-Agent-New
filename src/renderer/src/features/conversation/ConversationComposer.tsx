@@ -1010,6 +1010,7 @@ export function ConversationComposer() {
                   >
                     <SelectTrigger
                       size="sm"
+                      indicator="chevron"
                       class="simple-effort-trigger"
                       aria-label={t("provider.picker.effortLabel")}
                     >

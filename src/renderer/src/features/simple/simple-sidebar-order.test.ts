@@ -3,10 +3,19 @@ import type { SidebarPinnedItem } from "@marion/ui/features/sidebar/sidebar-pins
 import { describe, expect, it } from "vitest";
 import {
   applySimpleSidebarMove,
+  buildSimpleSidebarFolders,
   groupSimpleSidebarAgents,
+  planSimpleFolderMove,
+  planSimpleFolderNest,
   planSimpleSidebarReorder,
   reorderSimplePinnedItems,
   type SimpleSidebarAgentItem,
+  simpleFolderAgents,
+  simpleFolderAgentsDeep,
+  simpleFolderCanNest,
+  simpleFolderChatCount,
+  simpleFolderDestinations,
+  simpleFolderLabel,
   stripMarkdownPreview,
 } from "./simple-sidebar-order";
 
@@ -154,5 +163,101 @@ describe("stripMarkdownPreview", () => {
     expect(stripMarkdownPreview("### Ready\n- See [PR #31](https://example.com) and _notes_")).toBe(
       "Ready See PR #31 and notes",
     );
+  });
+});
+
+describe("Simple sidebar folders", () => {
+  const agents = [
+    agent("a-one", "One", "claude"),
+    agent("a-two", "Two", "codex"),
+    agent("a-three", "Three", "gemini"),
+    agent("a-four", "Four", "claude"),
+  ];
+  const foldered = layout({
+    sections: [
+      { id: "work", name: "Work" },
+      { id: "deep", name: "Deep", parentId: "work" },
+      { id: "home", name: "Home" },
+    ],
+    order: ["people", "home", "work", "unassigned", "deep"],
+    agentAssignments: { "a-one": "work", "a-two": "deep", "a-three": "home" },
+  });
+
+  it("keeps a flat list without headers when there are no folders", () => {
+    const tree = buildSimpleSidebarFolders(agents, layout());
+    expect(tree.headed).toBe(false);
+    expect(tree.rootIds).toEqual(["unassigned"]);
+    expect(ids(simpleFolderAgents(tree))).toEqual(ids(agents));
+  });
+
+  it("nests folders in the saved Advanced order and lists agents depth first", () => {
+    const tree = buildSimpleSidebarFolders(agents, foldered);
+    expect(tree.headed).toBe(true);
+    expect(tree.rootIds).toEqual(["home", "work", "unassigned"]);
+    expect(tree.nodes.get("work")?.childIds).toEqual(["deep"]);
+    expect(tree.nodes.get("deep")?.depth).toBe(1);
+    expect(ids(simpleFolderAgents(tree))).toEqual(["a-three", "a-one", "a-two", "a-four"]);
+    expect(ids(simpleFolderAgentsDeep(tree, "work"))).toEqual(["a-one", "a-two"]);
+    expect(simpleFolderLabel(tree, "deep")).toBe("Work / Deep");
+  });
+
+  it("skips the agents of collapsed folders for keyboard order", () => {
+    const tree = buildSimpleSidebarFolders(agents, foldered);
+    expect(ids(simpleFolderAgents(tree, (sectionId) => sectionId !== "work"))).toEqual(["a-three", "a-four"]);
+  });
+
+  it("keeps empty folders and hides an empty Unassigned group", () => {
+    const tree = buildSimpleSidebarFolders(agents.slice(0, 3), foldered);
+    expect(tree.rootIds).toEqual(["home", "work"]);
+    expect(buildSimpleSidebarFolders([], foldered).rootIds).toEqual(["home", "work"]);
+  });
+
+  it("puts channels in their folder and counts them with the agents", () => {
+    const channelLayout = { ...foldered, agentAssignments: { ...foldered.agentAssignments, "c-room": "deep" } };
+    const tree = buildSimpleSidebarFolders(agents, channelLayout, undefined, [{ id: "c-room" }, { id: "c-hall" }]);
+    expect(tree.nodes.get("deep")?.channels.map((channel) => channel.id)).toEqual(["c-room"]);
+    expect(tree.nodes.get("unassigned")?.channels.map((channel) => channel.id)).toEqual(["c-hall"]);
+    expect(simpleFolderChatCount(tree, "work")).toBe(3);
+    expect(buildSimpleSidebarFolders([], layout(), undefined, [{ id: "c-hall" }]).rootIds).toEqual(["unassigned"]);
+  });
+
+  it("uses an optimistic section while a move is saved", () => {
+    const tree = buildSimpleSidebarFolders(agents, foldered, (agentId) => (agentId === "a-four" ? "home" : "work"));
+    expect(ids(tree.nodes.get("home")?.agents ?? [])).toEqual(["a-four"]);
+  });
+
+  it("moves folders among their siblings like the Advanced sidebar", () => {
+    const tree = buildSimpleSidebarFolders(agents, foldered);
+    expect(planSimpleFolderMove(tree, "work", "up")).toEqual({
+      type: "nest",
+      sectionId: "work",
+      parentId: null,
+      beforeSectionId: "home",
+    });
+    expect(planSimpleFolderMove(tree, "home", "down")).toEqual({
+      type: "nest",
+      sectionId: "home",
+      parentId: null,
+      beforeSectionId: "unassigned",
+    });
+    expect(planSimpleFolderMove(tree, "home", "up")).toBeNull();
+    expect(planSimpleFolderMove(tree, "unassigned", "down")).toBeNull();
+    expect(planSimpleFolderMove(tree, "deep", "up")).toBeNull();
+  });
+
+  it("nests folders only where the folder depth allows it", () => {
+    const tree = buildSimpleSidebarFolders(agents, foldered);
+    expect(simpleFolderCanNest(tree, "work", "deep")).toBe(false);
+    expect(simpleFolderCanNest(tree, "home", "deep")).toBe(true);
+    expect(simpleFolderCanNest(tree, "work", "home")).toBe(true);
+    expect(simpleFolderCanNest(tree, "unassigned", "home")).toBe(false);
+    expect(simpleFolderDestinations(tree, "deep")).toEqual(["home"]);
+    expect(planSimpleFolderNest(tree, "deep", null)).toEqual({
+      type: "nest",
+      sectionId: "deep",
+      parentId: null,
+      beforeSectionId: null,
+    });
+    expect(planSimpleFolderNest(tree, "deep", "work")).toBeNull();
   });
 });

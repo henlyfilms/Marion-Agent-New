@@ -49,7 +49,8 @@ function reduceMotion(): boolean {
 
 function itemsOf(list: HTMLElement): HTMLElement[] {
   return [...list.querySelectorAll<HTMLElement>(`[${SIMPLE_REORDER_ATTRIBUTE}]`)].filter(
-    (element) => element.parentElement?.closest(`[${SIMPLE_REORDER_ATTRIBUTE}]`) === null,
+    (element) =>
+      element.parentElement?.closest(`[${SIMPLE_REORDER_ATTRIBUTE}]`) === null && element.closest("[inert]") === null,
   );
 }
 
