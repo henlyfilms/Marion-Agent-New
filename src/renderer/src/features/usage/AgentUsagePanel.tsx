@@ -59,6 +59,12 @@ interface UsageState {
   serverId: string;
 }
 
+const rememberedReports = new Map<string, { result: HostAnalytics; agents: ClientAgentSummary[] }>();
+
+function reportKey(serverId: string, range: HostAnalyticsInput): string {
+  return JSON.stringify([serverId, range.agentId ?? "", range.startDate, range.endDate]);
+}
+
 function usageRange(days: number, agentId: string | undefined): HostAnalyticsInput {
   const { startDate, endDate, timeZone } = analyticsRange("", days);
   return agentId === undefined ? { startDate, endDate, timeZone } : { startDate, endDate, timeZone, agentId };
@@ -67,10 +73,12 @@ function usageRange(days: number, agentId: string | undefined): HostAnalyticsInp
 export function AgentUsagePanel(props: AgentUsagePanelProps) {
   const { t } = useText();
   const port = () => props.port ?? usagePort();
+  const initialRange = usageRange(usagePeriodDays["30d"], props.agentId);
+  const initialReport = rememberedReports.get(reportKey(props.serverId, initialRange));
   const [state, setState] = createStore<UsageState>({
-    range: usageRange(usagePeriodDays["30d"], props.agentId),
-    agents: [],
-    result: null,
+    range: initialRange,
+    agents: initialReport?.agents ?? [],
+    result: initialReport?.result ?? null,
     phase: "loading",
     errorReference: null,
     metric: "cost",
@@ -85,13 +93,19 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     if (!background)
       setState((draft) => {
         draft.phase = "loading";
-        if (draft.serverId !== serverId) draft.result = null;
+        const cached = rememberedReports.get(reportKey(serverId, range));
+        if (cached) {
+          draft.result = cached.result;
+          draft.agents = cached.agents;
+          draft.serverId = serverId;
+        } else if (draft.serverId !== serverId) draft.result = null;
       });
     try {
       const [result, agents] = await Promise.all([
         port().agent.getHostAnalytics({ ...range }, serverId),
         port().agent.listAgents(serverId),
       ]);
+      if (result) rememberedReports.set(reportKey(serverId, range), { result, agents });
       if (request === generation && props.serverId === serverId && state.range.agentId === agentId)
         setState((draft) => {
           draft.agents = agents;
@@ -115,7 +129,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
       setState((draft) => {
         if (props.agentId === undefined) delete draft.range.agentId;
         else draft.range.agentId = props.agentId;
-        draft.agents = [];
+        if (draft.serverId !== props.serverId) draft.agents = [];
       });
     },
   );

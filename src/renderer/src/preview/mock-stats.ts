@@ -144,12 +144,15 @@ export function mockStatsSummary(input: MarionStatsInput, agents: readonly MockS
       : []),
   ].sort((a, b) => b.totalMessages + b.runs - (a.totalMessages + a.runs));
   const providers: MarionStatsProvider[] = PROVIDER_SHARES.map((entry) => {
-    const providerRuns = Math.round(runs * entry.share) + Math.round(messages * entry.share * 0.9);
-    const finished = entry.rate === null ? 0 : Math.round(runs * entry.share);
-    const completed = entry.rate === null ? providerRuns : Math.round(finished * entry.rate);
+    const builderRuns = entry.rate === null ? 0 : Math.round(runs * entry.share);
+    const chatTurns = Math.round(messages * entry.share * 0.9);
+    const finished = builderRuns;
+    const completed = entry.rate === null ? 0 : Math.round(finished * entry.rate);
     return {
       provider: entry.provider,
-      runs: providerRuns,
+      runs: chatTurns + builderRuns,
+      chatTurns,
+      builderRuns,
       completed,
       failed: entry.rate === null ? 0 : Math.max(0, finished - completed - 1),
       stopped: entry.rate === null ? 0 : Math.min(1, finished - completed),

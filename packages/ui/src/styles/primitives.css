@@ -1,3 +1,21 @@
+:where(
+  button,
+  a,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="option"],
+  [role="switch"],
+  [role="link"],
+  [role="img"],
+  [tabindex]
+):focus:not(:focus-visible) {
+  outline: none;
+}
+
 :where(.ui-text, .ui-heading) {
   margin: 0;
   color: var(--marion-text-primary);

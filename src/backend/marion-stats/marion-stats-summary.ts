@@ -244,6 +244,8 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
       stat = {
         provider,
         runs: 0,
+        chatTurns: 0,
+        builderRuns: 0,
         completed: 0,
         failed: 0,
         stopped: 0,
@@ -299,7 +301,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
     if (!entry.run) continue;
     const provider = providerFor(entry.provider);
     provider.runs++;
-    if (entry.provider === LOCAL_CHAT_PROVIDER) provider.completed++;
+    provider.chatTurns++;
     addTokens(provider.tokens, entry.input, entry.output);
     const model = modelFor(entry.provider, entry.model, entry.label);
     model.runs++;
@@ -325,6 +327,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
     }
     const provider = providerFor(run.provider);
     provider.runs++;
+    provider.builderRuns++;
     provider.durationMs += duration;
     addTokens(provider.tokens, run.input, run.output);
     if (run.status === "completed") {
@@ -351,9 +354,8 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
   let finishedRuns = 0;
   for (const stat of providerStats.values()) {
     const finished = stat.completed + stat.failed + stat.stopped;
-    const counted = stat.provider !== LOCAL_CHAT_PROVIDER && finished > 0;
-    stat.completionRate = counted ? stat.completed / finished : null;
-    if (counted) finishedRuns += finished;
+    stat.completionRate = finished > 0 ? stat.completed / finished : null;
+    finishedRuns += finished;
   }
 
   const agents = [...agentStats.values()]

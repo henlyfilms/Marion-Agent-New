@@ -46,3 +46,11 @@
 .ui-chart-cursor {
   fill: var(--marion-bg-control-hover);
 }
+
+.ui-chart,
+.ui-chart * {
+  -webkit-tap-highlight-color: transparent;
+}
+:is(.ui-chart, .ui-chart *):focus:not(:focus-visible) {
+  outline: none;
+}

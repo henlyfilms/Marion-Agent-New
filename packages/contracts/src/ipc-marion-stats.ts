@@ -57,6 +57,8 @@ export interface MarionStatsAgent {
 export interface MarionStatsProvider {
   provider: string;
   runs: number;
+  chatTurns: number;
+  builderRuns: number;
   completed: number;
   failed: number;
   stopped: number;

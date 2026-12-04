@@ -1,6 +1,6 @@
 import { createEffect, onCleanup, untrack } from "solid-js";
 
-export const SIMPLE_EXIT_MS = 280;
+export const SIMPLE_EXIT_MS = 240;
 export const SIMPLE_SWAP_MS = 400;
 const PILL_MORPH_MS = 480;
 const PILL_GHOST_MS = 190;
@@ -51,6 +51,7 @@ export interface ExitGhostOptions {
   open: () => boolean;
   element: () => HTMLElement | undefined;
   durationMs?: number;
+  prepare?: (ghost: HTMLElement, element: HTMLElement, host: HTMLElement) => void;
 }
 
 export function createExitGhost(options: ExitGhostOptions): void {
@@ -72,6 +73,7 @@ export function createExitGhost(options: ExitGhostOptions): void {
       if (!element?.isConnected || !host || prefersReducedMotion()) return null;
       const ghost = element.cloneNode(true);
       if (!(ghost instanceof HTMLElement)) return null;
+      options.prepare?.(ghost, element, host);
       return { ghost, offsets: scrollOffsets(element), host };
     },
     (snapshot) => {

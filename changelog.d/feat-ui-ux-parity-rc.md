@@ -12,6 +12,12 @@
 
 ### Changed
 
+- Show Builder runs from Claude, Codex and Gemini in Usage. Their tokens and cost now count in Daily cost, Totals, By model and By agent, also for past runs, and each run counts once.
+- Show each provider's share of all tokens in Stats. Chat turns and Builder runs are counted apart, and only Builder runs show a completion rate.
+- Show the top models with token bars under Providers in Stats, so both columns end at the same height.
+- Use new filled icons for Daily streak, Tokens and Messages sent in Stats.
+- Close Usage, Stats and Settings with a short fade in Advanced mode. Usage opens with the last report at once, and the charts fade when you change the timeframe, metric or period.
+
 - Show one work card for every agent: Claude, Codex, Gemini, Pi and coding helpers. Each card shows the provider logo, model, effort, usage meters, the trace button and a Working or Done timer.
 - Open and close work card steps smoothly. While an agent works, the step list follows the newest step and stops when you scroll up.
 - Show the current active context next to the total tokens and cache reads in the usage details. Before, long tool loops looked like a full context.
@@ -23,6 +29,11 @@
 - Replace Allow all in Settings > Mac access with Review access. It goes through the microphone, Accessibility, Screen Recording and each Automation app one at a time, and you can skip each one.
 
 ### Fixed
+
+- Price Claude Fable 5.2 in Usage. Before, its tokens showed as not priced.
+- Show the Daily cost tooltip only on days with usage, and stop it from sticking to one day after a click.
+- Space the Stats daily bars evenly on whole pixels, and show a day's numbers only when you point at a day with activity.
+- Stop a blue focus ring from showing when you click a chart, button, tab or menu item. The ring still shows when you use Tab.
 
 - Open recent screenshots with Cmd+Shift+S from any place in the window, also just after the app starts.
 - Tell headless Claude Code coder runs to wait for their subagents and not to start background tasks. The coder report now names each subagent that did not finish.
