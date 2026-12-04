@@ -1203,6 +1203,7 @@ export class ProviderRuntime implements ProviderPort {
         ),
       ),
       kept: () => structuredClone(paced.usage),
+      stale: (readAt) => paced.usage.limits.some((limit) => usageWindowResetSince(limit, readAt)),
     });
   }
 
