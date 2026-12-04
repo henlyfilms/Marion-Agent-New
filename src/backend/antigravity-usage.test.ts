@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AcpCliRunner } from "./acp-client";
 import { normalizeAccountUsage, quotaWindows } from "./agent/account-usage";
 import { readAntigravityUsage } from "./antigravity-usage";
+import { NO_BROWSER_SSH_CONNECTION } from "./browser-launch-guard";
 import { ProviderClientOperationError } from "./provider-client-effects";
 
 const SAMPLE_REPORT = JSON.stringify({
@@ -170,5 +171,34 @@ describe("readAntigravityUsage", () => {
       readAntigravityUsage(recoveredCli, { cli, tokenFile, cwd: dir, model: null }),
     );
     expect(recovered.rateLimits?.limitId).toBe("antigravity");
+  });
+
+  it("blocks browser launches in the background usage poll and opens nothing when sign-in is needed", async () => {
+    const dir = await makeTempDir();
+    const tokenFile = join(dir, "antigravity-oauth-token");
+    await writeFile(tokenFile, '{"token":{"refresh_token":"stale"}}', "utf8");
+    let env: Readonly<Record<string, string | undefined>> | undefined;
+    let shimOpener = "";
+    const authPromptCli: AcpCliRunner = (_argv, options) =>
+      Effect.promise(async () => {
+        env = options.env;
+        const opener = (options.env?.PATH ?? "").split(":")[0] ?? "";
+        shimOpener = await readFile(join(opener, "open"), "utf8");
+        return "Authentication required. Sign in to Antigravity in your browser.";
+      });
+
+    const cli = { executable: "/fake/antigravity", version: "1.5.20-no-browser", launchPath: "/fake/bin" };
+    const result = await Effect.runPromise(
+      readAntigravityUsage(authPromptCli, { cli, tokenFile, cwd: dir, model: null }),
+    );
+
+    expect(result.rateLimits).toBeNull();
+    expect(env?.SSH_CONNECTION).toBe(NO_BROWSER_SSH_CONNECTION);
+    expect(env?.NO_OPEN_BROWSER).toBe("1");
+    if (process.platform !== "win32") {
+      expect(env?.BROWSER).toBe("/usr/bin/false");
+      expect(env?.PATH?.split(":").at(-1)).toBe("/fake/bin");
+      expect(shimOpener).toBe("#!/bin/sh\nexit 0\n");
+    }
   });
 });

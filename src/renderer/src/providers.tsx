@@ -17,6 +17,7 @@ import { createMemo, createSignal, flush } from "solid-js";
 import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
+import { activatedByUser, confirmBrowserSignIn, permissionGate } from "./features/permissions/permission-gate";
 import { createProviderConnection } from "./features/provider-updates/provider-connection";
 import { createProviderRuntimeStore } from "./features/provider-updates/provider-runtime-store";
 import { useServers } from "./features/servers/servers-context";
@@ -67,11 +68,21 @@ const Providers = createSimpleContext({
       return appPort().openExternal(descriptor.installGuideLink);
     }
 
-    function connectProvider(provider: AgentProviderId): Promise<void> {
+    function confirmSignIn(provider: AgentProviderId): Promise<boolean> {
+      return confirmBrowserSignIn(permissionGate, {
+        providerId: provider,
+        providerName: agentProviderDescriptor(provider).displayName,
+        userActivated: activatedByUser(),
+      });
+    }
+
+    async function connectProvider(provider: AgentProviderId): Promise<void> {
+      if (!(await confirmSignIn(provider))) return;
       return startBrowserSignIn(() => providersPort().connectProvider(provider));
     }
 
-    function connectProviderInMainlandChina(provider: AgentProviderId): Promise<void> {
+    async function connectProviderInMainlandChina(provider: AgentProviderId): Promise<void> {
+      if (!(await confirmSignIn(provider))) return;
       return startBrowserSignIn(() => providersPort().connectProviderInMainlandChina(provider));
     }
 

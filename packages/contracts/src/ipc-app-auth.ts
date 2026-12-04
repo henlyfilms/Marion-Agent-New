@@ -212,6 +212,10 @@ export interface MacAccessResult {
   status: (typeof MAC_AUTOMATION_STATUSES)[number];
 }
 
+export const MAC_ACCESS_STATES = ["granted", "denied", "not-determined", "restricted", "unknown"] as const;
+
+export type MacAccessState = (typeof MAC_ACCESS_STATES)[number];
+
 export interface BackgroundProcess {
   id: string;
   pid: number;

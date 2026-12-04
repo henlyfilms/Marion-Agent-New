@@ -7,6 +7,8 @@
 - Let agents fix one part of a local skill with `patch_skill`, and undo a skill change with `restore_skill_revision`. Each change makes a new revision and keeps the earlier ones.
 - Let agents with automatic skill learning save a recurring workflow or design standard as a skill on their own. The skill stays generic, with no personal data.
 - Warn once when a new task goes to a chat that holds more than 100K tokens of active context, or that was compacted. The warning says to start a new chat with a short checkpoint.
+- Explain each Mac permission before macOS asks for it. A short window tells you what Marion Agent asks for and why, with Continue and Not now. Not now skips the macOS prompt.
+- Ask before a sign-in that you did not start opens your browser. The window names the provider and has Open Browser to Sign In and Not Now.
 
 ### Changed
 
@@ -18,10 +20,13 @@
 - Let the agent list scroll behind the Tasks and Sessions buttons in Simple mode.
 - Show the Switch to Advanced mode button without a circle until you point at it.
 - Fade between Simple and Advanced mode. In Simple mode, the chat slides in when you change agents, and Settings, Usage, Stats and Sessions now close as smoothly as they open.
+- Replace Allow all in Settings > Mac access with Review access. It goes through the microphone, Accessibility, Screen Recording and each Automation app one at a time, and you can skip each one.
 
 ### Fixed
 
 - Open recent screenshots with Cmd+Shift+S from any place in the window, also just after the app starts.
 - Tell headless Claude Code coder runs to wait for their subagents and not to start background tasks. The coder report now names each subagent that did not finish.
+- Stop Chrome from opening the Antigravity sign-in page on its own. Background Gemini usage checks and Gemini sessions can no longer open a browser.
+- Stop macOS from asking about the Photos or Music library. Storage scans skip your home folder, Photos and other media libraries, Music, Movies, Mail and Messages, and the screenshots folder can never be one of them.
 
 - Show notes in What's new for each release. Before, What's new was empty for 0.81.12.

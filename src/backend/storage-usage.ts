@@ -1,4 +1,5 @@
 import { lstat, readdir, realpath, rm, statfs } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
@@ -26,6 +27,7 @@ import {
   storageThreads,
 } from "./database/storage-usage-queries";
 import type { MailboxStore, MailboxStoredFile } from "./mailbox-store";
+import { isProtectedHomePath } from "./protected-home-paths";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import type { UserFilesBytes } from "./user-files-bytes";
 import type { WorkflowFileOwner } from "./workflows/workflow-file-owners";
@@ -93,7 +95,9 @@ interface TreeSize {
 export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
   root: string,
   entryLimit = STORAGE_WALK_ENTRY_LIMIT,
+  home: string = homedir(),
 ): Effect.fn.Return<TreeSize, StoredStateFailure> {
+  if (isProtectedHomePath(root, home)) return { bytes: 0, complete: false };
   const resolved = yield* Effect.result(
     Effect.gen(function* () {
       const path = yield* storedIO(() => realpath(root));
@@ -103,9 +107,11 @@ export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
   );
   if (Result.isFailure(resolved) || resolved.success === null) return { bytes: 0, complete: true };
   const start = resolved.success;
+  if (isProtectedHomePath(start, home)) return { bytes: 0, complete: false };
   const pending = [start];
   let bytes = 0;
   let entries = 0;
+  let complete = true;
   while (pending.length) {
     const directory = pending.pop() ?? start;
     const children = yield* Effect.result(storedIO(() => readdir(directory, { withFileTypes: true })));
@@ -114,8 +120,10 @@ export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
     for (const child of children.success) {
       if (++entries > entryLimit) return { bytes, complete: false };
       const path = join(directory, child.name);
-      if (child.isDirectory()) pending.push(path);
-      else if (child.isFile()) files.push(path);
+      if (child.isDirectory()) {
+        if (isProtectedHomePath(path, home)) complete = false;
+        else pending.push(path);
+      } else if (child.isFile()) files.push(path);
     }
     for (let index = 0; index < files.length; index += STAT_BATCH)
       for (const size of yield* Effect.forEach(files.slice(index, index + STAT_BATCH), fileSize, {
@@ -123,7 +131,7 @@ export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
       }))
         bytes += size;
   }
-  return { bytes, complete: true };
+  return { bytes, complete };
 });
 
 const fileSize = Effect.fn("StorageUsage.fileSize")((path: string) =>

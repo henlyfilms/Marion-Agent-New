@@ -22,6 +22,7 @@
     "./radial-progress": "./src/radial-progress.tsx",
     "./complex": "./src/complex.tsx",
     "./confirm-dialog": "./src/confirm-dialog.tsx",
+    "./permission-prompt-dialog": "./src/permission-prompt-dialog.tsx",
     "./utils": "./src/utils.ts",
     "./spring-motion": "./src/spring-motion.ts",
     "./morph-pill": "./src/morph-pill.tsx",

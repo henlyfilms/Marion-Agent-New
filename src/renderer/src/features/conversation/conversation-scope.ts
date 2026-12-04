@@ -45,6 +45,7 @@ import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../nati
 import { createScopeGuard } from "../../scope-lifetime";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { endHandsOff, handsOffAgentId } from "../hands-off/hands-off-state";
+import { explainScreenshotsFolder, permissionGate, screenshotsFolderAllowed } from "../permissions/permission-gate";
 import { followDictatedChannelReply } from "../speech/speech-replies";
 import { insideOverlay } from "../window/workspace-shortcuts";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
@@ -1153,7 +1154,13 @@ export function createConversationViewScope(props: ConversationProps) {
   const openScreenshotPicker = (): boolean => {
     const target = currentTarget();
     if (!screenshotsAvailable() || !target) return false;
-    setScreenshotPicker(target);
+    if (screenshotsFolderAllowed()) {
+      setScreenshotPicker(target);
+      return true;
+    }
+    void explainScreenshotsFolder(permissionGate).then((allowed) => {
+      if (allowed) setScreenshotPicker(target);
+    });
     return true;
   };
   const screenshotPickerOpen = () => screenshotPicker() !== null;

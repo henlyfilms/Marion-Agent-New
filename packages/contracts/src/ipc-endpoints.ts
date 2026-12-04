@@ -149,7 +149,9 @@ import type {
   ExportResult,
   ExternalDestination,
   IdleRestartTarget,
+  MacAccessItem,
   MacAccessResult,
+  MacAccessState,
   MacAutomationResult,
   MacAutomationTarget,
   MacPermissionId,
@@ -880,7 +882,8 @@ export const IPC_ENDPOINTS = {
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
-    requestAll: request<undefined, MacAccessResult[]>()("mac-automation:request-all"),
+    requestItem: request<MacAccessItem, MacAccessResult>()("mac-automation:request-item"),
+    accessState: request<MacAccessItem, MacAccessState>()("mac-automation:access-state"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),

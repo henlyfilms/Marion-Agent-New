@@ -1,8 +1,8 @@
 import { Effect } from "effect";
-import { requestMacAccess } from "../mac-access";
+import { readMacAccessState, requestMacAccessItem } from "../mac-access";
 import { requestMacAutomation } from "../mac-automation";
-import { parseMacAutomationTargets } from "./app-inputs";
-import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { parseMacAccessItem, parseMacAutomationTargets } from "./app-inputs";
+import { type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 
 export interface MacAutomationIpcDependencies {
   platform: NodeJS.Platform;
@@ -16,7 +16,10 @@ export function macAutomationIpcHandlers({
       request: payloadHandler(parseMacAutomationTargets, (targets) =>
         Effect.runPromise(requestMacAutomation(platform, targets)),
       ),
-      requestAll: handler(() => Effect.runPromise(requestMacAccess(platform))),
+      requestItem: payloadHandler(parseMacAccessItem, (item) =>
+        Effect.runPromise(requestMacAccessItem(platform, item)),
+      ),
+      accessState: payloadHandler(parseMacAccessItem, async (item) => readMacAccessState(platform, item)),
     },
   };
 }

@@ -1,9 +1,10 @@
-import type { MacAccessItem, MacAccessResult } from "@marion/contracts/ipc";
+import { MAC_ACCESS_ITEMS, type MacAccessItem, type MacAccessResult } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import { Button, Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import { createSignal, Show } from "solid-js";
-import { appPort } from "../../app-port";
+import { type AppPort, appPort } from "../../app-port";
+import { explainMacAccess, type PermissionGate, permissionGate } from "../permissions/permission-gate";
 
 const AUTOMATION_APP: Partial<Record<MacAccessItem, AppTextKey>> = {
   calendar: "marketplace.app.automation.app.calendar",
@@ -22,9 +23,35 @@ function settingsPane(item: MacAccessItem) {
   return "mac-automation";
 }
 
-type Outcome = { kind: "blocked"; items: MacAccessItem[] } | { kind: "allowed" } | { kind: "failed" };
+type Outcome =
+  | { kind: "blocked"; items: MacAccessItem[] }
+  | { kind: "skipped"; items: MacAccessItem[] }
+  | { kind: "allowed" }
+  | { kind: "failed" };
 
-export function MacAccessRow() {
+function settleMacAccess(results: readonly MacAccessResult[], skipped: readonly MacAccessItem[]): Outcome {
+  const blocked = results.filter((result) => result.status !== "granted").map((result) => result.item);
+  if (blocked.length > 0) return { kind: "blocked", items: blocked };
+  return skipped.length > 0 ? { kind: "skipped", items: [...skipped] } : { kind: "allowed" };
+}
+
+async function reviewMacAccess(
+  gate: Pick<PermissionGate, "request">,
+  port: AppPort["macAutomation"],
+): Promise<Outcome> {
+  const results: MacAccessResult[] = [];
+  const skipped: MacAccessItem[] = [];
+  for (const item of MAC_ACCESS_ITEMS) {
+    if (!(await explainMacAccess(gate, port, item, { kind: "settings" }))) {
+      skipped.push(item);
+      continue;
+    }
+    results.push(await port.requestItem(item));
+  }
+  return settleMacAccess(results, skipped);
+}
+
+export function MacAccessRow(props: { gate?: PermissionGate }) {
   const { t, format } = useText();
   const [asking, setAsking] = createSignal(false);
   const [outcome, setOutcome] = createSignal<Outcome | null>(null);
@@ -37,15 +64,11 @@ export function MacAccessRow() {
     return t("settings.macAccess.item.automation", { app: app ? t(app) : item });
   }
 
-  function settle(results: readonly MacAccessResult[]): Outcome {
-    const blocked = results.filter((result) => result.status !== "granted").map((result) => result.item);
-    return blocked.length === 0 ? { kind: "allowed" } : { kind: "blocked", items: blocked };
-  }
-
-  async function allowAll(): Promise<void> {
+  async function review(): Promise<void> {
+    if (asking()) return;
     setAsking(true);
     try {
-      setOutcome(settle(await appPort().macAutomation.requestAll()));
+      setOutcome(await reviewMacAccess(props.gate ?? permissionGate, appPort().macAutomation));
     } catch {
       setOutcome({ kind: "failed" });
     } finally {
@@ -59,6 +82,8 @@ export function MacAccessRow() {
     if (current?.kind === "failed") return t("settings.macAccess.failed");
     if (current?.kind === "blocked")
       return t("settings.macAccess.blocked", { items: format.list(current.items.map(itemName)) });
+    if (current?.kind === "skipped")
+      return t("settings.macAccess.skipped", { items: format.list(current.items.map(itemName)) });
     return t("settings.macAccess.description");
   };
 
@@ -86,8 +111,8 @@ export function MacAccessRow() {
             </Button>
           )}
         </Show>
-        <Button type="button" size="sm" variant="outline" disabled={asking()} onClick={() => void allowAll()}>
-          {asking() ? t("settings.macAccess.asking") : t("settings.macAccess.allowAll")}
+        <Button type="button" size="sm" variant="outline" disabled={asking()} onClick={() => void review()}>
+          {asking() ? t("settings.macAccess.asking") : t("settings.macAccess.review")}
         </Button>
       </ItemActions>
     </Item>
