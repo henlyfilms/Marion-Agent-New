@@ -27,7 +27,7 @@ import {
 } from "./layout-constants";
 import { usePlatform } from "./platform";
 import { createSimpleContext } from "./simple-context";
-import { readUiMode, UI_MODE_STORAGE_KEY, type UiMode, writeUiMode } from "./ui-mode";
+import { readUiMode, runUiModeTransition, UI_MODE_STORAGE_KEY, type UiMode, writeUiMode } from "./ui-mode";
 
 type ServerView = "rail" | "menu";
 
@@ -195,8 +195,11 @@ const Layout = createSimpleContext({
     }
 
     function setUiMode(mode: UiMode): void {
-      setUiModeSignal(mode);
-      writeUiMode(mode);
+      if (mode === uiMode()) return;
+      runUiModeTransition(() => {
+        setUiModeSignal(mode);
+        writeUiMode(mode);
+      });
     }
 
     function toggleUiMode(): void {

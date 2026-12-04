@@ -43,6 +43,7 @@ import { actionToast } from "../../action-toast";
 import { matchesShortcut, shortcutLabel } from "../../keyboard-shortcut-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
+import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { endHandsOff, handsOffAgentId } from "../hands-off/hands-off-state";
 import { followDictatedChannelReply } from "../speech/speech-replies";
 import { insideOverlay } from "../window/workspace-shortcuts";
@@ -72,6 +73,7 @@ import {
   stopRevealingFileQuote,
   workspaceAgentOfPath,
 } from "./quoted-text";
+import { createRecentScreenshotsKeyHandler, screenshotsPlatform } from "./recent-screenshots-shortcut";
 import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { screenshotsPort } from "./screenshots-port";
 import { createActivityStore } from "./stores/activity-store";
@@ -1145,7 +1147,9 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const [screenshotPicker, setScreenshotPicker] = createSignal<ConversationTarget | null>(null);
   const screenshotsAvailable = () =>
-    props.platform === "darwin" && !props.workspaceCovered && currentTarget() !== undefined;
+    screenshotsPlatform(props.platform, currentDevicePlatform) === "darwin" &&
+    !props.workspaceCovered &&
+    currentTarget() !== undefined;
   const openScreenshotPicker = (): boolean => {
     const target = currentTarget();
     if (!screenshotsAvailable() || !target) return false;
@@ -1191,7 +1195,6 @@ export function createConversationViewScope(props: ConversationProps) {
     if (matchesShortcut(event, "previousThread")) return () => openNeighborThread(-1);
     if (matchesShortcut(event, "nextThread")) return () => openNeighborThread(1);
     if (matchesShortcut(event, "focusComposer")) return focusComposer;
-    if (matchesShortcut(event, "recentScreenshots")) return openScreenshotPicker;
     if (matchesShortcut(event, "dictate")) return toggleDictation;
     return undefined;
   };
@@ -1892,6 +1895,12 @@ export function createConversationViewScope(props: ConversationProps) {
     const escapeListener = whenVisible(closeOnEscape);
     const chatSearchListener = whenVisible(handleChatSearchShortcut);
     const threadListener = whenVisible(handleThreadShortcut);
+    const screenshotListener = createRecentScreenshotsKeyHandler({
+      matches: isScreenshotShortcut,
+      covered: () => props.workspaceCovered === true,
+      open: openScreenshotPicker,
+    });
+    keyboardWindow.addEventListener("keydown", screenshotListener, true);
     keyboardTarget.addEventListener("keydown", threadListener);
     keyboardTarget.addEventListener("keydown", escapeListener);
     keyboardTarget.addEventListener("keydown", chatSearchListener);
@@ -1949,6 +1958,7 @@ export function createConversationViewScope(props: ConversationProps) {
       keyboardTarget.removeEventListener("keydown", escapeListener);
       keyboardTarget.removeEventListener("keydown", chatSearchListener);
       keyboardTarget.removeEventListener("keydown", threadListener);
+      keyboardWindow.removeEventListener("keydown", screenshotListener, true);
       window.removeEventListener("pointerdown", closeMessageMenus);
       readerInput?.removeEventListener("wheel", readerWheel);
       readerInput?.removeEventListener("touchmove", readerTouchMove);

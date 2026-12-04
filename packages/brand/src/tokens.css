@@ -343,6 +343,11 @@
   --marion-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --marion-ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
   --marion-duration-disclosure: 280ms;
+  --marion-duration-panel: 480ms;
+  --marion-duration-label-fade: 150ms;
+  --marion-duration-view-swap: 400ms;
+  --marion-duration-dismiss: 280ms;
+  --marion-ease-dismiss: cubic-bezier(0.25, 0.1, 0.25, 1);
   --marion-motion-rise: 6px;
   --marion-press-scale: 0.98;
   --marion-shadow-raised: 0 12px 32px var(--marion-shadow-popover-ambient);
