@@ -21,6 +21,64 @@ const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 export const createSkillSchema = z.object({ sourcePath }).strict();
 export const reviseSkillSchema = z.object({ skillId, expectedRevision: revision, sourcePath }).strict();
 export const readSkillSchema = z.object({ skillId, revision: revision.optional() }).strict();
+const PATCH_TEXT_LIMIT = 20_000;
+export const patchSkillSchema = z
+  .object({
+    skillId,
+    expectedRevision: revision,
+    find: z
+      .string()
+      .min(1)
+      .max(PATCH_TEXT_LIMIT)
+      .describe("Exact text of SKILL.md to replace, with enough lines around it to match once."),
+    replace: z.string().max(PATCH_TEXT_LIMIT).describe("The new text. Empty removes the match."),
+    replaceAll: z.boolean().optional().describe("Replace every match instead of exactly one."),
+  })
+  .strict();
+export const restoreSkillRevisionSchema = z
+  .object({ skillId, expectedRevision: revision, revision: revision.describe("The earlier revision to restore.") })
+  .strict();
+
+export type PatchLocalSkillInput = z.infer<typeof patchSkillSchema> & { agentId: string };
+export type RestoreLocalSkillInput = z.infer<typeof restoreSkillRevisionSchema> & { agentId: string };
+
+export interface SkillTextPatch {
+  find: string;
+  replace: string;
+  replaceAll?: boolean | undefined;
+}
+
+export type SkillTextPatchResult =
+  | { ok: true; text: string; replacements: number }
+  | { ok: false; reason: "not-found" | "ambiguous" | "unchanged"; message: string };
+
+function occurrences(text: string, find: string) {
+  let count = 0;
+  for (let index = text.indexOf(find); index !== -1; index = text.indexOf(find, index + find.length)) count += 1;
+  return count;
+}
+
+export function patchSkillText(text: string, patch: SkillTextPatch): SkillTextPatchResult {
+  const count = occurrences(text, patch.find);
+  if (count === 0)
+    return {
+      ok: false,
+      reason: "not-found",
+      message: "The find text is not in SKILL.md. Read the skill again and copy the exact text.",
+    };
+  if (count > 1 && patch.replaceAll !== true)
+    return {
+      ok: false,
+      reason: "ambiguous",
+      message: `The find text matches ${count} times in SKILL.md. Add lines around it so it matches once, or set replaceAll.`,
+    };
+  const next =
+    patch.replaceAll === true
+      ? text.split(patch.find).join(patch.replace)
+      : text.replace(patch.find, () => patch.replace);
+  if (next === text) return { ok: false, reason: "unchanged", message: "The patch does not change SKILL.md." };
+  return { ok: true, text: next, replacements: count };
+}
 const targetAgentId = z
   .string()
   .trim()
@@ -48,6 +106,8 @@ export interface LocalSkillListing {
 export interface LocalSkillTools {
   create(input: CreateLocalSkillInput): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
   revise(input: ReviseLocalSkillInput): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
+  patch(input: PatchLocalSkillInput): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
+  restore(input: RestoreLocalSkillInput): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed>;
   list(): Effect.Effect<LocalSkillListing, ToolOperationFailed>;
   get(
     input: LocalSkillRevisionInput,
@@ -64,7 +124,7 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
   {
     name: "create_skill",
     description:
-      "Create a reusable local skill from a folder inside your workspace after the user asks to create a skill. Follow marion-skill-creator. Saves to the shared local library and installs for you. Does not publish or execute scripts.",
+      "Create a reusable local skill from a folder inside your workspace when the user asks, or on your own when you find a recurring, high-value workflow or standard that no skill covers. Follow marion-skill-creator. Keep it generic: no personal data, secrets, dates or one-time details. Saves to the shared local library and installs for you. Does not publish or execute scripts.",
     shape: createSkillSchema.shape,
   },
   {
@@ -72,6 +132,18 @@ export const LOCAL_SKILL_TOOL_DEFINITIONS = [
     description:
       "Publish a local skill revision from a workspace folder when the user asks. Read first; supply expectedRevision. Installs for you only. Never edit installed copies: it blocks updates.",
     shape: reviseSkillSchema.shape,
+  },
+  {
+    name: "patch_skill",
+    description:
+      "Refine one part of a local skill's SKILL.md in place: exact find and replace, no folder needed. Read the skill first and supply expectedRevision. The find text must match once unless replaceAll is set. Publishes the next revision and installs it for you; earlier revisions stay. Use it for a small fix; use revise_skill to rewrite files.",
+    shape: patchSkillSchema.shape,
+  },
+  {
+    name: "restore_skill_revision",
+    description:
+      "Undo a local skill change: publish an earlier revision again as the next revision, and install it for you. Supply expectedRevision (the current one) and the earlier revision to restore. History is kept.",
+    shape: restoreSkillRevisionSchema.shape,
   },
   {
     name: "list_local_skills",
@@ -143,6 +215,18 @@ export const runLocalSkillTool = Effect.fn("SkillTools.run")(function* (
       const skill = yield* api.revise({ agentId, ...input });
       onChanged?.({ action: "revised", skillId: skill.id, revision: skill.version, skillName: skill.name });
       return skillToolDetail(skill);
+    }
+    case "patch_skill": {
+      const input = yield* toolStep(() => patchSkillSchema.parse(args));
+      const skill = yield* api.patch({ agentId, ...input });
+      onChanged?.({ action: "revised", skillId: skill.id, revision: skill.version, skillName: skill.name });
+      return { ...skillToolSummary(skill), previousRevision: input.expectedRevision };
+    }
+    case "restore_skill_revision": {
+      const input = yield* toolStep(() => restoreSkillRevisionSchema.parse(args));
+      const skill = yield* api.restore({ agentId, ...input });
+      onChanged?.({ action: "revised", skillId: skill.id, revision: skill.version, skillName: skill.name });
+      return { ...skillToolSummary(skill), restoredRevision: input.revision };
     }
     case "read_local_skill": {
       const input = yield* toolStep(() => readSkillSchema.parse(args));

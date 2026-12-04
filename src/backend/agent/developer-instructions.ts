@@ -598,15 +598,25 @@ export function developerInstructions(
   ].join("\n");
 }
 
+export function skillInstructions(autonomous: boolean): string {
+  const base =
+    "Keep reusable procedures in skills, with generic steps and no personal data; confirm before you uninstall a shared skill.";
+  if (!autonomous)
+    return `${base} When you see a recurring, high-value workflow or design standard that no skill covers, suggest in one sentence to save it as a skill; create or change a skill only after the user agrees.`;
+  return [
+    base,
+    "When a task shows a recurring, high-value workflow or design standard that no skill covers (it will repeat for this user, and its steps or rules took effort to find), create a local skill on your own with marion.create_skill and follow marion-skill-creator; when a local skill covers it, refine that skill instead. Not for a task done once.",
+    "Keep each skill generic: no names, dates, quotes, secrets, personal data or one-time details.",
+    "When the user corrects how you follow one of your local skills (id local-skill-…), or you fix a failed step of one, change it in the same turn: marion.patch_skill for one exact find-and-replace in SKILL.md, marion.revise_skill to rewrite files. Change only that step and keep it generic.",
+    "After each skill change, tell the user in one sentence. Not for a one-time preference; to undo a change, use marion.restore_skill_revision.",
+  ].join(" ");
+}
+
 function memoryInstructions(
   enabled: boolean,
   options: Pick<DeveloperInstructionOptions, "memoryReview" | "skillRevision">,
 ): string[] {
-  const skills = `Keep reusable procedures in skills, with generic steps and no personal data; confirm before you uninstall a shared skill.${
-    options.skillRevision
-      ? " When the user corrects how you follow one of your local skills (id local-skill-…), or you fix a failed step of one, revise it in the same turn with marion.revise_skill: change only that step, keep it generic, and tell the user in one sentence. Not for a one-time preference; to undo, publish the revision before."
-      : ""
-  }`;
+  const skills = skillInstructions(options.skillRevision === true);
   if (!enabled)
     return [
       "The user turned Marion Agent memory off for you: you have no Marion Agent saved memories, and marion.search_memories, marion.remember and marion.forget_memory do not work. When an MCP app with memory tools is connected, such as Mem0, search it when a past preference, decision, or fact could help and before you ask the user to repeat one, and save durable preferences and facts there. When no memory app is connected and the user asks you to remember something, say that memory is off and that the user can turn on Marion Agent memory in your settings or connect a memory app.",

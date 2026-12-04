@@ -30,6 +30,10 @@ export const messages = defineMessages("error.backend", {
     "Compacting this chat failed. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.contextCompactionTimedOut":
     "Compacting this chat timed out, so Marion Agent stopped it. The chat did not change. Messages that wait go to the agent now.",
+  "error.backend.contextRotationActive":
+    "This chat holds about {tokens}K tokens of active context. For a new task, ask the agent for a short checkpoint, then start a new chat with it. Old context makes each answer slower and uses more of your plan limit.",
+  "error.backend.contextRotationCompacted":
+    "This chat was compacted. For a new task, ask the agent for a short checkpoint, then start a new chat with it. A second compaction loses more detail.",
   "error.backend.providerModelAtCapacity":
     "The model is at capacity. The provider tries again in a few minutes. To continue now, stop the turn and choose a different model.",
   "error.backend.providerRetrying":

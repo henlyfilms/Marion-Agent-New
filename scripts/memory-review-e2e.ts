@@ -163,6 +163,8 @@ const report: {
 const unused = () => Effect.die(new Error("Not used by this check."));
 const LOCAL_SKILL_TOOLS: LocalSkillTools = {
   create: unused,
+  patch: unused,
+  restore: unused,
   revise: () =>
     Effect.succeed({
       id: LOCAL_SKILL_ID,

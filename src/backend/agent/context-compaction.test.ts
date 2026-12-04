@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 import type { AgentClient } from "../agent-client";
 import {
   CONTEXT_COMPACTION_MAX_TOKENS,
+  CONTEXT_ROTATION_ACTIVE_TOKENS,
   ContextCompaction,
+  contextRotationAdvice,
+  contextRotationTokens,
   effectiveCompactionShare,
   effectiveCompactionTokens,
 } from "./context-compaction";
@@ -218,5 +221,66 @@ describe("ContextCompaction budget", () => {
     expect(pending()).toBe(false);
     report(30_000);
     expect(pending()).toBe(false);
+  });
+});
+
+describe("context rotation gate", () => {
+  it("rotates above 100K active tokens or 60% of a small window, and after one compaction", () => {
+    expect(CONTEXT_ROTATION_ACTIVE_TOKENS).toBe(100_000);
+    expect(contextRotationTokens(MILLION)).toBe(100_000);
+    expect(contextRotationTokens(128_000)).toBe(76_800);
+    expect(contextRotationTokens(0)).toBe(100_000);
+    expect(contextRotationAdvice({ usedTokens: 100_000, contextWindow: MILLION, compactions: 0 })).toEqual({
+      kind: "none",
+    });
+    expect(contextRotationAdvice({ usedTokens: 100_001, contextWindow: MILLION, compactions: 0 })).toMatchObject({
+      kind: "rotate",
+      reason: "active-context",
+    });
+    expect(contextRotationAdvice({ usedTokens: 76_801, contextWindow: 128_000, compactions: 0 })).toMatchObject({
+      reason: "active-context",
+    });
+    expect(contextRotationAdvice({ usedTokens: 20_000, contextWindow: MILLION, compactions: 1 })).toMatchObject({
+      kind: "rotate",
+      reason: "compacted",
+      compactions: 1,
+    });
+  });
+
+  it("warns once when a new task resumes a session above 100K active tokens", () => {
+    const { compaction, report, errors } = setup({ contextCompaction: "native" });
+    report(90_000);
+    expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toEqual({ kind: "none" });
+    report(120_000);
+    expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "rotate", reason: "active-context" });
+    expect(compaction.guardResume(AGENT_ID, THREAD_ID)).toMatchObject({ kind: "rotate" });
+    expect(errors).toEqual(["context_rotation_recommended"]);
+  });
+
+  it("counts one completed compaction, then recommends a fresh chat with a checkpoint", () => {
+    const { compaction, report, compact, errors } = setup();
+    report(80_000);
+    expect(compaction.compactionCount(THREAD_ID)).toBe(0);
+    compact(20_000);
+    expect(compaction.compactionCount(THREAD_ID)).toBe(1);
+    expect(compaction.rotationAdvice(THREAD_ID)).toMatchObject({
+      kind: "rotate",
+      reason: "compacted",
+      usedTokens: 20_000,
+    });
+    compaction.guardResume(AGENT_ID, THREAD_ID);
+    expect(errors).toEqual(["context_rotation_recommended"]);
+  });
+
+  it("counts a provider compaction once and clears the rotation state with the thread", () => {
+    const { compaction, report } = setup({ contextCompaction: "native", compactsOnDemand: true });
+    report(30_000);
+    compaction.observeCompaction(THREAD_ID, "running", "none");
+    compaction.observeCompaction(THREAD_ID, "completed", "none");
+    compaction.observeCompaction(THREAD_ID, "completed", "none");
+    expect(compaction.compactionCount(THREAD_ID)).toBe(1);
+    compaction.forgetThread(THREAD_ID);
+    expect(compaction.compactionCount(THREAD_ID)).toBe(0);
+    expect(compaction.rotationAdvice(THREAD_ID)).toEqual({ kind: "none" });
   });
 });

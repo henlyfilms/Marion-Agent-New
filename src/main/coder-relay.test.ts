@@ -149,6 +149,34 @@ describe("parseCoderOutput", () => {
 });
 
 describe("CoderRelay", () => {
+  it("tells a headless Claude Code run to wait for its subagents and reports one that did not finish", async () => {
+    const folder = await tempFolder();
+    const stdout = [
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          content: [
+            { type: "tool_use", id: "t1", name: "Task", input: { description: "Write the tests" } },
+            { type: "tool_use", id: "t2", name: "Task", input: { description: "Update the docs" } },
+          ],
+        },
+      }),
+      JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1" }] } }),
+      claudeResult("Done.", "session-1"),
+    ].join("\n");
+    const { commands, runner } = fakeRunner([{ exitCode: 0, stdout, stderr: "" }]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder), report.finished));
+    expect(await report.promise).toMatchObject({
+      status: "completed",
+      unfinishedSubagents: [{ id: "t2", label: "Update the docs", state: "running" }],
+    });
+    const args = commands[0]?.command.args ?? [];
+    expect(args[args.indexOf("--append-system-prompt") + 1]).toMatch(/wait for each one to finish/u);
+    expect(commands[0]?.command.environment).toMatchObject({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" });
+  });
+
   it("runs in the folder, reports the answer and continues the same session next time", async () => {
     const folder = await tempFolder();
     const { commands, runner } = fakeRunner([
@@ -260,7 +288,10 @@ describe("CoderRelay", () => {
     await Effect.runPromise(relay.start(run(folder), report.finished));
     await report.promise;
     expect(commands[0]?.command.args).toEqual(expect.arrayContaining(["--permission-mode", "bypassPermissions"]));
-    expect(commands[0]?.command.environment).toEqual({ GH_CONFIG_DIR: "/tools/gh" });
+    expect(commands[0]?.command.environment).toEqual({
+      GH_CONFIG_DIR: "/tools/gh",
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    });
     fullAccess = false;
     expect(relay.folderApproved("agent-1", folder)).toBe(false);
   });

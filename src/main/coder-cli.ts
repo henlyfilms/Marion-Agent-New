@@ -4,6 +4,12 @@ import { delimiter, isAbsolute, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { Effect, Option, Schema } from "effect";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
+import {
+  HEADLESS_CLAUDE_ENVIRONMENT,
+  HEADLESS_SUBAGENT_RULE,
+  type UnfinishedSubagent,
+  unfinishedSubagents,
+} from "../backend/agent/coder-subagent-guard";
 import { coderUsageFromLines } from "../backend/agent/coder-usage-meter";
 import type { CoderRunUsage } from "../backend/agent/personal-tools";
 import { agentLaunchPath } from "../backend/cli";
@@ -46,6 +52,8 @@ function coderArgs(input: CoderCommandInput): string[] {
         "--output-format",
         "stream-json",
         "--verbose",
+        "--append-system-prompt",
+        HEADLESS_SUBAGENT_RULE,
         ...(input.addDirs ?? []).flatMap((dir) => ["--add-dir", dir]),
         ...(input.mcpConfigFile ? ["--mcp-config", input.mcpConfigFile] : []),
         ...(input.resumeId ? ["--resume", input.resumeId] : []),
@@ -78,7 +86,8 @@ function coderArgs(input: CoderCommandInput): string[] {
 }
 
 export function coderCommand(input: CoderCommandInput): CoderCommand {
-  return { program: input.provider, args: coderArgs(input), environment: { ...input.environment } };
+  const guard = input.provider === "claude" ? HEADLESS_CLAUDE_ENVIRONMENT : {};
+  return { program: input.provider, args: coderArgs(input), environment: { ...input.environment, ...guard } };
 }
 
 export interface CoderOutput {
@@ -86,6 +95,7 @@ export interface CoderOutput {
   sessionId: string | null;
   error: string | null;
   usage: CoderRunUsage | null;
+  unfinishedSubagents?: UnfinishedSubagent[];
 }
 
 const ClaudeResultLine = Schema.Struct({
@@ -123,13 +133,17 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
       .map((line) => decodeClaudeResult(line))
       .flatMap(Option.toArray)
       .at(-1);
-    if (!result) return { text: lines.length > 0 ? "" : stdout.trim(), sessionId: null, error: null, usage: null };
+    const unfinished = unfinishedSubagents(provider, lines);
+    const subagents = unfinished.length > 0 ? { unfinishedSubagents: unfinished } : {};
+    if (!result)
+      return { text: lines.length > 0 ? "" : stdout.trim(), sessionId: null, error: null, usage: null, ...subagents };
     const text = result.result ?? "";
     return {
       text,
       sessionId: result.session_id ?? null,
       error: result.is_error === true ? text || "Claude Code reported an error." : null,
       usage: usageOf(provider, model, lines),
+      ...subagents,
     };
   }
   if (provider === "codex") {

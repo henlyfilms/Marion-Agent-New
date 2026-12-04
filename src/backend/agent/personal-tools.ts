@@ -28,6 +28,7 @@ import {
   folderRefusalText,
   resolveCoderFolder,
 } from "./coder-relay-rules";
+import { type UnfinishedSubagent, unfinishedSubagentLines } from "./coder-subagent-guard";
 import { approvalTextReason } from "./owner-approval-rules";
 import { isUsageLimitDiagnostic } from "./provider-diagnostics";
 import type { QuotaReading } from "./quota-reservations";
@@ -247,6 +248,7 @@ export interface CoderRunReport {
   text: string;
   error: string | null;
   usage: CoderRunUsage | null;
+  unfinishedSubagents?: readonly UnfinishedSubagent[];
 }
 
 export interface CoderHost {
@@ -323,6 +325,7 @@ function coderReportText(report: CoderRunReport, handoff: string, canContinue: b
     `Coder report (Marion Agent note): ${report.label}, ${report.model}, run ${report.runId}.`,
     `Status: ${report.status}`,
     ...(report.error ? [`Error: ${report.error}`] : []),
+    ...unfinishedSubagentLines(report.unfinishedSubagents),
     ...(report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error)
       ? [
           "The requested provider hit its usage limit. Check the actual effects. Do not replay the original request.",

@@ -4,6 +4,9 @@
 - Show starred agents in a 3-column grid at the top of the Simple mode sidebar.
 - Drag agents to sort them in the Simple mode sidebar, in the list and in the starred grid. A drop in the list changes the sort to Manual and keeps the order you see.
 - Show 5-hour usage on every work card in Simple and Advanced mode. The usage details show how much of the 5-hour window the run used, the window now, and when it resets.
+- Let agents fix one part of a local skill with `patch_skill`, and undo a skill change with `restore_skill_revision`. Each change makes a new revision and keeps the earlier ones.
+- Let agents with automatic skill learning save a recurring workflow or design standard as a skill on their own. The skill stays generic, with no personal data.
+- Warn once when a new task goes to a chat that holds more than 100K tokens of active context, or that was compacted. The warning says to start a new chat with a short checkpoint.
 
 ### Changed
 
@@ -19,5 +22,6 @@
 ### Fixed
 
 - Open recent screenshots with Cmd+Shift+S from any place in the window, also just after the app starts.
+- Tell headless Claude Code coder runs to wait for their subagents and not to start background tasks. The coder report now names each subagent that did not finish.
 
 - Show notes in What's new for each release. Before, What's new was empty for 0.81.12.

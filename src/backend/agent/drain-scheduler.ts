@@ -812,7 +812,10 @@ export class DrainScheduler {
           agent && publicThreadId && !ownSession
             ? this.#store.database.activeProviderSession(publicThreadId, agent.provider)
             : null;
-        if (session) this.#compaction.expectInput(session.externalSessionId, context.delivery.text.length);
+        if (session) {
+          this.#compaction.expectInput(session.externalSessionId, context.delivery.text.length);
+          this.#compaction.guardResume(agentId, session.externalSessionId);
+        }
         if (session && this.#compaction.reserve(agentId, session.externalSessionId)) {
           yield* this.#compaction.request(agentId, session.externalSessionId);
           return;

@@ -187,6 +187,47 @@ export class LocalSkillLibrary {
     );
   }
 
+  patchSkillFile(
+    id: string,
+    expectedRevision: number,
+    edit: (text: string) => string,
+  ): Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure> {
+    return this.serialize(
+      Effect.gen({ self: this }, function* () {
+        const current = yield* this.currentAt(id, expectedRevision);
+        const bytes = yield* this.bundle(id, current.version);
+        const patched = yield* localSync(() => {
+          const { files, executable } = readSkillArchive(bytes);
+          const skillFile = files["SKILL.md"];
+          if (!skillFile) throw new Error(sourceText("error.skill.localMissingSkillFile"));
+          const text = edit(new TextDecoder("utf-8", { fatal: true }).decode(skillFile));
+          const next = zipSync(skillZippable({ ...files, "SKILL.md": new TextEncoder().encode(text) }, executable), {
+            level: 6,
+          });
+          return withQuotedFrontmatter(next);
+        });
+        return yield* this.publishNext(current, patched);
+      }),
+    );
+  }
+
+  restore(
+    id: string,
+    expectedRevision: number,
+    revision: number,
+  ): Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure> {
+    return this.serialize(
+      Effect.gen({ self: this }, function* () {
+        const current = yield* this.currentAt(id, expectedRevision);
+        if (revision >= current.version)
+          return yield* new LocalSkillFailure({
+            cause: new Error(`Choose an earlier revision than ${current.version} to restore.`),
+          });
+        return yield* this.publishNext(current, yield* this.bundle(id, yield* this.revision(id, revision)));
+      }),
+    );
+  }
+
   private publishNew(bytes: Uint8Array): Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure> {
     return Effect.gen({ self: this }, function* () {
       const info = yield* localSync(() => inspectArchive(bytes));

@@ -41,6 +41,36 @@ const MINIMUM_GROWTH_SHARE = 0.05;
 const INEFFECTIVE_COMPACTION_LIMIT = 2;
 const FAILED_COMPACTION_LIMIT = 2;
 const REPEATED_COMPACTION_LIMIT = 2;
+export const CONTEXT_ROTATION_ACTIVE_TOKENS = 100_000;
+export const CONTEXT_ROTATION_SHARE = 0.6;
+export const CONTEXT_ROTATION_COMPACTION_LIMIT = 1;
+
+export type ContextRotationAdvice =
+  | { kind: "none" }
+  | { kind: "rotate"; reason: "active-context" | "compacted"; usedTokens: number; compactions: number };
+
+export interface ContextRotationInput {
+  usedTokens: number;
+  contextWindow: number;
+  compactions: number;
+}
+
+export function contextRotationTokens(contextWindow: number): number {
+  if (!Number.isFinite(contextWindow) || contextWindow <= 1) return CONTEXT_ROTATION_ACTIVE_TOKENS;
+  return Math.min(CONTEXT_ROTATION_ACTIVE_TOKENS, Math.floor(contextWindow * CONTEXT_ROTATION_SHARE));
+}
+
+export function contextRotationAdvice({
+  usedTokens,
+  contextWindow,
+  compactions,
+}: ContextRotationInput): ContextRotationAdvice {
+  if (usedTokens > contextRotationTokens(contextWindow))
+    return { kind: "rotate", reason: "active-context", usedTokens, compactions };
+  if (compactions >= CONTEXT_ROTATION_COMPACTION_LIMIT)
+    return { kind: "rotate", reason: "compacted", usedTokens, compactions };
+  return { kind: "none" };
+}
 
 /** The token count at which Marion compacts a session: 80% of the window, but never above 75K tokens. */
 export function effectiveCompactionTokens(contextWindow: number): number {
@@ -193,6 +223,8 @@ export class ContextCompaction {
   readonly #retriedThreads = new Set<string>();
   readonly #reasons = new Map<string, AgentContextCompactionReason>();
   readonly #cacheExpiry: CacheExpiryCompaction;
+  readonly #compactionCounts = new Map<string, number>();
+  readonly #rotationWarnings = new Set<string>();
   #usageTimer: NodeJS.Timeout | null = null;
 
   constructor(options: ContextCompactionOptions) {
@@ -329,6 +361,8 @@ export class ContextCompaction {
       this.#awaitingPostCompaction.add(threadId);
     if (status === "completed" && previous?.status === "running")
       this.#durations.set(threadId, Math.max(1, Date.now() - startedAt));
+    if (status === "completed" && previous?.status !== "completed")
+      this.#compactionCounts.set(threadId, this.compactionCount(threadId) + 1);
     this.#display.set(threadId, display);
     this.#emitChanged();
     if (status === "completed") this.#compacted(threadId);
@@ -461,6 +495,37 @@ export class ContextCompaction {
         repeatedCompactions: budget.repeatedCompactions,
       });
     return budget.repeatedCompactions >= REPEATED_COMPACTION_LIMIT;
+  }
+
+  compactionCount(threadId: string): number {
+    return this.#compactionCounts.get(threadId) ?? 0;
+  }
+
+  rotationAdvice(threadId: string): ContextRotationAdvice {
+    const budget = this.#budgets.get(threadId);
+    const usage = this.#display.get(threadId)?.usage;
+    const usedTokens = budget && budget.contextWindow > 1 ? budget.usedTokens : (usage?.usedTokens ?? 0);
+    const contextWindow = budget && budget.contextWindow > 1 ? budget.contextWindow : (usage?.windowTokens ?? 0);
+    return contextRotationAdvice({ usedTokens, contextWindow, compactions: this.compactionCount(threadId) });
+  }
+
+  guardResume(agentId: string, threadId: string): ContextRotationAdvice {
+    const advice = this.rotationAdvice(threadId);
+    if (advice.kind === "none" || this.#rotationWarnings.has(threadId)) return advice;
+    this.#rotationWarnings.add(threadId);
+    logger.warn("A new task resumes a large or compacted session.", {
+      reason: advice.reason,
+      usedTokens: advice.usedTokens,
+      compactions: advice.compactions,
+    });
+    const message =
+      advice.reason === "active-context"
+        ? sourceText("error.backend.contextRotationActive", {
+            tokens: String(Math.round(advice.usedTokens / 1000)),
+          })
+        : sourceText("error.backend.contextRotationCompacted");
+    this.#emitError("context_rotation_recommended", message, agentId, { severity: "warning" });
+    return advice;
   }
 
   usedPercent(threadId: string): number | null {
@@ -714,6 +779,8 @@ export class ContextCompaction {
     this.#usageWhileCompacting.delete(threadId);
     this.#estimating.delete(threadId);
     this.#retriedThreads.delete(threadId);
+    this.#compactionCounts.delete(threadId);
+    this.#rotationWarnings.delete(threadId);
     this.#cacheExpiry.cancel(threadId);
     if (displayed) this.#emitChanged();
     this.#clearTimer(threadId);
@@ -773,6 +840,8 @@ export class ContextCompaction {
     this.#awaitingPostCompaction.clear();
     this.#usageWhileCompacting.clear();
     this.#estimating.clear();
+    this.#compactionCounts.clear();
+    this.#rotationWarnings.clear();
   }
 
   #stop(agentId: string, threadId: string, client: AgentClient, turnId: string): void {

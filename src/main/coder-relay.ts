@@ -344,6 +344,7 @@ export class CoderRelay implements CoderHost {
           text: parsed.text,
           error: failed ? errorText.slice(0, ERROR_LIMIT) : null,
           usage: parsed.usage,
+          ...(parsed.unfinishedSubagents ? { unfinishedSubagents: parsed.unfinishedSubagents } : {}),
         };
         return parsed.sessionId && isCoderSessionId(parsed.sessionId) && run.provider !== "gemini"
           ? this.#saveSession(sessionKey, parsed.sessionId).pipe(Effect.as(report))
