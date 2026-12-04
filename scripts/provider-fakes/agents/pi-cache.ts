@@ -10,11 +10,12 @@ if (process.argv.includes("--version")) {
 
 const LARGE_TOKENS = 611_000;
 const COMPACTED_TOKENS = 19_400;
-const CONTEXT_WINDOW = 1_000_000;
+const CONTEXT_WINDOW = Number(process.env.FAKE_CONTEXT_WINDOW ?? 1_000_000);
 const CACHE_WRITE_TOKENS = 1_000;
 
 let sessionFile = join(process.env.FAKE_DIR ?? process.cwd(), `pi-${process.pid}.jsonl`);
-let contextTokens = LARGE_TOKENS;
+let contextTokens = Number(process.env.FAKE_CONTEXT_TOKENS ?? LARGE_TOKENS);
+const compactError = process.env.FAKE_COMPACT_ERROR;
 const longCache = process.env.PI_CACHE_RETENTION === "long";
 
 function log(entry: RpcRecord): void {
@@ -68,6 +69,7 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   },
   compact: (command) => {
     log({ event: "compact", tokensBefore: contextTokens });
+    if (compactError) return refuse(command, compactError);
     const tokensBefore = contextTokens;
     contextTokens = COMPACTED_TOKENS;
     answer(command, { summary: "Summary.", firstKeptEntryId: "entry-1", tokensBefore });

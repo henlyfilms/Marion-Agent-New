@@ -10,7 +10,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, type LogValue, redactSecrets, redactText } from "@marion/logging";
 import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@marion/user-errors/failure-cause";
 import { Cause, Effect, Exit, Option, Schema, Scope, Semaphore } from "effect";
-import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
+import { effectiveCompactionTokens } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
@@ -272,18 +272,16 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
     if (!noOp && !tooSmall) return yield* failure;
-    const usedShare = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
-      Effect.map((stats) =>
-        Option.map(
-          Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage")),
-          (usage) => usage.tokens / usage.contextWindow,
-        ),
-      ),
-      Effect.orElseSucceed(() => Option.none<number>()),
+    const usage = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
+      Effect.map((stats) => Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage"))),
+      Effect.orElseSucceed(() => Option.none<typeof PiContextUsage.Type>()),
     );
-    const full = Option.exists(usedShare, (share) => share >= CONTEXT_COMPACTION_THRESHOLD);
+    const full = Option.exists(
+      usage,
+      ({ tokens, contextWindow }) => tokens >= effectiveCompactionTokens(contextWindow),
+    );
     if (full && tooSmall) return yield* providerFailure(new Error(this.#contextTooSmall(message)));
-    if (!noOp || full || Option.isNone(usedShare)) return yield* failure;
+    if (!noOp || full || Option.isNone(usage)) return yield* failure;
     logger.info("Pi has nothing to compact, so the session is already compact.", { provider: this.provider });
   });
 
