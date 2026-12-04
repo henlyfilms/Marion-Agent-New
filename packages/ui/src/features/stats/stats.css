@@ -39,8 +39,20 @@
 
 .stats-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--marion-space-4);
+}
+
+@container (max-width: 880px) {
+  .stats-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 480px) {
+  .stats-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .stats-kpi {
   position: relative;

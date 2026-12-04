@@ -17,8 +17,8 @@ import {
   LabelTooltip,
   LabelTooltipTrigger,
   Layers,
-  LayoutGrid,
   ListChecks,
+  Maximize2,
   Moon,
   PanelLeft,
   Pencil,
@@ -50,7 +50,7 @@ import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
 import { useWindowPage } from "../window/window-page-context";
-import { orderSimpleSidebarAgents } from "./simple-sidebar-order";
+import { orderSimpleSidebarAgents, stripMarkdownPreview } from "./simple-sidebar-order";
 
 function accountInitials(account: OwnerProfile): string {
   const source = (account.name || "M").trim();
@@ -159,7 +159,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     const messages = conversations[agentId]?.messages;
     if (messages && messages.length > 0) {
       const last = messages[messages.length - 1];
-      const text = last?.body?.trim();
+      const text = last?.body ? stripMarkdownPreview(last.body) : "";
       if (text) return text;
       const workRunTitle = last?.actionMarker?.kind === "work-run" ? last.actionMarker.run.title.trim() : undefined;
       if (workRunTitle) return workRunTitle;
@@ -591,7 +591,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               aria-label={t("app.rail.switchToAdvanced")}
               onClick={layout.toggleUiMode}
             >
-              <LayoutGrid aria-hidden="true" />
+              <Maximize2 aria-hidden="true" />
             </LabelTooltipTrigger>
           </LabelTooltip>
         </div>

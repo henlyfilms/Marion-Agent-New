@@ -62,7 +62,6 @@ import { isRecord } from "./protocol";
 import { recordRestartActivity } from "./restart-activity";
 
 const logger = createMarionLogger("mailbox-store");
-const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
@@ -429,12 +428,6 @@ export class MailboxStore {
   ): Effect.fn.Return<DraftAttachment[], StoredStateFailure> {
     try {
       if (paths.length + data.length === 0) return [];
-      if (paths.length + data.length > MAX_ATTACHMENTS) {
-        throw new Error(sourceText("error.attachment.tooMany", { limit: MAX_ATTACHMENTS }));
-      }
-      if (this.#state.drafts.length + paths.length + data.length > INPUT_LIMITS.draftAttachments) {
-        throw new Error(sourceText("error.backend.draftAttachmentLimit", { limit: INPUT_LIMITS.draftAttachments }));
-      }
       const prepared = yield* this.#files
         .prepareDrafts(paths, data, options)
         .pipe(Effect.mapError(({ cause }) => new StoredStateFailure({ cause })));
@@ -540,6 +533,12 @@ export class MailboxStore {
     const messageId = this.#state.idempotency[key];
     const delivery = messageId ? this.#deliveriesOfMessage(messageId)[0] : undefined;
     return delivery ? this.#context(delivery) : null;
+  }
+
+  deliveryHasKeyPrefix(messageId: string, prefixes: readonly string[]): boolean {
+    return Object.entries(this.#state.idempotency).some(
+      ([key, id]) => id === messageId && prefixes.some((prefix) => key.startsWith(prefix)),
+    );
   }
 
   messagingOrigin(deliveryId: string): MessagingOrigin | null {
@@ -668,9 +667,6 @@ export class MailboxStore {
       }
       const sourcePaths = [...drafts.map((draft) => draft.path), ...(input.sourcePaths ?? [])];
       if (!text && sourcePaths.length === 0) throw new Error(sourceText("error.backend.messageEmpty"));
-      if (sourcePaths.length > MAX_ATTACHMENTS) {
-        throw new Error(sourceText("error.backend.attachLimit", { limit: MAX_ATTACHMENTS }));
-      }
 
       const createdAt = new Date().toISOString();
       const messageId = randomUUID();
@@ -795,8 +791,6 @@ export class MailboxStore {
         return draft;
       });
       const sourcePaths = [...drafts.map((draft) => draft.path), ...(input.sourcePaths ?? [])];
-      if (sourcePaths.length > MAX_ATTACHMENTS)
-        throw new Error(sourceText("error.backend.attachLimit", { limit: MAX_ATTACHMENTS }));
       const sender: StoredMessage["sender"] = input.sender ?? { kind: "user" };
       const createdAt = new Date().toISOString();
       const attachments = yield* this.#files
@@ -3023,8 +3017,7 @@ export class MailboxStore {
     const delivery = this.#agentDelivery(agentId, deliveryId);
     if (delivery?.status !== "queued" || delivery.editId !== editId)
       throw new QueueEditRejectedError(sourceText("error.backend.editUnavailable"));
-    if (draftIds.length > MAX_ATTACHMENTS || new Set(draftIds).size !== draftIds.length)
-      throw new Error("Invalid edit attachment count.");
+    if (new Set(draftIds).size !== draftIds.length) throw new Error("Duplicate edit attachments.");
     const drafts = draftIds.map((id) => {
       const draft = this.#state.drafts.find((item) => item.id === id);
       if (!draft) throw new Error(sourceText("error.backend.attachmentDraftGone", { id }));
@@ -3179,9 +3172,6 @@ export class MailboxStore {
           throw new Error(sourceText("error.backend.attachmentInOtherEdit"));
         return draft;
       });
-      if (keepAttachmentIds.length + drafts.length > MAX_ATTACHMENTS) {
-        throw new Error(sourceText("error.backend.attachLimit", { limit: MAX_ATTACHMENTS }));
-      }
 
       const normalizedText = text.trim();
       if (!normalizedText && keepAttachmentIds.length === 0 && drafts.length === 0) {

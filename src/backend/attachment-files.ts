@@ -31,7 +31,6 @@ import { sha256File } from "./file-hash";
 import { ImageSizeMemory } from "./image-header-size";
 import { isWithin } from "./workspace-paths";
 
-const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
 const MAX_TOTAL_BYTES = ATTACHMENT_LIMITS.totalBytes;
 const TRANSFER_MANIFEST_FILE = ".marion-transfer.json";
@@ -398,8 +397,8 @@ export class AttachmentFiles {
       ownerThreadId?: string | null;
     },
   ): Effect.fn.Return<StoredGeneratedAttachment[], AttachmentOperationError> {
-    if (input.sources.length === 0 || input.sources.length > MAX_ATTACHMENTS) {
-      return yield* attachmentFailure(new Error(sourceText("error.backend.attachBetween", { limit: MAX_ATTACHMENTS })));
+    if (input.sources.length === 0) {
+      return yield* attachmentFailure(new Error(sourceText("error.backend.attachAtLeastOne")));
     }
     const sources = yield* Effect.forEach(
       input.sources,

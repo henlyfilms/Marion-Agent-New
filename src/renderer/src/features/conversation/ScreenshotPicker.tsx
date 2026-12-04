@@ -1,5 +1,5 @@
 import { type RecentScreenshot, type RecentScreenshotList, SCREENSHOT_LIMITS } from "@marion/contracts/ipc";
-import { Button, ChevronLeft, Dialog, IconButton, Image, Kbd, X } from "@marion/ui";
+import { Button, ChevronLeft, Dialog, History, IconButton, Image, Kbd, X } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import { createEffect, createStore, For, Show } from "solid-js";
 import { recentScreenshotIndex, type ScreenshotPickerMode } from "./screenshot-picker-keys";
@@ -155,6 +155,17 @@ export function ScreenshotPicker(props: ScreenshotPickerProps) {
               </div>
             </div>
             <div class="agent-memories-header-actions">
+              <Show when={state.mode === "recent" && state.list?.available}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="screenshot-picker-history-btn"
+                  onClick={() => void load("all")}
+                >
+                  <History aria-hidden="true" />
+                  <span>{t("composer.screenshots.browseAll")}</span>
+                </Button>
+              </Show>
               <Kbd>{props.shortcutLabel}</Kbd>
               <IconButton
                 label={t("composer.screenshots.close")}
@@ -213,13 +224,6 @@ export function ScreenshotPicker(props: ScreenshotPickerProps) {
               </For>
             </ul>
           </div>
-          <Show when={state.mode === "recent" && state.list?.available}>
-            <footer class="screenshot-picker-footer">
-              <Button variant="outline" size="sm" onClick={() => void load("all")}>
-                {t("composer.screenshots.browseAll")}
-              </Button>
-            </footer>
-          </Show>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

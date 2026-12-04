@@ -1,4 +1,5 @@
 import {
+  ArrowRightToLine,
   AudioLines,
   CircleDot,
   DropdownMenu,
@@ -11,9 +12,20 @@ import {
   Puzzle,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
+import { AgentAvatar } from "../agents/AgentAvatar";
 import { AgentNewChatDialog } from "./AgentNewChatDialog";
+
+export type ComposerMoveTarget = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
+
+export interface ComposerMoveToChatMenu {
+  targets: readonly ComposerMoveTarget[];
+  canMovePromptAndFiles: boolean;
+  canMoveFilesOnly: boolean;
+  onMovePromptAndFiles: (targetAgentId: string) => void;
+  onMoveFilesOnly: (targetAgentId: string) => void;
+}
 
 export interface ComposerAddMenuProps {
   open: boolean;
@@ -27,6 +39,7 @@ export interface ComposerAddMenuProps {
   onTeach?: (() => void) | undefined;
   onSideQuestion?: (() => void) | undefined;
   onVoice?: (() => void) | undefined;
+  moveToChat?: ComposerMoveToChatMenu | undefined;
   newChat?:
     | {
         agent: Pick<AgentProfile, "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
@@ -141,6 +154,71 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                   <AudioLines aria-hidden="true" />
                   <span>{t("conversation.sidePanel.pane.voice")}</span>
                 </DropdownMenu.Item>
+              )}
+            </Show>
+            <Show
+              when={
+                props.moveToChat &&
+                props.moveToChat.targets.length > 0 &&
+                (props.moveToChat.canMovePromptAndFiles || props.moveToChat.canMoveFilesOnly)
+                  ? props.moveToChat
+                  : undefined
+              }
+            >
+              {(move) => (
+                <>
+                  <DropdownMenu.Separator />
+                  <Show when={move().canMovePromptAndFiles}>
+                    <DropdownMenu.Sub overlap gutter={4}>
+                      <DropdownMenu.SubTrigger>
+                        <ArrowRightToLine aria-hidden="true" />
+                        <span>{t("composer.move.promptAndFiles")}</span>
+                      </DropdownMenu.SubTrigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.SubContent class="ui-action-menu" aria-label={t("composer.move.promptAndFiles")}>
+                          <For each={move().targets}>
+                            {(target) => (
+                              <DropdownMenu.Item onSelect={() => move().onMovePromptAndFiles(target.id)}>
+                                <AgentAvatar
+                                  seed={target.avatarSeed}
+                                  hue={target.avatarHue}
+                                  url={target.avatarUrl}
+                                  class="size-4"
+                                />
+                                <span>{target.name}</span>
+                              </DropdownMenu.Item>
+                            )}
+                          </For>
+                        </DropdownMenu.SubContent>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Sub>
+                  </Show>
+                  <Show when={move().canMoveFilesOnly}>
+                    <DropdownMenu.Sub overlap gutter={4}>
+                      <DropdownMenu.SubTrigger>
+                        <File aria-hidden="true" />
+                        <span>{t("composer.move.filesOnly")}</span>
+                      </DropdownMenu.SubTrigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.SubContent class="ui-action-menu" aria-label={t("composer.move.filesOnly")}>
+                          <For each={move().targets}>
+                            {(target) => (
+                              <DropdownMenu.Item onSelect={() => move().onMoveFilesOnly(target.id)}>
+                                <AgentAvatar
+                                  seed={target.avatarSeed}
+                                  hue={target.avatarHue}
+                                  url={target.avatarUrl}
+                                  class="size-4"
+                                />
+                                <span>{target.name}</span>
+                              </DropdownMenu.Item>
+                            )}
+                          </For>
+                        </DropdownMenu.SubContent>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Sub>
+                  </Show>
+                </>
               )}
             </Show>
             <Show when={props.newChat}>

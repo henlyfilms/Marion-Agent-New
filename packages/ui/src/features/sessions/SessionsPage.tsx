@@ -366,17 +366,17 @@ function SessionRowItem(props: {
           aria-label={t("app.sessions.row.expand", { title: title() || meta() })}
           onClick={() => props.onToggle()}
         >
-          <span class="session-row-logo" data-kind={props.row.kind}>
-            <Switch>
-              <Match when={props.row.kind === "reporter"}>
-                <AgentAvatar agent={props.agent} class="session-row-avatar" />
-              </Match>
-              <Match when={logo()}>
-                {(variant) => <ProviderLogo provider={variant()} class="session-row-provider" />}
-              </Match>
-            </Switch>
-            <Show when={props.row.kind === "cloud"}>
-              <Cloud class="session-row-cloud" aria-hidden="true" />
+          <span class="session-row-icons" data-kind={props.row.kind}>
+            <Show when={props.agent}>{(agent) => <AgentAvatar agent={agent()} class="session-row-avatar" />}</Show>
+            <Show when={logo()}>
+              {(variant) => (
+                <span class="session-row-logo" data-kind={props.row.kind} data-provider={variant()}>
+                  <ProviderLogo provider={variant()} class="session-row-provider" />
+                  <Show when={props.row.kind === "cloud"}>
+                    <Cloud class="session-row-cloud" aria-hidden="true" />
+                  </Show>
+                </span>
+              )}
             </Show>
             <Show when={running()}>
               <span class="session-row-live" aria-hidden="true" />

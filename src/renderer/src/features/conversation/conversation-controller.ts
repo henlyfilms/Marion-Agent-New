@@ -269,6 +269,7 @@ export function createStableConversationState(
   const [voiceElapsedSeconds, setVoiceElapsedSeconds] = createSignal(0);
   const [voiceLiveTranscript, setVoiceLiveTranscript] = createSignal<VoiceLiveTranscript | null>(null);
   const [voiceThreadKey, setVoiceThreadKey] = createSignal<string | undefined>(undefined);
+  const [voiceRecordingTarget, setVoiceRecordingTarget] = createSignal<ConversationTarget | null>(null);
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
   const [voiceLimitReached, setVoiceLimitReached] = createSignal<ConversationTarget | null>(null);
   const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
@@ -421,6 +422,8 @@ export function createStableConversationState(
     setVoiceLiveTranscript,
     voiceThreadKey,
     setVoiceThreadKey,
+    voiceRecordingTarget,
+    setVoiceRecordingTarget,
     voiceLevels,
     setVoiceLevels,
     voiceLimitReached,

@@ -127,7 +127,6 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelHistoryInvalid": "The history summary is invalid. Resume to try again.",
   "error.backend.channelContextTooLong":
     "This assignment exceeds the shared context limit. Send a shorter request or reassign it.",
-  "error.backend.draftAttachmentLimit": "Keep at most {limit} draft attachments.",
   "error.backend.recipientRequired": "At least one recipient is required.",
   "error.backend.recipientLimit": "A message can have at most {limit} recipients.",
   "error.backend.attachmentDraftGone": "Attachment draft no longer exists: {id}",
@@ -157,7 +156,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.replyReferenceUnknown":
     "replyToMessageId {id} names no message. Use the Message ID of the message that you answer, or leave replyToMessageId out.",
   "error.backend.replyReferenceRequests": "Messages from these recipients in this turn: {ids}.",
-  "error.backend.attachBetween": "Attach between 1 and {limit} files.",
+  "error.backend.attachAtLeastOne": "Attach at least 1 file.",
   "error.backend.attachmentNotFile": "Attachment is not a file: {path}",
   "error.backend.generatedImageTooLarge": "Generated image exceeds the 100 MB limit.",
   "error.backend.generatedVideoTooLarge": "Generated video exceeds the 100 MB limit.",

@@ -166,13 +166,10 @@ export interface ComposerActionsDeps {
 
 export async function importPastedFiles(
   files: ReadonlyArray<File | Promise<File>>,
-  attached: () => number,
   importData: (data: AttachmentDataInput[]) => Promise<DraftAttachment[]>,
   onAccepted?: (files: readonly File[]) => void,
 ): Promise<DraftAttachment[]> {
   const originals = await Promise.all(files);
-  if (originals.length + attached() > INPUT_LIMITS.attachments)
-    throw new Error(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
   if (originals.some((file) => file.size > ATTACHMENT_LIMITS.fileBytes))
     throw new Error(t("error.attachment.fileTooLarge"));
   if (originals.reduce((total, file) => total + file.size, 0) > ATTACHMENT_LIMITS.totalBytes)
@@ -240,12 +237,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     }
     deps.clearConversationError(target);
     const key = composerDraftKey(target);
-    const draft = deps.drafts()[key] ?? EMPTY_DRAFT;
-    const available = Math.max(0, INPUT_LIMITS.attachments - draft.attachments.length);
-    const accepted = selected.slice(0, available);
-    for (const attachment of selected.slice(available)) {
-      void conversationRuntime().agent.discardDraftAttachment(attachment.id, target.serverId);
-    }
+    const accepted = selected;
     const editId = deps.editingEditId();
     const deliveryId = deps.editingDeliveryId();
     if (
@@ -274,9 +266,6 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       }
     }
     const currentDraft = deps.drafts()[key] ?? EMPTY_DRAFT;
-    const remaining = Math.max(0, INPUT_LIMITS.attachments - currentDraft.attachments.length);
-    for (const item of accepted.splice(remaining))
-      void conversationRuntime().agent.discardDraftAttachment(item.id, target.serverId);
     deps.setDrafts((current) => ({
       ...current,
       [key]: {
@@ -284,8 +273,6 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         attachments: [...currentDraft.attachments, ...accepted],
       },
     }));
-    if (selected.length > accepted.length)
-      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
     deps.setShowComposerActions(false);
     return accepted;
   }
@@ -323,7 +310,6 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     try {
       const imported = await importPastedFiles(
         files,
-        () => (deps.drafts()[key] ?? EMPTY_DRAFT).attachments.length,
         (data) => runtime.agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
       );
@@ -1002,10 +988,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const target = deps.currentTarget();
     if (!target || deps.submitting() || !deps.agentReady()) return false;
     const runtime = conversationRuntime();
-    const attachments = await importPastedFiles(
-      [file],
-      () => 0,
-      (data) => runtime.agent.importAttachmentData(data, target.serverId),
+    const attachments = await importPastedFiles([file], (data) =>
+      runtime.agent.importAttachmentData(data, target.serverId),
     ).catch(() => []);
     if (attachments.length === 0) return false;
     queueSend(target, { text: body, attachments, replyToMessageId: null }, body);

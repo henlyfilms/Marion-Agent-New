@@ -161,6 +161,7 @@ export function ConversationComposer() {
     rowDraftAttachments,
     currentPastePreviews,
     updateCurrentDraft,
+    moveDraftToAgent,
     updateTeamTyping,
     voiceElapsedSeconds,
     voiceLevels,
@@ -172,6 +173,7 @@ export function ConversationComposer() {
     voiceLiveText,
     voicePhase: sharedVoicePhase,
     voiceThreadKey,
+    voiceRecordingInOtherChat,
     voiceModelProgress,
     sideQuestionAvailable,
     openSideQuestion,
@@ -210,8 +212,10 @@ export function ConversationComposer() {
   const layout = useLayout();
   const simpleMode = () => layout.uiMode() === "simple";
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
-  const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
-  const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
+  const voicePhase = () =>
+    voiceThreadKey() === undefined && !voiceRecordingInOtherChat() ? sharedVoicePhase() : "idle";
+  const threadVoiceBusy = () =>
+    (voiceThreadKey() !== undefined || voiceRecordingInOtherChat()) && sharedVoicePhase() !== "idle";
   const messageLabel = () =>
     channel
       ? t("channel.composer.placeholder", { name: channel.name() })
@@ -232,6 +236,31 @@ export function ConversationComposer() {
   };
   const openVoiceConversation = () =>
     voiceConversationAvailable() && !voiceConversationOpen() ? toggleVoiceConversation : undefined;
+  const moveToChatMenu = () => {
+    if (channel || !props.agent || editingDeliveryId()) return undefined;
+    const currentAgentId = props.agent.id;
+    const targets = props.agents
+      .filter((candidate) => candidate.id !== currentAgentId)
+      .map((candidate) => ({
+        id: candidate.id,
+        name: candidate.name,
+        avatarSeed: candidate.avatarSeed,
+        avatarHue: candidate.avatarHue,
+        avatarUrl: candidate.avatarUrl,
+      }));
+    if (targets.length === 0) return undefined;
+    const draft = currentDraft();
+    const hasPrompt = draft.text.trim().length > 0;
+    const hasFiles = draft.attachments.length > 0;
+    if (!hasPrompt && !hasFiles) return undefined;
+    return {
+      targets,
+      canMovePromptAndFiles: hasPrompt || hasFiles,
+      canMoveFilesOnly: hasFiles,
+      onMovePromptAndFiles: (targetAgentId: string) => moveDraftToAgent(targetAgentId, "prompt-and-files"),
+      onMoveFilesOnly: (targetAgentId: string) => moveDraftToAgent(targetAgentId, "files-only"),
+    };
+  };
   const sendVoice = (): ComposerSendVoice | undefined => {
     if (!(props.agent || channel) || !voiceConversationAvailable()) return undefined;
     if (composerHasContent() || editingDeliveryId() || sharedVoicePhase() !== "idle") return undefined;
@@ -1095,6 +1124,7 @@ export function ConversationComposer() {
               onTeach={teachTask()}
               onSideQuestion={askSideQuestion()}
               onVoice={openVoiceConversation()}
+              moveToChat={moveToChatMenu()}
               newChat={newChatMenuItem()}
             />
             <ScreenshotPicker
@@ -1113,11 +1143,11 @@ export function ConversationComposer() {
               </Show>
               <Show when={voiceAvailable()} fallback={<SendControl />}>
                 <ComposerVoiceControls
-                  phase={sharedVoicePhase()}
+                  phase={voicePhase()}
                   levels={voiceLevels()}
                   elapsedSeconds={voiceElapsedSeconds()}
                   modelProgress={voiceModelProgress()}
-                  blocked={!(props.agent || channel) || !agentReady()}
+                  blocked={!(props.agent || channel) || !agentReady() || threadVoiceBusy()}
                   onStart={() => void startVoiceRecording()}
                   onCancel={cancelVoiceRecording}
                   onFinish={stopVoiceRecording}

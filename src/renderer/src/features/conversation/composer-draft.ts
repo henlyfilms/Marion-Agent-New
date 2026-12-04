@@ -127,15 +127,14 @@ export function draftAfterEndedEdit(
   const original = new Set(originalAttachmentIds);
   const added = draft.attachments.filter((attachment) => !original.has(attachment.id));
   if (!changed) return { next: backup, dropped: added };
-  const attachments = [...backup.attachments, ...added];
   const before = backup.text.trim();
   return {
     next: {
       text: before ? `${backup.text}\n\n${draft.text}` : draft.text,
-      attachments: attachments.slice(0, INPUT_LIMITS.attachments),
+      attachments: [...backup.attachments, ...added],
       replyToMessageId: before ? backup.replyToMessageId : draft.replyToMessageId,
     },
-    dropped: attachments.slice(INPUT_LIMITS.attachments),
+    dropped: [],
   };
 }
 

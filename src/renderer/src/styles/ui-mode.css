@@ -24,6 +24,7 @@
   width: clamp(254px, 25vw, 316px);
   height: 100%;
   min-width: 0;
+  overflow: hidden;
   background: var(--marion-bg-sidebar);
   border-right: 1px solid var(--marion-border);
   transition: width var(--marion-duration-overlay) var(--marion-ease-out);
@@ -292,7 +293,13 @@
   width: 12px;
   height: 12px;
   flex: none;
-  color: var(--marion-accent-text);
+  color: var(--marion-warning);
+  fill: currentColor;
+}
+
+.simple-bot-star path,
+.simple-bot-star polygon {
+  fill: currentColor;
 }
 
 .simple-bot-preview {
@@ -587,12 +594,22 @@
   min-width: 0;
   min-height: 0;
   background: var(--marion-bg-canvas);
+  animation: simple-page-enter var(--marion-duration-overlay) var(--marion-ease-out) both;
 }
 
 .simple-page-view > * {
   width: 100%;
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.simple-shell .simple-page-view .page-header {
+  display: flex;
+  align-items: center;
+  min-height: 54px;
+  padding: var(--marion-space-2) var(--marion-space-6);
+  border-bottom: 1px solid var(--marion-border);
+  flex-shrink: 0;
 }
 
 /* Classic floating rounded dark Settings modal in Simple Mode */
@@ -618,10 +635,13 @@
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   cursor: default;
+  animation: simple-fade-in var(--marion-duration-overlay) var(--marion-ease-out) both;
 }
 
-.simple-settings-scrim:hover {
+.simple-settings-scrim.ui-button:hover:not(:disabled):not([data-disabled]),
+.simple-settings-scrim.ui-button:active:not(:disabled):not([data-disabled]) {
   background: var(--marion-media-control-scrim);
+  transform: none;
 }
 
 .simple-settings-modal {
@@ -638,6 +658,7 @@
   border: 1px solid var(--marion-border-strong);
   background: var(--marion-bg-canvas);
   box-shadow: var(--marion-shadow-overlay);
+  animation: simple-modal-enter var(--marion-duration-overlay) var(--marion-ease-out) both;
 }
 
 .simple-settings-modal-header {
@@ -757,6 +778,21 @@
   background: var(--marion-bg-control-hover);
 }
 
+.simple-chat-pill:focus:not(:focus-visible) {
+  box-shadow: none;
+  outline: 0;
+}
+
+.simple-sidebar-toggle:active,
+.simple-sidebar-icon-btn:active,
+.simple-nav-pill-btn:active,
+.simple-footer-icon-btn:active,
+.simple-chat-header-btn:active,
+.simple-chat-pill:active,
+.simple-settings-done-btn:active {
+  transform: scale(0.97);
+}
+
 .simple-chat-pill-avatar {
   width: 22px;
   height: 22px;
@@ -860,6 +896,26 @@
   }
 }
 
+@keyframes simple-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes simple-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes simple-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
 /* iPhone / Mobile single-pane push/back layout (<= 700px) */
 @media (max-width: 700px) {
   .simple-shell {
@@ -914,7 +970,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .simple-bot-avatar.is-working::after,
-  .simple-bot-spinner {
+  .simple-bot-spinner,
+  .simple-page-view,
+  .simple-settings-scrim,
+  .simple-settings-modal {
     animation: none;
+  }
+
+  .simple-sidebar {
+    transition: none;
   }
 }

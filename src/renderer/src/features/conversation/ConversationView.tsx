@@ -46,6 +46,8 @@ export function ConversationView(props: ConversationProps) {
     confirmFastMode,
     cancelFastModeConfirmation,
     voicePhase,
+    voiceRecordingInOtherChat,
+    voiceRecordingTargetName,
     voiceLevels,
     voiceElapsedSeconds,
     stopVoiceRecording,
@@ -144,9 +146,10 @@ export function ConversationView(props: ConversationProps) {
         </Show>
 
         <ConversationPanels onOpenUsage={props.onOpenUsage} />
-        <Show when={props.workspaceCovered && voicePhase() === "recording"}>
+        <Show when={(props.workspaceCovered || voiceRecordingInOtherChat()) && voicePhase() === "recording"}>
           <Portal>
             <CoveredVoiceRecording
+              targetName={voiceRecordingTargetName()}
               levels={voiceLevels()}
               elapsedSeconds={voiceElapsedSeconds()}
               onCancel={cancelVoiceRecording}

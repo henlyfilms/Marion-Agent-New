@@ -67,7 +67,7 @@ export function visibleSessions(rows: readonly SessionRow[], filters: SessionFil
 export function liveSessionCounts(rows: readonly SessionRow[]): Record<SessionKindFilter, number> {
   const counts: Record<SessionKindFilter, number> = { all: 0, reporter: 0, builder: 0, cloud: 0 };
   for (const row of rows) {
-    if (row.status !== "running") continue;
+    if (!isLiveSession(row.status)) continue;
     counts.all += 1;
     counts[row.kind] += 1;
   }

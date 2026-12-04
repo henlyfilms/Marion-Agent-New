@@ -21,7 +21,6 @@ export function decodeQueueEditRequest(value: unknown): QueueEditRequest {
   if (
     value.action === "retain-attachments" &&
     Array.isArray(value.attachmentDraftIds) &&
-    value.attachmentDraftIds.length <= INPUT_LIMITS.attachments &&
     value.attachmentDraftIds.every(isIdentifier)
   )
     return {
@@ -36,8 +35,7 @@ export function decodeQueueEditRequest(value: unknown): QueueEditRequest {
     !Array.isArray(value.keepAttachmentIds) ||
     !value.keepAttachmentIds.every(isIdentifier) ||
     !Array.isArray(value.attachmentDraftIds) ||
-    !value.attachmentDraftIds.every(isIdentifier) ||
-    value.keepAttachmentIds.length + value.attachmentDraftIds.length > INPUT_LIMITS.attachments
+    !value.attachmentDraftIds.every(isIdentifier)
   )
     throw new Error("Invalid queue edit request.");
   return {

@@ -98,10 +98,18 @@ function workRunRow(row: DynamicRecord, run: ConversationWorkRun): SessionRow {
   };
 }
 
+function normalizeSessionProvider(value: unknown): AgentProviderId | null {
+  if (value === "gemini") return "antigravity";
+  return isAgentProvider(value) ? value : null;
+}
+
 function parsedWorkRun(json: string): ConversationWorkRun | null {
   try {
-    const run = decodeConversationMessageJson(json).workRun;
-    return run !== undefined && isConversationWorkRun(run) ? run : null;
+    const raw = decodeConversationMessageJson(json).workRun;
+    if (!raw || typeof raw !== "object") return null;
+    const normalized =
+      "provider" in raw && String(raw.provider) === "antigravity" ? { ...raw, provider: "gemini" as const } : raw;
+    return isConversationWorkRun(normalized) ? normalized : null;
   } catch {
     return null;
   }
@@ -136,13 +144,13 @@ export class SessionListQueries {
 
   #reporters(): { rows: SessionRow[]; truncated: boolean } {
     const rows = databaseRows(this.#core.connection.prepare(PROVIDER_SESSIONS_SQL).all(SESSION_LIST_LIMIT + 1));
-    const kept = rows.slice(0, SESSION_LIST_LIMIT).filter((row) => isAgentProvider(row.provider));
+    const kept = rows.slice(0, SESSION_LIST_LIMIT).filter((row) => normalizeSessionProvider(row.provider) !== null);
     const usage = this.#reporterUsage(kept);
     return {
       truncated: rows.length > SESSION_LIST_LIMIT,
       rows: kept.flatMap((row): SessionRow[] => {
-        const provider = row.provider;
-        if (!isAgentProvider(provider)) return [];
+        const provider = normalizeSessionProvider(row.provider);
+        if (!provider) return [];
         const id = requiredStringColumn(row, "id");
         const status = PROVIDER_SESSION_STATUS[requiredStringColumn(row, "state")] ?? "inactive";
         const effort = row.effort;

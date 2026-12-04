@@ -435,8 +435,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("marion/bac
         const requestSweep = (): Effect.Effect<void> => Effect.forkIn(sweep(), scope).pipe(Effect.asVoid);
 
         const inputFilePaths = Effect.fn("Workflows.inputFilePaths")(function* (attachmentIds: readonly string[]) {
-          if (attachmentIds.length > INPUT_LIMITS.attachments)
-            return Result.fail(sourceText("error.backend.attachLimit", { limit: INPUT_LIMITS.attachments }));
+          if (attachmentIds.length > INPUT_LIMITS.workflowInputFiles)
+            return Result.fail(sourceText("error.backend.attachLimit", { limit: INPUT_LIMITS.workflowInputFiles }));
           const paths: string[] = [];
           for (const attachmentId of attachmentIds) {
             const path = dependencies.filePath

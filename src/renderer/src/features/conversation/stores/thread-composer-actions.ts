@@ -152,11 +152,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     at?: { before: string; selection: ComposerSelection },
   ): ComposerPasteResult | undefined {
     dropUnreferenced(key, serverId);
-    const available = Math.max(0, INPUT_LIMITS.attachments - draft(key).attachments.length);
-    const accepted = imported.slice(0, available);
-    discard(imported.slice(available), serverId);
-    if (imported.length > accepted.length)
-      actionToast.error(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+    const accepted = imported;
     if (!accepted.length) return;
     const references = accepted
       .map((attachment) => serializeAttachmentReference(attachment.name, attachment.id))
@@ -208,7 +204,6 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     try {
       const imported = await importPastedFiles(
         files,
-        () => draft(key).attachments.length,
         (data) => conversationRuntime().agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
       );

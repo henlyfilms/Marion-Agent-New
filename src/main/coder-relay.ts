@@ -1,18 +1,32 @@
+import { createHash } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
+import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
-import type { CoderHost, CoderRunReport, CoderRunStart, CoderRunUsage } from "../backend/agent/personal-tools";
+import type {
+  CoderContinuation,
+  CoderFinished,
+  CoderHost,
+  CoderRunReport,
+  CoderRunStart,
+  CoderRunUsage,
+  ParkedCoderRequest,
+} from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
+import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
+import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
 export const CODER_FOLDERS_FILE = "marion-coder-folders-v1.json";
 
 const ERROR_LIMIT = 500;
 const APPROVED_FOLDER_LIMIT = 200;
+const CODER_SESSION_LIMIT = 200;
 const LIVE_USAGE_INTERVAL_MS = 10_000;
 const PARTIAL_LINE_LIMIT = 4 * 1024 * 1024;
 
@@ -30,6 +44,25 @@ function decodeApprovals(parsed: unknown): CoderFolderApprovals | null {
   return { folders };
 }
 
+interface CoderSessionCheckpoints {
+  sessions: Record<string, string>;
+}
+
+function decodeSessionCheckpoints(parsed: unknown): CoderSessionCheckpoints | null {
+  if (!isDynamicRecord(parsed) || parsed.version !== 1 || !isDynamicRecord(parsed.sessions)) return null;
+  const entries = Object.entries(parsed.sessions)
+    .filter((entry): entry is [string, string] => {
+      const [key, session] = entry;
+      return /^[a-f0-9]{64}$/u.test(key) && isString(session) && isCoderSessionId(session);
+    })
+    .slice(-CODER_SESSION_LIMIT);
+  return { sessions: Object.fromEntries(entries) };
+}
+
+function isCoderSessionId(value: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]{0,255}$/iu.test(value);
+}
+
 export interface CoderRelayOptions {
   path: string;
   stateDirectory: string;
@@ -44,10 +77,14 @@ interface ActiveRun {
   agentId: string;
   folder: string;
   controller: AbortController;
+  provider: CoderRunStart["provider"];
 }
 
 export class CoderRelay implements CoderHost {
+  readonly waiting: ParkedCoderRequests;
   readonly #approvals: PreferenceStore<CoderFolderApprovals>;
+  readonly #checkpoints: PreferenceStore<CoderSessionCheckpoints>;
+  readonly #recovery: PreferenceStore<CoderRecoveryState>;
   readonly #runner: CoderProcessRunner;
   readonly #stateDirectory: string;
   readonly #finished: CoderRelayOptions["finished"];
@@ -57,10 +94,21 @@ export class CoderRelay implements CoderHost {
   readonly #sessions = new Map<string, string>();
 
   constructor(options: CoderRelayOptions) {
+    this.waiting = new ParkedCoderRequests(join(dirname(options.path), "marion-coder-waiting-v1.json"));
     this.#approvals = new PreferenceStore({
       path: options.path,
       defaultValue: { folders: {} },
       decode: decodeApprovals,
+    });
+    this.#checkpoints = new PreferenceStore({
+      path: join(dirname(options.path), "marion-coder-sessions-v1.json"),
+      defaultValue: { sessions: {} },
+      decode: decodeSessionCheckpoints,
+    });
+    this.#recovery = new PreferenceStore({
+      path: join(dirname(options.path), "marion-coder-recovery-v1.json"),
+      defaultValue: { runs: {} },
+      decode: decodeCoderRecovery,
     });
     this.#runner = options.runner;
     this.#stateDirectory = options.stateDirectory;
@@ -70,7 +118,66 @@ export class CoderRelay implements CoderHost {
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
-    return this.#approvals.load();
+    return this.#approvals
+      .load()
+      .pipe(
+        Effect.andThen(this.waiting.load()),
+        Effect.andThen(this.#recovery.load()),
+        Effect.andThen(
+          this.#checkpoints
+            .load()
+            .pipe(
+              Effect.catch((failure) =>
+                Effect.sync(() => logger.warn("Could not load coder session checkpoints.", { error: failure.cause })),
+              ),
+            ),
+        ),
+      );
+  }
+
+  recoverInterrupted<E>(
+    restore: (entry: CoderRecoveryEntry) => Effect.Effect<void, E>,
+  ): Effect.Effect<void, PreferenceFileFailure | ToolOperationFailed | E> {
+    return Effect.gen({ self: this }, function* () {
+      for (const [id, entry] of Object.entries(this.#recovery.get().runs)) {
+        if (this.#runs.has(id) || entry.reported) continue;
+        if (this.waiting.get(entry.agentId, id)) yield* this.waiting.discard(entry.agentId, id);
+        yield* restore(entry);
+        yield* this.#finishRecovery(id);
+      }
+    });
+  }
+
+  #finishRecovery(runId: string): Effect.Effect<void, PreferenceFileFailure> {
+    return this.#recovery
+      .update(({ runs }) => {
+        const entry = runs[runId];
+        if (entry?.recovery.completion?.continuationRoutes)
+          return { runs: { ...runs, [runId]: { ...entry, reported: true } } };
+        const { [runId]: _cleared, ...remaining } = runs;
+        return { runs: remaining };
+      })
+      .pipe(Effect.asVoid);
+  }
+
+  continuation(agentId: string, runId: string): CoderContinuation | undefined {
+    const entry = this.#recovery.get().runs[runId];
+    if (entry?.agentId !== agentId || !entry.reported || this.#runs.has(runId)) return undefined;
+    const { card, completion } = entry.recovery;
+    if (!card.folder || !completion?.continuationRoutes) return undefined;
+    return { folder: card.folder, routes: completion.continuationRoutes };
+  }
+
+  parked(agentId: string, runId: string) {
+    return this.waiting.get(agentId, runId);
+  }
+
+  park(request: ParkedCoderRequest) {
+    return this.waiting.park(request);
+  }
+
+  discardParked(agentId: string, runId: string) {
+    return this.waiting.discard(agentId, runId);
   }
 
   folderApproved(agentId: string, folder: string): boolean {
@@ -91,27 +198,109 @@ export class CoderRelay implements CoderHost {
       );
   }
 
-  running(): ReadonlyArray<{ runId: string; agentId: string; folder: string }> {
-    return [...this.#runs.values()].map(({ runId, agentId, folder }) => ({ runId, agentId, folder }));
+  running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
+    return [...this.#runs.values()].map(({ runId, agentId, folder, provider }) => ({
+      runId,
+      agentId,
+      folder,
+      provider,
+    }));
   }
 
   readonly start = Effect.fn("CoderRelay.start")(function* (
     this: CoderRelay,
     run: CoderRunStart,
-    finished: (report: CoderRunReport) => void,
+    finished: CoderFinished,
     progress?: (usage: CoderRunUsage) => void,
+    terminal?: () => void,
   ) {
-    const folder = yield* Effect.tryPromise({
+    const { runId } = run;
+    const sessionKey = createHash("sha256")
+      .update(JSON.stringify([run.agentId, run.provider, run.folder]))
+      .digest("hex");
+    const resumeId = run.newSession
+      ? null
+      : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
+    const controller = new AbortController();
+    if (this.#runs.has(runId) || this.#recovery.get().runs[runId]) {
+      return yield* new ToolOperationFailed({
+        cause: new Error("This coder run already started. Check its work card."),
+      });
+    }
+    if (run.continuation && [...this.#runs.values()].some(({ folder }) => folder === run.folder))
+      return yield* new ToolOperationFailed({ cause: new Error("A Builder is working in the reviewed folder.") });
+    this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller, provider: run.provider });
+    yield* Effect.tryPromise({
       try: () => stat(run.folder),
       catch: () => new ToolOperationFailed({ cause: new Error(`The folder ${run.folder} does not exist.`) }),
-    });
-    if (!folder.isDirectory())
-      return yield* new ToolOperationFailed({ cause: new Error(`${run.folder} is not a folder.`) });
-    const { runId } = run;
-    const sessionKey = [run.agentId, run.provider, run.folder].join("\u0000");
-    const resumeId = run.newSession ? null : (this.#sessions.get(sessionKey) ?? null);
-    const controller = new AbortController();
-    this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller });
+    }).pipe(
+      Effect.flatMap((folder) =>
+        folder.isDirectory()
+          ? Effect.void
+          : Effect.fail(new ToolOperationFailed({ cause: new Error(`${run.folder} is not a folder.`) })),
+      ),
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          if (exit._tag === "Failure") this.#runs.delete(runId);
+        }),
+      ),
+    );
+    const recovery = run.recovery;
+    const continuation = run.continuation;
+    if (continuation && (!recovery || !(yield* coderFileMatches(run.folder, continuation.evidence)))) {
+      this.#runs.delete(runId);
+      return yield* new ToolOperationFailed({
+        cause: new Error("The reviewed file changed. Reconcile the effects again."),
+      });
+    }
+    if (recovery) {
+      let registered = false;
+      yield* this.#recovery
+        .update(({ runs }) => {
+          if (!continuation) {
+            registered = true;
+            return { runs: { ...runs, [runId]: { agentId: run.agentId, recovery } } };
+          }
+          const prior = this.continuation(run.agentId, continuation.runId);
+          if (
+            !prior ||
+            prior.folder !== run.folder ||
+            !run.newSession ||
+            !prior.routes.some(
+              ({ provider, model, effort }) =>
+                provider === run.provider && model === run.model && effort === run.effort,
+            )
+          )
+            return { runs };
+          const { [continuation.runId]: _consumed, ...remaining } = runs;
+          registered = true;
+          return { runs: { ...remaining, [runId]: { agentId: run.agentId, recovery } } };
+        })
+        .pipe(
+          Effect.uninterruptible,
+          Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })),
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              if (exit._tag === "Failure") this.#runs.delete(runId);
+            }),
+          ),
+        );
+      if (!registered) {
+        this.#runs.delete(runId);
+        return yield* new ToolOperationFailed({
+          cause: new Error("This Builder continuation is no longer available."),
+        });
+      }
+    }
+    if (this.waiting.get(run.agentId, runId)) {
+      yield* this.waiting.discard(run.agentId, runId).pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            this.#runs.delete(runId);
+          }),
+        ),
+      );
+    }
     const startedAt = Date.now();
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
     const execution = Effect.acquireUseRelease(
@@ -137,37 +326,76 @@ export class CoderRelay implements CoderHost {
     );
     const work = execution.pipe(
       Effect.result,
-      Effect.map((outcome): CoderRunReport => {
+      Effect.flatMap((outcome): Effect.Effect<CoderRunReport> => {
         if (Result.isFailure(outcome))
-          return {
+          return Effect.succeed({
             ...base,
             status: controller.signal.aborted ? "stopped" : "failed",
             text: "",
             error: outcome.failure.message.slice(0, ERROR_LIMIT),
             usage: null,
-          };
+          });
         const parsed = parseCoderOutput(run.provider, outcome.success.stdout, run.model);
-        if (parsed.sessionId) this.#sessions.set(sessionKey, parsed.sessionId);
         const failed = outcome.success.exitCode !== 0 || parsed.error !== null;
         const errorText = parsed.error ?? (outcome.success.stderr.trim() || `Exit code ${outcome.success.exitCode}`);
-        return {
+        const report: CoderRunReport = {
           ...base,
           status: failed ? "failed" : "completed",
           text: parsed.text,
           error: failed ? errorText.slice(0, ERROR_LIMIT) : null,
           usage: parsed.usage,
         };
+        return parsed.sessionId && isCoderSessionId(parsed.sessionId) && run.provider !== "gemini"
+          ? this.#saveSession(sessionKey, parsed.sessionId).pipe(Effect.as(report))
+          : Effect.succeed(report);
       }),
       Effect.tap((report) =>
+        Effect.gen({ self: this }, function* () {
+          if (controller.signal.aborted) return;
+          yield* finished(report, (completion) =>
+            recovery
+              ? this.#recovery
+                  .update(({ runs }) => ({
+                    runs: { ...runs, [runId]: { agentId: run.agentId, recovery: { ...recovery, completion } } },
+                  }))
+                  .pipe(
+                    Effect.asVoid,
+                    Effect.mapError(({ cause }) => new ToolOperationFailed({ cause })),
+                  )
+              : Effect.void,
+          ) ?? Effect.void;
+          if (recovery) yield* this.#finishRecovery(runId);
+          this.#finished?.(run, report, startedAt);
+        }),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() => logger.warn("Could not finish recording a coder run.", { error: failure.cause })),
+      ),
+      Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
-          finished(report);
-          this.#finished?.(run, report, startedAt);
+          terminal?.();
         }),
       ),
     );
     Effect.runFork(work);
   });
+
+  #saveSession(key: string, session: string): Effect.Effect<void> {
+    this.#sessions.set(key, session);
+    return this.#checkpoints
+      .update(({ sessions }) => {
+        const { [key]: _previous, ...earlier } = sessions;
+        const entries = [...Object.entries(earlier), [key, session]].slice(-CODER_SESSION_LIMIT);
+        return { sessions: Object.fromEntries(entries) };
+      })
+      .pipe(
+        Effect.asVoid,
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("Could not save a coder session checkpoint.", { error: failure.cause })),
+        ),
+      );
+  }
 
   #mcpConfigFile(run: CoderRunStart): Effect.Effect<string | null> {
     if (run.provider !== "claude" || Object.keys(run.mcpServers).length === 0) return Effect.succeed(null);
@@ -182,6 +410,7 @@ export class CoderRelay implements CoderHost {
   }
 
   dispose(): void {
+    this.waiting.stop();
     for (const run of this.#runs.values()) run.controller.abort();
     this.#runs.clear();
   }

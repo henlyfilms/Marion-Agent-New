@@ -2,9 +2,11 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { reportedUsageWindows } from "@marion/team-client/plan-limits";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AcpCliRunner } from "./acp-client";
+import { normalizeAccountUsage, quotaWindows } from "./agent/account-usage";
 import { readAntigravityUsage } from "./antigravity-usage";
 import { ProviderClientOperationError } from "./provider-client-effects";
 
@@ -94,6 +96,27 @@ describe("readAntigravityUsage", () => {
     expect(Math.round(result.rateLimits?.primary?.usedPercent ?? 0)).toBe(3);
     expect(result.rateLimits?.secondary?.windowDurationMins).toBe(10_080);
     expect(Math.round(result.rateLimits?.secondary?.usedPercent ?? 0)).toBe(68);
+    expect(result.groups?.find(({ name }) => name === "Claude and GPT models")).toMatchObject({
+      primary: null,
+      secondary: null,
+    });
+    const usage = normalizeAccountUsage(result);
+    expect(usage.limits[0]?.groups?.flatMap((group) => reportedUsageWindows(group).map(() => group.name))).toEqual([
+      "Gemini Models",
+      "Gemini Models",
+    ]);
+    expect(quotaWindows(usage, "antigravity", "claude-gpt", "default").complete).toBe(false);
+    expect(quotaWindows(usage, "antigravity", "gemini-4-neon", "default").complete).toBe(true);
+    const mixed = {
+      limits: usage.limits.map((limit) => ({
+        ...limit,
+        groups: [
+          ...(limit.groups ?? []),
+          { name: "Gemini Neon", models: ["gemini neon"], primary: null, secondary: null },
+        ],
+      })),
+    };
+    expect(quotaWindows(mixed, "antigravity", "gemini-4-neon", "default").complete).toBe(false);
   });
 
   it("returns empty usage without spawning or disabling the CLI when the token file is missing", async () => {

@@ -1145,18 +1145,15 @@ function dockThreadChoice(thread: ThreadItem): AgentDockThreadChoice {
 }
 
 function dockMessage(message: AgentMessage): AgentDockMessage {
-  const attachments = (message.attachments ?? [])
-    .filter(isAttachmentSummary)
-    .slice(0, INPUT_LIMITS.attachments)
-    .map((attachment) => ({
-      id: attachment.id,
-      name: attachment.name,
-      size: attachment.size,
-      kind: attachment.kind,
-      mimeType: attachment.mimeType,
-      previewKind: attachment.previewKind,
-      previewUrl: attachment.previewUrl,
-    }));
+  const attachments = (message.attachments ?? []).filter(isAttachmentSummary).map((attachment) => ({
+    id: attachment.id,
+    name: attachment.name,
+    size: attachment.size,
+    kind: attachment.kind,
+    mimeType: attachment.mimeType,
+    previewKind: attachment.previewKind,
+    previewUrl: attachment.previewUrl,
+  }));
   return {
     id: message.id.slice(0, INPUT_LIMITS.identifier),
     author: message.author,

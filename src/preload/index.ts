@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@marion/contracts/input-limits";
+import { ATTACHMENT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentIpcRequest,
   type AttachmentImportEvent,
@@ -438,9 +438,7 @@ async function importFiles(files: File[]): Promise<void> {
   const fits = ({ file }: NamedFile) => file.size <= ATTACHMENT_LIMITS.fileBytes;
   const fitting = named.filter(fits);
   const tooLarge = named.filter((file) => !fits(file));
-  const overLimit =
-    files.length > INPUT_LIMITS.attachments ||
-    fitting.reduce((sum, { file }) => sum + file.size, 0) > ATTACHMENT_LIMITS.totalBytes;
+  const overLimit = fitting.reduce((sum, { file }) => sum + file.size, 0) > ATTACHMENT_LIMITS.totalBytes;
   if (overLimit) {
     await runAttachmentImport(crypto.randomUUID(), serverId, named, false);
     return;

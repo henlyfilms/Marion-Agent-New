@@ -698,7 +698,7 @@ function isMessage(value: unknown): value is AgentDockMessage {
     (value.senderMember === null || isConversationMessageSender(value.senderMember)) &&
     isOneOf(["text", "error"] as const, value.kind) &&
     isBoundedString(value.body, INPUT_LIMITS.messageText) &&
-    isList(value.attachments, INPUT_LIMITS.attachments, isAttachmentSummary) &&
+    isList(value.attachments, Number.POSITIVE_INFINITY, isAttachmentSummary) &&
     (value.visual === undefined || isBoolean(value.visual))
   );
 }

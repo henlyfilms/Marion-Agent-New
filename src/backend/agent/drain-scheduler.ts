@@ -47,8 +47,9 @@ import type { MailboxSync } from "./mailbox-sync";
 import type { MemoryHold } from "./memory-hold";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
-import { isPlanLimitDiagnostic, providerResetDelayMs } from "./provider-diagnostics";
+import { isAntigravityPlanLimit, isPlanLimitDiagnostic, providerResetDelayMs } from "./provider-diagnostics";
 import type { ProviderRuntime } from "./provider-runtime";
+import type { QuotaLease, QuotaReading, QuotaScope } from "./quota-reservations";
 import type { RoutineScheduler } from "./routine-scheduler";
 import { RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
@@ -82,6 +83,7 @@ const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.hermesMissing",
   "error.provider.nativeMissing",
 ]);
+const QUOTA_RECHECK_MS = 60_000;
 const TURN_START_GRACE_MS = 5 * 60_000;
 const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
@@ -171,6 +173,7 @@ export interface DrainSchedulerOptions {
   threads: ThreadLifecycle;
   memory: MemoryHold;
   usageLimits: UsageLimitGate;
+  readQuota(scope: QuotaScope): Effect.Effect<QuotaReading>;
   planContinuation: PlanContinuation;
   tasks: TaskLanes;
   hooks: DrainHooks;
@@ -190,6 +193,18 @@ export class DrainScheduler {
   readonly #threads: ThreadLifecycle;
   readonly #memory: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
+  readonly #readQuota: DrainSchedulerOptions["readQuota"];
+  readonly #quotaWaits = new Map<
+    string,
+    {
+      deliveryId: string;
+      scope: QuotaScope;
+      waitsForRelease: boolean;
+      timer: ReturnType<typeof setTimeout>;
+    }
+  >();
+  readonly #quotaStarts = new Map<string, QuotaLease>();
+  readonly #quotaTurns = new Map<string, QuotaLease>();
   readonly #planContinuation: PlanContinuation;
   readonly #tasks: TaskLanes;
   readonly #slots: TurnSlots;
@@ -228,6 +243,7 @@ export class DrainScheduler {
     this.#threads = options.threads;
     this.#memory = options.memory;
     this.#usageLimits = options.usageLimits;
+    this.#readQuota = options.readQuota;
     this.#planContinuation = options.planContinuation;
     this.#tasks = options.tasks;
     this.#hooks = options.hooks;
@@ -412,6 +428,19 @@ export class DrainScheduler {
       return "sign-in";
     if (taskId === null && this.#tasks.oneTurnAtATime(agentId) && !(this.#channels?.mayDrain(agentId) ?? true))
       return "channel";
+    const quota = this.#quotaWaits.get(laneKey(lane));
+    if (quota) {
+      const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
+      const accountId = agent ? this.#providers.quotaAccountId(agent.provider, agent.providerAccountId) : null;
+      if (
+        head?.id === quota.deliveryId &&
+        agent?.provider === quota.scope.provider &&
+        agent.model === quota.scope.model &&
+        accountId === quota.scope.accountId
+      )
+        return "quota-reservation";
+      this.#clearQuotaWait(laneKey(lane));
+    }
     if (!this.#profileSave.mayDrain(agentId)) return "profile-save";
     if (!this.#duplication.mayDrain(agentId)) return "duplication";
     if (this.#compactionHolds(lane)) return "compaction";
@@ -637,6 +666,36 @@ export class DrainScheduler {
     return completions.length > 0 ? Effect.all(completions, { discard: true }) : undefined;
   }
 
+  #clearQuotaWait(key: string): void {
+    const wait = this.#quotaWaits.get(key);
+    if (!wait) return;
+    clearTimeout(wait.timer);
+    this.#quotaWaits.delete(key);
+  }
+
+  quotaReleased(scope: QuotaScope): void {
+    for (const [key, wait] of this.#quotaWaits) {
+      if (!wait.waitsForRelease || scope.provider !== wait.scope.provider || scope.accountId !== wait.scope.accountId)
+        continue;
+      this.#clearQuotaWait(key);
+      this.#scheduleLane(laneOf(key), false);
+    }
+  }
+
+  quotaTurnStarted(deliveryId: string, turnId: string): void {
+    const lease = this.#quotaStarts.get(deliveryId);
+    if (!lease) return;
+    this.#quotaStarts.delete(deliveryId);
+    if (this.#hooks.turnEnded(turnId)) lease();
+    else this.#quotaTurns.set(turnId, lease);
+  }
+
+  quotaTurnEnded(turnId: string): void {
+    const lease = this.#quotaTurns.get(turnId);
+    this.#quotaTurns.delete(turnId);
+    lease?.();
+  }
+
   forgetAgent(agentId: string): void {
     const ofAgent = (key: string) => laneOf(key).agentId === agentId;
     for (const keys of [this.#drainingLanes, this.#scheduledDrains, this.#slotWaiters, this.#providerTurnHolds])
@@ -645,12 +704,18 @@ export class DrainScheduler {
     for (const key of [...this.#turnModels.keys()]) if (ofAgent(key)) this.#turnModels.delete(key);
     this.#requeuedAtLimit.delete(agentId);
     this.#drainCalls.delete(agentId);
+    for (const key of this.#quotaWaits.keys()) if (ofAgent(key)) this.#clearQuotaWait(key);
     this.#startRetry.forgetAgent(agentId);
     this.#busyRetries.delete(agentId);
     this.retrySlotWaiters();
   }
 
   dispose(): void {
+    for (const key of this.#quotaWaits.keys()) this.#clearQuotaWait(key);
+    for (const lease of this.#quotaStarts.values()) lease();
+    for (const lease of this.#quotaTurns.values()) lease();
+    this.#quotaStarts.clear();
+    this.#quotaTurns.clear();
     this.#startRetry.dispose();
     this.#busyRetries.clear();
     this.#drainingLanes.clear();
@@ -753,7 +818,6 @@ export class DrainScheduler {
           return;
         }
       }
-      this.#usageLimits.tryStarted(agentId);
       yield* this.startDelivery(context, planNote ?? undefined);
     }).pipe(
       Effect.ensuring(
@@ -827,10 +891,69 @@ export class DrainScheduler {
     let releaseRuntimeRefresh: () => void = () => {};
     const releaseReservation = this.#memory.reserveTurn();
     let turnMayRun = false;
+    const releaseQuotaStart = () => {
+      const lease = this.#quotaStarts.get(delivery.id);
+      this.#quotaStarts.delete(delivery.id);
+      lease?.();
+    };
     let providerStartFailed = false;
     let requestedModel: string | null = null;
     const pickedAt = Date.now();
     yield* Effect.gen({ self: this }, function* () {
+      const agent = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
+      const scope = {
+        provider: providerForAgent(agent),
+        accountId: this.#providers.quotaAccountId(agent.provider, agent.providerAccountId),
+        model: agent.model,
+      };
+      const reading = yield* this.#readQuota(scope);
+      const current = this.#store.get(agent.id);
+      if (
+        this.#hooks.isStopping() ||
+        this.#mailbox.getDelivery(delivery.id)?.delivery.status !== "queued" ||
+        !current ||
+        current.provider !== scope.provider ||
+        current.model !== scope.model ||
+        this.#providers.quotaAccountId(current.provider, current.providerAccountId) !== scope.accountId
+      )
+        return;
+      const recovery =
+        context.resumeAfterUsageLimit !== undefined ||
+        context.restartedTurnId !== undefined ||
+        context.restartedResult === true ||
+        planNote !== undefined ||
+        (delivery.sender.kind === "agent" &&
+          this.#mailbox.deliveryHasKeyPrefix(delivery.messageId, ["coder-wake:", "coder-report:"]));
+      const admission = reading.reserve(recovery);
+      if (!("lease" in admission)) {
+        if (admission.exhausted) {
+          yield* this.#usageLimits.reached(
+            agent.id,
+            admission.resetsAt === null ? null : admission.resetsAt / 1_000,
+            agent.model,
+          );
+          return;
+        }
+        const lane = { agentId: agent.id, taskId: laneId };
+        const key = laneKey(lane);
+        const timer = setTimeout(
+          () => {
+            this.#clearQuotaWait(key);
+            this.#scheduleLane(lane, false);
+          },
+          Math.min(QUOTA_RECHECK_MS, Math.max(1_000, (admission.resetsAt ?? Infinity) - Date.now())),
+        );
+        this.#quotaWaits.set(key, {
+          deliveryId: delivery.id,
+          scope,
+          waitsForRelease: admission.waitsForRelease,
+          timer,
+        });
+        this.#reportHold(lane, "quota-reservation");
+        return;
+      }
+      this.#quotaStarts.set(delivery.id, admission.lease);
+      this.#usageLimits.tryStarted(agent.id);
       for (const item of batch) yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       yield* this.#mailbox.verifyDeliveryAttachments(delivery.id).pipe(toDeliveryStartFailed);
@@ -850,7 +973,6 @@ export class DrainScheduler {
         batch = batch.filter((item) => !failedCompanions.has(item.delivery.id));
         this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       }
-      const agent = yield* this.#store.getOrCreate(delivery.recipientAgentId).pipe(toDeliveryStartFailed);
       yield* checkAgentFolders(agent);
       requestedModel = agent.model;
       const requireServedModel = (configRevision: number | null) => () => {
@@ -1122,6 +1244,7 @@ export class DrainScheduler {
       }
       if (!this.#hooks.turnEnded(response.turn.id)) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
+      this.quotaTurnStarted(delivery.id, confirmedTurnId);
       this.#busyRetries.delete(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,
@@ -1281,6 +1404,7 @@ export class DrainScheduler {
                 ),
                 Effect.ensuring(
                   Effect.sync(() => {
+                    releaseQuotaStart();
                     for (const id of ids)
                       if (this.#unconfirmedStarts.get(id) === settleNow) this.#unconfirmedStarts.delete(id);
                   }),
@@ -1303,15 +1427,19 @@ export class DrainScheduler {
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
-          if (isPlanLimitDiagnostic(reason)) {
+          const geminiPlanLimit =
+            !channelDelivery && recipient?.provider === "antigravity" && isAntigravityPlanLimit(reason);
+          if (isPlanLimitDiagnostic(reason) || geminiPlanLimit) {
+            const delay = geminiPlanLimit ? providerResetDelayMs(reason, { allowRetryDelay: false }) : null;
+            const resetsAt = delay === null ? null : Math.ceil((Date.now() + delay) / 1_000);
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
-              yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel);
+              yield* this.#usageLimits.reached(delivery.recipientAgentId, resetsAt, requestedModel);
               return;
             }
-            yield* this.#usageLimits.reached(delivery.recipientAgentId, null, requestedModel);
+            yield* this.#usageLimits.reached(delivery.recipientAgentId, resetsAt, requestedModel);
             if (
               context.resumeAfterUsageLimit &&
               this.#hooks.mayContinueOnBackup(delivery.recipientAgentId) &&
@@ -1360,7 +1488,10 @@ export class DrainScheduler {
           if (routineThreadId && !confirmedTurnId && !turnMayRun)
             yield* this.#threads.closeRoutineThread(routineThreadId);
           releaseRuntimeRefresh();
-          if (!confirmedTurnId && !turnMayRun) releaseReservation();
+          if (!confirmedTurnId && !turnMayRun) {
+            releaseQuotaStart();
+            releaseReservation();
+          }
           for (const provider of claimed) this.#startingDeliveries.set(provider, this.#starting(provider) - 1);
         }),
       ),

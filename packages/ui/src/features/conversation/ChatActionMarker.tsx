@@ -65,6 +65,7 @@ interface ChatActionMarkerProps {
   onSignInProvider?: ((provider: AgentProviderId) => void) | undefined;
   workRunTrace?: AgentStepsTrace | undefined;
   workRunSession?: ((provider: ConversationWorkRunProvider) => WorkRunSessionUsage | null) | undefined;
+  showWorkRunFiveHour?: boolean | undefined;
 }
 
 export type ChangeMarkerActions = Pick<ChatActionMarkerProps, "onOpenSkill" | "instructions" | "onOpenInstructions">;
@@ -166,6 +167,7 @@ export function ChatActionMarker(props: ChatActionMarkerProps) {
                       run={marker().run}
                       trace={props.workRunTrace}
                       session={props.workRunSession?.(marker().run.provider) ?? null}
+                      showFiveHourPercent={props.showWorkRunFiveHour}
                       onOpenLink={props.onOpenLink}
                     />
                   )}

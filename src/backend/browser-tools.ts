@@ -487,7 +487,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
     description: `Set local files on a file input or the file chooser a clicked target opens. ${ACTION_RESULT}`,
     shape: {
       ...targetAction,
-      paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.attachments),
+      paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.browserUploadFiles),
     },
   }),
   browserTool({

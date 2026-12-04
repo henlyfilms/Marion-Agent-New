@@ -151,9 +151,9 @@ function antigravityRateLimits(reportGroups: readonly unknown[], model: string |
     modelGroup(groups, model) ??
     mostConstrained(groups.filter((group) => GEMINI_GROUP.test(group.name))) ??
     mostConstrained(groups);
-  if (!top) return NO_USAGE;
+  if (groups.length === 0) return NO_USAGE;
   return {
-    rateLimits: { limitId: "antigravity", primary: top.primary, secondary: top.secondary },
+    rateLimits: { limitId: "antigravity", primary: top?.primary ?? null, secondary: top?.secondary ?? null },
     groups,
     rateLimitsByLimitId: null,
   };
@@ -163,7 +163,15 @@ function usageGroup(value: unknown): AccountUsageGroup | null {
   const group = decodeUsageGroup(value);
   const name = Option.isSome(group) ? group.value.name?.trim() : undefined;
   if (Option.isNone(group) || !name) return null;
-  const windows = (group.value.buckets ?? [])
+  const modelName = groupModelName(name);
+  const models = modelName ? [modelName] : [];
+  const buckets = group.value.buckets ?? [];
+  const hasPlaceholder = buckets.some((value) => {
+    const bucket = decodeUsageBucket(value);
+    return Option.isSome(bucket) && bucket.value.disabled !== true && Date.parse(bucket.value.reset_time ?? "") === 0;
+  });
+  if (hasPlaceholder) return { name, models, primary: null, secondary: null };
+  const windows = buckets
     .flatMap((bucket) => bucketWindow(bucket) ?? [])
     .sort(
       (left, right) =>
@@ -175,8 +183,7 @@ function usageGroup(value: unknown): AccountUsageGroup | null {
     (binding, window) => (binding ? bindingWindow(binding, window) : window),
     null,
   );
-  const modelName = groupModelName(name);
-  return { name, models: modelName ? [modelName] : [], primary, secondary };
+  return { name, models, primary, secondary };
 }
 
 function bucketWindow(value: unknown): AccountUsageWindow | null {
@@ -216,6 +223,7 @@ function modelGroup(groups: readonly AccountUsageGroup[], model: string | null):
 function mostConstrained(groups: readonly AccountUsageGroup[]): AccountUsageGroup | null {
   let binding: { group: AccountUsageGroup; used: number } | null = null;
   for (const group of groups) {
+    if (!group.primary && !group.secondary) continue;
     const used = Math.max(group.primary?.usedPercent ?? 0, group.secondary?.usedPercent ?? 0);
     if (!binding || used > binding.used) binding = { group, used };
   }

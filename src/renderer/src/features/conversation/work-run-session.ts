@@ -36,7 +36,14 @@ export function agentSessionUsage(
     );
   if (!limit) return null;
   const windows = [limit.primary, limit.secondary].filter((window): window is AccountUsageWindow => window !== null);
+  // The Work Card labels this value "5h", so never show a daily, weekly or unknown window in its place.
+  // Codex and Claude report their 5-hour window as primary; accept it when the duration is missing.
+  // Antigravity sorts unknown windows last, so its primary is not a 5-hour window unless it says so.
+  const primaryWithoutDuration =
+    normalized !== "antigravity" && limit.primary?.windowDurationMins === null ? limit.primary : null;
   const session =
-    windows.find((window) => window.windowDurationMins === SESSION_WINDOW_MINUTES) ?? limit.primary ?? limit.secondary;
-  return session ? { usedPercent: session.usedPercent, resetsAt: session.resetsAt } : null;
+    windows.find((window) => window.windowDurationMins === SESSION_WINDOW_MINUTES) ?? primaryWithoutDuration;
+  return session && Number.isFinite(session.usedPercent)
+    ? { usedPercent: session.usedPercent, resetsAt: session.resetsAt }
+    : null;
 }

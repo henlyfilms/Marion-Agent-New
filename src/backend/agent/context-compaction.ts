@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
-import type { AgentContextCategoryUsage, AgentContextCompactionReason, AgentContextState } from "@marion/contracts/ipc";
+import type {
+  AgentContextCategoryUsage,
+  AgentContextCompactionReason,
+  AgentContextState,
+  AgentSummary,
+} from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema } from "effect";
-import type { AgentClient } from "../agent-client";
-import type { AgentStore } from "../agent-store";
+import type { AgentClient, AgentProvider } from "../agent-client";
 import { causeHelpers } from "../effect-boundary";
 import { decodeRecordResponse, getRecord } from "../protocol";
 import { finiteNumberOrNull } from "./account-usage";
@@ -31,13 +35,38 @@ interface ThreadContextBudget {
 const logger = createMarionLogger("context-compaction");
 
 export const CONTEXT_COMPACTION_THRESHOLD = 0.8;
+export const CONTEXT_COMPACTION_MAX_TOKENS = 75_000;
 const INEFFECTIVE_COMPACTION_SHARE = CONTEXT_COMPACTION_THRESHOLD - 0.1;
+const MINIMUM_GROWTH_SHARE = 0.05;
 const INEFFECTIVE_COMPACTION_LIMIT = 2;
 const FAILED_COMPACTION_LIMIT = 2;
 const REPEATED_COMPACTION_LIMIT = 2;
 
+/** The token count at which Marion compacts a session: 80% of the window, but never above 75K tokens. */
+export function effectiveCompactionTokens(contextWindow: number): number {
+  return Math.min(Math.floor(contextWindow * CONTEXT_COMPACTION_THRESHOLD), CONTEXT_COMPACTION_MAX_TOKENS);
+}
+
+/** The share of the window at which Marion compacts a session, for the context meter. */
+export function effectiveCompactionShare(contextWindow: number): number {
+  return effectiveCompactionTokens(contextWindow) / contextWindow;
+}
+
+/**
+ * Scales a share that was tuned for the 80% threshold to the effective ceiling, so the other limits keep
+ * their distance from it: 0.7 of an uncapped window is 87.5% of the ceiling, also on a capped 1M window.
+ */
+function ceilingTokens(contextWindow: number, share: number): number {
+  return effectiveCompactionTokens(contextWindow) * (share / CONTEXT_COMPACTION_THRESHOLD);
+}
+
+/** A compaction that leaves the session at or above this many tokens did not free enough room. */
+function ineffectiveCompactionTokens(contextWindow: number): number {
+  return ceilingTokens(contextWindow, INEFFECTIVE_COMPACTION_SHARE);
+}
+
 function minimumGrowth(contextWindow: number): number {
-  return Math.max(1_024, Math.floor(contextWindow * 0.05));
+  return Math.max(1_024, Math.floor(ceilingTokens(contextWindow, MINIMUM_GROWTH_SHARE)));
 }
 
 function unknownBudget(): ThreadContextBudget {
@@ -68,11 +97,19 @@ const CONTEXT_COMPACTION_RUN_FACTOR = 10;
 const CONTEXT_COMPACTION_RETRY_FACTOR = 5;
 export const USAGE_CHANGE_DELAY_MS = 250;
 
+/** The part of the agent store that compaction reads. */
+export interface ContextCompactionStore {
+  list(): AgentSummary[];
+  readonly database: {
+    activeProviderSession(threadId: string, provider: AgentProvider): { externalSessionId: string } | null;
+  };
+}
+
 export interface ContextCompactionOptions {
   timeoutMs?: number | undefined;
   cacheExpiryDelayMs?: number | undefined;
   cacheExpiryEnabled?: (() => boolean) | undefined;
-  store: AgentStore;
+  store: ContextCompactionStore;
   providers: ProviderPort;
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext): void;
   scheduleDrain(agentId: string): void;
@@ -101,8 +138,19 @@ function compactsInSession(client: AgentClient): boolean {
   );
 }
 
+/** Marion compacts this client's sessions when they reach the token budget. */
+export function compactsOnBudget(
+  client: Pick<AgentClient, "contextCompaction" | "compactsOnDemand"> | null | undefined,
+): boolean {
+  if (!client) return false;
+  return (
+    compactsOnRequest(client.contextCompaction) ||
+    (client.contextCompaction === "native" && client.compactsOnDemand === true)
+  );
+}
+
 function compactsWhenAsked(client: AgentClient, reason: AgentContextCompactionReason | undefined): boolean {
-  return compactsOnRequest(client.contextCompaction) || (reason !== undefined && client.compactsOnDemand === true);
+  return compactsOnBudget(client) || (reason !== undefined && client.compactsOnDemand === true);
 }
 
 interface CompactionHold {
@@ -118,7 +166,7 @@ interface RefusalHold {
 }
 
 export class ContextCompaction {
-  readonly #store: AgentStore;
+  readonly #store: ContextCompactionStore;
   readonly #providers: ProviderPort;
   readonly #emitError: (code: string, error: unknown, agentId?: string, context?: FailureContext) => void;
   readonly #scheduleDrain: (agentId: string) => void;
@@ -193,6 +241,7 @@ export class ContextCompaction {
         const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
         const display = session ? this.#display.get(session.externalSessionId) : null;
         if (!agent || !display) return [];
+        // A task thread of a handoff client cannot rotate its session, so it never compacts.
         const handoff = this.#providers.clientForAgent(agent)?.contextCompaction === "handoff";
         const usage = display.usage && handoff ? { ...display.usage, autoCompactAt: null } : display.usage;
         return [{ agentId, threadId, usage, compaction: display.compaction }];
@@ -346,12 +395,12 @@ export class ContextCompaction {
       this.#checkCompaction(budget, agentId);
     }
 
-    const pressured = usedTokens / contextWindow >= CONTEXT_COMPACTION_THRESHOLD;
+    const pressured = usedTokens >= effectiveCompactionTokens(contextWindow);
     if (!pressured) {
       budget.pending = false;
       budget.lastCompactedTokens = null;
       budget.failedCompactions = 0;
-      if (usedTokens / contextWindow < INEFFECTIVE_COMPACTION_SHARE) budget.ineffectiveCompactions = 0;
+      if (usedTokens < ineffectiveCompactionTokens(contextWindow)) budget.ineffectiveCompactions = 0;
       return;
     }
     if (budget.phase !== "idle") return;
@@ -371,7 +420,7 @@ export class ContextCompaction {
     if (
       !budget ||
       budget.contextWindow <= 1 ||
-      budget.usedTokens / budget.contextWindow < RETRY_COMPACTION_SHARE ||
+      budget.usedTokens < ceilingTokens(budget.contextWindow, RETRY_COMPACTION_SHARE) ||
       stopped(budget) ||
       budget.awaitingUsage
     )
@@ -392,7 +441,7 @@ export class ContextCompaction {
     )
       return;
     const estimated = budget.usedTokens + Math.ceil(characters / CHARACTERS_PER_TOKEN);
-    if (estimated / budget.contextWindow < CONTEXT_COMPACTION_THRESHOLD) return;
+    if (estimated < effectiveCompactionTokens(budget.contextWindow)) return;
     budget.pending = true;
     logger.info("The next input fills the session, so it compacts first.", {
       usedPercent: Math.round((budget.usedTokens / budget.contextWindow) * 100),
@@ -420,16 +469,17 @@ export class ContextCompaction {
   }
 
   #checkCompaction(budget: ThreadContextBudget, agentId: string | undefined): void {
-    const share = budget.usedTokens / budget.contextWindow;
-    if (share < INEFFECTIVE_COMPACTION_SHARE) {
+    const ceiling = effectiveCompactionTokens(budget.contextWindow);
+    if (budget.usedTokens < ineffectiveCompactionTokens(budget.contextWindow)) {
       budget.ineffectiveCompactions = 0;
       return;
     }
     budget.ineffectiveCompactions += 1;
-    const percent = Math.round(share * 100);
+    const percent = Math.round((budget.usedTokens / budget.contextWindow) * 100);
     logger.warn("A compaction left the session almost full.", {
       usedPercent: percent,
       contextWindow: budget.contextWindow,
+      compactionTokens: ceiling,
       ineffectiveCompactions: budget.ineffectiveCompactions,
     });
     if (budget.ineffectiveCompactions === INEFFECTIVE_COMPACTION_LIMIT)
@@ -628,9 +678,21 @@ export class ContextCompaction {
     budget.awaitingUsage = true;
   }
 
+  /**
+   * The provider compacted the session by itself, outside a compaction that Marion asked for. A budget
+   * compaction that waits for the next turn is no longer needed: the next usage report decides again.
+   */
+  nativeCompacted(threadId: string): void {
+    const budget = this.#budgets.get(threadId);
+    if (budget?.phase === "idle") budget.pending = false;
+  }
+
   finish(agentId: string, threadId: string, status: string): void {
     const budget = this.#budgets.get(threadId);
-    if (budget && status === "completed") budget.failedCompactions = 0;
+    if (budget && status === "completed") {
+      budget.failedCompactions = 0;
+      budget.lastCompactedTokens ??= budget.usedTokens;
+    }
     if (budget && status !== "completed") {
       budget.lastCompactedTokens = budget.usedTokens;
       if (budget.phase !== "stopping") {
