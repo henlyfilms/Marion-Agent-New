@@ -224,20 +224,12 @@ export function TasksView(props: TasksViewProps) {
     const serverId = untrack(() => props.serverId);
     const previews = pastePreviewTracker(key, setPastePreviews);
     try {
-      const imported = await importPastedFiles(
-        files,
-        () => filesOf(key).length,
-        (data) => port.import(data, serverId),
-        previews.onAccepted,
-      );
+      const imported = await importPastedFiles(files, (data) => port.import(data, serverId), previews.onAccepted);
       if (current !== generation) {
         discardFiles(imported, serverId);
         return;
       }
-      const accepted = imported.slice(0, Math.max(0, INPUT_LIMITS.attachments - filesOf(key).length));
-      discardFiles(imported.slice(accepted.length), serverId);
-      if (accepted.length < imported.length)
-        actionToast.error(currentText().t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+      const accepted = imported;
       if (!accepted.length) return fallback();
       setState((draft) => {
         draft.files[key] = [...(draft.files[key] ?? []), ...accepted];

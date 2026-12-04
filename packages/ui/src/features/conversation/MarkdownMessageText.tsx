@@ -8,7 +8,6 @@ import {
   inlineChatMath,
 } from "@marion/contracts/chat-math";
 import { chatPreviewKind } from "@marion/contracts/chat-preview";
-import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { markdownImageName } from "@marion/contracts/markdown-preview-text";
 import { Button, Checkbox, Image as ImageIcon } from "@marion/ui";
 import { Dynamic } from "@solidjs/web";
@@ -1378,7 +1377,6 @@ function mentionedFileTarget(
 }
 
 const IMAGE_FILE_PATTERN = /\.(?:avif|gif|jpe?g|png|svg|webp)$/iu;
-const IMAGE_FILE_LIMIT = INPUT_LIMITS.attachments;
 
 export type MessageImageFile = FileDirectoryContext;
 
@@ -1396,7 +1394,7 @@ export function messageImageFiles(blocks: readonly string[]): MessageImageFile[]
         files.set(`${file.kind}:${file.path}`, { path: file.path, kind: file.kind });
     });
   }
-  return [...files.values()].slice(0, IMAGE_FILE_LIMIT);
+  return [...files.values()];
 }
 
 const MARKDOWN_ESCAPABLE = /[!-/:-@[-`{-~]/u;

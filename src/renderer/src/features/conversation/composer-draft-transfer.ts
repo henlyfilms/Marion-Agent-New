@@ -1,5 +1,4 @@
 import { attachmentReferences } from "@marion/contracts/attachment-references";
-import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { EMPTY_DRAFT } from "./composer-draft";
 import type { ComposerDraft } from "./conversation-types";
 
@@ -30,9 +29,11 @@ export function transferComposerDraft(
     sourceKey: string;
     targetKey: string;
     mode: DraftTransferMode;
+    /** Optional cap on the target draft's file count. Chat drafts have no count cap by default. */
+    maxAttachments?: number;
   },
 ): DraftTransferResult {
-  const { sourceKey, targetKey, mode } = input;
+  const { sourceKey, targetKey, mode, maxAttachments = Number.POSITIVE_INFINITY } = input;
   if (sourceKey === targetKey) {
     return { drafts, movedText: false, movedAttachments: 0, skippedAttachments: 0 };
   }
@@ -51,7 +52,7 @@ export function transferComposerDraft(
   }
 
   const targetIds = new Set(target.attachments.map((attachment) => attachment.id));
-  const remainingCapacity = Math.max(0, INPUT_LIMITS.attachments - target.attachments.length);
+  const remainingCapacity = Math.max(0, maxAttachments - target.attachments.length);
   const toMove = [];
   const keptInSource = [];
   const movedIds = new Set<string>();

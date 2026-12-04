@@ -1,4 +1,3 @@
-import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type { DraftAttachment } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import { transferComposerDraft } from "./composer-draft-transfer";
@@ -93,16 +92,48 @@ describe("transferComposerDraft", () => {
     });
   });
 
-  it("keeps skipped references with their files when the target is full", () => {
+  it.each([15, 60, 120])("moves all %i files, the text and every inline reference with no count cap", (count) => {
+    const files = Array.from({ length: count }, (_, index) => makeFile(`file-${index}`));
+    const text = files.map((file) => `@[${file.name}](attachment:${file.id})`).join(" ");
+    const existing = Array.from({ length: 55 }, (_, index) => makeFile(`old-${index}`));
+    const result = transferComposerDraft(
+      {
+        source: { text, attachments: files, replyToMessageId: null },
+        target: { text: "Before", attachments: existing, replyToMessageId: null },
+      },
+      { sourceKey: "source", targetKey: "target", mode: "prompt-and-files" },
+    );
+    expect(result).toMatchObject({ movedText: true, movedAttachments: count, skippedAttachments: 0 });
+    expect(result.drafts.source).toEqual({ text: "", attachments: [], replyToMessageId: null });
+    expect(result.drafts.target).toEqual({
+      text: `Before\n\n${text}`,
+      attachments: [...existing, ...files],
+      replyToMessageId: null,
+    });
+  });
+
+  it("moves all 60 files in files-only mode and strips every moved reference", () => {
+    const files = Array.from({ length: 60 }, (_, index) => makeFile(`file-${index}`));
+    const references = files.map((file) => `@[${file.name}](attachment:${file.id})`).join(" ");
+    const result = transferComposerDraft(
+      { source: { text: `Keep ${references} this`, attachments: files, replyToMessageId: null } },
+      { sourceKey: "source", targetKey: "target", mode: "files-only" },
+    );
+    expect(result).toMatchObject({ movedAttachments: 60, skippedAttachments: 0 });
+    expect(result.drafts.source).toEqual({ text: "Keep this", attachments: [], replyToMessageId: null });
+    expect(result.drafts.target?.attachments).toEqual(files);
+  });
+
+  it("keeps skipped references with their files when a caller cap fills the target", () => {
     const marker = "@[shot.png](attachment:shot)";
     const file = makeFile("shot");
-    const attachments = Array.from({ length: INPUT_LIMITS.attachments }, (_, index) => makeFile(String(index)));
+    const attachments = Array.from({ length: 10 }, (_, index) => makeFile(String(index)));
     const result = transferComposerDraft(
       {
         source: { text: `See ${marker}`, attachments: [file], replyToMessageId: null },
         target: { text: "", attachments, replyToMessageId: null },
       },
-      { sourceKey: "source", targetKey: "target", mode: "prompt-and-files" },
+      { sourceKey: "source", targetKey: "target", mode: "prompt-and-files", maxAttachments: 10 },
     );
     expect(result.skippedAttachments).toBe(1);
     expect(result.drafts.source).toMatchObject({ text: marker, attachments: [file] });

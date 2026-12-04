@@ -267,7 +267,7 @@ export const sendToChannelToolSchema = z.strictObject({
   channelId: z.string().min(1).max(INPUT_LIMITS.identifier),
   text: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
   recipientAgentIds: z.array(z.string().min(1).max(INPUT_LIMITS.identifier)).max(INPUT_LIMITS.agents).optional(),
-  paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).max(INPUT_LIMITS.attachments).optional(),
+  paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).optional(),
 });
 
 export const MARKETPLACE_APP_IDS: readonly string[] = [
@@ -290,7 +290,7 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
     description:
       'Attach existing local files, such as screenshots, charts, reports or ZIP archives, to the current response for the user. Marion Agent copies each file and shows image previews in the conversation. Pass folder, such as "Reports/2026", only when the user or your instructions name a Library folder; a missing folder is made.',
     shape: {
-      paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1).max(INPUT_LIMITS.attachments),
+      paths: z.array(z.string().min(1).max(INPUT_LIMITS.path)).min(1),
       folder: libraryFolderArgument.optional(),
     },
   },

@@ -1598,10 +1598,9 @@ export class MarionToolRouter {
       if (!isRecord(args) || !Array.isArray(args.paths)) throw new Error("paths must be an array of local files.");
       if (
         args.paths.length === 0 ||
-        args.paths.length > INPUT_LIMITS.attachments ||
         !args.paths.every((path) => isString(path) && path.trim().length > 0 && path.length <= INPUT_LIMITS.path)
       ) {
-        throw new Error(`paths must contain between 1 and ${INPUT_LIMITS.attachments} valid local file paths.`);
+        throw new Error("paths must contain at least 1 valid local file path.");
       }
       if (args.folder !== undefined && !isString(args.folder)) throw new Error("folder must be a string.");
 

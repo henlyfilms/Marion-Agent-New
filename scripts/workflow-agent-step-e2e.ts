@@ -302,13 +302,13 @@ try {
     report.handoffs,
   );
 
-  const fileIds = Array.from({ length: INPUT_LIMITS.attachments + 1 }, (_, index) => `file-${index}`);
+  const fileIds = Array.from({ length: INPUT_LIMITS.workflowInputFiles + 1 }, (_, index) => `file-${index}`);
   const many = await startRun(workflows, "Many files", "agent-many", assetsGraph("agent-many", fileIds));
   const manyEnd = await runUntil(workflows, many.runId, (detail) => detail.run.status !== "running");
   check(
     "too many files fail the agent step with the attachment limit",
     agentStep(manyEnd)?.status === "failed" &&
-      agentStep(manyEnd)?.error === sourceText("error.backend.attachLimit", { limit: INPUT_LIMITS.attachments }),
+      agentStep(manyEnd)?.error === sourceText("error.backend.attachLimit", { limit: INPUT_LIMITS.workflowInputFiles }),
     agentStep(manyEnd),
   );
   check(
@@ -358,7 +358,7 @@ try {
   check(
     "too many pictures fail the model step with the attachment limit",
     modelStep(crowd)?.status === "failed" &&
-      modelStep(crowd)?.error === sourceText("error.backend.attachLimit", { limit: INPUT_LIMITS.attachments }),
+      modelStep(crowd)?.error === sourceText("error.backend.attachLimit", { limit: INPUT_LIMITS.workflowInputFiles }),
     modelStep(crowd),
   );
   check("the model of too many pictures gets no request", requestFor("Count the pictures.") === undefined);

@@ -1,4 +1,4 @@
-import type { AccountUsage } from "@marion/contracts/ipc";
+import type { AccountUsage, AccountUsageWindow } from "@marion/contracts/ipc";
 import { formatLiveWorkElapsed, shouldRenderWorkCard } from "@marion/ui/features/conversation/AgentActivity";
 import type { AgentStep } from "@marion/ui/features/conversation/AgentSteps";
 import { hasWorkRunPlan, shouldShowWorkRunMeters } from "@marion/ui/features/usage/WorkRunMeters";
@@ -68,7 +68,7 @@ describe("dual work card usage meters", () => {
     expect(shouldShowWorkRunMeters({ usage: undefined, context: undefined, plan: undefined })).toBe(false);
   });
 
-  it("resolves session/weekly quota for agent providers including gemini -> antigravity and account fallback", () => {
+  it("resolves the 5h session quota for agent providers, including gemini -> antigravity and account fallback", () => {
     const accountUsage: AccountUsage = {
       limits: [
         {
@@ -94,11 +94,32 @@ describe("dual work card usage meters", () => {
       usedPercent: 24,
       resetsAt: 1_800_000_000_000,
     });
-    expect(workRunSessionUsage(accountUsage, "gemini")).toEqual({
-      usedPercent: 52,
-      resetsAt: 1_800_600_000_000,
-    });
+    expect(workRunSessionUsage(accountUsage, "gemini")).toBeNull();
     expect(agentSessionUsage(accountUsage, "codex")).toBeNull();
     expect(agentSessionUsage(null, "claude")).toBeNull();
+  });
+
+  it("never shows a weekly, daily, unknown or placeholder window as the 5h meter", () => {
+    const usage = (id: string, primary: AccountUsageWindow | null, secondary: AccountUsageWindow | null = null) => ({
+      limits: [{ id, primary, secondary }],
+    });
+    const full = (windowDurationMins: number | null): AccountUsageWindow => ({
+      usedPercent: 100,
+      windowDurationMins,
+      resetsAt: null,
+    });
+    expect(agentSessionUsage(usage("codex", null, full(10_080)), "codex")).toBeNull();
+    expect(agentSessionUsage(usage("claude", full(1_440)), "claude")).toBeNull();
+    expect(agentSessionUsage(usage("antigravity", full(null)), "gemini")).toBeNull();
+    expect(agentSessionUsage(usage("antigravity", null, null), "gemini")).toBeNull();
+    expect(agentSessionUsage(usage("codex", { ...full(300), usedPercent: Number.NaN }), "codex")).toBeNull();
+    expect(agentSessionUsage(usage("antigravity", { ...full(300), usedPercent: 12 }), "gemini")).toEqual({
+      usedPercent: 12,
+      resetsAt: null,
+    });
+    expect(agentSessionUsage(usage("codex", { ...full(null), usedPercent: 30 }), "codex")).toEqual({
+      usedPercent: 30,
+      resetsAt: null,
+    });
   });
 });

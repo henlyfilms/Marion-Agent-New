@@ -2,7 +2,6 @@ import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 import { sortConversationMessages } from "@marion/contracts/conversation-order";
-import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import type { AgentEvent, AttachmentSummary, ConversationSnapshot } from "@marion/contracts/ipc";
 import { Deferred, Effect, Result } from "effect";
 import {
@@ -31,7 +30,6 @@ export interface AttachmentSourceScope {
 const WORKSPACE_OR_SHARED: AttachmentSourceScope = { allowAnyReadablePath: false };
 
 const ANSWER_FILE_BYTES = 25 * 1024 * 1024;
-const MAX_ANSWER_FILES = INPUT_LIMITS.attachments;
 
 export interface AttachmentGatewayOptions {
   conversation: ConversationRuntime;
@@ -97,7 +95,6 @@ export class AttachmentGateway {
     );
     const sources: GeneratedAttachmentSource[] = [];
     for (const path of paths) {
-      if (sources.length === MAX_ANSWER_FILES) break;
       if (attachedNames.has(basename(path))) continue;
       const opened = yield* Effect.result(this.#openSourceEffect(agentId, path, WORKSPACE_OR_SHARED));
       if (Result.isFailure(opened)) continue;

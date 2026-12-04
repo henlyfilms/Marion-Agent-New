@@ -570,7 +570,6 @@ export function parseSendMessage(value: unknown): SendMessageInput {
   const attachmentDraftIds = value.attachmentDraftIds ?? [];
   if (
     !Array.isArray(attachmentDraftIds) ||
-    attachmentDraftIds.length > INPUT_LIMITS.attachments ||
     !attachmentDraftIds.every((item) => isString(item) && item.length <= INPUT_LIMITS.identifier)
   ) {
     throw new Error("Invalid attachment drafts.");
@@ -933,9 +932,6 @@ export function parseImportAttachments(value: unknown): ImportAttachmentsInput {
   if (!isObject(value) || !Array.isArray(value.paths) || !Array.isArray(value.data)) {
     throw new Error("Invalid attachment import.");
   }
-  if (value.paths.length + value.data.length > INPUT_LIMITS.attachments) {
-    throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
-  }
   if (!value.paths.every((path) => isString(path) && path.length > 0 && path.length <= INPUT_LIMITS.path)) {
     throw new Error("Invalid attachment path.");
   }
@@ -974,12 +970,7 @@ export function parseChooseAttachments(value: unknown): ChooseAttachmentsInput {
 }
 
 export function parseDownloadAttachments(value: unknown): DownloadAttachmentsInput {
-  if (
-    !isObject(value) ||
-    !Array.isArray(value.attachments) ||
-    value.attachments.length < 3 ||
-    value.attachments.length > INPUT_LIMITS.attachments
-  ) {
+  if (!isObject(value) || !Array.isArray(value.attachments) || value.attachments.length < 3) {
     throw new Error("Invalid attachment list.");
   }
   const attachments = value.attachments.map((item) => {
