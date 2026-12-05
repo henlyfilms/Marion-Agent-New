@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { resolveModelFamilyLogo } from "@marion/brand/model-family";
 import {
+  AGENT_PROVIDERS,
   composedCustomModelId,
   customModelKey,
   customProviderOfModel,
@@ -13,10 +14,18 @@ import {
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { ollamaRouteChanges } from "../src/backend/agent/ollama-route";
+import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { customProvidersOn, OPENCODE_PROFILE_CONFIG, openCodeConfigEnv } from "../src/backend/opencode-config";
-import { type AppServerNotification, getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
+import {
+  type AppServerNotification,
+  type AppServerRequest,
+  getArray,
+  getRecord,
+  getString,
+  isRecord,
+} from "../src/backend/protocol";
 import { type BuiltInProviderDriver, requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomProviderStore } from "../src/main/custom-provider-store";
 import { runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
@@ -29,6 +38,10 @@ const SAVED_MODEL = "qwen3.5:9b";
 const HIDDEN_MODEL = "llama3.2:1b";
 const SLOW_MODEL = "slow/model:1b";
 const MISSING_MODEL = "not-pulled:7b";
+const TOOL_MODEL = "tool-model:7b";
+const PLAIN_MODEL = "plain-model:1b";
+const STALL_MODEL = "tool-stall:1b";
+const MEMORY_TEXT = "The owner keeps tea in the blue tin.";
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
   "base64",
@@ -40,6 +53,7 @@ interface ChatRequest {
   stringContents: boolean;
   images: number;
   lastUser: string;
+  tools: string[];
 }
 
 interface Check {
@@ -54,8 +68,26 @@ const report: {
   chats: ChatRequest[];
   openCodeLookups: number;
   openCodeSpawns: number;
+  toolResults: string[];
+  approvals: string[];
   error?: string;
-} = { passed: false, checks: [], chats: [], openCodeLookups: 0, openCodeSpawns: 0 };
+} = { passed: false, checks: [], chats: [], openCodeLookups: 0, openCodeSpawns: 0, toolResults: [], approvals: [] };
+
+function toolCallFor(model: string, role: string | null, text: string) {
+  if (role !== "user") return null;
+  if (model === STALL_MODEL) return { function: { name: "list_agents", arguments: {} } };
+  if (model !== TOOL_MODEL) return null;
+  if (text.includes("REMEMBER-THIS")) return { function: { name: "remember", arguments: { text: MEMORY_TEXT } } };
+  const deletion = /DELETE-AGENT (\S+)/u.exec(text);
+  if (deletion?.[1])
+    return {
+      function: {
+        name: "tool_call",
+        arguments: { name: "marion.delete_agent", arguments: { agentIds: [deletion[1]] } },
+      },
+    };
+  return null;
+}
 
 function check(name: string, run: () => void): void {
   try {
@@ -120,8 +152,36 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     stringContents: messages.every((message) => isRecord(message) && typeof message.content === "string"),
     images: getArray(last, "images").length,
     lastUser: getString(last, "content") ?? "",
+    tools: getArray(sent, "tools").map((tool) => getString(getRecord(tool, "function"), "name") ?? ""),
   });
   const model = getString(sent, "model") ?? "";
+  const lastRole = getString(last, "role");
+  const lastText = getString(last, "content") ?? "";
+  const toolNames = report.chats.at(-1)?.tools ?? [];
+  if (model === PLAIN_MODEL && toolNames.length > 0) {
+    response.writeHead(400, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: `registry.ollama.ai/library/${model} does not support tools` }));
+    return;
+  }
+  const toolCall = toolCallFor(model, lastRole, lastText);
+  if (toolCall) {
+    response.writeHead(200, { "content-type": "application/x-ndjson" });
+    response.write(
+      `${JSON.stringify({ model, message: { role: "assistant", content: "", tool_calls: [toolCall] }, done: false })}\n`,
+    );
+    response.end(
+      `${JSON.stringify({ model, message: { role: "assistant", content: "" }, done: true, prompt_eval_count: 30, eval_count: 5 })}\n`,
+    );
+    return;
+  }
+  if (lastRole === "tool") {
+    report.toolResults.push(lastText);
+    response.writeHead(200, { "content-type": "application/x-ndjson" });
+    response.end(
+      `${JSON.stringify({ model, message: { role: "assistant", content: "Done with the tool." }, done: true, prompt_eval_count: 40, eval_count: 6 })}\n`,
+    );
+    return;
+  }
   if (model === MISSING_MODEL) {
     response.writeHead(404, { "content-type": "application/json" });
     response.end(JSON.stringify({ error: `model "${model}" not found, try pulling it first` }));
@@ -145,6 +205,146 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     line({ model, message: { role: "assistant", content: part }, done: false });
   line({ model, message: { role: "assistant", content: "" }, done: true, prompt_eval_count: 12, eval_count: 4 });
   response.end();
+}
+
+async function routerPhase(baseUrl: string, folder: string) {
+  const { AgentService } = await import("../src/backend/agent-service");
+  const { AgentStore } = await import("../src/backend/agent-store");
+  const { MailboxStore } = await import("../src/backend/mailbox-store");
+  const { MarionDatabase } = await import("../src/backend/marion-database");
+  const { Effect } = await import("effect");
+  const userData = join(folder, "user-data");
+  const home = join(folder, "home");
+  await mkdir(home, { recursive: true });
+  const unused = () => Effect.die(new Error("Not used by this check."));
+  const database = new MarionDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const endpoint = {
+    id: "ollama",
+    name: "Ollama",
+    baseUrl,
+    apiKey: null,
+    headers: [],
+    models: [
+      { id: TOOL_MODEL, name: TOOL_MODEL },
+      { id: PLAIN_MODEL, name: PLAIN_MODEL },
+    ],
+  };
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser: {
+      listTabs: () => [],
+      toolCanUseTab: () => false,
+      beginTakeover: unused,
+      endTakeover: () => {},
+      resolveUploadTarget: unused,
+      handleDynamicTool: unused,
+      userControlTabFor: () => null,
+      awaitUserControlRelease: unused,
+      onChanged: () => () => {},
+      onControlChanged: () => () => {},
+      onDocumentChanged: () => () => {},
+      clearControls: () => {},
+      endControl: () => {},
+      close: () => Effect.void,
+      clearAgentSession: () => Effect.void,
+      shareTab: () => undefined,
+      unshareThread: () => undefined,
+      agentTab: () => null,
+    },
+    preferredProvider: "ollama",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "ollama"),
+    timezone: () => "UTC",
+    approvalAutomation: {
+      autoApproves: () => false,
+      fullAccess: () => false,
+      set: () => Effect.succeed({ defaultAutoApprove: false, autoApproveOverrides: {} }),
+    },
+    credentials: { apiKey: () => null, customProviders: () => [endpoint], mcpServers: () => [] },
+  });
+  const approvals: (string | number)[] = [];
+  agents.on("event", (event) => {
+    if (event.type !== "approval") return;
+    approvals.push(event.approval.requestId);
+    report.approvals.push(event.approval.reason ?? "");
+  });
+  const idle = (agentId: string) =>
+    waitFor(
+      "the Ollama agent to finish",
+      () =>
+        agents.listQueue(agentId).deliveries.length > 0 &&
+        agents
+          .listQueue(agentId)
+          .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+    );
+  const lastStatus = (agentId: string) => agents.listQueue(agentId).deliveries.at(-1)?.status ?? null;
+  const person = { id: "local", name: "Alex" };
+  try {
+    await runCauseEffect(agents.initialize());
+    const model = composedCustomModelId("ollama", TOOL_MODEL);
+    const keeper = await runCauseEffect(
+      agents.createAgent({
+        name: "Keeper",
+        description: "Keeper keeps notes.",
+        avatarSeed: "keeper",
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "ollama",
+        model,
+      }),
+    );
+    const spare = await runCauseEffect(
+      agents.createAgent({
+        name: "Spare",
+        description: "Spare waits.",
+        avatarSeed: "spare",
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "ollama",
+        model,
+      }),
+    );
+    await idle(keeper.id);
+    await idle(spare.id);
+    const startIndex = report.chats.length;
+    const resultsBefore = report.toolResults.length;
+    await runCauseEffect(agents.sendMessage({ agentId: keeper.id, text: "REMEMBER-THIS for me" }, person));
+    await idle(keeper.id);
+    await waitFor("the memory", () => {
+      const listed = agents.listMemories(keeper.id).filter((memory) => memory.text === MEMORY_TEXT);
+      return listed.length > 0 && listed;
+    });
+    const rememberStatus = lastStatus(keeper.id);
+    const before = agents.listQueue(keeper.id).deliveries.length;
+    await runCauseEffect(agents.sendMessage({ agentId: keeper.id, text: `DELETE-AGENT ${spare.id}` }, person));
+    const requestId = await waitFor("the approval", () => approvals[0]);
+    await runCauseEffect(agents.respondToApproval({ requestId, decision: "decline" }));
+    await waitFor("the second turn", () => agents.listQueue(keeper.id).deliveries.length > before);
+    await idle(keeper.id);
+    return {
+      startIndex,
+      resultsBefore,
+      memories: agents.listMemories(keeper.id),
+      rememberStatus,
+      deleteStatus: lastStatus(keeper.id),
+      spareStillThere: agents.listAgents().some((agent) => agent.id === spare.id),
+    };
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => undefined);
+    database.close();
+  }
+}
+
+async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = read();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
+    await new Promise((done) => setTimeout(done, 25));
+  }
 }
 
 function instrument(driver: BuiltInProviderDriver): void {
@@ -425,6 +625,72 @@ try {
   });
   state.online = true;
 
+  const toolThread = getString(
+    getRecord(
+      await runCauseEffect(
+        client.request(
+          "thread/start",
+          { cwd: workspace, dynamicTools: visibleDynamicTools("ollama") },
+          (value) => value,
+        ),
+      ),
+      "thread",
+    ),
+    "id",
+  );
+  if (!toolThread) throw new Error("The tool thread has no id.");
+  const toolRequest = new Promise<AppServerRequest>((found) => {
+    const listen = (request: AppServerRequest) => {
+      if (request.method !== "item/tool/call") return;
+      client.off("request", listen);
+      found(request);
+    };
+    client.on("request", listen);
+  });
+  const stalled = runTurn(client, toolThread, { model: `ollama/${STALL_MODEL}`, text: "list them", timeoutMs: 20_000 });
+  const pendingTool = await toolRequest;
+  await runCauseEffect(
+    client.request(
+      "turn/interrupt",
+      { threadId: toolThread, turnId: getString(pendingTool.params, "turnId") },
+      (value) => value,
+    ),
+  );
+  const stalledResult = await stalled;
+  check("tools reach Ollama, a tool call goes to Marion as item/tool/call, and stop works mid-call", () => {
+    const sent = report.chats.findLast((chat) => chat.model === STALL_MODEL);
+    assert.ok(sent?.tools.includes("remember"));
+    assert.ok(sent?.tools.includes("tool_call"));
+    assert.equal(getString(pendingTool.params, "namespace"), "marion");
+    assert.equal(getString(pendingTool.params, "tool"), "list_agents");
+    assert.equal(stalledResult.status, "interrupted");
+    assert.equal(pendingTool.signal?.aborted, true);
+    assert.equal(report.chats.filter((chat) => chat.model === STALL_MODEL).length, 1);
+  });
+
+  const warnings: string[] = [];
+  const warned = (notification: AppServerNotification) => {
+    if (notification.method === "warning") warnings.push(getString(notification.params, "message") ?? "");
+  };
+  client.on("notification", warned);
+  const plain = await runTurn(client, toolThread, { model: `ollama/${PLAIN_MODEL}`, text: "hi", timeoutMs: 20_000 });
+  const plainAgain = await runTurn(client, toolThread, {
+    model: `ollama/${PLAIN_MODEL}`,
+    text: "again",
+    timeoutMs: 20_000,
+  });
+  client.off("notification", warned);
+  check("a model without tool support falls back to chat-only with one notice", () => {
+    assert.equal(plain.status, "completed");
+    assert.equal(plain.reply, "Hello from local Ollama.");
+    assert.equal(plain.error, null);
+    assert.equal(plainAgain.status, "completed");
+    assert.deepEqual(warnings, [sourceText("error.provider.ollamaToolsUnsupported", { model: PLAIN_MODEL })]);
+    const sent = report.chats.filter((chat) => chat.model === PLAIN_MODEL).map((chat) => chat.tools.length > 0);
+    assert.deepEqual(sent, [true, false, false]);
+    assert.ok(report.chats.every((chat) => chat.stringContents));
+  });
+
   check("the Ollama route made zero OpenCode lookups and zero OpenCode spawns", () => {
     assert.equal(report.openCodeLookups, 0);
     assert.equal(report.openCodeSpawns, 0);
@@ -448,6 +714,36 @@ try {
     assert.ok(!Object.keys(getRecord(openCodeConfig, "provider") ?? {}).includes("ollama"));
     assert.equal(report.openCodeLookups, 1);
     assert.notEqual(lookup, "found", "OpenCode is absent here, so the normal missing-CLI error must come back.");
+  });
+
+  const lookupsBeforeRouter = report.openCodeLookups;
+  const spawnsBeforeRouter = report.openCodeSpawns;
+  const routed = await routerPhase(`http://127.0.0.1:${address.port}/v1`, join(root, "router"));
+  const toolChats = report.chats.slice(routed.startIndex).filter((chat) => chat.model === TOOL_MODEL);
+  check("a Marion tool call runs once through the agent tool router and the result goes back", () => {
+    assert.deepEqual(
+      routed.memories.map((memory) => memory.text),
+      [MEMORY_TEXT],
+    );
+    assert.equal(routed.rememberStatus, "completed");
+    assert.equal(report.toolResults.length - routed.resultsBefore, 2);
+    assert.ok(report.toolResults[routed.resultsBefore]?.length);
+    const firstTurn = toolChats.slice(0, 2);
+    assert.ok(firstTurn[0]?.tools.includes("remember"));
+    assert.equal(firstTurn[1]?.roles.at(-1), "tool");
+    assert.equal(firstTurn[1]?.roles.at(-2), "assistant");
+    assert.ok(firstTurn.every((chat) => chat.stringContents));
+    assert.ok(firstTurn.every((chat) => typeof chat.lastUser === "string"));
+  });
+  check("a tool that needs approval still asks, and a declined approval does not run it", () => {
+    assert.equal(report.approvals.length, 1);
+    assert.equal(routed.spareStillThere, true);
+    assert.equal(routed.deleteStatus, "completed");
+    assert.equal(toolChats.length, 4);
+  });
+  check("the agent tool route made no OpenCode lookups or spawns", () => {
+    assert.equal(report.openCodeLookups, lookupsBeforeRouter);
+    assert.equal(report.openCodeSpawns, spawnsBeforeRouter);
   });
 
   report.passed = true;

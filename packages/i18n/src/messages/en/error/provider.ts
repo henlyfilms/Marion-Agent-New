@@ -644,6 +644,11 @@ export const messages = defineMessages("error.provider", {
   "error.provider.ollamaNoEndpoint": "No Ollama endpoint serves {model}. Add it in Settings > Custom provider.",
   "error.provider.ollamaBusy": "This Ollama chat is still answering. Wait for it, or stop it.",
   "error.provider.ollamaEmptyInput": "Ollama needs text or an image.",
+  "error.provider.ollamaToolsUnsupported":
+    "The Ollama model {model} cannot use tools, so this reply has no Marion tools. Choose a model with tool support to use them.",
+  "error.provider.ollamaToolUnknown": "The model asked for the tool {tool}, but this chat has no tool with that name.",
+  "error.provider.ollamaToolRounds":
+    "The model called tools {count} times without a final answer, so Marion Agent stopped the turn.",
   "error.provider.ollamaUnknownSession": "Ollama does not know this chat session.",
   "error.provider.ollamaStopped": "Ollama stopped.",
   "error.provider.ollamaMethodUnsupported": "Ollama does not support {method}.",
