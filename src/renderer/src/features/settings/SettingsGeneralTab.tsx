@@ -129,6 +129,13 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
               description={i18n.t("settings.showAgentSteps.description")}
             />
             <SwitchField
+              data-settings-row="settings.inlineNarration.title"
+              checked={props.value.inlineNarration}
+              onChange={(checked) => props.onUpdateSetting("inlineNarration", checked)}
+              label={i18n.t("settings.inlineNarration.title")}
+              description={i18n.t("settings.inlineNarration.description")}
+            />
+            <SwitchField
               data-settings-row="settings.compactMessageActions.title"
               checked={props.value.compactMessageActions}
               onChange={(checked) => props.onUpdateSetting("compactMessageActions", checked)}
