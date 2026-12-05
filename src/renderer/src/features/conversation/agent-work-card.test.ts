@@ -41,6 +41,7 @@ describe("dual work card usage meters", () => {
         usage: null,
         context: { used: 42_000, window: 200_000 },
         plan: { usedPercent: 31, resetsAt: 1_800_000_000_000 },
+        live: true,
       }),
     ).toBe(true);
     expect(
@@ -48,6 +49,7 @@ describe("dual work card usage meters", () => {
         usage: null,
         context: null,
         plan: { usedPercent: 18, resetsAt: null },
+        live: true,
       }),
     ).toBe(false);
     expect(hasWorkRunPlan({ usedPercent: Number.NaN, resetsAt: null })).toBe(false);
@@ -67,10 +69,11 @@ describe("dual work card usage meters", () => {
         },
         context: null,
         plan: { usedPercent: 45, resetsAt: null },
+        live: true,
       }),
     ).toBe(true);
-    expect(shouldShowWorkRunMeters({ usage: null, context: null, plan: null })).toBe(false);
-    expect(shouldShowWorkRunMeters({ usage: undefined, context: undefined, plan: undefined })).toBe(false);
+    expect(shouldShowWorkRunMeters({ usage: null, context: null, plan: null, live: true })).toBe(false);
+    expect(shouldShowWorkRunMeters({ usage: undefined, context: undefined, plan: undefined, live: false })).toBe(false);
   });
 
   it("resolves the 5h session quota for agent providers, including gemini -> antigravity and account fallback", () => {

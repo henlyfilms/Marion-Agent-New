@@ -32,6 +32,20 @@
   color: var(--marion-provider-current);
 }
 
+.work-run-card .work-run-mark-button {
+  width: auto;
+  height: auto;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: var(--marion-radius-pill);
+  padding: 0;
+}
+
+.work-run-card .work-run-mark-button:focus-visible {
+  outline: 1px solid var(--marion-border-focus);
+  outline-offset: 2px;
+}
+
 .work-run-card .work-run-avatar {
   width: 26px;
   height: 26px;

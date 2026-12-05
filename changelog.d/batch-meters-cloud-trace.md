@@ -13,3 +13,5 @@
 - After a chat used its one automatic compaction, the context meter no longer shows the automatic
   compaction mark. It says that the chat does not compact again by itself, and Compact now stays.
 - A bot shows as working in the sidebar while its Builder runs after its own turn ended.
+- On a Work Card, a click on the provider logo or the bot avatar now opens the Trace, the same as the
+  Trace button. A share of a usage limit is now labelled "run share", not "run total".

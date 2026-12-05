@@ -9,7 +9,11 @@ import { LabelTooltip, LabelTooltipTrigger } from "@marion/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { clampPercent, UsageWheel } from "./UsageWheel";
-import { resolveFiveHourSessionDetail, resolveFiveHourSessionMeter } from "./work-run-five-hour";
+import {
+  type FiveHourMeterKind,
+  resolveFiveHourSessionDetail,
+  resolveFiveHourSessionMeter,
+} from "./work-run-five-hour";
 
 export interface WorkRunPlanUsage {
   usedPercent: number;
@@ -34,6 +38,12 @@ const LIMIT_LABEL = {
   other: "chat.workRun.usage.limit.other",
 } as const satisfies Record<ConversationWorkRunLimitKind, AppTextKey>;
 
+const FIVE_HOUR_CAPTION = {
+  "run-delta": "chat.workRun.meter.fiveHourRun",
+  "account-now": "chat.workRun.meter.fiveHourAccount",
+  "account-at-end": "chat.workRun.meter.fiveHourAccount",
+} as const satisfies Record<FiveHourMeterKind, AppTextKey>;
+
 const SMALL_PERCENT = 1;
 const SMALL_COST = 0.01;
 
@@ -42,11 +52,13 @@ export function hasWorkRunPlan(plan: WorkRunPlanUsage | null | undefined): plan 
 }
 
 export function shouldShowWorkRunMeters(
-  props: Pick<WorkRunMetersProps, "usage" | "context" | "plan" | "showFiveHourPercent">,
+  props: Pick<WorkRunMetersProps, "usage" | "context" | "plan" | "showFiveHourPercent" | "live">,
 ): boolean {
   const hasUsage = props.usage !== null && props.usage !== undefined;
   const hasContext = (props.context?.used ?? props.usage?.contextTokens ?? null) !== null;
-  const hasFiveHour = Boolean(props.showFiveHourPercent && resolveFiveHourSessionMeter(props.usage, props.plan));
+  const hasFiveHour = Boolean(
+    props.showFiveHourPercent && resolveFiveHourSessionMeter(props.usage, props.plan, props.live),
+  );
   return hasUsage || hasContext || hasFiveHour;
 }
 
@@ -103,7 +115,12 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
           percent: percentText(usage.taskPercent),
           limit: t(LIMIT_LABEL[limit.kind]),
         })
-      : t("chat.workRun.meter.usageLabel", { tokens: format.number(total()) });
+      : usage.tokens.cached > 0
+        ? t("chat.workRun.meter.usageCacheLabel", {
+            tokens: format.number(total()),
+            cached: format.number(usage.tokens.cached),
+          })
+        : t("chat.workRun.meter.usageLabel", { tokens: format.number(total()) });
   };
   const contextLabel = () => {
     const context = props.context;
@@ -115,16 +132,26 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
     const tokens = contextTokens();
     return tokens === null ? null : t("chat.workRun.meter.contextTokensLabel", { used: format.number(tokens) });
   };
-  const fiveHour = () => (props.showFiveHourPercent ? resolveFiveHourSessionMeter(props.usage, props.plan) : null);
+  const fiveHour = () =>
+    props.showFiveHourPercent ? resolveFiveHourSessionMeter(props.usage, props.plan, props.live) : null;
   const fiveHourValue = () => {
     const meter = fiveHour();
     if (!meter) return "";
     const text = percentText(meter.percent);
-    return meter.isDelta ? t("chat.workRun.meter.limitValue", { percent: text }) : text;
+    return meter.kind === "run-delta" ? t("chat.workRun.meter.limitValue", { percent: text }) : text;
   };
   const fiveHourLabel = () => {
     const meter = fiveHour();
-    return meter ? t("chat.workRun.meter.fiveHourLabel", { percent: fiveHourValue() }) : null;
+    if (!meter) return null;
+    const percent = fiveHourValue();
+    switch (meter.kind) {
+      case "run-delta":
+        return t("chat.workRun.meter.fiveHourRunLabel", { percent });
+      case "account-now":
+        return t("chat.workRun.meter.fiveHourAccountNowLabel", { percent });
+      case "account-at-end":
+        return t("chat.workRun.meter.fiveHourAccountEndLabel", { percent });
+    }
   };
   const label = () =>
     [usageLabel(), contextLabel(), fiveHourLabel()].filter((part): part is string => part !== null).join(". ");
@@ -145,7 +172,9 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
               <span class="work-run-meter" data-meter="usage">
                 <UsageWheel percent={usage().taskPercent} size={props.size} live={props.live} />
                 <b class="work-run-meter-value">{usageValue()}</b>
-                <small class="work-run-meter-caption">{t("chat.workRun.meter.usage")}</small>
+                <small class="work-run-meter-caption">
+                  {limitMoved() ? t("chat.workRun.meter.usageLimit") : t("chat.workRun.meter.usage")}
+                </small>
               </span>
             )}
           </Show>
@@ -158,10 +187,10 @@ export function WorkRunMeters(props: WorkRunMetersProps) {
           </Show>
           <Show when={fiveHour()}>
             {(meter) => (
-              <span class="work-run-meter" data-meter="five-hour">
+              <span class="work-run-meter" data-meter="five-hour" data-scope={meter().kind}>
                 <UsageWheel percent={clampPercent(meter().percent)} size={props.size} live={props.live} />
                 <b class="work-run-meter-value">{fiveHourValue()}</b>
-                <small class="work-run-meter-caption">{t("chat.workRun.meter.fiveHour")}</small>
+                <small class="work-run-meter-caption">{t(FIVE_HOUR_CAPTION[meter().kind])}</small>
               </span>
             )}
           </Show>
@@ -206,17 +235,16 @@ export function WorkRunMetersDetail(detail: WorkRunMetersProps) {
         })
       : t("chat.workRun.usage.limitUsed", { limit: name, used: percentText(limit.usedPercent) });
   };
-  const resetText = (at: number) =>
-    t("chat.workRun.usage.resets", {
-      time: format.date(at, { weekday: "short", hour: "numeric", minute: "2-digit" }),
-    });
+  const resetTime = (at: number) => format.date(at, { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const resetText = (at: number) => t("chat.workRun.usage.resets", { time: resetTime(at) });
+  const fiveHourLimitOfRun = () => detail.usage?.limit?.kind === "five-hour";
   const resets = () => {
     const limit = detail.usage?.limit;
     if (!limit?.resetsAt || (limit.kind === "five-hour" && fiveHourDetail())) return null;
     return resetText(limit.resetsAt);
   };
   const fiveHourDetail = () =>
-    detail.showFiveHourPercent ? resolveFiveHourSessionDetail(detail.usage, detail.plan) : null;
+    detail.showFiveHourPercent ? resolveFiveHourSessionDetail(detail.usage, detail.plan, detail.live) : null;
   const cumulativeLine = (tokens: ConversationWorkRunUsage["tokens"]) => {
     const total = workRunTokenTotal(tokens);
     return tokens.cached > 0
@@ -279,7 +307,14 @@ export function WorkRunMetersDetail(detail: WorkRunMetersProps) {
         {(session) => (
           <>
             <strong>{t("chat.workRun.fiveHour.title")}</strong>
-            <Show when={session().deltaPercent}>
+            <Show
+              when={session().deltaPercent}
+              fallback={
+                <Show when={fiveHourLimitOfRun()}>
+                  <span class="work-run-meters-emphasis">{t("chat.workRun.fiveHour.noChange")}</span>
+                </Show>
+              }
+            >
               {(delta) => (
                 <span class="work-run-meters-emphasis">
                   {t("chat.workRun.fiveHour.impact", {
@@ -290,8 +325,23 @@ export function WorkRunMetersDetail(detail: WorkRunMetersProps) {
                 </span>
               )}
             </Show>
-            <span>{t("chat.workRun.fiveHour.current", { used: percentText(session().usedPercent) })}</span>
-            <Show when={session().resetsAt}>{(at) => <small>{resetText(at())}</small>}</Show>
+            <span>
+              {t(
+                session().account === "account-now" ? "chat.workRun.fiveHour.current" : "chat.workRun.fiveHour.atEnd",
+                {
+                  used: percentText(session().usedPercent),
+                },
+              )}
+            </span>
+            <Show when={session().resetsAt}>
+              {(at) => (
+                <small>
+                  {session().account === "account-now"
+                    ? resetText(at())
+                    : t("chat.workRun.fiveHour.resetAtEnd", { time: resetTime(at()) })}
+                </small>
+              )}
+            </Show>
           </>
         )}
       </Show>

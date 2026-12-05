@@ -124,6 +124,7 @@ export function AgentEventBridge() {
     setFailedTurns,
     setUsageLimits,
     setSubagentTurns,
+    setBuilderRuns,
     setBackgroundWork,
     setUsageLimitedModels,
     setFailedModels,
@@ -620,6 +621,9 @@ export function AgentEventBridge() {
         current,
         Object.fromEntries((snapshot.subagentTurns ?? []).map((turn) => [turn.agentId, turn.turnId])),
       ),
+    );
+    setBuilderRuns((current) =>
+      keepEqualRecord(current, Object.fromEntries((snapshot.builderRuns ?? []).map((run) => [run.agentId, run.runId]))),
     );
     setBackgroundWork((current) =>
       keepEqualRecord(

@@ -30,6 +30,7 @@ export interface ContextUsageView {
   usedTokens: number;
   windowTokens: number;
   autoCompactAt: number | null;
+  autoCompactUsed?: boolean;
   nativeManaged?: boolean;
   estimated?: boolean;
   compacting: boolean;
@@ -105,7 +106,8 @@ export function ContextUsageMeter(props: {
   const [compaction, setCompaction] = createSignal<
     { phase: "idle" } | { phase: "requesting" } | { phase: "refused"; message: string }
   >({ phase: "idle" });
-  const compact = () => (props.usage.autoCompactAt === null ? undefined : props.compact);
+  const compact = () =>
+    props.usage.autoCompactAt === null && props.usage.autoCompactUsed !== true ? undefined : props.compact;
   const compactError = () => {
     const current = compaction();
     return current.phase === "refused" ? current.message : null;
@@ -199,7 +201,13 @@ export function ContextUsageMeter(props: {
             <Popover.Description class="context-meter-note">
               <Show
                 when={props.usage.autoCompactAt}
-                fallback={t(props.usage.nativeManaged ? "composer.context.nativeAuto" : "composer.context.noAuto")}
+                fallback={t(
+                  props.usage.autoCompactUsed
+                    ? "composer.context.autoUsed"
+                    : props.usage.nativeManaged
+                      ? "composer.context.nativeAuto"
+                      : "composer.context.noAuto",
+                )}
               >
                 {(at) => (
                   <>{t("composer.context.autoAt", { percent: format.percent(at(), { maximumFractionDigits: 1 }) })}</>
