@@ -67,8 +67,8 @@
 
 @media (min-width: 701px) {
   .simple-shell-platform-darwin .simple-sidebar-titlebar {
-    padding-top: 40px;
-    min-height: 80px;
+    padding-top: max(40px, calc(var(--window-buttons-bottom) + 10px));
+    min-height: max(80px, calc(var(--window-buttons-bottom) + 50px));
   }
 
   @media (display-mode: fullscreen) {
@@ -1462,6 +1462,13 @@ html:active-view-transition-type(ui-mode-swap)::view-transition-new(root) {
     padding: var(--marion-space-1) var(--marion-space-2) 0;
     flex-shrink: 0;
     z-index: 4;
+  }
+}
+
+@media (max-width: 700px) and (not (display-mode: fullscreen)) {
+  .simple-shell-platform-darwin > .simple-sidebar,
+  .simple-shell-platform-darwin.simple-shell-mobile-chat > .simple-main {
+    padding-top: calc(var(--window-buttons-bottom) + var(--marion-space-2));
   }
 }
 

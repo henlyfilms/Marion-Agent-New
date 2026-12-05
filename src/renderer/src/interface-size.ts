@@ -41,3 +41,12 @@ export function useInterfaceSizeChoice() {
 
   return { percent, changePercent };
 }
+
+export function syncInterfaceZoomVariable(root: HTMLElement): () => void {
+  const apply = (percent: number) => root.style.setProperty("--interface-zoom", String(percent / 100));
+  void appPort()
+    .getAppInterfaceSizePreference()
+    .then((preference) => apply(preference.percent))
+    .catch(() => undefined);
+  return appPort().onAppInterfaceSizePreference((preference) => apply(preference.percent));
+}
