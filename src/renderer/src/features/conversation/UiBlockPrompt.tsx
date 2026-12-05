@@ -96,9 +96,11 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     return outcome.trim() ? { ...current, outcome } : current;
   };
 
+  let answering = false;
   async function send(answers: Record<string, string[]>, frozen: UiBlockState): Promise<void> {
     const answer = props.onAnswer;
-    if (!answer || busy() || state().status !== "pending") return;
+    if (!answer || answering || busy() || state().status !== "pending") return;
+    answering = true;
     setBusy(true);
     setError(undefined);
     let failure: string | undefined;
@@ -113,6 +115,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     }
     setBusy(false);
     if (!completed) {
+      answering = false;
       setError(failure ?? t("uiBlock.error.answerFailed"));
       return;
     }
@@ -173,7 +176,8 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
 
   async function saveVaultItem(input: VaultSaveInput, scope?: string): Promise<void> {
     const answer = props.onAnswer;
-    if (!answer || state().status !== "pending") return;
+    if (!answer || answering || state().status !== "pending") return;
+    answering = true;
     const [answerValues, secrets] = itemAnswer(input, scope);
     const values = Object.fromEntries(Object.entries(answerValues).filter(([, value]) => value !== ""));
     const response: UiBlockResponse = { actionId: UI_BLOCK_SUBMIT_ACTION_ID, values };
@@ -190,7 +194,10 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
       return false;
     });
     setBusy(false);
-    if (!completed) throw failure ?? new Error(t("uiBlock.error.answerFailed"));
+    if (!completed) {
+      answering = false;
+      throw failure ?? new Error(t("uiBlock.error.answerFailed"));
+    }
     setSent({ status: "answered", response: { actionId: UI_BLOCK_SUBMIT_ACTION_ID, values: kept } });
     props.onAnswered?.();
   }
