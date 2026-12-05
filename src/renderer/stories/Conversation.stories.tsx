@@ -25,6 +25,7 @@ import {
   CONVERSATION_STORY_ATTACHMENT,
   CONVERSATION_STORY_MESSAGES,
   StoryAppProviders,
+  StoryScopedProviders,
 } from "./conversation-story-support";
 import {
   requireFixture,
@@ -1201,17 +1202,19 @@ function MockedConversation(props: {
     <div ref={setStoryFrameElement} class="conversation-story-frame">
       <StoryAppProviders>
         <ConversationControllerProvider controller={controller}>
-          <ConversationView
-            {...props.args}
-            messages={props.messages ?? props.args.messages}
-            unreadCount={unreadCount()}
-            firstUnreadMessageId={firstUnreadMessageId()}
-            onMarkRead={async () => {
-              await props.args.onMarkRead();
-              setUnreadCount(0);
-              setFirstUnreadMessageId(null);
-            }}
-          />
+          <StoryScopedProviders>
+            <ConversationView
+              {...props.args}
+              messages={props.messages ?? props.args.messages}
+              unreadCount={unreadCount()}
+              firstUnreadMessageId={firstUnreadMessageId()}
+              onMarkRead={async () => {
+                await props.args.onMarkRead();
+                setUnreadCount(0);
+                setFirstUnreadMessageId(null);
+              }}
+            />
+          </StoryScopedProviders>
         </ConversationControllerProvider>
       </StoryAppProviders>
       <Show when={props.takeoverStateGallery && takeoverGalleryMount()}>
