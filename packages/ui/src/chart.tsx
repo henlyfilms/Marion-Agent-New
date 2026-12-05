@@ -29,11 +29,11 @@ export function ChartTooltipContent(
   const { t } = useText();
   const rows = () =>
     (props.payload ?? [])
-      .filter((item) => typeof item.value === "number")
       .map((item) => ({ key: String(item.dataKey ?? item.name ?? ""), value: Number(item.value) }))
+      .filter((row) => Number.isFinite(row.value) && row.value !== 0)
       .sort((a, b) => b.value - a.value);
   return (
-    <Show when={props.active && props.payload?.length}>
+    <Show when={props.active && rows().length > 0}>
       <div class="ui-chart-tooltip" role="tooltip">
         <strong>{props.formatLabel ? props.formatLabel(String(props.label ?? "")) : String(props.label ?? "")}</strong>
         <For each={rows()}>

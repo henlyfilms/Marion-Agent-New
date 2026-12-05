@@ -11,3 +11,9 @@ export function recentScreenshotIndex(event: PickerKey, mode: ScreenshotPickerMo
   if (event.key.length !== 1 || !Number.isInteger(number)) return null;
   return number >= 1 && number <= SCREENSHOT_LIMITS.recent ? number - 1 : null;
 }
+
+export function trappedTabIndex(count: number, activeIndex: number, backwards: boolean): number | null {
+  if (count <= 0) return null;
+  if (activeIndex < 0 || activeIndex >= count) return backwards ? count - 1 : 0;
+  return (activeIndex + (backwards ? count - 1 : 1)) % count;
+}

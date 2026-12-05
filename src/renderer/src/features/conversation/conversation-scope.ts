@@ -1157,6 +1157,11 @@ export function createConversationViewScope(props: ConversationProps) {
     if (open) openScreenshotPicker();
     else setScreenshotPicker(null);
   };
+  const toggleScreenshotPicker = (): boolean => {
+    if (!screenshotPickerOpen()) return openScreenshotPicker();
+    setScreenshotPicker(null);
+    return true;
+  };
   async function attachScreenshot(name: string): Promise<void> {
     const target = screenshotPicker() ?? currentTarget();
     if (!target) return;
@@ -1191,7 +1196,7 @@ export function createConversationViewScope(props: ConversationProps) {
     if (matchesShortcut(event, "previousThread")) return () => openNeighborThread(-1);
     if (matchesShortcut(event, "nextThread")) return () => openNeighborThread(1);
     if (matchesShortcut(event, "focusComposer")) return focusComposer;
-    if (matchesShortcut(event, "recentScreenshots")) return openScreenshotPicker;
+    if (matchesShortcut(event, "recentScreenshots")) return toggleScreenshotPicker;
     if (matchesShortcut(event, "dictate")) return toggleDictation;
     return undefined;
   };

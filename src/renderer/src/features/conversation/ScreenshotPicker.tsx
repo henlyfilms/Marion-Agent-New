@@ -1,8 +1,8 @@
 import { type RecentScreenshot, type RecentScreenshotList, SCREENSHOT_LIMITS } from "@marion/contracts/ipc";
 import { Button, ChevronLeft, Dialog, History, IconButton, Image, Kbd, X } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createEffect, createStore, For, Show } from "solid-js";
-import { recentScreenshotIndex, type ScreenshotPickerMode } from "./screenshot-picker-keys";
+import { createEffect, createStore, For, flush, Show } from "solid-js";
+import { recentScreenshotIndex, type ScreenshotPickerMode, trappedTabIndex } from "./screenshot-picker-keys";
 import type { ScreenshotsPort } from "./screenshots-port";
 
 interface ScreenshotPickerProps {
@@ -13,6 +13,9 @@ interface ScreenshotPickerProps {
   isShortcut: (event: KeyboardEvent) => boolean;
   onAttach: (name: string) => Promise<void>;
 }
+
+const TABBABLE_SELECTOR =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 interface PickerState {
   mode: ScreenshotPickerMode;
@@ -32,7 +35,40 @@ export function ScreenshotPicker(props: ScreenshotPickerProps) {
     attaching: null,
   });
   let content: HTMLDivElement | undefined;
+  let backButton: HTMLElement | undefined;
+  let historyButton: HTMLElement | undefined;
   let request = 0;
+
+  function focusModeControl(mode: ScreenshotPickerMode): void {
+    const control = mode === "all" ? backButton : historyButton;
+    const target = control?.isConnected ? control : content;
+    target?.focus({ preventScroll: true });
+  }
+
+  function switchMode(mode: ScreenshotPickerMode): void {
+    void load(mode);
+    flush();
+    focusModeControl(mode);
+  }
+
+  function trapTab(event: KeyboardEvent): void {
+    if (event.key !== "Tab" || event.metaKey || event.ctrlKey || event.altKey || !content) return;
+    const tabbable = Array.from(content.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR));
+    const active = content.ownerDocument.activeElement;
+    const next = trappedTabIndex(
+      tabbable.length,
+      active instanceof HTMLElement ? tabbable.indexOf(active) : -1,
+      event.shiftKey,
+    );
+    event.preventDefault();
+    event.stopPropagation();
+    (next === null ? content : tabbable[next])?.focus({ preventScroll: true });
+  }
+
+  function attachContent(element: HTMLDivElement): void {
+    content = element;
+    element.addEventListener("keydown", trapTab, true);
+  }
 
   async function load(mode: ScreenshotPickerMode): Promise<void> {
     const current = ++request;
@@ -130,7 +166,7 @@ export function ScreenshotPicker(props: ScreenshotPickerProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="agent-memories-overlay" />
         <Dialog.Content
-          ref={(element) => (content = element)}
+          ref={attachContent}
           class="agent-memories-modal screenshot-picker"
           data-mode={state.mode}
           tabindex={-1}
@@ -143,7 +179,14 @@ export function ScreenshotPicker(props: ScreenshotPickerProps) {
           <header class="agent-memories-header">
             <div class="screenshot-picker-heading">
               <Show when={state.mode === "all"}>
-                <IconButton label={t("composer.screenshots.back")} variant="ghost" onClick={() => void load("recent")}>
+                <IconButton
+                  ref={(element: HTMLButtonElement) => {
+                    backButton = element;
+                  }}
+                  label={t("composer.screenshots.back")}
+                  variant="ghost"
+                  onClick={() => switchMode("recent")}
+                >
                   <ChevronLeft />
                 </IconButton>
               </Show>
@@ -160,7 +203,10 @@ export function ScreenshotPicker(props: ScreenshotPickerProps) {
                   variant="outline"
                   size="sm"
                   class="screenshot-picker-history-btn"
-                  onClick={() => void load("all")}
+                  ref={(element: HTMLButtonElement) => {
+                    historyButton = element;
+                  }}
+                  onClick={() => switchMode("all")}
                 >
                   <History aria-hidden="true" />
                   <span>{t("composer.screenshots.browseAll")}</span>
