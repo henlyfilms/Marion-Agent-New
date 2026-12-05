@@ -43,6 +43,7 @@ import {
 import { allowPinchZoom } from "../backend/pinch-zoom";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
+import { editMenuTemplate, runEditCommand } from "./edit-commands";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { desktopLayoutZoomFactor, onTilingLinuxDesktop, windowMinimumSize } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
@@ -1039,6 +1040,12 @@ function macQuitItem(
   };
 }
 
+function appRendererWindow(contents: WebContents): BrowserWindow | null {
+  const window = BrowserWindow.fromWebContents(contents);
+  if (!window || window.isDestroyed() || window.webContents !== contents) return null;
+  return isTrustedRendererUrl(contents.getURL()) ? window : null;
+}
+
 export function configureApplicationMenu(
   service: AgentService,
   updater: UpdateService,
@@ -1101,7 +1108,15 @@ export function configureApplicationMenu(
             : { role: "quit" },
         ],
       },
-      { role: "editMenu" },
+      editMenuTemplate(translate, process.platform, (command, triggeredByAccelerator) =>
+        runEditCommand(command, triggeredByAccelerator, {
+          focusedContents: () =>
+            webContents.getFocusedWebContents() ?? BrowserWindow.getFocusedWindow()?.webContents ?? null,
+          appRendererOf: appRendererWindow,
+          sendToAppRenderer: (window, editCommand) =>
+            sendToRenderer(window, IPC_ENDPOINTS.app.editCommand, { command: editCommand }),
+        }),
+      ),
       {
         role: "viewMenu",
         submenu: [

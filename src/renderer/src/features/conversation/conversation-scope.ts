@@ -22,6 +22,7 @@ import type { QuestionPromptComposerAnswer } from "@marion/ui/components/Questio
 import type { AgentMessage } from "@marion/ui/data";
 import { awaitingReplyEnded } from "@marion/ui/features/conversation/AwaitingReplies";
 import type { QuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
+import { dictationRemainder } from "@marion/ui/features/conversation/dictation-editing";
 import type { AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { currentText } from "@marion/ui/text";
@@ -66,6 +67,17 @@ import type {
   RightPanelMode,
   SidePanelPane,
 } from "./conversation-types";
+import {
+  type DictationEndKind,
+  type DictationNotice,
+  keepPausedDictation,
+  noteManualDictationEdit,
+  pausedDictation,
+  recordDictationEnd,
+  redoDictationEnd,
+  settlePausedDictation,
+  undoDictationEnd,
+} from "./dictation-undo";
 import { createOfflinePromptQueue, OFFLINE_PROMPT_QUEUE_STORAGE_KEY } from "./offline-prompt-queue";
 import {
   clearQuotedTextHighlight,
@@ -97,7 +109,7 @@ import { createSkillsStore } from "./stores/skills-store";
 import { createThreadComposerActions } from "./stores/thread-composer-actions";
 import { createThreadQueue } from "./stores/thread-queue-edit";
 import { createVoiceConversation } from "./stores/voice-conversation-store";
-import { createVoiceStore } from "./stores/voice-store";
+import { createVoiceStore, type DictationEnded } from "./stores/voice-store";
 import { claimVoiceLanguageNotice } from "./voice-language-notice";
 
 const READER_INPUT_WINDOW_MS = 250;
@@ -206,6 +218,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceThreadKey,
     voiceRecordingTarget,
     setVoiceRecordingTarget,
+    dictationHistories,
+    setDictationHistories,
     voiceLevels,
     setVoiceLevels,
     voiceLimitReached,
@@ -1029,6 +1043,10 @@ export function createConversationViewScope(props: ConversationProps) {
     offerVoiceLanguageChoice: (target) => {
       if (claimVoiceLanguageNotice()) setVoiceLanguageChoice(target);
     },
+    recovery: {
+      cancelled: (ended) => recordDictationEndFor("cancel", ended),
+      stopped: (ended) => recordDictationEndFor("stop", ended),
+    },
     hooks: {
       saveEdit: (...args) => actions.saveQueuedMessageEdit(...args),
       submit: (...args) => actions.submitMessage(...args),
@@ -1069,8 +1087,63 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceFailure,
     downloadVoiceModel,
   } = voice;
+  function recordDictationEndFor(kind: DictationEndKind, ended: DictationEnded): void {
+    const draftKey = composerDraftKey(ended.target);
+    setDictationHistories((current) => recordDictationEnd(current, { kind, draftKey, ...ended }));
+  }
+  const currentDictationKey = () => {
+    const target = currentTarget();
+    return target ? composerDraftKey(target) : undefined;
+  };
+  const currentPausedDictation = () => {
+    const key = currentDictationKey();
+    return key === undefined ? null : pausedDictation(dictationHistories(), key);
+  };
+  const dictationNoticeText = (notice: DictationNotice) => currentText().t(`composer.voice.${notice}`);
+  function applyDictationHistory(change: (key: string, draft: string) => ReturnType<typeof undoDictationEnd>) {
+    const key = currentDictationKey();
+    if (key === undefined || composerVoicePhase() !== "idle") return null;
+    const result = change(key, currentDraft().text);
+    if (!result) return null;
+    setDictationHistories(result.histories);
+    updateCurrentDraft({ text: result.draftText });
+    return dictationNoticeText(result.notice);
+  }
+  const undoDictation = () => applyDictationHistory((key, draft) => undoDictationEnd(dictationHistories(), key, draft));
+  const redoDictation = () => applyDictationHistory((key, draft) => redoDictationEnd(dictationHistories(), key, draft));
+  function keepCurrentPausedDictation(): void {
+    const key = currentDictationKey();
+    if (key === undefined) return;
+    const kept = keepPausedDictation(dictationHistories(), key, currentDraft().text);
+    if (!kept) return;
+    setDictationHistories(kept.histories);
+    updateCurrentDraft({ text: kept.draftText });
+    flush();
+  }
+  function noteComposerEdit(): void {
+    const key = currentDictationKey();
+    if (key !== undefined) setDictationHistories((current) => noteManualDictationEdit(current, key));
+  }
+  function commitComposerDictation(text: string): void {
+    const key = currentDictationKey();
+    if (key !== undefined && currentPausedDictation()) {
+      setDictationHistories((current) => settlePausedDictation(current, key));
+      return;
+    }
+    if (!voiceRecordingInOtherChat()) voice.commitLiveDictation(text);
+  }
+  function resumeDictation(): void {
+    if (composerVoicePhase() !== "idle" || voicePhase() !== "idle") return;
+    keepCurrentPausedDictation();
+    void startVoiceRecording();
+  }
+  function discardPausedDictation(): void {
+    const key = currentDictationKey();
+    if (key !== undefined) setDictationHistories((current) => settlePausedDictation(current, key));
+  }
+  const composerVoicePhase = () => (voiceRecordingInOtherChat() ? "idle" : voicePhase());
   const voiceRecordingInOtherChat = () => {
-    if (voicePhase() !== "recording") return false;
+    if (voicePhase() === "idle") return false;
     const recording = voiceRecordingTarget();
     if (!recording) return false;
     const current = currentTarget();
@@ -1231,12 +1304,14 @@ export function createConversationViewScope(props: ConversationProps) {
     key !== undefined && voicePhase() !== "idle" && voiceThreadKey() === key;
   const voiceLiveText = () => {
     const live = voiceLiveTranscript();
-    return live &&
+    if (
+      live &&
       live.threadKey === undefined &&
       live.agentId === conversationOwnerId(props) &&
       live.serverId === (props.server?.id ?? "local")
-      ? live.text
-      : "";
+    )
+      return dictationRemainder(live.text, live.committed ?? "");
+    return composerVoicePhase() === "idle" ? (currentPausedDictation()?.transcript ?? "") : "";
   };
   const threadVoiceLiveText = (key: string | undefined) => {
     const live = voiceLiveTranscript();
@@ -1428,7 +1503,7 @@ export function createConversationViewScope(props: ConversationProps) {
     persistQueueEdit: persistDrafts,
     submitting,
     setSubmitting,
-    voicePhase,
+    voicePhase: composerVoicePhase,
     voiceThreadKey,
     setComposerError: setScopedComposerError,
     setComposerFocusRequest,
@@ -1494,7 +1569,7 @@ export function createConversationViewScope(props: ConversationProps) {
     cancelQueuedMessageEdit,
     endQueuedMessageEdit,
     reorderPresentedQueue,
-    submitComposer,
+    submitComposer: submitComposerDraft,
     steerComposer,
     composerAnswersPrompt,
     sendSelectionInstruction,
@@ -1505,6 +1580,10 @@ export function createConversationViewScope(props: ConversationProps) {
     editPendingSend,
     dismissPendingSend,
   } = actions;
+  const submitComposer = () => {
+    keepCurrentPausedDictation();
+    submitComposerDraft();
+  };
   createEffect(
     () => {
       const deliveryId = currentEditingDeliveryId();
@@ -3208,6 +3287,13 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceRecordingInOtherChat,
     voiceRecordingTargetName,
     voiceModelProgress,
+    currentPausedDictation,
+    commitComposerDictation,
+    noteComposerEdit,
+    resumeDictation,
+    discardPausedDictation,
+    undoDictation,
+    redoDictation,
     currentVoiceFailure,
     retryHeldDictation,
     discardHeldDictation,

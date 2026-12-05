@@ -67,8 +67,19 @@ import { SpeakingBar } from "@marion/ui/features/conversation/SpeakingBar";
 import { ComposerVoiceControls, type ComposerVoiceMenu } from "@marion/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@marion/ui/text";
 import { usesTouchLayout } from "@marion/ui/utils";
-import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  Loading,
+  lazy,
+  onSettled,
+  Show,
+  snapshot,
+} from "solid-js";
 import { appPort } from "../../app-port";
+import { registerEditSurface } from "../../edit-commands";
 import { useLayout } from "../../layout";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
@@ -176,6 +187,13 @@ export function ConversationComposer() {
     voiceThreadKey,
     voiceRecordingInOtherChat,
     voiceModelProgress,
+    currentPausedDictation,
+    commitComposerDictation,
+    noteComposerEdit,
+    resumeDictation,
+    discardPausedDictation,
+    undoDictation,
+    redoDictation,
     sideQuestionAvailable,
     openSideQuestion,
     voiceConversationAvailable,
@@ -649,8 +667,21 @@ export function ConversationComposer() {
     );
   }
   function ComposerBody() {
+    let wrap: HTMLDivElement | undefined;
+    onSettled(() =>
+      registerEditSurface({
+        owns: (element) => !element || element === document.body || Boolean(wrap?.contains(element)),
+        run: (command) => (command === "undo" ? undoDictation() : redoDictation()),
+      }),
+    );
     return (
-      <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
+      <div
+        ref={(element) => {
+          wrap = element;
+        }}
+        class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]}
+        inert={sideThreadOpen()}
+      >
         {channel ? <channel.AboveComposer /> : null}
         <Show when={speaking() && speakingAgent()}>
           {(agent) => (
@@ -838,6 +869,26 @@ export function ConversationComposer() {
                 }}
                 onDownloadModel={() => void downloadVoiceModel()}
                 onOpenMicrophoneSettings={() => void appPort().openExternal("mac-microphone")}
+              />
+            )}
+          </ComposerStackCard>
+          <ComposerStackCard when={voicePhase() === "idle" && currentPausedDictation()}>
+            {() => (
+              <ComposerNotice
+                tone="info"
+                body={t("composer.voice.paused")}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    aria-label={t("composer.voice.resumeLabel")}
+                    disabled={threadVoiceBusy() || !agentReady()}
+                    onClick={resumeDictation}
+                  >
+                    {t("composer.voice.resume")}
+                  </Button>
+                }
+                onDismiss={discardPausedDictation}
               />
             )}
           </ComposerStackCard>
@@ -1088,13 +1139,18 @@ export function ConversationComposer() {
               onSearchThreads={props.onSearchThreads}
               onOpenTag={openTaggedReference}
               onValueChange={(text) => {
+                noteComposerEdit();
                 updateCurrentDraft({ text });
                 updateTeamTyping(text);
               }}
               onSubmit={submitComposer}
               onSteer={steerOnTab()}
               sendShortcut={deviceSendShortcut(props.platform)}
-              dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
+              dictation={{
+                text: voiceLiveText(),
+                final: voicePhase() === "transcribing" || Boolean(currentPausedDictation()),
+              }}
+              onCommitDictation={commitComposerDictation}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
               onCopyAttachments={(clipboard, text, attachments, remaining) => {
                 const copied = copyComposerSelection(clipboard, text, attachments);

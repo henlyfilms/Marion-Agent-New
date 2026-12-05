@@ -171,6 +171,7 @@ import {
   decodeDetectedAcpAgents,
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
+  decodeEditCommandRequest,
   decodeExportResult,
   decodeExternalLinkBrowserOrNull,
   decodeExternalLinkBrowsers,
@@ -689,6 +690,7 @@ const marionApi: MarionDesktopApi = {
     getChatWindows: decodeChatWindowTargets,
     chatWindows: decodeChatWindowTargets,
     quitShortcutHint: decodeQuitShortcutHint,
+    editCommand: decodeEditCommandRequest,
   }),
   ...bridgeGroup(IPC_ENDPOINTS.providers, {
     connectProvider: decodeAgentStatusFromMain,

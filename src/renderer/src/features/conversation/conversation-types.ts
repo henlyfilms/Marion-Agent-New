@@ -62,6 +62,7 @@ export interface ConversationTarget {
 
 export interface VoiceLiveTranscript extends ConversationTarget {
   text: string;
+  committed?: string | undefined;
   threadKey?: string | undefined;
 }
 

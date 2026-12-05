@@ -43,6 +43,7 @@ import type {
   VoiceLiveTranscript,
 } from "./conversation-types";
 import type { HeldDictation, VoiceFailureNotice } from "./dictation-failure";
+import type { DictationHistories } from "./dictation-undo";
 import { readStoredSidePanels, writeSidePanelsOnChange } from "./side-panel-storage";
 import type { TurnRuntime } from "./stores/activity-store";
 import { createAttachmentUploadStore } from "./stores/attachment-upload-store";
@@ -270,6 +271,7 @@ export function createStableConversationState(
   const [voiceLiveTranscript, setVoiceLiveTranscript] = createSignal<VoiceLiveTranscript | null>(null);
   const [voiceThreadKey, setVoiceThreadKey] = createSignal<string | undefined>(undefined);
   const [voiceRecordingTarget, setVoiceRecordingTarget] = createSignal<ConversationTarget | null>(null);
+  const [dictationHistories, setDictationHistories] = createSignal<DictationHistories>({});
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
   const [voiceLimitReached, setVoiceLimitReached] = createSignal<ConversationTarget | null>(null);
   const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
@@ -424,6 +426,8 @@ export function createStableConversationState(
     setVoiceThreadKey,
     voiceRecordingTarget,
     setVoiceRecordingTarget,
+    dictationHistories,
+    setDictationHistories,
     voiceLevels,
     setVoiceLevels,
     voiceLimitReached,
