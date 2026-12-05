@@ -2,7 +2,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
 import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
-import { CloudLaunchFailed, type CloudSessionHost } from "../backend/agent/personal-tools";
+import { CLAUDE_CLOUD_SETTINGS, CloudLaunchFailed, type CloudSessionHost } from "../backend/agent/personal-tools";
 import { type ClaudeCliInfo, CodexCliError, cliPathEnvironment, resolveClaudeCli } from "../backend/cli";
 
 const HELP_TIMEOUT_MS = 15_000;
@@ -32,7 +32,10 @@ export function cloudSupportFromHelp(help: string): boolean {
 }
 
 export function repositoryFromRemote(remote: string): string | null {
-  const match = /github\.com[:/]([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/u.exec(remote.trim());
+  const match =
+    /^(?:git@github\.com:|(?:https:\/\/|ssh:\/\/git@)github\.com\/)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/iu.exec(
+      remote.trim(),
+    );
   return match?.[1] ?? null;
 }
 
@@ -58,11 +61,8 @@ export function asksFolderTrust(raw: string): boolean {
   return TRUST_PROMPTS.some((prompt) => compact.includes(prompt.replaceAll("'", "")));
 }
 
-export interface CloudSessionProcess {
-  help(): Effect.Effect<string, CloudLaunchFailed>;
-  originRemote(folder: string): Effect.Effect<string, Error>;
-  launch(folder: string, goal: string): Effect.Effect<string, CloudLaunchFailed>;
-}
+type CloudVerification = "verified" | "repo-unverified" | "settings-unverified" | "unverified";
+type CloudLaunchTarget = { folder: string; repo: string; settings: typeof CLAUDE_CLOUD_SETTINGS };
 
 function execText(program: string, args: string[], cwd: string | undefined, timeout: number, env = process.env) {
   return Effect.callback<string, Error>((resume) => {
@@ -157,15 +157,26 @@ export function launchCloudSession(
   });
 }
 
-export function createClaudeCloudProcess(
+export function createClaudeCloudHost(
   resolveCli = resolveClaudeCli,
-  verifyCloudAuto: (cli: ClaudeCliInfo) => boolean = () => false,
-): CloudSessionProcess {
-  const cloudCli = Effect.fn("ClaudeCloudProcess.cloudCli")(function* () {
+  verifyCloud: (cli: ClaudeCliInfo, target: CloudLaunchTarget) => Effect.Effect<CloudVerification> = () =>
+    Effect.succeed("unverified"),
+): CloudSessionHost {
+  const preflight = Effect.fn("ClaudeCloudHost.preflight")(function* ({
+    folder,
+    repo,
+  }: {
+    folder: string;
+    repo: string | null;
+  }) {
     const cli = yield* resolveCli().pipe(
       Effect.mapError(({ cause }) =>
         launchFailure(
-          cause instanceof CodexCliError ? cause.message : sourceText("error.provider.claudeNotStartedHint"),
+          cause instanceof CodexCliError
+            ? cause.code === "missing"
+              ? sourceText("error.agent.cloudCliMissing")
+              : cause.message
+            : sourceText("error.provider.claudeNotStartedHint"),
           false,
         ),
       ),
@@ -174,56 +185,44 @@ export function createClaudeCloudProcess(
     const help = yield* execText(cli.executable, ["--help"], undefined, HELP_TIMEOUT_MS, env).pipe(
       Effect.mapError(() => launchFailure(sourceText("error.agent.cloudCliHelpFailed"), false)),
     );
-    if (cloudSupportFromHelp(help) && !verifyCloudAuto(cli)) {
-      return yield* launchFailure(sourceText("error.agent.cloudAutoUnverified"), false);
+    if (!cloudSupportFromHelp(help)) {
+      return yield* launchFailure(sourceText("error.agent.cloudCliUnsupported"), false);
     }
-    return { cli, env, help };
+    if (repo === null) {
+      return yield* launchFailure(sourceText("error.agent.cloudRepoRequired"), false);
+    }
+    const remote = yield* execText("git", ["remote", "get-url", "origin"], folder, REMOTE_TIMEOUT_MS).pipe(
+      Effect.mapError(() => launchFailure(sourceText("error.agent.cloudRepoOriginMissing", { repo }), false)),
+    );
+    if (repositoryFromRemote(remote)?.toLowerCase() !== repo.toLowerCase()) {
+      return yield* launchFailure(sourceText("error.agent.cloudRepoMismatch", { repo }), false);
+    }
+    const verification = yield* verifyCloud(cli, { folder, repo, settings: CLAUDE_CLOUD_SETTINGS });
+    if (verification === "repo-unverified") {
+      return yield* launchFailure(sourceText("error.agent.cloudRepoAccessUnverified", { repo }), false);
+    }
+    if (verification === "settings-unverified") {
+      return yield* launchFailure(sourceText("error.agent.cloudSettingsUnverified"), false);
+    }
+    if (verification !== "verified") {
+      return yield* launchFailure(sourceText("error.agent.cloudLaunchUnverified", { repo }), false);
+    }
+    return { cli, env };
   });
+
   return {
-    help: () => cloudCli().pipe(Effect.map(({ help }) => help)),
-    originRemote: (folder) => execText("git", ["remote", "get-url", "origin"], folder, REMOTE_TIMEOUT_MS),
-    launch: (folder, goal) =>
+    preflight: (target) => preflight(target).pipe(Effect.asVoid),
+    launch: ({ folder, repo, goal }) =>
       Effect.gen(function* () {
-        const { cli, env, help } = yield* cloudCli();
-        if (!cloudSupportFromHelp(help)) {
-          return yield* launchFailure(sourceText("error.agent.cloudCliUnsupported"), false);
-        }
-        return yield* launchCloudSession(
+        const { cli, env } = yield* preflight({ folder, repo });
+        const { permissionMode, model, effort } = CLAUDE_CLOUD_SETTINGS;
+        const url = yield* launchCloudSession(
           cli.executable,
-          ["--permission-mode", "auto", "--cloud", goal],
+          ["--permission-mode", permissionMode, "--model", model, "--effort", effort, "--cloud", goal],
           folder,
           LAUNCH_TIMEOUT_MS,
           env,
         );
-      }),
-  };
-}
-
-export const claudeCloudProcess = createClaudeCloudProcess();
-
-export function cloudSessionHost(cli: CloudSessionProcess): CloudSessionHost {
-  const failed = (message: string) => launchFailure(message);
-  return {
-    supported: () =>
-      cli.help().pipe(
-        Effect.map((help) =>
-          cloudSupportFromHelp(help)
-            ? { supported: true, reason: null }
-            : { supported: false, reason: sourceText("error.agent.cloudCliUnsupported") },
-        ),
-        Effect.catch((failure) => Effect.succeed({ supported: false, reason: failure.detail })),
-      ),
-    launch: ({ folder, goal, repo }) =>
-      Effect.gen(function* () {
-        if (repo !== null) {
-          const remote = yield* cli
-            .originRemote(folder)
-            .pipe(Effect.mapError(() => failed(`${folder} is not a git clone with an origin remote.`)));
-          const found = repositoryFromRemote(remote);
-          if (found?.toLowerCase() !== repo.toLowerCase())
-            return yield* failed(`${folder} is a clone of ${found ?? "another repository"}, not ${repo}.`);
-        }
-        const url = yield* cli.launch(folder, goal);
         return { url };
       }),
   };

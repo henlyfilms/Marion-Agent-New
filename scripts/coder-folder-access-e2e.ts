@@ -19,7 +19,7 @@ import { QuotaReservations } from "../src/backend/agent/quota-reservations";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
 import { resolveClaudeCli } from "../src/backend/cli";
 
-import { cloudSessionHost, createClaudeCloudProcess } from "../src/main/cloud-session-cli";
+import { createClaudeCloudHost } from "../src/main/cloud-session-cli";
 import type { CoderCommand } from "../src/main/coder-cli";
 import { CoderRelay } from "../src/main/coder-relay";
 
@@ -91,7 +91,7 @@ const host: PersonalToolsHost = {
     start: (run) => Effect.sync(() => void started.push(run)),
   },
   cloud: {
-    supported: () => Effect.succeed({ supported: true, reason: null }),
+    preflight: () => Effect.void,
     launch: () => Effect.succeed({ url: "https://claude.ai/code/session_test" }),
   },
 };
@@ -141,7 +141,7 @@ function resultText(response: { success: boolean; contentItems: ReadonlyArray<{ 
 
 try {
   await step(
-    "Claude cloud uses the resolved executable and refuses launch without verified Auto and approval",
+    "Claude cloud uses the resolved executable and requires GitHub access, verified Auto with Opus 5.5 Medium and approval",
     async () => {
       const cliDir = join(root, ".local", "bin");
       const executable = join(cliDir, "claude");
@@ -157,9 +157,15 @@ case ":$PATH:" in
 esac
 case "$1" in
   --version) printf '%s\\n' '2.1.332 (Claude Code)' ;;
-  --help) printf '%s\\n' '--cloud <goal>' '--permission-mode <mode> (auto)' ;;
+  --help)
+    if [ -f "${trace}.no-cloud" ]; then
+      printf '%s\\n' '--continue'
+      exit 0
+    fi
+    printf '%s\\n' '--cloud <goal>' '--permission-mode <mode> (auto)' ;;
   --permission-mode)
-    [ "$2" = auto ] && [ "$3" = --cloud ] || exit 1
+    [ "$2" = auto ] && [ "$3" = --model ] && [ "$4" = claude-opus-5-5 ] &&
+    [ "$5" = --effort ] && [ "$6" = medium ] && [ "$7" = --cloud ] || exit 1
     printf '%s\\n' 'https://claude.ai/code/session_stub' ;;
   *) exit 1 ;;
 esac
@@ -180,65 +186,115 @@ esac
       };
       const cards: string[] = [];
       try {
-        const unverified = createClaudeCloudProcess(resolveStub);
+        const unverified = createClaudeCloudHost(resolveStub);
         const call = (
-          cli: ReturnType<typeof createClaudeCloudProcess>,
+          cli: ReturnType<typeof createClaudeCloudHost>,
           answer: ToolApprovalDecision,
-          repo = "example/project",
-        ) =>
-          Effect.runPromise(
+          repo: string | null = "example/project",
+          onApproval?: () => void,
+        ) => {
+          const toolContext = context({ ownerFullAccess: false, answer, cards });
+          const approve = toolContext.approve;
+          if (onApproval)
+            toolContext.approve = (reason) => approve(reason).pipe(Effect.tap(() => Effect.sync(onApproval)));
+          return Effect.runPromise(
             handlePersonalTool(
-              { ...request, arguments: { ...request.arguments, repo } },
-              { ...host, cloud: cloudSessionHost(cli) },
-              context({ ownerFullAccess: false, answer, cards }),
+              { ...request, arguments: { ...request.arguments, repo: repo ?? undefined } },
+              { ...host, cloud: cli },
+              toolContext,
             ),
           );
+        };
         const blocked = await call(unverified, "accept");
         assert.equal(blocked.success, false);
-        assert.match(resultText(blocked), /cannot confirm Auto mode/);
+        assert.match(
+          resultText(blocked),
+          /cannot confirm Claude cloud access to example\/project.*Auto mode with Opus 5\.5 at Medium effort/,
+        );
         assert.deepEqual(cards, []);
         assert.deepEqual(processTrace(), ["--version", "--help"]);
         const blockedAtLaunch = await Effect.runPromise(
-          Effect.result(unverified.launch(workspace, "Check the layout")),
+          Effect.result(unverified.launch({ folder: workspace, repo: "example/project", goal: "Check the layout" })),
         );
         assert.equal(blockedAtLaunch._tag, "Failure");
         assert.deepEqual(processTrace(), ["--version", "--help", "--version", "--help"]);
 
-        const missing = createClaudeCloudProcess(() =>
+        const missing = createClaudeCloudHost(() =>
           resolveClaudeCli({ systemCandidates: [], bundledExecutable: null }),
         );
         const absent = await call(missing, "accept");
         assert.equal(absent.success, false);
-        assert.match(resultText(absent), /Claude is not downloaded/);
+        assert.match(resultText(absent), /cannot find the Claude Code executable/);
         assert.deepEqual(cards, []);
 
-        const verifiedStub = createClaudeCloudProcess(resolveStub, (cli) => cli.executable === executable);
+        writeFileSync(`${trace}.no-cloud`, "");
+        const unavailable = await call(unverified, "accept");
+        assert.equal(unavailable.success, false);
+        assert.match(resultText(unavailable), /has no --cloud option/);
+        await rm(`${trace}.no-cloud`);
+
+        const verifiedStub = createClaudeCloudHost(resolveStub, (cli, target) => {
+          assert.equal(cli.executable, executable);
+          assert.equal(target.repo, "example/project");
+          assert.deepEqual(target.settings, { permissionMode: "auto", model: "claude-opus-5-5", effort: "medium" });
+          return Effect.succeed("verified");
+        });
+        const noRepo = await call(verifiedStub, "accept", null);
+        assert.equal(noRepo.success, false);
+        assert.match(resultText(noRepo), /Give the exact GitHub repository/);
+        const wrongRepo = await call(verifiedStub, "accept", "example/other");
+        assert.equal(wrongRepo.success, false);
+        assert.match(resultText(wrongRepo), /origin does not match example\/other/);
+
+        execFileSync("git", ["-C", workspace, "remote", "remove", "origin"]);
+        const noOrigin = await call(verifiedStub, "accept");
+        assert.equal(noOrigin.success, false);
+        assert.match(resultText(noOrigin), /Select a clone with a GitHub origin/);
+        execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/example/project.git"]);
+
+        const noRepoAccess = createClaudeCloudHost(resolveStub, () => Effect.succeed("repo-unverified"));
+        const unauthorized = await call(noRepoAccess, "accept");
+        assert.equal(unauthorized.success, false);
+        assert.match(resultText(unauthorized), /cannot confirm a GitHub-only Claude cloud connection/);
+
+        const noSettings = createClaudeCloudHost(resolveStub, () => Effect.succeed("settings-unverified"));
+        const unconfirmedSettings = await call(noSettings, "accept");
+        assert.equal(unconfirmedSettings.success, false);
+        assert.match(resultText(unconfirmedSettings), /Auto mode with Opus 5\.5 at Medium effort/);
+        assert.deepEqual(cards, []);
+
         for (const answer of ["decline", "cancel"] as const) {
           const rejected = await call(verifiedStub, answer);
           assert.equal(rejected.success, false);
           assert.match(resultText(rejected), /did not approve/);
         }
         assert.equal(cards.length, 2);
-        const wrongRepo = await call(verifiedStub, "accept", "example/other");
-        assert.equal(wrongRepo.success, false);
-        assert.match(resultText(wrongRepo), /not example\/other/);
-        assert.equal(cards.length, 3);
 
-        let autoChecks = 0;
-        const staleVerification = createClaudeCloudProcess(resolveStub, () => ++autoChecks === 1);
+        let checks = 0;
+        const staleVerification = createClaudeCloudHost(resolveStub, () =>
+          Effect.succeed(++checks === 1 ? "verified" : "settings-unverified"),
+        );
         const stale = await call(staleVerification, "accept");
         assert.equal(stale.success, false);
-        assert.match(resultText(stale), /cannot confirm Auto mode/);
-        assert.equal(autoChecks, 2);
-        assert.equal(cards.length, 4);
+        assert.match(resultText(stale), /Auto mode with Opus 5\.5 at Medium effort/);
+        assert.equal(checks, 2);
+        assert.equal(cards.length, 3);
+        const changedOrigin = await call(verifiedStub, "accept", "example/project", () => {
+          execFileSync("git", ["-C", workspace, "remote", "set-url", "origin", "https://github.com/example/other.git"]);
+        });
+        assert.equal(changedOrigin.success, false);
+        assert.match(resultText(changedOrigin), /origin does not match example\/project/);
+        execFileSync("git", ["-C", workspace, "remote", "set-url", "origin", "https://github.com/example/project.git"]);
         assert.ok(processTrace().every((line) => line === "--version" || line === "--help"));
+
         const started = await call(verifiedStub, "accept");
         assert.equal(started.success, true, resultText(started));
         assert.match(resultText(started), /https:\/\/claude\.ai\/code\/session_stub/);
         assert.equal(cards.length, 5);
+        assert.match(cards.at(-1) ?? "", /Opus 5\.5 Medium cloud session in Auto mode for example\/project/);
         assert.deepEqual(
           processTrace().filter((line) => line.includes("--cloud")),
-          ["--permission-mode auto --cloud Check the layout"],
+          ["--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout"],
         );
       } finally {
         if (PATH === undefined) delete process.env.PATH;

@@ -40,6 +40,8 @@ const ASK_CODER_TOOL = "ask_coder";
 const START_CLOUD_SESSION_TOOL = "start_cloud_session";
 const REQUEST_APP_CONNECTION_TOOL = "request_app_connection";
 
+export const CLAUDE_CLOUD_SETTINGS = { permissionMode: "auto", model: "claude-opus-5-5", effort: "medium" } as const;
+
 export const PERSONAL_TOOLS: ReadonlySet<string> = new Set([
   ASK_CODER_TOOL,
   START_CLOUD_SESSION_TOOL,
@@ -142,7 +144,7 @@ const startCloudSessionToolSchema = z.strictObject({
     .trim()
     .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u)
     .optional()
-    .describe("owner/name of the GitHub repository, to check the clone."),
+    .describe("The exact GitHub owner/name. Required before requesting approval."),
 });
 
 const requestAppConnectionToolSchema = z.strictObject({
@@ -186,7 +188,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: START_CLOUD_SESSION_TOOL,
     description:
-      "Start a Claude cloud session (claude --cloud) for a GitHub repository from a clone in one of your folders, through the Claude CLI on this Mac. The owner approves each start on a card. The session link shows in the chat. If the Claude CLI on this Mac cannot start cloud sessions, the call fails with the reason.",
+      "Request a Claude Opus 5.5 Medium cloud session in Auto mode for an exact GitHub repository. Pass repo and a matching clone in one of your folders. Marion Agent must verify the GitHub-only route and effective settings before asking the owner to approve each start. The call reports any failed check or returns the session link.",
     shape: startCloudSessionToolSchema.shape,
   },
   {
@@ -273,7 +275,7 @@ export class CloudLaunchFailed extends Schema.TaggedError<CloudLaunchFailed>()("
 }) {}
 
 export interface CloudSessionHost {
-  supported(): Effect.Effect<{ supported: boolean; reason: string | null }>;
+  preflight(input: { folder: string; repo: string | null }): Effect.Effect<void, CloudLaunchFailed>;
   launch(input: {
     folder: string;
     goal: string;
@@ -728,17 +730,16 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
   if (!parsed.success)
     return marionToolFailure(`The start_cloud_session request is not valid: ${parsed.error.message}`);
   const input = parsed.data;
-  const claude = decideCoderRun({ provider: "claude" }, context.providerState("claude"));
+  const { model, effort } = CLAUDE_CLOUD_SETTINGS;
+  const claude = decideCoderRun({ provider: "claude", model, effort }, context.providerState("claude", model));
   if (claude.kind === "refuse") return marionToolFailure(claude.message);
   const access = yield* coderFolder(input.folder, context);
   if ("error" in access) return marionToolFailure(access.error);
   const resolved = access;
-  const support = yield* host.cloud.supported();
-  if (!support.supported)
-    return marionToolFailure(
-      `The Claude CLI on this Mac cannot start cloud sessions${support.reason ? `: ${support.reason}` : "."}`,
-    );
-  const launch = `Start a Claude cloud session${input.repo ? ` for ${input.repo}` : ""} from ${resolved.folder}: ${input.goal.slice(0, 400)}`;
+  const target = { folder: resolved.folder, repo: input.repo ?? null };
+  const preflight = yield* Effect.result(host.cloud.preflight(target));
+  if (Result.isFailure(preflight)) return marionToolFailure(context.redact(preflight.failure.detail));
+  const launch = `Start a Claude Opus 5.5 Medium cloud session in Auto mode for ${input.repo} from ${resolved.folder}: ${input.goal.slice(0, 400)}`;
   const answer = yield* context.approve(
     resolved.needsGrant ? folderGrantRequest(context.agent.name, resolved.folder, launch) : launch,
   );
@@ -752,8 +753,8 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
     id: randomUUID().slice(0, 8),
     kind: "cloud",
     provider: "claude",
-    model: null,
-    effort: null,
+    model,
+    effort,
     title: context.redact(input.goal),
     folder: resolved.folder,
     step: input.repo ? { kind: "launch-repo", detail: input.repo } : { kind: "launch-folder", detail: resolved.folder },
@@ -761,7 +762,7 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
   context.showWorkRun(card);
   const launched = yield* Effect.result(
     host.cloud
-      .launch({ folder: resolved.folder, goal: input.goal, repo: input.repo ?? null })
+      .launch({ ...target, goal: input.goal })
       .pipe(
         Effect.onInterrupt(() =>
           Effect.sync(() => context.showWorkRun(endWorkRun(card, { status: "stopped", error: null }))),

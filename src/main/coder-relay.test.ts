@@ -4,13 +4,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
-import {
-  claudeCloudProcess,
-  cloudSessionHost,
-  cloudSessionUrl,
-  cloudSupportFromHelp,
-  repositoryFromRemote,
-} from "./cloud-session-cli";
+import { cloudSessionUrl, cloudSupportFromHelp, repositoryFromRemote } from "./cloud-session-cli";
 import { type CoderCommand, type CoderProcessResult, coderCommand, parseCoderOutput } from "./coder-cli";
 import { CoderRelay } from "./coder-relay";
 
@@ -327,36 +321,6 @@ describe("Claude cloud sessions", () => {
     expect(cloudSupportFromHelp("  --continue  Continue")).toBe(false);
     expect(repositoryFromRemote("git@github.com:henlyfilms/Marion-Agent-New.git")).toBe("henlyfilms/Marion-Agent-New");
     expect(repositoryFromRemote("https://github.com/henlyfilms/site")).toBe("henlyfilms/site");
-  });
-
-  it("returns a clear reason when the CLI has no --cloud option", async () => {
-    const host = cloudSessionHost({
-      ...claudeCloudProcess,
-      help: () => Effect.succeed("Usage: claude [options]"),
-    });
-    expect(await Effect.runPromise(host.supported())).toEqual({
-      supported: false,
-      reason: "this version has no --cloud option",
-    });
-  });
-
-  it("refuses a clone of another repository and launches the right one", async () => {
-    const launched: string[] = [];
-    const host = cloudSessionHost({
-      help: () => Effect.succeed("--cloud"),
-      originRemote: () => Effect.succeed("git@github.com:henlyfilms/site.git\n"),
-      launch: (folder) => {
-        launched.push(folder);
-        return Effect.succeed("https://claude.ai/code/session_42");
-      },
-    });
-    const wrong = await Effect.runPromise(
-      Effect.result(host.launch({ folder: "/repo", goal: "Fix", repo: "henlyfilms/other" })),
-    );
-    expect(wrong._tag).toBe("Failure");
-    expect(launched).toEqual([]);
-    expect(await Effect.runPromise(host.launch({ folder: "/repo", goal: "Fix", repo: "henlyfilms/site" }))).toEqual({
-      url: "https://claude.ai/code/session_42",
-    });
+    expect(repositoryFromRemote("https://other.example/github.com/henlyfilms/site")).toBeNull();
   });
 });

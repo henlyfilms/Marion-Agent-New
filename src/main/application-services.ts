@@ -161,7 +161,7 @@ import {
   claudeUserSetupControl,
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
-import { claudeCloudProcess, cloudSessionHost } from "./cloud-session-cli";
+import { createClaudeCloudHost } from "./cloud-session-cli";
 import { spawnCoderProcess } from "./coder-cli";
 import { CODER_FOLDERS_FILE, CoderRelay } from "./coder-relay";
 import { ComputerUseDisplayAwake } from "./computer-use-display-awake";
@@ -1767,7 +1767,7 @@ export async function createApplicationServices({
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
     },
-    personalTools: { coder: coderRelay, cloud: cloudSessionHost(claudeCloudProcess) },
+    personalTools: { coder: coderRelay, cloud: createClaudeCloudHost() },
     linuxComputer: linuxComputers.toolsHost,
     mcpServerKeys: {
       authorization: (mcpServerId) => (mcpServerId === MARION_LIFE_MCP_SERVER_ID ? marionLifeKey.get() : null),
