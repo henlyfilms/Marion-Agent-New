@@ -620,8 +620,12 @@ try {
   };
   Object.assign(report, { ineffectiveCompactions });
   assert.equal(ineffectiveCompactions.turns, 4, "ineffective compactions: not every message ran");
-  assert.equal(ineffectiveCompactions.compactStarts, 2, "ineffective compactions: Marion Agent did not stop after 2");
-  assert.equal(ineffectiveCompactions.notices, 1, "ineffective compactions: one notice");
+  assert.equal(
+    ineffectiveCompactions.compactStarts,
+    1,
+    "ineffective compactions: Marion Agent compacted a Reporter chat automatically more than once",
+  );
+  assert.equal(ineffectiveCompactions.notices, 0, "ineffective compactions: no notice after one compaction");
 
   await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usageOnStop: true }));
   const lateErrors: string[] = [];

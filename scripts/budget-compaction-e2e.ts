@@ -12,14 +12,11 @@ import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecode
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
 
-// Checks the 75K auto-compaction ceiling through the real AgentService with fake provider processes:
-// Codex (events), Antigravity (handoff) and Claude (native, compacts when asked). Each reports a 1M window.
-
 const OUT = resolve(import.meta.dirname, "../.marion-build/budget-compaction-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-budget-compaction-"));
 const home = join(root, "home");
 const WINDOW = 1_000_000;
-const LARGE_TOKENS = 80_000;
+const LARGE_TOKENS = 130_000;
 const SMALL_TOKENS = 20_000;
 const NATIVE_AFTER_TOKENS = 30_000;
 const LARGE = "LARGE-CONTEXT-MARKER";
@@ -55,7 +52,6 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 
-// A handoff prompt repeats the earlier chat, so the latest marker decides the context size.
 const LARGE_TEST = `const isLarge = (text) => text.lastIndexOf(${JSON.stringify(LARGE)}) > text.lastIndexOf(${JSON.stringify(SMALL)});`;
 
 const FAKE_CODEX = `#!${process.execPath}
@@ -401,6 +397,9 @@ interface CaseReport {
   autoCompactAtSmall?: number | null;
   compactionsAfterSmall?: number;
   compactionsAfterQuiet?: number;
+  compactionsAfterRegrowth?: number;
+  compactionsAfterRestart?: number;
+  advisories: string[];
   compaction?: AgentContextState["compaction"];
   nativeCompactions?: number;
   compactionsAfterNative?: number;
@@ -413,12 +412,9 @@ const report: { cases: CaseReport[]; passed: boolean; failures: string[]; error?
   failures: [],
 };
 
-/** How each provider shows a Marion compaction in its fake log. */
 const compactions: Record<"codex" | "antigravity" | "claude", () => number> = {
   codex: () => count(logs.codex, "compact"),
   claude: () => count(logs.claude, "compact"),
-  // A handoff compaction moves the chat to a new provider session. Sessions before the first prompt start
-  // the chat itself.
   antigravity: () => {
     const entries = readLog(logs.antigravity);
     const first = entries.findIndex((entry) => entry.event === "prompt");
@@ -426,7 +422,9 @@ const compactions: Record<"codex" | "antigravity" | "claude", () => number> = {
   },
 };
 
-async function runCase(provider: "codex" | "antigravity" | "claude", model: string): Promise<void> {
+const ADVISORY_CODES: ReadonlySet<string> = new Set(["context_rotation_recommended", "context_review_recommended"]);
+
+function startService(provider: "codex" | "antigravity" | "claude", entry: CaseReport) {
   const userData = join(root, `user-data-${provider}`);
   const database = new MarionDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -440,19 +438,26 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
     cacheExpiryCompaction: () => false,
     ...(provider === "claude" ? { clientFactory: (_provider, cli) => new ClaudeStandIn(cli) } : {}),
   });
-  const entry: CaseReport = { provider, errors: [] };
+  agents.on("event", (event) => {
+    if (event.type !== "error") return;
+    if (ADVISORY_CODES.has(event.code ?? "")) entry.advisories.push(event.code ?? "");
+    else entry.errors.push(event.message);
+  });
+  return { agents, database };
+}
+
+async function runCase(provider: "codex" | "antigravity" | "claude", model: string): Promise<void> {
+  const entry: CaseReport = { provider, errors: [], advisories: [] };
   report.cases.push(entry);
   const fail = (message: string) => report.failures.push(`${provider}: ${message}`);
-  agents.on("event", (event) => {
-    if (event.type === "error") entry.errors.push(event.message);
-  });
+  let { agents, database } = startService(provider, entry);
   const compacted = compactions[provider];
   try {
     await runCauseEffect(agents.initialize());
     const agent = await runCauseEffect(
       agents.createAgent({
         name: `Budget ${provider}`,
-        description: "Checks the 75K compaction ceiling.",
+        description: "Checks the 120K compaction ceiling.",
         avatarSeed: `budget-${provider}`,
         avatarHue: null,
         initialMessage: `First message. ${SMALL}`,
@@ -480,11 +485,10 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
     await waitFor("the first turn to end", () => idle() && state()?.usage);
     entry.autoCompactAtSmall = (await usage(SMALL_TOKENS)).autoCompactAt;
     entry.compactionsAfterSmall = compacted();
-    if (entry.autoCompactAtSmall !== 0.075) fail(`the meter compacts at ${entry.autoCompactAtSmall}, not 0.075.`);
-    if (entry.compactionsAfterSmall !== 0) fail("a session under 75K tokens was compacted.");
+    if (entry.autoCompactAtSmall !== 0.12) fail(`the meter compacts at ${entry.autoCompactAtSmall}, not 0.12.`);
+    if (entry.compactionsAfterSmall !== 0) fail("a session under 120K tokens was compacted.");
 
     await runTurn(`Grow the context. ${LARGE}`);
-    // Each fake reports usage during the turn, so the budget compaction starts when the turn ends.
     entry.compaction = await waitFor("the budget compaction", () => {
       const compaction = state()?.compaction;
       return compacted() === 1 && compaction?.status === "completed" && idle() ? compaction : null;
@@ -493,13 +497,33 @@ async function runCase(provider: "codex" | "antigravity" | "claude", model: stri
     await new Promise((done) => setTimeout(done, QUIET_WAIT_MS));
     entry.compactionsAfterQuiet = compacted();
     if (entry.compactionsAfterQuiet !== 1)
-      fail(`80K tokens of a 1M window gave ${entry.compactionsAfterQuiet} compactions, not 1.`);
+      fail(`130K tokens of a 1M window gave ${entry.compactionsAfterQuiet} compactions, not 1.`);
     if (entry.compaction.reason !== undefined) fail(`the compaction reason is ${entry.compaction.reason}.`);
     if (provider !== "antigravity" && entry.compaction.beforeTokens !== LARGE_TOKENS)
       fail(`the compaction started at ${entry.compaction.beforeTokens} tokens, not ${LARGE_TOKENS}.`);
 
+    await runTurn(`Grow again. ${LARGE}`);
+    await new Promise((done) => setTimeout(done, QUIET_WAIT_MS));
+    entry.compactionsAfterRegrowth = compacted();
+    if (entry.compactionsAfterRegrowth !== 1)
+      fail(`regrowth to 130K gave ${entry.compactionsAfterRegrowth} Marion compactions, not 1.`);
+    if (!entry.advisories.includes("context_rotation_recommended"))
+      fail("Marion Agent did not advise a fresh chat after the compaction.");
+
+    if (provider !== "antigravity") {
+      await runCauseEffect(agents.stop());
+      database.close();
+      ({ agents, database } = startService(provider, entry));
+      await runCauseEffect(agents.initialize());
+      await waitFor("the restarted service to be idle", () => idle());
+      await runTurn(`After the restart. ${LARGE}`);
+      await new Promise((done) => setTimeout(done, QUIET_WAIT_MS));
+      entry.compactionsAfterRestart = compacted();
+      if (entry.compactionsAfterRestart !== 1)
+        fail(`after a restart Marion compacted ${entry.compactionsAfterRestart} times in all, not 1.`);
+    }
+
     if (provider === "claude") {
-      // Claude compacts by itself during a turn. Marion must not compact the session again after it.
       await runTurn(`Claude compacts by itself. ${NATIVE}`);
       await usage(NATIVE_AFTER_TOKENS);
       await runTurn(`After the native compaction. ${SMALL}`);

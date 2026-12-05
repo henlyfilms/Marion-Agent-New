@@ -227,6 +227,7 @@ import {
   type LocalAttentionResponse,
   type PromptResponder,
 } from "./agent/attention-registry";
+import { AutoCompactionLedger } from "./agent/auto-compaction-ledger";
 import type { AvatarImageDecoder } from "./agent/avatar-file";
 import { backgroundModel, withBackgroundEffort } from "./agent/background-model";
 import { BootRecovery } from "./agent/boot-recovery";
@@ -680,6 +681,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #deltas: DeltaBuffer;
   readonly #turn: TurnLifecycle;
   readonly #compaction: ContextCompaction;
+  readonly #automaticCompactions: AutoCompactionLedger;
+  readonly #personalTools: PersonalToolsHost | null;
   readonly #duplication: DuplicationGate;
   readonly #removal: AgentRemoval;
   readonly #tools: MarionToolRouter;
@@ -1272,6 +1275,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         preference: () => this.#preference(),
       },
     });
+    this.#personalTools = options.personalTools ?? null;
+    this.#automaticCompactions = new AutoCompactionLedger(
+      join(store.database.userDataPath, "automatic-compactions.json"),
+    );
     this.#compaction = new ContextCompaction({
       timeoutMs: options.contextCompactionTimeoutMs,
       cacheExpiryDelayMs: options.cacheExpiryCompactionDelayMs,
@@ -1290,6 +1297,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       compactBeforeCacheExpiry: (agentId, threadId) =>
         Effect.runFork(this.#compactBeforeCacheExpiry(agentId, threadId).pipe(Effect.forkIn(this.#scope))),
+      automaticCompactions: this.#automaticCompactions,
+      reporterChat: (agentId, externalThreadId) => {
+        const agent = store.get(agentId);
+        const threadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+        return agent &&
+          store.database.activeProviderSession(threadId, agent.provider)?.externalSessionId === externalThreadId
+          ? threadId
+          : null;
+      },
     });
     this.#attention = new AttentionRegistry({
       conversation: this.#conversation,
@@ -2627,7 +2643,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
       if (snapshot.activeTurnId) working.add(agentId);
     }
-    return this.listAgents().filter((agent) => working.has(agent.id) || this.#mailbox.hasUnfinishedDelivery(agent.id));
+    for (const run of this.#personalTools?.coder.running() ?? []) working.add(run.agentId);
+    const agents = this.listAgents();
+    const agentIds = new Set(agents.map((agent) => agent.id));
+    for (const work of this.#turn.backgroundWork(agentIds)) working.add(work.agentId);
+    for (const turn of this.#turn.subagentTurns(agentIds)) working.add(turn.agentId);
+    return agents.filter(
+      (agent) =>
+        working.has(agent.id) ||
+        this.#mailbox.hasUnfinishedDelivery(agent.id) ||
+        this.#tasks.snapshot(agent.id).tasks.some((task) => task.state === "running"),
+    );
   }
 
   hasActiveWork(): string[] {
@@ -5832,6 +5858,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* this.#usageLimits.restore((agentId) => this.#hasWaitingWork(agentId));
+    yield* this.#automaticCompactions.load();
     yield* lifecycleStep("recover agent state", () => {
       this.#boot.recoverPersistedTurns();
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();

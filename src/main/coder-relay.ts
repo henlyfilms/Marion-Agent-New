@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
-import { Effect, Result } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
 import type {
@@ -91,6 +91,7 @@ export class CoderRelay implements CoderHost {
   readonly #fullAccess: () => boolean;
   readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
+  readonly #folderTurns = new Map<string, Semaphore.Semaphore>();
   readonly #sessions = new Map<string, string>();
 
   constructor(options: CoderRelayOptions) {
@@ -218,9 +219,8 @@ export class CoderRelay implements CoderHost {
     const sessionKey = createHash("sha256")
       .update(JSON.stringify([run.agentId, run.provider, run.folder]))
       .digest("hex");
-    const resumeId = run.newSession
-      ? null
-      : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
+    const resumeId = () =>
+      run.newSession ? null : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
     const controller = new AbortController();
     if (this.#runs.has(runId) || this.#recovery.get().runs[runId]) {
       return yield* new ToolOperationFailed({
@@ -309,7 +309,7 @@ export class CoderRelay implements CoderHost {
         this.#runner.run(
           coderCommand({
             ...run,
-            resumeId,
+            resumeId: resumeId(),
             mcpConfigFile,
             addDirs: run.provider === "claude" ? run.addDirs : [],
             fullAccess: this.#fullAccess(),
@@ -324,7 +324,10 @@ export class CoderRelay implements CoderHost {
           ? Effect.void
           : Effect.promise(() => rm(mcpConfigFile, { force: true }).catch(() => undefined)),
     );
-    const work = execution.pipe(
+    const folderKey = resolve(run.folder);
+    const folderTurn = this.#folderTurns.get(folderKey) ?? Semaphore.makeUnsafe(1);
+    this.#folderTurns.set(folderKey, folderTurn);
+    const work = folderTurn.withPermit(execution).pipe(
       Effect.result,
       Effect.flatMap((outcome): Effect.Effect<CoderRunReport> => {
         if (Result.isFailure(outcome))
@@ -375,6 +378,8 @@ export class CoderRelay implements CoderHost {
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
+          if (![...this.#runs.values()].some(({ folder }) => resolve(folder) === folderKey))
+            this.#folderTurns.delete(folderKey);
           terminal?.();
         }),
       ),

@@ -33,6 +33,7 @@ const QUIET_WAIT_MS = DELAY_MS * 3;
 const LARGE_TOKENS = 611_000;
 const SMALL_TOKENS = 50_000;
 const COMPACTED_TOKENS = 19_400;
+const FAILED_COMPACTION_TEXT = "Compaction failed.";
 
 process.env.HOME = home;
 process.env.MARION_CLAUDE_PATH = claudeExecutable;
@@ -76,10 +77,17 @@ const result = (message, text) =>
     user_message_uuid: message.uuid, user_message_uuids: [message.uuid], terminal_reason: "completed",
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 },
     permission_denials: [] }));
-// A STUBBORN turn makes the next compaction leave the context as large as before, so the session stays
-// above the cache expiry minimum after the budget compaction.
 let stubborn = false;
+let failCompaction = false;
 const compact = (message) => {
+  if (failCompaction) {
+    failCompaction = false;
+    write(frame({ type: "result", subtype: "error_during_execution", is_error: true, result: ${JSON.stringify(FAILED_COMPACTION_TEXT)},
+      uuid: randomUUID(), user_message_uuid: message.uuid, user_message_uuids: [message.uuid],
+      terminal_reason: "completed", duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0,
+      usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [], errors: [${JSON.stringify(FAILED_COMPACTION_TEXT)}] }));
+    return;
+  }
   write(frame({ type: "system", subtype: "status", status: "compacting", uuid: randomUUID() }));
   write(frame({ type: "system", subtype: "compact_boundary", uuid: randomUUID(),
     compact_metadata: { trigger: "manual", pre_tokens: contextTokens } }));
@@ -121,6 +129,7 @@ const turn = (message) => {
   save({ type: "user", uuid: message.uuid, message: message.message });
   contextTokens = text.includes("SMALL") ? ${SMALL_TOKENS} : ${LARGE_TOKENS};
   stubborn = text.includes("STUBBORN");
+  failCompaction = text.includes("FAIL-COMPACT");
   const shortCache = text.includes("SHORT-CACHE");
   const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 1000,
     cache_creation: { ephemeral_5m_input_tokens: shortCache ? 1000 : 0, ephemeral_1h_input_tokens: shortCache ? 0 : 1000 } };
@@ -251,6 +260,7 @@ const report: {
       shown: number;
     };
     small?: { compactPrompts: number };
+    regrowth?: { compactPrompts: number; advisories: number };
     cacheExpiry?: { compaction: NonNullable<AgentContextState["compaction"]>; compactPrompts: number };
     switchedOff?: { compactPrompts: number };
     backgroundWork?: { compactPrompts: number };
@@ -323,10 +333,16 @@ const agents = new AgentService({
   cacheExpiryCompactionDelayMs: DELAY_MS,
   cacheExpiryCompaction: () => compactionSwitch,
 });
-const errors: { agentId: string | null; message: string }[] = [];
+const errors: { agentId: string | null; code: string; message: string }[] = [];
 agents.on("event", (event) => {
-  if (event.type === "error") errors.push({ agentId: event.agentId ?? null, message: event.message });
+  if (event.type === "error")
+    errors.push({ agentId: event.agentId ?? null, code: event.code ?? "", message: event.message });
 });
+const EXPECTED_CODES: ReadonlySet<string> = new Set([
+  "context_rotation_recommended",
+  "context_review_recommended",
+  "context_compaction_failed",
+]);
 const idle = (agentId: string) =>
   !agents.listQueue(agentId).deliveries.some((delivery) => ["queued", "starting", "running"].includes(delivery.status));
 const contextState = (agentId: string): AgentContextState | undefined =>
@@ -358,8 +374,6 @@ try {
         : null;
     });
 
-  // 611K tokens is above the 75K budget ceiling, so the budget compaction runs when the turn ends,
-  // before the prompt cache can expire.
   const budget = await completedCompaction("the budget compaction", 1);
   const shownAfter = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
   report.cases.large = { compaction: budget, compactPrompts: compactions(), shownBefore, shown: shownAfter.length };
@@ -376,62 +390,103 @@ try {
   await quietPeriod();
   if (compactions() !== 1) report.failures.push("The cache expiry compacted the session that the budget compacted.");
 
-  const runTurn = async (text: string) => {
-    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text }));
+  const runTurn = async (agentId: string, text: string) => {
+    await runCauseEffect(agents.sendMessage({ agentId, text }));
     await waitFor(`the message "${text}" to end`, () => {
-      const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === text);
-      return found && found.status === "completed" && idle(agent.id);
+      const found = agents.listQueue(agentId).deliveries.find((item) => item.text === text);
+      return found && found.status === "completed" && idle(agentId);
     });
   };
+  const freshChat = async (name: string) => {
+    const created = await runCauseEffect(
+      agents.createAgent({
+        name,
+        description: "Checks the compaction before the prompt cache expires.",
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage: "SMALL first message.",
+        provider: "claude",
+        model: CLAUDE_MODEL,
+      }),
+    );
+    await waitFor(`the first turn of ${name} to end`, () => idle(created.id));
+    return created;
+  };
+  const completedFor = (agentId: string, label: string, count: number) =>
+    waitFor(label, () => {
+      const compaction = contextState(agentId)?.compaction;
+      return compactions() === count && compaction?.status === "completed" && compaction.afterTokens !== undefined
+        ? compaction
+        : null;
+    });
 
-  await runTurn("SMALL context.");
+  await runTurn(agent.id, "SMALL context.");
   await quietPeriod();
   report.cases.small = { compactPrompts: compactions() };
   if (compactions() !== 1) report.failures.push("A context under the budget ceiling was compacted.");
 
-  // The STUBBORN budget compaction leaves 611K tokens, so the session is still large when the cache expires.
-  await runTurn("Large STUBBORN context.");
-  const cacheExpiry = await completedCompaction("the compaction before the cache expires", 3);
+  await runTurn(agent.id, "Large STUBBORN context.");
+  await quietPeriod();
+  const advisories = errors.filter(
+    (error) => error.agentId === agent.id && error.code === "context_rotation_recommended",
+  ).length;
+  report.cases.regrowth = { compactPrompts: compactions(), advisories };
+  if (compactions() !== 1)
+    report.failures.push(`A Reporter chat was compacted automatically ${compactions()} times, not once.`);
+  if (advisories === 0) report.failures.push("Marion Agent did not advise a fresh chat after the compaction.");
+
+  const expiry = await freshChat("Expiry");
+  await runTurn(expiry.id, "Large FAIL-COMPACT context.");
+  const cacheExpiry = await completedFor(expiry.id, "the compaction before the cache expires", 3);
   report.cases.cacheExpiry = { compaction: cacheExpiry, compactPrompts: compactions() };
   if (cacheExpiry.reason !== "cacheExpiry") report.failures.push(`The compaction reason is ${cacheExpiry.reason}.`);
   if (cacheExpiry.beforeTokens !== LARGE_TOKENS)
     report.failures.push(`The cache expiry compaction started at ${cacheExpiry.beforeTokens} tokens.`);
   if (cacheExpiry.afterTokens !== COMPACTED_TOKENS)
     report.failures.push(`The cache expiry compaction ended at ${cacheExpiry.afterTokens} tokens.`);
+  await runTurn(expiry.id, "Large context after the cache expiry compaction.");
+  await quietPeriod();
+  if (compactions() !== 3)
+    report.failures.push(`The chat compacted before the cache expiry was compacted again: ${compactions()}.`);
 
-  // From here the session stays at 611K tokens: the budget waits for growth after a compaction that did not
-  // shrink it, so only the cache expiry could compact it.
-  await runTurn("Large STUBBORN context with the SHORT-CACHE of 5 minutes.");
+  const short = await freshChat("Short");
+  await runTurn(short.id, "Large FAIL-COMPACT context with the SHORT-CACHE of 5 minutes.");
   await quietPeriod();
   report.cases.fiveMinutes = { compactPrompts: compactions() };
   if (compactions() !== 4) report.failures.push(`A thread with the 5 minute cache gave ${compactions()} compactions.`);
 
-  await runTurn("Large STUBBORN context again.");
-  await runTurn("Next message before the cache time ends.");
+  const cancel = await freshChat("Cancel");
+  await runTurn(cancel.id, "Large FAIL-COMPACT context.");
+  await runTurn(cancel.id, "Next message before the cache time ends.");
   report.cases.cancelled = { compactPrompts: compactions() };
-  if (compactions() !== 4) report.failures.push("A new turn did not cancel the armed compaction.");
-  await waitFor("the second compaction before the cache expires", () => compactions() === 5);
+  if (compactions() !== 5) report.failures.push("A new turn did not cancel the armed compaction.");
+  await waitFor("the compaction before the cache expires after the next message", () => compactions() === 6);
 
+  const quiet = await freshChat("Quiet");
   compactionSwitch = false;
-  await runTurn("Large STUBBORN context with the switch off.");
+  await runTurn(quiet.id, "Large FAIL-COMPACT context with the switch off.");
   await quietPeriod();
   compactionSwitch = true;
-  await runTurn("Large STUBBORN context, then the switch goes off before the timer.");
+  await runTurn(quiet.id, "Large context, then the switch goes off before the timer.");
   compactionSwitch = false;
   await quietPeriod();
   report.cases.switchedOff = { compactPrompts: compactions() };
-  if (compactions() !== 6)
-    report.failures.push(`With the setting off, Claude got ${compactions()} compactions, not 6.`);
+  if (compactions() !== 7)
+    report.failures.push(`With the setting off, Claude got ${compactions()} compactions, not 7.`);
   compactionSwitch = true;
 
   const beforeBackground = compactions();
-  await runTurn("Large STUBBORN context while BACKGROUND work runs.");
+  await runTurn(quiet.id, "Large context while BACKGROUND work runs.");
   await quietPeriod();
   report.cases.backgroundWork = { compactPrompts: compactions() };
   if (compactions() !== beforeBackground)
     report.failures.push("A thread was compacted while Claude ran background work.");
 
-  const agentErrors = errors.filter((error) => error.agentId === agent.id).map((error) => error.message);
+  const agentErrors = errors
+    .filter(
+      (error) => error.agentId !== null && !EXPECTED_CODES.has(error.code) && error.message !== FAILED_COMPACTION_TEXT,
+    )
+    .map((error) => error.message);
   report.cases.errors = agentErrors;
   if (agentErrors.length > 0) report.failures.push(`Errors: ${JSON.stringify(agentErrors)}.`);
 
@@ -446,8 +501,8 @@ try {
       model: CLAUDE_MODEL,
     }),
   );
-  await waitFor("the first turn of the helper to end", () => idle(helper.id) && idle(agent.id));
-  await runTurn("Large context, then the other agent reaches the usage limit.");
+  await waitFor("the first turn of the helper to end", () => idle(helper.id) && idle(quiet.id));
+  await runTurn(quiet.id, "Large context, then the other agent reaches the usage limit.");
   const beforeLimit = compactions();
   await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "USAGE-LIMIT reached." }));
   await waitFor("the usage limit", () =>

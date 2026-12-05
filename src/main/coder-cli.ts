@@ -7,6 +7,8 @@ import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-ru
 import {
   HEADLESS_CLAUDE_ENVIRONMENT,
   HEADLESS_SUBAGENT_RULE,
+  headlessCodexArgs,
+  headlessGeminiPrompt,
   type UnfinishedSubagent,
   unfinishedSubagents,
 } from "../backend/agent/coder-subagent-guard";
@@ -66,6 +68,7 @@ function coderArgs(input: CoderCommandInput): string[] {
         input.model,
         "-c",
         `model_reasoning_effort="${input.effort}"`,
+        ...headlessCodexArgs(),
         ...(input.fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox", "workspace-write"]),
         "--skip-git-repo-check",
         ...(input.resumeId ? ["resume", input.resumeId] : []),
@@ -74,7 +77,7 @@ function coderArgs(input: CoderCommandInput): string[] {
     case "gemini":
       return [
         "-p",
-        input.prompt,
+        headlessGeminiPrompt(input.prompt),
         "-m",
         input.model,
         "--approval-mode",
@@ -165,11 +168,13 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
       if (isString(line.message)) error = line.message;
       else if (isDynamicRecord(line.error) && isString(line.error.message)) error = line.error.message;
     }
+    const unfinished = unfinishedSubagents(provider, lines);
     return {
       text: text || (lines.length === 0 ? stdout.trim() : ""),
       sessionId,
       error,
       usage: usageOf(provider, model, lines),
+      ...(unfinished.length > 0 ? { unfinishedSubagents: unfinished } : {}),
     };
   }
   const geminiLines = lines.length > 0 ? lines : jsonLines(stdout);
