@@ -1169,6 +1169,11 @@ export function createConversationViewScope(props: ConversationProps) {
     if (open) openScreenshotPicker();
     else setScreenshotPicker(null);
   };
+  const toggleScreenshotPicker = (): boolean => {
+    if (!screenshotPickerOpen()) return openScreenshotPicker();
+    setScreenshotPicker(null);
+    return true;
+  };
   async function attachScreenshot(name: string): Promise<void> {
     const target = screenshotPicker() ?? currentTarget();
     if (!target) return;
@@ -1934,7 +1939,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const screenshotListener = createRecentScreenshotsKeyHandler({
       matches: isScreenshotShortcut,
       covered: () => props.workspaceCovered === true,
-      open: openScreenshotPicker,
+      open: toggleScreenshotPicker,
     });
     keyboardWindow.addEventListener("keydown", screenshotListener, true);
     keyboardTarget.addEventListener("keydown", threadListener);

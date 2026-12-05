@@ -29,8 +29,8 @@ export function ChartTooltipContent(
   const { t } = useText();
   const rows = () =>
     (props.payload ?? [])
-      .filter((item) => typeof item.value === "number" && Number(item.value) > 0)
       .map((item) => ({ key: String(item.dataKey ?? item.name ?? ""), value: Number(item.value) }))
+      .filter((row) => Number.isFinite(row.value) && row.value > 0)
       .sort((a, b) => b.value - a.value);
   return (
     <Show when={props.active && rows().length > 0}>

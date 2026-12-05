@@ -54,3 +54,8 @@
 :is(.ui-chart, .ui-chart *):focus:not(:focus-visible) {
   outline: none;
 }
+.ui-chart [tabindex]:focus-visible {
+  outline: 2px solid var(--marion-border-focus);
+  outline-offset: 2px;
+  border-radius: var(--marion-radius-sm);
+}

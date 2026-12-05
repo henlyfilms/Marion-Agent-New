@@ -243,4 +243,98 @@ describe("offline-prompt-queue", () => {
     expect(scopeA.items()).toEqual([]);
     expect(scopeB.items()).toEqual([]);
   });
+
+  it("sends one request when the view remounts while the first send is in flight", async () => {
+    const storage = createMemoryStorage();
+    let idCounter = 0;
+    const offline = createOfflinePromptQueue({
+      storage,
+      isOnline: () => false,
+      makeId: () => `held-${++idCounter}`,
+      send: async () => ({ messageId: "unused" }),
+    });
+    offline.enqueue({ serverId: "local", agentId: "kanye", text: "held", attachmentsCount: 0 });
+    offline.enqueue({ serverId: "local", agentId: "kanye", text: "after", attachmentsCount: 0 });
+
+    const sent: string[] = [];
+    let started!: () => void;
+    const firstStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let release!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const send = async (item: OfflinePromptItem) => {
+      sent.push(item.clientMessageId);
+      if (item.text === "held") {
+        started();
+        await firstGate;
+      }
+      return { messageId: `msg-${item.text}` };
+    };
+    const sentFromFirst = vi.fn();
+    const sentFromRemount = vi.fn();
+
+    const first = createOfflinePromptQueue({ storage, isOnline: () => true, send, onItemSent: sentFromFirst });
+    const firstFlush = first.flush();
+    await firstStarted;
+
+    const remounted = createOfflinePromptQueue({ storage, isOnline: () => true, send, onItemSent: sentFromRemount });
+    const remountFlush = remounted.flush();
+    release();
+    await Promise.all([firstFlush, remountFlush]);
+
+    expect(sent).toEqual(["offline-held-1", "offline-held-2"]);
+    expect(sentFromFirst.mock.calls.length + sentFromRemount.mock.calls.length).toBe(2);
+    expect(storage.getItem(OFFLINE_PROMPT_QUEUE_STORAGE_KEY)).toBeNull();
+    expect(first.syncFromStorage()).toEqual([]);
+    expect(remounted.items()).toEqual([]);
+  });
+
+  it("keeps the item for the remounted view when the in-flight send fails, then sends it once more", async () => {
+    const storage = createMemoryStorage();
+    const offline = createOfflinePromptQueue({
+      storage,
+      isOnline: () => false,
+      makeId: () => "retry",
+      send: async () => ({ messageId: "unused" }),
+    });
+    offline.enqueue({ serverId: "local", agentId: "kanye", text: "retry me", attachmentsCount: 0 });
+
+    const sent: string[] = [];
+    let started!: () => void;
+    const firstStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let release!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let failNext = true;
+    const send = async (item: OfflinePromptItem) => {
+      sent.push(item.clientMessageId);
+      if (!failNext) return { messageId: "ok" };
+      failNext = false;
+      started();
+      await firstGate;
+      return { error: "Network disconnected" };
+    };
+
+    const first = createOfflinePromptQueue({ storage, isOnline: () => true, send });
+    const firstFlush = first.flush();
+    await firstStarted;
+    const remounted = createOfflinePromptQueue({ storage, isOnline: () => true, send });
+    const remountFlush = remounted.flush();
+    release();
+    await Promise.all([firstFlush, remountFlush]);
+
+    expect(sent).toEqual(["offline-retry"]);
+    expect(remounted.syncFromStorage().map((item) => item.text)).toEqual(["retry me"]);
+
+    await remounted.flush();
+    expect(sent).toEqual(["offline-retry", "offline-retry"]);
+    expect(remounted.items()).toEqual([]);
+    expect(storage.getItem(OFFLINE_PROMPT_QUEUE_STORAGE_KEY)).toBeNull();
+  });
 });
