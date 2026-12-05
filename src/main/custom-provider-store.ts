@@ -12,11 +12,15 @@ import type {
 } from "@marion/contracts/ipc";
 import {
   CUSTOM_PROVIDER_HARNESSES,
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  CUSTOM_PROVIDER_LIMITS,
+  customProviderHarnessOf,
+  implicitCustomProviderHarness,
   isCustomProviderContextWindow,
   isCustomProviderInputs,
   isCustomProviderMaxOutput,
   isCustomProviderModelEfforts,
+  isOllamaEndpoint,
+  mergeDiscoveredModels,
   sameCustomProviderOrigin,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
@@ -25,6 +29,7 @@ import { Effect, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
+import { cachedOllamaDiscovery, discoverOllamaModels, OLLAMA_DISCOVERY_TIMEOUT_MS } from "../backend/ollama-http";
 import { type CustomProviderConfig, customProviderSecretValues } from "../backend/opencode-config";
 
 export class CustomProviderFailure extends Schema.TaggedError<CustomProviderFailure>()("CustomProviderFailure", {
@@ -56,6 +61,7 @@ const entrySchema = z.object({
   models: z.array(modelSchema),
   secret: z.string().nullish(),
   harness: z.enum(CUSTOM_PROVIDER_HARNESSES).optional().catch(undefined),
+  hiddenModels: z.array(z.string()).max(CUSTOM_PROVIDER_LIMITS.discoveredModels).optional().catch(undefined),
 });
 
 const fileSchema = z.object({ version: z.literal(1), providers: z.array(entrySchema) });
@@ -126,15 +132,25 @@ export class CustomProviderStore {
   }
 
   list(): CustomProviderSummary[] {
-    return this.#entries.map(({ stored, secret }) => ({
-      id: stored.id,
-      name: stored.name,
-      baseUrl: stored.baseUrl,
-      hasApiKey: Boolean(secret?.apiKey),
-      headerNames: (secret?.headers ?? []).map((header) => header.name),
-      models: stored.models.map(copyModel),
-      harness: harnessOf(stored),
-    }));
+    return this.#entries.map(({ stored, secret }) => {
+      const discovery = isOllamaEndpoint(stored) ? cachedOllamaDiscovery(stored) : undefined;
+      return {
+        id: stored.id,
+        name: stored.name,
+        baseUrl: stored.baseUrl,
+        hasApiKey: Boolean(secret?.apiKey),
+        headerNames: (secret?.headers ?? []).map((header) => header.name),
+        models: stored.models.map(copyModel),
+        harness: harnessOf(stored),
+        ...(stored.hiddenModels?.length ? { hiddenModels: [...stored.hiddenModels] } : {}),
+        ...(discovery
+          ? {
+              discoveredModels: discovery.models.map(copyModel),
+              discovery: discovery.online ? ("online" as const) : ("offline" as const),
+            }
+          : {}),
+      };
+    });
   }
 
   configs(): readonly CustomProviderConfig[] {
@@ -143,10 +159,26 @@ export class CustomProviderStore {
       name: stored.name,
       baseUrl: stored.baseUrl,
       apiKey: secret?.apiKey ?? null,
-      models: stored.models.map(copyModel),
+      models: modelsOf(stored),
       headers: secret?.headers ?? [],
       harness: harnessOf(stored),
     }));
+  }
+
+  refreshDiscoveredModels(timeoutMs: number = OLLAMA_DISCOVERY_TIMEOUT_MS): Effect.Effect<CustomProviderSummary[]> {
+    const targets = this.#entries.filter(({ stored }) => isOllamaEndpoint(stored));
+    return Effect.forEach(
+      targets,
+      ({ stored, secret }) =>
+        discoverOllamaModels(
+          { id: stored.id, baseUrl: stored.baseUrl, apiKey: secret?.apiKey ?? null, headers: secret?.headers ?? [] },
+          timeoutMs,
+        ),
+      { concurrency: "unbounded", discard: true },
+    ).pipe(
+      Effect.andThen(Effect.sync(() => this.list())),
+      Effect.withSpan("CustomProviderStore.refreshDiscoveredModels"),
+    );
   }
 
   save(input: SaveCustomProviderInput): Effect.Effect<CustomProviderSummary[], CustomProviderFailure> {
@@ -164,7 +196,8 @@ export class CustomProviderStore {
             baseUrl: input.baseUrl,
             models: input.models.map(copyModel),
             secret: secret ? this.#cipher.encrypt(JSON.stringify(secret)).toString("base64") : null,
-            ...storedHarness(input.harness),
+            ...storedHarness(input.harness, input),
+            ...storedHiddenModels(input.hiddenModels),
           },
           secret,
         },
@@ -191,7 +224,8 @@ export class CustomProviderStore {
           baseUrl: input.baseUrl,
           models: input.models.map(copyModel),
           secret: sealed,
-          ...storedHarness(input.harness ?? current.stored.harness),
+          ...storedHarness(input.harness ?? current.stored.harness, input),
+          ...storedHiddenModels(input.hiddenModels ?? current.stored.hiddenModels),
         },
         secret,
       };
@@ -283,11 +317,28 @@ export class CustomProviderStore {
 }
 
 function harnessOf(stored: StoredEntry): CustomProviderHarness {
-  return stored.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+  return customProviderHarnessOf(stored);
 }
 
-function storedHarness(harness: CustomProviderHarness | undefined): { harness?: CustomProviderHarness } {
-  return harness && harness !== DEFAULT_CUSTOM_PROVIDER_HARNESS ? { harness } : {};
+function storedHarness(
+  harness: CustomProviderHarness | undefined,
+  address: { id: string; name: string; baseUrl: string },
+): { harness?: CustomProviderHarness } {
+  return harness && harness !== implicitCustomProviderHarness(address) ? { harness } : {};
+}
+
+function storedHiddenModels(hidden: readonly string[] | undefined): { hiddenModels?: string[] } {
+  return hidden?.length ? { hiddenModels: [...new Set(hidden)] } : {};
+}
+
+function modelsOf(stored: StoredEntry): CustomProviderModel[] {
+  const saved = stored.models.map(copyModel);
+  if (!isOllamaEndpoint(stored)) return saved;
+  const discovered = cachedOllamaDiscovery(stored)?.models ?? [];
+  return mergeDiscoveredModels(saved, discovered, stored.hiddenModels).slice(
+    0,
+    CUSTOM_PROVIDER_LIMITS.discoveredModels,
+  );
 }
 
 function copyModel(model: z.infer<typeof modelSchema>): CustomProviderModel {

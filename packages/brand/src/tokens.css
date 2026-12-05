@@ -405,6 +405,14 @@
   --marion-provider-current: var(--marion-text-primary);
 }
 
+[data-provider="ollama"],
+[data-provider="qwen"],
+[data-provider="llama"],
+[data-provider="gemma"],
+[data-provider="phi"] {
+  --marion-provider-current: var(--marion-text-primary);
+}
+
 [data-provider="acp"] {
   --marion-provider-current: var(--marion-text-primary);
 }

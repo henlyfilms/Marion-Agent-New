@@ -1027,6 +1027,7 @@ const marionApi: MarionDesktopApi = {
     save: decodeCustomProviderResult,
     delete: decodeCustomProviderResult,
     update: decodeCustomProviderResult,
+    refreshModels: decodeCustomProviders,
   }),
   acpRegistry: bridgeGroup(IPC_ENDPOINTS.acpRegistry, {
     search: decodeRegistryEntries,

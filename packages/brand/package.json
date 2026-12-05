@@ -17,6 +17,7 @@
     "./file-reference": "./src/file-reference.ts",
     "./app-logo-shape": "./src/app-logo-shape.ts",
     "./provider-logo-shape": "./src/provider-logo-shape.ts",
+    "./model-family": "./src/model-family.ts",
     "./connector-mark-shape": "./src/connector-mark-shape.ts"
   },
   "scripts": {

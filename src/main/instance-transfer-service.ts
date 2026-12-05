@@ -27,7 +27,6 @@ import {
   type CreateRoutineInput,
   type CustomAgentSummary,
   type CustomProviderSummary,
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type ExportInstanceInput,
   INSTANCE_TRANSFER_LIMITS,
   type InstanceExportResult,
@@ -35,6 +34,7 @@ import {
   type InstanceTransferPreview,
   type InstanceTransferResult,
   type InstanceTransferSummary,
+  implicitCustomProviderHarness,
   isAgentImportKey,
   isAvatarColor,
   isChannelBrowser,
@@ -701,7 +701,7 @@ export class InstanceTransferService {
         baseUrl: redact.url(provider.name, provider.baseUrl),
         models: provider.models,
         needsApiKey: provider.hasApiKey,
-        ...(provider.harness && provider.harness !== DEFAULT_CUSTOM_PROVIDER_HARNESS
+        ...(provider.harness && provider.harness !== implicitCustomProviderHarness(provider)
           ? { harness: provider.harness }
           : {}),
       })),

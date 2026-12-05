@@ -2357,6 +2357,7 @@ export async function createApplicationServices({
   });
   modelReasoningWait = Effect.runFork(
     Effect.gen(function* () {
+      yield* customProviderChanges.refreshModels().pipe(Effect.ignore);
       for (const wait of MODEL_REASONING_RETRY_WAITS_MS) {
         yield* Effect.sleep(wait);
         const { changed, unreachable } = yield* modelReasoning.refresh();

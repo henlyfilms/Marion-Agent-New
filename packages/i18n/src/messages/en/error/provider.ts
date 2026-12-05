@@ -637,6 +637,16 @@ export const messages = defineMessages("error.provider", {
   "error.provider.registryInstallFailed": "The agent installation failed. The previous installation is unchanged.",
   "error.provider.hermesInstallFailed": "Hermes Agent did not install. Try again, or use the install guide.",
   "error.provider.hermesNeedsGitCurl": "Hermes Agent needs git and curl. Install them, then try again.",
+  "error.provider.ollamaOffline": "Ollama is not running at {url}. Start Ollama, then try again.",
+  "error.provider.ollamaModelMissing":
+    "Ollama does not have the model {model}. Run `ollama pull {model}` on this Mac, or choose another model.",
+  "error.provider.ollamaRequestFailed": "Ollama could not answer for {model}. {detail}",
+  "error.provider.ollamaNoEndpoint": "No Ollama endpoint serves {model}. Add it in Settings > Custom provider.",
+  "error.provider.ollamaBusy": "This Ollama chat is still answering. Wait for it, or stop it.",
+  "error.provider.ollamaEmptyInput": "Ollama needs text or an image.",
+  "error.provider.ollamaUnknownSession": "Ollama does not know this chat session.",
+  "error.provider.ollamaStopped": "Ollama stopped.",
+  "error.provider.ollamaMethodUnsupported": "Ollama does not support {method}.",
   "error.provider.registryRemoveBusy":
     "Wait for the agent installation and active ACP work to finish before you remove it.",
 });
