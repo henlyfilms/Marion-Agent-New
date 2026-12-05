@@ -1,0 +1,7 @@
+### Added
+
+- Settings → Updates follows each GitHub release build from queued to building, with an expected
+  finish time from recent builds. It then shows ready to install, failed, canceled, replaced by a
+  newer build, or status unavailable.
+- Marion Agent shows one desktop notice when a new version is ready to install. It does not show
+  the notice again after a restart, and never for a canceled or replaced build.

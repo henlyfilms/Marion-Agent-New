@@ -314,6 +314,11 @@ import { startAccountLog, startAgentLog, startProviderLog } from "./provider-log
 import { toProviderRuntimeFailure } from "./provider-runtime-effects";
 import { ProviderRuntimeManager, providerRuntimeRoot, runtimeTarget } from "./provider-runtime-manager";
 import { ProviderUseSettingsStore } from "./provider-use-settings-store";
+import {
+  createReleaseReadyNoticeStore,
+  RELEASE_READY_NOTICE_FILE,
+  type ReleaseReadyNoticeStore,
+} from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
 import { sendToRenderer } from "./renderer-ipc";
@@ -590,6 +595,7 @@ export interface ApplicationServices {
   appearance: AppearanceService;
   interfaceSize: InterfaceSizeService;
   notificationPreference: NotificationPreferenceStore;
+  releaseReadyNotice: ReleaseReadyNoticeStore;
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   modelDefaults: ModelDefaultsPreferenceStore;
@@ -1013,6 +1019,7 @@ export async function createApplicationServices({
   const notificationPreference = new NotificationPreferenceStore(
     join(app.getPath("userData"), NOTIFICATION_PREFERENCE_FILE),
   );
+  const releaseReadyNotice = createReleaseReadyNoticeStore(join(app.getPath("userData"), RELEASE_READY_NOTICE_FILE));
   const busyMessageMode = new BusyMessageModePreferenceStore(
     join(app.getPath("userData"), BUSY_MESSAGE_MODE_PREFERENCE_FILE),
   );
@@ -1070,6 +1077,7 @@ export async function createApplicationServices({
       logoColor.load(),
       interfaceSize.load(),
       notificationPreference.load(),
+      releaseReadyNotice.load(),
       busyMessageMode.load(),
       agentMemoryLimit.load(),
       agentNotificationLevels.load(),
@@ -2979,6 +2987,7 @@ export async function createApplicationServices({
     appearance,
     interfaceSize,
     notificationPreference,
+    releaseReadyNotice,
     busyMessageMode,
     agentDefaults,
     modelDefaults,

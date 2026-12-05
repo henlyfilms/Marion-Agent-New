@@ -6,6 +6,7 @@ export const messages = defineMessages("notification", {
   "notification.needsBrowserStep": "Needs you to finish a step in the browser.",
   "notification.needsApprovalFor": "Needs your approval: {action}",
   "notification.finished": "Finished working.",
+  "notification.updateReady": "Marion Agent {version} is ready to install.",
   "notification.workflowApproval": "A step waits for your approval.",
   "notification.workflowOutput": "A workflow has a new result.",
   "notification.failed": "Stopped with an error.",

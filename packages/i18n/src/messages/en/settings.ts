@@ -603,6 +603,23 @@ export const messages = defineMessages("settings", {
   "settings.updates.releaseBuild.descriptionWithCommit":
     "Building “{commit}”. Marion Agent will check automatically once it ships.",
   "settings.updates.releaseBuild.view": "View build",
+  "settings.updates.releaseBuild.eta": "Usually ready by {time}.",
+  "settings.updates.releaseBuild.readyTitle": "New update built",
+  "settings.updates.releaseBuild.readyDescription":
+    "Marion Agent checks for it now. It shows here when it can install.",
+  "settings.updates.releaseBuild.installableTitle": "New update ready to install",
+  "settings.updates.releaseBuild.installableDescription": "Install it with the button below.",
+  "settings.updates.releaseBuild.failedTitle": "Update build failed on GitHub",
+  "settings.updates.releaseBuild.failedDescription":
+    "No new version was published. The current version keeps working. Open the build to see the error.",
+  "settings.updates.releaseBuild.canceledTitle": "Update build canceled",
+  "settings.updates.releaseBuild.canceledDescription": "The build was stopped on GitHub. No new version was published.",
+  "settings.updates.releaseBuild.supersededTitle": "Update build replaced",
+  "settings.updates.releaseBuild.supersededDescription":
+    "A newer change started a new build. Marion Agent waits for that one.",
+  "settings.updates.releaseBuild.unavailableTitle": "Build status unavailable",
+  "settings.updates.releaseBuild.unavailableDescription":
+    "Marion Agent cannot reach GitHub now. It tries again soon. Open the build to check it yourself.",
   "settings.voice.dictation.section": "Dictation",
   "settings.voice.dictationShortcut.title": "Dictation shortcut",
   "settings.voice.dictationShortcut.description": "Press these keys to start or stop dictation.",

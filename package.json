@@ -138,6 +138,7 @@
     "test:cloud-folder-trust": "bun scripts/cloud-folder-trust-e2e.ts",
     "test:coder-folder-access": "bun scripts/coder-folder-access-e2e.ts",
     "test:builder-location": "bun scripts/builder-location-e2e.ts",
+    "test:release-build-tracking": "bun scripts/release-build-tracking-e2e.ts",
     "test:private-chat": "bun scripts/private-chat-e2e.ts",
     "test:browser:google-live": "bun scripts/browser-smoke.ts --google-live",
     "test:browser:whatsapp-live": "bun scripts/browser-smoke.ts --whatsapp-live",

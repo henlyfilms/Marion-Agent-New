@@ -147,6 +147,7 @@ import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { failureGroup, OutageMonitor } from "./outage-monitor";
 import { flushMainLog, startMainLog } from "./provider-log";
+import { createReleaseReadyNotifier } from "./release-ready-notifier";
 import { createRendererForwarders } from "./renderer-forwarders";
 import { sendToRenderer } from "./renderer-ipc";
 import { RoutineWake } from "./routine-wake";
@@ -1238,6 +1239,20 @@ if (!hasSingleInstanceLock) {
       built.passwordManagers.onChanged(forwardPasswordManagerStatus);
       built.vault.onChanged(forwardVaultState);
       updater.on("status", forwardUpdateStatus);
+      const notifyReleaseReady = createReleaseReadyNotifier({
+        store: built.releaseReadyNotice,
+        show: (version) => {
+          if (!built.notificationPreference.get().desktopNotifications || !Notification.isSupported()) return;
+          const notification = new Notification({
+            title: APP_DISPLAY_NAME,
+            body: language.translate("notification.updateReady", { version }),
+          });
+          notification.on("click", reopenMainWindow);
+          showRetainedNotification(notification);
+        },
+        onWriteFailed: (error) => logger.warn("Unable to save the update notice:", toLogValue(error)),
+      });
+      updater.on("status", (status) => void notifyReleaseReady(status));
       updater.on("status", (status) => {
         if (!shutdownStarted || status.errorCode !== "install_failed") return;
         logger.error("Marion Agent update install failed after shutdown preparation and will restart now.");
