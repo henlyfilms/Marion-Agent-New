@@ -107,6 +107,8 @@ export function statsWeekday(day: number, text: StatsText, style: "long" | "narr
 type StatsCountKey =
   | "stats.count.chats"
   | "stats.count.runs"
+  | "stats.count.turns"
+  | "stats.count.builderRuns"
   | "stats.count.messages"
   | "stats.count.activeDays"
   | "stats.count.agents"
@@ -126,4 +128,43 @@ export function statsDayDetails(day: MarionStatsDay, text: StatsText): string[] 
 
 export function statsLevel(value: number, max: number): number {
   return value === 0 ? 0 : Math.min(4, Math.max(1, Math.ceil((value / Math.max(1, max)) * 4)));
+}
+
+export function statsShares(values: readonly number[]): number[] {
+  const total = values.reduce((sum, value) => sum + Math.max(0, value), 0);
+  if (total <= 0) return values.map(() => 0);
+  const exact = values.map((value) => (Math.max(0, value) / total) * 100);
+  const shares = exact.map(Math.floor);
+  const order = exact
+    .map((value, index) => ({ index, rest: value - Math.floor(value) }))
+    .sort((a, b) => b.rest - a.rest || a.index - b.index);
+  let missing = 100 - shares.reduce((sum, share) => sum + share, 0);
+  for (const { index } of order) {
+    if (missing <= 0) break;
+    shares[index] = (shares[index] ?? 0) + 1;
+    missing--;
+  }
+  return shares;
+}
+
+export interface StatsBarLayout {
+  bar: number;
+  gap: number;
+  offset: number;
+}
+
+export function statsBarLayout(width: number, count: number, preferredGap = 3): StatsBarLayout | null {
+  const room = Math.floor(width);
+  if (count <= 0 || room <= 0) return null;
+  const gap = room >= count * (preferredGap + 2) ? preferredGap : room >= count * 2 ? 1 : 0;
+  const bar = Math.floor((room - gap * (count - 1)) / count);
+  if (bar < 1) return null;
+  return { bar, gap, offset: Math.floor((room - bar * count - gap * (count - 1)) / 2) };
+}
+
+export function statsBarIndex(x: number, width: number, count: number, layout: StatsBarLayout | null): number {
+  if (count <= 0 || width <= 0) return -1;
+  const pitch = layout ? layout.bar + layout.gap : width / count;
+  const start = layout ? layout.offset : 0;
+  return Math.min(count - 1, Math.max(0, Math.floor((x - start + (layout ? layout.gap / 2 : 0)) / pitch)));
 }

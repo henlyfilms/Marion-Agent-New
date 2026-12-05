@@ -685,6 +685,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               autoApprove={props.agentAutoApproves}
               onUpdatePermissions={props.onUpdateAgentPermissions}
               computerUseEditable={props.server !== undefined}
+              privateChatEditable={props.server !== undefined}
               automationEditable={props.server !== undefined}
               busyMessageModeEditable={props.server !== undefined}
               busyMessageDefaultIsHost={false}

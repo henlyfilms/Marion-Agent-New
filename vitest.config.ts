@@ -34,6 +34,7 @@ export default defineConfig({
             "src/renderer/**/*.test.ts",
             "scripts/**/*.test.ts",
             "packages/logging/**/*.test.ts",
+            "packages/ui/src/**/*.test.ts",
           ],
           exclude: [...configDefaults.exclude, "**/*.dom.test.ts"],
         },

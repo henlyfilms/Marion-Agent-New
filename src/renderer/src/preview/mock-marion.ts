@@ -86,6 +86,7 @@ import {
   changeUniversalMemory,
   channelFolderCoverage,
   createMcpServerId,
+  customProviderHarnessOf,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_AGENT_MEMORY_LIMIT,
@@ -98,7 +99,6 @@ import {
   DEFAULT_CACHE_EXPIRY_COMPACTION,
   DEFAULT_CLAUDE_COMPACT_WINDOW,
   DEFAULT_CLAUDE_USER_SETUP,
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   DEFAULT_LINUX_COMPUTER_SETTINGS,
@@ -125,6 +125,7 @@ import {
   hostMemoryReview,
   hostRemoteChatContent,
   hostSkillLearning,
+  implicitCustomProviderHarness,
   isAgentMemoryLimit,
   isAgentSummary,
   isClaudeCompactWindowTokens,
@@ -136,7 +137,6 @@ import {
   type LinuxComputerOverview,
   type LinuxComputerSettings,
   LOCAL_SERVER_ID,
-  MAC_ACCESS_ITEMS,
   MARION_LIFE_ENDPOINT,
   type MachineAlertSettings,
   type MacPermissionId,
@@ -338,7 +338,7 @@ function mockTurnTrace(turnId: string, endedAt: Date): ConversationTurnTrace {
 }
 
 function mockCustomProviderModels(provider: CustomProviderSummary): ClientAgentModelOption[] {
-  const harness = provider.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+  const harness = customProviderHarnessOf(provider);
   return provider.models.map((model) => {
     const efforts = model.reasoningEfforts ?? (harness === "pi" ? [] : (["low", "medium", "high"] as const));
     return {
@@ -1434,6 +1434,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     getChatWindows: async () => [],
     onChatWindows: () => () => undefined,
     onQuitShortcutHint: () => () => undefined,
+    onEditCommand: () => () => undefined,
     browserDock: {
       publishPresentation: async () => undefined,
       getPresentation: async () => null,
@@ -1482,7 +1483,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     },
     macAutomation: {
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
-      requestAll: async () => MAC_ACCESS_ITEMS.map((item) => ({ item, status: "granted" })),
+      requestItem: async (item) => ({ item, status: "granted" }),
+      accessState: async () => "granted",
     },
     linuxComputer: (() => {
       let overview: LinuxComputerOverview = {
@@ -1957,6 +1959,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     sessions: createMockSessions(),
     customProviders: {
       list: async () => clone(customProviders),
+      refreshModels: async () => clone(customProviders),
       save: async (input) => {
         if (customProviders.some((provider) => provider.id === input.id)) {
           throw new Error("An endpoint with this provider ID is already saved. Remove it first, or use another ID.");
@@ -1970,7 +1973,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             hasApiKey: input.apiKey !== null,
             headerNames: input.headers.map((header) => header.name),
             models: input.models.map((model) => ({ ...model })),
-            harness: input.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
+            harness: input.harness ?? implicitCustomProviderHarness(input),
+            ...(input.hiddenModels ? { hiddenModels: [...input.hiddenModels] } : {}),
           },
         ];
         emitAgentEvent({ type: "status", status: clone(agentStatus) });
@@ -2004,7 +2008,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
                 hasApiKey: input.apiKey !== undefined || keepsKey,
                 headerNames,
                 models: input.models.map((model) => ({ ...model })),
-                harness: input.harness ?? stored.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
+                harness: input.harness ?? stored.harness ?? implicitCustomProviderHarness(input),
+                ...(input.hiddenModels ? { hiddenModels: [...input.hiddenModels] } : {}),
               }
             : provider,
         );
@@ -2681,6 +2686,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
           chatColor,
           avatarShape,
           avatarStemColor,
+          privateChat,
           ...updates
         } = input;
         const updated: ClientAgentSummary = { ...current, ...updates };
@@ -2698,6 +2704,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         else if (busyMessageMode) updated.busyMessageMode = busyMessageMode;
         if (taskLimit === null) delete updated.taskLimit;
         else if (taskLimit) updated.taskLimit = taskLimit;
+        if (privateChat === false) delete updated.privateChat;
+        else if (privateChat) updated.privateChat = true;
         if (chatColor === null) delete updated.chatColor;
         else if (chatColor) updated.chatColor = chatColor;
         if (avatarShape === null) delete updated.avatarShape;

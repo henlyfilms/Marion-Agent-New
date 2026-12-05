@@ -17,7 +17,9 @@ import type {
 } from "../backend/agent/personal-tools";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
+import { classifyClaudeCliFailure, classifyClaudeSpawnError, claudeCliFailureText } from "./claude-cli-failure";
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
+import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
@@ -92,6 +94,7 @@ export class CoderRelay implements CoderHost {
   readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #sessions = new Map<string, string>();
+  readonly #folderTurns = new CoderFolderTurns();
 
   constructor(options: CoderRelayOptions) {
     this.waiting = new ParkedCoderRequests(join(dirname(options.path), "marion-coder-waiting-v1.json"));
@@ -198,6 +201,10 @@ export class CoderRelay implements CoderHost {
       );
   }
 
+  folderBusy(folder: string): boolean {
+    return this.#folderTurns.waiting(folder);
+  }
+
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
     return [...this.#runs.values()].map(({ runId, agentId, folder, provider }) => ({
       runId,
@@ -218,9 +225,8 @@ export class CoderRelay implements CoderHost {
     const sessionKey = createHash("sha256")
       .update(JSON.stringify([run.agentId, run.provider, run.folder]))
       .digest("hex");
-    const resumeId = run.newSession
-      ? null
-      : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
+    const resumeId = () =>
+      run.newSession ? null : (this.#sessions.get(sessionKey) ?? this.#checkpoints.get().sessions[sessionKey] ?? null);
     const controller = new AbortController();
     if (this.#runs.has(runId) || this.#recovery.get().runs[runId]) {
       return yield* new ToolOperationFailed({
@@ -302,14 +308,16 @@ export class CoderRelay implements CoderHost {
       );
     }
     const startedAt = Date.now();
+    let resumedFrom: string | null = null;
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
-    const execution = Effect.acquireUseRelease(
+    const launch = Effect.acquireUseRelease(
       this.#mcpConfigFile(run),
-      (mcpConfigFile) =>
-        this.#runner.run(
+      (mcpConfigFile) => {
+        resumedFrom = resumeId();
+        return this.#runner.run(
           coderCommand({
             ...run,
-            resumeId,
+            resumeId: resumedFrom,
             mcpConfigFile,
             addDirs: run.provider === "claude" ? run.addDirs : [],
             fullAccess: this.#fullAccess(),
@@ -318,11 +326,18 @@ export class CoderRelay implements CoderHost {
           run.folder,
           controller.signal,
           progress ? liveUsage(run, progress) : undefined,
-        ),
+        );
+      },
       (mcpConfigFile) =>
         mcpConfigFile === null
           ? Effect.void
           : Effect.promise(() => rm(mcpConfigFile, { force: true }).catch(() => undefined)),
+    );
+    const execution = this.#folderTurns.take(
+      run.folder,
+      Effect.suspend(() =>
+        controller.signal.aborted ? Effect.fail(new Error("The run stopped before it started.")) : launch,
+      ),
     );
     const work = execution.pipe(
       Effect.result,
@@ -332,19 +347,43 @@ export class CoderRelay implements CoderHost {
             ...base,
             status: controller.signal.aborted ? "stopped" : "failed",
             text: "",
-            error: outcome.failure.message.slice(0, ERROR_LIMIT),
+            error: (run.provider === "claude" && !controller.signal.aborted
+              ? claudeCliFailureText(classifyClaudeSpawnError(outcome.failure), outcome.failure.message)
+              : outcome.failure.message
+            ).slice(0, ERROR_LIMIT),
             usage: null,
           });
         const parsed = parseCoderOutput(run.provider, outcome.success.stdout, run.model);
         const failed = outcome.success.exitCode !== 0 || parsed.error !== null;
-        const errorText = parsed.error ?? (outcome.success.stderr.trim() || `Exit code ${outcome.success.exitCode}`);
+        const rawError = parsed.error ?? (outcome.success.stderr.trim() || `Exit code ${outcome.success.exitCode}`);
+        const failure =
+          failed && run.provider === "claude"
+            ? classifyClaudeCliFailure({
+                text: `${rawError}\n${outcome.success.stderr}`,
+                exitCode: outcome.success.exitCode,
+              })
+            : "other";
+        const errorText = failure === "other" ? rawError : claudeCliFailureText(failure, rawError);
+        if (failure === "session-missing" && resumedFrom !== null)
+          return this.#forgetSession(sessionKey).pipe(
+            Effect.as<CoderRunReport>({
+              ...base,
+              status: "failed",
+              text: "",
+              error: errorText.slice(0, ERROR_LIMIT),
+              usage: null,
+            }),
+          );
         const report: CoderRunReport = {
           ...base,
           status: failed ? "failed" : "completed",
           text: parsed.text,
           error: failed ? errorText.slice(0, ERROR_LIMIT) : null,
           usage: parsed.usage,
+          ...(parsed.unfinishedSubagents ? { unfinishedSubagents: parsed.unfinishedSubagents } : {}),
         };
+        if (parsed.unfinishedSubagents && parsed.unfinishedSubagents.length > 0)
+          return this.#forgetSession(sessionKey).pipe(Effect.as(report));
         return parsed.sessionId && isCoderSessionId(parsed.sessionId) && run.provider !== "gemini"
           ? this.#saveSession(sessionKey, parsed.sessionId).pipe(Effect.as(report))
           : Effect.succeed(report);
@@ -393,6 +432,22 @@ export class CoderRelay implements CoderHost {
         Effect.asVoid,
         Effect.catch((failure) =>
           Effect.sync(() => logger.warn("Could not save a coder session checkpoint.", { error: failure.cause })),
+        ),
+      );
+  }
+
+  #forgetSession(key: string): Effect.Effect<void> {
+    this.#sessions.delete(key);
+    if (this.#checkpoints.get().sessions[key] === undefined) return Effect.void;
+    return this.#checkpoints
+      .update(({ sessions }) => {
+        const { [key]: _forgotten, ...remaining } = sessions;
+        return { sessions: remaining };
+      })
+      .pipe(
+        Effect.asVoid,
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("Could not clear a coder session checkpoint.", { error: failure.cause })),
         ),
       );
   }

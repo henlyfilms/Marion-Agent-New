@@ -1,5 +1,7 @@
+import { serializeAttachmentReference } from "@marion/contracts/attachment-references";
 import type { DraftAttachment } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
+import { decodeStoredDrafts, encodeStoredDrafts, withoutDraftAttachments } from "./composer-draft-storage";
 import { transferComposerDraft } from "./composer-draft-transfer";
 import type { ComposerDraft } from "./conversation-types";
 
@@ -161,5 +163,103 @@ describe("transferComposerDraft", () => {
     expect(result.movedText).toBe(false);
     expect(result.movedAttachments).toBe(0);
     expect(result.drafts).toBe(drafts);
+  });
+});
+
+describe("stored composer drafts", () => {
+  const pasted = { ...makeFile("att-paste", "image.png"), previewUrl: "marion-attachment://file/att-paste" };
+  const zip: DraftAttachment = {
+    id: "att-zip",
+    name: "logs.zip",
+    size: 2048,
+    kind: "file",
+    mimeType: "application/zip",
+    previewKind: "none",
+    previewUrl: "marion-attachment://file/att-zip",
+  };
+  const pastedText = `See ${serializeAttachmentReference("image.png", "att-paste")} and the logs`;
+
+  function reload(drafts: Parameters<typeof encodeStoredDrafts>[0], withAttachments = true) {
+    return decodeStoredDrafts(JSON.parse(JSON.stringify(encodeStoredDrafts(drafts, withAttachments))));
+  }
+
+  it("keeps pasted images, binary files and their inline references after a reload", () => {
+    const drafts = {
+      agents: { "agent-a": { text: pastedText, attachments: [pasted, zip], replyToMessageId: null } },
+      channels: { "channel-1": { text: "", attachments: [zip], replyToMessageId: null } },
+      threads: { "agent-a\0thread-1": { text: pastedText, attachments: [pasted], replyToMessageId: null } },
+    };
+
+    const restored = reload(drafts);
+
+    expect(restored.agents["agent-a"]).toEqual({
+      text: pastedText,
+      attachments: [pasted, zip],
+      replyToMessageId: null,
+    });
+    expect(restored.channels["channel-1"]).toEqual({ text: "", attachments: [zip], replyToMessageId: null });
+    expect(restored.threads["agent-a\0thread-1"]).toEqual({
+      text: pastedText,
+      attachments: [pasted],
+      replyToMessageId: null,
+    });
+  });
+
+  it("reads drafts that an older version stored as text only", () => {
+    const restored = decodeStoredDrafts({
+      agents: { "agent-a": { text: "Old draft" } },
+      channels: {},
+      threads: { "agent-a\0thread-1": "Old thread draft" },
+    });
+
+    expect(restored.agents["agent-a"]).toEqual({ text: "Old draft", attachments: [], replyToMessageId: null });
+    expect(restored.threads["agent-a\0thread-1"]).toEqual({
+      text: "Old thread draft",
+      attachments: [],
+      replyToMessageId: null,
+    });
+  });
+
+  it("keeps files that a transfer moved after a reload", () => {
+    const moved = transferComposerDraft(
+      { "agent-a": { text: pastedText, attachments: [pasted, zip], replyToMessageId: null } },
+      { sourceKey: "agent-a", targetKey: "agent-b", mode: "prompt-and-files" },
+    );
+
+    const restored = reload({ agents: moved.drafts, channels: {}, threads: {} });
+
+    expect(restored.agents["agent-a"]).toBeUndefined();
+    expect(restored.agents["agent-b"]?.attachments).toEqual([pasted, zip]);
+    expect(restored.agents["agent-b"]?.text).toBe(pastedText);
+  });
+
+  it("falls back to text with file names when the files cannot be stored", () => {
+    const restored = reload(
+      {
+        agents: { "agent-a": { text: pastedText, attachments: [pasted], replyToMessageId: null } },
+        channels: {},
+        threads: {},
+      },
+      false,
+    );
+
+    expect(restored.agents["agent-a"]).toEqual({
+      text: "See image.png and the logs",
+      attachments: [],
+      replyToMessageId: null,
+    });
+  });
+
+  it("drops a file that is gone after a restart and keeps its name in the text", () => {
+    const drafts = { "agent-a": { text: pastedText, attachments: [pasted, zip], replyToMessageId: null } };
+
+    const pruned = withoutDraftAttachments(drafts, new Set(["att-paste"]));
+
+    expect(pruned["agent-a"]).toEqual({
+      text: "See image.png and the logs",
+      attachments: [zip],
+      replyToMessageId: null,
+    });
+    expect(withoutDraftAttachments(drafts, new Set(["att-other"]))).toBe(drafts);
   });
 });

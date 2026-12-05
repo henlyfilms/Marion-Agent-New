@@ -1,11 +1,13 @@
 import { flush, onSettled } from "solid-js";
 import { appPort } from "./app-port";
 import { useSettings } from "./features/settings/settings-context";
+import { syncInterfaceZoomVariable } from "./interface-size";
 
 export function AppBootstrap() {
   const { setPendingPluginSlug, setSkillsMarketplaceOpen } = useSettings();
 
   onSettled(() => {
+    const stopInterfaceZoom = syncInterfaceZoomVariable(document.documentElement);
     const receivePluginSlug = (slug: string) => {
       flush(() => {
         setPendingPluginSlug(slug);
@@ -20,6 +22,7 @@ export function AppBootstrap() {
       .then((slug) => slug && receivePluginSlug(slug))
       .catch(() => undefined);
     return () => {
+      stopInterfaceZoom();
       unsubscribePlugin();
     };
   });

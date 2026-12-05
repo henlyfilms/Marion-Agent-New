@@ -25,6 +25,7 @@ import { causeHelpers } from "../effect-boundary";
 import type { MailboxStore } from "../mailbox-store";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type ProviderPreference, startingModel } from "./model-choice";
+import { type OllamaRouteChange, ollamaRouteChanges } from "./ollama-route";
 import { newestOfFamily } from "./provider-models";
 import type { ProviderRuntime } from "./provider-runtime";
 import { providerForAgent } from "./thread-items";
@@ -41,6 +42,7 @@ export interface CustomEndpointsHooks {
   noteModelRemoved(agent: AgentSummary, removed: AgentModelChoice): void;
   providerAvailable(provider: AgentProvider): boolean;
   preference(): ProviderPreference;
+  rerouteAgent(change: OllamaRouteChange): Effect.Effect<void, EndpointChangeFailed>;
 }
 
 interface SavedEndpoint {
@@ -72,7 +74,11 @@ export class CustomEndpoints {
   readonly #conversation: ConversationRuntime;
   readonly #providers: ProviderRuntime;
   readonly #hooks: CustomEndpointsHooks;
-  readonly #released: Record<CustomProviderHarness, Map<string, number>> = { opencode: new Map(), pi: new Map() };
+  readonly #released: Record<CustomProviderHarness, Map<string, number>> = {
+    opencode: new Map(),
+    pi: new Map(),
+    ollama: new Map(),
+  };
   #revision = 0;
   #committedRevision = 0;
   readonly #chain = Semaphore.makeUnsafe(1);
@@ -161,7 +167,11 @@ export class CustomEndpoints {
 
   #release(providerId: string, harness: CustomProviderHarness): Record<CustomProviderHarness, number | undefined> {
     this.#revision += 1;
-    const previous = { opencode: this.#released.opencode.get(providerId), pi: this.#released.pi.get(providerId) };
+    const previous = {
+      opencode: this.#released.opencode.get(providerId),
+      pi: this.#released.pi.get(providerId),
+      ollama: this.#released.ollama.get(providerId),
+    };
     const saved = this.#hooks.endpointHarness(providerId) ?? harness;
     for (const target of new Set([harness, saved])) this.#released[target].set(providerId, this.#revision);
     return previous;
@@ -174,6 +184,12 @@ export class CustomEndpoints {
       else this.#released[harness].delete(providerId);
     }
   }
+
+  readonly routeAgentsToOllama = Effect.fn("CustomEndpoints.routeAgentsToOllama")(function* (this: CustomEndpoints) {
+    const changes = ollamaRouteChanges(this.#store.list(), (endpointId) => this.#hooks.endpointHarness(endpointId));
+    for (const change of changes) yield* this.#hooks.rerouteAgent(change);
+    return changes.length;
+  });
 
   runExclusive<T, E>(run: () => Effect.Effect<T, E>): Effect.Effect<T, E> {
     return this.#chain.withPermit(Effect.suspend(run));

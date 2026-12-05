@@ -5,11 +5,13 @@ import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentAccessLockLabel } from "../agents/agent-access";
+import { PrivateChatBadge } from "../agents/PrivateChatBadge";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarWaitChip, SidebarWaitTooltip } from "./SidebarAgentIndicator";
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { sidebarAgentStateLabel, sidebarMessageTime, sidebarUsageResetTime } from "./sidebar-filtering";
+import { stripMarkdownPreview } from "./sidebar-preview-text";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boolean; userHidden?: boolean }) {
@@ -26,7 +28,8 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   const { t, format } = useText();
   const title = () => rowProps.agent.title.trim();
   const lockLabel = () => agentAccessLockLabel(rowProps.agent, t);
-  const accessLabel = () => (lockLabel() ? `. ${lockLabel()}` : "");
+  const privateLabel = () => (rowProps.agent.privateChat ? `. ${t("agent.privateChat.badge")}` : "");
+  const accessLabel = () => `${privateLabel()}${lockLabel() ? `. ${lockLabel()}` : ""}`;
   const inWindow = () => props.windowAgentIds?.has(rowProps.agent.id) ?? false;
   const windowLabel = () => (inWindow() ? `. ${t("sidebar.agentMenu.inWindow")}` : "");
   const paused = () => rowProps.userHidden === true && props.userHiddenAgentsWork !== true;
@@ -45,7 +48,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
     const current = state();
     return rowProps.waiting && current?.kind === "waiting" ? current : undefined;
   };
-  const detail = () => hiddenDetail() || wait()?.detail || rowProps.agent.preview;
+  const detail = () => hiddenDetail() || wait()?.detail || stripMarkdownPreview(rowProps.agent.preview);
   const labelDetail = () => (wait()?.detail ? "" : `. ${hiddenLabel()}${detail()}`);
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
@@ -95,6 +98,9 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
             <span class="agent-row-title">
               <span class="agent-row-name">
                 <strong dir="auto">{rowProps.agent.name}</strong>
+                <Show when={rowProps.agent.privateChat}>
+                  <PrivateChatBadge />
+                </Show>
                 <Show when={lockLabel()}>
                   <span class="agent-row-access" title={lockLabel()}>
                     <Lock aria-hidden="true" />

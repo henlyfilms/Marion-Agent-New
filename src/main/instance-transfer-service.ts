@@ -27,7 +27,6 @@ import {
   type CreateRoutineInput,
   type CustomAgentSummary,
   type CustomProviderSummary,
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type ExportInstanceInput,
   INSTANCE_TRANSFER_LIMITS,
   type InstanceExportResult,
@@ -35,6 +34,7 @@ import {
   type InstanceTransferPreview,
   type InstanceTransferResult,
   type InstanceTransferSummary,
+  implicitCustomProviderHarness,
   isAgentImportKey,
   isAvatarColor,
   isChannelBrowser,
@@ -481,6 +481,8 @@ export class InstanceTransferService {
         reasoningEffort: agent.reasoningEffort,
         notifications: agent.notifications,
         ...(agent.busyMessageMode ? { busyMessageMode: agent.busyMessageMode } : {}),
+        ...(agent.builderLocation ? { builderLocation: agent.builderLocation } : {}),
+        ...(agent.privateChat ? { privateChat: agent.privateChat } : {}),
         ...(agent.taskLimit === undefined ? {} : { taskLimit: agent.taskLimit }),
         skills,
         files,
@@ -701,7 +703,7 @@ export class InstanceTransferService {
         baseUrl: redact.url(provider.name, provider.baseUrl),
         models: provider.models,
         needsApiKey: provider.hasApiKey,
-        ...(provider.harness && provider.harness !== DEFAULT_CUSTOM_PROVIDER_HARNESS
+        ...(provider.harness && provider.harness !== implicitCustomProviderHarness(provider)
           ? { harness: provider.harness }
           : {}),
       })),
@@ -1810,6 +1812,8 @@ export class InstanceTransferService {
               agentId: agent.id,
               notifications: source.notifications,
               ...(source.busyMessageMode ? { busyMessageMode: source.busyMessageMode } : {}),
+              ...(source.builderLocation ? { builderLocation: source.builderLocation } : {}),
+              ...(source.privateChat ? { privateChat: source.privateChat } : {}),
               ...(source.taskLimit === undefined ? {} : { taskLimit: source.taskLimit }),
               ...(isAvatarColor(source.chatColor) ? { chatColor: source.chatColor } : {}),
             })

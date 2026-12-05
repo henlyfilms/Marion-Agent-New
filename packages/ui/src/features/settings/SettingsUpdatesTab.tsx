@@ -6,7 +6,11 @@ import {
   AlertDescription,
   AlertIcon,
   AlertTitle,
+  Ban,
   Button,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
   Clock3,
   ConfirmDialog,
   Item,
@@ -24,10 +28,11 @@ import {
   SettingsSection,
   SwitchField,
 } from "@marion/ui";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { restartReasonKey } from "../updates/restart-reasons";
 import type { GeneralSettingsValue } from "./app-settings";
+import type { ReleaseBuildIcon } from "./release-build-view";
 import type { SettingsUpdatesStore } from "./stores/updates-store";
 
 type UpdateTrack = "Stable";
@@ -45,6 +50,25 @@ interface SettingsUpdatesTabProps {
   selectMount: HTMLElement | undefined;
 }
 
+function ReleaseBuildIconGlyph(props: { icon: ReleaseBuildIcon }) {
+  return (
+    <Switch fallback={<Clock3 />}>
+      <Match when={props.icon === "ready"}>
+        <CircleCheck />
+      </Match>
+      <Match when={props.icon === "failed"}>
+        <CircleX />
+      </Match>
+      <Match when={props.icon === "stopped"}>
+        <Ban />
+      </Match>
+      <Match when={props.icon === "unavailable"}>
+        <CircleAlert />
+      </Match>
+    </Switch>
+  );
+}
+
 export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
   const { t, format, errorMessage } = useText();
   const managed = () => props.store.presentation().managed;
@@ -54,25 +78,37 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
   return (
     <SettingsSection title={t("settings.updates.title")}>
       <Show when={props.store.releaseBuild()}>
-        {(build) => (
-          <Alert tone="neutral" role="status">
+        {(view) => (
+          <Alert tone={view().tone} role="status">
             <AlertIcon>
-              <Clock3 />
+              <ReleaseBuildIconGlyph icon={view().icon} />
             </AlertIcon>
             <AlertContent>
-              <AlertTitle>
-                {build().status === "queued"
-                  ? t("settings.updates.releaseBuild.queuedTitle")
-                  : t("settings.updates.releaseBuild.buildingTitle")}
-              </AlertTitle>
-              <AlertDescription>
-                {build().commitTitle
-                  ? t("settings.updates.releaseBuild.descriptionWithCommit", { commit: build().commitTitle ?? "" })
-                  : t("settings.updates.releaseBuild.description")}
-              </AlertDescription>
+              <AlertTitle>{t(view().title)}</AlertTitle>
+              <Show
+                when={view().description}
+                fallback={
+                  <AlertDescription>
+                    {t("settings.updates.releaseBuild.descriptionWithCommit", {
+                      commit: view().build.commitTitle ?? "",
+                    })}
+                  </AlertDescription>
+                }
+              >
+                {(description) => <AlertDescription>{t(description())}</AlertDescription>}
+              </Show>
+              <Show when={view().etaAt}>
+                {(etaAt) => (
+                  <AlertDescription>
+                    {t("settings.updates.releaseBuild.eta", {
+                      time: format.date(new Date(etaAt()), { hour: "numeric", minute: "2-digit" }),
+                    })}
+                  </AlertDescription>
+                )}
+              </Show>
             </AlertContent>
             <AlertActions>
-              <Button as="a" href={build().url} target="_blank" rel="noreferrer" variant="outline" size="sm">
+              <Button as="a" href={view().build.url} target="_blank" rel="noreferrer" variant="outline" size="sm">
                 {t("settings.updates.releaseBuild.view")}
               </Button>
             </AlertActions>

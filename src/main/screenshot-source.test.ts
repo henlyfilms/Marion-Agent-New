@@ -158,6 +158,12 @@ describe("screenshot rules", () => {
     });
   });
 
+  it("never lists the home folder or a protected media library as the screenshots folder", () => {
+    const desktop = { path: "/Users/owner/Desktop", dedicated: false };
+    for (const saved of ["~", "~/", "~/Music", "~/Movies/Clips", "~/Pictures/Photos Library.photoslibrary"])
+      expect(screenshotFolderFrom(saved, "/Users/owner")).toEqual(desktop);
+  });
+
   it("accepts only file names directly in the folder", () => {
     expect(isScreenshotName("Screenshot 2026-11-28 at 10.00.00.png", false)).toBe(true);
     expect(isScreenshotName("../Screenshot.png", false)).toBe(false);

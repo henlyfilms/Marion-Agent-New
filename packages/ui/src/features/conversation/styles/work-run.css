@@ -3,7 +3,7 @@
   width: min(560px, 100%);
   min-width: 0;
   flex-direction: column;
-  gap: var(--marion-space-3);
+  gap: 0;
   border: 1px solid var(--marion-border);
   border-radius: var(--marion-radius-card);
   background: var(--marion-bg-surface);
@@ -32,17 +32,127 @@
   color: var(--marion-provider-current);
 }
 
+.work-run-card .work-run-mark-button {
+  width: auto;
+  height: auto;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: var(--marion-radius-pill);
+  padding: 0;
+}
+
+.work-run-card .work-run-mark-button:focus-visible {
+  outline: 1px solid var(--marion-border-focus);
+  outline-offset: 2px;
+}
+
+.work-run-card .work-run-avatar {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+
 .work-run-logo {
   width: var(--marion-icon-sm);
   height: var(--marion-icon-sm);
   fill: currentcolor;
 }
 
-.work-run-heading {
+.work-run-heading-group {
   display: flex;
   min-width: 36%;
   flex: 1 1 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+}
+
+.work-run-card .work-run-heading-button {
+  height: auto;
+  justify-content: flex-start;
+  margin: calc(-1 * var(--marion-space-1));
+  border-radius: var(--marion-radius-sm);
+  padding: var(--marion-space-1);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.work-run-card .work-run-heading-button[aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+
+.work-run-card .work-run-heading-button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.work-run-card .work-run-heading-button:disabled:hover {
+  background: transparent;
+}
+
+.work-run-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
   flex-direction: column;
+}
+
+.work-run-title-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-1);
+}
+
+.work-run-title .agent-activity-label {
+  display: inline;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.work-run-toggle-icon {
+  width: var(--marion-icon-xs);
+  height: var(--marion-icon-xs);
+  flex: 0 0 auto;
+  color: var(--marion-text-muted);
+  transition: rotate var(--marion-duration-disclosure) var(--marion-ease-ios);
+}
+
+.work-run-heading-button[data-expanded] .work-run-toggle-icon {
+  rotate: 180deg;
+}
+
+.work-card-collapse {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--marion-duration-disclosure) var(--marion-ease-ios),
+    opacity var(--marion-duration-disclosure) var(--marion-ease-ios);
+}
+
+.work-card-collapse[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.work-card-collapse-inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.work-run-card > .work-card-collapse .work-card-collapse-body {
+  padding-top: var(--marion-space-2);
+}
+
+.work-run-feed > .work-card-collapse .work-card-collapse-body {
+  padding-bottom: var(--marion-space-0-5);
+}
+
+.work-run-card .agent-steps-viewport {
+  margin-inline-start: var(--marion-space-3);
 }
 
 .work-run-title {
@@ -79,6 +189,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+.work-card-agent-name {
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-semibold);
+}
+
+.work-card-role,
+.work-run-location {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--marion-space-1);
+  border-radius: var(--marion-radius-pill);
+  white-space: nowrap;
+}
+
+.work-run-location svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+
 .work-run-pulse {
   width: 6px;
   height: 6px;
@@ -98,11 +229,12 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--marion-space-1);
+  margin-top: var(--marion-space-3);
 }
 
 .work-run-more {
   align-self: flex-start;
+  margin-bottom: var(--marion-space-1);
   height: auto;
   padding: var(--marion-space-0-5) var(--marion-space-1-5);
   color: var(--marion-text-muted);
@@ -116,7 +248,7 @@
 .work-run-more-icon {
   width: var(--marion-icon-xs);
   height: var(--marion-icon-xs);
-  transition: transform var(--marion-duration-fast) var(--marion-ease-out);
+  transition: transform var(--marion-duration-disclosure) var(--marion-ease-ios);
 }
 
 .work-run-more[data-expanded] .work-run-more-icon {
@@ -222,7 +354,9 @@
     animation: none;
   }
 
-  .work-run-more-icon {
+  .work-run-more-icon,
+  .work-run-toggle-icon,
+  .work-card-collapse {
     transition: none;
   }
 }

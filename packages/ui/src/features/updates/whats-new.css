@@ -256,6 +256,39 @@
   width: 320px;
 }
 
+.help-hint-bulb {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--marion-icon-stroke-lg);
+}
+
+.help-hint-bulb-glow {
+  fill: currentColor;
+  fill-opacity: 0.16;
+  stroke: none;
+  transition:
+    fill var(--marion-duration-normal) var(--marion-ease-out),
+    fill-opacity var(--marion-duration-normal) var(--marion-ease-out);
+}
+
+.help-hint-bulb-filament {
+  stroke-width: 1.25;
+}
+
+:is(button, [role="button"]):is(:hover, [data-expanded]) > .help-hint-bulb .help-hint-bulb-glow {
+  fill: var(--marion-warning);
+  fill-opacity: 0.42;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-hint-bulb-glow {
+    transition: none;
+  }
+}
+
 .help-menu .help-menu-news {
   gap: var(--marion-space-3);
 }

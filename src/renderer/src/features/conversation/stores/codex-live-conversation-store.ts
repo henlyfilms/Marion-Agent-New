@@ -3,6 +3,7 @@ import { toast } from "@marion/ui";
 import type { VoicePhase, VoiceTalkMode } from "@marion/ui/features/conversation/VoicePill";
 import { currentText } from "@marion/ui/text";
 import { createStore, onCleanup } from "solid-js";
+import { ensureMicrophoneExplained } from "../../permissions/permission-gate";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
 
@@ -177,6 +178,7 @@ export function createCodexLiveConversation(deps: { agentId: string; serverId: s
     holding = false;
     reply.muted = false;
     try {
+      await ensureMicrophoneExplained();
       microphone = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false,

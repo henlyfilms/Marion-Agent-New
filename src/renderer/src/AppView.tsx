@@ -10,6 +10,7 @@ import { useSetupProviderProps } from "./features/onboarding/setup-provider-prop
 import { useServerScope } from "./features/servers/server-scope";
 import { useUpdates } from "./features/updates/updates-context";
 import { WhatsNewOverlay } from "./features/updates/WhatsNewOverlay";
+import { EditCommands } from "./features/window/EditCommands";
 import { QuitShortcutHint } from "./features/window/QuitShortcutHint";
 import { startsAfterRestart } from "./features/window/restarted-start";
 import { useI18n } from "./i18n-context";
@@ -117,6 +118,7 @@ export function AppAccessGate() {
       </Show>
       <WhatsNewOverlay ready={!platform.chatWindow && !updateRequired() && !splashShown() && workspaceShown()} />
       <QuitShortcutHint />
+      <EditCommands />
       <Show when={splashShown()}>
         <AppLoadingScreen
           label={t("app.loading")}

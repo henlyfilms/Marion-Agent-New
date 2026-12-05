@@ -65,6 +65,7 @@ import { actionToast } from "../../action-toast";
 import type { AgentSkillCalls } from "../../skills-port";
 import { createUniversalSkillIds } from "../../universal-skills";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
+import { explainedAutomationTargets, permissionGate } from "../permissions/permission-gate";
 import type { McpServerSignIn, McpServerTools } from "../servers/mcp-server-tools";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { desktopMarketplaceCalls, type MarketplaceCalls } from "./marketplace-calls";
@@ -1062,10 +1063,15 @@ export function createMarketplaceController(
 
   async function requestPluginAccess(plugin: MarketplacePluginDetail) {
     const request = requestMacAutomation();
-    const targets = plugin.apps.flatMap((app) => app.macAutomation ?? []);
+    const wanted = [...new Set(plugin.apps.flatMap((app) => app.macAutomation ?? []))];
     const key = `app:${plugin.slug}`;
-    if (!request || targets.length === 0) return;
+    if (!request || wanted.length === 0) return;
     mark(key, true);
+    const targets = await explainedAutomationTargets(permissionGate, wanted, plugin.name);
+    if (targets.length === 0) {
+      mark(key, false);
+      return;
+    }
     const results = await run(() => request(targets));
     mark(key, false);
     if (!results) return;

@@ -161,7 +161,7 @@ import {
   claudeUserSetupControl,
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
-import { claudeCloudProcess, cloudSessionHost } from "./cloud-session-cli";
+import { createClaudeCloudHost } from "./cloud-session-cli";
 import { spawnCoderProcess } from "./coder-cli";
 import { CODER_FOLDERS_FILE, CoderRelay } from "./coder-relay";
 import { ComputerUseDisplayAwake } from "./computer-use-display-awake";
@@ -224,6 +224,10 @@ import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { LINUX_COMPUTER_SETTINGS_FILE, LinuxComputerService, linuxComputersStore } from "./linux-computer-service";
 import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./linux-wayland-output";
+import { LocalRamGuard } from "./local-memory/local-ram-guard";
+import { memoryPressureReader } from "./local-memory/memory-pressure";
+import { ollamaModelsReader } from "./local-memory/ollama-models";
+import { WORKLOAD_SETTINGS_FILE, WorkloadSettingsStore } from "./local-memory/workload-settings-store";
 import { LocalPerson } from "./local-person";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import { LocalSignInPages } from "./local-sign-in-pages";
@@ -237,7 +241,7 @@ import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { stageSquirrelUpdate } from "./mac-update-staging";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
-import { MachineMetricsSampler } from "./machine-metrics";
+import { MachineMetricsSampler, readMachineMemory } from "./machine-metrics";
 import {
   computerUseCoveringWindowIds,
   computerUseDesktopPoint,
@@ -314,6 +318,11 @@ import { startAccountLog, startAgentLog, startProviderLog } from "./provider-log
 import { toProviderRuntimeFailure } from "./provider-runtime-effects";
 import { ProviderRuntimeManager, providerRuntimeRoot, runtimeTarget } from "./provider-runtime-manager";
 import { ProviderUseSettingsStore } from "./provider-use-settings-store";
+import {
+  createReleaseReadyNoticeStore,
+  RELEASE_READY_NOTICE_FILE,
+  type ReleaseReadyNoticeStore,
+} from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
 import { sendToRenderer } from "./renderer-ipc";
@@ -467,6 +476,7 @@ const TEARDOWN_ORDER = {
   dynamicIsland: 20,
   agentDock: 20.5,
   machineAlerts: 21,
+  localMemory: 21.5,
   themePalettes: 22,
   providerAccountsHost: 27,
   providerHostSignIns: 28,
@@ -590,6 +600,7 @@ export interface ApplicationServices {
   appearance: AppearanceService;
   interfaceSize: InterfaceSizeService;
   notificationPreference: NotificationPreferenceStore;
+  releaseReadyNotice: ReleaseReadyNoticeStore;
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   modelDefaults: ModelDefaultsPreferenceStore;
@@ -651,6 +662,8 @@ export interface ApplicationServices {
   trace: TraceFile;
   resourceMonitor: ResourceMonitor;
   machineAlerts: MachineAlertMonitor;
+  localMemory: LocalRamGuard;
+  workloadSettings: WorkloadSettingsStore;
   teamStore: TeamStore;
 }
 
@@ -1013,6 +1026,7 @@ export async function createApplicationServices({
   const notificationPreference = new NotificationPreferenceStore(
     join(app.getPath("userData"), NOTIFICATION_PREFERENCE_FILE),
   );
+  const releaseReadyNotice = createReleaseReadyNoticeStore(join(app.getPath("userData"), RELEASE_READY_NOTICE_FILE));
   const busyMessageMode = new BusyMessageModePreferenceStore(
     join(app.getPath("userData"), BUSY_MESSAGE_MODE_PREFERENCE_FILE),
   );
@@ -1034,6 +1048,7 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
     () => null,
   );
+  const workloadSettings = new WorkloadSettingsStore(join(app.getPath("userData"), WORKLOAD_SETTINGS_FILE));
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
   );
@@ -1070,6 +1085,7 @@ export async function createApplicationServices({
       logoColor.load(),
       interfaceSize.load(),
       notificationPreference.load(),
+      releaseReadyNotice.load(),
       busyMessageMode.load(),
       agentMemoryLimit.load(),
       agentNotificationLevels.load(),
@@ -1078,6 +1094,7 @@ export async function createApplicationServices({
       skillLearning.load(),
       serverTimezone.load(),
       hostTurnLimits.load(),
+      workloadSettings.load(),
       serverPersonality.load(),
       promptCacheTtl.load(),
       claudeUserSetup.load(),
@@ -1629,6 +1646,24 @@ export async function createApplicationServices({
   });
   linuxComputers.start();
   teardown.push(TEARDOWN_ORDER.linuxComputers, "the Linux computers", () => linuxComputers.dispose());
+  const localMemory = new LocalRamGuard({
+    readings: {
+      memory: () => readMachineMemory(process.platform),
+      pressure: memoryPressureReader(process.platform),
+      models: ollamaModelsReader(),
+    },
+    settings: () => workloadSettings.get(),
+    onError: (message, error) => logger.warn(message, toLogValue(error)),
+  });
+  localMemory.onSnapshot((snapshot) => {
+    for (const window of BrowserWindow.getAllWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
+  });
+  workloadSettings.onChange(() => {
+    Effect.runFork(localMemory.tick());
+  });
+  localMemory.start();
+  teardown.push(TEARDOWN_ORDER.localMemory, "the memory monitor", () => Effect.runPromise(localMemory.stop()));
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -1700,6 +1735,8 @@ export async function createApplicationServices({
           getSources: (options) => desktopCapturer.getSources(options),
         }),
     hostMemory: null,
+    localMemory,
+    parallelReplies: () => workloadSettings.get().parallelReplies,
     hostTurnLimits,
     agentCursorDrawn: drawsComputerUseHighlight,
     computerUseOnWayland: agentsShareDisplay && cuaDriverDrivesWayland(process.platform),
@@ -1767,7 +1804,13 @@ export async function createApplicationServices({
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
     },
-    personalTools: { coder: coderRelay, cloud: cloudSessionHost(claudeCloudProcess) },
+    personalTools: {
+      coder: coderRelay,
+      cloud: createClaudeCloudHost({
+        gitEnvironment: () => githubConnector.agentEnvironment(process.env),
+        checkoutRoot: join(app.getPath("userData"), "provider-state", "cloud-checkouts"),
+      }),
+    },
     linuxComputer: linuxComputers.toolsHost,
     mcpServerKeys: {
       authorization: (mcpServerId) => (mcpServerId === MARION_LIFE_MCP_SERVER_ID ? marionLifeKey.get() : null),
@@ -2357,6 +2400,7 @@ export async function createApplicationServices({
   });
   modelReasoningWait = Effect.runFork(
     Effect.gen(function* () {
+      yield* customProviderChanges.refreshModels().pipe(Effect.ignore);
       for (const wait of MODEL_REASONING_RETRY_WAITS_MS) {
         yield* Effect.sleep(wait);
         const { changed, unreachable } = yield* modelReasoning.refresh();
@@ -2973,6 +3017,7 @@ export async function createApplicationServices({
     appearance,
     interfaceSize,
     notificationPreference,
+    releaseReadyNotice,
     busyMessageMode,
     agentDefaults,
     modelDefaults,
@@ -3050,6 +3095,8 @@ export async function createApplicationServices({
     trace,
     resourceMonitor,
     machineAlerts,
+    localMemory,
+    workloadSettings,
     teamStore,
   };
 }

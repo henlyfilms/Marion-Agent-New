@@ -2,11 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentSummary,
+  BUILDER_LOCATIONS,
+  type BuilderLocation,
   type ConversationWorkRun,
   type ConversationWorkRunContext,
   type ConversationWorkRunUsage,
   isComposioUrl,
 } from "@marion/contracts/ipc";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import type { ClaudeMcpServer } from "../mcp-provider-shapes";
@@ -28,6 +31,7 @@ import {
   folderRefusalText,
   resolveCoderFolder,
 } from "./coder-relay-rules";
+import { type UnfinishedSubagent, unfinishedSubagentLines } from "./coder-subagent-guard";
 import { approvalTextReason } from "./owner-approval-rules";
 import { isUsageLimitDiagnostic } from "./provider-diagnostics";
 import type { QuotaReading } from "./quota-reservations";
@@ -38,6 +42,8 @@ import { endWorkRun, startWorkRun } from "./work-run-cards";
 const ASK_CODER_TOOL = "ask_coder";
 const START_CLOUD_SESSION_TOOL = "start_cloud_session";
 const REQUEST_APP_CONNECTION_TOOL = "request_app_connection";
+
+export const CLAUDE_CLOUD_SETTINGS = { permissionMode: "auto", model: "claude-opus-5-5", effort: "medium" } as const;
 
 export const PERSONAL_TOOLS: ReadonlySet<string> = new Set([
   ASK_CODER_TOOL,
@@ -95,6 +101,23 @@ export interface CoderContinuation {
   routes: z.infer<typeof coderContinuationRoutesSchema>;
 }
 
+const repoSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u);
+
+const builderRoutingSchema = z.looseObject({
+  location: z.enum(BUILDER_LOCATIONS).optional(),
+  repo: repoSchema.optional(),
+});
+
+export function builderLocationFor(
+  agent: Pick<AgentSummary, "builderLocation">,
+  requested: BuilderLocation | undefined,
+): BuilderLocation {
+  return agent.builderLocation === "cloud" ? "cloud" : (requested ?? "local");
+}
+
 const askCoderToolSchema = z.union([
   continuationToolSchema,
   coderRequestSchema,
@@ -129,19 +152,22 @@ export interface ParkedCoderRequest {
 }
 
 const startCloudSessionToolSchema = z.strictObject({
-  folder: z
-    .string()
-    .trim()
-    .min(1)
-    .max(INPUT_LIMITS.path)
-    .describe("A clone of the GitHub repository: an absolute path inside your folders, or a folder name."),
-  goal: z.string().trim().min(1).max(PROMPT_LIMIT).describe("The task for the Claude cloud session."),
   repo: z
     .string()
     .trim()
     .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u)
     .optional()
-    .describe("owner/name of the GitHub repository, to check the clone."),
+    .describe("The exact GitHub owner/name. Give it whenever you know it; Marion Agent then needs no local clone."),
+  goal: z.string().trim().min(1).max(PROMPT_LIMIT).describe("The task for the Claude cloud session."),
+  folder: z
+    .string()
+    .trim()
+    .min(1)
+    .max(INPUT_LIMITS.path)
+    .optional()
+    .describe(
+      "Optional. A local clone of the repository in your folders. Leave it out to let Marion Agent use its own fresh GitHub checkout.",
+    ),
 });
 
 const requestAppConnectionToolSchema = z.strictObject({
@@ -159,9 +185,18 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
+      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
+      location: z
+        .enum(BUILDER_LOCATIONS)
+        .optional()
+        .describe(
+          "Where the Builder runs: local (on this Mac, in folder) or cloud (Claude on claude.ai, for repo). Set cloud when the owner asks for cloud work in this chat. When your Builder location setting is Cloud, every Builder runs in the cloud.",
+        ),
+      repo: repoSchema
+        .optional()
+        .describe("The GitHub owner/name for a cloud Builder. With repo, a cloud Builder needs no local folder."),
       continue_run_id: continuationToolSchema.shape.continue_run_id
         .optional()
         .describe(
@@ -185,7 +220,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: START_CLOUD_SESSION_TOOL,
     description:
-      "Start a Claude cloud session (claude --cloud) for a GitHub repository from a clone in one of your folders, through the Claude CLI on this Mac. The owner approves each start on a card. The session link shows in the chat. If the Claude CLI on this Mac cannot start cloud sessions, the call fails with the reason.",
+      "Start a Builder in the cloud: a Claude Opus 5.5 Medium session in Auto mode on claude.ai for an exact GitHub repository. Pass repo (owner/name); a local folder is optional. Marion Agent checks the Claude sign-in, Auto mode, and GitHub access before it asks the owner to approve each start. Use this, not a local run, when the owner asks for cloud work or your Builder location is Cloud. The call reports any failed check or returns the session link.",
     shape: startCloudSessionToolSchema.shape,
   },
   {
@@ -247,6 +282,7 @@ export interface CoderRunReport {
   text: string;
   error: string | null;
   usage: CoderRunUsage | null;
+  unfinishedSubagents?: readonly UnfinishedSubagent[];
 }
 
 export interface CoderHost {
@@ -257,6 +293,7 @@ export interface CoderHost {
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
+  folderBusy?(folder: string): boolean;
   start(
     run: CoderRunStart,
     finished: CoderFinished,
@@ -270,13 +307,16 @@ export class CloudLaunchFailed extends Schema.TaggedError<CloudLaunchFailed>()("
   retryable: Schema.Boolean,
 }) {}
 
+export interface CloudLaunchPlan {
+  folder: string;
+  repo: string;
+  managed: boolean;
+  fingerprint: string;
+}
+
 export interface CloudSessionHost {
-  supported(): Effect.Effect<{ supported: boolean; reason: string | null }>;
-  launch(input: {
-    folder: string;
-    goal: string;
-    repo: string | null;
-  }): Effect.Effect<{ url: string }, CloudLaunchFailed>;
+  preflight(input: { folder: string | null; repo: string | null }): Effect.Effect<CloudLaunchPlan, CloudLaunchFailed>;
+  launch(input: { plan: CloudLaunchPlan; goal: string }): Effect.Effect<{ url: string }, CloudLaunchFailed>;
 }
 
 export interface PersonalToolsHost {
@@ -291,6 +331,7 @@ export interface PersonalToolContext {
   ownerFullAccess: boolean;
   executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
+  refreshProvider?(provider: CoderProvider): Effect.Effect<void>;
   readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
   approve(reason: string, reconciliation?: true): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
@@ -299,6 +340,7 @@ export interface PersonalToolContext {
   grantFolder(folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
   existingWorkRun?(runId: string): ConversationWorkRun | undefined;
   showWorkRun(run: ConversationWorkRun): void;
+  builderRunsChanged?(): void;
   coderMcpServers(): Effect.Effect<Record<string, ClaudeMcpServer>>;
   settleCoderRun(recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
   showSetting(): void;
@@ -306,6 +348,19 @@ export interface PersonalToolContext {
 }
 
 const REPORT_TEXT_LIMIT = 6000;
+
+const refreshUnreadyProviders = Effect.fn("PersonalTools.refreshUnreadyProviders")(function* (
+  providers: readonly CoderProvider[],
+  context: PersonalToolContext,
+) {
+  const refresh = context.refreshProvider;
+  if (!refresh) return;
+  for (const provider of new Set(providers)) {
+    const status = context.providerState(provider).status;
+    if (status?.off || status?.state === "available") continue;
+    yield* refresh(provider);
+  }
+});
 
 const coderDispatchLocks = new WeakMap<CoderHost, Semaphore.Semaphore>();
 
@@ -323,6 +378,7 @@ function coderReportText(report: CoderRunReport, handoff: string, canContinue: b
     `Coder report (Marion Agent note): ${report.label}, ${report.model}, run ${report.runId}.`,
     `Status: ${report.status}`,
     ...(report.error ? [`Error: ${report.error}`] : []),
+    ...unfinishedSubagentLines(report.unfinishedSubagents),
     ...(report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error)
       ? [
           "The requested provider hit its usage limit. Check the actual effects. Do not replay the original request.",
@@ -354,12 +410,47 @@ const coderFolder = Effect.fn("PersonalTools.coderFolder")(function* (requested:
   return coderFolderAccess(resolved, context.fullAccess || context.ownerFullAccess);
 });
 
+const cloudAskSchema = z.strictObject({
+  provider: z.literal("claude").optional(),
+  prompt: coderRequestSchema.shape.prompt,
+  folder: coderRequestSchema.shape.folder.optional(),
+  model: coderRequestSchema.shape.model,
+  effort: coderRequestSchema.shape.effort,
+  new_session: coderRequestSchema.shape.new_session,
+});
+
+const askCloudBuilder = Effect.fn("PersonalTools.askCloudBuilder")(function* (
+  args: DynamicRecord,
+  repo: string | null,
+  host: PersonalToolsHost,
+  context: PersonalToolContext,
+) {
+  if ("continue_run_id" in args || "resume_request_id" in args)
+    return marionToolFailure(
+      "The Builder location is Cloud. A local Builder run cannot be continued in the cloud. Start a new cloud Builder with repo and prompt, or ask the owner to set the Builder location to Local.",
+    );
+  if (args.provider !== undefined && args.provider !== "claude")
+    return marionToolFailure(
+      `The Builder location is Cloud, and cloud Builders run only on Claude. Marion Agent did not run ${String(args.provider)} on this Mac. Ask the owner to set the Builder location to Local to use it.`,
+    );
+  if (args.model !== undefined && args.model !== CLAUDE_CLOUD_SETTINGS.model)
+    return marionToolFailure("Cloud Builders run Claude Opus 5.5 at Medium effort. Leave model out.");
+  const parsed = cloudAskSchema.safeParse(args);
+  if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
+  return yield* runCloudBuilder({ repo, folder: parsed.data.folder ?? null, goal: parsed.data.prompt }, host, context);
+});
+
 const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   params: DynamicToolCallParams,
   host: PersonalToolsHost,
   context: PersonalToolContext,
 ) {
-  const parsed = askCoderToolSchema.safeParse(params.arguments ?? {});
+  const routing = builderRoutingSchema.safeParse(params.arguments ?? {});
+  if (!routing.success) return marionToolFailure(`The ask_coder request is not valid: ${routing.error.message}`);
+  const { location: requestedLocation, repo, ...localArguments } = routing.data;
+  const location = builderLocationFor(context.agent, requestedLocation);
+  if (location === "cloud") return yield* askCloudBuilder(localArguments, repo ?? null, host, context);
+  const parsed = askCoderToolSchema.safeParse(localArguments);
   if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
   const continuation = "continue_run_id" in parsed.data ? parsed.data : null;
   const saved = continuation ? host.coder.continuation?.(context.agent.id, continuation.continue_run_id) : undefined;
@@ -415,6 +506,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   if (prior && (!resume || (prior.wakeAt !== null && prior.wakeAt > Date.now())))
     return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
   const discard = () => host.coder.discardParked?.(context.agent.id, runId) ?? Effect.void;
+  yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
   const primary = decideCoderRun(input, context.providerState(input.provider, input.model));
   if (primary.kind === "refuse" && primary.reason !== "limited") {
     if (parked) yield* discard();
@@ -510,6 +602,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
       if (!alwaysAsk) yield* host.coder.approveFolder(context.agent.id, folder);
     }
     const { label, sameFolder } = coderRunLabel(provider, folder, host.coder.running());
+    const waitsForFolder = host.coder.folderBusy?.(folder) ?? false;
     const newSession = handedOff || input.new_session === true;
     const card = startWorkRun({
       id: runId,
@@ -613,6 +706,10 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           return null;
         }
         const release = admission?.lease;
+        const ended = () => {
+          release?.();
+          context.builderRunsChanged?.();
+        };
         yield* Effect.sync(() => context.showWorkRun(card)).pipe(
           Effect.andThen(
             Effect.suspend(() =>
@@ -641,10 +738,11 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                   return finished(report, checkpoint);
                 },
                 progress,
-                release,
+                ended,
               ),
             ),
           ),
+          Effect.tap(() => Effect.sync(() => context.builderRunsChanged?.())),
           Effect.uninterruptible,
           Effect.onExit((exit) =>
             Effect.sync(() => {
@@ -667,9 +765,13 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           model,
           effort,
           folder,
+          location: "local",
           ...(handedOff ? { handedOffFrom: input.provider } : {}),
           ...(sameFolder > 0 ? { otherRunsInFolder: sameFolder } : {}),
-          note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
+          ...(waitsForFolder ? { waitsForFolder: true } : {}),
+          note: waitsForFolder
+            ? "Another Builder edits this folder now. This run starts when it ends, so their edits never overlap. Its answer comes to this chat as a coder report. Tell the owner in one sentence what waits, then end your turn."
+            : "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
         });
       }),
     );
@@ -716,49 +818,57 @@ function toolFailureText(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(function* (
-  params: DynamicToolCallParams,
+export interface CloudBuilderRequest {
+  repo: string | null;
+  folder: string | null;
+  goal: string;
+}
+
+export const runCloudBuilder = Effect.fn("PersonalTools.runCloudBuilder")(function* (
+  input: CloudBuilderRequest,
   host: PersonalToolsHost,
   context: PersonalToolContext,
 ) {
-  const parsed = startCloudSessionToolSchema.safeParse(params.arguments ?? {});
-  if (!parsed.success)
-    return marionToolFailure(`The start_cloud_session request is not valid: ${parsed.error.message}`);
-  const input = parsed.data;
-  const claude = decideCoderRun({ provider: "claude" }, context.providerState("claude"));
+  const { model, effort } = CLAUDE_CLOUD_SETTINGS;
+  yield* refreshUnreadyProviders(["claude"], context);
+  const claude = decideCoderRun({ provider: "claude", model, effort }, context.providerState("claude", model));
   if (claude.kind === "refuse") return marionToolFailure(claude.message);
-  const access = yield* coderFolder(input.folder, context);
-  if ("error" in access) return marionToolFailure(access.error);
-  const resolved = access;
-  const support = yield* host.cloud.supported();
-  if (!support.supported)
-    return marionToolFailure(
-      `The Claude CLI on this Mac cannot start cloud sessions${support.reason ? `: ${support.reason}` : "."}`,
-    );
-  const launch = `Start a Claude cloud session${input.repo ? ` for ${input.repo}` : ""} from ${resolved.folder}: ${input.goal.slice(0, 400)}`;
+  let folder: string | null = null;
+  let needsGrant = false;
+  if (input.folder !== null) {
+    const access = yield* coderFolder(input.folder, context);
+    if ("error" in access) return marionToolFailure(access.error);
+    folder = access.folder;
+    needsGrant = access.needsGrant;
+  }
+  const preflight = yield* Effect.result(host.cloud.preflight({ folder, repo: input.repo }));
+  if (Result.isFailure(preflight)) return marionToolFailure(context.redact(preflight.failure.detail));
+  const plan = preflight.success;
+  const source = plan.managed ? "a fresh GitHub checkout" : plan.folder;
+  const launch = `Start a Builder in the cloud: Claude Opus 5.5 Medium in Auto mode on claude.ai for ${plan.repo} (from ${source}): ${input.goal.slice(0, 400)}`;
   const answer = yield* context.approve(
-    resolved.needsGrant ? folderGrantRequest(context.agent.name, resolved.folder, launch) : launch,
+    needsGrant && folder !== null ? folderGrantRequest(context.agent.name, folder, launch) : launch,
   );
   if (answer !== "accept")
     return marionToolFailure("The owner did not approve the cloud session. Do not retry it in this turn.");
-  if (resolved.needsGrant) {
-    const refusal = yield* context.grantFolder(resolved.folder);
-    if (refusal !== null) return marionToolFailure(folderRefusalText(refusal, resolved.folder));
+  if (needsGrant && folder !== null) {
+    const refusal = yield* context.grantFolder(folder);
+    if (refusal !== null) return marionToolFailure(folderRefusalText(refusal, folder));
   }
   const card = startWorkRun({
     id: randomUUID().slice(0, 8),
     kind: "cloud",
     provider: "claude",
-    model: null,
-    effort: null,
+    model,
+    effort,
     title: context.redact(input.goal),
-    folder: resolved.folder,
-    step: input.repo ? { kind: "launch-repo", detail: input.repo } : { kind: "launch-folder", detail: resolved.folder },
+    folder: plan.managed ? null : plan.folder,
+    step: { kind: "launch-repo", detail: plan.repo },
   });
   context.showWorkRun(card);
   const launched = yield* Effect.result(
     host.cloud
-      .launch({ folder: resolved.folder, goal: input.goal, repo: input.repo ?? null })
+      .launch({ plan, goal: input.goal })
       .pipe(
         Effect.onInterrupt(() =>
           Effect.sync(() => context.showWorkRun(endWorkRun(card, { status: "stopped", error: null }))),
@@ -777,9 +887,27 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
   context.showWorkRun(endWorkRun(card, { status: "completed", error: null, url: launched.success.url }));
   return marionToolResult({
     status: "started",
+    location: "cloud",
+    repo: plan.repo,
     url: launched.success.url,
-    note: "The session runs on claude.ai. Give the owner the link in your answer.",
+    note: "The Builder runs in the cloud on claude.ai, not on this Mac. Give the owner the link in your answer.",
   });
+});
+
+const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(function* (
+  params: DynamicToolCallParams,
+  host: PersonalToolsHost,
+  context: PersonalToolContext,
+) {
+  const parsed = startCloudSessionToolSchema.safeParse(params.arguments ?? {});
+  if (!parsed.success)
+    return marionToolFailure(`The start_cloud_session request is not valid: ${parsed.error.message}`);
+  const input = parsed.data;
+  return yield* runCloudBuilder(
+    { repo: input.repo ?? null, folder: input.folder ?? null, goal: input.goal },
+    host,
+    context,
+  );
 });
 
 function handleRequestAppConnection(params: DynamicToolCallParams, context: PersonalToolContext): MarionToolResponse {

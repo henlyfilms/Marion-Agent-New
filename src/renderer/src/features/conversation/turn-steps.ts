@@ -283,10 +283,7 @@ export function createTurnSteps(deps: {
   });
 
   return {
-    activeSteps: createMemo(() => {
-      const turnId = deps.activeTurnId();
-      return turnId && sources().answers.has(turnId) ? NO_STEPS : stepsOf(turnId);
-    }),
+    activeSteps: createMemo(() => stepsOf(deps.activeTurnId())),
     workingSteps(turnIds: readonly string[]): AgentStep[] {
       const { answers } = sources();
       const turns = turnIds.filter((turnId) => !answers.has(turnId));

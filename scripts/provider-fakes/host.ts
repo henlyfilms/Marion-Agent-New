@@ -73,7 +73,11 @@ export async function runTurn(
       if (notification.method === "item/completed" && isRecord(notification.params)) {
         result.reply += getString(notification.params.item, "text") ?? "";
       }
-      if (notification.method === "error") result.error = getString(notification.params, "message") ?? "error";
+      if (notification.method === "error")
+        result.error =
+          getString(notification.params, "message") ??
+          getString(getRecord(notification.params, "error"), "message") ??
+          "error";
       if (notification.method === "turn/completed") {
         result.status = getString(getRecord(notification.params, "turn"), "status");
         finished = true;

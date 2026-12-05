@@ -80,6 +80,74 @@ describe("requiresOwnerApproval for shell commands", () => {
   });
 });
 
+describe("repeated repo-scoped GitHub work", () => {
+  it.each([
+    ["git push -u origin claude/fix-usage-rail", null],
+    ["git push origin feature/release-tracking", null],
+    ["git push origin HEAD:refs/heads/batch/release-usage-checks", null],
+    ["git -C /Users/henly/Marion/agents/daniel/repo push --set-upstream origin fix-1", null],
+    ["git push --dry-run origin topic", null],
+    ["gh pr create --fill --base main", null],
+    ["gh pr comment 12 --body 'Fixed'", null],
+    ["gh pr view 12 --json state", null],
+    ["gh issue comment 7 --body ok", null],
+    ["gh run view 123 --log-failed", null],
+    ["gh api repos/henlyfilms/Marion-Agent-New/pulls/12/comments", null],
+    ["git push", "publishing"],
+    ["git push origin", "publishing"],
+    ["git push origin HEAD", "publishing"],
+    ["git push origin main", "publishing"],
+    ["git push origin feature:master", "publishing"],
+    ["git push origin release/0.82", "publishing"],
+    ["git push origin gh-pages", "publishing"],
+    ["git push --force origin feature", "publishing"],
+    ["git push -f origin feature", "publishing"],
+    ["git push -uf origin feature", "publishing"],
+    ["git push --force-with-lease origin feature", "publishing"],
+    ["git push origin +feature", "publishing"],
+    ["git push origin :feature", "publishing"],
+    ["git push --delete origin feature", "publishing"],
+    ["git push --tags origin", "publishing"],
+    ["git push origin refs/tags/v1.0.0", "publishing"],
+    ["git push --mirror origin", "publishing"],
+    ["git push --no-verify origin feature", "publishing"],
+    ["git push https://github.com/someone/else.git feature", "publishing"],
+    ["git push origin 'feature/*'", "publishing"],
+    ["gh pr merge 12 --squash", "publishing"],
+    ["gh release create v1.0.0", "publishing"],
+    ["gh repo delete henlyfilms/x --yes", "deletion"],
+    ["gh repo archive henlyfilms/x", "deletion"],
+    ["gh issue delete 7 --yes", "deletion"],
+    ["gh secret delete TOKEN", "deletion"],
+    ["gh api -X DELETE repos/henlyfilms/x/git/refs/heads/feature", "deletion"],
+    ["gh api --method=delete repos/henlyfilms/x/releases/1", "deletion"],
+  ])("%s", (command, reason) => {
+    expect(requiresOwnerApproval("Bash", { command }, workspace)).toBe(reason);
+  });
+
+  it("does not ask again for the same ordinary push, and keeps asking for a force push", () => {
+    const ordinary = "git push -u origin claude/fix-usage-rail";
+    expect([1, 2, 3].map(() => claudeToolOwnerApproval("Bash", { command: ordinary }, workspace))).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    const forced = "git push --force origin claude/fix-usage-rail";
+    expect([1, 2].map(() => claudeToolOwnerApproval("Bash", { command: forced }, workspace))).toEqual([
+      "publishing",
+      "publishing",
+    ]);
+  });
+
+  it("keeps payments and external sends in a command that also pushes a branch", () => {
+    expect(commandReason("git push origin topic && echo done | sendmail bob@example.com", workspace)).toBe(
+      "external-send",
+    );
+    expect(commandReason("git push origin topic; stripe charges create --amount 900", workspace)).toBe("spending");
+    expect(commandReason("git push origin topic && rm -rf ~/Documents", workspace)).toBe("deletion");
+  });
+});
+
 describe("requiresOwnerApproval for tool names", () => {
   it.each([
     ["mcp__gmail__send_email", "external-send"],

@@ -1,4 +1,5 @@
 import type { HostAnalytics } from "@marion/contracts/ipc";
+import type { UsageSeriesRow } from "@marion/team-client/usage-series";
 import {
   Bar,
   BarChart,
@@ -11,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "@marion/ui/chart";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { UsageProviderMark } from "./UsageProviderMark";
 import {
@@ -30,6 +31,10 @@ import {
 const CURSOR = { className: "ui-chart-cursor" };
 const BAR_RADIUS: [number, number, number, number] = [4, 4, 0, 0];
 
+function rowTotal(row: UsageSeriesRow, series: readonly string[]): number {
+  return series.reduce((sum, key) => sum + (Number(row[key]) > 0 ? Number(row[key]) : 0), 0);
+}
+
 function chartDay(value: string): Date | null {
   const day = new Date(`${value}T12:00:00Z`);
   return Number.isNaN(day.getTime()) ? null : day;
@@ -44,6 +49,7 @@ export function UsageChart(props: {
 }) {
   const text = useText();
   const { t, format } = text;
+  const [activeFilled, setActiveFilled] = createSignal(false);
   const chart = createMemo(() => {
     const metric = props.metric;
     const bucket = props.bucket;
@@ -97,8 +103,15 @@ export function UsageChart(props: {
           barCategoryGap="24%"
           accessibilityLayer
           role="img"
-          tabIndex={0}
           aria-label={props.label}
+          onMouseDown={(_, event) => {
+            if (event.button === 0) event.preventDefault();
+          }}
+          onMouseMove={(state) => {
+            const row = chart().rows[Number(state.activeTooltipIndex)];
+            setActiveFilled(state.isTooltipActive && row !== undefined && rowTotal(row, chart().series) > 0);
+          }}
+          onMouseLeave={() => setActiveFilled(false)}
         >
           <CartesianGrid vertical={false} stroke="var(--marion-border)" />
           <XAxis
@@ -119,7 +132,7 @@ export function UsageChart(props: {
             tickFormatter={chart().formatAxis}
           />
           <ChartTooltip
-            cursor={CURSOR}
+            cursor={activeFilled() ? CURSOR : false}
             content={(contentProps: TooltipContentProps) => (
               <ChartTooltipContent
                 {...contentProps}

@@ -1,4 +1,12 @@
-import { MAC_AUTOMATION_TARGETS, type MacAccessResult, type MacAutomationResult } from "@marion/contracts/ipc";
+import {
+  MAC_ACCESS_STATES,
+  MAC_AUTOMATION_TARGETS,
+  type MacAccessItem,
+  type MacAccessResult,
+  type MacAccessState,
+  type MacAutomationTarget,
+} from "@marion/contracts/ipc";
+import { isOneOf } from "@marion/contracts/runtime-values";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 import { desktopCapturer, systemPreferences } from "electron";
@@ -39,28 +47,44 @@ const requestScreen = Effect.fn("MacAccess.screen")(function* () {
     : ("denied" satisfies AccessStatus);
 });
 
-function automationAccess(results: readonly MacAutomationResult[]): MacAccessResult[] {
-  return results.map((result) => ({ item: result.target, status: result.status }));
+type MacSystemPreferences = Pick<typeof systemPreferences, "getMediaAccessStatus" | "isTrustedAccessibilityClient">;
+
+function mediaState(status: string): MacAccessState {
+  return isOneOf(MAC_ACCESS_STATES, status) ? status : "unknown";
 }
 
-export const requestMacAccess = Effect.fn("requestMacAccess")(function* (platform: NodeJS.Platform) {
-  if (platform !== "darwin") {
-    const automation = yield* requestMacAutomation(platform, MAC_AUTOMATION_TARGETS);
-    return [
-      { item: "microphone", status: "failed" },
-      { item: "accessibility", status: "failed" },
-      { item: "screen-recording", status: "failed" },
-      ...automationAccess(automation),
-    ] satisfies MacAccessResult[];
+export function readMacAccessState(
+  platform: NodeJS.Platform,
+  item: MacAccessItem,
+  preferences: MacSystemPreferences = systemPreferences,
+): MacAccessState {
+  if (platform !== "darwin") return "unknown";
+  try {
+    if (item === "microphone") return mediaState(preferences.getMediaAccessStatus("microphone"));
+    if (item === "screen-recording") return mediaState(preferences.getMediaAccessStatus("screen"));
+    if (item === "accessibility") return preferences.isTrustedAccessibilityClient(false) ? "granted" : "unknown";
+    return "unknown";
+  } catch {
+    return "unknown";
   }
-  const microphone = yield* requestMicrophone();
-  const accessibility = yield* requestAccessibility();
-  const screen = yield* requestScreen();
-  const automation = yield* requestMacAutomation(platform, MAC_AUTOMATION_TARGETS);
-  return [
-    { item: "microphone", status: microphone },
-    { item: "accessibility", status: accessibility },
-    { item: "screen-recording", status: screen },
-    ...automationAccess(automation),
-  ] satisfies MacAccessResult[];
+}
+
+const requestAutomationItem = Effect.fn("MacAccess.automation")(function* (
+  platform: NodeJS.Platform,
+  target: MacAutomationTarget,
+) {
+  const [result] = yield* requestMacAutomation(platform, [target]);
+  return result?.status ?? ("failed" satisfies AccessStatus);
+});
+
+export const requestMacAccessItem = Effect.fn("requestMacAccessItem")(function* (
+  platform: NodeJS.Platform,
+  item: MacAccessItem,
+) {
+  if (isOneOf(MAC_AUTOMATION_TARGETS, item))
+    return { item, status: yield* requestAutomationItem(platform, item) } satisfies MacAccessResult;
+  if (platform !== "darwin") return { item, status: "failed" } satisfies MacAccessResult;
+  if (item === "microphone") return { item, status: yield* requestMicrophone() } satisfies MacAccessResult;
+  if (item === "accessibility") return { item, status: yield* requestAccessibility() } satisfies MacAccessResult;
+  return { item, status: yield* requestScreen() } satisfies MacAccessResult;
 });

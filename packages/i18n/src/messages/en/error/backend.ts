@@ -30,6 +30,14 @@ export const messages = defineMessages("error.backend", {
     "Compacting this chat failed. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.contextCompactionTimedOut":
     "Compacting this chat timed out, so Marion Agent stopped it. The chat did not change. Messages that wait go to the agent now.",
+  "error.backend.contextRotationActive":
+    "This chat holds about {tokens}K tokens of active context. For a new task, ask the agent for a short checkpoint, then start a new chat with it. Old context makes each answer slower and uses more of your plan limit.",
+  "error.backend.contextRotationCompacted":
+    "This chat was compacted. For a new task, ask the agent for a short checkpoint, then start a new chat with it. A second compaction loses more detail.",
+  "error.backend.contextRotationAutoCompacted":
+    "Marion Agent compacted this chat once and does not compact it automatically again. Details from before the compaction can be out of date: check the live Git state and files before you trust them. For a new task, ask the agent for a short checkpoint, then start a new chat with it.",
+  "error.backend.contextReviewCheckpoint":
+    "This chat holds about {tokens}K tokens of active context. At a good stopping point, ask the agent for a short checkpoint of the work. Marion Agent advises a new chat as the context grows.",
   "error.backend.providerModelAtCapacity":
     "The model is at capacity. The provider tries again in a few minutes. To continue now, stop the turn and choose a different model.",
   "error.backend.providerRetrying":
@@ -151,6 +159,9 @@ export const messages = defineMessages("error.backend", {
   "error.backend.recipientDeleting": "The recipient is being deleted. Retry after deletion finishes.",
   "error.backend.recipientHidden": "This agent is hidden. Restore it to send messages.",
   "error.backend.agentIdUnknown": "No agent has the id {id}. Get the ids from marion.list_agents, then try again.",
+  "error.backend.privateChatSolo":
+    "Your chat is private. You cannot reach other agents, and they cannot reach you. Do this work yourself, or tell the user what you cannot do.",
+  "error.backend.privateChatOwnerOnly": "Only the user can turn private chat on or off, in the agent's settings.",
   "error.backend.agentIdNear":
     "No agent has the id {id}. Agent {name} has the id {nearId}, which is almost the same. If you mean that agent, try again with its id.",
   "error.backend.replyReferenceUnknown":

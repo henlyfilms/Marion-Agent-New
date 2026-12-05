@@ -1,17 +1,16 @@
-import { ProviderLogo } from "@marion/brand";
 import {
   type AgentReasoningEffort,
   type ConversationMemoryChange,
   type ConversationWorkRunContext,
   type ConversationWorkRunUsage,
   countConversationMemoryChanges,
-  isAgentProvider,
 } from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 import { Badge } from "../../badge";
 import { Button, IconButton } from "../../button";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
+import type { AgentProfile } from "../../data";
 import { Brain, ChevronRight, Puzzle, Sparkles, Workflow } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
@@ -20,6 +19,14 @@ import { ActivityShine } from "./ActivityShine";
 import { useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
 import { type TraceKeyboard, type TraceSpan, TraceWaterfallDialog } from "./TraceWaterfall";
+import {
+  useWorkCardLabel,
+  WorkCardCollapse,
+  WorkCardHeader,
+  workCardProviderLogo,
+  workCardProviderName,
+  workCardSubtitle,
+} from "./WorkCard";
 
 export type AgentStep =
   | { id: string; kind: "thinking"; text: string }
@@ -36,6 +43,8 @@ const MEMORY_ACTION_LABEL = {
   notChanged: "chat.steps.notChanged",
 } as const;
 
+const STEPS_STICK_THRESHOLD = 24;
+
 export function AgentStepList(props: {
   steps: readonly AgentStep[];
   live: boolean;
@@ -43,12 +52,40 @@ export function AgentStepList(props: {
   focus?: { id: string } | null | undefined;
 }) {
   const { t } = useText();
-  const [contentHeight, setContentHeight] = createSignal(0);
+  const [capped, setCapped] = createSignal(false);
+  let viewport: HTMLElement | undefined;
   let content: HTMLOListElement | undefined;
+  let pinned = true;
+  let following = false;
+  const distanceFromEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight;
+  const followNewest = (smooth: boolean) => {
+    const element = viewport;
+    if (!element) return;
+    const animate = smooth && !prefersReducedMotion();
+    following = animate;
+    element.scrollTo({ top: element.scrollHeight, behavior: animate ? "smooth" : "auto" });
+  };
+  const releaseFollow = () => {
+    following = false;
+  };
+  const trackScroll = () => {
+    const element = viewport;
+    if (!element || following) return;
+    pinned = distanceFromEnd(element) <= STEPS_STICK_THRESHOLD;
+  };
+  const finishFollow = () => {
+    following = false;
+    trackScroll();
+  };
   onSettled(() => {
     const element = content;
     if (!element) return;
-    const observer = new ResizeObserver(() => setContentHeight(element.offsetHeight));
+    let measured = false;
+    const observer = new ResizeObserver(() => {
+      setCapped(element.offsetHeight > STEPS_MAX_HEIGHT);
+      if (props.live && pinned) followNewest(measured);
+      measured = true;
+    });
     observer.observe(element);
     return () => observer.disconnect();
   });
@@ -56,23 +93,29 @@ export function AgentStepList(props: {
     () => props.focus,
     (focus) => {
       if (!focus) return;
+      pinned = false;
       const step = content?.querySelector(`[data-step-id="${CSS.escape(focus.id)}"]`);
       step?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
     },
   );
-  const capped = () => contentHeight() > STEPS_MAX_HEIGHT;
-  const scrolls = () => !props.live && capped();
-  const offset = () => (props.live && capped() ? STEPS_MAX_HEIGHT - contentHeight() : 0);
   return (
     <section
+      ref={viewport}
       id={props.id}
       class="agent-steps-viewport"
       aria-label={t("chat.steps.list")}
       data-capped={capped() ? "" : undefined}
-      data-scrolls={scrolls() ? "" : undefined}
-      tabindex={scrolls() ? 0 : undefined}
+      data-scrolls={capped() ? "" : undefined}
+      data-live={props.live ? "" : undefined}
+      tabindex={capped() ? 0 : undefined}
+      onScroll={trackScroll}
+      onScrollEnd={finishFollow}
+      onWheel={releaseFollow}
+      onTouchStart={releaseFollow}
+      onPointerDown={releaseFollow}
+      onKeyDown={releaseFollow}
     >
-      <ol ref={content} class="agent-steps-list" style={{ transform: `translateY(${offset()}px)` }}>
+      <ol ref={content} class="agent-steps-list">
         <For each={props.steps} keyed={(step) => step.id}>
           {(step, index) => (
             <li
@@ -230,17 +273,28 @@ function WorkTraceIcon(props: { onOpen: () => void }) {
   );
 }
 
-export function WorkTraceButton(props: { trace: AgentStepsTrace }) {
+export interface WorkTraceOpener {
+  openedAt: () => number | null;
+  open: () => void;
+  close: () => void;
+}
+
+export function createWorkTraceOpener(): WorkTraceOpener {
   const [openedAt, setOpenedAt] = createSignal<number | null>(null);
+  return { openedAt, open: () => setOpenedAt(Date.now()), close: () => setOpenedAt(null) };
+}
+
+export function WorkTraceButton(props: { trace: AgentStepsTrace; opener?: WorkTraceOpener | undefined }) {
+  const opener = props.opener ?? createWorkTraceOpener();
   return (
     <>
-      <WorkTraceIcon onOpen={() => setOpenedAt(Date.now())} />
-      <Show when={openedAt()}>
+      <WorkTraceIcon onOpen={opener.open} />
+      <Show when={opener.openedAt()}>
         {(at) => (
           <TraceWaterfallDialog
             open
             onOpenChange={(open) => {
-              if (!open) setOpenedAt(null);
+              if (!open) opener.close();
             }}
             spans={props.trace.spans()}
             now={at()}
@@ -258,11 +312,6 @@ export interface AgentStepsRuntime {
   effort?: AgentReasoningEffort | undefined;
 }
 
-function runtimeLabel(runtime: AgentStepsRuntime, text: TextValue): string {
-  const model = shortModelLabel(runtime.provider, runtime.model);
-  return runtime.effort ? `${model} · ${text.t(REASONING_LABEL[runtime.effort])}` : model;
-}
-
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
@@ -278,8 +327,10 @@ export function AgentStepsDisclosure(props: {
   context?: ConversationWorkRunContext | null | undefined;
   usage?: ConversationWorkRunUsage | null | undefined;
   plan?: WorkRunPlanUsage | null | undefined;
+  reporter?: AgentProfile | undefined;
 }) {
   const text = useText();
+  const cardLabel = useWorkCardLabel();
   const duration = useDuration();
   const turnTime = (ms: number) => duration(Math.round(ms / 1_000) * 1_000);
   const panelId = createUniqueId();
@@ -301,18 +352,6 @@ export function AgentStepsDisclosure(props: {
     setFocus({ id });
   };
   const opensTrace = () => props.trace !== undefined && props.list === false;
-  const expanded = () => {
-    if (opensTrace()) return undefined;
-    return open() ? "true" : "false";
-  };
-  const controls = () => {
-    if (!open()) return undefined;
-    return panelId;
-  };
-  const popup = () => {
-    if (opensTrace()) return "dialog";
-    return undefined;
-  };
   const openTrace = () => {
     setTraceUsed(true);
     setTraceOpenedAt(Date.now());
@@ -325,76 +364,115 @@ export function AgentStepsDisclosure(props: {
     setFocus(null);
     setChoice(!open());
   };
-  const runtimeProvider = () => {
-    const provider = props.facts?.runtime?.provider;
-    return provider && isAgentProvider(provider) ? provider : null;
+  const runtime = () => props.facts?.runtime;
+  const summary = () => stepsSummary(props.steps, text);
+  const role = () => (props.reporter ? { kind: "reporter" as const, agent: props.reporter } : undefined);
+  const subtitleText = () => {
+    const current = runtime();
+    if (!current) return "";
+    return workCardSubtitle([
+      workCardProviderName(current.provider),
+      shortModelLabel(current.provider, current.model),
+      current.effort ? text.t(REASONING_LABEL[current.effort]) : null,
+    ]);
   };
+  const status = () => {
+    const facts = props.facts;
+    return facts
+      ? text.t("chat.workRun.status.completed", { time: turnTime(facts.durationMs) })
+      : text.t("chat.workRun.status.done");
+  };
+  const traceDialog = () => (
+    <Show when={traceUsed() && props.trace}>
+      {(trace) => {
+        const spans = createMemo(() => trace().spans());
+        return (
+          <TraceWaterfallDialog
+            open={traceOpenedAt() !== null}
+            onOpenChange={(next) => {
+              if (!next) setTraceOpenedAt(null);
+            }}
+            spans={spans()}
+            now={traceOpenedAt() ?? 0}
+            keyboard={trace().keyboard}
+            canSelectSpan={canSelectSpan}
+            onSelectSpan={selectSpan}
+          />
+        );
+      }}
+    </Show>
+  );
+  const compact = () => (
+    <div class="agent-steps agent-steps-compact">
+      <Button
+        type="button"
+        variant="ghost"
+        class="agent-steps-header"
+        aria-haspopup={opensTrace() ? "dialog" : undefined}
+        aria-label={opensTrace() ? text.t("chat.trace.title") : undefined}
+        disabled={!opensTrace()}
+        onClick={activate}
+      >
+        <span class="agent-steps-summary">{summary()}</span>
+        <Show when={props.facts}>
+          {(facts) => <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>}
+        </Show>
+        <Show when={opensTrace()}>
+          <Workflow class="agent-steps-chevron" aria-hidden="true" />
+        </Show>
+      </Button>
+      {traceDialog()}
+    </div>
+  );
   return (
     <Show when={props.steps.length > 0}>
-      <div class="agent-steps" data-open={open() ? "" : undefined} data-work-card="true">
-        <div class="agent-steps-bar">
-          <Button
-            type="button"
-            variant="ghost"
-            class="agent-steps-header"
-            aria-expanded={expanded()}
-            aria-controls={controls()}
-            aria-haspopup={popup()}
-            aria-label={opensTrace() ? text.t("chat.trace.title") : undefined}
-            onClick={activate}
-          >
-            <Show when={runtimeProvider()}>
-              {(provider) => <ProviderLogo provider={provider()} class="agent-work-card-logo" />}
-            </Show>
-            <span class="agent-steps-summary">{stepsSummary(props.steps, text)}</span>
-            <Show when={props.facts}>
-              {(facts) => (
-                <>
-                  <Show when={facts().failed > 0}>
-                    <Badge class="agent-steps-failed">{text.t("chat.steps.failed", { count: facts().failed })}</Badge>
-                  </Show>
-                  <Show when={facts().runtime}>
-                    {(runtime) => <span class="agent-steps-model">{runtimeLabel(runtime(), text)}</span>}
-                  </Show>
-                  <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>
-                </>
-              )}
-            </Show>
-            <Show when={opensTrace()} fallback={<ChevronRight class="agent-steps-chevron" aria-hidden="true" />}>
-              <Workflow aria-hidden="true" />
-            </Show>
-          </Button>
-          <Show when={!opensTrace() && props.trace}>
-            <WorkTraceIcon onOpen={openTrace} />
-          </Show>
-          <Show when={props.usage || props.context}>
-            <WorkRunMeters usage={props.usage ?? null} context={props.context} live={false} size="sm" />
-          </Show>
-        </div>
-        <Show when={traceUsed() && props.trace}>
-          {(trace) => {
-            const spans = createMemo(() => trace().spans());
-            return (
-              <TraceWaterfallDialog
-                open={traceOpenedAt() !== null}
-                onOpenChange={(next) => {
-                  if (!next) setTraceOpenedAt(null);
-                }}
-                spans={spans()}
-                now={traceOpenedAt() ?? 0}
-                keyboard={trace().keyboard}
-                canSelectSpan={canSelectSpan}
-                onSelectSpan={selectSpan}
+      <Show when={props.list !== false} fallback={compact()}>
+        <section
+          class="work-run-card agent-steps"
+          data-status="completed"
+          data-open={open() ? "" : undefined}
+          aria-label={cardLabel(role(), summary())}
+        >
+          <WorkCardHeader
+            role={role()}
+            provider={workCardProviderLogo(runtime()?.provider)}
+            title={<span class="agent-steps-summary">{summary()}</span>}
+            titleText={summary()}
+            subtitle={subtitleText()}
+            subtitleText={subtitleText()}
+            extra={
+              <Show when={(props.facts?.failed ?? 0) > 0}>
+                <Badge class="agent-steps-failed">
+                  {text.t("chat.steps.failed", { count: props.facts?.failed ?? 0 })}
+                </Badge>
+              </Show>
+            }
+            meters={
+              <WorkRunMeters
+                usage={props.usage ?? null}
+                context={props.context}
+                live={false}
+                plan={props.plan}
+                showFiveHourPercent
+                size="sm"
               />
-            );
-          }}
-        </Show>
-        <Show when={open()}>
-          <div class="agent-steps-panel">
-            <AgentStepList id={panelId} steps={props.steps} live={false} focus={focus()} />
-          </div>
-        </Show>
-      </div>
+            }
+            trace={
+              <Show when={props.trace}>
+                <WorkTraceIcon onOpen={openTrace} />
+              </Show>
+            }
+            state="completed"
+            status={status()}
+            toggle={{ expanded: open(), controls: panelId, onActivate: activate }}
+            onMark={props.trace ? openTrace : undefined}
+          />
+          {traceDialog()}
+          <WorkCardCollapse open={open()} id={panelId}>
+            <AgentStepList steps={props.steps} live={false} focus={focus()} />
+          </WorkCardCollapse>
+        </section>
+      </Show>
     </Show>
   );
 }

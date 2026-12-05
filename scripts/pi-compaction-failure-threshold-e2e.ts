@@ -7,9 +7,6 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
-// Pi refuses some compactions. Marion swallows a no-op refusal as "already compact" only while the
-// session is under its compaction ceiling (80% of the window, never above 75K tokens), and reports a
-// too-small refusal over the ceiling as the context-too-small error.
 const OUT = resolve(import.meta.dirname, "../.marion-build/pi-compaction-failure-threshold-e2e");
 const NO_OP = "already compacted";
 const TOO_SMALL = "cannot be reduced further without losing the latest exchange";
@@ -25,18 +22,25 @@ interface Case {
 
 const CASES: Case[] = [
   {
-    name: "1M window, no-op at 80K (over the 75K ceiling, under 80%) fails",
+    name: "1M window, no-op at 130K (over the 120K ceiling, under 80%) fails",
     contextWindow: 1_000_000,
-    tokens: 80_000,
+    tokens: 130_000,
     error: NO_OP,
     expect: { outcome: "fail", message: NO_OP },
   },
   {
-    name: "1M window, no-op at 20K (under the 75K ceiling) is already compact",
+    name: "1M window, no-op at 80K (under the 120K ceiling) is already compact",
     contextWindow: 1_000_000,
-    tokens: 20_000,
+    tokens: 80_000,
     error: NO_OP,
     expect: { outcome: "compact" },
+  },
+  {
+    name: "32K window, no-op at 26K (over 80% = 25,600) fails",
+    contextWindow: 32_000,
+    tokens: 26_000,
+    error: NO_OP,
+    expect: { outcome: "fail", message: NO_OP },
   },
   {
     name: "64K window, no-op at 52K (over 80% = 51,200) fails",
@@ -53,9 +57,9 @@ const CASES: Case[] = [
     expect: { outcome: "compact" },
   },
   {
-    name: "1M window, too-small at 80K (over the 75K ceiling) reports the context-too-small error",
+    name: "1M window, too-small at 130K (over the 120K ceiling) reports the context-too-small error",
     contextWindow: 1_000_000,
-    tokens: 80_000,
+    tokens: 130_000,
     error: TOO_SMALL,
     expect: { outcome: "fail", message: CONTEXT_TOO_SMALL },
   },

@@ -14,6 +14,7 @@ import type { VoicePhase, VoiceTalkMode } from "@marion/ui/features/conversation
 import { currentText } from "@marion/ui/text";
 import { encodePcm16, recordingToSamples, recordingToWav } from "@marion/ui/voice-recording";
 import { createEffect, createStore, onCleanup } from "solid-js";
+import { ensureMicrophoneExplained } from "../../permissions/permission-gate";
 import { holdSpeech, releaseSpeech, SPEECH_LEVEL_COUNT, speechReading } from "../../speech/speech-playback";
 import { speechPort } from "../../speech/speech-port";
 import {
@@ -352,6 +353,7 @@ export function createVoiceConversation(deps: VoiceConversationDeps) {
     if (muted || disposed || !online) return;
     let stream: MediaStream;
     try {
+      await ensureMicrophoneExplained();
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false,

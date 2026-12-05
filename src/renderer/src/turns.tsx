@@ -51,11 +51,13 @@ const Turns = createSimpleContext({
     >({ ...seed?.turnProgress });
     const turnProgress = () => turnProgressStore;
     const [turnStepLines, setTurnStepLines] = createSignal<TurnStepLines>({});
+    const [modelLoadingTurns, setModelLoadingTurns] = createSignal<Record<string, string>>({});
     const [failedTurns, setFailedTurns] = createSignal<Record<string, string | undefined>>(seed?.failedTurns ?? {});
     const [contextStates, setContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [threadContextStates, setThreadContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [usageLimits, setUsageLimits] = createSignal<Record<string, number | null>>({});
     const [subagentTurns, setSubagentTurns] = createSignal<Record<string, string>>({});
+    const [builderRuns, setBuilderRuns] = createSignal<Record<string, string>>({});
     const [backgroundWork, setBackgroundWork] = createSignal<Record<string, number>>({});
     const [usageLimitedModels, setUsageLimitedModels] = createSignal<AgentModelChoice[]>([]);
     const [failedModels, setFailedModels] = createSignal<AgentModelChoice[]>([]);
@@ -572,6 +574,8 @@ const Turns = createSimpleContext({
       setTurnProgress,
       turnStepLines,
       setTurnStepLines,
+      modelLoadingTurns,
+      setModelLoadingTurns,
       failedTurns,
       setFailedTurns,
       contextStates,
@@ -582,6 +586,8 @@ const Turns = createSimpleContext({
       setUsageLimits,
       subagentTurns,
       setSubagentTurns,
+      builderRuns,
+      setBuilderRuns,
       backgroundWork,
       setBackgroundWork,
       usageLimitedModels,

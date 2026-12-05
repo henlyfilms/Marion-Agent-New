@@ -3,15 +3,42 @@ import type { AvatarImageInput, UpdateAgentInput } from "@marion/contracts/ipc";
 import type { AgentMessage as RendererAgentMessage } from "@marion/ui/data";
 import { onCleanup, type ParentProps } from "solid-js";
 import { fn } from "storybook/test";
+import { AnsweredPromptsProvider } from "../src/answered-prompts";
 import { AuthProvider } from "../src/features/account/account-context";
+import { AgentTasksProvider } from "../src/features/agent-tasks/agent-tasks-context";
+import { AgentThreadsProvider } from "../src/features/agent-threads/agent-threads-context";
+import { AgentActionsProvider } from "../src/features/agents/agent-actions";
+import { AgentReadTrackingProvider } from "../src/features/agents/agent-read-tracking";
+import { AgentsProvider } from "../src/features/agents/agents-context";
+import { BrowserTabsProvider } from "../src/features/browser/browser-context";
+import { ChannelsProvider } from "../src/features/channels/channels-context";
 import { type Conversation, createConversationController } from "../src/features/conversation/Conversation";
 import { ConversationView } from "../src/features/conversation/ConversationView";
+import { ConversationProvider } from "../src/features/conversation/conversation-context";
 import { ConversationControllerProvider } from "../src/features/conversation/conversation-controller-context";
+import { CustomAgentsProvider } from "../src/features/custom-agents/custom-agents-context";
+import { CustomProvidersProvider } from "../src/features/custom-providers/custom-providers-context";
+import { ProviderDetectionProvider } from "../src/features/custom-providers/provider-detection-context";
+import { DynamicIslandProvider } from "../src/features/dynamic-island/dynamic-island-context";
 import { SetupProvider } from "../src/features/onboarding/onboarding-context";
+import { ServerScopeProvider } from "../src/features/servers/server-scope";
+import { ServerSelectionProvider } from "../src/features/servers/server-selection";
+import { ServerSettingsProvider } from "../src/features/servers/server-settings";
+import { ServerSwitchProvider } from "../src/features/servers/server-switch";
 import { ServersProvider } from "../src/features/servers/servers-context";
 import { SettingsProvider } from "../src/features/settings/settings-context";
+import { SidebarProvider } from "../src/features/sidebar/sidebar-context";
+import { PresenceProvider } from "../src/features/team/team-context";
+import { UpdatesProvider } from "../src/features/updates/updates-context";
+import { WhatsNewProvider } from "../src/features/updates/whats-new-context";
 import { UsageProvider } from "../src/features/usage/usage-context";
+import { WindowPageProvider } from "../src/features/window/window-page-context";
+import { LayoutProvider } from "../src/layout";
+import { NavigationProvider } from "../src/navigation";
 import { PlatformProvider } from "../src/platform";
+import { ProvidersProvider } from "../src/providers";
+import { TurnsProvider } from "../src/turns";
+import { UiErrorsProvider } from "../src/ui-errors";
 import {
   requireFixture,
   STORY_AGENT_STATUS,
@@ -66,14 +93,72 @@ export function StoryAppProviders(props: ParentProps) {
     <PlatformProvider>
       <AuthProvider>
         <SetupProvider>
-          <SettingsProvider>
-            <ServersProvider>
-              <UsageProvider>{props.children}</UsageProvider>
-            </ServersProvider>
-          </SettingsProvider>
+          <WhatsNewProvider>
+            <SettingsProvider>
+              <LayoutProvider>
+                <UpdatesProvider>
+                  <CustomProvidersProvider>
+                    <CustomAgentsProvider>
+                      <ProviderDetectionProvider>
+                        <ServersProvider>
+                          <DynamicIslandProvider>
+                            <ServerSettingsProvider>
+                              <ServerSwitchProvider>
+                                <AnsweredPromptsProvider>
+                                  <UiErrorsProvider>
+                                    <UsageProvider>
+                                      <WindowPageProvider>
+                                        <AgentReadTrackingProvider>{props.children}</AgentReadTrackingProvider>
+                                      </WindowPageProvider>
+                                    </UsageProvider>
+                                  </UiErrorsProvider>
+                                </AnsweredPromptsProvider>
+                              </ServerSwitchProvider>
+                            </ServerSettingsProvider>
+                          </DynamicIslandProvider>
+                        </ServersProvider>
+                      </ProviderDetectionProvider>
+                    </CustomAgentsProvider>
+                  </CustomProvidersProvider>
+                </UpdatesProvider>
+              </LayoutProvider>
+            </SettingsProvider>
+          </WhatsNewProvider>
         </SetupProvider>
       </AuthProvider>
     </PlatformProvider>
+  );
+}
+
+export function StoryScopedProviders(props: ParentProps) {
+  return (
+    <PresenceProvider>
+      <AgentsProvider>
+        <ChannelsProvider>
+          <ProvidersProvider>
+            <TurnsProvider>
+              <AgentTasksProvider>
+                <AgentThreadsProvider>
+                  <ConversationProvider>
+                    <BrowserTabsProvider>
+                      <SidebarProvider>
+                        <NavigationProvider>
+                          <ServerSelectionProvider>
+                            <AgentActionsProvider>
+                              <ServerScopeProvider>{props.children}</ServerScopeProvider>
+                            </AgentActionsProvider>
+                          </ServerSelectionProvider>
+                        </NavigationProvider>
+                      </SidebarProvider>
+                    </BrowserTabsProvider>
+                  </ConversationProvider>
+                </AgentThreadsProvider>
+              </AgentTasksProvider>
+            </TurnsProvider>
+          </ProvidersProvider>
+        </ChannelsProvider>
+      </AgentsProvider>
+    </PresenceProvider>
   );
 }
 

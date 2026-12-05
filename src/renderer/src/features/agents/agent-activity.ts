@@ -11,19 +11,31 @@ import { useAgents } from "./agents-context";
 
 export function createAgentActivity() {
   const { agentList } = useAgents();
-  const { activeTurns, subagentTurns, queues, failedTurns, usageLimits, pendingPrompts, pendingApprovals, approvals } =
-    useTurns();
+  const {
+    activeTurns,
+    subagentTurns,
+    builderRuns,
+    queues,
+    failedTurns,
+    usageLimits,
+    pendingPrompts,
+    pendingApprovals,
+    approvals,
+  } = useTurns();
   const { unreadReplies, recentReplies } = useConversation();
   const agentTasks = useAgentTasks();
 
   const workingTurns = createMemo((previous?: Record<string, string | null>) => {
     const turns = { ...activeTurns() };
     const subagents = subagentTurns();
+    const builders = builderRuns();
     for (const agent of agentList()) {
       const running = agentTasks.snapshot(agent.id)?.tasks.find((task) => task.state === "running");
       if (running && !turns[agent.id]) turns[agent.id] = running.activeTurnId ?? running.id;
       const subagentTurn = subagents[agent.id];
       if (subagentTurn && !turns[agent.id]) turns[agent.id] = subagentTurn;
+      const builderRun = builders[agent.id];
+      if (builderRun && !turns[agent.id]) turns[agent.id] = builderRun;
     }
     return keepPrevious(previous, turns);
   });

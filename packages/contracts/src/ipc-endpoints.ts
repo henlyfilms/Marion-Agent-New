@@ -146,10 +146,13 @@ import type {
   ComputerUseHighlightPlacement,
   ComputerUsePermissionApp,
   ComputerUseState,
+  EditCommandRequest,
   ExportResult,
   ExternalDestination,
   IdleRestartTarget,
+  MacAccessItem,
   MacAccessResult,
+  MacAccessState,
   MacAutomationResult,
   MacAutomationTarget,
   MacPermissionId,
@@ -376,6 +379,7 @@ import type {
   RemoveLinuxComputerLeftoverInput,
   SetLinuxComputerSettingsInput,
 } from "./ipc-linux-computer";
+import type { LocalMemorySnapshot, WorkloadSettings } from "./ipc-local-memory";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type { ApplyMarionImportInput, MarionImportPreview, MarionImportResult } from "./ipc-marion-import";
 import type {
@@ -692,6 +696,7 @@ export const IPC_ENDPOINTS = {
     getChatWindows: request<undefined, ChatWindowTarget[]>()("app:get-chat-windows"),
     chatWindows: event<ChatWindowTarget[]>()("app:chat-windows"),
     quitShortcutHint: event<ClientAgentSummary[] | null>()("app:quit-shortcut-hint"),
+    editCommand: event<EditCommandRequest>()("app:edit-command"),
   },
   maintenance: {
     exportData: request<undefined, ExportResult>()("maintenance:export-data"),
@@ -873,6 +878,10 @@ export const IPC_ENDPOINTS = {
   marionStats: {
     importStats: request<undefined, MarionStatsImportResult | null>()("marion-stats:import"),
     summary: request<MarionStatsInput, MarionStatsSummary>()("marion-stats:summary"),
+    memory: request<undefined, LocalMemorySnapshot>()("marion-stats:memory"),
+    workloadSettings: request<undefined, WorkloadSettings>()("marion-stats:workload-settings"),
+    setWorkloadSettings: request<WorkloadSettings, WorkloadSettings>()("marion-stats:set-workload-settings"),
+    memoryChanged: event<LocalMemorySnapshot>()("marion-stats:memory-changed"),
   },
   screenshots: {
     listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),
@@ -880,7 +889,8 @@ export const IPC_ENDPOINTS = {
   },
   macAutomation: {
     request: request<readonly MacAutomationTarget[], MacAutomationResult[]>()("mac-automation:request"),
-    requestAll: request<undefined, MacAccessResult[]>()("mac-automation:request-all"),
+    requestItem: request<MacAccessItem, MacAccessResult>()("mac-automation:request-item"),
+    accessState: request<MacAccessItem, MacAccessState>()("mac-automation:access-state"),
   },
   backgroundProcesses: {
     list: scopedQuery<BackgroundProcess[] | null, "required">()("background-processes:list"),
@@ -904,6 +914,7 @@ export const IPC_ENDPOINTS = {
     save: request<SaveCustomProviderInput, CustomProviderResult>()("custom-providers:save"),
     delete: request<DeleteCustomProviderInput, CustomProviderResult>()("custom-providers:delete"),
     update: request<UpdateCustomProviderInput, CustomProviderResult>()("custom-providers:update"),
+    refreshModels: request<undefined, CustomProviderSummary[]>()("custom-providers:refresh-models"),
   },
   providerDetection: {
     scanModelServers: scopedQuery<DetectedModelServer[], "required">()("provider-detection:scan-model-servers"),

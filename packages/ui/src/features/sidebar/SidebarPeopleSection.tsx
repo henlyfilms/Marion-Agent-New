@@ -7,6 +7,7 @@ import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarUnreadBadge } from "./sidebar-agent-states";
 import { sidebarMessageTime } from "./sidebar-filtering";
+import { stripMarkdownPreview } from "./sidebar-preview-text";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
@@ -48,6 +49,10 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
               {(member) => {
                 const thread = () => directThreadByMember().get(member.id);
                 const unreadBadge = createMemo(() => sidebarUnreadBadge(thread()?.unreadCount ?? 0));
+                const preview = () => {
+                  const text = thread()?.lastMessage.text;
+                  return text === undefined ? presence(member.online) : stripMarkdownPreview(text);
+                };
                 return (
                   /* biome-ignore lint/a11y/noStaticElementInteractions: Native drag belongs to the wrapper around the accessible button. */
                   <div
@@ -60,10 +65,7 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
                     }
                     onDragEnd={stopSidebarDragging}
                   >
-                    <SidebarNameTooltip
-                      name={teamMemberName(member)}
-                      preview={thread()?.lastMessage.text ?? presence(member.online)}
-                    >
+                    <SidebarNameTooltip name={teamMemberName(member)} preview={preview()}>
                       <Button
                         variant="ghost"
                         type="button"
@@ -71,7 +73,7 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
                           "agent-row person-row",
                           { "agent-row-active": props.activeDirectMemberId === member.id },
                         ]}
-                        aria-label={`${teamMemberName(member)}. ${thread()?.lastMessage.text ?? presence(member.online)}`}
+                        aria-label={`${teamMemberName(member)}. ${preview()}`}
                         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                         aria-pressed={props.activeDirectMemberId === member.id ? "true" : "false"}
                         data-cuelume-tap="navigate"
@@ -101,7 +103,7 @@ export function SidebarPeopleSection(sectionProps: { sectionId: string }) {
                             <strong>{teamMemberName(member)}</strong>
                             <span>{thread() ? sidebarMessageTime(thread()?.updatedAt ?? "", format) : ""}</span>
                           </span>
-                          <span class="agent-row-preview">{thread()?.lastMessage.text ?? presence(member.online)}</span>
+                          <span class="agent-row-preview">{preview()}</span>
                         </span>
                         <Show when={(thread()?.unreadCount ?? 0) > 0}>
                           <span class="sr-only">

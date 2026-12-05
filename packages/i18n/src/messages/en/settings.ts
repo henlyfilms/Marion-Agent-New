@@ -107,9 +107,10 @@ export const messages = defineMessages("settings", {
   "settings.fullAccess.section": "Permissions",
   "settings.macAccess.title": "Mac access",
   "settings.macAccess.description":
-    "Ask for the microphone, Accessibility, Screen Recording and Automation access in one step. macOS keeps each answer after updates.",
-  "settings.macAccess.allowAll": "Allow all",
+    "Review microphone, Accessibility, Screen Recording and Automation access one at a time. Marion Agent tells you why before macOS asks.",
+  "settings.macAccess.review": "Review access",
   "settings.macAccess.asking": "Asking…",
+  "settings.macAccess.skipped": "Skipped for now: {items}. Review again when you need them.",
   "settings.macAccess.allAllowed": "Marion Agent has all the Mac access it uses.",
   "settings.macAccess.blocked": "Turn these on in System Settings: {items}.",
   "settings.macAccess.openSettings": "Open System Settings",
@@ -118,6 +119,33 @@ export const messages = defineMessages("settings", {
   "settings.macAccess.item.accessibility": "Accessibility",
   "settings.macAccess.item.screenRecording": "Screen Recording",
   "settings.macAccess.item.automation": "Automation ({app})",
+  "settings.permissionPrompt.allow": "Continue",
+  "settings.permissionPrompt.skip": "Not now",
+  "settings.permissionPrompt.title.microphone": "Allow microphone access?",
+  "settings.permissionPrompt.title.accessibility": "Allow Accessibility access?",
+  "settings.permissionPrompt.title.screenRecording": "Allow Screen Recording?",
+  "settings.permissionPrompt.title.automation": "Allow Marion Agent to control {app}?",
+  "settings.permissionPrompt.title.screenshotsFolder": "Read your screenshots folder?",
+  "settings.permissionPrompt.what.microphone": "macOS will ask if Marion Agent can use your microphone.",
+  "settings.permissionPrompt.what.accessibility":
+    "macOS will ask if Marion Agent can use Accessibility to click and type for you.",
+  "settings.permissionPrompt.what.screenRecording": "macOS will ask if Marion Agent can see your screen.",
+  "settings.permissionPrompt.what.automation": "macOS will ask if Marion Agent can send commands to {app}.",
+  "settings.permissionPrompt.what.screenshotsFolder":
+    "Marion Agent will list the newest screenshots in the folder macOS saves them to. macOS can ask for access to that folder.",
+  "settings.permissionPrompt.why.settings":
+    "You asked to review Mac access in Settings. Choose Not now to skip this one. Nothing else is asked.",
+  "settings.permissionPrompt.why.voice":
+    "Voice input needs it to hear you. Marion Agent listens only while voice input is on.",
+  "settings.permissionPrompt.why.app": "{plugin} uses {app} to do the work you ask for.",
+  "settings.permissionPrompt.why.screenshots":
+    "You opened recent screenshots. Marion Agent reads only screenshot files in that folder.",
+  "settings.signInPrompt.title": "Sign in to {provider}?",
+  "settings.signInPrompt.what": "Marion Agent will open your browser to the {provider} sign-in page.",
+  "settings.signInPrompt.why":
+    "{provider} needs you to sign in before it can continue. Your browser opens only when you choose to sign in.",
+  "settings.signInPrompt.allow": "Open Browser to Sign In",
+  "settings.signInPrompt.skip": "Not Now",
   "settings.fullAccess.title": "Full access",
   "settings.fullAccess.description":
     "Agents and routines do what you ask without approval cards. They get full access to this Mac, and Claude Code, Codex and Gemini run without permission prompts. Payments and card fills still ask you. You can stop any run.",
@@ -171,6 +199,9 @@ export const messages = defineMessages("settings", {
   "settings.sendShortcut.modEnterWin": "Ctrl+Enter to send",
   "settings.showAgentSteps.title": "Show agent steps",
   "settings.showAgentSteps.description": "Open the thinking, tool steps and memory changes of each turn by default.",
+  "settings.inlineNarration.title": "Show progress notes in chat",
+  "settings.inlineNarration.description":
+    "Show the short notes an agent writes while it works as separate chat lines. Work cards and replies stay the same.",
   "settings.compactMessageActions.title": "Compact message actions",
   "settings.compactMessageActions.description":
     "Show React, Reply and More beside a message, and the time between messages. When this is off, every action and the time show under each message.",
@@ -575,6 +606,23 @@ export const messages = defineMessages("settings", {
   "settings.updates.releaseBuild.descriptionWithCommit":
     "Building “{commit}”. Marion Agent will check automatically once it ships.",
   "settings.updates.releaseBuild.view": "View build",
+  "settings.updates.releaseBuild.eta": "Usually ready by {time}.",
+  "settings.updates.releaseBuild.readyTitle": "New update built",
+  "settings.updates.releaseBuild.readyDescription":
+    "Marion Agent checks for it now. It shows here when it can install.",
+  "settings.updates.releaseBuild.installableTitle": "New update ready to install",
+  "settings.updates.releaseBuild.installableDescription": "Install it with the button below.",
+  "settings.updates.releaseBuild.failedTitle": "Update build failed on GitHub",
+  "settings.updates.releaseBuild.failedDescription":
+    "No new version was published. The current version keeps working. Open the build to see the error.",
+  "settings.updates.releaseBuild.canceledTitle": "Update build canceled",
+  "settings.updates.releaseBuild.canceledDescription": "The build was stopped on GitHub. No new version was published.",
+  "settings.updates.releaseBuild.supersededTitle": "Update build replaced",
+  "settings.updates.releaseBuild.supersededDescription":
+    "A newer change started a new build. Marion Agent waits for that one.",
+  "settings.updates.releaseBuild.unavailableTitle": "Build status unavailable",
+  "settings.updates.releaseBuild.unavailableDescription":
+    "Marion Agent cannot reach GitHub now. It tries again soon. Open the build to check it yourself.",
   "settings.voice.dictation.section": "Dictation",
   "settings.voice.dictationShortcut.title": "Dictation shortcut",
   "settings.voice.dictationShortcut.description": "Press these keys to start or stop dictation.",

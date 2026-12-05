@@ -77,6 +77,12 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+export const BuilderLocationLocal: Story = {
+  args: { builderLocation: { value: "local", onChange: fn() } },
+};
+export const BuilderLocationCloud: Story = {
+  args: { builderLocation: { value: "cloud", onChange: fn() } },
+};
 export const WorkspaceOnly: Story = { args: { agent: { ...STORY_AGENT, access: "workspace" } } };
 export const RemoteControl: Story = {
   args: { remoteControl: { enabled: true, active: true, visible: false, onOpen: fn() } },

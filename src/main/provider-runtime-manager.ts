@@ -743,10 +743,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     return this.#startMissingCli("pi");
   }
   startCustomProviderHarness(harness: CustomProviderHarness): Effect.Effect<void> {
-    if (!this.#isProviderOn(harness)) return Effect.void;
+    if (harness === "ollama" || !this.#isProviderOn(harness)) return Effect.void;
     return this.#startMissingCli(harness).pipe(Effect.ignore, Effect.forkIn(this.#scope), Effect.asVoid);
   }
-  #startMissingCli(provider: CustomProviderHarness): Effect.Effect<boolean, ProviderRuntimeFailure> {
+  #startMissingCli(provider: Exclude<CustomProviderHarness, "ollama">): Effect.Effect<boolean, ProviderRuntimeFailure> {
     const resolveCli = provider === "pi" ? resolvePiCli : resolveOpencodeCli;
     return Effect.suspend(() => {
       const removal = this.#removals.get(provider);

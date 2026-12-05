@@ -32,11 +32,12 @@ export function naturalThreadRows(
   messages: readonly AgentMessage[],
   provider: AgentProviderRef | undefined,
   held: (message: AgentMessage) => boolean,
+  inlineNarration: boolean,
 ): AgentMessage[] {
   const turns: AgentMessage[][] = [];
   const listed = messages.flatMap((message) => {
     if (message.kind !== "thinking") return [message];
-    const rows = [...narrationRows(message, provider), message];
+    const rows = inlineNarration ? [...narrationRows(message, provider), message] : [message];
     turns.push(rows);
     return rows;
   });

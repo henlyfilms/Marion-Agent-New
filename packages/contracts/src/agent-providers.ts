@@ -23,6 +23,7 @@ export const AGENT_PROVIDERS = [
   "devin",
   "copilot",
   "mistral",
+  "ollama",
 ] as const;
 export type AgentProviderId = (typeof AGENT_PROVIDERS)[number];
 
@@ -486,6 +487,29 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
+  ollama: {
+    id: "ollama",
+    displayName: "Ollama",
+    cliName: "Ollama",
+    onboardingDescription: "Local models from Ollama on this Mac",
+    signInMessage: "Start Ollama on this Mac, then try again.",
+    installGuideLink: null,
+    defaultModel: "",
+    legacyModelPrefix: null,
+    authKind: "ollama",
+    pickerOrder: 17,
+    localCodeSignIn: null,
+    signInPageEnd: "callback",
+    skillFolders: [".agents/skills"],
+    homeSkills: "instructions",
+    workspaceInstructionFiles: ["AGENTS.md"],
+    workspaceEnforcement: "tool-sandbox",
+    steer: "deferred",
+    concurrentTurns: true,
+    reportsUsage: false,
+    approvalsInFullAccess: true,
+    foldersInFullAccess: false,
+  },
   acp: {
     id: "acp",
     displayName: "Custom agent",
@@ -589,6 +613,7 @@ const LOCAL_ONLY_PROVIDERS = [
   "deepseek",
   "openrouter",
   "hermes",
+  "ollama",
   "acp",
 ] as const satisfies readonly AgentProviderId[];
 

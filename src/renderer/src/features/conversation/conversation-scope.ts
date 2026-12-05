@@ -9,6 +9,7 @@ import {
 import { isNarrationItemId } from "@marion/contracts/conversation-narration";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
+  type BuilderLocation,
   customProviderOfModel,
   isCustomProviderHarness,
   LOCAL_SERVER_ID,
@@ -21,6 +22,7 @@ import type { QuestionPromptComposerAnswer } from "@marion/ui/components/Questio
 import type { AgentMessage } from "@marion/ui/data";
 import { awaitingReplyEnded } from "@marion/ui/features/conversation/AwaitingReplies";
 import type { QuoteRequest } from "@marion/ui/features/conversation/ComposerEditor";
+import { dictationRemainder } from "@marion/ui/features/conversation/dictation-editing";
 import type { AgentThreadVoice } from "@marion/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
 import { currentText } from "@marion/ui/text";
@@ -43,7 +45,9 @@ import { actionToast } from "../../action-toast";
 import { matchesShortcut, shortcutLabel } from "../../keyboard-shortcut-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
+import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { endHandsOff, handsOffAgentId } from "../hands-off/hands-off-state";
+import { explainScreenshotsFolder, permissionGate, screenshotsFolderAllowed } from "../permissions/permission-gate";
 import { followDictatedChannelReply } from "../speech/speech-replies";
 import { insideOverlay } from "../window/workspace-shortcuts";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
@@ -63,6 +67,17 @@ import type {
   RightPanelMode,
   SidePanelPane,
 } from "./conversation-types";
+import {
+  type DictationEndKind,
+  type DictationNotice,
+  keepPausedDictation,
+  noteManualDictationEdit,
+  pausedDictation,
+  recordDictationEnd,
+  redoDictationEnd,
+  settlePausedDictation,
+  undoDictationEnd,
+} from "./dictation-undo";
 import { createOfflinePromptQueue, OFFLINE_PROMPT_QUEUE_STORAGE_KEY } from "./offline-prompt-queue";
 import {
   clearQuotedTextHighlight,
@@ -72,6 +87,7 @@ import {
   stopRevealingFileQuote,
   workspaceAgentOfPath,
 } from "./quoted-text";
+import { createRecentScreenshotsKeyHandler, screenshotsPlatform } from "./recent-screenshots-shortcut";
 import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { screenshotsPort } from "./screenshots-port";
 import { createActivityStore } from "./stores/activity-store";
@@ -93,7 +109,7 @@ import { createSkillsStore } from "./stores/skills-store";
 import { createThreadComposerActions } from "./stores/thread-composer-actions";
 import { createThreadQueue } from "./stores/thread-queue-edit";
 import { createVoiceConversation } from "./stores/voice-conversation-store";
-import { createVoiceStore } from "./stores/voice-store";
+import { createVoiceStore, type DictationEnded } from "./stores/voice-store";
 import { claimVoiceLanguageNotice } from "./voice-language-notice";
 
 const READER_INPUT_WINDOW_MS = 250;
@@ -202,6 +218,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceThreadKey,
     voiceRecordingTarget,
     setVoiceRecordingTarget,
+    dictationHistories,
+    setDictationHistories,
     voiceLevels,
     setVoiceLevels,
     voiceLimitReached,
@@ -538,6 +556,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setAgentActivitySpaceReserved,
     agentActivity,
     runningTurnRuntime,
+    liveTurnRuntime,
     providerSilentMinutes,
     providerOffline,
   } = activity;
@@ -1025,6 +1044,10 @@ export function createConversationViewScope(props: ConversationProps) {
     offerVoiceLanguageChoice: (target) => {
       if (claimVoiceLanguageNotice()) setVoiceLanguageChoice(target);
     },
+    recovery: {
+      cancelled: (ended) => recordDictationEndFor("cancel", ended),
+      stopped: (ended) => recordDictationEndFor("stop", ended),
+    },
     hooks: {
       saveEdit: (...args) => actions.saveQueuedMessageEdit(...args),
       submit: (...args) => actions.submitMessage(...args),
@@ -1065,8 +1088,69 @@ export function createConversationViewScope(props: ConversationProps) {
     dismissVoiceFailure,
     downloadVoiceModel,
   } = voice;
+  function recordDictationEndFor(kind: DictationEndKind, ended: DictationEnded): void {
+    const draftKey = composerDraftKey(ended.target);
+    setDictationHistories((current) => recordDictationEnd(current, { kind, draftKey, ...ended }));
+  }
+  const currentDictationKey = () => {
+    const target = currentTarget();
+    return target ? composerDraftKey(target) : undefined;
+  };
+  const currentPausedDictation = () => {
+    const key = currentDictationKey();
+    return key === undefined ? null : pausedDictation(dictationHistories(), key);
+  };
+  const dictationNoticeText = (notice: DictationNotice) => {
+    const { t } = currentText();
+    if (notice === "undoCancel") return t("composer.voice.undoCancel");
+    if (notice === "undoStop") return t("composer.voice.undoStop");
+    if (notice === "redoCancel") return t("composer.voice.redoCancel");
+    return t("composer.voice.redoStop");
+  };
+  function applyDictationHistory(change: (key: string, draft: string) => ReturnType<typeof undoDictationEnd>) {
+    const key = currentDictationKey();
+    if (key === undefined || composerVoicePhase() !== "idle") return null;
+    const result = change(key, currentDraft().text);
+    if (!result) return null;
+    setDictationHistories(result.histories);
+    updateCurrentDraft({ text: result.draftText });
+    return dictationNoticeText(result.notice);
+  }
+  const undoDictation = () => applyDictationHistory((key, draft) => undoDictationEnd(dictationHistories(), key, draft));
+  const redoDictation = () => applyDictationHistory((key, draft) => redoDictationEnd(dictationHistories(), key, draft));
+  function keepCurrentPausedDictation(): void {
+    const key = currentDictationKey();
+    if (key === undefined) return;
+    const kept = keepPausedDictation(dictationHistories(), key, currentDraft().text);
+    if (!kept) return;
+    setDictationHistories(kept.histories);
+    updateCurrentDraft({ text: kept.draftText });
+    flush();
+  }
+  function noteComposerEdit(): void {
+    const key = currentDictationKey();
+    if (key !== undefined) setDictationHistories((current) => noteManualDictationEdit(current, key));
+  }
+  function commitComposerDictation(text: string): void {
+    const key = currentDictationKey();
+    if (key !== undefined && currentPausedDictation()) {
+      setDictationHistories((current) => settlePausedDictation(current, key));
+      return;
+    }
+    if (!voiceRecordingInOtherChat()) voice.commitLiveDictation(text);
+  }
+  function resumeDictation(): void {
+    if (composerVoicePhase() !== "idle" || voicePhase() !== "idle") return;
+    keepCurrentPausedDictation();
+    void startVoiceRecording();
+  }
+  function discardPausedDictation(): void {
+    const key = currentDictationKey();
+    if (key !== undefined) setDictationHistories((current) => settlePausedDictation(current, key));
+  }
+  const composerVoicePhase = () => (voiceRecordingInOtherChat() ? "idle" : voicePhase());
   const voiceRecordingInOtherChat = () => {
-    if (voicePhase() !== "recording") return false;
+    if (voicePhase() === "idle") return false;
     const recording = voiceRecordingTarget();
     if (!recording) return false;
     const current = currentTarget();
@@ -1145,17 +1229,30 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   const [screenshotPicker, setScreenshotPicker] = createSignal<ConversationTarget | null>(null);
   const screenshotsAvailable = () =>
-    props.platform === "darwin" && !props.workspaceCovered && currentTarget() !== undefined;
+    screenshotsPlatform(props.platform, currentDevicePlatform) === "darwin" &&
+    !props.workspaceCovered &&
+    currentTarget() !== undefined;
   const openScreenshotPicker = (): boolean => {
     const target = currentTarget();
     if (!screenshotsAvailable() || !target) return false;
-    setScreenshotPicker(target);
+    if (screenshotsFolderAllowed()) {
+      setScreenshotPicker(target);
+      return true;
+    }
+    void explainScreenshotsFolder(permissionGate).then((allowed) => {
+      if (allowed) setScreenshotPicker(target);
+    });
     return true;
   };
   const screenshotPickerOpen = () => screenshotPicker() !== null;
   const setScreenshotPickerOpen = (open: boolean) => {
     if (open) openScreenshotPicker();
     else setScreenshotPicker(null);
+  };
+  const toggleScreenshotPicker = (): boolean => {
+    if (!screenshotPickerOpen()) return openScreenshotPicker();
+    setScreenshotPicker(null);
+    return true;
   };
   async function attachScreenshot(name: string): Promise<void> {
     const target = screenshotPicker() ?? currentTarget();
@@ -1191,7 +1288,6 @@ export function createConversationViewScope(props: ConversationProps) {
     if (matchesShortcut(event, "previousThread")) return () => openNeighborThread(-1);
     if (matchesShortcut(event, "nextThread")) return () => openNeighborThread(1);
     if (matchesShortcut(event, "focusComposer")) return focusComposer;
-    if (matchesShortcut(event, "recentScreenshots")) return openScreenshotPicker;
     if (matchesShortcut(event, "dictate")) return toggleDictation;
     return undefined;
   };
@@ -1215,12 +1311,14 @@ export function createConversationViewScope(props: ConversationProps) {
     key !== undefined && voicePhase() !== "idle" && voiceThreadKey() === key;
   const voiceLiveText = () => {
     const live = voiceLiveTranscript();
-    return live &&
+    if (
+      live &&
       live.threadKey === undefined &&
       live.agentId === conversationOwnerId(props) &&
       live.serverId === (props.server?.id ?? "local")
-      ? live.text
-      : "";
+    )
+      return dictationRemainder(live.text, live.committed ?? "");
+    return composerVoicePhase() === "idle" ? (currentPausedDictation()?.transcript ?? "") : "";
   };
   const threadVoiceLiveText = (key: string | undefined) => {
     const live = voiceLiveTranscript();
@@ -1412,7 +1510,7 @@ export function createConversationViewScope(props: ConversationProps) {
     persistQueueEdit: persistDrafts,
     submitting,
     setSubmitting,
-    voicePhase,
+    voicePhase: composerVoicePhase,
     voiceThreadKey,
     setComposerError: setScopedComposerError,
     setComposerFocusRequest,
@@ -1478,7 +1576,7 @@ export function createConversationViewScope(props: ConversationProps) {
     cancelQueuedMessageEdit,
     endQueuedMessageEdit,
     reorderPresentedQueue,
-    submitComposer,
+    submitComposer: submitComposerDraft,
     steerComposer,
     composerAnswersPrompt,
     sendSelectionInstruction,
@@ -1489,6 +1587,10 @@ export function createConversationViewScope(props: ConversationProps) {
     editPendingSend,
     dismissPendingSend,
   } = actions;
+  const submitComposer = () => {
+    keepCurrentPausedDictation();
+    submitComposerDraft();
+  };
   createEffect(
     () => {
       const deliveryId = currentEditingDeliveryId();
@@ -1778,6 +1880,34 @@ export function createConversationViewScope(props: ConversationProps) {
     if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
   }
 
+  const [builderLocationDraft, setBuilderLocationDraft] = createSignal<{
+    agentId: string;
+    location: BuilderLocation;
+  }>();
+  const builderLocation = (): BuilderLocation => {
+    const draft = builderLocationDraft();
+    if (draft && draft.agentId === props.agent?.id) return draft.location;
+    return props.agent?.builderLocation === "cloud" ? "cloud" : "local";
+  };
+  async function changeBuilderLocation(location: BuilderLocation): Promise<void> {
+    const agentId = props.agent?.id;
+    if (!agentId) return;
+    const draft = { agentId, location };
+    setBuilderLocationDraft(draft);
+    setScopedComposerError(null);
+    const { t, errorMessage } = currentText();
+    let saved = false;
+    let failure = t("composer.error.changeBuilderLocation");
+    try {
+      saved = await saveAgentPatch({ builderLocation: location }, agentId);
+    } catch (error) {
+      failure = errorMessage(error, failure);
+    }
+    if (builderLocationDraft() !== draft) return;
+    setBuilderLocationDraft(undefined);
+    if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
+  }
+
   onSettled(() => {
     const importSounds = createAttachmentImportSounds();
     const unsubscribeImport = conversationRuntime().agent.onAttachmentImport((event) => {
@@ -1892,6 +2022,12 @@ export function createConversationViewScope(props: ConversationProps) {
     const escapeListener = whenVisible(closeOnEscape);
     const chatSearchListener = whenVisible(handleChatSearchShortcut);
     const threadListener = whenVisible(handleThreadShortcut);
+    const screenshotListener = createRecentScreenshotsKeyHandler({
+      matches: isScreenshotShortcut,
+      covered: () => props.workspaceCovered === true,
+      open: toggleScreenshotPicker,
+    });
+    keyboardWindow.addEventListener("keydown", screenshotListener, true);
     keyboardTarget.addEventListener("keydown", threadListener);
     keyboardTarget.addEventListener("keydown", escapeListener);
     keyboardTarget.addEventListener("keydown", chatSearchListener);
@@ -1949,6 +2085,7 @@ export function createConversationViewScope(props: ConversationProps) {
       keyboardTarget.removeEventListener("keydown", escapeListener);
       keyboardTarget.removeEventListener("keydown", chatSearchListener);
       keyboardTarget.removeEventListener("keydown", threadListener);
+      keyboardWindow.removeEventListener("keydown", screenshotListener, true);
       window.removeEventListener("pointerdown", closeMessageMenus);
       readerInput?.removeEventListener("wheel", readerWheel);
       readerInput?.removeEventListener("touchmove", readerTouchMove);
@@ -2889,6 +3026,7 @@ export function createConversationViewScope(props: ConversationProps) {
     activeChatSearchIndex,
     agentActivity,
     runningTurnRuntime,
+    liveTurnRuntime,
     agentReady,
     providerUpdateRequired,
     agentActivitySpaceReserved,
@@ -3094,6 +3232,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setChatSearchQuery,
     setComposerError: setScopedComposerError,
     changeFastMode,
+    builderLocation,
+    changeBuilderLocation,
     fastMode,
     ultrafast,
     fastModeChange,
@@ -3155,6 +3295,13 @@ export function createConversationViewScope(props: ConversationProps) {
     voiceRecordingInOtherChat,
     voiceRecordingTargetName,
     voiceModelProgress,
+    currentPausedDictation,
+    commitComposerDictation,
+    noteComposerEdit,
+    resumeDictation,
+    discardPausedDictation,
+    undoDictation,
+    redoDictation,
     currentVoiceFailure,
     retryHeldDictation,
     discardHeldDictation,

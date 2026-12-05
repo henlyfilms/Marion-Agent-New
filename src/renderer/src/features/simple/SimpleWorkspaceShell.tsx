@@ -5,8 +5,11 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, onCleanup, type ParentProps, Show } from "solid-js";
 import { useLayout } from "../../layout";
 import { usePlatform } from "../../platform";
+import { useAgents } from "../agents/agents-context";
+import { useChannels } from "../channels/channels-context";
 import { useWindowPage, type WindowPage, windowPageKind } from "../window/window-page-context";
 import { SimpleSidebar } from "./SimpleSidebar";
+import { createExitGhost, createSimpleAgentSwap } from "./simple-motion";
 
 export type SimpleWorkspaceShellProps = ParentProps<{
   account: () => OwnerProfile;
@@ -22,6 +25,11 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const layout = useLayout();
   const platform = usePlatform();
   const windowPage = useWindowPage();
+  const { activeAgent } = useAgents();
+  const channels = useChannels();
+  let shellElement: HTMLDivElement | undefined;
+  let pageViewElement: HTMLDivElement | undefined;
+  let settingsElement: HTMLDivElement | undefined;
   const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
   const mobileMedia = typeof window !== "undefined" ? window.matchMedia("(max-width: 700px)") : null;
   const [mobileLayout, setMobileLayout] = createSignal(mobileMedia?.matches ?? false);
@@ -42,9 +50,21 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
     layout.setSidebarCollapsed(!collapsed());
   };
 
+  createExitGhost({ open: fullPageOpen, element: () => pageViewElement });
+  createExitGhost({ open: settingsOpen, element: () => settingsElement });
+  createSimpleAgentSwap({
+    root: () => shellElement,
+    agentId: () => (channels.state.selectedId ? "" : (activeAgent()?.id ?? "")),
+    view: () => props.windowPage,
+    enabled: () => !pageOpen() && !mobileLayout(),
+  });
+
   return (
     <div
-      ref={platform.setAppFrameElement}
+      ref={(element) => {
+        shellElement = element;
+        platform.setAppFrameElement(element);
+      }}
       data-ui-mode="simple"
       data-window-page={props.windowPage}
       data-window-page-kind={windowPageKind(props.windowPage)}
@@ -95,13 +115,15 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
           </div>
 
           <Show when={fullPageOpen()}>
-            <div class="conversation-panel window-page simple-page-view">{props.page}</div>
+            <div ref={(element) => (pageViewElement = element)} class="conversation-panel window-page simple-page-view">
+              {props.page}
+            </div>
           </Show>
         </div>
       </div>
 
       <Show when={settingsOpen()}>
-        <div class="simple-settings-backdrop">
+        <div ref={(element) => (settingsElement = element)} class="simple-settings-backdrop">
           <Button
             type="button"
             variant="ghost"

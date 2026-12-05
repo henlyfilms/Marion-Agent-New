@@ -62,6 +62,7 @@ export interface ConversationTarget {
 
 export interface VoiceLiveTranscript extends ConversationTarget {
   text: string;
+  committed?: string | undefined;
   threadKey?: string | undefined;
 }
 
@@ -153,6 +154,7 @@ export interface ConversationProps {
   activityDetail?: string | undefined;
   activityRunning?: boolean | undefined;
   activityKind?: string | undefined;
+  modelLoadingTurnId?: string | undefined;
   backgroundWorkSince?: ((taskId: string | null) => number | undefined) | undefined;
   turnStepLines?: TurnStepLines | undefined;
   skillsMarketplaceOpen?: boolean | undefined;

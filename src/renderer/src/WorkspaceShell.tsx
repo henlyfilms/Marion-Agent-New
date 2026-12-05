@@ -25,6 +25,7 @@ import { useServers } from "./features/servers/servers-context";
 import { useSettings } from "./features/settings/settings-context";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
 import { SimpleWorkspaceShell } from "./features/simple/SimpleWorkspaceShell";
+import { LocalMemoryNotice } from "./features/stats/LocalMemoryNotice";
 import { TasksPanel } from "./features/tasks/TasksPanel";
 import { useUsage } from "./features/usage/usage-context";
 import { finishRestartedStart, startsAfterRestart } from "./features/window/restarted-start";
@@ -211,6 +212,9 @@ export function WorkspaceShell(props: {
   const sharedConnectionNotices = () => (
     <>
       <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
+      <Show when={!chatWindow && !fullWindowLoading()}>
+        <LocalMemoryNotice />
+      </Show>
       <Show when={scope.loaded() && agentChatOpen()}>
         <ConversationLoadNotice
           name={activeAgent()?.name ?? ""}

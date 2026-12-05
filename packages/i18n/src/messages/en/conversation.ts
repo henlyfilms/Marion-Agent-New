@@ -174,7 +174,6 @@ export const messages = defineMessages("conversation", {
   "conversation.handsOff.approval.request.command": "run a command",
   "conversation.handsOff.approval.request.fileChange": "change files",
   "conversation.handsOff.approval.request.permissions": "get more permissions",
-  "conversation.handsOff.noAgent": "Add an agent first. Then start hands-off mode.",
   "conversation.speech.label": "{name} reads the reply aloud",
   "conversation.speech.stop": "Stop reading",
   "conversation.panels.openWorkspaceFailed": "Could not open the workspace folder",

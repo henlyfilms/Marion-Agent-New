@@ -13,10 +13,74 @@ import {
 } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { estimateUsageCost } from "../agent/usage-pricing";
-import { databaseRow, databaseRows, optionalNumberColumn, requiredStringColumn } from "./database-rows";
+import {
+  databaseRow,
+  databaseRows,
+  decodeConversationMessageJson,
+  optionalNumberColumn,
+  requiredStringColumn,
+} from "./database-rows";
 
 export const TOKEN_KEYS = ["uncachedInput", "cachedInput", "cacheCreation", "output"] as const;
 const TIME_ZONE_OFFSET_STEP_MS = 15 * 60 * 1000;
+const DAY_MS = 86400000;
+const WORK_RUN_USAGE_PROVIDERS: Readonly<Record<string, string>> = { gemini: "antigravity" };
+const WORK_RUN_ROWS_SQL = `
+  SELECT thread.agent_id, message.message_json
+  FROM projection_thread_messages AS message
+  JOIN projection_threads AS thread ON thread.thread_id = message.thread_id
+  WHERE message.item_type = 'work_run' AND message.created_at >= ? AND message.created_at < ?`;
+
+function parsedWorkRun(json: string) {
+  try {
+    return decodeConversationMessageJson(json).workRun ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function readWorkRunUsageRows(
+  connection: DatabaseSync,
+  rangeStart: string,
+  rangeEnd: string,
+  agentId?: string,
+): DynamicRecord[] {
+  const createdFrom = new Date(Date.parse(rangeStart) - DAY_MS).toISOString();
+  const rows = databaseRows(
+    agentId
+      ? connection.prepare(`${WORK_RUN_ROWS_SQL} AND thread.agent_id = ?`).all(createdFrom, rangeEnd, agentId)
+      : connection.prepare(WORK_RUN_ROWS_SQL).all(createdFrom, rangeEnd),
+  );
+  const seen = new Set<string>();
+  const usageRows: DynamicRecord[] = [];
+  for (const row of rows) {
+    const run = parsedWorkRun(requiredStringColumn(row, "message_json"));
+    const tokens = run?.usage?.tokens;
+    if (!run || !tokens || seen.has(run.id)) continue;
+    if (run.startedAt < rangeStart || run.startedAt >= rangeEnd) continue;
+    seen.add(run.id);
+    const usage: UsageTokens = {
+      uncachedInput: tokens.input,
+      cachedInput: tokens.cached,
+      cacheCreation: tokens.cacheWrite,
+      output: tokens.output,
+    };
+    const cost = run.usage?.costUsd;
+    usageRows.push({
+      agent_id: requiredStringColumn(row, "agent_id"),
+      record_id: `work-run:${run.id}`,
+      session_id: `work-run:${run.id}`,
+      turn_id: run.id,
+      provider: WORK_RUN_USAGE_PROVIDERS[run.provider] ?? run.provider,
+      model: run.model ?? "unknown",
+      occurred_at: run.startedAt,
+      tokens_json: JSON.stringify(usage),
+      estimated_cost_usd: typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : null,
+      recorded_at: run.endedAt ?? run.startedAt,
+    });
+  }
+  return usageRows;
+}
 
 export function usageCollectionStartedAt(connection: DatabaseSync): string {
   const row = databaseRow(connection.prepare("SELECT applied_at FROM schema_migrations WHERE version = 15").get());
@@ -39,7 +103,10 @@ export function readUsageReport(connection: DatabaseSync, raw: HostAnalyticsInpu
             .all(rangeStart, rangeEnd),
     );
   const dateOf = analyticsDates(input.timeZone);
-  const records = readRange("agent_usage_records");
+  const records = [
+    ...readRange("agent_usage_records"),
+    ...readWorkRunUsageRows(connection, rangeStart, rangeEnd, input.agentId),
+  ];
   const activity = readRange("agent_usage_activity");
   const totals = bucket();
   const days = new Map<string, Bucket>();

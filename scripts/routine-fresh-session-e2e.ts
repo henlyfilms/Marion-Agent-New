@@ -387,7 +387,7 @@ const agents = new AgentService({
   approvalAutomation: { ...NO_APPROVAL_AUTOMATION, fullAccess: () => fixtureAllowsBuilder },
   personalTools: {
     coder,
-    cloud: { supported: () => Effect.succeed({ supported: false, reason: null }), launch: unused },
+    cloud: { preflight: unused, launch: unused },
   },
   passwordVault: {
     connected: () => true,

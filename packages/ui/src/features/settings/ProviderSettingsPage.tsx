@@ -12,10 +12,11 @@ import {
   type ClaudeCompactWindowSetting,
   type CustomProviderSummary,
   claudeCompactWindowSizes,
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  customProviderHarnessOf,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   isProviderEnvironmentProvider,
   MAX_PROVIDER_ACCOUNTS,
+  mergeDiscoveredModels,
   PROMPT_CACHE_TTLS,
   PROVIDER_ACCOUNT_POOL_STRATEGIES,
   type PromptCacheTtl,
@@ -62,6 +63,7 @@ import {
   Plus,
   Popover,
   Progress,
+  RefreshCw,
   RotateCcw,
   Search,
   Select,
@@ -184,6 +186,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   customProviders?: readonly CustomProviderSummary[] | undefined;
   onAddCustomProvider?: (() => void) | undefined;
   onEditCustomProvider?: ((provider: CustomProviderSummary) => void) | undefined;
+  onRefreshCustomProviderModels?: (() => Promise<void>) | undefined;
   customProviderHarnesses?: boolean | undefined;
   onRemoveCustomProvider?: ((provider: CustomProviderSummary) => void) | undefined;
   removingCustomProvider?: string | null | undefined;
@@ -2615,9 +2618,26 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
   };
   const runsOn = (endpoint: CustomProviderSummary) =>
     t("customProvider.list.runsOn", {
-      name: agentProviderName(endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS),
+      name: agentProviderName(customProviderHarnessOf(endpoint)),
     });
   const [confirming, setConfirming] = createSignal<CustomProviderSummary | null>(null);
+  const [refreshing, setRefreshing] = createSignal(false);
+  const addReady = () => ready() || Boolean(props.customProviderHarnesses);
+  const refreshOffered = () =>
+    Boolean(props.onRefreshCustomProviderModels) &&
+    endpoints().some((endpoint) => customProviderHarnessOf(endpoint) === "ollama");
+  async function refreshModels() {
+    setRefreshing(true);
+    try {
+      await props.onRefreshCustomProviderModels?.();
+    } catch (error) {
+      toast.error(errorMessage(error, t("provider.settings.refreshModelsFailed")));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  const modelCount = (endpoint: CustomProviderSummary) =>
+    mergeDiscoveredModels(endpoint.models, endpoint.discoveredModels ?? [], endpoint.hiddenModels ?? []).length;
   return (
     <>
       <DetailHeader
@@ -2640,55 +2660,65 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
       <SettingsSection
         title={t("provider.settings.endpoints")}
         actions={
-          <Show
-            when={engineAction()}
-            fallback={
-              <Show
-                when={turnOnOffered()}
-                fallback={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={t("provider.custom.addLabel")}
-                    disabled={props.disabled || !ready()}
-                    onClick={() => props.onAddCustomProvider?.()}
-                  >
-                    <Plus aria-hidden="true" />
-                    {t("common.add")}
-                  </Button>
-                }
-              >
-                <Button
-                  type="button"
-                  size="sm"
-                  aria-label={t("provider.aria.use", { name: engine()?.name ?? "" })}
-                  loading={turningOn()}
-                  disabled={props.disabled || turningOn()}
-                  onClick={() => void turnEngineOn()}
-                >
-                  {t("provider.settings.useTitle", { name: engine()?.name ?? "" })}
-                </Button>
-              </Show>
-            }
-          >
-            {(action) => (
+          <>
+            <Show when={refreshOffered()}>
               <Button
                 type="button"
-                variant={action() === "download" ? "default" : "outline"}
+                variant="ghost"
                 size="sm"
-                aria-label={t(PROVIDER_ACTION_LABEL[action()], { name: engine()?.name ?? "" })}
-                disabled={props.disabled}
-                onClick={() =>
-                  void (action() === "cancel"
-                    ? props.onCancelProviderDownload?.("opencode")
-                    : props.onDownloadProvider?.("opencode"))
-                }
+                aria-label={t("provider.settings.refreshModelsLabel")}
+                loading={refreshing()}
+                disabled={props.disabled || refreshing()}
+                onClick={() => void refreshModels()}
               >
-                {t(PROVIDER_ACTION_TEXT[action()])}
+                <RefreshCw aria-hidden="true" />
+                {t("provider.settings.refreshModels")}
               </Button>
-            )}
-          </Show>
+            </Show>
+            <Show when={engineAction()}>
+              {(action) => (
+                <Button
+                  type="button"
+                  variant={action() === "download" && !addReady() ? "default" : "outline"}
+                  size="sm"
+                  aria-label={t(PROVIDER_ACTION_LABEL[action()], { name: engine()?.name ?? "" })}
+                  disabled={props.disabled}
+                  onClick={() =>
+                    void (action() === "cancel"
+                      ? props.onCancelProviderDownload?.("opencode")
+                      : props.onDownloadProvider?.("opencode"))
+                  }
+                >
+                  {t(PROVIDER_ACTION_TEXT[action()])}
+                </Button>
+              )}
+            </Show>
+            <Show when={!engineAction() && turnOnOffered()}>
+              <Button
+                type="button"
+                size="sm"
+                aria-label={t("provider.aria.use", { name: engine()?.name ?? "" })}
+                loading={turningOn()}
+                disabled={props.disabled || turningOn()}
+                onClick={() => void turnEngineOn()}
+              >
+                {t("provider.settings.useTitle", { name: engine()?.name ?? "" })}
+              </Button>
+            </Show>
+            <Show when={addReady() || (!engineAction() && !turnOnOffered())}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={t("provider.custom.addLabel")}
+                disabled={props.disabled || !addReady()}
+                onClick={() => props.onAddCustomProvider?.()}
+              >
+                <Plus aria-hidden="true" />
+                {t("common.add")}
+              </Button>
+            </Show>
+          </>
         }
       >
         <ItemGroup class="settings-modal-card" aria-label={t("customProvider.list.label")}>
@@ -2710,8 +2740,9 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
                     <ItemDescription>
                       {t("provider.settings.endpointModels", {
                         url: endpoint().baseUrl,
-                        count: endpoint().models.length,
+                        count: modelCount(endpoint()),
                       })}
+                      {endpoint().discovery === "offline" ? ` · ${t("provider.settings.ollamaOffline")}` : ""}
                       {endpoint().hasApiKey ? ` · ${t("customProvider.list.apiKeySaved")}` : ""}
                       {props.customProviderHarnesses ? ` · ${runsOn(endpoint())}` : ""}
                     </ItemDescription>

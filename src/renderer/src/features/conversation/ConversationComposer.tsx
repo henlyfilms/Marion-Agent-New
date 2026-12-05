@@ -43,6 +43,7 @@ import {
 import { ProviderModelPicker, reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
 import { findModelOption } from "@marion/ui/components/provider-accounts";
 import { AwaitingReplies } from "@marion/ui/features/conversation/AwaitingReplies";
+import { BuilderLocationSelect } from "@marion/ui/features/conversation/BuilderLocationSelect";
 import { ComposerAddMenu } from "@marion/ui/features/conversation/ComposerAddMenu";
 import { ComposerAttachmentRow } from "@marion/ui/features/conversation/ComposerAttachmentRow";
 import { ComposerEditor } from "@marion/ui/features/conversation/ComposerEditor";
@@ -66,12 +67,24 @@ import { SpeakingBar } from "@marion/ui/features/conversation/SpeakingBar";
 import { ComposerVoiceControls, type ComposerVoiceMenu } from "@marion/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@marion/ui/text";
 import { usesTouchLayout } from "@marion/ui/utils";
-import { createEffect, createMemo, createSignal, createStore, Loading, lazy, Show, snapshot } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  Loading,
+  lazy,
+  onSettled,
+  Show,
+  snapshot,
+} from "solid-js";
 import { appPort } from "../../app-port";
+import { registerEditSurface } from "../../edit-commands";
 import { useLayout } from "../../layout";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
+import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { voicePort } from "../settings/voice-port";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
@@ -87,8 +100,10 @@ import { screenshotsPort } from "./screenshots-port";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import { VoiceFailureCard } from "./VoiceFailureCard";
 import {
+  connectedVoiceInputDeviceId,
   listAudioInputDevices,
   readVoiceInputDeviceId,
+  SYSTEM_DEFAULT_MICROPHONE_ID,
   type VoiceInputDeviceOption,
   writeVoiceInputDeviceId,
 } from "./voice-input-device";
@@ -175,6 +190,13 @@ export function ConversationComposer() {
     voiceThreadKey,
     voiceRecordingInOtherChat,
     voiceModelProgress,
+    currentPausedDictation,
+    commitComposerDictation,
+    noteComposerEdit,
+    resumeDictation,
+    discardPausedDictation,
+    undoDictation,
+    redoDictation,
     sideQuestionAvailable,
     openSideQuestion,
     voiceConversationAvailable,
@@ -208,10 +230,13 @@ export function ConversationComposer() {
     fastMode,
     ultrafast,
     fastModeChange,
+    builderLocation,
+    changeBuilderLocation,
   } = useConversationViewScope();
   const layout = useLayout();
   const simpleMode = () => layout.uiMode() === "simple";
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
+  const localEndpoints = useCustomProviders();
   const voicePhase = () =>
     voiceThreadKey() === undefined && !voiceRecordingInOtherChat() ? sharedVoicePhase() : "idle";
   const threadVoiceBusy = () =>
@@ -310,15 +335,19 @@ export function ConversationComposer() {
   const voiceAvailable = () => true;
   const [voiceSettings, setVoiceSettings] = createSignal<VoiceSettings | null>(null);
   const [voiceStatuses, setVoiceStatuses] = createSignal<VoiceModelStatus[]>([]);
+  const microphoneNames = {
+    systemDefault: t("composer.voice.microphone.systemDefault"),
+    unnamed: (index: number) => t("composer.voice.microphone.unnamed", { index }),
+  };
   const [voiceMicrophones, setVoiceMicrophones] = createSignal<VoiceInputDeviceOption[]>([
-    { id: "", name: "System Default" },
+    { id: SYSTEM_DEFAULT_MICROPHONE_ID, name: microphoneNames.systemDefault },
   ]);
   const [selectedMicrophoneId, setSelectedMicrophoneId] = createSignal<string>(readVoiceInputDeviceId());
   let voiceMenuGeneration = 0;
   const refreshVoiceMenu = () => {
     const generation = ++voiceMenuGeneration;
     const voice = voicePort().voice;
-    void listAudioInputDevices().then((devices) => setVoiceMicrophones(devices));
+    void listAudioInputDevices(microphoneNames).then((devices) => setVoiceMicrophones(devices));
     void Promise.all([voice.getSettings(), voice.getModelStatuses()])
       .then(([settings, statuses]) => {
         if (generation === voiceMenuGeneration) setVoiceSettings(settings);
@@ -351,7 +380,7 @@ export function ConversationComposer() {
   };
   const voiceMenu = createMemo<ComposerVoiceMenu>(() => ({
     microphones: voiceMicrophones(),
-    selectedMicrophoneId: selectedMicrophoneId(),
+    selectedMicrophoneId: connectedVoiceInputDeviceId(selectedMicrophoneId(), voiceMicrophones()),
     onSelectMicrophone: selectVoiceMicrophone,
     models: selectableDictationModels(voiceSettings()?.modelId, voiceStatuses()).map((model) => ({
       id: model.id,
@@ -646,8 +675,21 @@ export function ConversationComposer() {
     );
   }
   function ComposerBody() {
+    let wrap: HTMLDivElement | undefined;
+    onSettled(() =>
+      registerEditSurface({
+        owns: (element) => !element || element === document.body || Boolean(wrap?.contains(element)),
+        run: (command) => (command === "undo" ? undoDictation() : redoDictation()),
+      }),
+    );
     return (
-      <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
+      <div
+        ref={(element) => {
+          wrap = element;
+        }}
+        class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]}
+        inert={sideThreadOpen()}
+      >
         {channel ? <channel.AboveComposer /> : null}
         <Show when={speaking() && speakingAgent()}>
           {(agent) => (
@@ -838,6 +880,26 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
+          <ComposerStackCard when={voicePhase() === "idle" && currentPausedDictation()}>
+            {() => (
+              <ComposerNotice
+                tone="info"
+                body={t("composer.voice.paused")}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    aria-label={t("composer.voice.resumeLabel")}
+                    disabled={threadVoiceBusy() || !agentReady()}
+                    onClick={resumeDictation}
+                  >
+                    {t("composer.voice.resume")}
+                  </Button>
+                }
+                onDismiss={discardPausedDictation}
+              />
+            )}
+          </ComposerStackCard>
           <ComposerStackCard when={voiceLimitNotice()}>
             {() => (
               <ComposerNotice
@@ -983,6 +1045,7 @@ export function ConversationComposer() {
                   onConnectProvider={props.onConnectProvider}
                   canConnectProvider={props.canConnectProvider}
                   onManageProviders={props.onManageProviders}
+                  onOpen={localEndpoints.refreshLocalModels}
                   disabledReason={t("conversation.header.modelsUnavailable")}
                   accountChoice={true}
                   providerAccountId={agentNextProviderAccountId(agent())}
@@ -1010,6 +1073,7 @@ export function ConversationComposer() {
                   >
                     <SelectTrigger
                       size="sm"
+                      indicator="chevron"
                       class="simple-effort-trigger"
                       aria-label={t("provider.picker.effortLabel")}
                     >
@@ -1020,6 +1084,12 @@ export function ConversationComposer() {
                     <SelectContent />
                   </Select>
                 </Show>
+                <BuilderLocationSelect
+                  class="simple-effort-select"
+                  triggerClass="simple-effort-trigger"
+                  value={builderLocation()}
+                  onChange={(location) => void changeBuilderLocation(location)}
+                />
               </div>
             );
           }}
@@ -1078,13 +1148,18 @@ export function ConversationComposer() {
               onSearchThreads={props.onSearchThreads}
               onOpenTag={openTaggedReference}
               onValueChange={(text) => {
+                noteComposerEdit();
                 updateCurrentDraft({ text });
                 updateTeamTyping(text);
               }}
               onSubmit={submitComposer}
               onSteer={steerOnTab()}
               sendShortcut={deviceSendShortcut(props.platform)}
-              dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
+              dictation={{
+                text: voiceLiveText(),
+                final: voicePhase() === "transcribing" || Boolean(currentPausedDictation()),
+              }}
+              onCommitDictation={commitComposerDictation}
               onPasteFiles={(files, selection, text) => pasteFiles(files, selection, undefined, text)}
               onCopyAttachments={(clipboard, text, attachments, remaining) => {
                 const copied = copyComposerSelection(clipboard, text, attachments);

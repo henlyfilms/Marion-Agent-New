@@ -23,6 +23,7 @@ import {
   decodeCustomAgentUsage,
   decodeDetectedModelServers,
   decodeDiscoverModelsResult,
+  decodeEditCommandRequest,
   decodeFullAccessPreference,
   decodeInstalledFonts,
   decodeModelDefaults,
@@ -72,7 +73,7 @@ const updateStatus = {
 } satisfies UpdateStatus;
 
 const detectedServer = {
-  id: "ollama",
+  id: "ollama-2",
   name: "Ollama",
   baseUrl: "http://127.0.0.1:11434/v1",
   models: [{ id: "qwen3" }],
@@ -303,10 +304,13 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     {
       ...updateStatus,
       releaseBuild: {
-        status: "in_progress",
+        status: "building",
+        runId: "99",
         url: "https://github.com/henlyfilms/Marion-Agent-New/actions/runs/99",
         startedAt: "2026-11-30T21:25:00Z",
         commitTitle: "Ship updates",
+        completedAt: null,
+        etaAt: "2026-11-30T21:47:00Z",
       },
     } satisfies UpdateStatus,
   ],
@@ -344,6 +348,8 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { serverId: "local", workflowId: "workflow-1" } satisfies WorkflowNotificationOpenedEvent,
   ],
   ["chat windows", decodeChatWindowTargets, [{ serverId: "local", agentId: "agent-1" }]],
+  ["an undo command", decodeEditCommandRequest, { command: "undo" }],
+  ["a redo command", decodeEditCommandRequest, { command: "redo" }],
   ["detected model servers", decodeDetectedModelServers, [detectedServer]],
   ["custom agents", decodeCustomAgents, [customAgent, { ...customAgent, id: "qwen", resolvedCommand: null }]],
   ["a custom agent with a usage prompt", decodeCustomAgents, [{ ...customAgent, usagePrompt: "/usage" }]],
@@ -590,6 +596,9 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
   ["opened workflow notification without a workflow", decodeWorkflowNotificationOpenedEvent, { serverId: "local" }],
   ["a chat window without an agent", decodeChatWindowTargets, [{ serverId: "local" }]],
   ["chat windows that are not a list", decodeChatWindowTargets, { serverId: "local", agentId: "agent-1" }],
+  ["an unknown edit command", decodeEditCommandRequest, { command: "cut" }],
+  ["an edit command that is not an object", decodeEditCommandRequest, "undo"],
+  ["an edit command without a command", decodeEditCommandRequest, {}],
   ["a detected server with a key", decodeDetectedModelServers, [{ ...detectedServer, apiKey: "sk-x" }]],
   ["a detected server with headers", decodeDetectedModelServers, [{ ...detectedServer, headers: [] }]],
   ["a custom agent with its environment", decodeCustomAgents, [{ ...customAgent, env: [] }]],

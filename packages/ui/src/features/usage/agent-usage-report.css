@@ -63,6 +63,21 @@
 .agent-usage-trend {
   min-width: 0;
 }
+.agent-usage-chart-swap {
+  min-width: 0;
+  animation: agent-usage-chart-swap var(--marion-duration-page) var(--marion-ease-out);
+}
+@keyframes agent-usage-chart-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-usage-chart-swap {
+    animation: none;
+  }
+}
 .agent-usage-section-header {
   display: flex;
   align-items: center;

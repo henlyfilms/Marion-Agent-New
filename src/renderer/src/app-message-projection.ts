@@ -265,6 +265,8 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.ownBrowserSession === right.ownBrowserSession &&
     left.browserProfileId === right.browserProfileId &&
     left.busyMessageMode === right.busyMessageMode &&
+    left.builderLocation === right.builderLocation &&
+    left.privateChat === right.privateChat &&
     left.taskLimit === right.taskLimit &&
     left.threadId === right.threadId &&
     left.avatarSeed === right.avatarSeed &&

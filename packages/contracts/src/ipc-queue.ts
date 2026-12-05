@@ -24,6 +24,13 @@ export function isBusyMessageMode(value: unknown): value is BusyMessageMode {
   return isOneOf(BUSY_MESSAGE_MODES, value);
 }
 
+export const BUILDER_LOCATIONS = ["local", "cloud"] as const;
+export type BuilderLocation = (typeof BUILDER_LOCATIONS)[number];
+
+export function isBuilderLocation(value: unknown): value is BuilderLocation {
+  return isOneOf(BUILDER_LOCATIONS, value);
+}
+
 export interface BusyMessageModePreference {
   mode: BusyMessageMode;
 }

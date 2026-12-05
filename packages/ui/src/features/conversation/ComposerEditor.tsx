@@ -42,6 +42,7 @@ import {
   editorTextOffset,
   insertLineBreak,
   insertPlainText,
+  isDictationPending,
   isEditCommandRunning,
   mentionTokenAtCaretBoundary,
   placeCaretAtChildOffset,
@@ -85,7 +86,7 @@ import {
   syncSkillTokens,
   truncateComposerValue,
 } from "./composer-tokens";
-import { isDictationEditKey, isDictationScrollNearBottom, shouldShowDictationOverlay } from "./dictation-editing";
+import { isDictationEditKey, isDictationScrollNearBottom, joinDictation, spokenWords } from "./dictation-editing";
 import {
   matchParts,
   trackEnteringPickerRows,
@@ -138,6 +139,7 @@ interface ComposerEditorProps {
   ) => void;
   everyoneMention?: boolean | undefined;
   dictation?: { text: string; final: boolean };
+  onCommitDictation?: ((text: string) => void) | undefined;
 }
 
 export type { ComposerPasteResult, ComposerSelection } from "./composer-dom";
@@ -449,6 +451,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   let lastSkillPickerRequest = 0;
   let lastQuoteRequest = untrack(() => props.quoteRequest?.id ?? 0);
   let savedCaret: number | null = null;
+  let dictationPending: { words: string[]; final: boolean } = { words: [], final: false };
   let isComposing = false;
   const [compositionRevision, setCompositionRevision] = createSignal(0);
   const attachmentTokenActions: AttachmentTokenActions = {
@@ -554,6 +557,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           { agents, skills, mcpServers, attachments, browserTabs, threads },
           attachmentTokenActions,
         );
+        syncDictationPending();
         setMention(null);
       } else {
         if (attachmentsChanged) syncAttachmentTokens(editor, attachments, attachmentTokenActions);
@@ -588,42 +592,85 @@ export function ComposerEditor(props: ComposerEditorProps) {
     },
   );
 
-  const dictationWords = createMemo(() => props.dictation?.text.trim().split(/\s+/u).filter(Boolean) ?? []);
+  const dictationWords = createMemo(() => spokenWords(props.dictation?.text ?? ""));
   const dictating = () => dictationWords().length > 0;
-  const [editingDuringDictation, setEditingDuringDictation] = createSignal(false);
-  const [dictationStickyBottom, setDictationStickyBottom] = createSignal(true);
-  const dictationOverlayActive = () =>
-    shouldShowDictationOverlay({ dictating: dictating(), editingDuringDictation: editingDuringDictation() });
-  let dictationView: HTMLDivElement | undefined;
-  let dictationDraft: HTMLDivElement | undefined;
-  createEffect(dictating, (active) => {
-    if (!active) {
-      setEditingDuringDictation(false);
-      setDictationStickyBottom(true);
+  function dictationPendingElement(): HTMLElement | null {
+    if (!editor) return null;
+    const node = Array.from(editor.childNodes).find(isDictationPending);
+    return node instanceof HTMLElement ? node : null;
+  }
+  function syncDictationPending(): void {
+    if (!editor) return;
+    const existing = dictationPendingElement();
+    const { words, final } = dictationPending;
+    if (words.length === 0) {
+      existing?.remove();
+      return;
     }
-  });
+    const stick = isDictationScrollNearBottom(editor);
+    const element = existing ?? document.createElement("span");
+    if (!existing) {
+      element.className = "composer-dictation-pending";
+      element.dataset.dictationPending = "";
+      element.contentEditable = "false";
+      element.setAttribute("aria-hidden", "true");
+      const caret = document.createElement("span");
+      caret.className = "composer-dictation-caret";
+      element.append(caret);
+    }
+    if (element !== editor.lastChild) editor.append(element);
+    element.toggleAttribute("data-final", final);
+    const caret = element.lastElementChild;
+    const spans = Array.from(element.querySelectorAll<HTMLElement>(".composer-dictation-word"));
+    const value = serializeEditor(editor);
+    const lead = value && !/\s$/u.test(value) ? " " : "";
+    words.forEach((word, index) => {
+      const text = index === 0 ? `${lead}${word}` : ` ${word}`;
+      let span = spans[index];
+      if (!span || span.dataset.word !== word) {
+        const next = document.createElement("span");
+        next.className = "composer-dictation-word";
+        next.dataset.word = word;
+        if (span) span.replaceWith(next);
+        else element.insertBefore(next, caret);
+        span = next;
+        spans[index] = next;
+      }
+      if (span.textContent !== text) span.textContent = text;
+      span.toggleAttribute("data-interim", !final && index >= words.length - DICTATION_INTERIM_WORDS);
+    });
+    for (const extra of spans.slice(words.length)) extra.remove();
+    if (stick) editor.scrollTop = editor.scrollHeight;
+  }
+  function commitDictation(keepSelection: boolean): void {
+    if (!editor || props.disabled || !props.onCommitDictation) return;
+    const element = dictationPendingElement();
+    const text = dictationPending.words.join(" ");
+    if (!element || !text) return;
+    const end = editorText(editor).length;
+    const selection = keepSelection ? readEditorSelection(editor) : null;
+    const atEnd = selection !== null && selection.anchor === end && selection.focus === end;
+    const before = serializeEditor(editor);
+    const addition = joinDictation(before, text).slice(before.length);
+    element.remove();
+    dictationPending = { words: [], final: dictationPending.final };
+    const trailing = editor.lastChild;
+    const node = document.createTextNode(addition);
+    if (trailing instanceof HTMLElement && trailing.tagName === "BR" && before.endsWith("\n"))
+      editor.insertBefore(node, trailing);
+    else editor.append(node);
+    emitValue();
+    props.onCommitDictation(text);
+    if (atEnd) placeCaretAtEnd(editor);
+    else if (selection) restoreEditorSelection(editor, selection);
+  }
   createEffect(
-    () => ({
-      shown: dictationOverlayActive(),
-      value: props.value,
-      agents: props.agents,
-      skills: props.skills ?? [],
-      mcpServers: props.mcpServers ?? [],
-      attachments: props.attachments ?? [],
-      browserTabs: browserTabs(),
-      threads: threads(),
-    }),
-    ({ shown, value, ...sources }) => {
-      if (!shown || !dictationDraft) return;
-      renderEditorValue(dictationDraft, value, sources, attachmentTokenActions);
-      if (value.endsWith("\n")) dictationDraft.lastChild?.remove();
+    () => ({ words: dictationWords(), final: props.dictation?.final ?? false }),
+    (next) => {
+      dictationPending = next;
+      syncDictationPending();
     },
   );
-  createEffect(dictationWords, () => {
-    if (dictationView && dictationStickyBottom()) {
-      dictationView.scrollTop = dictationView.scrollHeight;
-    }
-  });
 
   onSettled(() => {
     const view = editor?.ownerDocument.defaultView;
@@ -1093,11 +1140,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   }
 
   return (
-    <div
-      class="composer-editor-root"
-      data-size={props.size ?? "default"}
-      data-dictating={dictationOverlayActive() ? "" : undefined}
-    >
+    <div class="composer-editor-root" data-size={props.size ?? "default"} data-dictating={dictating() ? "" : undefined}>
       <Show when={!props.value && !dictating()}>
         <span class="composer-editor-placeholder" aria-hidden="true">
           {props.placeholder}
@@ -1126,10 +1169,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
           updateMention();
         }}
         onClick={handleEditorClick}
+        onPointerDown={() => commitDictation(false)}
         onKeyDown={(event) => {
-          if (dictationOverlayActive() && isDictationEditKey(event)) {
-            setEditingDuringDictation(true);
-          }
+          if (dictating() && isDictationEditKey(event)) commitDictation(true);
           handleKeyDown(event);
         }}
         onBeforeInput={handleBeforeInput}
@@ -1151,58 +1193,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
           }, 100);
         }}
       />
-      <Show when={dictating()}>
-        <div
-          ref={(element) => (dictationView = element)}
-          class={
-            dictationOverlayActive() ? "composer-editor-surface composer-dictation" : "composer-dictation-live-bar"
-          }
-          data-final={props.dictation?.final ? "" : undefined}
-          onScroll={(event) => {
-            const el = event.currentTarget;
-            setDictationStickyBottom(
-              isDictationScrollNearBottom({
-                scrollTop: el.scrollTop,
-                scrollHeight: el.scrollHeight,
-                clientHeight: el.clientHeight,
-              }),
-            );
-          }}
-          onPointerDown={() => {
-            if (!dictationOverlayActive()) return;
-            setEditingDuringDictation(true);
-            if (!editor) return;
-            editor.focus({ preventScroll: true });
-          }}
-        >
-          <Show when={dictationOverlayActive()}>
-            <div
-              ref={(element) => (dictationDraft = element)}
-              class="composer-dictation-draft"
-              aria-hidden="true"
-              inert
-            />
-          </Show>
-          <span aria-live="polite">
-            {dictationOverlayActive() && props.value && !/\s$/u.test(props.value) ? " " : ""}
-            <For each={dictationWords()}>
-              {(word, index) => (
-                <span
-                  class="composer-dictation-word"
-                  data-interim={
-                    !props.dictation?.final && index() >= dictationWords().length - DICTATION_INTERIM_WORDS
-                      ? ""
-                      : undefined
-                  }
-                >
-                  {index() === 0 ? word : ` ${word}`}
-                </span>
-              )}
-            </For>
-          </span>
-          <span class="composer-dictation-caret" aria-hidden="true" />
-        </div>
-      </Show>
+      <span class="sr-only" aria-live="polite">
+        {dictationWords().join(" ")}
+      </span>
       <Show when={pickerOpen()}>
         <Portal mount={pickerFrame().mount ?? document.body}>
           <div
