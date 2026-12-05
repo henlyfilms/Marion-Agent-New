@@ -32,6 +32,7 @@ import {
   COMPUTER_USE_MCP_SERVER_ID,
   CUSTOM_AGENT_DEFAULT_MODEL,
   CUSTOM_AGENT_LIMITS,
+  customProviderHarnessOf,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   isAgentProvider,
@@ -110,6 +111,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { FailureContext } from "./failure-signal";
 import { ModelCatalog } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
+import { routesToOllama } from "./ollama-route";
 import { agentWorkspaceConfined } from "./owner-full-access";
 import type { PoolCandidate } from "./provider-account-pool";
 import type { ProviderAccountStore, StoredProviderAccount } from "./provider-account-store";
@@ -745,7 +747,7 @@ export class ProviderRuntime implements ProviderPort {
         }),
       });
       const remaining = [...this.#clients.keys(), ...this.#released];
-      const primary = remaining.includes(this.#preferredProvider) ? this.#preferredProvider : remaining[0];
+      const primary = remaining.includes(this.preferredProvider()) ? this.preferredProvider() : remaining[0];
       this.#setStatus({
         phase: primary ? "ready" : "blocked",
         cliVersion: primary ? (this.#status.providers?.find((row) => row.id === primary)?.version ?? null) : null,
@@ -993,7 +995,16 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   preferredProvider(): AgentProvider {
-    return this.#preferredProvider;
+    return this.#routedProvider(this.#preferredProvider, this.#preferredModel);
+  }
+
+  #routedProvider(provider: AgentProvider, model: AgentModelId | null): AgentProvider {
+    if (!model) return provider;
+    const harnessOf = (endpointId: string) => {
+      const endpoint = this.#credentials.customProviders().find((candidate) => candidate.id === endpointId);
+      return endpoint ? customProviderHarnessOf(endpoint) : null;
+    };
+    return routesToOllama({ provider, model }, harnessOf) ? "ollama" : provider;
   }
 
   preferredModel(): AgentModelId | null {
@@ -1448,7 +1459,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#watchSignInFiles();
     const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id);
     const canStart = providers.filter((provider) => !this.#off.has(provider) && !this.#startStopped(provider));
-    const first = canStart.includes(this.#preferredProvider) ? this.#preferredProvider : canStart[0];
+    const first = canStart.includes(this.preferredProvider()) ? this.preferredProvider() : canStart[0];
     const others = providers.filter((provider) => provider !== first);
     const othersFollow = others.some((provider) => canStart.includes(provider));
     this.#launchStartsPending = othersFollow;
@@ -1528,7 +1539,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#preferredProvider = provider;
     this.#preferredModel = model;
     if (!initialized) return;
-    yield* this.ensureProvider(provider).pipe(Effect.ignore);
+    yield* this.ensureProvider(this.#routedProvider(provider, model)).pipe(Effect.ignore);
     const account = this.#accounts.get(provider);
     if (!this.#clients.has(provider) || !account) return;
     this.#setStatus({
@@ -3345,8 +3356,8 @@ export class ProviderRuntime implements ProviderPort {
             if (disposed()) return null;
             if (isCurrent && !isCurrent()) return false;
             yield* providerStep(() => {
-              const primaryProvider = this.#clients.has(this.#preferredProvider)
-                ? this.#preferredProvider
+              const primaryProvider = this.#clients.has(this.preferredProvider())
+                ? this.preferredProvider()
                 : this.#clients.has("codex")
                   ? "codex"
                   : provider;
@@ -3898,8 +3909,8 @@ export class ProviderRuntime implements ProviderPort {
       return;
     }
 
-    const primaryProvider = this.#clients.has(this.#preferredProvider)
-      ? this.#preferredProvider
+    const primaryProvider = this.#clients.has(this.preferredProvider())
+      ? this.preferredProvider()
       : this.#clients.has("codex")
         ? "codex"
         : this.#clients.keys().next().value;

@@ -914,6 +914,7 @@ export const IPC_ENDPOINTS = {
     save: request<SaveCustomProviderInput, CustomProviderResult>()("custom-providers:save"),
     delete: request<DeleteCustomProviderInput, CustomProviderResult>()("custom-providers:delete"),
     update: request<UpdateCustomProviderInput, CustomProviderResult>()("custom-providers:update"),
+    refreshModels: request<undefined, CustomProviderSummary[]>()("custom-providers:refresh-models"),
   },
   providerDetection: {
     scanModelServers: scopedQuery<DetectedModelServer[], "required">()("provider-detection:scan-model-servers"),

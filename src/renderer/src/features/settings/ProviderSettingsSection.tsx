@@ -7,6 +7,7 @@ import {
   CUSTOM_PROVIDER_HARNESSES,
   type CustomProviderRestart,
   type CustomProviderSummary,
+  customProviderHarnessOf,
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   isCustomProviderHarness,
@@ -100,6 +101,7 @@ interface ProviderSettingsSectionProps {
   customProviders?: readonly CustomProviderSummary[] | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
+  onRefreshCustomProviderModels?: (() => Promise<void>) | undefined;
   localEndpoints?: boolean | undefined;
   customProviderHarnessChoice?: boolean | undefined;
   onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
@@ -190,7 +192,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
     const firstModel = value.models[0];
     if (props.defaultProvider && firstModel) {
       await selectProvider(
-        value.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
+        customProviderHarnessOf(value),
         true,
         savedCustomModelId(value.id, value.harness, firstModel.id),
       );
@@ -280,6 +282,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
           props.onAddCustomProvider ? (props.detectedProviderApi ? () => setChoosing(true) : host.openForm) : undefined
         }
         onEditCustomProvider={props.onUpdateCustomProvider ? host.openEdit : undefined}
+        onRefreshCustomProviderModels={props.onRefreshCustomProviderModels}
         onRemoveCustomProvider={props.onDeleteCustomProvider ? (provider) => void host.remove(provider) : undefined}
         removingCustomProvider={host.state.removing}
         onSignInProvider={props.onSignInProvider}
@@ -505,6 +508,7 @@ export interface HostProviderSettings {
   onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
+  onRefreshCustomProviderModels?: (() => Promise<void>) | undefined;
   customProviderHarnessChoice?: boolean | undefined;
   providerKeys?: ProviderKeyApi | undefined;
   connection?: ProviderConnectionApi | undefined;
@@ -611,6 +615,7 @@ export function HostProviderSettingsPanel(
         customProviders={props.customProviders}
         onDeleteCustomProvider={props.onDeleteCustomProvider}
         onUpdateCustomProvider={props.onUpdateCustomProvider}
+        onRefreshCustomProviderModels={props.onRefreshCustomProviderModels}
         localEndpoints={props.hostName === undefined}
         customProviderHarnessChoice={props.customProviderHarnessChoice}
         accountActions={props.accountActions}
@@ -646,5 +651,5 @@ export function HostProviderSettingsPanel(
 }
 
 function harnessOf(endpoint: CustomProviderSummary | undefined): AgentProviderId {
-  return endpoint?.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+  return endpoint ? customProviderHarnessOf(endpoint) : DEFAULT_CUSTOM_PROVIDER_HARNESS;
 }

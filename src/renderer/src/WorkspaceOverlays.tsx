@@ -255,6 +255,7 @@ function ServerSettings() {
       onAddCustomProvider: endpoints.saveCustomProvider,
       onDeleteCustomProvider: endpoints.deleteCustomProvider,
       onUpdateCustomProvider: endpoints.updateCustomProvider,
+      onRefreshCustomProviderModels: endpoints.refreshCustomProviderModels,
       customProviderHarnessChoice: false,
       get providerKeys() {
         return providerRuntimeDownloadsAvailable() ? providerKeys() : undefined;

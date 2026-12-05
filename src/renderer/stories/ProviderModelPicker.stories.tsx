@@ -213,6 +213,7 @@ const customProviders = [
     baseUrl: "http://127.0.0.1:11434/v1",
     hasApiKey: false,
     models: [{ id: "qwen3-coder:30b", name: "Qwen3 Coder 30B" }],
+    harness: "opencode" as const,
   },
   {
     id: "house-router",
@@ -273,6 +274,49 @@ export const OpenCodeTabExcludesCustom: Story = {
   args: {
     ...CustomTabWithModels.args,
     value: "opencode/example-free",
+  },
+};
+
+const ollamaModels = [
+  "qwen3.5:9b",
+  "huihui_ai/Qwen3.8-abliterated:27b",
+  "llama3.2:3b",
+  "gemma3:27b-it-qat",
+  "phi4-mini:latest",
+  "hf.co/owner/repo:quant",
+].map((id) => ({
+  provider: "ollama" as const,
+  id: `ollama/${id}`,
+  name: `Ollama/${id}`,
+  description: "Model found on the local Ollama server.",
+  defaultReasoningEffort: "none" as const,
+  supportedReasoningEfforts: ["none" as const],
+}));
+
+export const OllamaEndpoint: Story = {
+  args: {
+    provider: "ollama",
+    value: "ollama/huihui_ai/Qwen3.8-abliterated:27b",
+    agentStatus: {
+      ...STORY_AGENT_STATUS,
+      providers: [
+        ...(STORY_AGENT_STATUS.providers ?? []),
+        { id: "ollama", state: "available", version: "direct", message: null },
+      ],
+    },
+    customProviders: [
+      {
+        id: "ollama",
+        name: "Ollama",
+        baseUrl: "http://127.0.0.1:11434/v1",
+        hasApiKey: false,
+        models: [{ id: "qwen3.5:9b", name: "qwen3.5:9b" }],
+        harness: "ollama",
+        discovery: "online",
+      },
+    ],
+    onManageProviders: fn(),
+    modelOptions: [...STORY_MODELS, ...ollamaModels],
   },
 };
 

@@ -168,6 +168,7 @@
     "test:pi-slow-start": "bun scripts/pi-slow-start-e2e.ts",
     "test:pi-long-instructions": "bun scripts/pi-long-instructions-e2e.ts",
     "test:custom-provider-pi": "bun scripts/custom-provider-pi-harness-e2e.ts",
+    "test:ollama-direct-route": "bun scripts/ollama-direct-route-e2e.ts",
     "test:pi-usage-cost": "bun scripts/pi-usage-cost-e2e.ts",
     "test:pi-mcp-deferred": "bun scripts/pi-mcp-deferred-e2e.ts",
     "test:pi-mcp-workspace-only": "bun scripts/pi-mcp-workspace-only-e2e.ts",

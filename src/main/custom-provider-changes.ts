@@ -3,7 +3,10 @@ import {
   type CustomProviderRestart,
   type CustomProviderResult,
   type CustomProviderSummary,
+  customProviderHarnessOf,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  implicitCustomProviderHarness,
+  isOllamaEndpoint,
   type SaveCustomProviderInput,
   type UpdateCustomProviderInput,
 } from "@marion/contracts/ipc";
@@ -22,7 +25,10 @@ export interface CustomProviderChangeDependencies {
     | "reloadCustomProviderConfig"
     | "startHarnessForMovedAgents"
   >;
-  customProviders: Pick<CustomProviderStore, "list" | "save" | "checkUpdate" | "update" | "remove">;
+  customProviders: Pick<
+    CustomProviderStore,
+    "list" | "configs" | "save" | "checkUpdate" | "update" | "remove" | "refreshDiscoveredModels"
+  >;
   providerRuntimes: Pick<ProviderRuntimeManager, "startCustomProviderHarness">;
   refreshModelReasoning?: () => Effect.Effect<boolean>;
 }
@@ -37,6 +43,7 @@ export interface CustomProviderChanges {
     harness: CustomProviderHarness,
   ): Effect.Effect<CustomProviderResult, ProviderRuntimeFailure>;
   remove(id: string): Effect.Effect<CustomProviderResult, ProviderRuntimeFailure>;
+  refreshModels(): Effect.Effect<CustomProviderSummary[], ProviderRuntimeFailure>;
 }
 
 export function createCustomProviderChanges({
@@ -82,14 +89,18 @@ export function createCustomProviderChanges({
       const kept = new Set(input.models.map((model) => model.id));
       const removed = (saved?.models ?? []).filter((model) => !kept.has(model.id)).map((model) => model.id);
       const providers = yield* service
-        .updateCustomProvider(input.id, input.harness ?? previous ?? DEFAULT_CUSTOM_PROVIDER_HARNESS, removed, () =>
-          customProviders
-            .update(input)
-            .pipe(
-              Effect.mapError(
-                (error) => new AgentLifecycleFailed({ operation: "updateCustomProvider", cause: error.cause }),
+        .updateCustomProvider(
+          input.id,
+          input.harness ?? previous ?? implicitCustomProviderHarness(input),
+          removed,
+          () =>
+            customProviders
+              .update(input)
+              .pipe(
+                Effect.mapError(
+                  (error) => new AgentLifecycleFailed({ operation: "updateCustomProvider", cause: error.cause }),
+                ),
               ),
-            ),
         )
         .pipe(toProviderRuntimeFailure);
       return {
@@ -114,14 +125,36 @@ export function createCustomProviderChanges({
     };
   };
 
+  const discoveredLists = () =>
+    JSON.stringify(
+      customProviders
+        .configs()
+        .filter(isOllamaEndpoint)
+        .map((endpoint) => [endpoint.id, endpoint.harness, endpoint.models.map((model) => model.id)]),
+    );
+  const refreshModels = Effect.fn("CustomProviderChanges.refreshModels")(function* () {
+    const before = discoveredLists();
+    const providers = yield* customProviders.refreshDiscoveredModels();
+    if (discoveredLists() === before) return providers;
+    const harnesses = new Set(
+      customProviders
+        .configs()
+        .filter(isOllamaEndpoint)
+        .map((endpoint) => customProviderHarnessOf(endpoint)),
+    );
+    for (const harness of harnesses) yield* service.reloadCustomProviderConfig(harness).pipe(Effect.ignore);
+    return providers;
+  });
+
   return {
+    refreshModels: () => serialize(() => refreshModels()),
     list: () => customProviders.list(),
     save: (input) =>
       serialize(() =>
         Effect.fn("CustomProviderChanges.save")(function* () {
           const previous = harnessOf(input.id);
           const providers = yield* service
-            .saveCustomProvider(input.id, input.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS, () =>
+            .saveCustomProvider(input.id, input.harness ?? implicitCustomProviderHarness(input), () =>
               customProviders
                 .save(input)
                 .pipe(

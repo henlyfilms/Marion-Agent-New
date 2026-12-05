@@ -583,6 +583,13 @@
   font-size: var(--marion-text-sm);
   font-variant-numeric: tabular-nums;
 }
+.stats-model-mark {
+  width: 13px;
+  height: 13px;
+  margin-inline-end: var(--marion-space-1-5);
+  vertical-align: -2px;
+  fill: var(--marion-provider-current);
+}
 
 .stats-insights {
   display: grid;

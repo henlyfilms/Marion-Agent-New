@@ -4,6 +4,7 @@ import type {
   SaveCustomProviderInput,
   UpdateCustomProviderInput,
 } from "@marion/contracts/ipc";
+import { customProviderHarnessOf } from "@marion/contracts/ipc";
 import { currentText } from "@marion/ui/text";
 import { createStore } from "solid-js";
 import type { CustomProvidersEndpointApi } from "../custom-providers-port";
@@ -37,6 +38,25 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     apply(await group.list());
   }
 
+  let refreshing: Promise<void> | null = null;
+
+  function refreshCustomProviderModels(): Promise<void> {
+    const group = api();
+    if (!group) return Promise.resolve();
+    refreshing ??= group
+      .refreshModels()
+      .then(apply)
+      .finally(() => {
+        refreshing = null;
+      });
+    return refreshing;
+  }
+
+  function refreshLocalModels(): void {
+    if (!state.providers.some((provider) => customProviderHarnessOf(provider) === "ollama")) return;
+    void refreshCustomProviderModels().catch(() => undefined);
+  }
+
   async function saveCustomProvider(input: SaveCustomProviderInput): Promise<CustomProviderRestart> {
     const group = api();
     if (!group) throw new Error(currentText().t("customProvider.saveUnavailable"));
@@ -65,6 +85,8 @@ export function createCustomProvidersStore(api: () => CustomProvidersEndpointApi
     customProviders,
     customProvidersLoaded,
     refreshCustomProviders,
+    refreshCustomProviderModels,
+    refreshLocalModels,
     saveCustomProvider,
     updateCustomProvider,
     deleteCustomProvider,

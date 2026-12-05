@@ -1,3 +1,4 @@
+import { ProviderLogo, resolveModelFamilyLogo } from "@marion/brand";
 import {
   isAgentProvider,
   type LocalMemorySnapshot,
@@ -405,7 +406,12 @@ function ModelRow(props: { model: MarionStatsModel; max: number }) {
   return (
     <li class="stats-model" style={{ "--stats-accent": usageSeriesColor(props.model.provider) }}>
       <span class="stats-model-top">
-        <strong>{props.model.label || props.model.model || t("stats.models.unknown")}</strong>
+        <strong>
+          <Show when={resolveModelFamilyLogo(props.model.model, props.model.provider)}>
+            {(family) => <ProviderLogo provider={family()} class="stats-model-mark" />}
+          </Show>
+          {props.model.label || props.model.model || t("stats.models.unknown")}
+        </strong>
         <small>
           {t("stats.models.row", {
             runs: statsCount("stats.count.runs", props.model.runs, text),

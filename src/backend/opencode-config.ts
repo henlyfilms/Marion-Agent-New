@@ -3,6 +3,7 @@ import {
   type CustomProviderHeader,
   type CustomProviderModel,
   customModelKey,
+  customProviderHarnessOf,
 } from "@marion/contracts/ipc";
 
 export interface CustomProviderConfig {
@@ -19,7 +20,7 @@ export interface CustomProviderConfig {
 export type CustomProviderSource = () => readonly CustomProviderConfig[];
 
 export function customProvidersOn(source: CustomProviderSource, harness: CustomProviderHarness): CustomProviderSource {
-  return () => source().filter((provider) => (provider.harness ?? "opencode") === harness);
+  return () => source().filter((provider) => customProviderHarnessOf(provider) === harness);
 }
 
 const PUBLIC_HEADER_NAMES = new Set([

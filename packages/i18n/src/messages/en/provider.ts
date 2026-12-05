@@ -418,6 +418,10 @@ export const messages = defineMessages("provider", {
   "provider.settings.endpoints": "Endpoints",
   "provider.settings.noEndpoints": "No endpoints.",
   "provider.settings.endpointModels": { one: "{url} · 1 model", other: "{url} · {count} models" },
+  "provider.settings.refreshModels": "Refresh models",
+  "provider.settings.refreshModelsLabel": "Ask Ollama again for its installed models",
+  "provider.settings.ollamaOffline": "Ollama is not running",
+  "provider.settings.refreshModelsFailed": "Could not refresh the models.",
   "provider.settings.disconnectLocalOnly":
     "Marion Agent signs {provider} out on this computer. The {provider} CLI in your terminal keeps its own sign-in.",
   "provider.settings.updateAll": "Update all",

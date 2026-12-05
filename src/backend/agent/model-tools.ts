@@ -123,6 +123,11 @@ function emptyCatalogMessage(provider: AgentProvider): string {
 }
 
 const SHORT_LIST_LENGTH = 8;
+const LOCAL_MODEL_LIST_LENGTH = 256;
+
+function listLength(provider: AgentProvider) {
+  return provider === "ollama" ? LOCAL_MODEL_LIST_LENGTH : SHORT_LIST_LENGTH;
+}
 const QUERY_RESULT_LIMIT = 20;
 const OPENROUTER_NO_MATCH_REASON =
   "OpenRouter lists only the models that the privacy, provider and guardrail settings of the key's account on openrouter.ai allow. The user changes them on openrouter.ai.";
@@ -185,7 +190,7 @@ function customEndpointModels(
     const own = all.filter((model) => !turnedOff(model));
     const off = all.filter((model) => turnedOff(model) && (words.length === 0 || matchesQuery(model, words)));
     const matching = words.length > 0 ? own.filter((model) => matchesQuery(model, words)) : own;
-    const listed = matching.slice(0, SHORT_LIST_LENGTH).map((model) => model.id);
+    const listed = matching.slice(0, listLength(endpoint.provider)).map((model) => model.id);
     let message: string | undefined;
     if (!canRun) message = `${runner} runs this endpoint and cannot run now. The user fixes it in ${FIX_IN}.`;
     else if (endpoint.loading)
@@ -205,8 +210,12 @@ function customEndpointModels(
   });
 }
 
-function shortList(own: AgentModelOption[], pinned: ReadonlySet<string>): AgentModelOption[] {
-  let room = SHORT_LIST_LENGTH - own.filter((model) => pinned.has(model.id)).length;
+function shortList(
+  own: AgentModelOption[],
+  pinned: ReadonlySet<string>,
+  length = SHORT_LIST_LENGTH,
+): AgentModelOption[] {
+  let room = length - own.filter((model) => pinned.has(model.id)).length;
   return own.filter((model) => {
     if (pinned.has(model.id)) return true;
     room -= 1;
@@ -252,10 +261,10 @@ export function listModelsPayload(
       const candidates = words.length > 0 ? own.filter((model) => matchesQuery(model, words)) : own;
       let listed: AgentModelOption[];
       if (words.length > 0) {
-        listed = candidates.slice(0, resultRoom);
-        resultRoom -= listed.length;
+        listed = candidates.slice(0, id === "ollama" ? LOCAL_MODEL_LIST_LENGTH : resultRoom);
+        if (id !== "ollama") resultRoom -= listed.length;
       } else {
-        listed = shortList(own, new Set([fallback.id, ...inUse]));
+        listed = shortList(own, new Set([fallback.id, ...inUse]), listLength(id));
       }
       const omitted = candidates.length - listed.length;
       const rows = accounts(id);

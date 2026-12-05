@@ -87,6 +87,7 @@ import type { McpOAuthAuthority } from "./mcp-oauth-provider";
 import type { McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
 import type { McpDropReporter, McpEndpointSource, McpServerSource, McpToolRuntimeSource } from "./mcp-provider-shapes";
 import { MuseAgentClient } from "./muse-client";
+import { OllamaAgentClient } from "./ollama-client";
 import { openCodeAgentDefaultsEnv, openCodeUserConfigHasMediaSetup } from "./opencode-agent-defaults";
 import {
   CUSTOM_ENDPOINT_SILENCE_MS,
@@ -651,6 +652,17 @@ function piProfileClient(
     profileGeneration: true,
     ...piKeyProvider(provider, context),
     ...(context.providerStateDirectory ? { providerStateDirectory: context.providerStateDirectory } : {}),
+  });
+}
+
+export const OLLAMA_DIRECT_ROUTE: AgentCliInfo = { executable: "ollama", version: "direct" };
+
+function ollamaClient(timeout: number, context: ProviderClientContext, profileGeneration: boolean): AgentClient {
+  return new OllamaAgentClient({
+    endpoints: customProvidersOn(context.customProviders, "ollama"),
+    requestTimeoutMs: timeout,
+    history: profileGeneration ? undefined : context.history?.("ollama"),
+    profileGeneration,
   });
 }
 
@@ -1478,6 +1490,16 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.history?.("acp"),
       ),
     authState: () => ({ kind: "acp", email: null }),
+    validateAccount: () => undefined,
+  },
+  {
+    id: "ollama",
+    signIn: { kind: "external" },
+    catalog: { hiddenWhenSignedOut: true, relistWhileRunning: true },
+    resolveCli: () => Effect.succeed(OLLAMA_DIRECT_ROUTE),
+    createClient: (_cli, timeout, context) => ollamaClient(timeout, context, false),
+    createProfileClient: (_cli, timeout, context) => ollamaClient(timeout, context, true),
+    authState: (account) => ({ kind: "ollama", email: account?.email ?? null }),
     validateAccount: () => undefined,
   },
 ] as const;

@@ -84,6 +84,7 @@ import { useLayout } from "../../layout";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
+import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { voicePort } from "../settings/voice-port";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
@@ -233,6 +234,7 @@ export function ConversationComposer() {
   const layout = useLayout();
   const simpleMode = () => layout.uiMode() === "simple";
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
+  const localEndpoints = useCustomProviders();
   const voicePhase = () =>
     voiceThreadKey() === undefined && !voiceRecordingInOtherChat() ? sharedVoicePhase() : "idle";
   const threadVoiceBusy = () =>
@@ -1037,6 +1039,7 @@ export function ConversationComposer() {
                   onConnectProvider={props.onConnectProvider}
                   canConnectProvider={props.canConnectProvider}
                   onManageProviders={props.onManageProviders}
+                  onOpen={localEndpoints.refreshLocalModels}
                   disabledReason={t("conversation.header.modelsUnavailable")}
                   accountChoice={true}
                   providerAccountId={agentNextProviderAccountId(agent())}

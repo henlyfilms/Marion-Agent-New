@@ -14,6 +14,7 @@ export function customProviderIpcHandlers(changes: CustomProviderChanges): Pick<
       save: payloadHandler(parseSaveCustomProvider, (input) => runCauseEffect(changes.save(input))),
       delete: payloadHandler(parseDeleteCustomProvider, ({ id }) => runCauseEffect(changes.remove(id))),
       update: payloadHandler(parseUpdateCustomProvider, (input) => runCauseEffect(changes.update(input))),
+      refreshModels: handler(() => runCauseEffect(changes.refreshModels())),
     },
   };
 }

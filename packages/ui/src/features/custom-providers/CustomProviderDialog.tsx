@@ -14,6 +14,7 @@ import {
   CUSTOM_PROVIDER_LIMITS,
   CUSTOM_PROVIDER_REASONING_EFFORTS,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  isOllamaEndpoint,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import {
@@ -150,10 +151,19 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
   const busy = () => Boolean(props.busy);
   const discovery = (): ModelDiscovery => props.discovery ?? { status: "idle" };
   const [mount, setMount] = createSignal<HTMLElement | undefined>(undefined);
-  const harness = (): CustomProviderHarness =>
-    draft.harness ?? props.harnesses?.find((choice) => choice.ready)?.id ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+  const ollamaDraft = () => isOllamaEndpoint({ id: draft.providerId, name: draft.displayName, baseUrl: draft.baseUrl });
+  const harness = (): CustomProviderHarness => {
+    const chosen = draft.harness === "ollama" && !ollamaDraft() ? undefined : draft.harness;
+    if (chosen) return chosen;
+    if (ollamaDraft()) return "ollama";
+    return (
+      props.harnesses?.find((choice) => choice.ready && choice.id !== "ollama")?.id ?? DEFAULT_CUSTOM_PROVIDER_HARNESS
+    );
+  };
   const choiceOf = (id: CustomProviderHarness): CustomProviderHarnessChoice =>
-    props.harnesses?.find((choice) => choice.id === id) ?? { id, ready: true };
+    id === "ollama"
+      ? { id, ready: true }
+      : (props.harnesses?.find((choice) => choice.id === id) ?? { id, ready: true });
   const downloading = (id: CustomProviderHarness): ProviderRuntimeStatus["phase"] | null => {
     const phase = harnessDownload(choiceOf(id));
     return phase === "downloading" || phase === "finishing" ? phase : null;
@@ -546,6 +556,8 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
                       >
                         <Select<CustomProviderHarness>
                           options={choices()
+                            .map((choice) => choiceOf(choice.id))
+                            .filter((choice) => choice.id !== "ollama" || ollamaDraft() || harness() === "ollama")
                             .filter(
                               (choice) =>
                                 choice.ready ||

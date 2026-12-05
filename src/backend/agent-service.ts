@@ -162,8 +162,8 @@ import {
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMemoryChange,
   type CreditsHold,
+  customProviderHarnessOf,
   DEFAULT_BUSY_MESSAGE_MODE,
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type DecideLearningInput,
   effortWithin,
@@ -300,6 +300,7 @@ import {
 } from "./agent/model-choice";
 import { type ModelDefaultsSource, memoryModelDefaults } from "./agent/model-defaults-source";
 import { providerCanRun } from "./agent/model-tools";
+import type { OllamaRouteChange } from "./agent/ollama-route";
 import { agentWorkspaceConfined, ownerFullAccess, setOwnerFullAccessSource } from "./agent/owner-full-access";
 import type {
   CoderHost,
@@ -1253,14 +1254,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         queueAgentUpdate: (input) => this.#applyAgentUpdate(input, undefined, null, true).pipe(toEndpointChangeFailed),
         endpointHarness: (endpointId) => {
           const endpoint = credentials.customProviders().find((provider) => provider.id === endpointId);
-          return endpoint ? (endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) : null;
+          return endpoint ? customProviderHarnessOf(endpoint) : null;
         },
         savedEndpoints: () =>
           new Map(
             credentials.customProviders().map((endpoint) => [
               endpoint.id,
               {
-                harness: endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
+                harness: customProviderHarnessOf(endpoint),
                 modelIds: endpoint.models.map((model) => model.id),
               },
             ]),
@@ -1272,6 +1273,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             .pipe(
               Effect.andThen(this.#warmGenerations.stopIdle("opencode")),
               Effect.andThen(this.#warmGenerations.stopIdle("pi")),
+              Effect.andThen(this.#warmGenerations.stopIdle("ollama")),
             ),
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
         removedModelBackup: (agent) => {
@@ -1281,6 +1283,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         noteModelRemoved: (agent, removed) => this.#appendModelSwitchMarker(agent, "model-removed", removed, false),
         providerAvailable: (provider) => this.#providerAvailable(provider),
         preference: () => this.#preference(),
+        rerouteAgent: (change) => this.#rerouteAgent(change),
       },
     });
     this.#personalTools = options.personalTools ?? null;
@@ -2325,7 +2328,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         customEndpoints: () =>
           credentials.customProviders().map((endpoint) => {
-            const provider = endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+            const provider = customProviderHarnessOf(endpoint);
             return {
               id: endpoint.id,
               name: endpoint.name,
@@ -5872,6 +5875,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
+  readonly #rerouteAgent = Effect.fn("AgentService.rerouteAgent")(function* (
+    this: AgentService,
+    change: OllamaRouteChange,
+  ) {
+    const previous = this.#store.get(change.agentId);
+    if (!previous) return;
+    yield* this.#store
+      .updateAgent({
+        agentId: change.agentId,
+        ...(change.provider && change.model ? { provider: change.provider, model: change.model } : {}),
+        ...(change.backupModels ? { backupModels: change.backupModels } : {}),
+      })
+      .pipe(toEndpointChangeFailed);
+    if (!change.provider) return;
+    const threads = [
+      ...(previous.threadId ? [previous.threadId] : []),
+      ...this.#tasks.threadIdsForAgent(previous.id),
+      ...this.channels.store.contextThreadsForAgent(previous.id),
+    ];
+    for (const threadId of threads) this.#store.database.deactivateProviderSessions(threadId);
+  });
+
   readonly initialize = Effect.fn("AgentService.initialize")(function* (
     this: AgentService,
     options: {
@@ -5921,6 +5946,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#memoryHold.start();
     });
     if (options.rosterLoaded) yield* options.rosterLoaded;
+    yield* this.#endpoints.routeAgentsToOllama().pipe(
+      Effect.tap((moved) =>
+        Effect.sync(() => {
+          if (moved > 0) logger.info("Agents on a local Ollama endpoint now use the direct Ollama route.", { moved });
+        }),
+      ),
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not move agents to the direct Ollama route.", {
+            message: failure.cause instanceof Error ? failure.cause.message : "unknown",
+          }),
+        ),
+      ),
+    );
     if (options.beforeProviderStart) yield* options.beforeProviderStart;
     yield* this.#providers
       .start()
@@ -8620,9 +8659,7 @@ function logUnlistedEndpoints(
   catalog: readonly AgentModelOption[],
 ): void {
   const unlisted = endpoints
-    .filter(
-      (endpoint) => (endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) === harness && endpoint.models.length > 0,
-    )
+    .filter((endpoint) => customProviderHarnessOf(endpoint) === harness && endpoint.models.length > 0)
     .filter(
       (endpoint) => !catalog.some((option) => option.provider === harness && option.id.startsWith(`${endpoint.id}/`)),
     )
