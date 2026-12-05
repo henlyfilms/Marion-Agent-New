@@ -4,7 +4,9 @@
   and some models failed with "no user query found in messages" after 10 retries. Saved agents
   that use an Ollama model move to the new route and keep their model. They keep their Marion
   tools, and tools that need your approval still ask for it. A model without tool support answers
-  without tools and shows one notice.
+  without tools and shows one notice. If you go back to an older version later, that version
+  turns these agents into Codex agents and clears their backup models. **Do not install an older
+  version after this update.**
 - Keep model names such as `huihui_ai/Qwen3.8-abliterated:27b` and `hf.co/owner/repo:quant`
   exactly as Ollama writes them, in the model list, in agent tools and in chats.
 - Show a clear message when Ollama is not running or does not have the model, with the
