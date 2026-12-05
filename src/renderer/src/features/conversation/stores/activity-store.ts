@@ -22,6 +22,7 @@ import {
 } from "@marion/ui/features/conversation/activity-timing";
 import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { useInlineNarration } from "../../../inline-narration-preference";
 import { agentConversationKey } from "../conversation-keys";
 import type { ConversationProps } from "../conversation-types";
 
@@ -115,12 +116,13 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     { lazy: true },
   );
   const activeTurnOutputShown = () => activityOutput().shown;
+  const inlineNarration = useInlineNarration();
   const latestActiveCommentary = createMemo(() => {
     const activeTurnId = deps.props.activeTurnId;
     if (!activeTurnId) return null;
     const streamingMessage = streamingAgentMessage();
     if (streamingMessage && streamingMessage.itemType !== "commentary") return null;
-    if (!deps.props.channel && deps.props.responseStyle === "natural") return null;
+    if (!deps.props.channel && deps.props.responseStyle === "natural" && inlineNarration()) return null;
     for (let index = deps.props.messages.length - 1; index >= 0; index -= 1) {
       const message = deps.props.messages[index];
       if (message?.turnId !== activeTurnId || message.itemType !== "commentary") continue;

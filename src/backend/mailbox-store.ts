@@ -69,6 +69,7 @@ const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 const RESTARTED_TURN_KEY_PREFIX = "restarted-turn:";
 const RESTARTED_AGAIN_KEY_PREFIX = "restarted-again:";
 const APPROVAL_WAIT_KEY_PREFIX = "approval-wait:";
+const COMPOSER_DRAFT_KEEP_MS = 7 * 24 * 60 * 60_000;
 const WELCOME_PENDING_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["queued", "starting", "running"]);
 export interface MessagingOrigin {
   linkId: string;
@@ -392,7 +393,10 @@ export class MailboxStore {
           this.#editHolds.set(delivery.id, { editId: delivery.editId, startedAt });
       const activeEdits = new Set([...this.#editHolds.values()].map((hold) => hold.editId));
       const retainedDrafts = this.#state.drafts.filter(
-        (draft) => draft.preserveOnRestart || (draft.ownerEditId && activeEdits.has(draft.ownerEditId)),
+        (draft) =>
+          draft.preserveOnRestart ||
+          (draft.ownerEditId && activeEdits.has(draft.ownerEditId)) ||
+          (!draft.ownerEditId && startedAt - Date.parse(draft.createdAt) < COMPOSER_DRAFT_KEEP_MS),
       );
       if (retainedDrafts.length !== this.#state.drafts.length) {
         for (const draft of this.#state.drafts) this.#changes.draftIds.add(draft.id);

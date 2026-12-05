@@ -52,6 +52,7 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { toAgentMessages } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { readPanelWidth, savePanelWidth } from "../../components/panel-width-storage";
+import { useInlineNarration } from "../../inline-narration-preference";
 import { usePlatform } from "../../platform";
 import type { PendingAttentionPrompts } from "../agents/agent-runtime-snapshot";
 import { readAgentSelection, writeAgentSelection } from "../agents/agent-selection";
@@ -725,9 +726,10 @@ export function TasksView(props: TasksViewProps) {
       { key: "id" },
     );
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
+    const inlineNarration = useInlineNarration();
     const shownMessages = createMemo(() =>
       props.responseStyle === "natural"
-        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld)
+        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld, inlineNarration())
         : messages,
     );
     const turnSteps = createTurnSteps({

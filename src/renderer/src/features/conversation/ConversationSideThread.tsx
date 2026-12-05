@@ -15,6 +15,7 @@ import { toAgentMessages } from "../../app-message-projection";
 import { threadAwaitingReplies } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { useInlineNarration } from "../../inline-narration-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { useAuth } from "../account/account-context";
@@ -87,8 +88,11 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     { key: "id" },
   );
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
+  const inlineNarration = useInlineNarration();
   const shownMessages = createMemo(() =>
-    view.responseStyle === "natural" ? naturalThreadRows(messages, view.agent?.provider, streamHeld) : messages,
+    view.responseStyle === "natural"
+      ? naturalThreadRows(messages, view.agent?.provider, streamHeld, inlineNarration())
+      : messages,
   );
   const turnSteps = createTurnSteps({
     messages: () => messages,
