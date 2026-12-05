@@ -399,6 +399,7 @@
 }
 
 .provider-model-layout {
+  position: relative;
   max-height: min(520px, calc(100dvh - 100px), var(--kb-popper-content-available-height, 520px));
   display: flex;
   width: 100%;
@@ -572,8 +573,28 @@
   padding: var(--ui-menu-padding);
 }
 
-.provider-model-panel:not([data-selected]) {
-  display: none;
+.provider-model-panel[data-selected] {
+  animation: provider-model-panel-in var(--marion-duration-normal) var(--marion-ease-out) both;
+}
+
+.provider-model-panel[data-leaving] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 52px 0;
+  pointer-events: none;
+  animation: provider-model-panel-out var(--marion-duration-fast) ease both;
+}
+
+@keyframes provider-model-panel-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes provider-model-panel-out {
+  to {
+    opacity: 0;
+  }
 }
 
 .provider-model-heading {
@@ -840,6 +861,17 @@
   gap: 7px;
 }
 
+.provider-model-option-mark {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  fill: var(--marion-text-muted);
+}
+
+.provider-model-option-selected .provider-model-option-mark {
+  fill: var(--marion-text-primary);
+}
+
 .provider-model-option-name > span {
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -921,8 +953,13 @@
     animation: none;
   }
 
-  .provider-model-trigger-mark[data-entering] {
+  .provider-model-trigger-mark[data-entering],
+  .provider-model-panel[data-selected] {
     animation: none;
+  }
+
+  .provider-model-panel[data-leaving] {
+    display: none;
   }
 }
 

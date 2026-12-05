@@ -18,6 +18,7 @@ import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversatio
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useLayout } from "../../layout";
+import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { useHandsOffEntry } from "../hands-off/hands-off-entry";
 import { useConversationViewScope } from "./conversation-scope";
 
@@ -35,6 +36,7 @@ import { useText } from "@marion/ui/text";
 export function ConversationHeader() {
   const { t } = useText();
   const layout = useLayout();
+  const localEndpoints = useCustomProviders();
   const simpleMode = () => layout.uiMode() === "simple";
   const {
     activeRightPanel,
@@ -164,6 +166,7 @@ export function ConversationHeader() {
             onConnectProvider: props.onConnectProvider,
             canConnectProvider: props.canConnectProvider,
             onManageProviders: props.onManageProviders,
+            onOpen: localEndpoints.refreshLocalModels,
             disabledReason: t("conversation.header.modelsUnavailable"),
             accountChoice: true,
             providerAccountId: props.agent ? agentNextProviderAccountId(props.agent) : undefined,

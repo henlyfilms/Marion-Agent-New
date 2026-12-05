@@ -1,4 +1,4 @@
-import { ProviderLogo } from "@marion/brand";
+import { ProviderLogo, type ProviderLogoVariant, resolveModelFamilyLogo } from "@marion/brand";
 import type {
   AccountUsage,
   AccountUsageWindow,
@@ -53,7 +53,7 @@ import {
   Zap,
 } from "@marion/ui";
 import { ContentExitMotion } from "@marion/ui/menu-motion";
-import { cx } from "@marion/ui/utils";
+import { cx, REDUCED_MOTION_QUERY } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { formatUsageReset, usageWindowLabel } from "../features/account/account-usage-view";
@@ -101,6 +101,7 @@ interface ProviderModelPickerProps {
   customAgents?: readonly CustomAgentSummary[] | undefined;
   onAddCustomProvider?: ((trigger: HTMLElement) => void) | undefined;
   onManageProviders?: ((trigger: HTMLElement) => void) | undefined;
+  onOpen?: (() => void) | undefined;
   accountChoice?: boolean;
   providerAccountId?: string | null | undefined;
   accountUsage?: AccountUsage | null | undefined;
@@ -118,7 +119,12 @@ type RailId = AgentProviderId | "custom";
 
 const CUSTOM_RAIL = "custom" as const;
 
-const PROVIDERS: readonly RailId[] = [...PICKER_PROVIDERS, CUSTOM_RAIL];
+const ENDPOINT_ONLY_PROVIDERS: ReadonlySet<AgentProviderId> = new Set(["ollama"]);
+
+const PROVIDERS: readonly RailId[] = [
+  ...PICKER_PROVIDERS.filter((provider) => !ENDPOINT_ONLY_PROVIDERS.has(provider)),
+  CUSTOM_RAIL,
+];
 
 type RailKey = RailId | `${AgentProviderId}:${string}`;
 
@@ -235,6 +241,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     return account && rail !== CUSTOM_RAIL ? `${rail}:${account}` : rail;
   };
   const [railProvider, setRailProvider] = createSignal<RailKey>(untrack(activeKey));
+  const [leavingKey, setLeavingKey] = createSignal<RailKey | null>(null);
   let shownProvider = untrack(activeProvider);
 
   function railModelOptions(rail: RailId): ClientAgentModelOption[] {
@@ -265,6 +272,14 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
       agents: t("provider.customAgentCount", { count: agents }),
     });
   };
+  const ollamaRail = createMemo(() => {
+    const endpoints = props.customProviders ?? [];
+    return (
+      endpoints.length > 0 && agentCount() === 0 && [...customIds().values()].every((harness) => harness === "ollama")
+    );
+  });
+  const railLabel = (rail: RailId): string =>
+    rail === CUSTOM_RAIL && ollamaRail() ? agentProviderName("ollama") : railName(rail, t);
   const endpointStatus = (): AgentProviderStatus => {
     const status = (harness: CustomProviderHarness) =>
       providerAvailability(props.agentStatus, props.modelOptions, harness, t);
@@ -319,7 +334,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const entryName = (key: RailKey): string => {
     const entry = entryAccount(key);
-    return entry ? `${railName(railOf(key), t)} · ${entry.name}` : railName(railOf(key), t);
+    return entry ? `${railLabel(railOf(key))} · ${entry.name}` : railLabel(railOf(key));
   };
   const entryUsable = (key: RailKey): boolean => {
     if (key === activeKey()) return true;
@@ -470,6 +485,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   function setPickerOpen(next: boolean): void {
     if (props.disabled) return;
     if (next) {
+      if (!open()) props.onOpen?.();
+      setLeavingKey(null);
       setNow(Date.now());
       setOpenedKeys(untrack(() => railKeys().filter(entryUsable)));
       const key = activeKey();
@@ -503,6 +520,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   }
 
   function selectRailProvider(provider: RailKey): void {
+    const previous = railProvider();
+    const animates = typeof matchMedia === "function" && !matchMedia(REDUCED_MOTION_QUERY).matches;
+    if (previous !== provider) setLeavingKey(open() && animates ? previous : null);
     setRailProvider(provider);
     setSearch("");
   }
@@ -568,7 +588,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const fullName = triggerModelName();
     const model = splitServiceName(props.provider, fullName).name;
     const name = !field() && activeProvider() === "opencode" && model.trim() ? model : fullName;
-    const prefix = `${railName(activeProvider(), t)} `;
+    const prefix = `${railLabel(activeProvider())} `;
     return !field() && triggerAccount() && name.startsWith(prefix) ? name.slice(prefix.length) || name : name;
   };
   const triggerPool = () =>
@@ -601,7 +621,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               ? t("provider.picker.updateToUse", { name: foreignProviderName() ?? "" })
               : props.disabled
                 ? props.disabledReason
-                : `${railName(activeProvider(), t)} · ${triggerSummary()}`
+                : `${railLabel(activeProvider())} · ${triggerSummary()}`
           }
           onKeyDown={(event: KeyboardEvent) => {
             if (event.key !== "ArrowDown") return;
@@ -624,7 +644,11 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                       when={props.foreignProvider === undefined}
                       fallback={<ProviderLogo provider="unknown" class="provider-model-mark" />}
                     >
-                      <ProviderMark provider={provider()} />
+                      <ProviderMark
+                        provider={provider()}
+                        ollama={ollamaRail() || props.provider === "ollama"}
+                        model={provider() === CUSTOM_RAIL || provider() === "ollama" ? props.value : null}
+                      />
                     </Show>
                   </span>
                 );
@@ -730,7 +754,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                               if (next) providerButtons.get(next)?.focus();
                             }}
                           >
-                            <ProviderMark provider={provider} large />
+                            <ProviderMark provider={provider} large ollama={ollamaRail()} />
                             <Show when={account()}>
                               {(entry) => (
                                 <span class="provider-model-rail-account" aria-hidden="true">
@@ -875,6 +899,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                             }}
                           >
                             <span class="provider-model-option-name">
+                              <Show when={provider === CUSTOM_RAIL && resolveModelFamilyLogo(model.id, model.provider)}>
+                                {(family) => <ProviderLogo provider={family()} class="provider-model-option-mark" />}
+                              </Show>
                               <span>{displayModelName(model.name, model.id)}</span>
                               <Show when={settings()}>
                                 {(text) => <span class="provider-model-option-settings">{text()}</span>}
@@ -1027,11 +1054,18 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                   const message = runtimeStatus?.message ?? status().message;
                   return message
                     ? text.sourceText(message)
-                    : t("provider.picker.unavailable", { name: railName(provider, t) });
+                    : t("provider.picker.unavailable", { name: railLabel(provider) });
                 };
                 return (
                   <Tabs.Content
                     value={key}
+                    forceMount={leavingKey() === key}
+                    data-leaving={leavingKey() === key ? "" : undefined}
+                    aria-hidden={leavingKey() === key ? "true" : undefined}
+                    inert={leavingKey() === key}
+                    onAnimationEnd={(event: AnimationEvent) => {
+                      if (event.target === event.currentTarget && leavingKey() === key) setLeavingKey(null);
+                    }}
                     class="provider-model-panel"
                     aria-label={t("provider.picker.models", { name: entryName(key) })}
                   >
@@ -1077,7 +1111,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                         <Show when={runtime()?.phase === "downloading"}>
                           <Progress
                             value={runtime()?.progress ?? 0}
-                            aria-label={t("provider.picker.download", { name: railName(provider, t) })}
+                            aria-label={t("provider.picker.download", { name: railLabel(provider) })}
                           />
                         </Show>
                         <Show when={runtimeAction()}>
@@ -1095,7 +1129,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                                     setConnectError(
                                       text.errorMessage(
                                         error,
-                                        t("app.provider.connectFailedRetry", { name: railName(provider, t) }),
+                                        t("app.provider.connectFailedRetry", { name: railLabel(provider) }),
                                       ),
                                     ),
                                   );
@@ -1144,11 +1178,11 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                                         : // Meta sends a signed-in Muse account an empty list where Muse is not offered (#5983).
                                           provider === "muse"
                                           ? t("provider.picker.museNoModels")
-                                          : t("provider.picker.noModels", { name: railName(provider, t) })
+                                          : t("provider.picker.noModels", { name: railLabel(provider) })
                                     }
                                   >
                                     <span>
-                                      {t("provider.picker.endpointModelsInCustom", { name: railName(provider, t) })}
+                                      {t("provider.picker.endpointModelsInCustom", { name: railLabel(provider) })}
                                     </span>
                                     <Button
                                       type="button"
@@ -1202,7 +1236,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                         }
                       >
                         {modelList({
-                          label: t("provider.picker.models", { name: railName(provider, t) }),
+                          label: t("provider.picker.models", { name: railLabel(provider) }),
                           groups: groups(),
                         })}
                         <Show when={folds()}>
@@ -1222,7 +1256,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                         </Show>
                         <Show when={olderGroups().length > 0}>
                           {modelList({
-                            label: t("provider.picker.olderModelsList", { name: railName(provider, t) }),
+                            label: t("provider.picker.olderModelsList", { name: railLabel(provider) }),
                             groups: olderGroups(),
                           })}
                         </Show>
@@ -1286,7 +1320,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           <span>
                             {t("provider.picker.effortFixed", {
                               effort: reasoningLabel(effort(), t),
-                              provider: railName(provider, t),
+                              provider: railLabel(provider),
                             })}
                           </span>
                         </div>
@@ -1463,11 +1497,17 @@ export function reasoningLabel(effort: AgentReasoningEffort, t: AppTranslate = c
   return t(REASONING_LABEL[effort]);
 }
 
-function ProviderMark(props: { provider: RailId; large?: boolean }) {
+function ProviderMark(props: { provider: RailId; large?: boolean; ollama?: boolean; model?: string | null }) {
   const classes = () => cx("provider-model-mark", props.large && "provider-model-mark-large");
+  const logo = (): ProviderLogoVariant | null => {
+    const family = props.model ? resolveModelFamilyLogo(props.model, props.ollama ? "ollama" : null) : null;
+    if (family) return family;
+    if (props.provider !== CUSTOM_RAIL) return wireProvider(props.provider);
+    return props.ollama ? "ollama" : null;
+  };
   return (
-    <Show when={props.provider !== CUSTOM_RAIL} fallback={<SlidersHorizontal class={classes()} />}>
-      <ProviderLogo provider={wireProvider(props.provider)} class={classes()} />
+    <Show when={logo()} fallback={<SlidersHorizontal class={classes()} />}>
+      {(variant) => <ProviderLogo provider={variant()} class={classes()} />}
     </Show>
   );
 }

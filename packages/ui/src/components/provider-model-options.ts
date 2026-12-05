@@ -11,7 +11,7 @@ import type {
 import {
   agentProviderName,
   CUSTOM_AGENT_DEFAULT_MODEL,
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  customProviderHarnessOf,
   isAgentProvider,
   isFreeOpencodeModel,
   isFreeOpencodeModelName,
@@ -120,7 +120,7 @@ export function pickerModels(
   const labNames = openRouterLabNames(options);
   const piEndpointNames = new Map(
     endpoints
-      .filter((endpoint) => (endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) === "pi")
+      .filter((endpoint) => customProviderHarnessOf(endpoint) === "pi")
       .map((endpoint) => [endpoint.id, endpoint.name]),
   );
   return options
@@ -211,7 +211,7 @@ export function groupPickerModels(models: PickerModel[], search: string): Picker
 export function customProviderIds(
   providers: readonly CustomProviderSummary[],
 ): ReadonlyMap<string, CustomProviderHarness> {
-  return new Map(providers.map((provider) => [provider.id, provider.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS]));
+  return new Map(providers.map((provider) => [provider.id, customProviderHarnessOf(provider)]));
 }
 
 export function isCustomEndpointModel(

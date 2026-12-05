@@ -1,3 +1,4 @@
+import { ProviderLogo, resolveModelFamilyLogo } from "@marion/brand";
 import {
   isAgentProvider,
   type MarionStatsAgent,
@@ -541,6 +542,9 @@ export function StatsDashboard(props: StatsDashboardProps) {
           <Show when={summary().models[0]}>
             {(model) => (
               <p class="stats-models">
+                <Show when={resolveModelFamilyLogo(model().model, model().provider)}>
+                  {(family) => <ProviderLogo provider={family()} class="stats-model-mark" />}
+                </Show>
                 {t("stats.models.top", {
                   model: model().label || model().model || t("stats.models.unknown"),
                   tokens: t("stats.tokens", { amount: tokens(model().tokens.total) }),

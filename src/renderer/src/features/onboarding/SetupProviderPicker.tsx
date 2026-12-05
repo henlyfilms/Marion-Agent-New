@@ -7,6 +7,7 @@ import {
   type CustomProviderHarness,
   type CustomProviderRestart,
   type CustomProviderSummary,
+  customProviderHarnessOf,
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   isCustomProviderHarness,
@@ -106,7 +107,7 @@ function providerReady(option: ProviderPickerOption): boolean {
 }
 
 function harnessOf(endpoint: CustomProviderSummary): CustomProviderHarness {
-  return endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;
+  return customProviderHarnessOf(endpoint);
 }
 
 export type SetupProviders = ReturnType<typeof createSetupProviders>;
@@ -277,7 +278,7 @@ export function createSetupProviders(
   }
 
   function selectSavedEndpoint(value: SaveCustomProviderInput): void {
-    selectCustomProvider(value.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS);
+    selectCustomProvider(customProviderHarnessOf(value));
     const [firstModel] = value.models;
     if (firstModel) setCustomModel(savedCustomModelId(value.id, value.harness, firstModel.id));
   }
