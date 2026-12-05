@@ -126,8 +126,6 @@ export const messages = defineMessages("error.import", {
   },
   "error.import.transferLocalScripts":
     "{name}: “Local scripts” was on for this agent. Turn it on again in its settings if you trust the file.",
-  "error.import.transferAgentNewChats":
-    "{name}: “Agent starts new chats” was on for this agent. Turn it on again in its settings if you trust the file.",
   "error.import.transferAlwaysAllow":
     "{name}: you always allowed this agent on the other computer. Here it asks first until you allow it again.",
   "error.import.transferFolders":

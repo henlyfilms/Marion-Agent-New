@@ -1100,7 +1100,13 @@ export function createConversationViewScope(props: ConversationProps) {
     const key = currentDictationKey();
     return key === undefined ? null : pausedDictation(dictationHistories(), key);
   };
-  const dictationNoticeText = (notice: DictationNotice) => currentText().t(`composer.voice.${notice}`);
+  const dictationNoticeText = (notice: DictationNotice) => {
+    const { t } = currentText();
+    if (notice === "undoCancel") return t("composer.voice.undoCancel");
+    if (notice === "undoStop") return t("composer.voice.undoStop");
+    if (notice === "redoCancel") return t("composer.voice.redoCancel");
+    return t("composer.voice.redoStop");
+  };
   function applyDictationHistory(change: (key: string, draft: string) => ReturnType<typeof undoDictationEnd>) {
     const key = currentDictationKey();
     if (key === undefined || composerVoicePhase() !== "idle") return null;
