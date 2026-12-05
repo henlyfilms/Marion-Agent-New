@@ -339,6 +339,7 @@ export interface PersonalToolContext {
   grantFolder(folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
   existingWorkRun?(runId: string): ConversationWorkRun | undefined;
   showWorkRun(run: ConversationWorkRun): void;
+  builderRunsChanged?(): void;
   coderMcpServers(): Effect.Effect<Record<string, ClaudeMcpServer>>;
   settleCoderRun(recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
   showSetting(): void;
@@ -703,6 +704,10 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           return null;
         }
         const release = admission?.lease;
+        const ended = () => {
+          release?.();
+          context.builderRunsChanged?.();
+        };
         yield* Effect.sync(() => context.showWorkRun(card)).pipe(
           Effect.andThen(
             Effect.suspend(() =>
@@ -731,10 +736,11 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                   return finished(report, checkpoint);
                 },
                 progress,
-                release,
+                ended,
               ),
             ),
           ),
+          Effect.tap(() => Effect.sync(() => context.builderRunsChanged?.())),
           Effect.uninterruptible,
           Effect.onExit((exit) =>
             Effect.sync(() => {

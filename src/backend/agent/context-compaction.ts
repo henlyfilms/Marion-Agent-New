@@ -297,7 +297,15 @@ export class ContextCompaction {
         ? this.#store.database.activeProviderSession(agent.threadId, agent.provider)
         : null;
       const display = session ? this.#display.get(session.externalSessionId) : null;
-      return display && agent.threadId ? [{ agentId: agent.id, threadId: agent.threadId, ...display }] : [];
+      if (!display || !agent.threadId || !session) return [];
+      return [
+        {
+          agentId: agent.id,
+          threadId: agent.threadId,
+          usage: this.#truthfulUsage(agent.id, session.externalSessionId, display.usage),
+          compaction: display.compaction,
+        },
+      ];
     });
   }
 
@@ -309,13 +317,30 @@ export class ContextCompaction {
         const agent = agents.get(agentId);
         const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
         const display = session ? this.#display.get(session.externalSessionId) : null;
-        if (!agent || !display) return [];
+        if (!agent || !display || !session) return [];
         // A task thread of a handoff client cannot rotate its session, so it never compacts.
         const handoff = this.#providers.clientForAgent(agent)?.contextCompaction === "handoff";
         const usage = display.usage && handoff ? { ...display.usage, autoCompactAt: null } : display.usage;
-        return [{ agentId, threadId, usage, compaction: display.compaction }];
+        return [
+          {
+            agentId,
+            threadId,
+            usage: this.#truthfulUsage(agentId, session.externalSessionId, usage),
+            compaction: display.compaction,
+          },
+        ];
       })
       .slice(0, INPUT_LIMITS.agents * INPUT_LIMITS.agentTasks);
+  }
+
+  #truthfulUsage(
+    agentId: string,
+    externalThreadId: string,
+    usage: AgentContextState["usage"],
+  ): AgentContextState["usage"] {
+    if (usage === null || usage.autoCompactAt === null) return usage;
+    if (!this.automaticCompactionUsed(agentId, externalThreadId)) return usage;
+    return { ...usage, autoCompactAt: null, autoCompactUsed: true };
   }
 
   observeUsage(

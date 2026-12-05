@@ -428,6 +428,7 @@ export interface MarionToolRouterHooks {
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
   refreshProviderStatus?(provider: AgentProvider): Effect.Effect<void>;
   settleCoderRun?(agentId: string, recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
+  builderRunsChanged?(): void;
   coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
   agentFolderRefusal?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null>;
   grantAgentFolder?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
@@ -2213,6 +2214,7 @@ export class MarionToolRouter {
             .ensureSnapshot(senderAgentId, executionThreadId)
             .messages.find(({ id }) => id === workRunMessageId(runId))?.workRun,
         showWorkRun: (run) => this.#showWorkRun(senderAgentId, executionThreadId, params.turnId, run),
+        builderRunsChanged: () => this.#hooks.builderRunsChanged?.(),
         coderMcpServers: () => this.#hooks.coderMcpServers?.(senderAgentId) ?? Effect.succeed({}),
         settleCoderRun: (recovery) => this.#hooks.settleCoderRun?.(senderAgentId, recovery) ?? Effect.void,
         showSetting: () =>

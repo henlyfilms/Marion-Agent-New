@@ -82,13 +82,19 @@ const grantHost = {
 };
 
 const started: CoderRunStart[] = [];
+const terminals: Array<(() => void) | undefined> = [];
+let builderSignals = 0;
 const approvedFolders = new Set<string>();
 const host: PersonalToolsHost = {
   coder: {
     folderApproved: (_agentId, folder) => approvedFolders.has(folder),
     approveFolder: (_agentId, folder) => Effect.sync(() => void approvedFolders.add(folder)),
     running: () => [],
-    start: (run) => Effect.sync(() => void started.push(run)),
+    start: (run, _finished, _progress, terminal) =>
+      Effect.sync(() => {
+        started.push(run);
+        terminals.push(terminal);
+      }),
   },
   cloud: {
     preflight: ({ folder, repo }) =>
@@ -122,6 +128,9 @@ function context(options: { ownerFullAccess: boolean; answer: ToolApprovalDecisi
     folderRefusal: (folder) => agentFolderRefusal(grantHost, agent.id, folder),
     grantFolder: (folder) => grantAgentFolder(grantHost, agent.id, folder),
     showWorkRun: () => {},
+    builderRunsChanged: () => {
+      builderSignals += 1;
+    },
     coderMcpServers: () => Effect.succeed({}),
     settleCoderRun: () => Effect.void,
     showSetting: () => {},
@@ -158,6 +167,8 @@ try {
         executable,
         `#!/bin/sh
 printf '%s\\n' "$*" >> "${trace}"
+if [ "$1" = auth ] && [ -f "${trace}.auth-no-node" ]; then printf '%s\\n' 'env: node: No such file or directory' >&2; exit 127; fi
+if [ "$1" = --permission-mode ] && [ -f "${trace}.launch-fail" ]; then cat "${trace}.launch-fail" >&2; exit "$(cat "${trace}.launch-exit")"; fi
 case ":$PATH:" in
   *":${cliDir}:"*) ;;
   *) exit 1 ;;
@@ -315,7 +326,37 @@ esac
           join(checkoutRoot, "example__project"),
           join(checkoutRoot, "example__project"),
         ]);
-        return { launches: launches().length, cards: cards.length };
+
+        const cardsBefore = cards.length;
+        writeFileSync(`${trace}.auth-no-node`, "");
+        const noNode = await call(cloudHost(), "accept", inWorkspace);
+        await rm(`${trace}.auth-no-node`);
+        assert.equal(noNode.success, false);
+        assert.match(resultText(noNode), /not a sign-in problem/u);
+        assert.doesNotMatch(resultText(noNode), /auth login|codex|gemini/iu);
+        assert.equal(cards.length, cardsBefore);
+
+        const launchFailure = async (message: string, exit: number) => {
+          writeFileSync(`${trace}.launch-fail`, `${message}\n`);
+          writeFileSync(`${trace}.launch-exit`, String(exit));
+          try {
+            return resultText(await call(cloudHost(), "accept", inWorkspace));
+          } finally {
+            await rm(`${trace}.launch-fail`);
+            await rm(`${trace}.launch-exit`);
+          }
+        };
+        const policy = await launchFailure("Error: Remote sessions are disabled by your organization's policy.", 1);
+        assert.match(policy, /does not allow this/u);
+        assert.match(policy, /not retryable/u);
+        assert.doesNotMatch(policy, /auth login|codex|gemini/iu);
+        const signIn = await launchFailure("Invalid API key · Please run /login", 1);
+        assert.match(signIn, /needs a new sign-in.*claude auth login/u);
+        assert.doesNotMatch(signIn, /codex|gemini/iu);
+        const finder = await launchFailure("env: node: No such file or directory", 127);
+        assert.match(finder, /not a sign-in problem/u);
+        assert.doesNotMatch(finder, /auth login|codex|gemini/iu);
+        return { launches: launches().length, cards: cards.length, classified: ["discovery", "policy", "auth"] };
       } finally {
         if (PATH === undefined) delete process.env.PATH;
         else process.env.PATH = PATH;
@@ -427,10 +468,14 @@ esac
 
   await step("Full access runs the coder in a folder that the owner has not given", async () => {
     const cards: string[] = [];
+    const signalsBefore = builderSignals;
     const response = await Effect.runPromise(
       handlePersonalTool(askCoder(project), host, context({ ownerFullAccess: true, answer: "decline", cards })),
     );
     assert.equal(response.success, true, resultText(response));
+    assert.equal(builderSignals, signalsBefore + 1, "The sidebar learns that the Builder started.");
+    terminals.at(-1)?.();
+    assert.equal(builderSignals, signalsBefore + 2, "The sidebar learns that the Builder ended.");
     assert.equal(cards.length, 0);
     assert.equal(started.at(-1)?.folder, project);
     assert.deepEqual(agent.additionalFolders, []);

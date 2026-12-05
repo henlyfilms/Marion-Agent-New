@@ -1,4 +1,4 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -12,12 +12,18 @@ import {
   type CloudSessionHost,
 } from "../backend/agent/personal-tools";
 import { type ClaudeCliInfo, CodexCliError, cliPathEnvironment, resolveClaudeCli } from "../backend/cli";
+import {
+  type ClaudeCliFailureKind,
+  classifyClaudeCliFailure,
+  classifyClaudeSpawnError,
+  claudeCliFailureText,
+} from "./claude-cli-failure";
+import { endProcessGroup } from "./process-group";
 
 const HELP_TIMEOUT_MS = 15_000;
 const LAUNCH_TIMEOUT_MS = 120_000;
 const OUTPUT_TAIL = 8000;
 const REMOTE_TIMEOUT_MS = 10_000;
-const GROUP_KILL_GRACE_MS = 5_000;
 
 const ESCAPE = String.fromCharCode(27);
 const CURSOR_FORWARD = new RegExp(`${ESCAPE}\\[(\\d*)C`, "gu");
@@ -78,28 +84,16 @@ function execText(program: string, args: string[], cwd: string | undefined, time
   });
 }
 
-function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (child.pid === undefined) return;
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    return;
-  }
-}
-
-function endProcessGroup(child: ChildProcess): void {
-  if (child.pid === undefined) return;
-  signalGroup(child, "SIGTERM");
-  const force = setTimeout(() => signalGroup(child, "SIGKILL"), GROUP_KILL_GRACE_MS);
-  force.unref();
-  child.once("exit", () => {
-    signalGroup(child, "SIGKILL");
-    clearTimeout(force);
-  });
-}
-
 function launchFailure(detail: string, retryable = true): CloudLaunchFailed {
   return new CloudLaunchFailed({ detail, retryable });
+}
+
+function classifiedLaunchFailure(kind: ClaudeCliFailureKind, raw: string, program: string): CloudLaunchFailed {
+  return launchFailure(claudeCliFailureText(kind, raw, program), kind === "other");
+}
+
+function commandName(program: string): string {
+  return program.split(/[\\/]/u).at(-1) || "claude";
 }
 
 export function launchCloudSession(
@@ -142,7 +136,11 @@ export function launchCloudSession(
     };
     child.stdout?.setEncoding("utf8").on("data", read);
     child.stderr?.setEncoding("utf8").on("data", read);
-    child.once("error", (error) => finish(Effect.fail(launchFailure(error.message))));
+    child.once("error", (error) =>
+      finish(
+        Effect.fail(classifiedLaunchFailure(classifyClaudeSpawnError(error), error.message, commandName(program))),
+      ),
+    );
     child.once("close", (code) => {
       const url = cloudSessionUrl(terminalText(output));
       finish(
@@ -150,7 +148,13 @@ export function launchCloudSession(
           ? Effect.succeed(url)
           : asksFolderTrust(output)
             ? Effect.fail(launchFailure(sourceText("error.agent.cloudFolderNotTrusted", { folder }), false))
-            : Effect.fail(launchFailure(lastTerminalLine(output) ?? `The Claude CLI ended with code ${code}.`)),
+            : Effect.fail(
+                classifiedLaunchFailure(
+                  classifyClaudeCliFailure({ text: terminalText(output), exitCode: code }),
+                  lastTerminalLine(output) ?? `The Claude CLI ended with code ${code}.`,
+                  commandName(program),
+                ),
+              ),
       );
     });
     return Effect.sync(() => {
@@ -262,7 +266,11 @@ export function createClaudeCloudHost(options: ClaudeCloudHostOptions = {}): Clo
       const env: NodeJS.ProcessEnv = { ...process.env, ...cliPathEnvironment(cli) };
       const help = yield* Effect.result(run(cli.executable, ["--help"], undefined, HELP_TIMEOUT_MS, env));
       if (help._tag === "Failure") {
-        lastFailure = launchFailure(sourceText("error.agent.cloudCliHelpFailed"), false);
+        const kind = classifyClaudeCliFailure({ text: help.failure.message });
+        lastFailure =
+          kind === "discovery"
+            ? classifiedLaunchFailure(kind, help.failure.message, commandName(cli.executable))
+            : launchFailure(sourceText("error.agent.cloudCliHelpFailed"), false);
         continue;
       }
       if (!cloudSupportFromHelp(help.success)) {
@@ -283,7 +291,11 @@ export function createClaudeCloudHost(options: ClaudeCloudHostOptions = {}): Clo
     env: NodeJS.ProcessEnv,
   ) {
     const status = yield* run(cli.executable, ["auth", "status", "--json"], undefined, HELP_TIMEOUT_MS, env).pipe(
-      Effect.catch((error) => Effect.succeed(error.message)),
+      Effect.catch((error) =>
+        classifyClaudeCliFailure({ text: error.message }) === "discovery"
+          ? Effect.fail(classifiedLaunchFailure("discovery", error.message, commandName(cli.executable)))
+          : Effect.succeed(error.message),
+      ),
     );
     const auth = cloudAuthFromStatus(status);
     if (auth.kind === "signed-out") return yield* launchFailure(sourceText("error.agent.cloudSignedOut"), false);
@@ -292,7 +304,12 @@ export function createClaudeCloudHost(options: ClaudeCloudHostOptions = {}): Clo
         sourceText("error.agent.cloudAccountUnsupported", { provider: auth.provider }),
         false,
       );
-    if (auth.kind === "unknown") return yield* launchFailure(sourceText("error.agent.cloudAuthUnverified"), false);
+    if (auth.kind === "unknown") {
+      const kind = classifyClaudeCliFailure({ text: status });
+      return yield* kind === "policy" || kind === "auth"
+        ? classifiedLaunchFailure(kind, status, commandName(cli.executable))
+        : launchFailure(sourceText("error.agent.cloudAuthUnverified"), false);
+    }
     const autoMode = yield* run(cli.executable, ["auto-mode", "config"], undefined, HELP_TIMEOUT_MS, env).pipe(
       Effect.catch(() => Effect.succeed("")),
     );

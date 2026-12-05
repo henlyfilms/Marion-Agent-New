@@ -153,6 +153,17 @@ export interface RuntimeSnapshotSources {
   attention: Pick<AttentionRegistry, "runtimeAttention">;
   usageLimits: Pick<UsageLimitGate, "limitedAgents" | "limitedModels" | "failedModels">;
   waitsForLimit: (agentId: string) => boolean;
+  builderRuns?: ReadonlyArray<{ agentId: string; runId: string }>;
+}
+
+function firstBuilderRuns(
+  runs: ReadonlyArray<{ agentId: string; runId: string }>,
+  agentIds: ReadonlySet<string>,
+): Array<{ agentId: string; runId: string }> {
+  const byAgent = new Map<string, string>();
+  for (const { agentId, runId } of runs)
+    if (agentIds.has(agentId) && !byAgent.has(agentId)) byAgent.set(agentId, runId);
+  return [...byAgent].map(([agentId, runId]) => ({ agentId, runId }));
 }
 
 export function buildRuntimeSnapshot(sources: RuntimeSnapshotSources): AgentRuntimeSnapshot {
@@ -170,6 +181,7 @@ function buildRuntimeSnapshotNow({
   attention,
   usageLimits,
   waitsForLimit,
+  builderRuns = [],
 }: RuntimeSnapshotSources): AgentRuntimeSnapshot {
   const runtimeAgents: AgentRuntimeSnapshot["agents"] = agents.map((agent) => ({
     id: agent.id,
@@ -231,6 +243,7 @@ function buildRuntimeSnapshotNow({
     failedModels: usageLimits.failedModels(),
     subagentTurns: turn.subagentTurns(agentIds),
     backgroundWork: turn.backgroundWork(agentIds),
+    builderRuns: firstBuilderRuns(builderRuns, agentIds),
     ...(contextStates ? { contextStates } : {}),
     ...(threadContextStates ? { threadContextStates } : {}),
   });

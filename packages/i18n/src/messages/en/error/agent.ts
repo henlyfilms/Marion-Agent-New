@@ -237,6 +237,14 @@ export const messages = defineMessages("error.agent", {
     "Claude Code cannot read its Auto mode settings. Run `claude auto-mode config` in Terminal to see the problem.",
   "error.agent.cloudChangedAfterApproval":
     "The Claude Code install or the repository changed after you approved. Ask again to approve the new setup.",
+  "error.agent.claudeCliNotStarted":
+    "Marion Agent found {program} but could not start it ({detail}). This is a PATH or install problem, not a sign-in problem. Run `{program} --version` in Terminal; if it works there, reinstall it with `curl -fsSL https://claude.ai/install.sh | bash`.",
+  "error.agent.claudeSessionUnavailable":
+    "The earlier Claude Code session for this folder is not available to the account that is signed in now. Marion Agent starts a new session on the next run. Ask again.",
+  "error.agent.claudePolicyBlocked":
+    "Your Claude account or organization does not allow this ({detail}). Signing in again does not fix it. Ask the account admin to allow it.",
+  "error.agent.claudeSignInNeeded":
+    "Claude Code on this Mac needs a new sign-in ({detail}). Run `claude auth login` in Terminal once, then ask again.",
   "error.agent.cloudSettingsUnverified":
     "This version of Claude Code cannot start in Auto mode with a set model and effort. Run `claude update` in Terminal.",
 });
