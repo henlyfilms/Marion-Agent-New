@@ -1,4 +1,5 @@
 import { rewriteAttachmentReferences } from "@marion/contracts/attachment-references";
+import { type DraftAttachment, isAttachmentSummary } from "@marion/contracts/ipc";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createEffect, onCleanup } from "solid-js";
 import { EMPTY_DRAFT } from "./composer-draft";
@@ -35,16 +36,6 @@ export function readStoredComposerDrafts(): StoredComposerDrafts {
   }
 }
 
-function decodeStoredDrafts(value: unknown): StoredComposerDrafts {
-  return isDynamicRecord(value)
-    ? {
-        agents: decodeDrafts(value.agents),
-        channels: decodeDrafts(value.channels),
-        threads: decodeThreadDrafts(value.threads),
-      }
-    : { agents: {}, channels: {}, threads: {} };
-}
-
 export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const write = () => {
@@ -63,16 +54,14 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
       const draft = agents[key] ?? EMPTY_DRAFT;
       agents[key] = { ...draft, text: [...texts, draft.text].filter((text) => text.trim()).join("\n\n") };
     }
+    const stored = { agents, channels: owner.channelDrafts(), threads };
     try {
-      window.localStorage.setItem(
-        COMPOSER_DRAFTS_STORAGE_KEY,
-        JSON.stringify({
-          agents: storableDrafts(agents),
-          channels: storableDrafts(owner.channelDrafts()),
-          threads: storableThreadDrafts(threads),
-        }),
-      );
-    } catch {}
+      window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify(encodeStoredDrafts(stored, true)));
+    } catch {
+      try {
+        window.localStorage.setItem(COMPOSER_DRAFTS_STORAGE_KEY, JSON.stringify(encodeStoredDrafts(stored, false)));
+      } catch {}
+    }
   };
   createEffect(
     () =>
@@ -100,35 +89,103 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
   });
 }
 
-function storableDrafts(drafts: Drafts): Record<string, { text: string }> {
+export function encodeStoredDrafts(drafts: StoredComposerDrafts, withAttachments: boolean) {
+  return {
+    agents: storableDrafts(drafts.agents, withAttachments),
+    channels: storableDrafts(drafts.channels, withAttachments),
+    threads: storableThreadDrafts(drafts.threads, withAttachments),
+  };
+}
+
+interface StorableDraft {
+  text: string;
+  attachments?: DraftAttachment[];
+}
+
+function storableDraft(draft: ComposerDraft, withAttachments: boolean): StorableDraft | null {
+  const attachments = withAttachments ? draft.attachments.filter(isAttachmentSummary) : [];
+  const kept = new Set(attachments.map((attachment) => attachment.id));
+  const text = rewriteAttachmentReferences(draft.text, (reference) =>
+    kept.has(reference.attachmentId) ? { attachmentId: reference.attachmentId, name: reference.name } : null,
+  );
+  if (!text.trim() && attachments.length === 0) return null;
+  return attachments.length > 0 ? { text, attachments } : { text };
+}
+
+function storableDrafts(drafts: Drafts, withAttachments: boolean): Record<string, StorableDraft> {
   return Object.fromEntries(
     Object.entries(drafts).flatMap(([key, draft]) => {
-      const text = rewriteAttachmentReferences(draft.text, () => null);
-      return text.trim() ? [[key, { text }]] : [];
+      const stored = storableDraft(draft, withAttachments);
+      return stored ? [[key, stored]] : [];
     }),
   );
 }
 
-function storableThreadDrafts(drafts: Drafts): Record<string, string> {
-  return Object.fromEntries(Object.entries(storableDrafts(drafts)).map(([key, draft]) => [key, draft.text]));
+function storableThreadDrafts(drafts: Drafts, withAttachments: boolean): Record<string, string | StorableDraft> {
+  return Object.fromEntries(
+    Object.entries(storableDrafts(drafts, withAttachments)).map(([key, draft]) => [
+      key,
+      draft.attachments ? draft : draft.text,
+    ]),
+  );
+}
+
+export function decodeStoredDrafts(value: unknown): StoredComposerDrafts {
+  return isDynamicRecord(value)
+    ? {
+        agents: decodeDrafts(value.agents),
+        channels: decodeDrafts(value.channels),
+        threads: decodeDrafts(value.threads),
+      }
+    : { agents: {}, channels: {}, threads: {} };
+}
+
+function decodeDraft(value: unknown): ComposerDraft | null {
+  if (isString(value)) return { text: value, attachments: [], replyToMessageId: null };
+  if (!isDynamicRecord(value) || !isString(value.text)) return null;
+  const attachments = Array.isArray(value.attachments) ? value.attachments.filter(isAttachmentSummary) : [];
+  const kept = new Set(attachments.map((attachment) => attachment.id));
+  const text = rewriteAttachmentReferences(value.text, (reference) =>
+    kept.has(reference.attachmentId) ? { attachmentId: reference.attachmentId, name: reference.name } : null,
+  );
+  return { text, attachments, replyToMessageId: null };
 }
 
 function decodeDrafts(value: unknown): Drafts {
   if (!isDynamicRecord(value)) return {};
   return Object.fromEntries(
-    Object.entries(value).flatMap(([key, draft]) =>
-      isDynamicRecord(draft) && isString(draft.text)
-        ? [[key, { text: draft.text, attachments: [], replyToMessageId: null }]]
-        : [],
-    ),
+    Object.entries(value).flatMap(([key, draft]) => {
+      const decoded = decodeDraft(draft);
+      return decoded ? [[key, decoded]] : [];
+    }),
   );
 }
 
-function decodeThreadDrafts(value: unknown): Drafts {
-  if (!isDynamicRecord(value)) return {};
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([key, text]) =>
-      isString(text) ? [[key, { text, attachments: [], replyToMessageId: null }]] : [],
-    ),
+export function storedDraftAttachments(drafts: StoredComposerDrafts): DraftAttachment[] {
+  const seen = new Map<string, DraftAttachment>();
+  for (const group of [drafts.agents, drafts.channels, drafts.threads])
+    for (const draft of Object.values(group))
+      for (const attachment of draft.attachments) seen.set(attachment.id, attachment);
+  return [...seen.values()];
+}
+
+export function withoutDraftAttachments(drafts: Drafts, missing: ReadonlySet<string>): Drafts {
+  let changed = false;
+  const next = Object.fromEntries(
+    Object.entries(drafts).map(([key, draft]) => {
+      if (!draft.attachments.some((attachment) => missing.has(attachment.id))) return [key, draft];
+      changed = true;
+      return [
+        key,
+        {
+          ...draft,
+          attachments: draft.attachments.filter((attachment) => !missing.has(attachment.id)),
+          text: rewriteAttachmentReferences(draft.text, (reference) =>
+            missing.has(reference.attachmentId) ? null : { attachmentId: reference.attachmentId, name: reference.name },
+          ),
+        },
+      ];
+    }),
   );
+  return changed ? next : drafts;
 }

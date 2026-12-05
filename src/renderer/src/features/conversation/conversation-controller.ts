@@ -12,6 +12,7 @@ import type { UserErrorDetails } from "@marion/user-errors";
 import { createEffect, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import { localAttachmentGone } from "./attachment-preview";
 import {
   BROWSER_PIP_STORAGE_KEY,
   BROWSER_WINDOW_STORAGE_KEY,
@@ -31,7 +32,12 @@ import {
   type StoredThreadQueueEdit,
   THREAD_QUEUE_EDIT_STORAGE_KEY,
 } from "./composer-draft";
-import { type StoredComposerDrafts, writeComposerDraftsOnChange } from "./composer-draft-storage";
+import {
+  type StoredComposerDrafts,
+  storedDraftAttachments,
+  withoutDraftAttachments,
+  writeComposerDraftsOnChange,
+} from "./composer-draft-storage";
 import { composerDraftKey } from "./conversation-keys";
 import { conversationPort, releaseFilePreviewPage } from "./conversation-port";
 import type {
@@ -250,6 +256,17 @@ export function createStableConversationState(
       };
     },
   );
+  if (storedDrafts && persistDrafts) void dropMissingStoredAttachments(storedDrafts);
+  async function dropMissingStoredAttachments(stored: StoredComposerDrafts): Promise<void> {
+    const attachments = storedDraftAttachments(stored);
+    if (attachments.length === 0) return;
+    const gone = await Promise.all(attachments.map((attachment) => localAttachmentGone(attachment.previewUrl)));
+    const missing = new Set(attachments.flatMap((attachment, index) => (gone[index] ? [attachment.id] : [])));
+    if (missing.size === 0) return;
+    setDrafts((current) => withoutDraftAttachments(current, missing));
+    setChannelDrafts((current) => withoutDraftAttachments(current, missing));
+    setThreadDrafts((current) => withoutDraftAttachments(current, missing));
+  }
   if (storedDrafts && persistDrafts)
     writeComposerDraftsOnChange({
       drafts,

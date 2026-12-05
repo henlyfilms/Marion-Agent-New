@@ -53,7 +53,12 @@ export async function attachmentFilePreview(attachment: AttachmentSummary): Prom
 }
 
 async function assertAttachmentAvailable(url: string): Promise<void> {
+  if (await localAttachmentGone(url)) throw new Error(attachmentUnavailable());
+}
+
+export async function localAttachmentGone(url: string | null): Promise<boolean> {
+  if (!url || !LOCAL_ATTACHMENT_URL.test(url)) return false;
   const response = await fetch(url).catch(() => null);
   void response?.body?.cancel();
-  if (response?.status === 404) throw new Error(attachmentUnavailable());
+  return response?.status === 404;
 }
