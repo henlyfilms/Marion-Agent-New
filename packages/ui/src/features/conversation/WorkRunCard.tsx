@@ -7,7 +7,18 @@ import type {
   ConversationWorkRunStepKind,
 } from "@marion/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@marion/i18n";
-import { Button, ChevronDown, CircleCheck, Cloud, ExternalLink, FolderOpen, Square, TriangleAlert } from "@marion/ui";
+import {
+  Badge,
+  Button,
+  ChevronDown,
+  CircleCheck,
+  Cloud,
+  ExternalLink,
+  FolderOpen,
+  Monitor,
+  Square,
+  TriangleAlert,
+} from "@marion/ui";
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
@@ -116,6 +127,7 @@ export function WorkRunCard(props: WorkRunCardProps) {
   const modelLabel = () => (props.run.model ? shortModelLabel(props.run.provider, props.run.model) : null);
   const effortLabel = () => (props.run.effort ? t(REASONING_LABEL[props.run.effort]) : null);
   const locationLabel = () => t(cloud() ? "chat.workRun.location.cloud" : "chat.workRun.location.local");
+  const locationDetail = () => t(cloud() ? "chat.workRun.location.cloudDetail" : "chat.workRun.location.localDetail");
   const subtitleTitle = () =>
     [providerName(), modelLabel(), effortLabel(), locationLabel()]
       .filter((part): part is string => part !== null)
@@ -175,9 +187,21 @@ export function WorkRunCard(props: WorkRunCardProps) {
                 </span>
               )}
             </Show>
-            {" · "}
-            <span>{locationLabel()}</span>
           </>
+        }
+        extra={
+          <Badge
+            variant={cloud() ? "primary-light" : "secondary"}
+            class="work-run-location"
+            data-location={cloud() ? "cloud" : "local"}
+            title={locationDetail()}
+          >
+            <Show when={cloud()} fallback={<Monitor aria-hidden="true" />}>
+              <Cloud aria-hidden="true" />
+            </Show>
+            {locationLabel()}
+            <span class="sr-only">{locationDetail()}</span>
+          </Badge>
         }
         meters={
           <WorkRunMeters

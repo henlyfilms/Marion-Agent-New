@@ -41,6 +41,7 @@ import {
   isAvatarColor,
   isAvatarHue,
   isAvatarSeed,
+  isBuilderLocation,
   isBusyMessageMode,
   isFilePreviewPageUrl,
   isMessageReaction,
@@ -835,6 +836,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (value.quickAcknowledgement !== null && !isBoolean(value.quickAcknowledgement))
       throw new Error("Invalid quick acknowledgement value.");
     result.quickAcknowledgement = value.quickAcknowledgement;
+  }
+  if (value.builderLocation !== undefined) {
+    if (!isBuilderLocation(value.builderLocation)) throw new Error("Invalid Builder location.");
+    result.builderLocation = value.builderLocation;
   }
   if (value.fastMode !== undefined) {
     if (!isBoolean(value.fastMode)) throw new Error("Invalid fast mode value.");

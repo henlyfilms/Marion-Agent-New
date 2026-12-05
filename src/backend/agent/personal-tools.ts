@@ -2,11 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentSummary,
+  BUILDER_LOCATIONS,
+  type BuilderLocation,
   type ConversationWorkRun,
   type ConversationWorkRunContext,
   type ConversationWorkRunUsage,
   isComposioUrl,
 } from "@marion/contracts/ipc";
+import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import type { ClaudeMcpServer } from "../mcp-provider-shapes";
@@ -98,6 +101,23 @@ export interface CoderContinuation {
   routes: z.infer<typeof coderContinuationRoutesSchema>;
 }
 
+const repoSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u);
+
+const builderRoutingSchema = z.looseObject({
+  location: z.enum(BUILDER_LOCATIONS).optional(),
+  repo: repoSchema.optional(),
+});
+
+export function builderLocationFor(
+  agent: Pick<AgentSummary, "builderLocation">,
+  requested: BuilderLocation | undefined,
+): BuilderLocation {
+  return agent.builderLocation === "cloud" ? "cloud" : (requested ?? "local");
+}
+
 const askCoderToolSchema = z.union([
   continuationToolSchema,
   coderRequestSchema,
@@ -168,6 +188,15 @@ export const PERSONAL_TOOL_DEFINITIONS = [
       "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
+      location: z
+        .enum(BUILDER_LOCATIONS)
+        .optional()
+        .describe(
+          "Where the Builder runs: local (on this Mac, in folder) or cloud (Claude on claude.ai, for repo). Set cloud when the owner asks for cloud work in this chat. When your Builder location setting is Cloud, every Builder runs in the cloud.",
+        ),
+      repo: repoSchema
+        .optional()
+        .describe("The GitHub owner/name for a cloud Builder. With repo, a cloud Builder needs no local folder."),
       continue_run_id: continuationToolSchema.shape.continue_run_id
         .optional()
         .describe(
@@ -379,12 +408,47 @@ const coderFolder = Effect.fn("PersonalTools.coderFolder")(function* (requested:
   return coderFolderAccess(resolved, context.fullAccess || context.ownerFullAccess);
 });
 
+const cloudAskSchema = z.strictObject({
+  provider: z.literal("claude").optional(),
+  prompt: coderRequestSchema.shape.prompt,
+  folder: coderRequestSchema.shape.folder.optional(),
+  model: coderRequestSchema.shape.model,
+  effort: coderRequestSchema.shape.effort,
+  new_session: coderRequestSchema.shape.new_session,
+});
+
+const askCloudBuilder = Effect.fn("PersonalTools.askCloudBuilder")(function* (
+  args: DynamicRecord,
+  repo: string | null,
+  host: PersonalToolsHost,
+  context: PersonalToolContext,
+) {
+  if ("continue_run_id" in args || "resume_request_id" in args)
+    return marionToolFailure(
+      "The Builder location is Cloud. A local Builder run cannot be continued in the cloud. Start a new cloud Builder with repo and prompt, or ask the owner to set the Builder location to Local.",
+    );
+  if (args.provider !== undefined && args.provider !== "claude")
+    return marionToolFailure(
+      `The Builder location is Cloud, and cloud Builders run only on Claude. Marion Agent did not run ${String(args.provider)} on this Mac. Ask the owner to set the Builder location to Local to use it.`,
+    );
+  if (args.model !== undefined && args.model !== CLAUDE_CLOUD_SETTINGS.model)
+    return marionToolFailure("Cloud Builders run Claude Opus 5.5 at Medium effort. Leave model out.");
+  const parsed = cloudAskSchema.safeParse(args);
+  if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
+  return yield* runCloudBuilder({ repo, folder: parsed.data.folder ?? null, goal: parsed.data.prompt }, host, context);
+});
+
 const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   params: DynamicToolCallParams,
   host: PersonalToolsHost,
   context: PersonalToolContext,
 ) {
-  const parsed = askCoderToolSchema.safeParse(params.arguments ?? {});
+  const routing = builderRoutingSchema.safeParse(params.arguments ?? {});
+  if (!routing.success) return marionToolFailure(`The ask_coder request is not valid: ${routing.error.message}`);
+  const { location: requestedLocation, repo, ...localArguments } = routing.data;
+  const location = builderLocationFor(context.agent, requestedLocation);
+  if (location === "cloud") return yield* askCloudBuilder(localArguments, repo ?? null, host, context);
+  const parsed = askCoderToolSchema.safeParse(localArguments);
   if (!parsed.success) return marionToolFailure(`The ask_coder request is not valid: ${parsed.error.message}`);
   const continuation = "continue_run_id" in parsed.data ? parsed.data : null;
   const saved = continuation ? host.coder.continuation?.(context.agent.id, continuation.continue_run_id) : undefined;
@@ -693,6 +757,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           model,
           effort,
           folder,
+          location: "local",
           ...(handedOff ? { handedOffFrom: input.provider } : {}),
           ...(sameFolder > 0 ? { otherRunsInFolder: sameFolder } : {}),
           note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",

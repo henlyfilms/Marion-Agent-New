@@ -43,6 +43,7 @@ import {
 import { ProviderModelPicker, reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
 import { findModelOption } from "@marion/ui/components/provider-accounts";
 import { AwaitingReplies } from "@marion/ui/features/conversation/AwaitingReplies";
+import { BuilderLocationSelect } from "@marion/ui/features/conversation/BuilderLocationSelect";
 import { ComposerAddMenu } from "@marion/ui/features/conversation/ComposerAddMenu";
 import { ComposerAttachmentRow } from "@marion/ui/features/conversation/ComposerAttachmentRow";
 import { ComposerEditor } from "@marion/ui/features/conversation/ComposerEditor";
@@ -208,6 +209,8 @@ export function ConversationComposer() {
     fastMode,
     ultrafast,
     fastModeChange,
+    builderLocation,
+    changeBuilderLocation,
   } = useConversationViewScope();
   const layout = useLayout();
   const simpleMode = () => layout.uiMode() === "simple";
@@ -1021,6 +1024,12 @@ export function ConversationComposer() {
                     <SelectContent />
                   </Select>
                 </Show>
+                <BuilderLocationSelect
+                  class="simple-effort-select"
+                  triggerClass="simple-effort-trigger"
+                  value={builderLocation()}
+                  onChange={(location) => void changeBuilderLocation(location)}
+                />
               </div>
             );
           }}

@@ -58,6 +58,7 @@ import {
   startClaudePlanTurn,
 } from "./agent/plan-updates";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, isSpentBalanceDiagnostic } from "./agent/provider-diagnostics";
+import { reporterBuildGuardHook } from "./agent/reporter-build-guard";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
@@ -183,6 +184,10 @@ const CLAUDE_NATIVE_SCHEDULING = [
   "Skill(schedule)",
   "Skill(loop)",
 ];
+function withReporterBuildGuard(hooks: NonNullable<Options["hooks"]>, cwd: string): NonNullable<Options["hooks"]> {
+  return { ...hooks, PreToolUse: [reporterBuildGuardHook(cwd), ...(hooks.PreToolUse ?? [])] };
+}
+
 const CLAUDE_DUPLICATE_TOOLS = ["ListAgents", "Workflow", "Skill(workflow-authoring)"];
 export const CLAUDE_HOST_TOOLS = [
   "ReportFindings",
@@ -1735,16 +1740,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               ? { settings: flagSettings }
               : {}),
           ...(sandbox && !settingsFile ? { sandbox } : {}),
-          hooks: withOwnerApprovalHook(
-            config.workspaceOnly
-              ? claudeWorkspaceHooks(
-                  config.cwd,
-                  config.additionalDirectories,
-                  config.excludedFolders,
-                  () => config.writeAreas,
-                )
-              : undefined,
-            ownerApprovalContext,
+          hooks: withReporterBuildGuard(
+            withOwnerApprovalHook(
+              config.workspaceOnly
+                ? claudeWorkspaceHooks(
+                    config.cwd,
+                    config.additionalDirectories,
+                    config.excludedFolders,
+                    () => config.writeAreas,
+                  )
+                : undefined,
+              ownerApprovalContext,
+            ),
+            config.cwd,
           ),
           ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
           ...(plugins.length ? { plugins } : {}),

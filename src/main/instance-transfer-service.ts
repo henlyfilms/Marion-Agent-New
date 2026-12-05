@@ -481,6 +481,7 @@ export class InstanceTransferService {
         reasoningEffort: agent.reasoningEffort,
         notifications: agent.notifications,
         ...(agent.busyMessageMode ? { busyMessageMode: agent.busyMessageMode } : {}),
+        ...(agent.builderLocation ? { builderLocation: agent.builderLocation } : {}),
         ...(agent.taskLimit === undefined ? {} : { taskLimit: agent.taskLimit }),
         skills,
         files,
@@ -1810,6 +1811,7 @@ export class InstanceTransferService {
               agentId: agent.id,
               notifications: source.notifications,
               ...(source.busyMessageMode ? { busyMessageMode: source.busyMessageMode } : {}),
+              ...(source.builderLocation ? { builderLocation: source.builderLocation } : {}),
               ...(source.taskLimit === undefined ? {} : { taskLimit: source.taskLimit }),
               ...(isAvatarColor(source.chatColor) ? { chatColor: source.chatColor } : {}),
             })

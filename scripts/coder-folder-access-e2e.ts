@@ -325,6 +325,73 @@ esac
     },
   );
 
+  await step("The Builder location decides cloud or local, and Cloud is a hard rule", async () => {
+    const launches: string[] = [];
+    const cloudHost: PersonalToolsHost = {
+      ...host,
+      cloud: {
+        preflight: ({ folder, repo }) =>
+          Effect.succeed({
+            folder: folder ?? "/managed",
+            repo: repo ?? "example/project",
+            managed: folder === null,
+            fingerprint: "f",
+          }),
+        launch: ({ plan }) =>
+          Effect.sync(() => {
+            launches.push(plan.repo);
+            return { url: "https://claude.ai/code/session_route" };
+          }),
+      },
+    };
+    const run = async (
+      location: "local" | "cloud" | undefined,
+      args: { provider?: string; folder?: string; repo?: string; location?: string },
+    ) => {
+      const saved = agent;
+      agent = { ...agent, ...(location === "cloud" ? { builderLocation: "cloud" as const } : {}) };
+      try {
+        const cards: string[] = [];
+        return await Effect.runPromise(
+          handlePersonalTool(
+            { ...askCoder(project), arguments: { prompt: "Fix the bug.", ...args } },
+            cloudHost,
+            context({ ownerFullAccess: true, answer: "accept", cards }),
+          ),
+        );
+      } finally {
+        agent = saved;
+      }
+    };
+    const before = started.length;
+    const setting = await run("cloud", { provider: "claude", folder: project, repo: "example/project" });
+    assert.equal(setting.success, true, resultText(setting));
+    assert.match(resultText(setting), /"location":"cloud"/);
+    const settingNoFolder = await run("cloud", { repo: "example/site" });
+    assert.equal(settingNoFolder.success, true, resultText(settingNoFolder));
+    const askedLocal = await run("cloud", {
+      provider: "claude",
+      folder: project,
+      repo: "example/project",
+      location: "local",
+    });
+    assert.equal(askedLocal.success, true, resultText(askedLocal));
+    assert.match(resultText(askedLocal), /"location":"cloud"/);
+    const codex = await run("cloud", { provider: "codex", folder: project, repo: "example/project" });
+    assert.equal(codex.success, false);
+    assert.match(resultText(codex), /cloud Builders run only on Claude/);
+    const perRequest = await run(undefined, { provider: "claude", location: "cloud", repo: "example/project" });
+    assert.equal(perRequest.success, true, resultText(perRequest));
+    assert.deepEqual(launches, ["example/project", "example/site", "example/project", "example/project"]);
+    assert.equal(started.length, before);
+    const local = await run(undefined, { provider: "claude", folder: project });
+    assert.equal(local.success, true, resultText(local));
+    assert.match(resultText(local), /"location":"local"/);
+    assert.equal(started.length, before + 1);
+    assert.equal(launches.length, 4);
+    return { cloudLaunches: launches.length, localRuns: started.length - before };
+  });
+
   await step("A stale signed-out status is checked again live before a Builder is refused", async () => {
     const cards: string[] = [];
     const before = started.length;

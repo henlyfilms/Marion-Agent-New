@@ -28,7 +28,7 @@ import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { isBrowserProfileId } from "./ipc-browser-profiles";
 import { isHiddenAt } from "./ipc-hidden-agents";
-import { type BusyMessageMode, isBusyMessageMode } from "./ipc-queue";
+import { type BuilderLocation, type BusyMessageMode, isBuilderLocation, isBusyMessageMode } from "./ipc-queue";
 import type { SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
@@ -250,6 +250,7 @@ export interface AgentSummary {
   fastMode?: boolean;
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode;
+  builderLocation?: BuilderLocation;
   taskLimit?: number;
   providerAccountId?: string;
   backupModels?: AgentBackupModels;
@@ -315,6 +316,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
     (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
     (value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)) &&
+    (value.builderLocation === undefined || isBuilderLocation(value.builderLocation)) &&
     (value.taskLimit === undefined || isAgentTaskLimit(value.taskLimit)) &&
     (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId)) &&
     (value.backupModels === undefined || isAgentBackupModels(value.backupModels)) &&
@@ -374,6 +376,7 @@ export interface UpdateAgentInput {
   fastMode?: boolean;
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;
+  builderLocation?: BuilderLocation;
   taskLimit?: number | null;
   providerAccountId?: string | null;
   backupModels?: AgentBackupModels | null;

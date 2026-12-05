@@ -43,6 +43,8 @@ export function ConversationHeader() {
     fastMode,
     ultrafast,
     fastModeChange,
+    builderLocation,
+    changeBuilderLocation,
     props,
     runningTurnRuntime,
     selectAndConfirmModel,
@@ -146,6 +148,11 @@ export function ConversationHeader() {
           title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
           onSettingsIntent={() => void loadAgentSettingsPanel()}
           onOpenSettings={() => setActiveRightPanel("settings")}
+          builderLocation={
+            channel
+              ? undefined
+              : { value: builderLocation(), onChange: (location) => void changeBuilderLocation(location) }
+          }
           onOpenChat={openMainChat()}
           titleSelected={titleSelected()}
           pendingModel={pendingModel()}

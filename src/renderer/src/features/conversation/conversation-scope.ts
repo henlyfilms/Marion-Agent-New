@@ -9,6 +9,7 @@ import {
 import { isNarrationItemId } from "@marion/contracts/conversation-narration";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
+  type BuilderLocation,
   customProviderOfModel,
   isCustomProviderHarness,
   LOCAL_SERVER_ID,
@@ -1788,6 +1789,34 @@ export function createConversationViewScope(props: ConversationProps) {
     if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
   }
 
+  const [builderLocationDraft, setBuilderLocationDraft] = createSignal<{
+    agentId: string;
+    location: BuilderLocation;
+  }>();
+  const builderLocation = (): BuilderLocation => {
+    const draft = builderLocationDraft();
+    if (draft && draft.agentId === props.agent?.id) return draft.location;
+    return props.agent?.builderLocation === "cloud" ? "cloud" : "local";
+  };
+  async function changeBuilderLocation(location: BuilderLocation): Promise<void> {
+    const agentId = props.agent?.id;
+    if (!agentId) return;
+    const draft = { agentId, location };
+    setBuilderLocationDraft(draft);
+    setScopedComposerError(null);
+    const { t, errorMessage } = currentText();
+    let saved = false;
+    let failure = t("composer.error.changeBuilderLocation");
+    try {
+      saved = await saveAgentPatch({ builderLocation: location }, agentId);
+    } catch (error) {
+      failure = errorMessage(error, failure);
+    }
+    if (builderLocationDraft() !== draft) return;
+    setBuilderLocationDraft(undefined);
+    if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
+  }
+
   onSettled(() => {
     const importSounds = createAttachmentImportSounds();
     const unsubscribeImport = conversationRuntime().agent.onAttachmentImport((event) => {
@@ -3111,6 +3140,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setChatSearchQuery,
     setComposerError: setScopedComposerError,
     changeFastMode,
+    builderLocation,
+    changeBuilderLocation,
     fastMode,
     ultrafast,
     fastModeChange,

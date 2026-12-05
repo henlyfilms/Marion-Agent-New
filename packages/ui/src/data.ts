@@ -261,6 +261,7 @@ export interface AgentProfile {
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
   busyMessageMode?: ClientAgentSummary["busyMessageMode"];
+  builderLocation?: ClientAgentSummary["builderLocation"];
   taskLimit?: ClientAgentSummary["taskLimit"];
   backupModels?: ClientAgentSummary["backupModels"];
   additionalFolders?: ClientAgentSummary["additionalFolders"];

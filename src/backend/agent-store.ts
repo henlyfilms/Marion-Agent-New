@@ -42,6 +42,7 @@ import {
   type AvatarHue,
   type AvatarImageInput,
   BUILT_IN_REASONING_EFFORT,
+  type BuilderLocation,
   type BusyMessageMode,
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
@@ -65,6 +66,7 @@ import {
   isAvatarHue,
   isAvatarSeed,
   isBrowserProfileId,
+  isBuilderLocation,
   isBusyMessageMode,
   isHiddenAt,
   isProviderAccountId,
@@ -106,6 +108,7 @@ type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access
   fastMode?: boolean;
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode;
+  builderLocation?: BuilderLocation;
   taskLimit?: number;
   providerAccountId?: string;
   backupModels?: AgentBackupModels;
@@ -432,6 +435,7 @@ export class AgentStore {
       record.computerUse = source.computerUse;
       if (source.memory === false) record.memory = false;
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
+      if (source.builderLocation === "cloud") record.builderLocation = "cloud";
       if (source.taskLimit !== undefined) record.taskLimit = source.taskLimit;
       if (source.backupModels) record.backupModels = structuredClone(source.backupModels);
       if (source.browserProfileId !== undefined) {
@@ -833,6 +837,11 @@ export class AgentStore {
         if (!isBusyMessageMode(input.busyMessageMode)) throw new Error("Invalid busy message mode.");
         next.busyMessageMode = input.busyMessageMode;
       }
+      if (input.builderLocation !== undefined) {
+        if (!isBuilderLocation(input.builderLocation)) throw new Error("Invalid Builder location.");
+        if (input.builderLocation === "cloud") next.builderLocation = "cloud";
+        else delete next.builderLocation;
+      }
       if (input.taskLimit === null) delete next.taskLimit;
       else if (input.taskLimit !== undefined) {
         if (!isAgentTaskLimit(input.taskLimit)) throw new Error("Invalid task limit.");
@@ -921,6 +930,7 @@ export class AgentStore {
           : undefined;
       Object.assign(agent, next);
       if (next.busyMessageMode === undefined) delete agent.busyMessageMode;
+      if (next.builderLocation === undefined) delete agent.builderLocation;
       if (next.taskLimit === undefined) delete agent.taskLimit;
       if (next.providerAccountId === undefined) delete agent.providerAccountId;
       if (next.backupModels === undefined) delete agent.backupModels;
@@ -950,6 +960,7 @@ export class AgentStore {
         Object.assign(agent, previous);
         if (previous.executive === undefined) delete agent.executive;
         if (previous.busyMessageMode === undefined) delete agent.busyMessageMode;
+        if (previous.builderLocation === undefined) delete agent.builderLocation;
         if (previous.taskLimit === undefined) delete agent.taskLimit;
         if (previous.providerAccountId === undefined) delete agent.providerAccountId;
         if (previous.backupModels === undefined) delete agent.backupModels;
@@ -1981,6 +1992,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.fastMode === undefined || isBoolean(record.fastMode)) &&
     (record.ultrafast === undefined || isBoolean(record.ultrafast)) &&
     (record.busyMessageMode === undefined || isBusyMessageMode(record.busyMessageMode)) &&
+    (record.builderLocation === undefined || record.builderLocation === "cloud") &&
     (record.taskLimit === undefined || isAgentTaskLimit(record.taskLimit)) &&
     (record.providerAccountId === undefined || isProviderAccountId(record.providerAccountId)) &&
     (record.backupModels === undefined || isAgentBackupModels(record.backupModels)) &&
@@ -2065,6 +2077,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.fastMode === undefined || isBoolean(value.fastMode) ? value.fastMode : reset("fastMode", undefined);
   const ultrafast =
     value.ultrafast === undefined || isBoolean(value.ultrafast) ? value.ultrafast : reset("ultrafast", undefined);
+  const builderLocation = value.builderLocation === "cloud" ? ("cloud" as const) : undefined;
+  if (value.builderLocation !== undefined && builderLocation === undefined) reset("builderLocation", undefined);
   const busyMessageMode =
     value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)
       ? value.busyMessageMode
@@ -2180,6 +2194,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(fastMode === undefined ? {} : { fastMode }),
     ...(ultrafast && fastMode ? { ultrafast } : {}),
     ...(busyMessageMode === undefined ? {} : { busyMessageMode }),
+    ...(builderLocation === undefined ? {} : { builderLocation }),
     ...(taskLimit === undefined ? {} : { taskLimit }),
     ...(providerAccountId === undefined ? {} : { providerAccountId }),
     ...(backupModels === undefined ? {} : { backupModels }),

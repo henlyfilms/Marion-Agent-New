@@ -160,6 +160,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.work-run-location {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--marion-space-1);
+  border-radius: var(--marion-radius-pill);
+  white-space: nowrap;
+}
+
+.work-run-location svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+}
+
 .work-run-pulse {
   width: 6px;
   height: 6px;
