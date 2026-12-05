@@ -1,10 +1,15 @@
-import type {
-  MarionDesktopApi,
-  MarionStatsAgent,
-  MarionStatsDay,
-  MarionStatsInput,
-  MarionStatsProvider,
-  MarionStatsSummary,
+import {
+  DEFAULT_WORKLOAD_SETTINGS,
+  type LocalMemorySnapshot,
+  type MarionDesktopApi,
+  type MarionStatsAgent,
+  type MarionStatsDay,
+  type MarionStatsInput,
+  type MarionStatsProvider,
+  type MarionStatsSummary,
+  parseWorkloadSettings,
+  ramCeilingPaused,
+  type WorkloadSettings,
 } from "@marion/contracts/ipc";
 
 interface MockStatsAgent {
@@ -14,6 +19,9 @@ interface MockStatsAgent {
 }
 
 const DAY_MS = 86_400_000;
+const GIB = 1024 ** 3;
+const MOCK_TOTAL_BYTES = 32 * GIB;
+const MOCK_MEMORY_TICK_MS = 5000;
 const HISTORY_DAYS = 420;
 const IMPORTED_UNTIL_DAY = 12;
 
@@ -254,8 +262,82 @@ export function mockStatsSummary(input: MarionStatsInput, agents: readonly MockS
   };
 }
 
+export function mockLocalMemory(
+  usedPercent: number,
+  settings: WorkloadSettings = DEFAULT_WORKLOAD_SETTINGS,
+  options: { paused?: boolean; pressure?: LocalMemorySnapshot["pressure"]; models?: boolean } = {},
+): LocalMemorySnapshot {
+  const usedBytes = Math.round((MOCK_TOTAL_BYTES * usedPercent) / 100);
+  const pressure = options.pressure ?? (usedPercent >= 90 ? "critical" : usedPercent >= 80 ? "warning" : "normal");
+  const paused = options.paused ?? ramCeilingPaused(false, { usedPercent, pressure }, settings);
+  const models = options.models ?? true;
+  return {
+    totalBytes: MOCK_TOTAL_BYTES,
+    availableBytes: MOCK_TOTAL_BYTES - usedBytes,
+    usedBytes,
+    usedPercent,
+    pressure,
+    modelServer: "running",
+    models: models
+      ? [
+          { name: "qwen3:8b", sizeBytes: Math.round(6.2 * GIB), gpuBytes: Math.round(5.8 * GIB), expiresAt: null },
+          { name: "nomic-embed-text", sizeBytes: Math.round(0.6 * GIB), gpuBytes: 0, expiresAt: null },
+        ]
+      : [],
+    paused,
+    pausedSince: paused ? new Date(Date.now() - 90_000).toISOString() : null,
+    ceilingPercent: settings.ramCeilingPercent,
+    resumePercent: settings.ramResumePercent,
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+function mockMemorySource(): Pick<
+  MarionDesktopApi["marionStats"],
+  "memory" | "workloadSettings" | "setWorkloadSettings" | "onMemoryChanged"
+> {
+  let settings = DEFAULT_WORKLOAD_SETTINGS;
+  let step = 0;
+  let paused = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const listeners = new Set<(snapshot: LocalMemorySnapshot) => void>();
+  const read = () => {
+    const usedPercent = Math.round((61 + Math.sin(step / 3) * 4) * 10) / 10;
+    const pressure = usedPercent >= 90 ? "critical" : usedPercent >= 80 ? "warning" : "normal";
+    paused = ramCeilingPaused(paused, { usedPercent, pressure }, settings);
+    return mockLocalMemory(usedPercent, settings, { paused, pressure });
+  };
+  const publish = () => {
+    const snapshot = read();
+    for (const listener of listeners) listener(snapshot);
+  };
+  return {
+    memory: async () => read(),
+    workloadSettings: async () => settings,
+    setWorkloadSettings: async (next) => {
+      settings = parseWorkloadSettings(next);
+      publish();
+      return settings;
+    },
+    onMemoryChanged: (listener) => {
+      listeners.add(listener);
+      timer ??= setInterval(() => {
+        step += 1;
+        publish();
+      }, MOCK_MEMORY_TICK_MS);
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0 || timer === null) return;
+        clearInterval(timer);
+        timer = null;
+      };
+    },
+  };
+}
+
 export function mockMarionStats(agents: () => readonly MockStatsAgent[]): MarionDesktopApi["marionStats"] {
   return {
+    ...mockMemorySource(),
     importStats: async () => ({
       source: "database",
       fileName: "marion-agent.db",

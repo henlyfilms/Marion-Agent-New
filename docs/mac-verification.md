@@ -373,3 +373,18 @@ restarts and is replaced. These checks stay for the owner's Mac:
       Allow and Deny buttons. Voice does not approve it.
 - [ ] Lock the screen during a reply, then unlock: the mode is still there or shows Not connected.
 - [ ] Exit (or Esc) shows the normal chat with the full history.
+
+## Memory guard and parallel replies
+
+- [ ] Open Stats. The Memory card shows used, total and free memory that match Activity Monitor >
+      Memory within a few percent, and it updates about every 5 seconds.
+- [ ] `sysctl -n kern.memorystatus_vm_pressure_level` prints 1, 2 or 4. The card shows Normal, High
+      or Very high to match.
+- [ ] With Ollama running, `ollama run qwen3:8b` once. The card lists the model with the size that
+      `ollama ps` shows, and a slim strip above the chat names it. Quit Ollama: the card says Ollama
+      is not running and the strip goes away.
+- [ ] Set "Pause new work at" to 70% with use above 70%. The strip says new work waits. Send a
+      message: it stays queued and the running turn goes on. Set it back to 85%: the queued message
+      runs once.
+- [ ] While an agent runs a long turn, have two other agents ask it questions. Each question runs
+      in its own task thread, each asker gets one reply, and the long turn is not stopped.
