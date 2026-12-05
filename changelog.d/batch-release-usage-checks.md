@@ -11,3 +11,5 @@
 - Agents no longer ask you each time they push a feature branch of a repository. A push to `main`,
   a release branch or a tag, a force push, a branch delete, and a push to an unknown address
   still ask you. GitHub deletes through `gh` now ask you too.
+- The microphone menu of the dictation button now marks System default when the saved microphone
+  is unplugged, and names unlabeled microphones in order.

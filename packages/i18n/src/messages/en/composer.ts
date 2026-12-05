@@ -80,6 +80,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.blocked":
     "Microphone access is blocked. Allow Marion Agent to use the microphone in system settings.",
   "composer.voice.noMicrophone": "No microphone is available.",
+  "composer.voice.microphone.systemDefault": "System default",
+  "composer.voice.microphone.unnamed": "Microphone {index}",
   "composer.voice.startFailed": "Marion Agent could not start voice recording.",
   "composer.voice.microphoneUnavailable":
     "Marion Agent could not open the microphone. Close other apps that use it, make sure that it is connected and allowed in system settings, then try again.",
