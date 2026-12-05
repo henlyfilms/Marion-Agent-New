@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -16,7 +17,9 @@ import {
 } from "../src/backend/agent/personal-tools";
 import { QuotaReservations } from "../src/backend/agent/quota-reservations";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
+import { resolveClaudeCli } from "../src/backend/cli";
 
+import { cloudSessionHost, createClaudeCloudProcess } from "../src/main/cloud-session-cli";
 import type { CoderCommand } from "../src/main/coder-cli";
 import { CoderRelay } from "../src/main/coder-relay";
 
@@ -137,6 +140,115 @@ function resultText(response: { success: boolean; contentItems: ReadonlyArray<{ 
 }
 
 try {
+  await step(
+    "Claude cloud uses the resolved executable and refuses launch without verified Auto and approval",
+    async () => {
+      const cliDir = join(root, ".local", "bin");
+      const executable = join(cliDir, "claude");
+      const trace = join(root, "claude-cloud-trace");
+      mkdirSync(cliDir, { recursive: true });
+      writeFileSync(
+        executable,
+        `#!/bin/sh
+printf '%s\\n' "$*" >> "${trace}"
+case ":$PATH:" in
+  *":${cliDir}:"*) ;;
+  *) exit 1 ;;
+esac
+case "$1" in
+  --version) printf '%s\\n' '2.1.332 (Claude Code)' ;;
+  --help) printf '%s\\n' '--cloud <goal>' '--permission-mode <mode> (auto)' ;;
+  --permission-mode)
+    [ "$2" = auto ] && [ "$3" = --cloud ] || exit 1
+    printf '%s\\n' 'https://claude.ai/code/session_stub' ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      execFileSync("git", ["init", "--quiet", workspace]);
+      execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/example/project.git"]);
+      const { PATH, MARION_CLAUDE_PATH } = process.env;
+      process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+      process.env.MARION_CLAUDE_PATH = executable;
+      const resolveStub = () => resolveClaudeCli({ bundledExecutable: null });
+      const processTrace = () => readFileSync(trace, "utf8").trim().split("\n");
+      const request = {
+        ...askCoder(workspace),
+        tool: "start_cloud_session",
+        arguments: { folder: workspace, goal: "Check the layout", repo: "example/project" },
+      };
+      const cards: string[] = [];
+      try {
+        const unverified = createClaudeCloudProcess(resolveStub);
+        const call = (
+          cli: ReturnType<typeof createClaudeCloudProcess>,
+          answer: ToolApprovalDecision,
+          repo = "example/project",
+        ) =>
+          Effect.runPromise(
+            handlePersonalTool(
+              { ...request, arguments: { ...request.arguments, repo } },
+              { ...host, cloud: cloudSessionHost(cli) },
+              context({ ownerFullAccess: false, answer, cards }),
+            ),
+          );
+        const blocked = await call(unverified, "accept");
+        assert.equal(blocked.success, false);
+        assert.match(resultText(blocked), /cannot confirm Auto mode/);
+        assert.deepEqual(cards, []);
+        assert.deepEqual(processTrace(), ["--version", "--help"]);
+        const blockedAtLaunch = await Effect.runPromise(
+          Effect.result(unverified.launch(workspace, "Check the layout")),
+        );
+        assert.equal(blockedAtLaunch._tag, "Failure");
+        assert.deepEqual(processTrace(), ["--version", "--help", "--version", "--help"]);
+
+        const missing = createClaudeCloudProcess(() =>
+          resolveClaudeCli({ systemCandidates: [], bundledExecutable: null }),
+        );
+        const absent = await call(missing, "accept");
+        assert.equal(absent.success, false);
+        assert.match(resultText(absent), /Claude is not downloaded/);
+        assert.deepEqual(cards, []);
+
+        const verifiedStub = createClaudeCloudProcess(resolveStub, (cli) => cli.executable === executable);
+        for (const answer of ["decline", "cancel"] as const) {
+          const rejected = await call(verifiedStub, answer);
+          assert.equal(rejected.success, false);
+          assert.match(resultText(rejected), /did not approve/);
+        }
+        assert.equal(cards.length, 2);
+        const wrongRepo = await call(verifiedStub, "accept", "example/other");
+        assert.equal(wrongRepo.success, false);
+        assert.match(resultText(wrongRepo), /not example\/other/);
+        assert.equal(cards.length, 3);
+
+        let autoChecks = 0;
+        const staleVerification = createClaudeCloudProcess(resolveStub, () => ++autoChecks === 1);
+        const stale = await call(staleVerification, "accept");
+        assert.equal(stale.success, false);
+        assert.match(resultText(stale), /cannot confirm Auto mode/);
+        assert.equal(autoChecks, 2);
+        assert.equal(cards.length, 4);
+        assert.ok(processTrace().every((line) => line === "--version" || line === "--help"));
+        const started = await call(verifiedStub, "accept");
+        assert.equal(started.success, true, resultText(started));
+        assert.match(resultText(started), /https:\/\/claude\.ai\/code\/session_stub/);
+        assert.equal(cards.length, 5);
+        assert.deepEqual(
+          processTrace().filter((line) => line.includes("--cloud")),
+          ["--permission-mode auto --cloud Check the layout"],
+        );
+      } finally {
+        if (PATH === undefined) delete process.env.PATH;
+        else process.env.PATH = PATH;
+        if (MARION_CLAUDE_PATH === undefined) delete process.env.MARION_CLAUDE_PATH;
+        else process.env.MARION_CLAUDE_PATH = MARION_CLAUDE_PATH;
+      }
+    },
+  );
+
   await step("Full access runs the coder in a folder that the owner has not given", async () => {
     const cards: string[] = [];
     const response = await Effect.runPromise(

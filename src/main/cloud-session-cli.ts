@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import { CloudLaunchFailed, type CloudSessionHost } from "../backend/agent/personal-tools";
+import { type ClaudeCliInfo, CodexCliError, cliPathEnvironment, resolveClaudeCli } from "../backend/cli";
 
 const HELP_TIMEOUT_MS = 15_000;
 const LAUNCH_TIMEOUT_MS = 120_000;
@@ -58,14 +59,14 @@ export function asksFolderTrust(raw: string): boolean {
 }
 
 export interface CloudSessionProcess {
-  help(): Effect.Effect<string, Error>;
+  help(): Effect.Effect<string, CloudLaunchFailed>;
   originRemote(folder: string): Effect.Effect<string, Error>;
   launch(folder: string, goal: string): Effect.Effect<string, CloudLaunchFailed>;
 }
 
-function execText(program: string, args: string[], cwd: string | undefined, timeout: number) {
+function execText(program: string, args: string[], cwd: string | undefined, timeout: number, env = process.env) {
   return Effect.callback<string, Error>((resume) => {
-    execFile(program, args, { cwd, timeout, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(program, args, { cwd, env, timeout, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) resume(Effect.fail(error));
       else resume(Effect.succeed(`${stdout}\n${stderr}`));
     });
@@ -101,12 +102,13 @@ export function launchCloudSession(
   args: readonly string[],
   folder: string,
   timeoutMs: number = LAUNCH_TIMEOUT_MS,
+  env = process.env,
 ): Effect.Effect<string, CloudLaunchFailed> {
   return Effect.callback<string, CloudLaunchFailed>((resume) => {
     let output = "";
     let done = false;
     let trustAnswered = false;
-    const child = spawn(program, [...args], { cwd: folder, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    const child = spawn(program, [...args], { cwd: folder, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
     child.stdin?.on("error", () => undefined);
     const finish = (effect: Effect.Effect<string, CloudLaunchFailed>) => {
       if (done) return;
@@ -155,32 +157,62 @@ export function launchCloudSession(
   });
 }
 
-export const claudeCloudProcess: CloudSessionProcess = {
-  help: () => execText("claude", ["--help"], undefined, HELP_TIMEOUT_MS),
-  originRemote: (folder) => execText("git", ["remote", "get-url", "origin"], folder, REMOTE_TIMEOUT_MS),
-  launch: (folder, goal) => launchCloudSession("claude", ["--cloud", goal], folder),
-};
+export function createClaudeCloudProcess(
+  resolveCli = resolveClaudeCli,
+  verifyCloudAuto: (cli: ClaudeCliInfo) => boolean = () => false,
+): CloudSessionProcess {
+  const cloudCli = Effect.fn("ClaudeCloudProcess.cloudCli")(function* () {
+    const cli = yield* resolveCli().pipe(
+      Effect.mapError(({ cause }) =>
+        launchFailure(
+          cause instanceof CodexCliError ? cause.message : sourceText("error.provider.claudeNotStartedHint"),
+          false,
+        ),
+      ),
+    );
+    const env = { ...process.env, ...cliPathEnvironment(cli) };
+    const help = yield* execText(cli.executable, ["--help"], undefined, HELP_TIMEOUT_MS, env).pipe(
+      Effect.mapError(() => launchFailure(sourceText("error.agent.cloudCliHelpFailed"), false)),
+    );
+    if (cloudSupportFromHelp(help) && !verifyCloudAuto(cli)) {
+      return yield* launchFailure(sourceText("error.agent.cloudAutoUnverified"), false);
+    }
+    return { cli, env, help };
+  });
+  return {
+    help: () => cloudCli().pipe(Effect.map(({ help }) => help)),
+    originRemote: (folder) => execText("git", ["remote", "get-url", "origin"], folder, REMOTE_TIMEOUT_MS),
+    launch: (folder, goal) =>
+      Effect.gen(function* () {
+        const { cli, env, help } = yield* cloudCli();
+        if (!cloudSupportFromHelp(help)) {
+          return yield* launchFailure(sourceText("error.agent.cloudCliUnsupported"), false);
+        }
+        return yield* launchCloudSession(
+          cli.executable,
+          ["--permission-mode", "auto", "--cloud", goal],
+          folder,
+          LAUNCH_TIMEOUT_MS,
+          env,
+        );
+      }),
+  };
+}
+
+export const claudeCloudProcess = createClaudeCloudProcess();
 
 export function cloudSessionHost(cli: CloudSessionProcess): CloudSessionHost {
-  let support: { supported: boolean; reason: string | null } | null = null;
   const failed = (message: string) => launchFailure(message);
   return {
     supported: () =>
-      support
-        ? Effect.succeed(support)
-        : cli.help().pipe(
-            Effect.map((help) =>
-              cloudSupportFromHelp(help)
-                ? { supported: true, reason: null }
-                : { supported: false, reason: "this version has no --cloud option" },
-            ),
-            Effect.catch(() => Effect.succeed({ supported: false, reason: "the Claude CLI is not installed" })),
-            Effect.tap((found) =>
-              Effect.sync(() => {
-                if (found.supported) support = found;
-              }),
-            ),
-          ),
+      cli.help().pipe(
+        Effect.map((help) =>
+          cloudSupportFromHelp(help)
+            ? { supported: true, reason: null }
+            : { supported: false, reason: sourceText("error.agent.cloudCliUnsupported") },
+        ),
+        Effect.catch((failure) => Effect.succeed({ supported: false, reason: failure.detail })),
+      ),
     launch: ({ folder, goal, repo }) =>
       Effect.gen(function* () {
         if (repo !== null) {

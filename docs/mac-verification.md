@@ -184,8 +184,10 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       other provider runs.
 - [ ] Two `ask_coder` runs in the same folder: both run, and the second card says "run 2 in this
       folder". A run of more than 30 minutes is not stopped.
-- [ ] `start_cloud_session` from a clone of a GitHub repository: the approval card shows, then the
-      `claude.ai/code` link card. With a Claude CLI without `--cloud`, the tool gives a clear error.
+- [ ] `start_cloud_session` with Finder's minimal PATH finds the same Claude executable as other
+      Claude features. A missing CLI, missing `--cloud` option or unverified cloud Auto mode gives
+      a clear error before approval. On a verified cloud Auto path, a repository mismatch or declined
+      approval starts no session. Approval for the matching clone shows the `claude.ai/code` link.
 - [ ] `ask_coder` with a folder path that is a symlink to a folder outside the agent's folders: the
       tool refuses it with "The owner has not given you this folder."
 - [ ] After `start_cloud_session` shows the link, `ps -ax | grep 'claude --cloud'` shows no process
