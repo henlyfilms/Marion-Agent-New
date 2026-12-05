@@ -29,6 +29,8 @@ import {
   type DiscoverModelsResult,
   decodeExternalLinkTarget,
   decodeScheduledUpdateRestart,
+  EDIT_COMMANDS,
+  type EditCommandRequest,
   type ExportResult,
   type ExternalLinkBrowser,
   type ExternalLinkBrowsers,
@@ -291,6 +293,12 @@ export function decodeChatWindowTargets(value: unknown): ChatWindowTarget[] {
     if (!isString(target.serverId) || !isString(target.agentId)) throw new Error("Invalid chat window.");
     return { serverId: target.serverId, agentId: target.agentId };
   });
+}
+
+export function decodeEditCommandRequest(value: unknown): EditCommandRequest {
+  const request = decodeRecord(value, "edit command");
+  if (!isOneOf(EDIT_COMMANDS, request.command)) throw new Error("Invalid edit command.");
+  return { command: request.command };
 }
 
 export function decodeOwnerProfile(value: unknown): OwnerProfile {

@@ -19,6 +19,7 @@ export interface AppPort {
   getChatWindows: MarionDesktopApi["getChatWindows"];
   onChatWindows: MarionDesktopApi["onChatWindows"];
   onQuitShortcutHint: MarionDesktopApi["onQuitShortcutHint"];
+  onEditCommand: MarionDesktopApi["onEditCommand"];
   setAppAppearancePreference: MarionDesktopApi["setAppAppearancePreference"];
   setAppInterfaceSizePreference: MarionDesktopApi["setAppInterfaceSizePreference"];
   setAppLanguagePreference: MarionDesktopApi["setAppLanguagePreference"];

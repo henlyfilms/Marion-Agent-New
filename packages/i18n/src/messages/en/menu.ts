@@ -23,6 +23,8 @@ export const messages = defineMessages("menu", {
   "menu.trayQuit": "Quit Marion Agent",
   "menu.trayTooltip": "Marion Agent",
   "menu.hideDynamicIsland": "Hide Dynamic Island",
+  "menu.edit": "Edit",
+  "menu.speech": "Speech",
   "menu.undo": "Undo",
   "menu.redo": "Redo",
   "menu.cut": "Cut",

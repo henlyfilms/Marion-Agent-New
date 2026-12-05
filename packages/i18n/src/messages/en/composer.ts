@@ -96,6 +96,13 @@ export const messages = defineMessages("composer", {
   "composer.voice.engineStoppedAgain":
     "The transcription engine stopped again. Record again, or choose another voice model in Settings > Voice.",
   "composer.voice.modelMissing": "The voice model is not downloaded.",
+  "composer.voice.paused": "Dictation is paused. Click the text to keep it.",
+  "composer.voice.resume": "Resume",
+  "composer.voice.resumeLabel": "Resume dictation",
+  "composer.voice.undoCancel": "Undid cancelling dictation.",
+  "composer.voice.undoStop": "Undid stopping dictation.",
+  "composer.voice.redoCancel": "Redid cancelling dictation.",
+  "composer.voice.redoStop": "Redid stopping dictation.",
   "composer.reply.toYou": "Replying to your message",
   "composer.reply.toAgent": "Replying to Agent",
   "composer.reply.attachment": "Attachment",

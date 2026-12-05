@@ -146,6 +146,7 @@ import type {
   ComputerUseHighlightPlacement,
   ComputerUsePermissionApp,
   ComputerUseState,
+  EditCommandRequest,
   ExportResult,
   ExternalDestination,
   IdleRestartTarget,
@@ -692,6 +693,7 @@ export const IPC_ENDPOINTS = {
     getChatWindows: request<undefined, ChatWindowTarget[]>()("app:get-chat-windows"),
     chatWindows: event<ChatWindowTarget[]>()("app:chat-windows"),
     quitShortcutHint: event<ClientAgentSummary[] | null>()("app:quit-shortcut-hint"),
+    editCommand: event<EditCommandRequest>()("app:edit-command"),
   },
   maintenance: {
     exportData: request<undefined, ExportResult>()("maintenance:export-data"),

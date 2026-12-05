@@ -1434,6 +1434,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     getChatWindows: async () => [],
     onChatWindows: () => () => undefined,
     onQuitShortcutHint: () => () => undefined,
+    onEditCommand: () => () => undefined,
     browserDock: {
       publishPresentation: async () => undefined,
       getPresentation: async () => null,

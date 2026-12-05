@@ -289,6 +289,14 @@ export interface ChatWindowTarget {
   agentId: string;
 }
 
+export const EDIT_COMMANDS = ["undo", "redo"] as const;
+
+export type EditCommand = (typeof EDIT_COMMANDS)[number];
+
+export interface EditCommandRequest {
+  command: EditCommand;
+}
+
 export interface SentMessageStats {
   firstSentAt: string | null;
   sentCount: number;
