@@ -3,6 +3,7 @@ import { serializeChatTagReference } from "@marion/contracts/chat-tag-references
 import type { DraftAttachment, InstalledSkill } from "@marion/contracts/ipc";
 import type { ComposerBrowserTab, ComposerThread } from "@marion/ui/data";
 import { ComposerEditor } from "@marion/ui/features/conversation/ComposerEditor";
+import { dictationRemainder, joinDictation } from "@marion/ui/features/conversation/dictation-editing";
 import { createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -160,6 +161,33 @@ function composerFrame(storyArgs: Parameters<typeof ComposerEditor>[0], options:
       <div class="composer" data-compact={options.compact ? "" : undefined}>
         <div class="composer-input-label">
           <ComposerEditor {...storyArgs} value={value()} onValueChange={setValue} onSubmit={storyArgs.onSubmit} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const DICTATION_RESUME_MS = 900;
+
+function dictationFrame(storyArgs: Parameters<typeof ComposerEditor>[0], options: { final: boolean }) {
+  const [value, setValue] = createSignal(storyArgs.value);
+  const [live, setLive] = createSignal("buy milk and eggs before the store closes");
+  const [committed, setCommitted] = createSignal("");
+  return (
+    <div class="composer-wrap" style={{ width: "480px", "max-width": "calc(100vw - 32px)", "margin-top": "260px" }}>
+      <div class="composer" data-compact="">
+        <div class="composer-input-label">
+          <ComposerEditor
+            {...storyArgs}
+            value={value()}
+            onValueChange={setValue}
+            dictation={{ text: dictationRemainder(live(), committed()), final: options.final }}
+            onCommitDictation={(text) => {
+              setCommitted((current) => joinDictation(current, text));
+              if (options.final) return;
+              window.setTimeout(() => setLive((current) => `${current} then call mom`), DICTATION_RESUME_MS);
+            }}
+          />
         </div>
       </div>
     </div>
@@ -328,4 +356,14 @@ export const WithTabAndThreadTags: Story = {
     value: `Compare ${serializeChatTagReference("tab", "Plans and pricing – Linear", "browser-tab-linear")} with ${serializeChatTagReference("thread", "Compare competitor pricing", "task-pricing")}, not ${serializeChatTagReference("tab", "Old page", "browser-tab-closed")} or ${serializeChatTagReference("thread", "Old thread", "task-deleted")}.`,
   },
   render: (storyArgs) => composerFrame(storyArgs, { width: "480px", compact: true }),
+};
+
+export const DictationPause: Story = {
+  args: { value: "Errands for today:" },
+  render: (storyArgs) => dictationFrame(storyArgs, { final: false }),
+};
+
+export const DictationPaused: Story = {
+  args: { value: "Errands for today:" },
+  render: (storyArgs) => dictationFrame(storyArgs, { final: true }),
 };

@@ -55,7 +55,7 @@ export function serializedEditorSelection(editor: HTMLDivElement): ComposerSelec
 function serializeNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
   if (!(node instanceof HTMLElement)) return "";
-  if (isTrailingPlaceholder(node)) return "";
+  if (isTrailingPlaceholder(node) || isDictationPending(node)) return "";
   const attachmentId = node.dataset.attachmentReferenceId;
   const attachmentName = node.dataset.attachmentReferenceName;
   if (attachmentId && attachmentName) {
@@ -223,8 +223,14 @@ export function insertLineBreak(editor: HTMLDivElement): void {
   insertPlainText(editor, "");
 }
 
+export function isDictationPending(node: Node): boolean {
+  return node instanceof HTMLElement && node.dataset.dictationPending !== undefined;
+}
+
 function isTrailingPlaceholder(node: HTMLElement): boolean {
-  return node.tagName === "BR" && !node.nextSibling;
+  if (node.tagName !== "BR") return false;
+  const next = node.nextSibling;
+  return !next || (isDictationPending(next) && !next.nextSibling);
 }
 
 export function placeCaretAtEnd(editor: HTMLDivElement): void {
@@ -333,7 +339,7 @@ function previousNonemptySibling(node: Node | null): Node | null {
 function editorSegments(root: Node): Node[] {
   return Array.from(root.childNodes).flatMap((node) => {
     if (node.nodeType === Node.TEXT_NODE) return [node];
-    if (!(node instanceof HTMLElement) || isTrailingPlaceholder(node)) return [];
+    if (!(node instanceof HTMLElement) || isTrailingPlaceholder(node) || isDictationPending(node)) return [];
     if (node.contentEditable === "false" || node.tagName === "BR") return [node];
     return editorSegments(node);
   });
@@ -406,7 +412,8 @@ export function rangeFromTextOffsets(root: HTMLElement, start: number, end: numb
       }
       remaining -= length;
     }
-    return { node: root, offset: root.childNodes.length };
+    const pending = Array.from<Node>(root.childNodes).findIndex(isDictationPending);
+    return { node: root, offset: pending === -1 ? root.childNodes.length : pending };
   }
   const from = pointAt(start);
   const to = pointAt(end);
