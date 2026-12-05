@@ -51,6 +51,7 @@ const Turns = createSimpleContext({
     >({ ...seed?.turnProgress });
     const turnProgress = () => turnProgressStore;
     const [turnStepLines, setTurnStepLines] = createSignal<TurnStepLines>({});
+    const [modelLoadingTurns, setModelLoadingTurns] = createSignal<Record<string, string>>({});
     const [failedTurns, setFailedTurns] = createSignal<Record<string, string | undefined>>(seed?.failedTurns ?? {});
     const [contextStates, setContextStates] = createSignal<Record<string, AgentContextState>>({});
     const [threadContextStates, setThreadContextStates] = createSignal<Record<string, AgentContextState>>({});
@@ -572,6 +573,8 @@ const Turns = createSimpleContext({
       setTurnProgress,
       turnStepLines,
       setTurnStepLines,
+      modelLoadingTurns,
+      setModelLoadingTurns,
       failedTurns,
       setFailedTurns,
       contextStates,

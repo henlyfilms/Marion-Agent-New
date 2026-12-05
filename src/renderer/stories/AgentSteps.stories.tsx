@@ -151,3 +151,83 @@ export const FailedSteps: Story = {
     </div>
   ),
 };
+
+const OLLAMA_RUNTIME = { provider: "opencode", model: "ollama/qwen3.5:9b", reasoningEffort: "medium" } as const;
+const CLAUDE_RUNTIME = { provider: "claude", model: "claude-opus-5-5", reasoningEffort: "medium" } as const;
+
+export const StepFreeTurn: Story = {
+  render: () => (
+    <div style={{ width: "640px" }}>
+      <AgentActivityIndicator
+        agent={STORY_AGENTS[0]}
+        label="Thinking it through…"
+        since={Date.now() - 12_000}
+        startedAt={Date.now() - 12_000}
+        runtime={OLLAMA_RUNTIME}
+        steps={[]}
+      />
+    </div>
+  ),
+};
+
+export const ColdLocalModel: Story = {
+  render: () => (
+    <div style={{ width: "640px" }}>
+      <AgentActivityIndicator
+        agent={STORY_AGENTS[0]}
+        label="Thinking it through…"
+        detail="Loading up the model…"
+        since={Date.now() - 21_000}
+        startedAt={Date.now() - 21_000}
+        runtime={OLLAMA_RUNTIME}
+        steps={[]}
+      />
+    </div>
+  ),
+};
+
+export const StreamingBurst: Story = {
+  render: () => {
+    const startedAt = Date.now();
+    const [tick, setTick] = createSignal(0);
+    onSettled(() => {
+      const timer = window.setInterval(() => setTick((count) => (count >= 400 ? 0 : count + 1)), 25);
+      return () => window.clearInterval(timer);
+    });
+    const shown = () => Math.min(STEPS.length, Math.floor(tick() / 40));
+    const latest = () => {
+      const step = STEPS[shown() - 1];
+      return step?.kind === "progress" ? step : undefined;
+    };
+    return (
+      <div style={{ width: "640px" }}>
+        <AgentActivityIndicator
+          agent={STORY_AGENTS[0]}
+          label="Working on it…"
+          detail={latest()?.text ?? null}
+          since={startedAt}
+          startedAt={startedAt}
+          runtime={CLAUDE_RUNTIME}
+          steps={STEPS.slice(0, shown())}
+        />
+      </div>
+    );
+  },
+};
+
+export const ReporterFinished: Story = {
+  render: () => (
+    <div style={{ width: "640px" }}>
+      <AgentStepsDisclosure
+        steps={STEPS}
+        defaultOpen={false}
+        reporter={STORY_AGENTS[0]}
+        facts={{
+          durationMs: 74_000,
+          failed: 0,
+          runtime: { provider: "claude", model: "claude-opus-5-5", effort: "medium" },
+        }}
+      />
+    </div>
+  ),
+};

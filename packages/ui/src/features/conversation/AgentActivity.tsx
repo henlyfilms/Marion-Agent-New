@@ -1,4 +1,10 @@
-import type { AgentStepActivity, ConversationWorkRunContext, ConversationWorkRunUsage } from "@marion/contracts/ipc";
+import type { AgentProviderRef } from "@marion/contracts/agent-providers";
+import type {
+  AgentReasoningEffort,
+  AgentStepActivity,
+  ConversationWorkRunContext,
+  ConversationWorkRunUsage,
+} from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
@@ -13,6 +19,7 @@ import { ActivityShine } from "./ActivityShine";
 import { type AgentStep, AgentStepList, type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
 import { shortModelLabel } from "./short-model-label";
 import {
+  useWorkCardLabel,
   WorkCardCollapse,
   WorkCardHeader,
   workCardProviderLogo,
@@ -65,8 +72,20 @@ export function nextAgentActivityLabel(
 const ELAPSED_VISIBLE_AFTER_MS = 5_000;
 const PLAIN_ELAPSED_VISIBLE_AFTER_MS = 60_000;
 
-export function shouldRenderWorkCard(steps?: readonly AgentStep[] | null): boolean {
-  return (steps?.length ?? 0) > 0;
+export interface LiveWorkRuntime {
+  provider: AgentProviderRef;
+  model: string;
+  reasoningEffort?: AgentReasoningEffort | undefined;
+  providerName?: string | undefined;
+  modelLabel?: string | undefined;
+  customEndpoint?: boolean | undefined;
+}
+
+export function shouldRenderWorkCard(
+  steps?: readonly AgentStep[] | null,
+  runtime?: LiveWorkRuntime | null | undefined,
+): boolean {
+  return (steps?.length ?? 0) > 0 || Boolean(runtime);
 }
 
 export function formatLiveWorkElapsed(ms: number): string {
@@ -84,6 +103,8 @@ export function AgentActivityIndicator(props: {
   label: AgentActivityLabel;
   phase?: "active" | "exiting";
   since?: number;
+  startedAt?: number | undefined;
+  runtime?: LiveWorkRuntime | null | undefined;
   steps?: readonly AgentStep[] | undefined;
   stepsOpenByDefault?: boolean | undefined;
   waitingFor?: string | null | undefined;
@@ -119,8 +140,11 @@ export function AgentActivityIndicator(props: {
   const waiting = () => (props.waitingFor ? "true" : undefined);
   const plain = () => (props.plain ? "true" : undefined);
   const avatarActivity = () => (props.plain && !props.waitingFor ? (props.activity ?? null) : undefined);
-  const workCard = () => shouldRenderWorkCard(props.steps);
+  const workCard = createMemo<boolean>(
+    (previous) => previous === true || shouldRenderWorkCard(props.steps, props.runtime),
+  );
   const elapsedMs = createElapsed(() => (props.phase === "exiting" ? undefined : props.since));
+  const turnElapsedMs = createElapsed(() => (props.phase === "exiting" ? undefined : (props.startedAt ?? props.since)));
   const elapsed = createMemo(() => {
     const ms = elapsedMs();
     if (ms < (props.plain ? PLAIN_ELAPSED_VISIBLE_AFTER_MS : ELAPSED_VISIBLE_AFTER_MS)) return null;
@@ -131,7 +155,7 @@ export function AgentActivityIndicator(props: {
     const minutes = format.number(Math.floor(total / 60), { style: "unit", unit: "minute", unitDisplay: "narrow" });
     return `${minutes} ${seconds}`;
   });
-  const liveElapsed = createMemo<number>((previous) => (props.phase === "exiting" ? (previous ?? 0) : elapsedMs()));
+  const liveElapsed = createMemo<number>((previous) => (props.phase === "exiting" ? (previous ?? 0) : turnElapsedMs()));
   return (
     <div
       class="agent-activity-entry"
@@ -175,6 +199,7 @@ export function AgentActivityIndicator(props: {
         <div class="agent-activity-card-slot">
           <LiveWorkCard
             agent={props.agent}
+            runtime={props.runtime}
             label={label()}
             steps={props.steps ?? []}
             stepsOpenByDefault={props.stepsOpenByDefault}
@@ -193,6 +218,7 @@ export function AgentActivityIndicator(props: {
 
 function LiveWorkCard(props: {
   agent: AgentProfile | undefined;
+  runtime: LiveWorkRuntime | null | undefined;
   label: string;
   steps: readonly AgentStep[];
   stepsOpenByDefault: boolean | undefined;
@@ -204,22 +230,32 @@ function LiveWorkCard(props: {
   plan: WorkRunPlanUsage | null | undefined;
 }) {
   const { t } = useText();
+  const cardLabel = useWorkCardLabel();
   const stepsId = createUniqueId();
   const [stepsChoice, setStepsChoice] = createSignal<boolean>();
-  const stepsOpen = () => stepsChoice() ?? props.stepsOpenByDefault === true;
+  const hasSteps = () => props.steps.length > 0;
+  const stepsOpen = () => hasSteps() && (stepsChoice() ?? props.stepsOpenByDefault === true);
+  const runtime = (): LiveWorkRuntime | undefined => props.runtime ?? props.agent;
+  const role = () => ({ kind: "reporter" as const, agent: props.agent });
   const subtitleText = () => {
-    const agent = props.agent;
-    if (!agent) return "";
+    const current = runtime();
+    if (!current) return "";
+    const named = props.runtime ?? undefined;
     return workCardSubtitle([
-      workCardProviderName(agent.provider),
-      shortModelLabel(agent.provider, agent.model),
-      t(REASONING_LABEL[agent.reasoningEffort]),
+      named?.providerName ?? workCardProviderName(current.provider),
+      named?.modelLabel ?? shortModelLabel(current.provider, current.model),
+      current.reasoningEffort ? t(REASONING_LABEL[current.reasoningEffort]) : null,
     ]);
   };
   return (
-    <section class="work-run-card agent-activity-card" data-status="running" aria-label={t("chat.activity.current")}>
+    <section
+      class="work-run-card agent-activity-card"
+      data-status="running"
+      aria-label={cardLabel(role(), t("chat.activity.current"))}
+    >
       <WorkCardHeader
-        provider={workCardProviderLogo(props.agent?.provider)}
+        role={role()}
+        provider={workCardProviderLogo(runtime()?.provider)}
         title={
           <span class="agent-activity-label">
             {props.label}
@@ -246,6 +282,7 @@ function LiveWorkCard(props: {
           expanded: stepsOpen(),
           controls: stepsId,
           label: stepsOpen() ? t("chat.steps.hide") : t("chat.steps.show"),
+          disabled: !hasSteps(),
           onActivate: () => setStepsChoice(!stepsOpen()),
         }}
       />

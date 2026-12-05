@@ -265,6 +265,7 @@ import type { LearningToolHost } from "./agent/learning-tools";
 import type { AgentLibraryFolders } from "./agent/library-folder-tools";
 import type { LinuxComputerToolsHost } from "./agent/linux-computer-tools";
 import { LiveVoice, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./agent/live-voice";
+import { localModelTarget } from "./agent/local-model-load";
 import { MailboxSync } from "./agent/mailbox-sync";
 import {
   type AgentFeedback,
@@ -2042,6 +2043,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : {}),
         emitToolUsage: (usage) => this.emit("toolUsage", usage),
         turnModel: (agentId, turnId) => this.#drain.modelForTurn(agentId, turnId),
+        localModelTarget: (agentId, turnId) =>
+          localModelTarget(
+            this.#drain.modelForTurn(agentId, turnId) ?? this.#store.get(agentId)?.model,
+            credentials.customProviders(),
+          ),
         quotaTurnStarted: (deliveryId, turnId) => this.#drain.quotaTurnStarted(deliveryId, turnId),
         quotaTurnEnded: (turnId) => this.#drain.quotaTurnEnded(turnId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),

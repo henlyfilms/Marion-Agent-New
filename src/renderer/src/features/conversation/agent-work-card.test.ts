@@ -6,10 +6,15 @@ import { describe, expect, it } from "vitest";
 import { agentSessionUsage, workRunSessionUsage } from "./work-run-session";
 
 describe("unified agent work card helpers", () => {
-  it("never renders a work card for 0-step text-only turns", () => {
+  it("never renders a work card for 0-step text without a running turn", () => {
     expect(shouldRenderWorkCard(undefined)).toBe(false);
     expect(shouldRenderWorkCard(null)).toBe(false);
     expect(shouldRenderWorkCard([])).toBe(false);
+  });
+
+  it("renders a work card for a step-free turn once its real runtime is known", () => {
+    expect(shouldRenderWorkCard([], { provider: "opencode", model: "ollama/qwen3.5:9b" })).toBe(true);
+    expect(shouldRenderWorkCard(undefined, null)).toBe(false);
   });
 
   it("renders a work card when one or more steps are present", () => {

@@ -26,7 +26,9 @@ import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
 import { createClock, timeOf, useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
-import { WorkCardCollapse, WorkCardHeader, type WorkCardState } from "./WorkCard";
+import { useWorkCardLabel, WorkCardCollapse, WorkCardHeader, type WorkCardState } from "./WorkCard";
+
+const BUILDER_ROLE = { kind: "builder" } as const;
 
 export type WorkRunSessionUsage = WorkRunPlanUsage;
 
@@ -117,6 +119,7 @@ const VISIBLE_STEPS_COLLAPSED = 4;
 
 export function WorkRunCard(props: WorkRunCardProps) {
   const { t } = useText();
+  const cardLabel = useWorkCardLabel();
   const duration = useDuration();
   const now = createClock(() => props.run.status === "running");
   const [stepsExpanded, setStepsExpanded] = createSignal(false);
@@ -161,9 +164,13 @@ export function WorkRunCard(props: WorkRunCardProps) {
     <section
       class="work-run-card"
       data-status={props.run.status}
-      aria-label={t("chat.workRun.label", { provider: providerName(), title: props.run.title })}
+      aria-label={cardLabel(
+        BUILDER_ROLE,
+        t("chat.workRun.label", { provider: providerName(), title: props.run.title }),
+      )}
     >
       <WorkCardHeader
+        role={BUILDER_ROLE}
         provider={PROVIDER_LOGO[props.run.provider]}
         title={props.run.title}
         titleText={props.run.title}

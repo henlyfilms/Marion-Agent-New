@@ -118,6 +118,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     activeTurns,
     turnProgress,
     turnStepLines,
+    modelLoadingTurns,
     answerPrompt,
     respondToApproval,
     respondToApprovalRequest,
@@ -479,6 +480,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         activityDetail={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.detail : undefined}
         activityRunning={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.running : undefined}
         activityKind={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.activity : undefined}
+        modelLoadingTurnId={activeAgent() ? modelLoadingTurns()[activeAgent()?.id ?? ""] : undefined}
         backgroundWorkSince={(taskId) => {
           const agentId = activeAgent()?.id;
           return agentId ? backgroundWork()[backgroundWorkKey(agentId, taskId)] : undefined;

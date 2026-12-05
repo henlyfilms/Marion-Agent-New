@@ -4,10 +4,17 @@ import {
   type AgentReasoningEffort,
   type AgentStepActivity,
   agentStepActivity,
+  customProviderOfModel,
+  isCustomProviderHarness,
+  savedCustomModelId,
 } from "@marion/contracts/ipc";
 import { markdownPreviewText } from "@marion/contracts/markdown-preview-text";
 import type { AgentMessage, AgentProfile } from "@marion/ui/data";
-import { type AgentActivityLabel, nextAgentActivityLabel } from "@marion/ui/features/conversation/AgentActivity";
+import {
+  type AgentActivityLabel,
+  type LiveWorkRuntime,
+  nextAgentActivityLabel,
+} from "@marion/ui/features/conversation/AgentActivity";
 import {
   agentActivityExitDelay,
   agentActivityExitDuration,
@@ -26,6 +33,7 @@ export interface RenderedAgentActivity {
   agent: AgentProfile | undefined;
   detail: string | null;
   since: number;
+  startedAt: number;
   phase: "active" | "exiting";
   label: AgentActivityLabel;
 }
@@ -44,6 +52,14 @@ export interface ActivityStoreDeps {
   shownMessages: () => readonly AgentMessage[];
   agentActivityLabels: Map<string, { activityId: string; label: AgentActivityLabel }>;
   turnRuntimes: Map<string, TurnRuntime>;
+}
+
+function continuesActivity(
+  current: RenderedAgentActivity | null,
+  activityId: string,
+): current is RenderedAgentActivity {
+  if (current?.phase !== "active") return false;
+  return current.activityId === activityId || current.activityId.includes(":delivery:");
 }
 
 export function createActivityStore(deps: ActivityStoreDeps) {
@@ -116,12 +132,16 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     }
     return null;
   });
+  const modelLoading = createMemo(
+    () => Boolean(deps.props.modelLoadingTurnId) && deps.props.modelLoadingTurnId === deps.props.activeTurnId,
+  );
   const activeActivityDetail = createMemo(() => {
     if (deps.props.prompt) return currentText().t("chat.activity.waitingForAnswer");
     if (deps.props.approval) return currentText().t("chat.activity.waitingForApproval");
     if (deps.props.browserTakeover) return currentText().t("chat.activity.waitingForBrowser");
     const hold = heldByOwnChannelWork();
     if (hold) return currentText().t("chat.activity.workingIn", { channel: hold.channelName });
+    if (modelLoading()) return currentText().t("chat.activity.loadingModel");
     const progress = deps.props.activityDetail?.trim();
     return latestActiveCommentary() ?? (progress ? currentText().sourceText(progress) : null);
   });
@@ -209,6 +229,7 @@ export function createActivityStore(deps: ActivityStoreDeps) {
           agent,
           detail: untrack(activeActivityDetail),
           since: current?.activityId === activityId ? current.since : Date.now(),
+          startedAt: continuesActivity(current, activityId) ? current.startedAt : Date.now(),
           phase: "active" as const,
           label,
         };
@@ -316,13 +337,30 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   window.addEventListener("online", updateOnline);
   window.addEventListener("offline", updateOnline);
   const providerSilentMinutes = createMemo(() => {
-    if (!waitsForProvider() || deps.props.activityRunning || compactionRunning()) return null;
+    if (!waitsForProvider() || deps.props.activityRunning || compactionRunning() || modelLoading()) return null;
     const minutes = Math.floor((clock() - lastTurnUpdateAt()) / PROVIDER_SILENT_AFTER_MS);
     return minutes >= 1 ? minutes : null;
   });
   const providerOffline = createMemo(
     () => waitsForProvider() && !online() && clock() - lastTurnUpdateAt() >= OFFLINE_SILENT_AFTER_MS,
   );
+  const liveTurnRuntime = createMemo<LiveWorkRuntime | null>(() => {
+    const agent = deps.props.agent;
+    const running = runningTurnRuntime() ?? (agent && deps.activeDeliveries().length > 0 ? agent : null);
+    if (!running) return null;
+    const endpoint = isCustomProviderHarness(running.provider)
+      ? customProviderOfModel(running.model, deps.props.customProviders ?? [])
+      : undefined;
+    const model = endpoint?.models.find(
+      (entry) => savedCustomModelId(endpoint.id, endpoint.harness, entry.id) === running.model,
+    );
+    return {
+      provider: running.provider,
+      model: running.model,
+      reasoningEffort: running.reasoningEffort,
+      ...(endpoint ? { providerName: endpoint.name, modelLabel: model?.name ?? model?.id, customEndpoint: true } : {}),
+    };
+  });
   onCleanup(() => {
     clearAgentActivityShowTimer();
     clearAgentActivityExitDelayTimer();
@@ -344,6 +382,8 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     agentActivity,
     activityLabel,
     runningTurnRuntime,
+    liveTurnRuntime,
+    modelLoading,
     providerSilentMinutes,
     providerOffline,
   };

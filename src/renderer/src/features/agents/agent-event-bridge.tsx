@@ -120,6 +120,7 @@ export function AgentEventBridge() {
     setActiveTurns,
     setTurnProgress,
     setTurnStepLines,
+    setModelLoadingTurns,
     setFailedTurns,
     setUsageLimits,
     setSubagentTurns,
@@ -165,6 +166,15 @@ export function AgentEventBridge() {
   const endedDuringPromptListRead = new Set<string>();
   const askedDuringPromptListRead = new Set<string>();
   let modelRefresh = 0;
+
+  function clearModelLoading(agentId: string, turnId?: string): void {
+    setModelLoadingTurns((current) => {
+      const loading = current[agentId];
+      if (loading === undefined || (turnId !== undefined && loading !== turnId)) return current;
+      const { [agentId]: _cleared, ...rest } = current;
+      return rest;
+    });
+  }
 
   function handleAgentEvent(event: AgentEvent) {
     if (
@@ -256,6 +266,7 @@ export function AgentEventBridge() {
         return;
       case "conversation-delta":
         applyConversationDelta(event);
+        clearModelLoading(event.agentId, event.turnId);
         if (isMainThread(event.agentId, event.threadId))
           errorBanners.clearAfterOutput(
             composerDraftKey({ agentId: event.agentId, serverId: activeServerId() }),
@@ -283,8 +294,16 @@ export function AgentEventBridge() {
           };
         });
         setTurnStepLines((current) => appendTurnStepLine(current, event.turnId, detail, event.error));
+        clearModelLoading(event.agentId, event.turnId);
         return;
       }
+      case "turn-model-loading":
+        if (event.loading)
+          setModelLoadingTurns((current) =>
+            current[event.agentId] === event.turnId ? current : { ...current, [event.agentId]: event.turnId },
+          );
+        else clearModelLoading(event.agentId, event.turnId);
+        return;
       case "queue-changed":
         queueSnapshotRequests.set(event.snapshot.agentId, (queueSnapshotRequests.get(event.snapshot.agentId) ?? 0) + 1);
         setQueues((current) =>
@@ -324,6 +343,7 @@ export function AgentEventBridge() {
         setTurnProgress((current) => {
           delete current[event.agentId];
         });
+        clearModelLoading(event.agentId);
         clearRecentReply(event.agentId);
         setFailedTurns((current) => withoutAgent(current, event.agentId));
         setActiveTurns((current) =>
@@ -344,6 +364,7 @@ export function AgentEventBridge() {
         setTurnProgress((current) => {
           if (current[event.agentId]?.turnId === event.turnId) delete current[event.agentId];
         });
+        clearModelLoading(event.agentId, event.turnId);
         setFailedTurns((current) =>
           event.status === "failed"
             ? { ...current, [event.agentId]: event.turnId }
@@ -563,6 +584,10 @@ export function AgentEventBridge() {
       for (const agentId of Object.keys(current)) {
         if (current[agentId]?.turnId !== runtimeTurns.get(agentId)) delete current[agentId];
       }
+    });
+    setModelLoadingTurns((current) => {
+      const kept = Object.entries(current).filter(([agentId, turnId]) => runtimeTurns.get(agentId) === turnId);
+      return kept.length === Object.keys(current).length ? current : Object.fromEntries(kept);
     });
     setFailedTurns((current) =>
       keepEqualRecord(current, Object.fromEntries(snapshot.failedTurns.map((turn) => [turn.agentId, turn.turnId]))),

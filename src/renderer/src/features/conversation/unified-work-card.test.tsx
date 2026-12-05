@@ -5,6 +5,7 @@ import { AgentActivityIndicator } from "@marion/ui/features/conversation/AgentAc
 import { type AgentStep, AgentStepsDisclosure } from "@marion/ui/features/conversation/AgentSteps";
 import { WorkRunCard } from "@marion/ui/features/conversation/WorkRunCard";
 import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import { createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 const STEPS: AgentStep[] = [
@@ -96,7 +97,8 @@ describe("unified work card", () => {
         />
       ));
       const header = within(cardHeader());
-      expect(header.getByTitle(new RegExp(`^${provider.name} · `))).toBeTruthy();
+      expect(header.getByTitle(new RegExp(`^Bob · ${provider.name} · `))).toBeTruthy();
+      expect(header.getByText("Reporter")).toBeTruthy();
       expect(header.getByText(/^Working · 2m 5\ds$/)).toBeTruthy();
       expect(header.getByLabelText(/5-hour session usage: 7%/)).toBeTruthy();
     });
@@ -138,5 +140,94 @@ describe("unified work card", () => {
     toggle.click();
     await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
     expect(screen.getByText("Read the repository")).toBeTruthy();
+  });
+});
+
+describe("live work card continuity", () => {
+  it("renders one Reporter work card for a step-free local turn without plan quota", async () => {
+    render(() => (
+      <AgentActivityIndicator
+        agent={agent("claude", "claude-opus-5-5")}
+        label="Thinking it through…"
+        detail="Loading up the model…"
+        since={Date.now() - 4_000}
+        startedAt={Date.now() - 4_000}
+        runtime={{
+          provider: "opencode",
+          model: "ollama/qwen3.5:9b",
+          reasoningEffort: "medium",
+          providerName: "Ollama",
+          modelLabel: "qwen3.5:9b",
+          customEndpoint: true,
+        }}
+        steps={[]}
+      />
+    ));
+    const card = await screen.findByRole("region", { name: "Reporter: Current activity" });
+    const header = within(card);
+    expect(header.getByTitle("Loading up the model…")).toBeTruthy();
+    expect(header.getByText("Reporter")).toBeTruthy();
+    expect(header.getByText("Bob")).toBeTruthy();
+    expect(header.getByTitle("Bob · Ollama · qwen3.5:9b · Medium")).toBeTruthy();
+    expect(header.queryByLabelText(/5-hour session usage/)).toBeNull();
+    expect(header.queryByRole("button", { name: /steps/i })).toBeNull();
+  });
+
+  it("labels Builder runs with the role and keeps the provider logo as the only mark", () => {
+    const run: ConversationWorkRun = {
+      id: "run-builder",
+      kind: "coder",
+      provider: "claude",
+      title: "Fix the login redirect",
+      status: "running",
+      startedAt: new Date(Date.now() - 5_000).toISOString(),
+      endedAt: null,
+      model: "claude-opus-5-5",
+      effort: "medium",
+      url: null,
+      folder: null,
+      error: null,
+      steps: [],
+    };
+    render(() => <WorkRunCard run={run} />);
+    const card = screen.getByRole("region", { name: /^Builder: / });
+    expect(within(card).getByText("Builder")).toBeTruthy();
+    expect(within(card).getByText("Local")).toBeTruthy();
+    expect(within(card).queryByText("Reporter")).toBeNull();
+  });
+
+  it("keeps the same card and the user's expansion choice through a rapid streaming replay", async () => {
+    const [steps, setSteps] = createSignal<AgentStep[]>([]);
+    const [detail, setDetail] = createSignal<string | null>(null);
+    const startedAt = Date.now();
+    render(() => (
+      <AgentActivityIndicator
+        agent={agent("claude", "claude-opus-5-5")}
+        label="Working on it…"
+        detail={detail()}
+        since={startedAt}
+        startedAt={startedAt}
+        runtime={{ provider: "claude", model: "claude-opus-5-5", reasoningEffort: "medium" }}
+        steps={steps()}
+      />
+    ));
+    const card = await screen.findByRole("region", { name: "Reporter: Current activity" });
+    const replay: AgentStep[] = [];
+    let toggled = false;
+    for (let update = 0; update < 240; update += 1) {
+      if (update % 12 === 0) replay.push({ id: `step-${update}`, kind: "progress", text: `Reading file ${update}` });
+      setSteps([...replay]);
+      setDetail(update % 3 === 0 ? null : `Reading file ${update}`);
+      flush();
+      expect(screen.getByRole("region", { name: "Reporter: Current activity" })).toBe(card);
+      if (!toggled) {
+        within(card).getByRole("button", { name: "Show steps" }).click();
+        flush();
+        toggled = true;
+      }
+      expect(within(card).getByRole("button", { name: "Hide steps" }).getAttribute("aria-expanded")).toBe("true");
+    }
+    expect(within(card).getByTitle("Reading file 239")).toBeTruthy();
+    expect(within(card).getAllByRole("listitem")).toHaveLength(20);
   });
 });
