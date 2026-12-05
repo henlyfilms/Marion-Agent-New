@@ -324,6 +324,7 @@ import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
 import { decideQuotaFallback, type QuotaFallbackDecision, quotaFallbackCandidates } from "./agent/quota-fallback";
 import { QuotaReservations, type QuotaScope } from "./agent/quota-reservations";
+import { burstSender, ReplyBursts } from "./agent/reply-bursts";
 import {
   type FollowsUpOwnAnswer,
   quietRoutineRun,
@@ -398,7 +399,7 @@ import { LearningService, type LearningSettingsSource } from "./learning/learnin
 import { LearningStore } from "./learning/learning-store";
 import { type LearningSkillHost, learningTargets } from "./learning/learning-targets";
 import type { LinkWallet } from "./link-wallet";
-import type { MailboxStore } from "./mailbox-store";
+import type { DeliveryContext, MailboxStore } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInAddressOutcome, McpSignInOpener } from "./mcp-oauth-provider";
 import { agentMcpServers, claudeMcpServers, usableMcpServers } from "./mcp-provider-shapes";
@@ -566,6 +567,8 @@ export interface AgentServiceOptions {
   linkWallet?: LinkWallet | null;
   agentApiKeys?: AgentApiKeys | null;
   hostMemory?: HostMemory | null;
+  localMemory?: HostMemory | null;
+  parallelReplies?: () => number;
   hostTurnLimits?: { turnLimit(): number | "unlimited" | null; agentTaskLimit(): number };
   hostedStorageGb?: () => number | null;
   agentCursorDrawn?: boolean;
@@ -665,6 +668,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #threads: ThreadLifecycle;
   readonly #codexIdleSessions: CodexIdleSessions;
   readonly #memoryHold: MemoryHold;
+  readonly #replyBursts: ReplyBursts;
   readonly #usageLimits: UsageLimitGate;
   readonly #drain: DrainScheduler;
   readonly #quota = new QuotaReservations((scope) => this.#drain.quotaReleased(scope));
@@ -733,6 +737,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       githubConnector = null,
       mcpServerKeys = null,
       hostMemory = null,
+      localMemory = null,
+      parallelReplies = () => 0,
       hostTurnLimits,
       busyMessageMode = () => DEFAULT_BUSY_MESSAGE_MODE,
       approvalAutomation,
@@ -1793,7 +1799,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       routinesHeld: () => this.#routineTimer.held,
     });
     this.#memoryHold = new MemoryHold({
-      memory: hostMemory,
+      memory: hostMemory ?? localMemory,
       chosenTurnLimit: () => hostTurnLimits?.turnLimit() ?? null,
       hooks: {
         scheduleAll: () => this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id)),
@@ -1858,6 +1864,33 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
       },
     });
+    this.#replyBursts = new ReplyBursts({
+      limit: parallelReplies,
+      mayRun: (agentId) =>
+        !this.#stopping &&
+        !this.#removal.deleting().has(agentId) &&
+        !this.#tasks.oneTurnAtATime(agentId) &&
+        this.#memoryHold.mayDrain(agentId) &&
+        !this.#drain.holdsSessionSettings(agentId),
+      ownerSteers: (agentId) => {
+        const agent = this.#store.get(agentId);
+        return agent === undefined || (agent.busyMessageMode ?? this.#busyMessageMode()) === "steer";
+      },
+      runningSenders: (agentId) => this.#burstRunningSenders(agentId),
+      queued: (agentId) =>
+        this.#mailbox.laneQueuedIds(agentId, null).flatMap((deliveryId) => {
+          const context = this.#mailbox.getDelivery(deliveryId);
+          return context ? [{ delivery: context.delivery, independent: this.#burstIndependent(agentId, context) }] : [];
+        }),
+      taskActive: (agentId, taskId) => {
+        if (!this.#tasks.has(agentId, taskId)) return false;
+        const state = this.#tasks.publicTask(this.#tasks.require(agentId, taskId)).state;
+        return state === "running" || state === "queued";
+      },
+      room: (agentId) => INPUT_LIMITS.agentTasks - 1 - this.#tasks.openTaskIds(agentId).length,
+      dispatch: (agentId, deliveryId) =>
+        this.#moveQueuedMessageToTask({ agentId, deliveryId }, true).pipe(Effect.map((task) => task.id)),
+    });
     this.#drain = new DrainScheduler({
       channels: this.channels,
       store,
@@ -1906,6 +1939,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Boolean(this.#store.get(agentId)?.pendingRuntime) && this.#runtimeHandoverBusy(agentId),
         settleStaleTaskTurns: (agentId) => this.#settleStaleTaskTurnsOnce(agentId),
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
+        mainLaneBusy: (agentId) => {
+          if (this.#scope.state._tag === "Closed") return;
+          Effect.runFork(this.#replyBursts.request(agentId).pipe(Effect.forkIn(this.#scope)));
+        },
         followUsageLimit: (agentId) => {
           if (this.#startPendingRuntime(agentId)) return true;
           if (!this.#usageLimitMove(agentId)) return this.#returnCheckPending(agentId);
@@ -7284,9 +7321,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#tasks.publicTask(task);
   }).bind(this);
 
-  readonly runQueuedMessageAsTask = Effect.fn("AgentService.runQueuedMessageAsTask")(function* (
+  runQueuedMessageAsTask(input: RunQueuedMessageAsTaskInput): Effect.Effect<AgentTask, AgentLifecycleFailed> {
+    return this.#moveQueuedMessageToTask(input, false);
+  }
+
+  #burstRunningSenders(agentId: string): ReadonlySet<string> | null {
+    const turnId = this.#conversation.workingSnapshot(agentId)?.activeTurnId;
+    if (!turnId) return null;
+    return new Set(
+      [
+        ...this.#mailbox.findDeliveriesByTurn(agentId, turnId),
+        ...this.#mailbox.startingDeliveriesForAgent(agentId, null),
+      ].map(({ delivery }) => burstSender(delivery)),
+    );
+  }
+
+  #burstIndependent(agentId: string, context: DeliveryContext): boolean {
+    const { delivery } = context;
+    const sender = delivery.sender;
+    return (
+      delivery.status === "queued" &&
+      delivery.editing !== true &&
+      delivery.replyToMessageId === null &&
+      delivery.steerFallback === undefined &&
+      (sender.kind === "user" || (sender.kind === "agent" && sender.agentId !== agentId)) &&
+      context.planContinuation === undefined &&
+      context.resumeAfterUsageLimit === undefined &&
+      context.channelId === undefined &&
+      context.senderTaskId === undefined &&
+      !this.#mailbox.isWelcomeDelivery(delivery.id) &&
+      !this.#mailbox.isAgentSetupDelivery(delivery.id) &&
+      !this.#liveVoiceRelayed.has(delivery.id) &&
+      !this.#fromChrome.has(delivery.id) &&
+      !this.channels.store.assignmentForDelivery(delivery.id)
+    );
+  }
+
+  readonly #moveQueuedMessageToTask = Effect.fn("AgentService.moveQueuedMessageToTask")(function* (
     this: AgentService,
     input: RunQueuedMessageAsTaskInput,
+    teammateRequests: boolean,
   ): Effect.fn.Return<AgentTask, AgentLifecycleFailed> {
     const context = yield* lifecycleStep("find queued message", () => {
       if (this.channels.store.assignmentForDelivery(input.deliveryId))
@@ -7299,7 +7373,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const task = yield* lifecycleStep("create task", () =>
       this.#tasks.create(input.agentId, context.delivery.text, "user"),
     );
-    yield* this.#mailbox.moveToTask(input.agentId, input.deliveryId, task.taskId).pipe(
+    yield* this.#mailbox.moveToTask(input.agentId, input.deliveryId, task.taskId, teammateRequests).pipe(
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "move queued message", cause: failure.cause }),
       ),

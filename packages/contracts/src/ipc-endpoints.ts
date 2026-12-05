@@ -376,6 +376,7 @@ import type {
   RemoveLinuxComputerLeftoverInput,
   SetLinuxComputerSettingsInput,
 } from "./ipc-linux-computer";
+import type { LocalMemorySnapshot, WorkloadSettings } from "./ipc-local-memory";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type { ApplyMarionImportInput, MarionImportPreview, MarionImportResult } from "./ipc-marion-import";
 import type {
@@ -873,6 +874,10 @@ export const IPC_ENDPOINTS = {
   marionStats: {
     importStats: request<undefined, MarionStatsImportResult | null>()("marion-stats:import"),
     summary: request<MarionStatsInput, MarionStatsSummary>()("marion-stats:summary"),
+    memory: request<undefined, LocalMemorySnapshot>()("marion-stats:memory"),
+    workloadSettings: request<undefined, WorkloadSettings>()("marion-stats:workload-settings"),
+    setWorkloadSettings: request<WorkloadSettings, WorkloadSettings>()("marion-stats:set-workload-settings"),
+    memoryChanged: event<LocalMemorySnapshot>()("marion-stats:memory-changed"),
   },
   screenshots: {
     listRecent: request<ListRecentScreenshotsInput, RecentScreenshotList>()("screenshots:list-recent"),

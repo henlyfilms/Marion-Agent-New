@@ -159,7 +159,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled.",
+      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
       continue_run_id: continuationToolSchema.shape.continue_run_id
@@ -257,6 +257,7 @@ export interface CoderHost {
   folderApproved(agentId: string, folder: string): boolean;
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
+  folderBusy?(folder: string): boolean;
   start(
     run: CoderRunStart,
     finished: CoderFinished,
@@ -510,6 +511,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
       if (!alwaysAsk) yield* host.coder.approveFolder(context.agent.id, folder);
     }
     const { label, sameFolder } = coderRunLabel(provider, folder, host.coder.running());
+    const waitsForFolder = host.coder.folderBusy?.(folder) ?? false;
     const newSession = handedOff || input.new_session === true;
     const card = startWorkRun({
       id: runId,
@@ -669,7 +671,10 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           folder,
           ...(handedOff ? { handedOffFrom: input.provider } : {}),
           ...(sameFolder > 0 ? { otherRunsInFolder: sameFolder } : {}),
-          note: "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
+          ...(waitsForFolder ? { waitsForFolder: true } : {}),
+          note: waitsForFolder
+            ? "Another Builder edits this folder now. This run starts when it ends, so their edits never overlap. Its answer comes to this chat as a coder report. Tell the owner in one sentence what waits, then end your turn."
+            : "The run continues after this turn. Its answer comes to this chat as a coder report. Tell the owner in one sentence what runs, then end your turn.",
         });
       }),
     );

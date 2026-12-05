@@ -2737,7 +2737,12 @@ export class TurnLifecycle {
           yield* this.#mailbox.markTerminal(delivery.delivery.id, terminal, reason).pipe(toTurnOperationFailed);
           this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.delivery.id);
         }
-        if (!continuation && !this.#conversation.isExecutionThread(snapshot.threadId) && terminal === "completed") {
+        const ownThread = !this.#conversation.isExecutionThread(snapshot.threadId);
+        if (
+          !continuation &&
+          (ownThread || this.#conversation.isTaskThread(snapshot.threadId)) &&
+          terminal === "completed"
+        ) {
           const resultText = quiet ? answerText : latestAssistant?.text;
           const noResult =
             resultText !== undefined
@@ -2748,7 +2753,7 @@ export class TurnLifecycle {
           for (const delivery of deliveries)
             if (yield* this.#relayAgentResult(agentId, turnId, delivery, deliveries, resultText, noResult))
               resulted.push(delivery);
-          yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
+          if (ownThread) yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
         }
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {

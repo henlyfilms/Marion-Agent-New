@@ -18,6 +18,7 @@ import type {
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
+import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
@@ -92,6 +93,7 @@ export class CoderRelay implements CoderHost {
   readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #sessions = new Map<string, string>();
+  readonly #folderTurns = new CoderFolderTurns();
 
   constructor(options: CoderRelayOptions) {
     this.waiting = new ParkedCoderRequests(join(dirname(options.path), "marion-coder-waiting-v1.json"));
@@ -196,6 +198,10 @@ export class CoderRelay implements CoderHost {
           Effect.sync(() => logger.warn("Could not save a coder folder approval.", { error: failure.cause })),
         ),
       );
+  }
+
+  folderBusy(folder: string): boolean {
+    return this.#folderTurns.waiting(folder);
   }
 
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
@@ -303,7 +309,7 @@ export class CoderRelay implements CoderHost {
     }
     const startedAt = Date.now();
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
-    const execution = Effect.acquireUseRelease(
+    const launch = Effect.acquireUseRelease(
       this.#mcpConfigFile(run),
       (mcpConfigFile) =>
         this.#runner.run(
@@ -323,6 +329,12 @@ export class CoderRelay implements CoderHost {
         mcpConfigFile === null
           ? Effect.void
           : Effect.promise(() => rm(mcpConfigFile, { force: true }).catch(() => undefined)),
+    );
+    const execution = this.#folderTurns.take(
+      run.folder,
+      Effect.suspend(() =>
+        controller.signal.aborted ? Effect.fail(new Error("The run stopped before it started.")) : launch,
+      ),
     );
     const work = execution.pipe(
       Effect.result,

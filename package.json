@@ -337,6 +337,7 @@
     "test:exit-watchdog": "bun scripts/exit-watchdog-e2e.ts",
     "test:zero-filled-settings": "bun scripts/zero-filled-settings-e2e.ts",
     "test:reply-quote": "bun scripts/reply-quote-markdown-e2e.ts",
+    "test:reply-bursts-ram": "bun scripts/reply-bursts-ram-e2e.ts",
     "codex:doctor": "bun scripts/codex-doctor.ts",
     "cua-driver:doctor": "bun scripts/cua-driver-doctor.ts",
     "marketplace:build:plugins": "bun scripts/build-plugin-catalog.ts",

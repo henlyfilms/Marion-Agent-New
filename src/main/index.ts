@@ -659,6 +659,8 @@ function registerIpcHandlers({
   hermesImport,
   marionImport,
   marionStats,
+  localMemory,
+  workloadSettings,
   learningIpc,
   instanceTransfer,
   voice,
@@ -875,7 +877,13 @@ function registerIpcHandlers({
     ...webhookRelayIpcHandlers(webhookRelaySettings),
     ...linuxComputerIpcHandlers(linuxComputers),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
-    ...marionStatsIpcHandlers({ marionStats, getMainWindow: getDialogParent, translate: language.translate }),
+    ...marionStatsIpcHandlers({
+      marionStats,
+      localMemory,
+      workloadSettings,
+      getMainWindow: getDialogParent,
+      translate: language.translate,
+    }),
     ...learningIpcHandlers(learningIpc),
     ...screenshotIpcHandlers({
       source: screenshotSourceFor(process.platform),
