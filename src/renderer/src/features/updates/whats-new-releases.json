@@ -2,13 +2,20 @@
   {
     "version": "0.81.13",
     "date": "2026-12-03",
-    "notices": [],
+    "notices": [
+      "Allow the Keychain prompt one last time on the first start after this update. Your saved sign-ins and secrets are kept."
+    ],
     "groups": [
       {
         "type": "added",
         "items": [
           "A Help button in Simple mode. Select the question mark next to Marion Agent at the top of the sidebar to see recent changes and open What's new.",
-          "Every work card shows its 5-hour usage. Hover the meters to see how much of your 5-hour window the run used and when the window resets, in Simple and Advanced mode."
+          "Every work card shows its 5-hour usage. Hover the meters to see how much of your 5-hour window the run used and when the window resets, in Simple and Advanced mode.",
+          "Choose where Builders work. A Local or Cloud selector sits next to the model and effort pickers, and each work card shows a Local or Cloud badge.",
+          "Private chat. Turn it on in an agent's settings to hide that agent from every other agent.",
+          "A live memory card on the Stats page. Marion Agent pauses new work when memory runs low and resumes it when memory is free again.",
+          "Ollama models run on a direct local route with their own logos, live model discovery and Marion tools.",
+          "Undo and redo across the app. Undo a stopped dictation to get your words back, then select Resume."
         ]
       },
       {
@@ -16,12 +23,21 @@
         "items": [
           "One work card for every agent. Claude, Codex, Gemini, Pi and coding helpers all show the same compact card with the provider logo, model, effort, usage meters and a Working or Done timer.",
           "Steps open and close smoothly. While an agent works, the step list follows the newest step, and pauses when you scroll up to read.",
-          "Usage details separate active context from cache reads. The card shows the context the agent holds right now next to the total tokens and cache reads for the run, so long tool loops no longer look like a full context."
+          "Usage details separate active context from cache reads. The card shows the context the agent holds right now next to the total tokens and cache reads for the run, so long tool loops no longer look like a full context.",
+          "Reporters plan and review, and send code changes to Builders instead of editing project files themselves.",
+          "Progress notes in chat are off by default. Turn them on in Settings › General.",
+          "Dictation shows inside the message box, and it stays in the chat where you started it."
         ]
       },
       {
         "type": "fixed",
-        "items": ["What's new is never empty. Each release now ships with its notes."]
+        "items": [
+          "What's new is never empty. Each release now ships with its notes.",
+          "Claude cloud Builders start again. Marion Agent checks your Claude sign-in and repository access live, and no longer asks you to sign in when you are signed in.",
+          "Claude now sees the images you send in chat.",
+          "Pasted images and files in drafts are kept after a restart.",
+          "Chart tooltips follow the pointer, and an action card sends your answer only once."
+        ]
       }
     ]
   },

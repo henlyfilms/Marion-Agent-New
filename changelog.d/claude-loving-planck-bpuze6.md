@@ -16,8 +16,9 @@
 ### Changed
 
 - The Keyboard settings tab is now Shortcuts.
-- Marion Agent no longer keeps secrets or browser cookies in the macOS Keychain. The first start
-  after this update asks for the Keychain one last time.
+- Marion Agent no longer keeps secrets or browser cookies in the macOS Keychain. Your saved sign-ins
+  and secrets move over and are kept. **Allow the Keychain prompt one last time on the first start
+  after this update.**
 - Each release is signed with a certificate, so macOS can keep Mac access after updates.
 
 ### Fixed
