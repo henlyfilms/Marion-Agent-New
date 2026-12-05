@@ -5,6 +5,8 @@ import {
   type ConversationMessageSender,
   type ConversationWorkRunContext,
   type ConversationWorkRunProvider,
+  customProviderOfModel,
+  isCustomProviderHarness,
   LOCAL_SERVER_ID,
   type MessageReaction,
 } from "@marion/contracts/ipc";
@@ -198,6 +200,7 @@ export function ConversationTimeline() {
     reactToMessage,
     withPendingReaction,
     renderedAgentActivity,
+    liveTurnRuntime,
     activeStepActivity,
     activeTurnOutputShown,
     providerOffline,
@@ -242,9 +245,15 @@ export function ConversationTimeline() {
       return null;
     return { used: usage.usedTokens, window: usage.windowTokens };
   });
-  const liveWorkPlan = createMemo(() =>
-    agentSessionUsage(auth.accountUsage(), props.agent?.provider, props.agent?.providerAccountId),
-  );
+  const liveWorkPlan = createMemo(() => {
+    const agent = props.agent;
+    const endpointModel =
+      liveTurnRuntime()?.customEndpoint === true ||
+      (agent !== undefined &&
+        isCustomProviderHarness(agent.provider) &&
+        customProviderOfModel(agent.model, props.customProviders ?? []) !== undefined);
+    return endpointModel ? null : agentSessionUsage(auth.accountUsage(), agent?.provider, agent?.providerAccountId);
+  });
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
@@ -1375,6 +1384,7 @@ export function ConversationTimeline() {
                             trace={turnTrace.forTurn((message() ?? initialMessage).turnId)}
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
                             defaultOpen={showAgentSteps()}
+                            reporter={channel ? undefined : props.agent}
                             context={
                               !channel && (message() ?? initialMessage).id === latestStepsMessageId()
                                 ? liveWorkContext()
@@ -1485,6 +1495,7 @@ export function ConversationTimeline() {
                           channel && author().kind === "agent" ? author().name : undefined,
                         )}
                         facts={turnSteps.factsAbove(message()?.id)}
+                        reporter={channel ? undefined : props.agent}
                         context={!channel && message()?.id === latestStepsMessageId() ? liveWorkContext() : undefined}
                         plan={!channel && message()?.id === latestStepsMessageId() ? liveWorkPlan() : undefined}
                       />
@@ -1817,6 +1828,8 @@ export function ConversationTimeline() {
                       label={activity().label}
                       phase={activity().phase}
                       since={activity().since}
+                      startedAt={activity().startedAt}
+                      runtime={liveTurnRuntime()}
                       trace={turnTrace.forTurn(props.activeTurnId ?? undefined)}
                       steps={turnSteps.activeSteps()}
                       stepsOpenByDefault={showAgentSteps()}

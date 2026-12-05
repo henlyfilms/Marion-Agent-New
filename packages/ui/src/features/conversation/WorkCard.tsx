@@ -1,12 +1,28 @@
 import { ProviderLogo, type ProviderLogoVariant } from "@marion/brand";
 import { isAgentProvider, providerDisplayName } from "@marion/contracts/agent-providers";
+import type { AppTextKey } from "@marion/i18n";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
+import type { AgentProfile } from "../../data";
 import { ChevronDown } from "../../icons";
+import { useText } from "../../text";
+import { AgentAvatar } from "../agents/AgentAvatar";
 
 export type WorkCardState = "running" | "completed" | "failed" | "stopped";
+
+export type WorkCardRole = { kind: "reporter"; agent: AgentProfile | undefined } | { kind: "builder" };
+
+const ROLE_LABEL = {
+  reporter: "chat.workCard.role.reporter",
+  builder: "chat.workCard.role.builder",
+} as const satisfies Record<WorkCardRole["kind"], AppTextKey>;
+
+export function useWorkCardLabel(): (role: WorkCardRole | undefined, label: string) => string {
+  const { t } = useText();
+  return (role, label) => (role ? t("chat.workCard.label", { role: t(ROLE_LABEL[role.kind]), label }) : label);
+}
 
 const STATE_BADGE = {
   running: "primary-light",
@@ -32,6 +48,7 @@ export interface WorkCardToggle {
   controls: string | undefined;
   label?: string | undefined;
   popup?: "dialog" | undefined;
+  disabled?: boolean | undefined;
   onActivate: () => void;
 }
 
@@ -47,37 +64,70 @@ export interface WorkCardHeaderProps {
   state: WorkCardState;
   status: string;
   toggle?: WorkCardToggle | undefined;
+  role?: WorkCardRole | undefined;
 }
 
-function WorkCardMark(props: { provider: ProviderLogoVariant | null | undefined }) {
+function reporterOf(role: WorkCardRole | undefined): { agent: AgentProfile | undefined } | undefined {
+  return role?.kind === "reporter" ? role : undefined;
+}
+
+function WorkCardMark(props: { provider: ProviderLogoVariant | null | undefined; role: WorkCardRole | undefined }) {
   return (
-    <span class="work-run-mark" data-provider={props.provider ?? "marion"}>
-      <ProviderLogo provider={props.provider ?? "marion"} class="work-run-logo" />
-    </span>
+    <Show
+      when={reporterOf(props.role)}
+      fallback={
+        <span class="work-run-mark" data-provider={props.provider ?? "marion"}>
+          <ProviderLogo provider={props.provider ?? "marion"} class="work-run-logo" />
+        </span>
+      }
+    >
+      {(reporter) => <AgentAvatar agent={reporter().agent} class="work-run-avatar" />}
+    </Show>
+  );
+}
+
+function WorkCardRoleBadge(props: { role: WorkCardRole }) {
+  const { t } = useText();
+  return (
+    <Badge variant="secondary" class="work-card-role" data-role={props.role.kind}>
+      {t(ROLE_LABEL[props.role.kind])}
+    </Badge>
   );
 }
 
 function WorkCardHeading(props: WorkCardHeaderProps) {
   return (
     <>
-      <WorkCardMark provider={props.provider} />
+      <WorkCardMark provider={props.provider} role={props.role} />
       <span class="work-run-heading">
         <span class="work-run-title-line">
           <span class="work-run-title" title={props.titleText}>
             {props.title}
           </span>
-          <Show when={props.toggle && !props.toggle.popup}>
+          <Show when={props.toggle && !props.toggle.popup && !props.toggle.disabled}>
             <ChevronDown class="work-run-toggle-icon" aria-hidden="true" />
           </Show>
         </span>
-        <Show when={props.subtitleText}>
-          <span class="work-run-subtitle" title={props.subtitleText}>
+        <Show when={props.subtitleText || reporterOf(props.role)?.agent?.name}>
+          <span class="work-run-subtitle" title={reporterSubtitle(props)}>
+            <Show when={reporterOf(props.role)?.agent?.name}>
+              {(name) => (
+                <>
+                  <span class="work-card-agent-name">{name()}</span>
+                  <Show when={props.subtitleText}>{" · "}</Show>
+                </>
+              )}
+            </Show>
             {props.subtitle}
           </span>
         </Show>
       </span>
     </>
   );
+}
+
+function reporterSubtitle(props: WorkCardHeaderProps): string {
+  return workCardSubtitle([reporterOf(props.role)?.agent?.name, props.subtitleText]);
 }
 
 export function WorkCardHeader(props: WorkCardHeaderProps) {
@@ -96,10 +146,11 @@ export function WorkCardHeader(props: WorkCardHeaderProps) {
             type="button"
             variant="ghost"
             class="work-run-heading-group work-run-heading-button"
-            aria-expanded={toggle().popup ? undefined : toggle().expanded ? "true" : "false"}
+            aria-expanded={toggle().popup || toggle().disabled ? undefined : toggle().expanded ? "true" : "false"}
             aria-controls={toggle().expanded ? toggle().controls : undefined}
             aria-haspopup={toggle().popup}
-            aria-label={toggle().label}
+            aria-label={toggle().disabled ? undefined : toggle().label}
+            disabled={toggle().disabled}
             data-expanded={toggle().expanded ? "" : undefined}
             onClick={() => toggle().onActivate()}
           >
@@ -107,6 +158,7 @@ export function WorkCardHeader(props: WorkCardHeaderProps) {
           </Button>
         )}
       </Show>
+      <Show when={props.role}>{(role) => <WorkCardRoleBadge role={role()} />}</Show>
       {props.extra}
       {props.meters}
       {props.trace}

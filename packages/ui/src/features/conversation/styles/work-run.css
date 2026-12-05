@@ -32,6 +32,12 @@
   color: var(--marion-provider-current);
 }
 
+.work-run-card .work-run-avatar {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+
 .work-run-logo {
   width: var(--marion-icon-sm);
   height: var(--marion-icon-sm);
@@ -58,6 +64,15 @@
 }
 
 .work-run-card .work-run-heading-button[aria-expanded="true"]:not(:hover) {
+  background: transparent;
+}
+
+.work-run-card .work-run-heading-button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.work-run-card .work-run-heading-button:disabled:hover {
   background: transparent;
 }
 
@@ -160,6 +175,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.work-card-agent-name {
+  color: var(--marion-text-primary);
+  font-weight: var(--marion-weight-semibold);
+}
+
+.work-card-role,
 .work-run-location {
   display: inline-flex;
   flex: 0 0 auto;

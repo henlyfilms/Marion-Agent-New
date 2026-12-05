@@ -137,6 +137,7 @@ export type AgentEvent =
       activity?: string;
       error?: string;
     }
+  | { type: "turn-model-loading"; agentId: string; threadId: string; turnId: string; loading: boolean }
   | { type: "turn-started"; agentId: string; threadId: string; turnId: string; origin?: AgentTurnOrigin }
   | AgentTurnCompletedEvent
   | { type: "thread-turn-completed"; taskId: string; routine: boolean; turn: AgentTurnCompletedEvent }
@@ -329,6 +330,13 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isDynamicRecord(value.turn) &&
         value.turn.type === "turn-completed" &&
         isAgentEvent(value.turn)
+      );
+    case "turn-model-loading":
+      return (
+        isIdentifier(value.agentId) &&
+        isIdentifier(value.threadId) &&
+        isIdentifier(value.turnId) &&
+        typeof value.loading === "boolean"
       );
     case "turn-started":
     case "turn-completed":

@@ -568,6 +568,7 @@ function conversationAgentId(event: AgentEvent): string | null {
   switch (event.type) {
     case "conversation-delta":
     case "turn-progress":
+    case "turn-model-loading":
       return event.agentId;
     case "conversation":
       return event.snapshot.agentId;

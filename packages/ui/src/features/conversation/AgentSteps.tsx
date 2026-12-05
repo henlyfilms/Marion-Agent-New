@@ -10,6 +10,7 @@ import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled,
 import { Badge } from "../../badge";
 import { Button, IconButton } from "../../button";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
+import type { AgentProfile } from "../../data";
 import { Brain, ChevronRight, Puzzle, Sparkles, Workflow } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
@@ -19,6 +20,7 @@ import { useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
 import { type TraceKeyboard, type TraceSpan, TraceWaterfallDialog } from "./TraceWaterfall";
 import {
+  useWorkCardLabel,
   WorkCardCollapse,
   WorkCardHeader,
   workCardProviderLogo,
@@ -314,8 +316,10 @@ export function AgentStepsDisclosure(props: {
   context?: ConversationWorkRunContext | null | undefined;
   usage?: ConversationWorkRunUsage | null | undefined;
   plan?: WorkRunPlanUsage | null | undefined;
+  reporter?: AgentProfile | undefined;
 }) {
   const text = useText();
+  const cardLabel = useWorkCardLabel();
   const duration = useDuration();
   const turnTime = (ms: number) => duration(Math.round(ms / 1_000) * 1_000);
   const panelId = createUniqueId();
@@ -351,6 +355,7 @@ export function AgentStepsDisclosure(props: {
   };
   const runtime = () => props.facts?.runtime;
   const summary = () => stepsSummary(props.steps, text);
+  const role = () => (props.reporter ? { kind: "reporter" as const, agent: props.reporter } : undefined);
   const subtitleText = () => {
     const current = runtime();
     if (!current) return "";
@@ -415,9 +420,10 @@ export function AgentStepsDisclosure(props: {
           class="work-run-card agent-steps"
           data-status="completed"
           data-open={open() ? "" : undefined}
-          aria-label={summary()}
+          aria-label={cardLabel(role(), summary())}
         >
           <WorkCardHeader
+            role={role()}
             provider={workCardProviderLogo(runtime()?.provider)}
             title={<span class="agent-steps-summary">{summary()}</span>}
             titleText={summary()}
