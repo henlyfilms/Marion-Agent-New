@@ -383,6 +383,8 @@
     "./features/window/PageRail": "./src/features/window/PageRail.tsx",
     "./features/window/page-rail.css": "./src/features/window/page-rail.css",
     "./features/stats/StatsDashboard": "./src/features/stats/StatsDashboard.tsx",
+    "./features/stats/StatsMemoryCard": "./src/features/stats/StatsMemoryCard.tsx",
+    "./features/stats/LocalMemoryStrip": "./src/features/stats/LocalMemoryStrip.tsx",
     "./features/stats/stats-view": "./src/features/stats/stats-view.ts",
     "./features/usage/AgentUsageReport": "./src/features/usage/AgentUsageReport.tsx",
     "./features/usage/PlanLimitsBreakdown": "./src/features/usage/PlanLimitsBreakdown.tsx",

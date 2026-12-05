@@ -21,7 +21,7 @@ interface DiskReading {
   totalBytes: number;
 }
 
-interface MemoryReading {
+export interface MemoryReading {
   availableBytes: number;
   totalBytes: number;
 }
@@ -37,9 +37,12 @@ export class MachineMetricsSampler {
   }
 
   readonly read = Effect.fn("MachineMetrics.read")(function* (this: MachineMetricsSampler) {
-    const [disk, memory, cpu] = yield* Effect.all([readDisk(this.#dataPath), readMemory(this.#platform), this.#cpu()], {
-      concurrency: "unbounded",
-    });
+    const [disk, memory, cpu] = yield* Effect.all(
+      [readDisk(this.#dataPath), readMachineMemory(this.#platform), this.#cpu()],
+      {
+        concurrency: "unbounded",
+      },
+    );
     return {
       diskUsedBytes: disk?.usedBytes ?? null,
       diskFreeBytes: disk?.freeBytes ?? null,
@@ -142,7 +145,7 @@ const readDisk = Effect.fn("MachineMetrics.disk")((path: string) =>
   ),
 );
 
-function readMemory(platform: NodeJS.Platform): Effect.Effect<MemoryReading | null> {
+export function readMachineMemory(platform: NodeJS.Platform): Effect.Effect<MemoryReading | null> {
   if (platform === "linux")
     return readLinuxMemory().pipe(
       Effect.map(({ sample }) => ({ availableBytes: sample.available, totalBytes: sample.total })),

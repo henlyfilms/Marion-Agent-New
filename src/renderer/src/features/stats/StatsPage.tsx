@@ -1,16 +1,22 @@
-import { LOCAL_SERVER_ID, type MarionStatsRange, type MarionStatsSummary } from "@marion/contracts/ipc";
-import { Button, ErrorReference, IconButton, RefreshCw, SlidingTabs } from "@marion/ui";
+import {
+  LOCAL_SERVER_ID,
+  type MarionStatsRange,
+  type MarionStatsSummary,
+  type WorkloadSettings,
+} from "@marion/contracts/ipc";
+import { Button, ErrorReference, IconButton, RefreshCw, SlidingTabs, toast } from "@marion/ui";
 import { StatsDashboard } from "@marion/ui/features/stats/StatsDashboard";
 import { statsCount, statsRangeLabels, statsRanges, statsRangeText } from "@marion/ui/features/stats/stats-view";
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
 import { useText } from "@marion/ui/text";
 import { errorReference } from "@marion/user-errors";
-import { createStore, onSettled, Show } from "solid-js";
+import { createSignal, createStore, onSettled, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { useAgents } from "../agents/agents-context";
 import { useSettings } from "../settings/settings-context";
 import { createBackgroundRefresh } from "../usage/background-refresh";
 import { createPageHeaderFrame } from "../window/page-header-frame";
+import { createLocalMemory } from "./local-memory";
 import { type StatsPort, statsPort } from "./stats-port";
 
 interface StatsState {
@@ -43,6 +49,23 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     errorReference: null,
   });
   let generation = 0;
+  const memory = createLocalMemory(() => port().marionStats);
+  const [workload, setWorkload] = createSignal<WorkloadSettings | null>(null);
+  const [savingWorkload, setSavingWorkload] = createSignal(false);
+
+  async function saveWorkload(next: WorkloadSettings): Promise<void> {
+    const previous = workload();
+    setWorkload(next);
+    setSavingWorkload(true);
+    try {
+      setWorkload(await port().marionStats.setWorkloadSettings(next));
+    } catch {
+      setWorkload(previous);
+      toast.error(t("stats.memory.saveFailed"));
+    } finally {
+      setSavingWorkload(false);
+    }
+  }
 
   async function load(background = false, range = remembered.range): Promise<void> {
     const request = ++generation;
@@ -79,6 +102,14 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
 
   onSettled(() => {
     void load();
+    port()
+      .marionStats.workloadSettings()
+      .then(
+        (settings) => {
+          if (!savingWorkload()) setWorkload(settings);
+        },
+        () => undefined,
+      );
     const refresh = createBackgroundRefresh(() => load(true));
     const unsubscribe = port().agent.onScopedEvent(({ serverId, event }) => {
       if (serverId === LOCAL_SERVER_ID && event.type === "turn-completed") refresh.request();
@@ -155,6 +186,10 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
                   selectAgent(agentId);
                 }}
                 onImport={() => openAppSettings(null, "import")}
+                memory={memory()}
+                workloadSettings={workload()}
+                savingWorkload={savingWorkload()}
+                onWorkloadSettingsChange={(next) => void saveWorkload(next)}
               />
               <footer class="stats-page-footer">
                 <span>{t("stats.footer.clock")}</span>

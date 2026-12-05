@@ -1,10 +1,12 @@
 import {
   isAgentProvider,
+  type LocalMemorySnapshot,
   type MarionStatsAgent,
   type MarionStatsDay,
   type MarionStatsModel,
   type MarionStatsProvider,
   type MarionStatsSummary,
+  type WorkloadSettings,
 } from "@marion/contracts/ipc";
 import { Badge, Button, ChartNoAxesColumnIncreasing, Cpu, FolderOpen, Trophy } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
@@ -16,6 +18,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import { UsageProviderMark } from "../usage/UsageProviderMark";
 import { usageProviderName, usageSeriesColor } from "../usage/usage-format";
 import { MessagesEmblem, StreakEmblem, TokensEmblem } from "./StatsEmblems";
+import { StatsMemoryCard } from "./StatsMemoryCard";
 import {
   parseStatsDay,
   type StatsBarLayout,
@@ -39,6 +42,10 @@ export interface StatsDashboardProps {
   refreshing: boolean;
   onOpenAgent?: ((agentId: string) => void) | undefined;
   onImport?: (() => void) | undefined;
+  memory?: LocalMemorySnapshot | null | undefined;
+  workloadSettings?: WorkloadSettings | null | undefined;
+  savingWorkload?: boolean | undefined;
+  onWorkloadSettingsChange?: ((settings: WorkloadSettings) => void) | undefined;
 }
 
 const DAY_LONG: Intl.DateTimeFormatOptions = { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" };
@@ -532,6 +539,16 @@ export function StatsDashboard(props: StatsDashboardProps) {
             )}
           </Show>
         </div>
+      </Show>
+
+      <Show when={props.memory !== undefined || props.workloadSettings !== undefined}>
+        <StatsMemoryCard
+          memory={props.memory ?? null}
+          settings={props.workloadSettings ?? null}
+          saving={props.savingWorkload}
+          order={4}
+          onSettingsChange={props.onWorkloadSettingsChange}
+        />
       </Show>
 
       <section class="stats-card stats-rise" style={{ "--stats-order": "4" }} aria-label={t("stats.daily.title")}>

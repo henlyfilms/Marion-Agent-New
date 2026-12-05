@@ -69,6 +69,7 @@ export class MemoryHold {
   held(agentId: string): void {
     if (this.#told.has(agentId)) return;
     this.#told.add(agentId);
+    if (this.#memory?.quietHolds) return;
     const message = this.#memory?.hostedPlan
       ? sourceText("error.agent.lowMemory")
       : sourceText("error.agent.lowMemoryServer");
@@ -90,7 +91,7 @@ export class MemoryHold {
     const level = this.#memory?.level() ?? "ok";
     if (level !== "critical") this.#criticalReleased = false;
     const critical = level === "critical" && !this.#criticalReleased;
-    if (!this.#releasing && level !== "ok") {
+    if (!this.#releasing && level !== "ok" && !this.#memory?.quietHolds) {
       this.#releasing = true;
       const releases = [this.#hooks.releaseQuietBackgroundThreads()];
       if (critical || this.#told.size > 0) {

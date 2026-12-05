@@ -224,6 +224,10 @@ import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import { LINUX_COMPUTER_SETTINGS_FILE, LinuxComputerService, linuxComputersStore } from "./linux-computer-service";
 import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./linux-wayland-output";
+import { LocalRamGuard } from "./local-memory/local-ram-guard";
+import { memoryPressureReader } from "./local-memory/memory-pressure";
+import { ollamaModelsReader } from "./local-memory/ollama-models";
+import { WORKLOAD_SETTINGS_FILE, WorkloadSettingsStore } from "./local-memory/workload-settings-store";
 import { LocalPerson } from "./local-person";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import { LocalSignInPages } from "./local-sign-in-pages";
@@ -237,7 +241,7 @@ import { restartFromInstalledCopy } from "./mac-installed-copy";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { stageSquirrelUpdate } from "./mac-update-staging";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
-import { MachineMetricsSampler } from "./machine-metrics";
+import { MachineMetricsSampler, readMachineMemory } from "./machine-metrics";
 import {
   computerUseCoveringWindowIds,
   computerUseDesktopPoint,
@@ -467,6 +471,7 @@ const TEARDOWN_ORDER = {
   dynamicIsland: 20,
   agentDock: 20.5,
   machineAlerts: 21,
+  localMemory: 21.5,
   themePalettes: 22,
   providerAccountsHost: 27,
   providerHostSignIns: 28,
@@ -651,6 +656,8 @@ export interface ApplicationServices {
   trace: TraceFile;
   resourceMonitor: ResourceMonitor;
   machineAlerts: MachineAlertMonitor;
+  localMemory: LocalRamGuard;
+  workloadSettings: WorkloadSettingsStore;
   teamStore: TeamStore;
 }
 
@@ -1034,6 +1041,7 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
     () => null,
   );
+  const workloadSettings = new WorkloadSettingsStore(join(app.getPath("userData"), WORKLOAD_SETTINGS_FILE));
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
   );
@@ -1078,6 +1086,7 @@ export async function createApplicationServices({
       skillLearning.load(),
       serverTimezone.load(),
       hostTurnLimits.load(),
+      workloadSettings.load(),
       serverPersonality.load(),
       promptCacheTtl.load(),
       claudeUserSetup.load(),
@@ -1629,6 +1638,24 @@ export async function createApplicationServices({
   });
   linuxComputers.start();
   teardown.push(TEARDOWN_ORDER.linuxComputers, "the Linux computers", () => linuxComputers.dispose());
+  const localMemory = new LocalRamGuard({
+    readings: {
+      memory: () => readMachineMemory(process.platform),
+      pressure: memoryPressureReader(process.platform),
+      models: ollamaModelsReader(),
+    },
+    settings: () => workloadSettings.get(),
+    onError: (message, error) => logger.warn(message, toLogValue(error)),
+  });
+  localMemory.onSnapshot((snapshot) => {
+    for (const window of BrowserWindow.getAllWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.marionStats.memoryChanged, snapshot);
+  });
+  workloadSettings.onChange(() => {
+    Effect.runFork(localMemory.tick());
+  });
+  localMemory.start();
+  teardown.push(TEARDOWN_ORDER.localMemory, "the memory monitor", () => Effect.runPromise(localMemory.stop()));
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -1700,6 +1727,8 @@ export async function createApplicationServices({
           getSources: (options) => desktopCapturer.getSources(options),
         }),
     hostMemory: null,
+    localMemory,
+    parallelReplies: () => workloadSettings.get().parallelReplies,
     hostTurnLimits,
     agentCursorDrawn: drawsComputerUseHighlight,
     computerUseOnWayland: agentsShareDisplay && cuaDriverDrivesWayland(process.platform),
@@ -3056,6 +3085,8 @@ export async function createApplicationServices({
     trace,
     resourceMonitor,
     machineAlerts,
+    localMemory,
+    workloadSettings,
     teamStore,
   };
 }

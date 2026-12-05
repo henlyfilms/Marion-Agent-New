@@ -291,6 +291,7 @@ import {
   decodeLinuxComputerFrame,
   decodeLinuxComputerOverview,
 } from "./linux-computer-decoding";
+import { decodeLocalMemorySnapshot, decodeWorkloadSettings } from "./local-memory-decoding";
 import { decodeMacAccessResult, decodeMacAccessState, decodeMacAutomationResults } from "./mac-automation-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
@@ -818,6 +819,10 @@ const marionApi: MarionDesktopApi = {
   marionStats: bridgeGroup(IPC_ENDPOINTS.marionStats, {
     importStats: decodeMarionStatsImportResult,
     summary: decodeMarionStatsSummary,
+    memory: decodeLocalMemorySnapshot,
+    workloadSettings: decodeWorkloadSettings,
+    setWorkloadSettings: decodeWorkloadSettings,
+    memoryChanged: decodeLocalMemorySnapshot,
   }),
   screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {
     listRecent: decodeRecentScreenshotList,

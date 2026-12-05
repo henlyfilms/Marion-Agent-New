@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
-import { Effect, Result, Semaphore } from "effect";
+import { Effect, Result } from "effect";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
 import type {
@@ -18,6 +18,7 @@ import type {
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { writeClaudeMcpConfig } from "../backend/claude-client";
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
+import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
@@ -91,8 +92,8 @@ export class CoderRelay implements CoderHost {
   readonly #fullAccess: () => boolean;
   readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
-  readonly #folderTurns = new Map<string, Semaphore.Semaphore>();
   readonly #sessions = new Map<string, string>();
+  readonly #folderTurns = new CoderFolderTurns();
 
   constructor(options: CoderRelayOptions) {
     this.waiting = new ParkedCoderRequests(join(dirname(options.path), "marion-coder-waiting-v1.json"));
@@ -199,6 +200,10 @@ export class CoderRelay implements CoderHost {
       );
   }
 
+  folderBusy(folder: string): boolean {
+    return this.#folderTurns.waiting(folder);
+  }
+
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider: CoderRunStart["provider"] }> {
     return [...this.#runs.values()].map(({ runId, agentId, folder, provider }) => ({
       runId,
@@ -303,7 +308,7 @@ export class CoderRelay implements CoderHost {
     }
     const startedAt = Date.now();
     const base = { runId, label: run.label, provider: run.provider, model: run.model, folder: run.folder };
-    const execution = Effect.acquireUseRelease(
+    const launch = Effect.acquireUseRelease(
       this.#mcpConfigFile(run),
       (mcpConfigFile) =>
         this.#runner.run(
@@ -324,10 +329,13 @@ export class CoderRelay implements CoderHost {
           ? Effect.void
           : Effect.promise(() => rm(mcpConfigFile, { force: true }).catch(() => undefined)),
     );
-    const folderKey = resolve(run.folder);
-    const folderTurn = this.#folderTurns.get(folderKey) ?? Semaphore.makeUnsafe(1);
-    this.#folderTurns.set(folderKey, folderTurn);
-    const work = folderTurn.withPermit(execution).pipe(
+    const execution = this.#folderTurns.take(
+      run.folder,
+      Effect.suspend(() =>
+        controller.signal.aborted ? Effect.fail(new Error("The run stopped before it started.")) : launch,
+      ),
+    );
+    const work = execution.pipe(
       Effect.result,
       Effect.flatMap((outcome): Effect.Effect<CoderRunReport> => {
         if (Result.isFailure(outcome))
@@ -378,8 +386,6 @@ export class CoderRelay implements CoderHost {
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
-          if (![...this.#runs.values()].some(({ folder }) => resolve(folder) === folderKey))
-            this.#folderTurns.delete(folderKey);
           terminal?.();
         }),
       ),

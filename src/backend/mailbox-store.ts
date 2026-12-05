@@ -1670,6 +1670,7 @@ export class MailboxStore {
     agentId: string,
     deliveryId: string,
     taskId: string,
+    teammateRequests = false,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const delivery = this.#agentDelivery(agentId, deliveryId);
@@ -1677,8 +1678,13 @@ export class MailboxStore {
         throw new Error(sourceText("error.backend.queuedMessageUnavailable"));
       const message = this.#requireMessage(delivery.messageId);
       const recipients = this.#deliveriesOfMessage(message.id);
+      const teammateRequest =
+        teammateRequests &&
+        message.sender.kind === "agent" &&
+        message.sender.agentId !== agentId &&
+        message.replyToMessageId === null;
       if (
-        message.sender.kind !== "user" ||
+        (message.sender.kind !== "user" && !teammateRequest) ||
         message.channelId ||
         message.messaging ||
         message.taskId ||

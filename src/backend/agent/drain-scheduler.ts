@@ -124,6 +124,7 @@ export interface DrainHooks {
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
   dropRequestedNewChat(agentId: string): void;
   signInWait(agentId: string, provider: AgentProvider): void;
+  mainLaneBusy(agentId: string): void;
 }
 
 export interface TaskLanes {
@@ -612,6 +613,7 @@ export class DrainScheduler {
       (this.#heldByMachine(lane) && "machine");
     if (hold) this.#reportHold(lane, hold);
     if (hold === "active-turn") this.#settleStaleTurn(lane);
+    if (hold === "active-turn" && lane.taskId === null) this.#hooks.mainLaneBusy(lane.agentId);
     if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(lane.agentId);
     if (hold === "machine") this.#recoverIdleLane(lane);
     if (followUsageLimit && hold === "sign-in" && this.#hooks.followPendingRuntime(lane.agentId)) return true;
