@@ -29,6 +29,13 @@
   }
 }
 
+@media (max-width: 720px) and (not (display-mode: fullscreen)) {
+  .app-window > .app-frame-edge.app-frame-platform-darwin > .sidebar-compact .sidebar-topbar {
+    height: auto;
+    padding-block: calc(var(--window-buttons-bottom) + var(--marion-space-1)) var(--marion-space-1);
+  }
+}
+
 @media (min-width: 721px) {
   .app-window > .app-frame-edge > .sidebar:not(.sidebar-compact) .sidebar-topbar {
     position: relative;
@@ -57,11 +64,11 @@
   }
 
   .app-window > .window-rail:not([hidden]) ~ .app-frame-edge.app-frame-platform-darwin {
-    --top-row-controls-start: 54px;
+    --top-row-controls-start: max(54px, calc(var(--window-buttons-end) + var(--marion-space-3) - 52px));
   }
 
   .app-window > .window-rail[hidden] ~ .app-frame-edge.app-frame-platform-darwin .sidebar-topbar {
-    padding-inline-start: 94px;
+    padding-inline-start: max(94px, calc(var(--window-buttons-end) + var(--marion-space-6)));
   }
 
   @media (display-mode: fullscreen) {
@@ -1146,7 +1153,7 @@
 }
 
 .app-frame-chat-window.app-frame-platform-darwin .conversation-header {
-  padding-inline-start: 76px;
+  padding-inline-start: max(76px, calc(var(--window-buttons-end) + var(--marion-space-1)));
 }
 
 .quit-shortcut-backdrop {

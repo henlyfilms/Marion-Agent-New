@@ -44,6 +44,7 @@ import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { PrivateChatBadge } from "@marion/ui/features/agents/PrivateChatBadge";
 import { sidebarSectionResolver } from "@marion/ui/features/sidebar/sidebar-agent-order";
 import { withoutUnpinnedExecutive } from "@marion/ui/features/sidebar/sidebar-pins";
+import { stripMarkdownPreview } from "@marion/ui/features/sidebar/sidebar-preview-text";
 import {
   SIDEBAR_CHAT_ORDER_LABEL,
   SIDEBAR_CHAT_ORDERS,
@@ -82,7 +83,6 @@ import {
   type SimpleSidebarMove,
   simpleFolderAgents,
   simpleFolderLabel,
-  stripMarkdownPreview,
 } from "./simple-sidebar-order";
 import { createSimpleReorder } from "./simple-sidebar-reorder";
 
@@ -558,7 +558,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             </span>
             <span class="simple-bot-text simple-collapse-fade">
               <span class="simple-bot-name">{channel.name}</span>
-              <span class="simple-bot-preview">{channel.lastMessage?.text ?? t("app.simple.noMessages")}</span>
+              <span class="simple-bot-preview">
+                {channel.lastMessage ? stripMarkdownPreview(channel.lastMessage.text) : t("app.simple.noMessages")}
+              </span>
             </span>
           </Button>
         </LabelTooltipTrigger>

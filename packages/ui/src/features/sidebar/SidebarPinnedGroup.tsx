@@ -11,6 +11,7 @@ import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { sidebarUnreadBadge } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel } from "./sidebar-filtering";
 import { sidebarPinnedItemKey } from "./sidebar-pins";
+import { stripMarkdownPreview } from "./sidebar-preview-text";
 import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarChatItem } from "./sidebar-types";
 
@@ -59,9 +60,10 @@ export function SidebarPinnedGroup() {
               const active = () => chatIsActive(item.chat);
               const [menuOpen, setMenuOpen] = createSignal(false);
               const pinnedPreview = () => {
-                if (item.chat.kind === "agent") return item.chat.agent.preview;
+                if (item.chat.kind === "agent") return stripMarkdownPreview(item.chat.agent.preview);
                 const lastMessage = item.chat.channel.lastMessage;
-                if (lastMessage) return coordinatorText(lastMessage.author, lastMessage.text, sourceText);
+                if (lastMessage)
+                  return stripMarkdownPreview(coordinatorText(lastMessage.author, lastMessage.text, sourceText));
                 return props.channelPreviewsPending === true ? undefined : t("sidebar.channel.noMessages");
               };
               const channelWait = () => (item.chat.kind === "channel" ? props.channelWaits?.[item.chat.id] : undefined);

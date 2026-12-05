@@ -16,7 +16,6 @@ import {
   simpleFolderChatCount,
   simpleFolderDestinations,
   simpleFolderLabel,
-  stripMarkdownPreview,
 } from "./simple-sidebar-order";
 
 function agent(id: string, name: string, provider: string, executive = false): SimpleSidebarAgentItem {
@@ -154,15 +153,6 @@ describe("Simple sidebar drag reorder", () => {
         after: false,
       }),
     ).toEqual([pin("boss"), pin("y"), pin("x")]);
-  });
-});
-
-describe("stripMarkdownPreview", () => {
-  it("strips markdown syntax from sidebar message previews", () => {
-    expect(stripMarkdownPreview("Sent **GO** QA sign-off for `v0.81.11`")).toBe("Sent GO QA sign-off for v0.81.11");
-    expect(stripMarkdownPreview("### Ready\n- See [PR #31](https://example.com) and _notes_")).toBe(
-      "Ready See PR #31 and notes",
-    );
   });
 });
 

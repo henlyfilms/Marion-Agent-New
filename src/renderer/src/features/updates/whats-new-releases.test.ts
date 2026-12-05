@@ -23,6 +23,24 @@ describe("What's new release notes", () => {
     expect(summary.groups.length + summary.notices.length).toBeGreaterThan(0);
   });
 
+  it("shows the newest shipped notes when the release workflow bumps the patch past the last entry", () => {
+    const newest = newestRelease();
+    const [major, minor, patch] = newest.version.split(".").map(Number);
+    const bumped = `${major}.${minor}.${(patch ?? 0) + 1}`;
+    const selected = selectWhatsNewReleases(releases, bumped, null);
+    expect(selected.map((release) => release.version)).toEqual([newest.version]);
+    expect(summarizeWhatsNew(selected).groups.length).toBeGreaterThan(0);
+  });
+
+  it("never shows notes of a version newer than the installed one", () => {
+    const oldest = [...releases].sort((a, b) => compareReleaseVersions(a.version, b.version))[0];
+    if (!oldest) throw new Error("whats-new-releases.json has no releases.");
+    expect(selectWhatsNewReleases(releases, oldest.version, null).map((release) => release.version)).toEqual([
+      oldest.version,
+    ]);
+    expect(selectWhatsNewReleases(releases, "0.0.1", null)).toEqual([]);
+  });
+
   it("lists a release at or after the package.json version", () => {
     expect(compareReleaseVersions(newestRelease().version, packageJson.version)).toBeGreaterThanOrEqual(0);
   });
