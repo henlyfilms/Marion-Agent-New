@@ -11,6 +11,7 @@ import { SidebarAgentIndicator, SidebarWaitChip, SidebarWaitTooltip } from "./Si
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { sidebarAgentStateLabel, sidebarMessageTime, sidebarUsageResetTime } from "./sidebar-filtering";
+import { stripMarkdownPreview } from "./sidebar-preview-text";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boolean; userHidden?: boolean }) {
@@ -47,7 +48,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
     const current = state();
     return rowProps.waiting && current?.kind === "waiting" ? current : undefined;
   };
-  const detail = () => hiddenDetail() || wait()?.detail || rowProps.agent.preview;
+  const detail = () => hiddenDetail() || wait()?.detail || stripMarkdownPreview(rowProps.agent.preview);
   const labelDetail = () => (wait()?.detail ? "" : `. ${hiddenLabel()}${detail()}`);
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [rowElement, setRowElement] = createSignal<HTMLElement>();
