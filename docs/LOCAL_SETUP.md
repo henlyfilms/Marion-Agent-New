@@ -70,8 +70,72 @@ The installed app also updates itself from GitHub Releases after each merge to `
 ## Get the newest code
 
 ```bash
-cd ~/Desktop/"CLAUDE CODE"/projects/"Marion Agent" && git checkout main && git pull && bun install --frozen-lockfile
+cd ~/Desktop/"CLAUDE CODE"/projects/"Marion Agent" && git switch main && git pull --ff-only && bun install --frozen-lockfile
 ```
+
+`--ff-only` stops with an error, and changes nothing, if your `main` has commits that GitHub does
+not have. Then follow "Keep GitHub and the folder in sync" below.
+
+## Keep GitHub and the folder in sync
+
+Do each step from the repository folder. None of these steps deletes work.
+
+1. See what is not saved yet:
+
+   ```bash
+   git status --short && git log --oneline origin/main..HEAD
+   ```
+
+   The first part lists changed files. The second part lists commits that GitHub does not have.
+
+2. Put changes on a branch, never on `main`:
+
+   ```bash
+   git switch -c fix/short-name && git add -A && git commit -m "Say what changed"
+   ```
+
+3. Send the branch to GitHub:
+
+   ```bash
+   git push -u origin fix/short-name
+   ```
+
+   Then open a pull request (`gh pr create --fill`). A merge to `main` ships a new version.
+
+4. Get the changes that others merged on GitHub into your branch:
+
+   ```bash
+   git fetch --prune origin && git merge origin/main
+   ```
+
+Do not use `git push --force`, `git reset --hard` or `git clean` here. They can delete work that
+exists only on this Mac. If `git pull --ff-only` or `git merge` stops with a conflict, stop and ask
+Claude Code to resolve it on a branch.
+
+## Open the legacy Marion Agent code separately
+
+The old Marion Agent code is a different repository in its own folder:
+
+```text
+~/Desktop/CODEX/Projects/Marion Agent/            the legacy repository (read-only reference)
+~/Library/Application Support/Marion Agent/       the legacy app's data
+```
+
+Open it in its own window, so that it never mixes with this repository:
+
+```bash
+open -n -a "Visual Studio Code" ~/Desktop/CODEX/Projects/"Marion Agent"
+```
+
+To see it in Finder instead:
+
+```bash
+open ~/Desktop/CODEX/Projects/"Marion Agent"
+```
+
+Use the legacy code only to read and compare. Do not commit, pull or push in that folder, and do
+not run its app from there: it uses the legacy data folder above. This app reads legacy data only
+through the bot export importer (Settings → Import).
 
 ## Work with Claude Code in this folder
 
