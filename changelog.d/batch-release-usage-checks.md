@@ -5,3 +5,9 @@
   newer build, or status unavailable.
 - Marion Agent shows one desktop notice when a new version is ready to install. It does not show
   the notice again after a restart, and never for a canceled or replaced build.
+
+### Fixed
+
+- Agents no longer ask you each time they push a feature branch of a repository. A push to `main`,
+  a release branch or a tag, a force push, a branch delete, and a push to an unknown address
+  still ask you. GitHub deletes through `gh` now ask you too.
