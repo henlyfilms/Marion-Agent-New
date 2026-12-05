@@ -179,6 +179,62 @@ describe("CoderRelay", () => {
     expect(commands[0]?.command.environment).toMatchObject({ CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" });
   });
 
+  it("tells a headless Codex run to wait for its agents and reports one that still ran when exec exited", async () => {
+    const folder = await tempFolder();
+    const stdout = [
+      { type: "thread.started", thread_id: "session-1" },
+      {
+        type: "item.completed",
+        item: {
+          id: "c1",
+          type: "collab_tool_call",
+          tool: "spawn_agent",
+          sender_thread_id: "session-1",
+          receiver_thread_ids: ["child-1"],
+          prompt: "Update the docs",
+          status: "completed",
+          agents_states: { "child-1": { status: "running" } },
+        },
+      },
+      { type: "item.completed", item: { id: "m1", type: "agent_message", text: "Done." } },
+      { type: "turn.completed", usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } },
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n");
+    const { commands, runner } = fakeRunner([{ exitCode: 0, stdout, stderr: "" }]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder, { provider: "codex", model: "gpt-6.2-sol" }), report.finished));
+    expect(await report.promise).toMatchObject({
+      status: "completed",
+      text: "Done.",
+      unfinishedSubagents: [{ id: "child-1", label: "Update the docs", state: "running" }],
+    });
+    const args = commands[0]?.command.args ?? [];
+    expect(args[args.indexOf("-c", args.indexOf("-c") + 1) + 1]).toMatch(
+      /^developer_instructions=".*wait for each one to finish/u,
+    );
+    expect(args.at(-1)).toBe("Fix the login redirect");
+  });
+
+  it("gives a headless Gemini run the foreground rule and reports its single final result as complete", async () => {
+    const folder = await tempFolder();
+    const stdout = JSON.stringify({
+      session_id: "g-1",
+      response: "Done.",
+      stats: { tools: { totalCalls: 1, byName: { codebase_investigator: { count: 1, success: 1, fail: 0 } } } },
+    });
+    const { commands, runner } = fakeRunner([{ exitCode: 0, stdout, stderr: "" }]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder, { provider: "gemini", model: "gemini-4-neon" }), report.finished));
+    const finished = await report.promise;
+    expect(finished).toMatchObject({ status: "completed", text: "Done." });
+    expect(finished.unfinishedSubagents).toBeUndefined();
+    const args = commands[0]?.command.args ?? [];
+    expect(args[args.indexOf("-p") + 1]).toMatch(/wait for each one to finish[\s\S]*\n\nFix the login redirect$/u);
+  });
+
   it("runs in the folder, reports the answer and continues the same session next time", async () => {
     const folder = await tempFolder();
     const { commands, runner } = fakeRunner([

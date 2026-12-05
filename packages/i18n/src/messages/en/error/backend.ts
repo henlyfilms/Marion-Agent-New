@@ -34,6 +34,10 @@ export const messages = defineMessages("error.backend", {
     "This chat holds about {tokens}K tokens of active context. For a new task, ask the agent for a short checkpoint, then start a new chat with it. Old context makes each answer slower and uses more of your plan limit.",
   "error.backend.contextRotationCompacted":
     "This chat was compacted. For a new task, ask the agent for a short checkpoint, then start a new chat with it. A second compaction loses more detail.",
+  "error.backend.contextRotationAutoCompacted":
+    "Marion Agent compacted this chat once and does not compact it automatically again. Details from before the compaction can be out of date: check the live Git state and files before you trust them. For a new task, ask the agent for a short checkpoint, then start a new chat with it.",
+  "error.backend.contextReviewCheckpoint":
+    "This chat holds about {tokens}K tokens of active context. At a good stopping point, ask the agent for a short checkpoint of the work. Marion Agent advises a new chat as the context grows.",
   "error.backend.providerModelAtCapacity":
     "The model is at capacity. The provider tries again in a few minutes. To continue now, stop the turn and choose a different model.",
   "error.backend.providerRetrying":
