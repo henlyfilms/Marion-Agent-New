@@ -398,3 +398,15 @@ restarts and is replaced. These checks stay for the owner's Mac:
       runs once.
 - [ ] While an agent runs a long turn, have two other agents ask it questions. Each question runs
       in its own task thread, each asker gets one reply, and the long turn is not stopped.
+
+## Release build tracking and dictation finish time
+
+- [ ] Merge a change to `main`. Settings > Updates shows the build as queued, then building with a
+      "Usually ready by" time. When the build finishes, it shows "New update ready to install", and
+      macOS shows one Marion Agent notice for the new version. Quit and open the app: no second
+      notice comes for the same version.
+- [ ] Push twice fast so that GitHub cancels the first Release run. Settings > Updates shows the
+      newer build, or "Update build replaced". It never shows "failed", and no notice comes.
+- [ ] Run `bun scripts/voice-host-bench.ts` with Parakeet Unified EN 0.6B before and after commit
+      "Reuse decoded parts" (cold and warm, short and extended clips). Then dictate for two minutes
+      in the app and compare the time from stop to the final text.

@@ -73,7 +73,7 @@ const updateStatus = {
 } satisfies UpdateStatus;
 
 const detectedServer = {
-  id: "ollama",
+  id: "ollama-2",
   name: "Ollama",
   baseUrl: "http://127.0.0.1:11434/v1",
   models: [{ id: "qwen3" }],
@@ -304,10 +304,13 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     {
       ...updateStatus,
       releaseBuild: {
-        status: "in_progress",
+        status: "building",
+        runId: "99",
         url: "https://github.com/henlyfilms/Marion-Agent-New/actions/runs/99",
         startedAt: "2026-11-30T21:25:00Z",
         commitTitle: "Ship updates",
+        completedAt: null,
+        etaAt: "2026-11-30T21:47:00Z",
       },
     } satisfies UpdateStatus,
   ],

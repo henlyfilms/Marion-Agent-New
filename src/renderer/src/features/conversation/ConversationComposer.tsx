@@ -100,8 +100,10 @@ import { screenshotsPort } from "./screenshots-port";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import { VoiceFailureCard } from "./VoiceFailureCard";
 import {
+  connectedVoiceInputDeviceId,
   listAudioInputDevices,
   readVoiceInputDeviceId,
+  SYSTEM_DEFAULT_MICROPHONE_ID,
   type VoiceInputDeviceOption,
   writeVoiceInputDeviceId,
 } from "./voice-input-device";
@@ -333,15 +335,19 @@ export function ConversationComposer() {
   const voiceAvailable = () => true;
   const [voiceSettings, setVoiceSettings] = createSignal<VoiceSettings | null>(null);
   const [voiceStatuses, setVoiceStatuses] = createSignal<VoiceModelStatus[]>([]);
+  const microphoneNames = {
+    systemDefault: t("composer.voice.microphone.systemDefault"),
+    unnamed: (index: number) => t("composer.voice.microphone.unnamed", { index }),
+  };
   const [voiceMicrophones, setVoiceMicrophones] = createSignal<VoiceInputDeviceOption[]>([
-    { id: "", name: "System Default" },
+    { id: SYSTEM_DEFAULT_MICROPHONE_ID, name: microphoneNames.systemDefault },
   ]);
   const [selectedMicrophoneId, setSelectedMicrophoneId] = createSignal<string>(readVoiceInputDeviceId());
   let voiceMenuGeneration = 0;
   const refreshVoiceMenu = () => {
     const generation = ++voiceMenuGeneration;
     const voice = voicePort().voice;
-    void listAudioInputDevices().then((devices) => setVoiceMicrophones(devices));
+    void listAudioInputDevices(microphoneNames).then((devices) => setVoiceMicrophones(devices));
     void Promise.all([voice.getSettings(), voice.getModelStatuses()])
       .then(([settings, statuses]) => {
         if (generation === voiceMenuGeneration) setVoiceSettings(settings);
@@ -374,7 +380,7 @@ export function ConversationComposer() {
   };
   const voiceMenu = createMemo<ComposerVoiceMenu>(() => ({
     microphones: voiceMicrophones(),
-    selectedMicrophoneId: selectedMicrophoneId(),
+    selectedMicrophoneId: connectedVoiceInputDeviceId(selectedMicrophoneId(), voiceMicrophones()),
     onSelectMicrophone: selectVoiceMicrophone,
     models: selectableDictationModels(voiceSettings()?.modelId, voiceStatuses()).map((model) => ({
       id: model.id,

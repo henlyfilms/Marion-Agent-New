@@ -56,11 +56,25 @@ export function isUpdateActivePhase(phase: UpdatePhase): boolean {
   return ACTIVE_PHASES.has(phase);
 }
 
+export const RELEASE_BUILD_STATES = [
+  "queued",
+  "building",
+  "ready",
+  "failed",
+  "canceled",
+  "superseded",
+  "unavailable",
+] as const;
+export type ReleaseBuildState = (typeof RELEASE_BUILD_STATES)[number];
+
 export interface ReleaseBuildStatus {
-  status: "queued" | "in_progress";
+  status: ReleaseBuildState;
+  runId: string;
   url: string;
   startedAt: string;
   commitTitle: string | null;
+  completedAt: string | null;
+  etaAt: string | null;
 }
 
 export interface UpdateStatus {

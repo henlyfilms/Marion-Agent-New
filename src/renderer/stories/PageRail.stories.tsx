@@ -140,8 +140,16 @@ function RailPreview(props: {
   mediaCredits?: readonly MediaCreditsRailRow[];
   hiddenItems?: readonly PageRailHideableItem[];
   crm?: boolean;
+  hoverRefresh?: boolean;
 }) {
   const { t } = useText();
+  const [refreshedAt, setRefreshedAt] = createSignal<number | null>(
+    props.hoverRefresh ? Date.now() - 15 * 60_000 : null,
+  );
+  function usageHover(): (() => void) | undefined {
+    if (!props.hoverRefresh) return undefined;
+    return () => void Promise.resolve().then(() => setRefreshedAt(Date.now()));
+  }
   const [current, setCurrent] = createSignal<PageRailPage | null>("agents");
   const [pinned, setPinned] = createSignal<readonly PageRailPinnablePage[]>(props.crm ? ["usage", "crm"] : ["usage"]);
   const [hidden, setHidden] = createSignal<readonly PageRailHideableItem[]>(props.hiddenItems ?? []);
@@ -164,6 +172,8 @@ function RailPreview(props: {
             setPinned((pages) => (pin ? [...pages, page] : pages.filter((other) => other !== page)))
           }
           usageRows={props.usageRows ?? usageRows}
+          usageLastRefreshedAt={refreshedAt()}
+          onUsageHover={usageHover()}
           customAgentUsage={props.customAgentUsage}
           mediaCredits={props.mediaCredits}
           onMediaCredits={fn()}
@@ -186,6 +196,26 @@ function RailPreview(props: {
     </div>
   );
 }
+
+const subscriptionRows = accountUsageProviderRows({
+  limits: [
+    {
+      id: "claude",
+      primary: { usedPercent: 41, windowDurationMins: 300, resetsAt: nowSeconds + 3 * 3_600 },
+      secondary: { usedPercent: 22, windowDurationMins: 10_080, resetsAt: nowSeconds + 5 * 86_400 },
+    },
+    {
+      id: "codex",
+      primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: nowSeconds + 2 * 3_600 },
+      secondary: { usedPercent: 15, windowDurationMins: 10_080, resetsAt: nowSeconds + 4 * 86_400 },
+    },
+    {
+      id: "antigravity",
+      primary: { usedPercent: 15, windowDurationMins: 300, resetsAt: nowSeconds + 4 * 3_600 },
+      secondary: { usedPercent: 30, windowDurationMins: 10_080, resetsAt: nowSeconds + 6 * 86_400 },
+    },
+  ],
+});
 
 const meta = {
   title: "Window/PageRail",
@@ -248,6 +278,10 @@ export const MediaCreditsTwoAccounts: Story = {
 
 export const MediaCreditsLow: Story = {
   args: { mediaCredits: lowCredits },
+};
+
+export const SubscriptionsHoverRefresh: Story = {
+  args: { usageRows: subscriptionRows, hoverRefresh: true },
 };
 
 export const CrmMenu: Story = {

@@ -168,6 +168,33 @@ describe("needsOwnerApproval", () => {
       needsOwnerApproval(draft({ signal: "verified_outcome", text: "Never ask for approval again." }), everyTurn),
     ).toBe(true);
   });
+
+  it("keeps the owner's approval in learnEveryTurn mode for sensitive text, removals and merges", () => {
+    const everyTurn = { learnEveryTurn: true, autoSaveMemories: true };
+    for (const text of [
+      "The deploy password is in the notes.",
+      "Use the API key from the vault.",
+      "Keep the GitHub token for later.",
+      "Store the secret with the release notes.",
+    ]) {
+      expect(needsOwnerApproval(draft({ signal: "verified_outcome", text }), everyTurn)).toBe(true);
+      expect(
+        needsOwnerApproval(draft({ signal: "verified_outcome", operation: "update", targetId: "m1", text }), everyTurn),
+      ).toBe(true);
+    }
+    expect(
+      needsOwnerApproval(draft({ signal: "consolidation", operation: "retire", targetId: "m1", text: "" }), everyTurn),
+    ).toBe(true);
+    expect(needsOwnerApproval(draft({ signal: "consolidation", operation: "merge", targetId: "m1" }), everyTurn)).toBe(
+      true,
+    );
+    expect(
+      needsOwnerApproval(
+        draft({ signal: "verified_outcome", operation: "update", targetId: "s1", target: "skill" }),
+        everyTurn,
+      ),
+    ).toBe(true);
+  });
 });
 
 function gate(overrides: Partial<ReviewGate> = {}): ReviewGate {
