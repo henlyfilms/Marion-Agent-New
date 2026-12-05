@@ -482,6 +482,7 @@ export class InstanceTransferService {
         notifications: agent.notifications,
         ...(agent.busyMessageMode ? { busyMessageMode: agent.busyMessageMode } : {}),
         ...(agent.builderLocation ? { builderLocation: agent.builderLocation } : {}),
+        ...(agent.privateChat ? { privateChat: agent.privateChat } : {}),
         ...(agent.taskLimit === undefined ? {} : { taskLimit: agent.taskLimit }),
         skills,
         files,
@@ -1812,6 +1813,7 @@ export class InstanceTransferService {
               notifications: source.notifications,
               ...(source.busyMessageMode ? { busyMessageMode: source.busyMessageMode } : {}),
               ...(source.builderLocation ? { builderLocation: source.builderLocation } : {}),
+              ...(source.privateChat ? { privateChat: source.privateChat } : {}),
               ...(source.taskLimit === undefined ? {} : { taskLimit: source.taskLimit }),
               ...(isAvatarColor(source.chatColor) ? { chatColor: source.chatColor } : {}),
             })

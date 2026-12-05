@@ -252,6 +252,9 @@ export const messages = defineMessages("agentSettings", {
     "Computer Use and the Marion Agent browser are not limited; you can turn Computer Use off below.",
   "agentSettings.computerUse.title": "Computer Use",
   "agentSettings.computerUse.description": "Let this agent control apps on this computer",
+  "agentSettings.privateChat.title": "Private chat",
+  "agentSettings.privateChat.description":
+    "Hide this agent from other agents. They cannot see, message or change it, and it works alone.",
   "agentSettings.automation.title": "Local scripts",
   "agentSettings.automation.description":
     "Let scripts on the host send messages, run routines, answer questions, and accept or decline approvals",

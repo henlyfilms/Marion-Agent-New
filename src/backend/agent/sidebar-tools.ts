@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
-import type { SidebarLayoutAction } from "@marion/contracts/ipc";
+import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { SidebarLayoutStore } from "../sidebar-layout-store";
@@ -34,6 +34,7 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
   sidebar: AgentSidebar | null,
   agentIds: () => ReadonlySet<string>,
   channelIds: () => ReadonlySet<string>,
+  visibleLayout: (layout: SidebarLayoutSnapshot) => SidebarLayoutSnapshot = (layout) => layout,
 ) {
   let action: SidebarLayoutAction | null;
   switch (tool) {
@@ -70,5 +71,5 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
   const layout = action
     ? yield* sidebar.mutate(action, new Set([...agentIds(), ...channelIds()])).pipe(toToolOperationFailed)
     : sidebar.getSnapshot();
-  return marionToolResult(layout);
+  return marionToolResult(visibleLayout(layout));
 });

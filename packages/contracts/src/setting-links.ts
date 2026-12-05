@@ -51,6 +51,7 @@ export const SETTING_LINK_SCOPES = {
   "agent.notification-level": "agent",
   "agent.access": "agent",
   "agent.computer-use": "agent",
+  "agent.private-chat": "agent",
   "agent.local-scripts": "agent",
   "agent.folders": "agent",
   "agent.busy-message": "agent",

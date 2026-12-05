@@ -71,6 +71,7 @@ const Agent = Schema.Struct({
   notifications: Schema.Boolean,
   busyMessageMode: Schema.optionalKey(guarded(isBusyMessageMode)),
   builderLocation: Schema.optionalKey(guarded(isBuilderLocation)),
+  privateChat: Schema.optionalKey(Schema.Boolean),
   taskLimit: Schema.optionalKey(guarded(isAgentTaskLimit)),
   skills: Schema.Array(text(512)).check(Schema.isMaxLength(INPUT_LIMITS.agentSkills)),
   files: Schema.NullOr(text(512)),

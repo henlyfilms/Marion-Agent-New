@@ -13,6 +13,7 @@ import {
   agentAutomationAllowed,
   agentComputerUseEnabled,
   agentMemoryEnabled,
+  agentPrivateChatEnabled,
   agentQuickAcknowledgementEnabled,
   COMPUTER_USE_MCP_SERVER_NAME,
   DEFAULT_AGENT_MEMORY_LIMIT,
@@ -546,6 +547,11 @@ export function developerInstructions(
         ]
       : []),
     builderInstruction(agent),
+    ...(agentPrivateChatEnabled(agent)
+      ? [
+          "Your chat is private, set by the owner. Other agents cannot see you, message you, or change you, and you cannot list, message, change, or start work for other agents or channels. Do all work yourself.",
+        ]
+      : []),
     ...(unreachable.length
       ? [
           `The user already added these folders in your settings, but this Mac does not let Marion Agent open them now: ${unreachable.join(", ")}. Do not ask the user to add them again. Tell the user to allow Marion Agent in System Settings > Privacy & Security > Files and Folders (or Full Disk Access), or to check that the folder still exists, and then send the next message.`,

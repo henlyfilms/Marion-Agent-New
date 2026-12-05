@@ -91,6 +91,7 @@
 @import "@marion/ui/features/browser/browser-profiles.css";
 @import "@marion/ui/features/vault/vault.css";
 @import "@marion/ui/features/agents/agent-delete-undo-toast.css";
+@import "@marion/ui/features/agents/private-chat-badge.css";
 @import "@marion/ui/features/updates/whats-new.css";
 @import "@marion/ui/features/updates/update-required.css";
 @import "@marion/ui/features/crm/crm.css";

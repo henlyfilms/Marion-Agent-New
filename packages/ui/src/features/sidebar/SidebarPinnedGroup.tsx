@@ -2,6 +2,7 @@ import { coordinatorText } from "@marion/contracts/coordinator-text";
 import { Badge, buttonVariants, ContextMenu } from "@marion/ui";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
+import { PrivateChatBadge } from "../agents/PrivateChatBadge";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "./SidebarAgentIndicator";
@@ -81,9 +82,10 @@ export function SidebarPinnedGroup() {
                     ? t("sidebar.pinned.channelWithState", { name: name(), state: stateLabel() })
                     : t("sidebar.pinned.channel", { name: name() });
                 }
-                return stateLabel()
+                const label = stateLabel()
                   ? t("sidebar.pinned.agentWithState", { name: name(), state: stateLabel() })
                   : t("sidebar.pinned.agent", { name: name() });
+                return item.chat.agent.privateChat ? `${label}. ${t("agent.privateChat.badge")}` : label;
               };
               return (
                 <li
@@ -148,9 +150,14 @@ export function SidebarPinnedGroup() {
                                   agentState={() => props.agentStates[agent().id]}
                                 />
                                 <span class="agent-row-copy sidebar-pinned-copy">
-                                  <strong class="sidebar-pinned-name" title={name()}>
-                                    {name()}
-                                  </strong>
+                                  <span class="sidebar-pinned-name-line">
+                                    <strong class="sidebar-pinned-name" title={name()}>
+                                      {name()}
+                                    </strong>
+                                    <Show when={agent().privateChat}>
+                                      <PrivateChatBadge class="sidebar-pinned-private" />
+                                    </Show>
+                                  </span>
                                   <Show when={agent().title.trim()}>
                                     {(label) => (
                                       <Badge class="sidebar-pinned-title" title={label()}>

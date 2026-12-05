@@ -286,6 +286,15 @@ export const Populated: Story = {
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
 };
 
+export const PrivateChat: Story = {
+  args: {
+    agents: sidebarAgents.map((agent) =>
+      agent.id === "research" || agent.id === "sales" ? { ...agent, privateChat: true } : agent,
+    ),
+  },
+  decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],
+};
+
 export const RecentActivity: Story = {
   args: { chatOrder: "recent", pinnedItems: pinnedOne },
   decorators: [(Story) => <div style={{ width: "280px", height: "100vh" }}>{Story()}</div>],

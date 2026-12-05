@@ -313,6 +313,13 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
       "Let this agent see the screen and control apps on this computer. It does not show if Computer Use is ready: computer-use.permissions does.",
     words: "control apps click screen mouse keyboard desktop automation",
   },
+  "agent.private-chat": {
+    title: "Private chat",
+    place: `${AGENT} > Permissions`,
+    about:
+      "Hide this agent from other agents: they cannot list, message or change it, and it cannot reach them. Only the user can turn it on or off here.",
+    words: "private locked lock isolate isolation hidden solo alone secret",
+  },
   "agent.local-scripts": {
     title: "Local scripts",
     place: `${AGENT} > Permissions`,

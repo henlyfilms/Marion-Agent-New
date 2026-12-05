@@ -155,6 +155,9 @@ export const messages = defineMessages("error.backend", {
   "error.backend.recipientDeleting": "The recipient is being deleted. Retry after deletion finishes.",
   "error.backend.recipientHidden": "This agent is hidden. Restore it to send messages.",
   "error.backend.agentIdUnknown": "No agent has the id {id}. Get the ids from marion.list_agents, then try again.",
+  "error.backend.privateChatSolo":
+    "Your chat is private. You cannot reach other agents, and they cannot reach you. Do this work yourself, or tell the user what you cannot do.",
+  "error.backend.privateChatOwnerOnly": "Only the user can turn private chat on or off, in the agent's settings.",
   "error.backend.agentIdNear":
     "No agent has the id {id}. Agent {name} has the id {nearId}, which is almost the same. If you mean that agent, try again with its id.",
   "error.backend.replyReferenceUnknown":

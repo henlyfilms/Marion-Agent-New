@@ -101,6 +101,12 @@ export const WorkspaceOnlyFolders: Story = {
     folders: storyFolderCalls(),
   },
 };
+export const PrivateChat: Story = {
+  args: {
+    agent: { ...STORY_AGENT, privateChat: true },
+    privateChatEditable: true,
+  },
+};
 export const AskFirst: Story = { args: { agent: { ...STORY_AGENT, access: "full" }, autoApprove: false } };
 export const SteersWhileWorking: Story = { args: { agent: { ...STORY_AGENT, busyMessageMode: "steer" } } };
 export const SteerUnsupportedProvider: Story = {

@@ -308,6 +308,7 @@ import type {
   PersonalToolsHost,
 } from "./agent/personal-tools";
 import { PlanContinuation } from "./agent/plan-continuation";
+import { reachableForPrivateChat } from "./agent/private-chat-guard";
 import { ProfileClients } from "./agent/profile-clients";
 import {
   GenerationUsageLimitError,
@@ -2547,7 +2548,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const index = layout.agentOrder.indexOf(id);
       return index === -1 ? Number.MAX_SAFE_INTEGER : index;
     };
-    const members = this.listAgents()
+    const members = reachableForPrivateChat(agentId, this.listAgents())
       .filter((agent) => agent.id !== agentId && layout.agentAssignments[agent.id] === section.id)
       .sort((a, b) => rank(a.id) - rank(b.id))
       .slice(0, MAX_SECTION_TEAMMATES)
@@ -4046,6 +4047,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     initiatingAgentId?: string,
     queueWhileBusy = true,
   ): Effect.Effect<AgentSummary, AgentLifecycleFailed> {
+    if (initiatingAgentId !== undefined && input.privateChat !== undefined)
+      return Effect.fail(
+        new AgentLifecycleFailed({
+          operation: "updateAgent",
+          cause: new AgentSettingsRefused(sourceText("error.backend.privateChatOwnerOnly")),
+        }),
+      );
     return this.#endpoints
       .runExclusive(() => {
         const before = this.#store.get(input.agentId);
