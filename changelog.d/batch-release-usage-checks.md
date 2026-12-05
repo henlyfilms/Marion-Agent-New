@@ -13,3 +13,6 @@
   still ask you. GitHub deletes through `gh` now ask you too.
 - The microphone menu of the dictation button now marks System default when the saved microphone
   is unplugged, and names unlabeled microphones in order.
+- Long local dictation finishes sooner after you stop. Marion Agent no longer decodes the whole
+  recording again: it reuses the text of each 30-second part that the live preview already
+  decoded, and decodes only the new audio.

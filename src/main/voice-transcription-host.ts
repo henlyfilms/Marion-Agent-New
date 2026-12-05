@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type {
@@ -30,6 +31,7 @@ const SPEECH_DETECTOR_CONFIG = {
   maxSpeechDuration: 20,
 };
 const SPEECH_BUFFER_SECONDS = 30;
+const PART_TEXT_CACHE_LIMIT = 48;
 
 interface RecognizerConfig {
   featConfig: { sampleRate: number; featureDim: number };
@@ -337,8 +339,61 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<string> {
   const samples = trimmed ?? recording;
   const parts = splitIntoParts(samples, loaded.engine === "nemo-transducer" ? TRANSDUCER_PARTS : WINDOWED_PARTS);
   const padEnd = loaded.engine === "whisper" && trimmed !== undefined;
+  const scope = [loaded.key, loaded.language, padEnd ? "padded" : "plain"].join("\n");
+  return transcribeParts(parts, scope, partTexts, (part) => decode(loaded, padEnd ? withEndSilence(part) : part));
+}
+
+export class PartTextCache {
+  readonly #limit: number;
+  readonly #entries = new Map<string, string>();
+
+  constructor(limit = PART_TEXT_CACHE_LIMIT) {
+    this.#limit = limit;
+  }
+
+  get(key: string): string | undefined {
+    const text = this.#entries.get(key);
+    if (text === undefined) return undefined;
+    this.#entries.delete(key);
+    this.#entries.set(key, text);
+    return text;
+  }
+
+  set(key: string, text: string): void {
+    this.#entries.delete(key);
+    this.#entries.set(key, text);
+    for (const oldest of this.#entries.keys()) {
+      if (this.#entries.size <= this.#limit) break;
+      this.#entries.delete(oldest);
+    }
+  }
+}
+
+const partTexts = new PartTextCache();
+
+function partKey(scope: string, part: Float32Array): string {
+  const digest = createHash("sha256")
+    .update(new Uint8Array(part.buffer, part.byteOffset, part.byteLength))
+    .digest("base64");
+  return `${scope}\n${part.length}\n${digest}`;
+}
+
+export async function transcribeParts(
+  parts: readonly Float32Array[],
+  scope: string,
+  cache: PartTextCache,
+  decodePart: (part: Float32Array) => Promise<string>,
+): Promise<string> {
   let text = "";
-  for (const part of parts) text = joinText(text, await decode(loaded, padEnd ? withEndSilence(part) : part));
+  for (const part of parts) {
+    const key = partKey(scope, part);
+    let partText = cache.get(key);
+    if (partText === undefined) {
+      partText = await decodePart(part);
+      cache.set(key, partText);
+    }
+    text = joinText(text, partText);
+  }
   return text;
 }
 
