@@ -1593,6 +1593,19 @@ export class ProviderRuntime implements ProviderPort {
     return this.status();
   }).bind(this);
 
+  readonly recheckProvider = Effect.fn("ProviderRuntime.recheckProvider")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (this.#off.has(provider)) return;
+    if (!this.#clients.has(provider)) {
+      yield* this.refreshProvider(provider);
+      return;
+    }
+    if (this.#hooks.isProviderBusy(provider)) return;
+    yield* this.#reprobeProvider(provider);
+  }).bind(this);
+
   readonly #startProvider = Effect.fn("ProviderRuntime.startProvider")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,

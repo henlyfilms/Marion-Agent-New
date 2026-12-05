@@ -425,6 +425,7 @@ export interface MarionToolRouterHooks {
   providerVersion(provider: AgentProvider): string | null;
   readCoderQuota?(provider: AgentProvider, model: string): Effect.Effect<QuotaReading>;
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
+  refreshProviderStatus?(provider: AgentProvider): Effect.Effect<void>;
   settleCoderRun?(agentId: string, recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
   coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
   agentFolderRefusal?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null>;
@@ -2178,6 +2179,8 @@ export class MarionToolRouter {
         ownerFullAccess: this.#approvalAutomation.fullAccess(),
         executionThreadId,
         providerState,
+        refreshProvider: (provider: CoderProvider) =>
+          this.#hooks.refreshProviderStatus?.(CODER_DEFAULTS[provider].agentProvider) ?? Effect.void,
         ...(this.#hooks.readCoderQuota
           ? {
               readQuota: (provider: CoderProvider, model: string) =>

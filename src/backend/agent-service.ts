@@ -2237,6 +2237,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
         readCoderQuota: (provider, model) => this.#readQuota({ provider, model, accountId: null }),
+        refreshProviderStatus: (provider) =>
+          this.#providers.recheckProvider(provider).pipe(
+            Effect.asVoid,
+            Effect.catch(() => Effect.void),
+          ),
         coderUsageLimit: (provider, model) => {
           const limit = usageLimitOf({ provider, model });
           const resetSeconds = this.#usageLimits.resetsAt(limit);

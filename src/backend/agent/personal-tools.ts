@@ -132,19 +132,22 @@ export interface ParkedCoderRequest {
 }
 
 const startCloudSessionToolSchema = z.strictObject({
-  folder: z
-    .string()
-    .trim()
-    .min(1)
-    .max(INPUT_LIMITS.path)
-    .describe("A clone of the GitHub repository: an absolute path inside your folders, or a folder name."),
-  goal: z.string().trim().min(1).max(PROMPT_LIMIT).describe("The task for the Claude cloud session."),
   repo: z
     .string()
     .trim()
     .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u)
     .optional()
-    .describe("The exact GitHub owner/name. Required before requesting approval."),
+    .describe("The exact GitHub owner/name. Give it whenever you know it; Marion Agent then needs no local clone."),
+  goal: z.string().trim().min(1).max(PROMPT_LIMIT).describe("The task for the Claude cloud session."),
+  folder: z
+    .string()
+    .trim()
+    .min(1)
+    .max(INPUT_LIMITS.path)
+    .optional()
+    .describe(
+      "Optional. A local clone of the repository in your folders. Leave it out to let Marion Agent use its own fresh GitHub checkout.",
+    ),
 });
 
 const requestAppConnectionToolSchema = z.strictObject({
@@ -188,7 +191,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: START_CLOUD_SESSION_TOOL,
     description:
-      "Request a Claude Opus 5.5 Medium cloud session in Auto mode for an exact GitHub repository. Pass repo and a matching clone in one of your folders. Marion Agent must verify the GitHub-only route and effective settings before asking the owner to approve each start. The call reports any failed check or returns the session link.",
+      "Start a Builder in the cloud: a Claude Opus 5.5 Medium session in Auto mode on claude.ai for an exact GitHub repository. Pass repo (owner/name); a local folder is optional. Marion Agent checks the Claude sign-in, Auto mode, and GitHub access before it asks the owner to approve each start. Use this, not a local run, when the owner asks for cloud work or your Builder location is Cloud. The call reports any failed check or returns the session link.",
     shape: startCloudSessionToolSchema.shape,
   },
   {
@@ -274,13 +277,16 @@ export class CloudLaunchFailed extends Schema.TaggedError<CloudLaunchFailed>()("
   retryable: Schema.Boolean,
 }) {}
 
+export interface CloudLaunchPlan {
+  folder: string;
+  repo: string;
+  managed: boolean;
+  fingerprint: string;
+}
+
 export interface CloudSessionHost {
-  preflight(input: { folder: string; repo: string | null }): Effect.Effect<void, CloudLaunchFailed>;
-  launch(input: {
-    folder: string;
-    goal: string;
-    repo: string | null;
-  }): Effect.Effect<{ url: string }, CloudLaunchFailed>;
+  preflight(input: { folder: string | null; repo: string | null }): Effect.Effect<CloudLaunchPlan, CloudLaunchFailed>;
+  launch(input: { plan: CloudLaunchPlan; goal: string }): Effect.Effect<{ url: string }, CloudLaunchFailed>;
 }
 
 export interface PersonalToolsHost {
@@ -295,6 +301,7 @@ export interface PersonalToolContext {
   ownerFullAccess: boolean;
   executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
+  refreshProvider?(provider: CoderProvider): Effect.Effect<void>;
   readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
   approve(reason: string, reconciliation?: true): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
@@ -310,6 +317,19 @@ export interface PersonalToolContext {
 }
 
 const REPORT_TEXT_LIMIT = 6000;
+
+const refreshUnreadyProviders = Effect.fn("PersonalTools.refreshUnreadyProviders")(function* (
+  providers: readonly CoderProvider[],
+  context: PersonalToolContext,
+) {
+  const refresh = context.refreshProvider;
+  if (!refresh) return;
+  for (const provider of new Set(providers)) {
+    const status = context.providerState(provider).status;
+    if (status?.off || status?.state === "available") continue;
+    yield* refresh(provider);
+  }
+});
 
 const coderDispatchLocks = new WeakMap<CoderHost, Semaphore.Semaphore>();
 
@@ -420,6 +440,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   if (prior && (!resume || (prior.wakeAt !== null && prior.wakeAt > Date.now())))
     return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
   const discard = () => host.coder.discardParked?.(context.agent.id, runId) ?? Effect.void;
+  yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
   const primary = decideCoderRun(input, context.providerState(input.provider, input.model));
   if (primary.kind === "refuse" && primary.reason !== "limited") {
     if (parked) yield* discard();
@@ -721,33 +742,42 @@ function toolFailureText(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(function* (
-  params: DynamicToolCallParams,
+export interface CloudBuilderRequest {
+  repo: string | null;
+  folder: string | null;
+  goal: string;
+}
+
+export const runCloudBuilder = Effect.fn("PersonalTools.runCloudBuilder")(function* (
+  input: CloudBuilderRequest,
   host: PersonalToolsHost,
   context: PersonalToolContext,
 ) {
-  const parsed = startCloudSessionToolSchema.safeParse(params.arguments ?? {});
-  if (!parsed.success)
-    return marionToolFailure(`The start_cloud_session request is not valid: ${parsed.error.message}`);
-  const input = parsed.data;
   const { model, effort } = CLAUDE_CLOUD_SETTINGS;
+  yield* refreshUnreadyProviders(["claude"], context);
   const claude = decideCoderRun({ provider: "claude", model, effort }, context.providerState("claude", model));
   if (claude.kind === "refuse") return marionToolFailure(claude.message);
-  const access = yield* coderFolder(input.folder, context);
-  if ("error" in access) return marionToolFailure(access.error);
-  const resolved = access;
-  const target = { folder: resolved.folder, repo: input.repo ?? null };
-  const preflight = yield* Effect.result(host.cloud.preflight(target));
+  let folder: string | null = null;
+  let needsGrant = false;
+  if (input.folder !== null) {
+    const access = yield* coderFolder(input.folder, context);
+    if ("error" in access) return marionToolFailure(access.error);
+    folder = access.folder;
+    needsGrant = access.needsGrant;
+  }
+  const preflight = yield* Effect.result(host.cloud.preflight({ folder, repo: input.repo }));
   if (Result.isFailure(preflight)) return marionToolFailure(context.redact(preflight.failure.detail));
-  const launch = `Start a Claude Opus 5.5 Medium cloud session in Auto mode for ${input.repo} from ${resolved.folder}: ${input.goal.slice(0, 400)}`;
+  const plan = preflight.success;
+  const source = plan.managed ? "a fresh GitHub checkout" : plan.folder;
+  const launch = `Start a Builder in the cloud: Claude Opus 5.5 Medium in Auto mode on claude.ai for ${plan.repo} (from ${source}): ${input.goal.slice(0, 400)}`;
   const answer = yield* context.approve(
-    resolved.needsGrant ? folderGrantRequest(context.agent.name, resolved.folder, launch) : launch,
+    needsGrant && folder !== null ? folderGrantRequest(context.agent.name, folder, launch) : launch,
   );
   if (answer !== "accept")
     return marionToolFailure("The owner did not approve the cloud session. Do not retry it in this turn.");
-  if (resolved.needsGrant) {
-    const refusal = yield* context.grantFolder(resolved.folder);
-    if (refusal !== null) return marionToolFailure(folderRefusalText(refusal, resolved.folder));
+  if (needsGrant && folder !== null) {
+    const refusal = yield* context.grantFolder(folder);
+    if (refusal !== null) return marionToolFailure(folderRefusalText(refusal, folder));
   }
   const card = startWorkRun({
     id: randomUUID().slice(0, 8),
@@ -756,13 +786,13 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
     model,
     effort,
     title: context.redact(input.goal),
-    folder: resolved.folder,
-    step: input.repo ? { kind: "launch-repo", detail: input.repo } : { kind: "launch-folder", detail: resolved.folder },
+    folder: plan.managed ? null : plan.folder,
+    step: { kind: "launch-repo", detail: plan.repo },
   });
   context.showWorkRun(card);
   const launched = yield* Effect.result(
     host.cloud
-      .launch({ ...target, goal: input.goal })
+      .launch({ plan, goal: input.goal })
       .pipe(
         Effect.onInterrupt(() =>
           Effect.sync(() => context.showWorkRun(endWorkRun(card, { status: "stopped", error: null }))),
@@ -781,9 +811,27 @@ const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(fun
   context.showWorkRun(endWorkRun(card, { status: "completed", error: null, url: launched.success.url }));
   return marionToolResult({
     status: "started",
+    location: "cloud",
+    repo: plan.repo,
     url: launched.success.url,
-    note: "The session runs on claude.ai. Give the owner the link in your answer.",
+    note: "The Builder runs in the cloud on claude.ai, not on this Mac. Give the owner the link in your answer.",
   });
+});
+
+const handleStartCloudSession = Effect.fn("PersonalTools.startCloudSession")(function* (
+  params: DynamicToolCallParams,
+  host: PersonalToolsHost,
+  context: PersonalToolContext,
+) {
+  const parsed = startCloudSessionToolSchema.safeParse(params.arguments ?? {});
+  if (!parsed.success)
+    return marionToolFailure(`The start_cloud_session request is not valid: ${parsed.error.message}`);
+  const input = parsed.data;
+  return yield* runCloudBuilder(
+    { repo: input.repo ?? null, folder: input.folder ?? null, goal: input.goal },
+    host,
+    context,
+  );
 });
 
 function handleRequestAppConnection(params: DynamicToolCallParams, context: PersonalToolContext): MarionToolResponse {

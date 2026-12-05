@@ -1767,7 +1767,13 @@ export async function createApplicationServices({
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
     },
-    personalTools: { coder: coderRelay, cloud: createClaudeCloudHost() },
+    personalTools: {
+      coder: coderRelay,
+      cloud: createClaudeCloudHost({
+        gitEnvironment: () => githubConnector.agentEnvironment(process.env),
+        checkoutRoot: join(app.getPath("userData"), "provider-state", "cloud-checkouts"),
+      }),
+    },
     linuxComputer: linuxComputers.toolsHost,
     mcpServerKeys: {
       authorization: (mcpServerId) => (mcpServerId === MARION_LIFE_MCP_SERVER_ID ? marionLifeKey.get() : null),

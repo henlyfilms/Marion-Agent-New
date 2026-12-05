@@ -4,7 +4,15 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
-import { cloudSessionUrl, cloudSupportFromHelp, repositoryFromRemote } from "./cloud-session-cli";
+import {
+  autoModeConfigReadable,
+  cloudAuthFromStatus,
+  cloudSessionUrl,
+  cloudSettingsSupportedFromHelp,
+  cloudSupportFromHelp,
+  managedCheckoutFolder,
+  repositoryFromRemote,
+} from "./cloud-session-cli";
 import { type CoderCommand, type CoderProcessResult, coderCommand, parseCoderOutput } from "./coder-cli";
 import { CoderRelay } from "./coder-relay";
 
@@ -322,5 +330,33 @@ describe("Claude cloud sessions", () => {
     expect(repositoryFromRemote("git@github.com:henlyfilms/Marion-Agent-New.git")).toBe("henlyfilms/Marion-Agent-New");
     expect(repositoryFromRemote("https://github.com/henlyfilms/site")).toBe("henlyfilms/site");
     expect(repositoryFromRemote("https://other.example/github.com/henlyfilms/site")).toBeNull();
+  });
+
+  it("reads the cloud settings, sign-in and Auto mode that Claude Code 2.1.337 reports", () => {
+    const help = [
+      "  --cloud [description|session_id|url]  Create a cloud session with the given",
+      "  --effort <level>                      Effort level for the current session",
+      "  --model <model>                       Model for the current session. Use an",
+      "  --permission-mode <mode>              Permission mode to use for the session",
+      '                                        (choices: "acceptEdits", "auto",',
+      '                                        "bypassPermissions", "manual",',
+      '                                        "dontAsk", "plan")',
+      "  --permission-prompts <target>         Who answers permission prompts with",
+    ].join("\n");
+    expect(cloudSettingsSupportedFromHelp(help)).toBe(true);
+    expect(cloudSettingsSupportedFromHelp(help.replace('"auto",', '"manual",'))).toBe(false);
+    expect(cloudSettingsSupportedFromHelp(help.replace("--effort <level>", "--level"))).toBe(false);
+    expect(
+      cloudAuthFromStatus('{\n  "loggedIn": true,\n  "authMethod": "oauth_token",\n  "apiProvider": "firstParty"\n}'),
+    ).toEqual({ kind: "signed-in" });
+    expect(cloudAuthFromStatus('Command failed\n{"loggedIn": false}')).toEqual({ kind: "signed-out" });
+    expect(cloudAuthFromStatus('{"loggedIn": true, "apiProvider": "bedrock"}')).toEqual({
+      kind: "other-provider",
+      provider: "bedrock",
+    });
+    expect(cloudAuthFromStatus("error: unknown command 'auth'")).toEqual({ kind: "unknown" });
+    expect(autoModeConfigReadable('{\n  "allow": []\n}')).toBe(true);
+    expect(autoModeConfigReadable("error: unknown command 'auto-mode'")).toBe(false);
+    expect(managedCheckoutFolder("/data", "HenlyFilms/Marion-Agent-New")).toBe("/data/henlyfilms__marion-agent-new");
   });
 });

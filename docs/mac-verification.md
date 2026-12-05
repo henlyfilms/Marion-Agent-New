@@ -184,11 +184,18 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       other provider runs.
 - [ ] Two `ask_coder` runs in the same folder: both run, and the second card says "run 2 in this
       folder". A run of more than 30 minutes is not stopped.
-- [ ] `start_cloud_session` with Finder's minimal PATH finds the same Claude executable as other
-      Claude features. A missing CLI, unsupported CLI, missing or mismatched GitHub origin, or
-      unverified GitHub-only access or Auto with Opus 5.5 at Medium effort gives an error before
-      approval. Declined approval or a failed recheck starts no session. Only test a live launch
-      with separate approval for a verified GitHub-only route.
+- [ ] `start_cloud_session` with Finder's minimal PATH prefers the installed `claude` (for example
+      `~/.local/bin/claude`) over the bundled one, and uses the same executable for the checks and
+      the launch. It reads `claude auth status --json` and `claude auto-mode config` before the
+      approval card. A signed-out CLI says to run `claude auth login`. A missing CLI, a CLI without
+      `--cloud`, an unreachable repository or a mismatched origin gives an error before approval.
+      A declined approval or a failed recheck starts no session.
+- [ ] `start_cloud_session` with only `repo` (no folder) makes a fresh checkout under
+      `~/Library/Application Support/Marion Agent Next/provider-state/cloud-checkouts/` with the
+      GitHub connection, then launches from it. A private repository works when GitHub is connected
+      in Settings > Connections.
+- [ ] Owner-approved live launch: the claude.ai session runs in Auto mode with Opus 5.5 at Medium
+      effort (check the session header on claude.ai).
 - [ ] `ask_coder` with a folder path that is a symlink to a folder outside the agent's folders: the
       tool refuses it with "The owner has not given you this folder."
 - [ ] After `start_cloud_session` shows the link, `ps -ax | grep 'claude --cloud'` shows no process

@@ -91,7 +91,13 @@ const host: PersonalToolsHost = {
     start: (run) => Effect.sync(() => void started.push(run)),
   },
   cloud: {
-    preflight: () => Effect.void,
+    preflight: ({ folder, repo }) =>
+      Effect.succeed({
+        folder: folder ?? "/managed",
+        repo: repo ?? "example/project",
+        managed: folder === null,
+        fingerprint: "f",
+      }),
     launch: () => Effect.succeed({ url: "https://claude.ai/code/session_test" }),
   },
 };
@@ -141,11 +147,12 @@ function resultText(response: { success: boolean; contentItems: ReadonlyArray<{ 
 
 try {
   await step(
-    "Claude cloud uses the resolved executable and requires GitHub access, verified Auto with Opus 5.5 Medium and approval",
+    "Claude cloud verifies sign-in, Auto mode and GitHub access with the resolved executable before and after approval",
     async () => {
       const cliDir = join(root, ".local", "bin");
       const executable = join(cliDir, "claude");
       const trace = join(root, "claude-cloud-trace");
+      const fakeGitHub = join(root, "fake-github");
       mkdirSync(cliDir, { recursive: true });
       writeFileSync(
         executable,
@@ -156,146 +163,159 @@ case ":$PATH:" in
   *) exit 1 ;;
 esac
 case "$1" in
-  --version) printf '%s\\n' '2.1.332 (Claude Code)' ;;
+  --version) printf '%s\\n' '2.1.337 (Claude Code)' ;;
   --help)
     if [ -f "${trace}.no-cloud" ]; then
       printf '%s\\n' '--continue'
       exit 0
     fi
-    printf '%s\\n' '--cloud <goal>' '--permission-mode <mode> (auto)' ;;
+    printf '%s\\n' '  --cloud [description]  Create a cloud session' '  --effort <level>  Effort' '  --model <model>  Model' '  --permission-mode <mode>  Mode' '      (choices: "acceptEdits", "auto",' '      "plan")' ;;
+  auth)
+    if [ -f "${trace}.signed-out" ]; then printf '%s\\n' '{"loggedIn": false}'; exit 1; fi
+    printf '%s\\n' '{"loggedIn": true, "authMethod": "oauth_token", "apiProvider": "firstParty"}' ;;
+  auto-mode) printf '%s\\n' '{"allow": []}' ;;
   --permission-mode)
     [ "$2" = auto ] && [ "$3" = --model ] && [ "$4" = claude-opus-5-5 ] &&
     [ "$5" = --effort ] && [ "$6" = medium ] && [ "$7" = --cloud ] || exit 1
+    printf '%s\\n' "cwd=$(pwd)" >> "${trace}"
     printf '%s\\n' 'https://claude.ai/code/session_stub' ;;
   *) exit 1 ;;
 esac
 `,
         { mode: 0o755 },
       );
+      for (const repo of ["example/project", "example/other"]) {
+        const bare = join(fakeGitHub, `${repo}.git`);
+        const seed = join(root, "seed", repo);
+        mkdirSync(seed, { recursive: true });
+        execFileSync("git", ["init", "--quiet", "-b", "main", seed]);
+        execFileSync("git", [
+          "-C",
+          seed,
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "-m",
+          "seed",
+        ]);
+        execFileSync("git", ["clone", "--quiet", "--bare", seed, bare]);
+      }
+      const gitEnvironment = () => ({
+        GIT_CONFIG_COUNT: "2",
+        GIT_CONFIG_KEY_0: `url.file://${fakeGitHub}/.insteadOf`,
+        GIT_CONFIG_VALUE_0: "https://github.com/",
+        GIT_CONFIG_KEY_1: "protocol.file.allow",
+        GIT_CONFIG_VALUE_1: "always",
+      });
       execFileSync("git", ["init", "--quiet", workspace]);
       execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/example/project.git"]);
       const { PATH, MARION_CLAUDE_PATH } = process.env;
       process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
       process.env.MARION_CLAUDE_PATH = executable;
+      const checkoutRoot = join(root, "cloud-checkouts");
       const resolveStub = () => resolveClaudeCli({ bundledExecutable: null });
+      const cloudHost = (resolveCli: () => ReturnType<typeof resolveClaudeCli> = resolveStub) =>
+        createClaudeCloudHost({ resolveCli, gitEnvironment, checkoutRoot });
       const processTrace = () => readFileSync(trace, "utf8").trim().split("\n");
-      const request = {
-        ...askCoder(workspace),
-        tool: "start_cloud_session",
-        arguments: { folder: workspace, goal: "Check the layout", repo: "example/project" },
-      };
+      const launches = () => processTrace().filter((line) => line.includes("--cloud"));
       const cards: string[] = [];
+      const call = (
+        cli: ReturnType<typeof createClaudeCloudHost>,
+        answer: ToolApprovalDecision,
+        args: { repo?: string; folder?: string },
+        onApproval?: () => void,
+      ) => {
+        const toolContext = context({ ownerFullAccess: false, answer, cards });
+        const approve = toolContext.approve;
+        if (onApproval)
+          toolContext.approve = (reason) => approve(reason).pipe(Effect.tap(() => Effect.sync(onApproval)));
+        return Effect.runPromise(
+          handlePersonalTool(
+            { ...askCoder(workspace), tool: "start_cloud_session", arguments: { goal: "Check the layout", ...args } },
+            { ...host, cloud: cli },
+            toolContext,
+          ),
+        );
+      };
+      const inWorkspace = { folder: workspace, repo: "example/project" };
       try {
-        const unverified = createClaudeCloudHost(resolveStub);
-        const call = (
-          cli: ReturnType<typeof createClaudeCloudHost>,
-          answer: ToolApprovalDecision,
-          repo: string | null = "example/project",
-          onApproval?: () => void,
-        ) => {
-          const toolContext = context({ ownerFullAccess: false, answer, cards });
-          const approve = toolContext.approve;
-          if (onApproval)
-            toolContext.approve = (reason) => approve(reason).pipe(Effect.tap(() => Effect.sync(onApproval)));
-          return Effect.runPromise(
-            handlePersonalTool(
-              { ...request, arguments: { ...request.arguments, repo: repo ?? undefined } },
-              { ...host, cloud: cli },
-              toolContext,
-            ),
-          );
-        };
-        const blocked = await call(unverified, "accept");
-        assert.equal(blocked.success, false);
-        assert.match(
-          resultText(blocked),
-          /cannot confirm Claude cloud access to example\/project.*Auto mode with Opus 5\.5 at Medium effort/,
-        );
-        assert.deepEqual(cards, []);
-        assert.deepEqual(processTrace(), ["--version", "--help"]);
-        const blockedAtLaunch = await Effect.runPromise(
-          Effect.result(unverified.launch({ folder: workspace, repo: "example/project", goal: "Check the layout" })),
-        );
-        assert.equal(blockedAtLaunch._tag, "Failure");
-        assert.deepEqual(processTrace(), ["--version", "--help", "--version", "--help"]);
-
-        const missing = createClaudeCloudHost(() =>
-          resolveClaudeCli({ systemCandidates: [], bundledExecutable: null }),
-        );
-        const absent = await call(missing, "accept");
+        const missing = cloudHost(() => resolveClaudeCli({ systemCandidates: [], bundledExecutable: null }));
+        const absent = await call(missing, "accept", inWorkspace);
         assert.equal(absent.success, false);
-        assert.match(resultText(absent), /cannot find the Claude Code executable/);
+        assert.match(resultText(absent), /cannot find Claude Code on this Mac/);
         assert.deepEqual(cards, []);
 
         writeFileSync(`${trace}.no-cloud`, "");
-        const unavailable = await call(unverified, "accept");
+        const unavailable = await call(cloudHost(), "accept", inWorkspace);
         assert.equal(unavailable.success, false);
-        assert.match(resultText(unavailable), /has no --cloud option/);
+        assert.match(resultText(unavailable), /has no --cloud option\. Run `claude update`/);
         await rm(`${trace}.no-cloud`);
 
-        const verifiedStub = createClaudeCloudHost(resolveStub, (cli, target) => {
-          assert.equal(cli.executable, executable);
-          assert.equal(target.repo, "example/project");
-          assert.deepEqual(target.settings, { permissionMode: "auto", model: "claude-opus-5-5", effort: "medium" });
-          return Effect.succeed("verified");
-        });
-        const noRepo = await call(verifiedStub, "accept", null);
+        writeFileSync(`${trace}.signed-out`, "");
+        const signedOut = await call(cloudHost(), "accept", inWorkspace);
+        assert.equal(signedOut.success, false);
+        assert.match(resultText(signedOut), /signed out\. Run `claude auth login`/);
+        await rm(`${trace}.signed-out`);
+        assert.deepEqual(cards, []);
+
+        const noRepo = await call(cloudHost(), "accept", {});
         assert.equal(noRepo.success, false);
         assert.match(resultText(noRepo), /Give the exact GitHub repository/);
-        const wrongRepo = await call(verifiedStub, "accept", "example/other");
+        const wrongRepo = await call(cloudHost(), "accept", { folder: workspace, repo: "example/other" });
         assert.equal(wrongRepo.success, false);
         assert.match(resultText(wrongRepo), /origin does not match example\/other/);
-
-        execFileSync("git", ["-C", workspace, "remote", "remove", "origin"]);
-        const noOrigin = await call(verifiedStub, "accept");
-        assert.equal(noOrigin.success, false);
-        assert.match(resultText(noOrigin), /Select a clone with a GitHub origin/);
-        execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/example/project.git"]);
-
-        const noRepoAccess = createClaudeCloudHost(resolveStub, () => Effect.succeed("repo-unverified"));
-        const unauthorized = await call(noRepoAccess, "accept");
-        assert.equal(unauthorized.success, false);
-        assert.match(resultText(unauthorized), /cannot confirm a GitHub-only Claude cloud connection/);
-
-        const noSettings = createClaudeCloudHost(resolveStub, () => Effect.succeed("settings-unverified"));
-        const unconfirmedSettings = await call(noSettings, "accept");
-        assert.equal(unconfirmedSettings.success, false);
-        assert.match(resultText(unconfirmedSettings), /Auto mode with Opus 5\.5 at Medium effort/);
+        const unreachable = await call(cloudHost(), "accept", { repo: "example/missing" });
+        assert.equal(unreachable.success, false);
+        assert.match(resultText(unreachable), /cannot reach example\/missing on GitHub/);
         assert.deepEqual(cards, []);
 
         for (const answer of ["decline", "cancel"] as const) {
-          const rejected = await call(verifiedStub, answer);
+          const rejected = await call(cloudHost(), answer, inWorkspace);
           assert.equal(rejected.success, false);
           assert.match(resultText(rejected), /did not approve/);
         }
         assert.equal(cards.length, 2);
+        assert.deepEqual(launches(), []);
 
-        let checks = 0;
-        const staleVerification = createClaudeCloudHost(resolveStub, () =>
-          Effect.succeed(++checks === 1 ? "verified" : "settings-unverified"),
-        );
-        const stale = await call(staleVerification, "accept");
-        assert.equal(stale.success, false);
-        assert.match(resultText(stale), /Auto mode with Opus 5\.5 at Medium effort/);
-        assert.equal(checks, 2);
-        assert.equal(cards.length, 3);
-        const changedOrigin = await call(verifiedStub, "accept", "example/project", () => {
+        const changedOrigin = await call(cloudHost(), "accept", inWorkspace, () => {
           execFileSync("git", ["-C", workspace, "remote", "set-url", "origin", "https://github.com/example/other.git"]);
         });
         assert.equal(changedOrigin.success, false);
         assert.match(resultText(changedOrigin), /origin does not match example\/project/);
         execFileSync("git", ["-C", workspace, "remote", "set-url", "origin", "https://github.com/example/project.git"]);
-        assert.ok(processTrace().every((line) => line === "--version" || line === "--help"));
+        assert.deepEqual(launches(), []);
 
-        const started = await call(verifiedStub, "accept");
-        assert.equal(started.success, true, resultText(started));
-        assert.match(resultText(started), /https:\/\/claude\.ai\/code\/session_stub/);
-        assert.equal(cards.length, 5);
-        assert.match(cards.at(-1) ?? "", /Opus 5\.5 Medium cloud session in Auto mode for example\/project/);
-        assert.deepEqual(
-          processTrace().filter((line) => line.includes("--cloud")),
-          ["--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout"],
+        const fromFolder = await call(cloudHost(), "accept", { folder: workspace });
+        assert.equal(fromFolder.success, true, resultText(fromFolder));
+        assert.match(resultText(fromFolder), /https:\/\/claude\.ai\/code\/session_stub/);
+        assert.match(
+          cards.at(-1) ?? "",
+          /Builder in the cloud: Claude Opus 5\.5 Medium in Auto mode on claude\.ai for example\/project/,
         );
+
+        const managed = await call(cloudHost(), "accept", { repo: "example/project" });
+        assert.equal(managed.success, true, resultText(managed));
+        assert.match(cards.at(-1) ?? "", /from a fresh GitHub checkout/);
+        const managedAgain = await call(cloudHost(), "accept", { repo: "Example/Project" });
+        assert.equal(managedAgain.success, true, resultText(managedAgain));
+        assert.deepEqual(launches(), [
+          "--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout",
+          "--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout",
+          "--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout",
+        ]);
+        const folders = processTrace()
+          .filter((line) => line.startsWith("cwd="))
+          .map((line) => line.slice(4));
+        assert.deepEqual(folders, [
+          workspace,
+          join(checkoutRoot, "example__project"),
+          join(checkoutRoot, "example__project"),
+        ]);
+        return { launches: launches().length, cards: cards.length };
       } finally {
         if (PATH === undefined) delete process.env.PATH;
         else process.env.PATH = PATH;
@@ -304,6 +324,39 @@ esac
       }
     },
   );
+
+  await step("A stale signed-out status is checked again live before a Builder is refused", async () => {
+    const cards: string[] = [];
+    const before = started.length;
+    let state: "sign-in-required" | "available" = "sign-in-required";
+    let rechecks = 0;
+    const toolContext = context({ ownerFullAccess: true, answer: "accept", cards });
+    toolContext.providerState = () => ({
+      status: { id: "claude", state, message: null },
+      limited: false,
+      resetsAt: null,
+    });
+    toolContext.refreshProvider = () =>
+      Effect.sync(() => {
+        rechecks += 1;
+        state = "available";
+      });
+    const response = await Effect.runPromise(handlePersonalTool(askCoder(project), host, toolContext));
+    assert.equal(response.success, true, resultText(response));
+    assert.equal(rechecks, 1);
+    assert.equal(started.length, before + 1);
+    const stillOut = context({ ownerFullAccess: true, answer: "accept", cards });
+    stillOut.providerState = () => ({
+      status: { id: "claude", state: "sign-in-required", message: null },
+      limited: false,
+      resetsAt: null,
+    });
+    stillOut.refreshProvider = () => Effect.void;
+    const refused = await Effect.runPromise(handlePersonalTool(askCoder(project), host, stillOut));
+    assert.equal(refused.success, false);
+    assert.match(resultText(refused), /signed out/);
+    return { rechecks };
+  });
 
   await step("Full access runs the coder in a folder that the owner has not given", async () => {
     const cards: string[] = [];
