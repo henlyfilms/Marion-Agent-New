@@ -294,6 +294,21 @@ describe("one automatic compaction per Reporter chat", () => {
     expect(compaction.reserve(AGENT_ID, THREAD_ID, true)).toBe(true);
   });
 
+  it("drops the automatic compaction mark from the meter after the one compaction, and keeps manual compaction", () => {
+    const { compaction, report, compact } = setup();
+    report(130_000);
+    expect(compaction.snapshot()[0]?.usage).toMatchObject({ autoCompactAt: effectiveCompactionShare(MILLION) });
+    expect(compaction.snapshot()[0]?.usage?.autoCompactUsed).toBeUndefined();
+    compact(20_000);
+    report(40_000);
+    expect(compaction.snapshot()[0]?.usage).toMatchObject({ autoCompactAt: null, autoCompactUsed: true });
+    expect(compaction.threadSnapshot([{ id: AGENT_ID, threadId: PUBLIC_THREAD }])[0]?.usage).toMatchObject({
+      autoCompactAt: null,
+      autoCompactUsed: true,
+    });
+    expect(compaction.reserve(AGENT_ID, THREAD_ID, true)).toBe(true);
+  });
+
   it("does not use the one compaction on a failed or dropped try", () => {
     const { compaction, report, pending } = setup();
     report(130_000);

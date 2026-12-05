@@ -2314,6 +2314,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           };
         },
         settleCoderRun: (agentId, recovery) => this.recoverCoderRun(agentId, recovery),
+        builderRunsChanged: () => this.#emitRuntimeSnapshot(),
         agentFolderRefusal: (agentId, folder) => agentFolderRefusal(this.#folderGrantHost(), agentId, folder),
         grantAgentFolder: (agentId, folder) => grantAgentFolder(this.#folderGrantHost(), agentId, folder),
         coderMcpServers: (agentId) =>
@@ -2636,6 +2637,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       attention: this.#attention,
       usageLimits: this.#usageLimits,
       waitsForLimit: (agentId) => this.#waitsForLimit(agentId),
+      builderRuns: this.#personalTools?.coder.running() ?? [],
     });
   }
 

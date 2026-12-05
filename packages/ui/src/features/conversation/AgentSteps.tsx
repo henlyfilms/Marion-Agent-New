@@ -273,17 +273,28 @@ function WorkTraceIcon(props: { onOpen: () => void }) {
   );
 }
 
-export function WorkTraceButton(props: { trace: AgentStepsTrace }) {
+export interface WorkTraceOpener {
+  openedAt: () => number | null;
+  open: () => void;
+  close: () => void;
+}
+
+export function createWorkTraceOpener(): WorkTraceOpener {
   const [openedAt, setOpenedAt] = createSignal<number | null>(null);
+  return { openedAt, open: () => setOpenedAt(Date.now()), close: () => setOpenedAt(null) };
+}
+
+export function WorkTraceButton(props: { trace: AgentStepsTrace; opener?: WorkTraceOpener | undefined }) {
+  const opener = props.opener ?? createWorkTraceOpener();
   return (
     <>
-      <WorkTraceIcon onOpen={() => setOpenedAt(Date.now())} />
-      <Show when={openedAt()}>
+      <WorkTraceIcon onOpen={opener.open} />
+      <Show when={opener.openedAt()}>
         {(at) => (
           <TraceWaterfallDialog
             open
             onOpenChange={(open) => {
-              if (!open) setOpenedAt(null);
+              if (!open) opener.close();
             }}
             spans={props.trace.spans()}
             now={at()}
@@ -454,6 +465,7 @@ export function AgentStepsDisclosure(props: {
             state="completed"
             status={status()}
             toggle={{ expanded: open(), controls: panelId, onActivate: activate }}
+            onMark={props.trace ? openTrace : undefined}
           />
           {traceDialog()}
           <WorkCardCollapse open={open()} id={panelId}>

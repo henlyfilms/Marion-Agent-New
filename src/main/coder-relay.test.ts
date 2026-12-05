@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CoderRunReport, CoderRunStart } from "../backend/agent/personal-tools";
+import { classifyClaudeCliFailure, classifyClaudeSpawnError, claudeCliFailureText } from "./claude-cli-failure";
 import {
   autoModeConfigReadable,
   cloudAuthFromStatus,
@@ -256,6 +257,37 @@ describe("CoderRelay", () => {
     expect(commands[2]?.command.args).not.toContain("--resume");
   });
 
+  it("does not resume a session whose subagents did not finish, so the next run cannot replay them", async () => {
+    const folder = await tempFolder();
+    const unfinished = [
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "tool_use", id: "t1", name: "Task", input: { description: "Audit the app" } }] },
+      }),
+      claudeResult("Partly done.", "session-2"),
+    ].join("\n");
+    const { commands, runner } = fakeRunner([
+      { exitCode: 0, stdout: claudeResult("Fixed it.", "session-1"), stderr: "" },
+      { exitCode: 0, stdout: unfinished, stderr: "" },
+      { exitCode: 0, stdout: claudeResult("Checked.", "session-3"), stderr: "" },
+    ]);
+    const path = join(folder, "approvals.json");
+    const relay = new CoderRelay({ path, runner, stateDirectory: folder });
+    for (const runId of ["run1", "run2"]) {
+      const report = waitForReport();
+      await Effect.runPromise(relay.start(run(folder, { runId }), report.finished));
+      await report.promise;
+    }
+    expect(commands[1]?.command.args).toEqual(expect.arrayContaining(["--resume", "session-1"]));
+    const restarted = new CoderRelay({ path, runner, stateDirectory: folder });
+    await Effect.runPromise(restarted.load());
+    const third = waitForReport();
+    await Effect.runPromise(restarted.start(run(folder, { runId: "run3" }), third.finished));
+    await third.promise;
+    expect(commands).toHaveLength(3);
+    expect(commands[2]?.command.args).not.toContain("--resume");
+  });
+
   it("reports a failed run with the CLI error and does not retry another provider", async () => {
     const folder = await tempFolder();
     const { commands, runner } = fakeRunner([{ exitCode: 1, stdout: "", stderr: "codex: not signed in" }]);
@@ -414,5 +446,71 @@ describe("Claude cloud sessions", () => {
     expect(autoModeConfigReadable('{\n  "allow": []\n}')).toBe(true);
     expect(autoModeConfigReadable("error: unknown command 'auto-mode'")).toBe(false);
     expect(managedCheckoutFolder("/data", "HenlyFilms/Marion-Agent-New")).toBe("/data/henlyfilms__marion-agent-new");
+  });
+});
+
+describe("Claude CLI failure classes", () => {
+  it("tells a missing executable, an account policy, a sign-in problem and a lost session apart", () => {
+    const spawnMissing = Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" });
+    expect(classifyClaudeSpawnError(spawnMissing)).toBe("discovery");
+    expect(classifyClaudeCliFailure({ text: "env: node: No such file or directory", exitCode: 127 })).toBe("discovery");
+    expect(classifyClaudeCliFailure({ text: "/usr/bin/env: ‘node’: No such file or directory" })).toBe("discovery");
+    expect(classifyClaudeCliFailure({ text: "Remote sessions are disabled by your organization's policy." })).toBe(
+      "policy",
+    );
+    expect(classifyClaudeCliFailure({ text: "API Error: 403 forbidden for repository example/project" })).toBe(
+      "policy",
+    );
+    expect(classifyClaudeCliFailure({ text: "Invalid API key · Please run /login" })).toBe("auth");
+    expect(classifyClaudeCliFailure({ text: "OAuth token has expired. Please run /login" })).toBe("auth");
+    expect(classifyClaudeCliFailure({ text: "No conversation found with session ID: 1f2e" })).toBe("session-missing");
+    expect(classifyClaudeCliFailure({ text: "Claude AI usage limit reached|1767225600" })).toBe("other");
+    expect(classifyClaudeCliFailure({ text: "Something else broke" })).toBe("other");
+  });
+
+  it("never asks for a new sign-in or another provider for a discovery or policy failure", () => {
+    const discovery = claudeCliFailureText("discovery", "env: node: No such file or directory");
+    const policy = claudeCliFailureText("policy", "Remote sessions are disabled by your organization's policy.");
+    for (const text of [discovery, policy]) {
+      expect(text).not.toMatch(/auth login|codex|gemini/iu);
+      expect(text).toMatch(/does not fix it|not a sign-in problem/u);
+    }
+    expect(claudeCliFailureText("auth", "Invalid API key · Please run /login")).toMatch(/claude auth login/u);
+  });
+
+  it("reports a lost resumed session, forgets it and starts a new session on the next run", async () => {
+    const folder = await tempFolder();
+    const { commands, runner } = fakeRunner([
+      { exitCode: 0, stdout: claudeResult("Fixed it.", "session-1"), stderr: "" },
+      { exitCode: 1, stdout: "", stderr: "No conversation found with session ID: session-1" },
+      { exitCode: 0, stdout: claudeResult("Again.", "session-2"), stderr: "" },
+    ]);
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    const reports: CoderRunReport[] = [];
+    for (const runId of ["run1", "run2", "run3"]) {
+      const report = waitForReport();
+      await Effect.runPromise(relay.start(run(folder, { runId }), report.finished));
+      reports.push(await report.promise);
+    }
+    expect(commands[1]?.command.args).toEqual(expect.arrayContaining(["--resume", "session-1"]));
+    expect(reports[1]).toMatchObject({ status: "failed" });
+    expect(reports[1]?.error).toMatch(/not available to the account that is signed in now/u);
+    expect(reports[1]?.error).not.toMatch(/auth login/u);
+    expect(commands[2]?.command.args).not.toContain("--resume");
+    expect(reports[2]).toMatchObject({ status: "completed", text: "Again." });
+  });
+
+  it("names a Claude Code that cannot start as a PATH problem, not as a sign-in problem", async () => {
+    const folder = await tempFolder();
+    const runner = {
+      run: () => Effect.fail(Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" })),
+    };
+    const relay = new CoderRelay({ path: join(folder, "approvals.json"), runner, stateDirectory: folder });
+    const report = waitForReport();
+    await Effect.runPromise(relay.start(run(folder), report.finished));
+    const finished = await report.promise;
+    expect(finished.status).toBe("failed");
+    expect(finished.error).toMatch(/not a sign-in problem/u);
+    expect(finished.error).not.toMatch(/auth login/u);
   });
 });

@@ -209,6 +209,8 @@ export const messages = defineMessages("composer", {
   "composer.context.category.free": "Free space",
   "composer.context.autoAt": "Context compacts automatically at {percent}.",
   "composer.context.nativeAuto": "The provider manages automatic compaction.",
+  "composer.context.autoUsed":
+    "This chat used its one automatic compaction. It does not compact again by itself. Use Compact now when you need space.",
   "composer.compaction.estimated": "Estimated progress",
   "composer.context.noAuto": "This agent does not compact its context.",
   "composer.context.lastCompaction": "Last compaction: {before} → {after} tokens",

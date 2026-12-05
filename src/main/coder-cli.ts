@@ -15,6 +15,7 @@ import {
 import { coderUsageFromLines } from "../backend/agent/coder-usage-meter";
 import type { CoderRunUsage } from "../backend/agent/personal-tools";
 import { agentLaunchPath } from "../backend/cli";
+import { endProcessGroup } from "./process-group";
 
 const OUTPUT_HEAD_LIMIT = 2 * 1024 * 1024;
 const OUTPUT_TAIL_LIMIT = 2 * 1024 * 1024;
@@ -234,12 +235,28 @@ function runCoderChild(
     let head = "";
     let tail = "";
     let stderr = "";
+    let settled = false;
+    let groupEnded = false;
     const child = spawn(command.program, command.args, {
       cwd,
       env: { ...process.env, ...command.environment, PATH },
       stdio: ["ignore", "pipe", "pipe"],
-      signal,
+      detached: true,
     });
+    const endGroup = () => {
+      if (groupEnded) return;
+      groupEnded = true;
+      endProcessGroup(child);
+    };
+    const abort = () => endGroup();
+    const settle = (effect: Effect.Effect<CoderProcessResult, Error>) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", abort);
+      resume(effect);
+    };
+    if (signal.aborted) endGroup();
+    else signal.addEventListener("abort", abort, { once: true });
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       onStdout?.(chunk);
       if (head.length < OUTPUT_HEAD_LIMIT) head += chunk;
@@ -248,9 +265,21 @@ function runCoderChild(
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
       stderr = (stderr + chunk).slice(-ERROR_TAIL);
     });
-    child.once("error", (error) => resume(Effect.fail(error)));
+    child.once("exit", endGroup);
+    child.once("error", (error) => {
+      endGroup();
+      settle(Effect.fail(error));
+    });
     child.once("close", (exitCode) =>
-      resume(Effect.succeed({ exitCode, stdout: tail ? `${head}\n${tail}` : head, stderr })),
+      settle(
+        signal.aborted
+          ? Effect.fail(new Error("The coder run was stopped."))
+          : Effect.succeed({ exitCode, stdout: tail ? `${head}\n${tail}` : head, stderr }),
+      ),
     );
+    return Effect.sync(() => {
+      signal.removeEventListener("abort", abort);
+      endGroup();
+    });
   });
 }

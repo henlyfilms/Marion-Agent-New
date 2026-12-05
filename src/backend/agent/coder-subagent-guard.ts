@@ -165,5 +165,6 @@ export function unfinishedSubagentLines(subagents: readonly UnfinishedSubagent[]
         ? `- ${label} (started in the background; Marion Agent cannot confirm that it finished)`
         : `- ${label} (still running when the coder exited)`,
     ),
+    "Marion Agent stopped the processes that the coder left behind. The next run in this folder starts a new session, so it does not replay these subagents.",
   ];
 }

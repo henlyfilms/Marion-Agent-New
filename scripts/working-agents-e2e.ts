@@ -167,6 +167,11 @@ try {
   );
   await waitFor("the Builder process to start", () => builderCommands.length === 1);
   check("a Reporter whose Builder runs after its turn ended is working", working());
+  const builderShown = () =>
+    (agents.getRuntimeSnapshot().builderRuns ?? []).some(
+      (run) => run.agentId === agent.id && run.runId === "builder-1",
+    );
+  check("the renderer runtime snapshot names the running Builder of the Reporter", builderShown());
   Effect.runSync(
     Deferred.succeed(builderExit, {
       exitCode: 0,
@@ -177,6 +182,7 @@ try {
   await waitFor("the Builder report", () => builderReport);
   await waitFor("the Builder run to end", () => relay.running().length === 0);
   check("the working state clears when the Builder finishes", !working());
+  check("the renderer runtime snapshot drops the Builder when it finishes", !builderShown());
 
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "background" }));
   await waitFor("the second turn to end", () => turnEnds() === 2);

@@ -16,7 +16,13 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { ActivityShine } from "./ActivityShine";
-import { type AgentStep, AgentStepList, type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
+import {
+  type AgentStep,
+  AgentStepList,
+  type AgentStepsTrace,
+  createWorkTraceOpener,
+  WorkTraceButton,
+} from "./AgentSteps";
 import { shortModelLabel } from "./short-model-label";
 import {
   useWorkCardLabel,
@@ -232,6 +238,7 @@ function LiveWorkCard(props: {
   const { t } = useText();
   const cardLabel = useWorkCardLabel();
   const stepsId = createUniqueId();
+  const traceOpener = createWorkTraceOpener();
   const [stepsChoice, setStepsChoice] = createSignal<boolean>();
   const hasSteps = () => props.steps.length > 0;
   const stepsOpen = () => hasSteps() && (stepsChoice() ?? props.stepsOpenByDefault === true);
@@ -275,7 +282,8 @@ function LiveWorkCard(props: {
             size="sm"
           />
         }
-        trace={<Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>}
+        trace={<Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} opener={traceOpener} />}</Show>}
+        onMark={props.trace ? traceOpener.open : undefined}
         state="running"
         status={t("chat.workRun.status.running", { time: props.elapsed })}
         toggle={{

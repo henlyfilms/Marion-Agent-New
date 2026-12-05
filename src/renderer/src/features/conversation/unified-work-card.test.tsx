@@ -60,7 +60,7 @@ function cardHeader(): HTMLElement {
 
 describe("unified work card", () => {
   for (const provider of PROVIDERS) {
-    it(`shows a completed ${provider.name} turn with 5-hour usage and active context`, () => {
+    it(`shows a completed ${provider.name} turn with active context and no live account value`, () => {
       render(() => (
         <AgentStepsDisclosure
           steps={STEPS}
@@ -79,12 +79,14 @@ describe("unified work card", () => {
       expect(header.getByText("2 steps")).toBeTruthy();
       expect(header.getByTitle(new RegExp(`^${provider.name} · `))).toBeTruthy();
       expect(header.getByText(/^Done · /)).toBeTruthy();
-      const meters = header.getByLabelText(/5-hour session usage: 7%/);
-      expect(meters.getAttribute("aria-label")).toContain("Context: 72,300 of 1,000,000 tokens");
+      const meters = header.getByLabelText(/^Run total, cumulative:/);
+      expect(meters.getAttribute("aria-label")).toContain("Active context now: 72,300 of 1,000,000 tokens");
+      expect(meters.getAttribute("aria-label")).not.toContain("5-hour");
+      expect(header.queryByText("7%")).toBeNull();
       expect(header.getByRole("button", { name: /2 steps/ }).getAttribute("aria-expanded")).toBe("false");
     });
 
-    it(`shows a running ${provider.name} turn with a Working timer and 5-hour usage`, () => {
+    it(`shows a running ${provider.name} turn with a Working timer and the account 5-hour window`, () => {
       render(() => (
         <AgentActivityIndicator
           agent={agent(provider.id, provider.model)}
@@ -100,11 +102,14 @@ describe("unified work card", () => {
       expect(header.getByTitle(new RegExp(`^Bob · ${provider.name} · `))).toBeTruthy();
       expect(header.getByText("Reporter")).toBeTruthy();
       expect(header.getByText(/^Working · 2m 5\ds$/)).toBeTruthy();
-      expect(header.getByLabelText(/5-hour session usage: 7%/)).toBeTruthy();
+      expect(
+        header.getByLabelText(/Account 5-hour window now: 7% used by all work, not by this run alone/),
+      ).toBeTruthy();
+      expect(header.getByText("5h acct")).toBeTruthy();
     });
   }
 
-  it("shows ask_coder runs on the same card with the session 5-hour usage", () => {
+  it("shows a finished ask_coder run on the same card without the live account 5-hour value", () => {
     const run: ConversationWorkRun = {
       id: "run-1",
       kind: "coder",
@@ -126,7 +131,8 @@ describe("unified work card", () => {
     const header = within(cardHeader());
     expect(header.getByText("Fix the build")).toBeTruthy();
     expect(header.getByText("Done · 1m 31s")).toBeTruthy();
-    expect(header.getByLabelText(/5-hour session usage: 7%/)).toBeTruthy();
+    expect(header.getByLabelText(/^Run total, cumulative:/)).toBeTruthy();
+    expect(header.queryByLabelText(/5-hour/)).toBeNull();
     expect(screen.getByText("Finished")).toBeTruthy();
   });
 
@@ -229,5 +235,88 @@ describe("live work card continuity", () => {
     }
     expect(within(card).getByTitle("Reading file 239")).toBeTruthy();
     expect(within(card).getAllByRole("listitem")).toHaveLength(20);
+  });
+});
+
+const TRACE = {
+  spans: () => [
+    { id: "turn", parentId: null, name: "Bob", kind: "model" as const, start: 0, end: 4_000 },
+    { id: "read", parentId: "turn", name: "read", kind: "tool" as const, start: 100, end: 900 },
+  ],
+  keyboard: "mac" as const,
+};
+
+function builderRun(id: string): ConversationWorkRun {
+  return {
+    id,
+    kind: "coder",
+    provider: "codex",
+    title: "Fix the build",
+    status: "running",
+    startedAt: new Date(Date.now() - 5_000).toISOString(),
+    endedAt: null,
+    model: null,
+    effort: null,
+    url: null,
+    folder: null,
+    error: null,
+    steps: [],
+  };
+}
+
+function headerAvatar(): HTMLElement {
+  const avatar = cardHeader().querySelector(".work-run-avatar");
+  if (!(avatar instanceof HTMLElement)) throw new Error("The work card has no avatar.");
+  return avatar;
+}
+
+describe("work card trace", () => {
+  it("opens the trace from the Reporter avatar and from the trace button, and the heading still expands", async () => {
+    render(() => (
+      <AgentStepsDisclosure
+        steps={STEPS}
+        defaultOpen={false}
+        reporter={agent("antigravity", "gemini-4-neon")}
+        trace={TRACE}
+        facts={{ durationMs: 4_000, failed: 0, runtime: { provider: "antigravity", model: "gemini-4-neon" } }}
+      />
+    ));
+    const card = within(cardHeader());
+    expect(card.getByRole("button", { name: "Trace" }).getAttribute("aria-haspopup")).toBe("dialog");
+    const toggle = card.getByRole("button", { name: /2 steps/ });
+    toggle.click();
+    await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+    headerAvatar().click();
+    await screen.findByRole("dialog", { name: "Trace" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens the trace from the live card mark", async () => {
+    render(() => (
+      <AgentActivityIndicator
+        agent={agent("claude", "claude-opus-5-5")}
+        label="Working on it…"
+        since={Date.now() - 5_000}
+        steps={STEPS}
+        trace={TRACE}
+      />
+    ));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    headerAvatar().click();
+    await screen.findByRole("dialog", { name: "Trace" });
+  });
+
+  it("opens the trace from the Builder provider logo without a second tab stop", async () => {
+    render(() => <WorkRunCard run={builderRun("run-trace")} trace={TRACE} />);
+    const traceButtons = within(cardHeader()).getAllByRole("button", { name: "Trace" });
+    expect(traceButtons).toHaveLength(2);
+    expect(traceButtons.filter((button) => button.tabIndex >= 0)).toHaveLength(1);
+    traceButtons.find((button) => button.tabIndex < 0)?.click();
+    await screen.findByRole("dialog", { name: "Trace" });
+  });
+
+  it("keeps the provider logo static when there is no trace", () => {
+    render(() => <WorkRunCard run={builderRun("run-plain")} />);
+    expect(within(cardHeader()).queryByRole("button")).toBeNull();
   });
 });

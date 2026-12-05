@@ -23,7 +23,7 @@ import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
-import { type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
+import { type AgentStepsTrace, createWorkTraceOpener, WorkTraceButton } from "./AgentSteps";
 import { createClock, timeOf, useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
 import { useWorkCardLabel, WorkCardCollapse, WorkCardHeader, type WorkCardState } from "./WorkCard";
@@ -120,6 +120,7 @@ const VISIBLE_STEPS_COLLAPSED = 4;
 export function WorkRunCard(props: WorkRunCardProps) {
   const { t } = useText();
   const cardLabel = useWorkCardLabel();
+  const traceOpener = createWorkTraceOpener();
   const duration = useDuration();
   const now = createClock(() => props.run.status === "running");
   const [stepsExpanded, setStepsExpanded] = createSignal(false);
@@ -219,7 +220,8 @@ export function WorkRunCard(props: WorkRunCardProps) {
             showFiveHourPercent={props.showFiveHourPercent}
           />
         }
-        trace={<Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>}
+        trace={<Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} opener={traceOpener} />}</Show>}
+        onMark={props.trace ? traceOpener.open : undefined}
         state={STATE[props.run.status]}
         status={statusText(t, props.run, elapsed())}
       />

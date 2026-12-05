@@ -65,6 +65,11 @@ export interface WorkCardHeaderProps {
   status: string;
   toggle?: WorkCardToggle | undefined;
   role?: WorkCardRole | undefined;
+  onMark?: (() => void) | undefined;
+}
+
+function markClicked(event: MouseEvent): boolean {
+  return event.target instanceof Element && event.target.closest(".work-run-mark, .work-run-avatar") !== null;
 }
 
 function reporterOf(role: WorkCardRole | undefined): { agent: AgentProfile | undefined } | undefined {
@@ -95,10 +100,35 @@ function WorkCardRoleBadge(props: { role: WorkCardRole }) {
   );
 }
 
-function WorkCardHeading(props: WorkCardHeaderProps) {
+function WorkCardMarkButton(props: {
+  provider: ProviderLogoVariant | null | undefined;
+  role: WorkCardRole | undefined;
+  onActivate: () => void;
+}) {
+  const { t } = useText();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      class="work-run-mark-button"
+      tabindex={-1}
+      aria-haspopup="dialog"
+      aria-label={t("chat.trace.title")}
+      title={t("chat.trace.title")}
+      onClick={() => props.onActivate()}
+    >
+      <WorkCardMark provider={props.provider} role={props.role} />
+    </Button>
+  );
+}
+
+function WorkCardHeading(props: WorkCardHeaderProps & { markAction?: (() => void) | undefined }) {
   return (
     <>
-      <WorkCardMark provider={props.provider} role={props.role} />
+      <Show when={props.markAction} fallback={<WorkCardMark provider={props.provider} role={props.role} />}>
+        {(action) => <WorkCardMarkButton provider={props.provider} role={props.role} onActivate={action()} />}
+      </Show>
       <span class="work-run-heading">
         <span class="work-run-title-line">
           <span class="work-run-title" title={props.titleText}>
@@ -137,7 +167,7 @@ export function WorkCardHeader(props: WorkCardHeaderProps) {
         when={props.toggle}
         fallback={
           <span class="work-run-heading-group">
-            <WorkCardHeading {...props} />
+            <WorkCardHeading {...props} markAction={props.onMark} />
           </span>
         }
       >
@@ -152,7 +182,13 @@ export function WorkCardHeader(props: WorkCardHeaderProps) {
             aria-label={toggle().disabled ? undefined : toggle().label}
             disabled={toggle().disabled}
             data-expanded={toggle().expanded ? "" : undefined}
-            onClick={() => toggle().onActivate()}
+            onClick={(event) => {
+              if (props.onMark && markClicked(event)) {
+                props.onMark();
+                return;
+              }
+              toggle().onActivate();
+            }}
           >
             <WorkCardHeading {...props} />
           </Button>
