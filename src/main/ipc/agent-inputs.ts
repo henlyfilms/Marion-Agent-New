@@ -841,6 +841,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
     if (!isBuilderLocation(value.builderLocation)) throw new Error("Invalid Builder location.");
     result.builderLocation = value.builderLocation;
   }
+  if (value.privateChat !== undefined) {
+    if (!isBoolean(value.privateChat)) throw new Error("Invalid private chat value.");
+    result.privateChat = value.privateChat;
+  }
   if (value.fastMode !== undefined) {
     if (!isBoolean(value.fastMode)) throw new Error("Invalid fast mode value.");
     result.fastMode = value.fastMode;

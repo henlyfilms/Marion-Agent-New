@@ -44,6 +44,10 @@ export function agentComputerUseEnabled(agent: { computerUse?: boolean | undefin
   return agent.computerUse !== false;
 }
 
+export function agentPrivateChatEnabled(agent: { privateChat?: boolean | undefined }): boolean {
+  return agent.privateChat === true;
+}
+
 export function agentMemoryEnabled(agent: { memory?: boolean | undefined }): boolean {
   return agent.memory !== false;
 }
@@ -251,6 +255,7 @@ export interface AgentSummary {
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode;
   builderLocation?: BuilderLocation;
+  privateChat?: boolean;
   taskLimit?: number;
   providerAccountId?: string;
   backupModels?: AgentBackupModels;
@@ -317,6 +322,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
     (value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)) &&
     (value.builderLocation === undefined || isBuilderLocation(value.builderLocation)) &&
+    (value.privateChat === undefined || isBoolean(value.privateChat)) &&
     (value.taskLimit === undefined || isAgentTaskLimit(value.taskLimit)) &&
     (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId)) &&
     (value.backupModels === undefined || isAgentBackupModels(value.backupModels)) &&
@@ -377,6 +383,7 @@ export interface UpdateAgentInput {
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;
   builderLocation?: BuilderLocation;
+  privateChat?: boolean;
   taskLimit?: number | null;
   providerAccountId?: string | null;
   backupModels?: AgentBackupModels | null;

@@ -1,0 +1,55 @@
+.private-chat-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--marion-accent-strong);
+  border-radius: var(--marion-radius-pill);
+  background: var(--marion-accent-soft);
+  color: var(--marion-accent-text);
+  transition:
+    background-color var(--marion-duration-normal) ease-out,
+    border-color var(--marion-duration-normal) ease-out;
+}
+
+.private-chat-badge svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.4;
+}
+
+.private-chat-badge svg rect {
+  fill: currentColor;
+  fill-opacity: 0.35;
+}
+
+.sidebar-pinned-name-line {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.sidebar-pinned-name-line .sidebar-pinned-name {
+  width: auto;
+}
+
+.private-chat-badge.sidebar-pinned-private {
+  width: 14px;
+  height: 14px;
+}
+
+.private-chat-badge.sidebar-pinned-private svg {
+  width: 9px;
+  height: 9px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .private-chat-badge {
+    transition: none;
+  }
+}

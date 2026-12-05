@@ -170,6 +170,7 @@ export interface AgentSettingsPanelProps {
   autoApprove?: boolean | undefined;
   onUpdatePermissions?: ((input: UpdateAgentAdminSettingsInput) => Promise<void>) | undefined;
   computerUseEditable?: boolean;
+  privateChatEditable?: boolean;
   automationEditable?: boolean;
   newChatEditable?: boolean;
   quickAcknowledgementEditable?: boolean;
@@ -265,6 +266,7 @@ interface AgentSettingsDraft {
   fields: AgentTextFields;
   permission: AgentPermissionLevel;
   computerUse: boolean;
+  privateChat: boolean;
   allowAutomation: boolean;
   allowNewChat: boolean;
   quickAcknowledgement: boolean;
@@ -307,6 +309,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     fields: { description: "", name: "", title: "" },
     permission: untrack(() => currentPermission()),
     computerUse: true,
+    privateChat: false,
     allowAutomation: false,
     allowNewChat: true,
     quickAcknowledgement: false,
@@ -465,6 +468,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           agent.description,
           currentPermission(),
           String(agentComputerUseEnabled(agent)),
+          String(agent.privateChat === true),
           String(agentAutomationAllowed(agent, agentDefaults())),
           String(agentNewChatAllowed(agent, agentDefaults())),
           String(agentQuickAcknowledgementEnabled(agent, agentDefaults())),
@@ -511,6 +515,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           if (!keep.description) state.fields.description = agent.description;
           state.permission = currentPermission();
           state.computerUse = agentComputerUseEnabled(agent);
+          state.privateChat = agent.privateChat === true;
           state.allowAutomation = agentAutomationAllowed(agent, agentDefaults());
           state.allowNewChat = agentNewChatAllowed(agent, agentDefaults());
           state.quickAcknowledgement = agentQuickAcknowledgementEnabled(agent, agentDefaults());
@@ -971,6 +976,19 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     if (!disposed && props.agent.id === agentId && draft.computerUse === next) {
       setDraft((state) => {
         state.computerUse = !next;
+      });
+    }
+  }
+
+  async function savePrivateChat(next: boolean): Promise<void> {
+    const agentId = props.agent.id;
+    setDraft((state) => {
+      state.privateChat = next;
+    });
+    if (await saveAgentPatch({ privateChat: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.privateChat === next) {
+      setDraft((state) => {
+        state.privateChat = !next;
       });
     }
   }
@@ -1551,6 +1569,20 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     aria-label={t("agentSettings.computerUse.title")}
                     checked={draft.computerUse}
                     onChange={(next) => void saveComputerUse(next)}
+                  />
+                </div>
+              </Show>
+              <Show when={props.privateChatEditable}>
+                <div class="agent-settings-notifications">
+                  <div>
+                    <strong>{t("agentSettings.privateChat.title")}</strong>
+                    <span>{t("agentSettings.privateChat.description")}</span>
+                  </div>
+                  <Switch
+                    size="sm"
+                    aria-label={t("agentSettings.privateChat.title")}
+                    checked={draft.privateChat}
+                    onChange={(next) => void savePrivateChat(next)}
                   />
                 </div>
               </Show>

@@ -41,6 +41,7 @@ import {
 } from "@marion/ui";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { PrivateChatBadge } from "@marion/ui/features/agents/PrivateChatBadge";
 import { sidebarSectionResolver } from "@marion/ui/features/sidebar/sidebar-agent-order";
 import { withoutUnpinnedExecutive } from "@marion/ui/features/sidebar/sidebar-pins";
 import {
@@ -506,7 +507,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             "simple-bot-row",
             { "is-selected": status.selected(), "is-working": status.working() },
           ]}
-          aria-label={agent.name}
+          aria-label={agent.privateChat ? `${agent.name}. ${t("agent.privateChat.badge")}` : agent.name}
           aria-current={status.selected() ? "page" : undefined}
           onClick={() => openAgent(agent.id)}
         >
@@ -514,6 +515,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           <span class="simple-bot-text simple-collapse-fade">
             <span class="simple-bot-title">
               <span class="simple-bot-name">{agent.name}</span>
+              <Show when={agent.privateChat}>
+                <PrivateChatBadge />
+              </Show>
             </span>
             <span class="simple-bot-preview">{previewText(agent.id, status.state())}</span>
           </span>

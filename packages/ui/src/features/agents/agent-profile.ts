@@ -26,6 +26,7 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     ...(stored.memory === undefined ? {} : { memory: stored.memory }),
     ...(stored.fastMode === undefined ? {} : { fastMode: stored.fastMode }),
     ...(stored.builderLocation === "cloud" ? { builderLocation: "cloud" as const } : {}),
+    ...(stored.privateChat === true ? { privateChat: true } : {}),
     ...(stored.ultrafast === undefined ? {} : { ultrafast: stored.ultrafast }),
     ...(stored.ownBrowserSession === undefined ? {} : { ownBrowserSession: stored.ownBrowserSession }),
     ...(stored.browserProfileId === undefined ? {} : { browserProfileId: stored.browserProfileId }),

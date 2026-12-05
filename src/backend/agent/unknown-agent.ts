@@ -1,4 +1,4 @@
-import type { AgentSummary } from "@marion/contracts/ipc";
+import { type AgentSummary, agentPrivateChatEnabled } from "@marion/contracts/ipc";
 import { isGeneratedAgentId, isUuidV4 } from "@marion/contracts/validation";
 import { sourceText } from "@marion/i18n/source";
 
@@ -7,7 +7,10 @@ const NEAR_ID_EDITS = 2;
 export function unknownAgentMessage(id: string, candidates: readonly AgentSummary[]): string {
   const prefixed = isUuidV4(id) ? `agent-${id}` : null;
   const [near, ...others] = candidates.filter(
-    (agent) => isGeneratedAgentId(agent.id) && (agent.id === prefixed || withinEdits(id, agent.id, NEAR_ID_EDITS)),
+    (agent) =>
+      !agentPrivateChatEnabled(agent) &&
+      isGeneratedAgentId(agent.id) &&
+      (agent.id === prefixed || withinEdits(id, agent.id, NEAR_ID_EDITS)),
   );
   if (!near || others.length > 0) return sourceText("error.backend.agentIdUnknown", { id });
   return sourceText("error.backend.agentIdNear", { id, name: JSON.stringify(near.name), nearId: near.id });

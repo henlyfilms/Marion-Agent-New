@@ -2682,6 +2682,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
           chatColor,
           avatarShape,
           avatarStemColor,
+          privateChat,
           ...updates
         } = input;
         const updated: ClientAgentSummary = { ...current, ...updates };
@@ -2699,6 +2700,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         else if (busyMessageMode) updated.busyMessageMode = busyMessageMode;
         if (taskLimit === null) delete updated.taskLimit;
         else if (taskLimit) updated.taskLimit = taskLimit;
+        if (privateChat === false) delete updated.privateChat;
+        else if (privateChat) updated.privateChat = true;
         if (chatColor === null) delete updated.chatColor;
         else if (chatColor) updated.chatColor = chatColor;
         if (avatarShape === null) delete updated.avatarShape;

@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { LEFT_PANEL_COLLAPSED_STORAGE_KEY, SERVER_VIEW_STORAGE_KEY } from "../src/layout-constants";
 import { MarionPlayground } from "../src/preview/MarionPlayground";
 import { createMockMarion, type MockMarionOptions } from "../src/preview/mock-marion";
+import { UI_MODE_STORAGE_KEY, type UiMode } from "../src/ui-mode";
 import { STORY_AGENT_STATUS, STORY_AGENT_SUMMARIES, STORY_APP_INFO } from "./fixtures";
 
 const meta = {
@@ -30,9 +31,11 @@ function useStoredLayoutValue(key: string, value: string): void {
 function SidebarStatePlayground(props: {
   compact: boolean;
   serverView?: "rail" | "menu";
+  uiMode?: UiMode;
   options?: MockMarionOptions;
 }) {
   useStoredLayoutValue(LEFT_PANEL_COLLAPSED_STORAGE_KEY, props.compact ? "true" : "false");
+  if (props.uiMode) useStoredLayoutValue(UI_MODE_STORAGE_KEY, props.uiMode);
   if (props.serverView) useStoredLayoutValue(SERVER_VIEW_STORAGE_KEY, props.serverView);
   return <MarionPlayground options={props.options} />;
 }
@@ -51,6 +54,18 @@ export const FullAccessOn: Story = {
 
 export const ServerRailView: Story = {
   render: () => <SidebarStatePlayground compact={false} serverView="rail" />,
+};
+
+const privateChatAgents = STORY_AGENT_SUMMARIES.map((agent, index) =>
+  index === 1 ? { ...agent, privateChat: true } : agent,
+);
+
+export const PrivateChatAdvanced: Story = {
+  render: () => <SidebarStatePlayground compact={false} uiMode="advanced" options={{ agents: privateChatAgents }} />,
+};
+
+export const PrivateChatSimple: Story = {
+  render: () => <SidebarStatePlayground compact={false} uiMode="simple" options={{ agents: privateChatAgents }} />,
 };
 
 export const CompactSidebar: Story = {
