@@ -995,7 +995,7 @@
 }
 
 .builder-location-value {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--marion-space-1-5);
   white-space: nowrap;

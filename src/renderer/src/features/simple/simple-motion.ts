@@ -4,14 +4,14 @@ export const SIMPLE_EXIT_MS = 240;
 export const SIMPLE_SWAP_MS = 400;
 const PILL_MORPH_MS = 480;
 const PILL_GHOST_MS = 190;
-const IOS_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+export const SIMPLE_IOS_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 const EXIT_EASING = "cubic-bezier(0.4, 0, 1, 1)";
 const VIEW_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 const SPRING_EASING =
   "linear(0, 0.063 2.6%, 0.247 5.9%, 0.512 10.4%, 0.739 15.2%, 0.886 20%, 0.968 25%, 1.009 30.4%, 1.024 36%, 1.022 43%, 1.011 52%, 1.003 64%, 1)";
 const PILL_GHOST_CLASS = "simple-chat-pill-ghost";
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -137,7 +137,7 @@ function morphPill(pill: HTMLElement, before: PillSnapshot | null): void {
         { opacity: 0, transform: "translateY(7px) scale(0.96)" },
         { opacity: 1, transform: "none" },
       ],
-      { duration: 380, delay: 110, easing: IOS_EASING, fill: "backwards" },
+      { duration: 380, delay: 110, easing: SIMPLE_IOS_EASING, fill: "backwards" },
     );
   }
 }
@@ -176,7 +176,7 @@ export function createSimpleAgentSwap(options: ViewSwapOptions): void {
           { opacity: 0, transform: "translateY(12px)" },
           { opacity: 1, transform: "none" },
         ],
-        { duration: SIMPLE_SWAP_MS, easing: IOS_EASING },
+        { duration: SIMPLE_SWAP_MS, easing: SIMPLE_IOS_EASING },
       );
     },
   );

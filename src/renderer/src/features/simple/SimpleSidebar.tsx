@@ -72,7 +72,9 @@ import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-o
 import { useWhatsNew } from "../updates/whats-new-context";
 import { RailHelpMenu } from "../window/RailHelpMenu";
 import { useWindowPage } from "../window/window-page-context";
+import { SimpleCreateMenu } from "./SimpleCreateMenu";
 import { type SimpleFolderController, SimpleFolderDraft, SimpleFolderSection } from "./SimpleSidebarFolders";
+import { createSimpleInsertMotion } from "./simple-sidebar-insert";
 import {
   applySimpleSidebarMove,
   buildSimpleSidebarFolders,
@@ -191,6 +193,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const hasAgents = () => pinnedAgents().length > 0 || listedAgents().length > 0;
 
   const visibleChannels = createMemo(() => channels.state.channels.filter((channel) => !channel.archived));
+  const insertMotion = createSimpleInsertMotion(() => channels.state.listed);
 
   const layoutSectionOf = (agentId: string): string | null => {
     const sectionId = sidebarSectionResolver(sidebarLayout())(agentId);
@@ -351,6 +354,11 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     windowPage.showAgents();
     void channels.open(channelId);
     props.onOpenChat();
+  };
+
+  const openNewChannel = () => {
+    windowPage.showAgents();
+    channels.create();
   };
 
   const openNewBot = () => {
@@ -583,7 +591,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     const selected = () => windowPage.page() === "agents" && channels.state.selectedId === channel.id;
     return (
       <LabelTooltip content={channel.name} placement="right" disabled={!props.collapsed()}>
-        <LabelTooltipTrigger as="div" class="simple-bot-item">
+        <LabelTooltipTrigger as="div" class="simple-bot-item" data-channel-id={channel.id}>
           <Button
             type="button"
             variant="ghost"
@@ -709,19 +717,11 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
-            <LabelTooltip content={t("app.simple.newBot")} placement="bottom">
-              <LabelTooltipTrigger
-                as={Button}
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                class="simple-sidebar-icon-btn"
-                aria-label={t("app.simple.newBot")}
-                onClick={openNewBot}
-              >
-                <Plus aria-hidden="true" />
-              </LabelTooltipTrigger>
-            </LabelTooltip>
+            <SimpleCreateMenu
+              onNewBot={openNewBot}
+              onNewChannel={openNewChannel}
+              onNewFolder={() => folderEditor.startCreateSection()}
+            />
           </div>
         </div>
       </div>
@@ -791,7 +791,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
           <div
             class="simple-bot-list"
-            ref={(element) => listReorder.bind(element)}
+            ref={(element) => {
+              listReorder.bind(element);
+              insertMotion.bind(element);
+            }}
             data-dragging={listReorder.dragging() ? "" : undefined}
           >
             <For each={folderTree().rootIds}>
