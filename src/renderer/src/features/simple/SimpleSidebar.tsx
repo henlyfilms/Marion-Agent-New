@@ -823,11 +823,6 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                       )}
                     </For>
                   </DropdownMenu.RadioGroup>
-                  <DropdownMenu.Separator />
-                  <DropdownMenu.Item onSelectAfterClose={() => folderEditor.startCreateSection()}>
-                    <FolderPlus class="agent-context-icon size-4" aria-hidden="true" />
-                    <span>{t("sidebar.new.section")}</span>
-                  </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>

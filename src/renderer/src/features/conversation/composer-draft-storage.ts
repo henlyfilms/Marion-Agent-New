@@ -157,7 +157,10 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
       setters[group]((current) => {
         const next = { ...current };
         for (const [key, draft] of Object.entries(updates)) {
-          if (draft) next[key] = { ...draft, replyToMessageId: current[key]?.replyToMessageId ?? null };
+          const uploading = current[key]?.attachments.filter((attachment) => !isAttachmentSummary(attachment)) ?? [];
+          const replyToMessageId = current[key]?.replyToMessageId ?? null;
+          if (draft) next[key] = { ...draft, attachments: [...draft.attachments, ...uploading], replyToMessageId };
+          else if (uploading.length > 0) next[key] = { text: "", attachments: uploading, replyToMessageId };
           else delete next[key];
         }
         return next;

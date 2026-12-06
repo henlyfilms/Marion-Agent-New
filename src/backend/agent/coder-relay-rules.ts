@@ -8,6 +8,7 @@ import {
   folderInside,
   type ModelDefaultProvider,
   type ModelDefaults,
+  QUOTA_FALLBACK_CHAIN,
 } from "@marion/contracts/ipc";
 import type { ProviderStatusRow } from "./model-tools";
 
@@ -81,6 +82,31 @@ export function coderDefaultsFrom(defaults: ModelDefaults): CoderDefaults {
     return { ...built, model, effort: coderEffortFor(provider, saved.effort) };
   };
   return { claude: entry("claude"), codex: entry("codex"), gemini: entry("gemini") };
+}
+
+export interface CoderRoute {
+  model: string;
+  effort: CoderEffort;
+}
+
+export function coderFallbackRoute(provider: CoderProvider, defaults: CoderDefaults = CODER_DEFAULTS): CoderRoute {
+  const step = QUOTA_FALLBACK_CHAIN.find((entry) => entry.provider === CODER_MODEL_DEFAULT_PROVIDER[provider]);
+  return {
+    model: step?.model ?? defaults[provider].model,
+    effort: coderEffortFor(provider, step?.effort ?? "medium"),
+  };
+}
+
+export function coderCandidateRoute(
+  candidate: CoderProvider,
+  request: CoderRequest,
+  defaults: CoderDefaults = CODER_DEFAULTS,
+): CoderRoute {
+  if (candidate !== request.provider) return coderFallbackRoute(candidate, defaults);
+  return {
+    model: request.model?.trim() || defaults[candidate].model,
+    effort: request.effort === undefined ? defaults[candidate].effort : coderEffortFor(candidate, request.effort),
+  };
 }
 
 export interface CoderRequest {

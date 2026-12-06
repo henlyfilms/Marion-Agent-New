@@ -235,7 +235,13 @@ import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
-import { CODER_DEFAULTS, coderDefaultsFrom, coderEffortFor, decideCoderRun } from "./agent/coder-relay-rules";
+import {
+  CODER_DEFAULTS,
+  coderCandidateRoute,
+  coderDefaultsFrom,
+  coderEffortFor,
+  decideCoderRun,
+} from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
@@ -7024,7 +7030,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const coderDefaults = coderDefaultsFrom(this.#modelDefaults.get());
     for (const provider of new Set([request.provider, ...(request.quota_fallbacks ?? [])])) {
       const bound = CODER_DEFAULTS[provider].agentProvider;
-      const model = (provider === request.provider ? request.model : undefined) ?? coderDefaults[provider].model;
+      const route = coderCandidateRoute(provider, request, coderDefaults);
+      const model = route.model;
       const status = this.getStatus().providers?.find(({ id }) => id === bound);
       if (status?.state === "checking" || status?.connectionState === "connecting") {
         waiting = true;
@@ -7032,7 +7039,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }
       const limit = usageLimitOf({ provider: bound, model });
       const limited = this.#usageLimits.isLimited(limit) || this.#usageLimits.isSpent(limit);
-      const decision = decideCoderRun({ provider, model }, { status, limited, resetsAt: null }, coderDefaults);
+      const decision = decideCoderRun({ provider, ...route }, { status, limited, resetsAt: null }, coderDefaults);
       if (decision.kind === "refuse") {
         if (decision.reason === "limited") waiting = true;
         else if (provider === request.provider) break;

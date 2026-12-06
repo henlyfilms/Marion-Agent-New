@@ -40,18 +40,26 @@ export function ThemeToggleButton(props: {
   const { t } = useText();
   const { openAppSettingRow } = useSettings();
   const [scheme, setScheme] = createSignal(readScheme());
-  const observer = new MutationObserver(() => setScheme(readScheme()));
+  let requested: "light" | "dark" | null = null;
+  const observer = new MutationObserver(() => {
+    const next = readScheme();
+    if (next === requested) requested = null;
+    setScheme(next);
+  });
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-marion-color-scheme"] });
   onCleanup(() => observer.disconnect());
 
   const label = () => (scheme() === "dark" ? t("app.theme.switchToLight") : t("app.theme.switchToDark"));
 
   const toggle = () => {
-    if (scheme() === "light") {
-      rememberLightAppearance(readLightTone());
+    const current = requested ?? scheme();
+    if (current === "light") {
+      if (requested === null) rememberLightAppearance(readLightTone());
+      requested = "dark";
       void changeThemeWithCrossfade("dark");
       return;
     }
+    requested = "light";
     void changeThemeWithCrossfade(lastLightAppearance());
   };
 

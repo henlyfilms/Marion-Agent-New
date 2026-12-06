@@ -11,5 +11,7 @@ export function crossfadeTheme(apply: () => void): void {
     apply();
     return;
   }
-  document.startViewTransition({ types: [CROSSFADE_TYPE], update: apply });
+  const transition = document.startViewTransition({ types: [CROSSFADE_TYPE], update: apply });
+  transition.ready.catch(() => undefined);
+  transition.finished.catch(() => undefined);
 }

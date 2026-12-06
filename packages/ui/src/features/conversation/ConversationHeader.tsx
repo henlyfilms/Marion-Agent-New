@@ -1,25 +1,17 @@
 import { Badge, Button, CarFront, Clock3, Lock } from "@marion/ui";
-import { ProviderModelPicker } from "@marion/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { agentAccessLockLabel } from "@marion/ui/features/agents/agent-access";
-import {
-  BuilderLocationSelect,
-  type BuilderLocationSelectProps,
-} from "@marion/ui/features/conversation/BuilderLocationSelect";
 import { RemoteDesktopIcon } from "@marion/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@marion/ui/features/conversation/PinnedMessages";
 import { TabShape } from "@marion/ui/features/conversation/TabShape";
 import { useText } from "@marion/ui/text";
-import type { ComponentProps, JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { createEffect, onSettled, Show } from "solid-js";
-import { modelPickerFit } from "./model-picker-fit";
 
 export interface ConversationHeaderProps {
   agent: AgentProfile | null | undefined;
   title?: JSX.Element | undefined;
-  modelPicker?: ComponentProps<typeof ProviderModelPicker> | undefined;
-  builderLocation?: BuilderLocationSelectProps | undefined;
   pendingModel?: ConversationHeaderPendingModel | undefined;
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
@@ -97,38 +89,12 @@ function AgentTitle(props: { title: string }) {
   );
 }
 
-function fitHeaderPicker(header: HTMLElement) {
-  const parts = () =>
-    header.querySelectorAll<HTMLElement>(
-      ":scope > .conversation-heading-group, :scope > .conversation-header-actions, :scope > .conversation-header-actions > *",
-    );
-  const overflows = () => [...parts()].some((part) => part.scrollWidth - part.clientWidth > 1);
-  const picker = modelPickerFit(header, overflows, () => measure());
-  const measure = () => {
-    for (const part of parts()) observer.observe(part);
-    const row = header.querySelector(":scope > .conversation-heading-group > .agent-threads-header");
-    if (row) observer.observe(row);
-    if (header.querySelector('.agent-threads-tabs, .agent-threads-header:not([data-mode="tabs"])')) return;
-    if (header.querySelector(".provider-model-trigger")) picker.fit();
-    else delete header.dataset.modelFit;
-  };
-  const observer = new ResizeObserver(measure);
-  observer.observe(header);
-  measure();
-  return () => {
-    observer.disconnect();
-    picker.stop();
-  };
-}
-
 export function ConversationHeader(props: ConversationHeaderProps) {
   const { t } = useText();
   const titleTab = () => (props.titleSelected === undefined ? undefined : "");
   const titleSelected = () => (props.titleSelected ? "" : undefined);
-  let header: HTMLElement | undefined;
-  onSettled(() => (header ? fitHeaderPicker(header) : undefined));
   return (
-    <header ref={header} class="window-drag conversation-header">
+    <header class="window-drag conversation-header">
       <div class="conversation-heading-group">
         <Show when={props.agent} fallback={props.title}>
           {(agent) => (
@@ -173,10 +139,6 @@ export function ConversationHeader(props: ConversationHeaderProps) {
               </Badge>
             );
           }}
-        </Show>
-        <Show when={props.agent && props.modelPicker}>{(picker) => <ProviderModelPicker {...picker()} />}</Show>
-        <Show when={props.agent && props.builderLocation}>
-          {(location) => <BuilderLocationSelect {...location()} triggerClass="conversation-builder-location" />}
         </Show>
         <Show when={props.remoteControl}>
           {(control) => (

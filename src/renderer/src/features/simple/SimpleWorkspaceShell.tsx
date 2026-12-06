@@ -72,6 +72,7 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const isDarwin = () => platform.appInfo()?.platform === "darwin";
 
   const toggleCollapse = () => {
+    if (mobileLayout()) return;
     if (collapsed()) {
       layout.setSidebarCollapsed(false);
       setExpandedOverCompact(autoCompact());
@@ -80,6 +81,8 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
     if (autoCompact()) setExpandedOverCompact(false);
     else layout.setSidebarCollapsed(true);
   };
+
+  onCleanup(layout.bindSimpleSidebarToggle(toggleCollapse));
 
   createExitGhost({ open: fullPageOpen, element: () => pageViewElement });
   createExitGhost({ open: settingsOpen, element: () => settingsElement });

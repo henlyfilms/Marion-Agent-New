@@ -126,6 +126,18 @@ const Layout = createSimpleContext({
     );
     const leftPanelNarrow = createMemo(() => leftPanelCollapsed() || leftPanelAutoCompact());
     const leftPanelCompact = createMemo(() => sidebarClosed() || leftPanelNarrow());
+    let simpleSidebarToggle: (() => void) | null = null;
+    const bindSimpleSidebarToggle = (toggle: () => void) => {
+      simpleSidebarToggle = toggle;
+      return () => {
+        if (simpleSidebarToggle === toggle) simpleSidebarToggle = null;
+      };
+    };
+    const toggleSimpleSidebar = () => {
+      if (!simpleSidebarToggle) return false;
+      simpleSidebarToggle();
+      return true;
+    };
     const serverRailVisible = createMemo(
       () => platform.appInfo() !== null && platform.chatWindow === null && serverView() === "rail",
     );
@@ -236,6 +248,8 @@ const Layout = createSimpleContext({
       leftPanelNarrow,
       leftPanelCollapsed,
       setSidebarCollapsed,
+      bindSimpleSidebarToggle,
+      toggleSimpleSidebar,
       sidebarClosed,
       setSidebarClosed,
       expandSidebar,

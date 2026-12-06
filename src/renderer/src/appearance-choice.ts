@@ -9,10 +9,12 @@ import {
   isAppAppearance,
   isAppFontFamily,
   isAppThemePalette,
+  isAppThemePaletteId,
   isChatBackgroundColor,
   sameThemePalettes,
   selectedThemePalette,
 } from "@marion/contracts/app-appearance";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import {
   type AppearanceSelectValue,
   appearanceChangeOfSelectValue,
@@ -207,16 +209,57 @@ function cachePreference(preference: AppAppearancePreference): void {
   } catch {}
 }
 
-let crossfadeNextChange = false;
+const CROSSFADE_WINDOW_MS = 4000;
+const LAST_SCHEME_PALETTE_KEY = "marion.lastSchemePalette";
+const pendingCrossfades = new Map<string, number>();
+
+function lookKey(appearance: AppAppearance, palette: string | null): string {
+  return `${appearance}|${palette ?? ""}`;
+}
+
+function takeCrossfade(preference: AppAppearancePreference): boolean {
+  const now = performance.now();
+  for (const [key, deadline] of pendingCrossfades) if (deadline < now) pendingCrossfades.delete(key);
+  return pendingCrossfades.delete(lookKey(preference.appearance, preference.palette));
+}
+
+type SchemePalettes = Partial<Record<AppThemePalette["scheme"], string>>;
+
+function readSchemePalettes(): SchemePalettes {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(LAST_SCHEME_PALETTE_KEY) ?? "{}");
+    const pick = (scheme: AppThemePalette["scheme"]) => {
+      const id = isDynamicRecord(parsed) ? parsed[scheme] : null;
+      return isAppThemePaletteId(id) ? { [scheme]: id } : {};
+    };
+    return { ...pick("light"), ...pick("dark") };
+  } catch {
+    return {};
+  }
+}
+
+function writeSchemePalettes(value: SchemePalettes): void {
+  try {
+    window.localStorage.setItem(LAST_SCHEME_PALETTE_KEY, JSON.stringify(value));
+  } catch {}
+}
 
 export function changeThemeWithCrossfade(appearance: AppAppearance): Promise<void> {
-  crossfadeNextChange = true;
+  const current = selectedThemePalette(cachedPreference());
+  const scheme: AppThemePalette["scheme"] = appearance === "dark" ? "dark" : "light";
+  const remembered = readSchemePalettes();
+  if (current !== null) remembered[current.scheme] = current.id;
+  else delete remembered[scheme === "dark" ? "light" : "dark"];
+  writeSchemePalettes(remembered);
+  const palette = current?.scheme === scheme ? current.id : (remembered[scheme] ?? null);
+  const key = lookKey(appearance, palette);
+  pendingCrossfades.set(key, performance.now() + CROSSFADE_WINDOW_MS);
   return appPort()
-    .setAppAppearancePreference({ appearance, palette: null })
+    .setAppAppearancePreference({ appearance, palette })
     .then(
       () => undefined,
       () => {
-        crossfadeNextChange = false;
+        pendingCrossfades.delete(key);
       },
     );
 }
@@ -251,8 +294,7 @@ export function syncAppearance(options: { windowGlass?: boolean; sweep?: boolean
   appPort().onAppAppearancePreference((next) => {
     const before = latest;
     latest = next;
-    const crossfade = crossfadeNextChange;
-    crossfadeNextChange = false;
+    const crossfade = takeCrossfade(next);
     if (options.sweep === false || visibleLook(next) === visibleLook(before)) apply(next);
     else if (crossfade) crossfadeTheme(() => apply(latest));
     else sweepTheme(() => apply(latest));

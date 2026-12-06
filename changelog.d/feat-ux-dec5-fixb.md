@@ -30,3 +30,13 @@
 - Remove the empty space above the "Hidden" folder in the Simple sidebar.
 - Show your full name at the bottom of the Simple sidebar at its narrowest width.
 - Keep the outline of the open side-panel tab clear of the panel edge.
+- Make the sidebar shortcut (Command-B) in Simple mode work the same as the sidebar button, also
+  on a narrow window.
+- Two quick clicks on the light and dark button now go back to the first theme, and both fade.
+- Keep your custom color theme when you switch between light and dark with the button.
+- Remove the second "New folder" item from the Simple sort menu. Use the + menu to make a folder.
+- A Builder run that moves to another provider after a usage limit now always uses the fixed
+  backup models at Medium effort: Codex, then Gemini 4 Neon, then Claude Sonnet 5.5.
+- New bot setup no longer picks a provider that you hid in Settings.
+- A file that is still uploading stays in your message box when another window changes the draft.
+- The Linux computer view keeps updating when a tooltip is over it.

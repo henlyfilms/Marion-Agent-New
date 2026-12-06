@@ -17,8 +17,15 @@ export function elementIsShown(element: HTMLElement | undefined): boolean {
   const right = Math.min(rect.right, window.innerWidth);
   const bottom = Math.min(rect.bottom, window.innerHeight);
   if (right <= left || bottom <= top) return false;
-  const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-  return hit !== null && element.contains(hit);
+  const inset = Math.min(8, (right - left) / 4, (bottom - top) / 4);
+  const xs = [left + inset, (left + right) / 2, right - inset];
+  const ys = [top + inset, (top + bottom) / 2, bottom - inset];
+  return xs.some((x) =>
+    ys.some((y) => {
+      const hit = document.elementFromPoint(x, y);
+      return hit !== null && element.contains(hit);
+    }),
+  );
 }
 
 export function registerLinuxComputerViewer(agentId: string, shown: () => boolean) {

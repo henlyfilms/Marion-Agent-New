@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CODER_PROVIDERS,
   type CoderProviderState,
+  coderCandidateRoute,
   coderDefaultsFrom,
   coderEffortFor,
   coderFolderAccess,
@@ -62,6 +63,28 @@ describe("decideCoderRun", () => {
       decideCoderRun({ provider: "codex", model: "gpt-6.2-sol", effort: "medium" }, READY, defaults),
     ).toMatchObject({
       model: "gpt-6.2-sol",
+      effort: "medium",
+    });
+  });
+
+  it("runs quota fallback candidates on the fixed chain at Medium, not the saved defaults", () => {
+    const defaults = coderDefaultsFrom({
+      ...DEFAULT_MODEL_DEFAULTS,
+      providers: {
+        codex: { model: "gpt-6.2-astra", effort: "xhigh" },
+        antigravity: { model: "gemini-3.8-flash", effort: "low" },
+        claude: { model: "claude-opus-5-5", effort: "max" },
+      },
+    });
+    const request = { provider: "codex" as const, model: "gpt-6.2-sol", effort: "high" as const };
+    expect(coderCandidateRoute("codex", request, defaults)).toEqual({ model: "gpt-6.2-sol", effort: "high" });
+    expect(coderCandidateRoute("gemini", request, defaults)).toEqual({ model: "gemini-4-neon", effort: "medium" });
+    expect(coderCandidateRoute("claude", request, defaults)).toEqual({
+      model: "claude-sonnet-5-5",
+      effort: "medium",
+    });
+    expect(coderCandidateRoute("codex", { provider: "claude" }, defaults)).toEqual({
+      model: "gpt-6.2-astra",
       effort: "medium",
     });
   });

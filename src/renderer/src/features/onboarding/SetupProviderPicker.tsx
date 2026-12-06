@@ -333,13 +333,19 @@ export function createSetupProviders(
   createEffect(
     () => ({
       options: providerOptions(),
+      hidden: hiddenProviders(),
       selected: selectedProvider(),
       selectedByUser: providerSelectedByUser(),
       withFree: includeFree(),
     }),
-    ({ options: allOptions, selected, selectedByUser, withFree }) => {
+    ({ options: allOptions, hidden, selected, selectedByUser, withFree }) => {
       if (selectedByUser && selected && allOptions.some((provider) => provider.id === selected)) return;
-      const options = withFree ? allOptions : allOptions.filter((provider) => provider.id !== FREE_PROVIDER);
+      const shown = allOptions.filter(
+        (provider) =>
+          (settings.offerFree === true && provider.id === FREE_PROVIDER) ||
+          !providerHidden(hidden, provider.id, initial?.provider),
+      );
+      const options = withFree ? shown : shown.filter((provider) => provider.id !== FREE_PROVIDER);
       const signedIn = options.find((provider) => provider.state === "available" && !provider.freeModels);
       const selectedReady = options.some((provider) => provider.id === selected && providerReady(provider));
       if (selectedReady && !(signedIn && selected === FREE_PROVIDER)) return;

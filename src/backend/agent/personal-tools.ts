@@ -24,6 +24,7 @@ import {
   type CoderEffort,
   type CoderProvider,
   type CoderProviderState,
+  coderCandidateRoute,
   coderFolderAccess,
   coderNeedsApproval,
   coderRunLabel,
@@ -549,9 +550,11 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   let lastRefusal = primary.kind === "refuse" ? primary.message : null;
   const quotaResets: (number | null)[] = [];
   for (const candidateProvider of readReserve ? providers : [input.provider]) {
-    const request = candidateProvider === input.provider ? input : { provider: candidateProvider };
-    const candidateModel =
-      (candidateProvider === input.provider ? input.model : undefined) ?? coderDefaults[candidateProvider].model;
+    const request =
+      candidateProvider === input.provider
+        ? input
+        : { provider: candidateProvider, ...coderCandidateRoute(candidateProvider, input, coderDefaults) };
+    const candidateModel = coderCandidateRoute(candidateProvider, input, coderDefaults).model;
     const state = readReserve ? yield* readReserve(candidateProvider, candidateModel) : null;
     if (readReserve && !state) {
       if (parked) quotaResets.push(null);
@@ -675,13 +678,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
               ? providers.map((candidate) =>
                   candidate === provider
                     ? { provider, model, effort }
-                    : {
-                        provider: candidate,
-                        model:
-                          (candidate === input.provider ? input.model : undefined) ?? coderDefaults[candidate].model,
-                        effort:
-                          (candidate === input.provider ? input.effort : undefined) ?? coderDefaults[candidate].effort,
-                      },
+                    : { provider: candidate, ...coderCandidateRoute(candidate, input, coderDefaults) },
                 )
               : undefined;
           const completion = {

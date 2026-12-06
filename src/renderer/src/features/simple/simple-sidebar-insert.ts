@@ -44,14 +44,16 @@ export function createSimpleInsertMotion(ready: () => boolean) {
 
   const scan = (animate: boolean) => {
     if (!root) return;
-    for (const element of root.querySelectorAll<HTMLElement>(INSERT_TARGETS)) {
+    const added = [...root.querySelectorAll<HTMLElement>(INSERT_TARGETS)].filter((element) => {
       const key = insertKey(element);
-      if (seen.has(key)) continue;
+      if (seen.has(key)) return false;
       seen.add(key);
-      if (!animate || prefersReducedMotion()) continue;
-      if (element.hasAttribute("data-section-id")) fadeIn(element);
-      else growIn(element);
-    }
+      return true;
+    });
+    const [element, ...rest] = added;
+    if (!element || rest.length > 0 || !animate || prefersReducedMotion()) return;
+    if (element.hasAttribute("data-section-id")) fadeIn(element);
+    else growIn(element);
   };
 
   createEffect(settled, (isReady) => {
