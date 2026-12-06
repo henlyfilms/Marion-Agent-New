@@ -1,10 +1,13 @@
 import {
   LOCAL_SERVER_ID,
+  type MarionStatsAgent,
+  type MarionStatsAgentDetail,
   type MarionStatsRange,
   type MarionStatsSummary,
   type WorkloadSettings,
 } from "@marion/contracts/ipc";
 import { Button, ErrorReference, IconButton, RefreshCw, SlidingTabs, toast } from "@marion/ui";
+import { StatsAgentDetail } from "@marion/ui/features/stats/StatsAgentDetail";
 import { StatsDashboard } from "@marion/ui/features/stats/StatsDashboard";
 import { statsCount, statsRangeLabels, statsRanges, statsRangeText } from "@marion/ui/features/stats/stats-view";
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
@@ -12,6 +15,7 @@ import { useText } from "@marion/ui/text";
 import { errorReference } from "@marion/user-errors";
 import { createSignal, createStore, onSettled, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
+import { useShowOpenCode } from "../../opencode-visibility-preference";
 import { useAgents } from "../agents/agents-context";
 import { useSettings } from "../settings/settings-context";
 import { createBackgroundRefresh } from "../usage/background-refresh";
@@ -25,6 +29,16 @@ interface StatsState {
   phase: "loading" | "ready" | "error";
   errorReference: string | null;
 }
+
+interface AgentDetailState {
+  agent: MarionStatsAgent | null;
+  detail: MarionStatsAgentDetail | null;
+  phase: "loading" | "ready" | "error";
+  errorReference: string | null;
+  leaving: boolean;
+}
+
+const DETAIL_EXIT_MS = 280;
 
 const remembered: { range: MarionStatsRange; summaries: Map<MarionStatsRange, MarionStatsSummary> } = {
   range: "30d",
@@ -49,6 +63,70 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     errorReference: null,
   });
   let generation = 0;
+  let detailGeneration = 0;
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  const showOpenCode = useShowOpenCode();
+  const [agentView, setAgentView] = createStore<AgentDetailState>({
+    agent: null,
+    detail: null,
+    phase: "loading",
+    errorReference: null,
+    leaving: false,
+  });
+
+  async function loadDetail(
+    agent: MarionStatsAgent | null,
+    background = false,
+    range: MarionStatsRange = state.range,
+  ): Promise<void> {
+    if (!agent) return;
+    const request = ++detailGeneration;
+    if (!background)
+      setAgentView((draft) => {
+        draft.phase = "loading";
+      });
+    try {
+      const detail = await port().marionStats.agentDetail({ range, timeZone: timeZone(), key: agent.key });
+      if (request !== detailGeneration) return;
+      setAgentView((draft) => {
+        draft.detail = detail;
+        draft.phase = "ready";
+        draft.errorReference = null;
+      });
+    } catch (error) {
+      if (request !== detailGeneration || (background && agentView.detail)) return;
+      setAgentView((draft) => {
+        draft.phase = "error";
+        draft.errorReference = errorReference(error);
+      });
+    }
+  }
+
+  function openAgentStats(agent: MarionStatsAgent): void {
+    clearTimeout(leaveTimer);
+    setAgentView((draft) => {
+      draft.agent = agent;
+      draft.detail = null;
+      draft.leaving = false;
+      draft.errorReference = null;
+    });
+    void loadDetail(agent);
+  }
+
+  function closeAgentStats(): void {
+    if (!agentView.agent || agentView.leaving) return;
+    detailGeneration++;
+    setAgentView((draft) => {
+      draft.leaving = true;
+    });
+    leaveTimer = setTimeout(() => {
+      setAgentView((draft) => {
+        draft.agent = null;
+        draft.detail = null;
+        draft.leaving = false;
+      });
+    }, DETAIL_EXIT_MS);
+  }
   const memory = createLocalMemory(() => port().marionStats);
   const [workload, setWorkload] = createSignal<WorkloadSettings | null>(null);
   const [savingWorkload, setSavingWorkload] = createSignal(false);
@@ -98,6 +176,7 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
       draft.summary = remembered.summaries.get(range) ?? draft.summary;
     });
     void load(false, range);
+    if (!agentView.leaving) void loadDetail(agentView.agent, false, range);
   }
 
   onSettled(() => {
@@ -110,17 +189,28 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
         },
         () => undefined,
       );
-    const refresh = createBackgroundRefresh(() => load(true));
+    const refresh = createBackgroundRefresh(() => {
+      if (!agentView.leaving) void loadDetail(agentView.agent, true);
+      return load(true);
+    });
     const unsubscribe = port().agent.onScopedEvent(({ serverId, event }) => {
       if (serverId === LOCAL_SERVER_ID && event.type === "turn-completed") refresh.request();
     });
     return () => {
       generation++;
+      detailGeneration++;
+      clearTimeout(leaveTimer);
       refresh.dispose();
       unsubscribe();
     };
   });
 
+  const openChatFor = (agent: MarionStatsAgent) => {
+    const agentId = agent.agentId;
+    return agentId && agentList().some((candidate) => candidate.id === agentId)
+      ? () => selectAgent(agentId)
+      : undefined;
+  };
   const headerFrame = createPageHeaderFrame();
   return (
     <section class="stats-page" aria-label={t("stats.page.label")}>
@@ -182,9 +272,8 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
                 summary={summary()}
                 agents={agentList()}
                 refreshing={state.phase === "loading"}
-                onOpenAgent={(agentId) => {
-                  selectAgent(agentId);
-                }}
+                showOpenCode={showOpenCode()}
+                onOpenAgent={openAgentStats}
                 onImport={() => openAppSettings(null, "import")}
                 memory={memory()}
                 workloadSettings={workload()}
@@ -219,6 +308,24 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
           )}
         </Show>
       </div>
+      <Show when={agentView.agent}>
+        {(agent) => (
+          <div class="stats-agent-detail-layer" data-leaving={agentView.leaving ? "" : undefined}>
+            <StatsAgentDetail
+              agent={agent()}
+              live={agentList().find((candidate) => candidate.id === agent().agentId)}
+              detail={agentView.detail}
+              phase={agentView.phase}
+              errorReference={agentView.errorReference}
+              leaving={agentView.leaving}
+              showOpenCode={showOpenCode()}
+              onClose={closeAgentStats}
+              onRetry={() => void loadDetail(agent())}
+              onOpenChat={openChatFor(agent())}
+            />
+          </div>
+        )}
+      </Show>
     </section>
   );
 }

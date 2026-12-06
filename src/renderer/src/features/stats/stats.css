@@ -1,4 +1,5 @@
 .stats-page {
+  position: relative;
   container-type: inline-size;
   display: flex;
   flex: 1;
@@ -67,6 +68,34 @@
   font-size: var(--marion-text-sm);
 }
 
+.stats-agent-detail-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  overflow: auto;
+  background: var(--marion-bg-canvas);
+  animation: stats-agent-push var(--marion-duration-panel) var(--marion-ease-ios) both;
+}
+.stats-agent-detail-layer[data-leaving] {
+  pointer-events: none;
+  animation: stats-agent-pop var(--marion-duration-dismiss) var(--marion-ease-dismiss) both;
+}
+
+@keyframes stats-agent-push {
+  from {
+    opacity: 0;
+    transform: translateX(28%);
+  }
+}
+
+@keyframes stats-agent-pop {
+  to {
+    opacity: 0;
+    transform: translateX(28%);
+  }
+}
+
 @keyframes stats-page-pulse {
   to {
     opacity: 0.55;
@@ -74,7 +103,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stats-page-placeholder {
+  .stats-page-placeholder,
+  .stats-agent-detail-layer,
+  .stats-agent-detail-layer[data-leaving] {
     animation: none;
   }
 }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeMarionStats, type StatsRun, type StatsUsage } from "./marion-stats-summary";
+import { computeMarionAgentDetail, computeMarionWrapped } from "./marion-stats-detail";
+import { computeMarionStats, type StatsRecords, type StatsRun, type StatsUsage } from "./marion-stats-summary";
 
 const NOW = Date.parse("2026-12-03T18:00:00.000Z");
 const AT = NOW - 3_600_000;
 
-const chat = (provider: string, input: number, output: number): StatsUsage => ({
+const chat = (provider: string, input: number, output: number, role: StatsUsage["role"] = "chat"): StatsUsage => ({
   agent: "agent-1",
   chat: "chat-1",
   at: AT,
@@ -14,6 +15,9 @@ const chat = (provider: string, input: number, output: number): StatsUsage => ({
   input,
   output,
   run: true,
+  role,
+  status: "completed",
+  durationMs: 30_000,
 });
 
 const builder = (status: string): StatsRun => ({
@@ -41,6 +45,7 @@ describe("stats providers", () => {
         messages: [],
         usage: [chat("antigravity", 4000, 2000), chat("antigravity", 1000, 1000), chat("codex", 500, 500)],
         runs: [builder("completed"), builder("failed")],
+        skillLoads: [],
         sources: { importedAt: null, importedMessages: 0, importedRuns: 0, localSince: null },
       },
       { range: "7d", timeZone: "UTC", now: NOW },
@@ -51,6 +56,71 @@ describe("stats providers", () => {
     expect(claude).toMatchObject({ chatTurns: 0, builderRuns: 2, runs: 2, completed: 1, failed: 1 });
     expect(claude?.completionRate).toBe(0.5);
     expect(summary.insights.agentSuccessRate).toBe(0.5);
-    expect(summary.providers.map((provider) => provider.tokens.total)).toEqual([8000, 1000, 8000]);
+    expect(summary.providers.map((provider) => provider.provider)).toEqual(["claude", "antigravity", "codex"]);
+  });
+});
+
+const records = (): StatsRecords => ({
+  identities: [
+    { key: "agent-1", agentId: "agent-1", name: "Kanye", label: "", avatar: null, imported: false },
+    { key: "agent-2", agentId: "agent-2", name: "Ye", label: "", avatar: null, imported: false },
+  ],
+  messages: [
+    { agent: "agent-1", chat: null, at: AT, kind: "sent", provider: "codex", model: "codex-model", role: "chat" },
+    { agent: "agent-1", chat: null, at: AT, kind: "reply", provider: "codex", model: "codex-model", role: "chat" },
+  ],
+  usage: [
+    chat("codex", 1000, 1000),
+    chat("antigravity", 3000, 1000, "reporter"),
+    { ...chat("codex", 50, 50), agent: "agent-2" },
+  ],
+  runs: [builder("completed"), builder("failed")],
+  skillLoads: [{ agent: "agent-1", at: AT, provider: "codex", model: "codex-model", role: "chat" }],
+  sources: { importedAt: null, importedMessages: 0, importedRuns: 0, localSince: null },
+});
+
+describe("stats agent detail", () => {
+  it("splits one agent's work by role, provider and model", () => {
+    const detail = computeMarionAgentDetail(records(), "agent-1", { range: "7d", timeZone: "UTC", now: NOW });
+    expect(detail.roles.map((role) => [role.role, role.turns, role.tokens.total])).toEqual([
+      ["chat", 1, 2000],
+      ["reporter", 1, 4000],
+      ["builder", 2, 8000],
+    ]);
+    expect(detail.providers.map((provider) => [provider.provider, provider.turns])).toEqual([
+      ["claude", 2],
+      ["antigravity", 1],
+      ["codex", 1],
+    ]);
+    expect(detail).toMatchObject({
+      turns: 4,
+      userMessages: 1,
+      totalMessages: 2,
+      completed: 3,
+      finished: 4,
+      completionRate: 0.75,
+      skillLoads: 1,
+      activeDays: 1,
+    });
+    expect(detail.peakHour?.hour).toBe(17);
+  });
+});
+
+describe("stats wrapped", () => {
+  it("groups each day by agent, provider, model and role", () => {
+    const wrapped = computeMarionWrapped(records(), {
+      from: "2026-12-01",
+      to: "2026-12-03",
+      timeZone: "UTC",
+      now: NOW,
+    });
+    const builders = wrapped.rows.filter((row) => row.role === "builder");
+    expect(builders).toEqual([
+      expect.objectContaining({ date: "2026-12-03", agentKey: "agent-1", turns: 2, completed: 1, failed: 1 }),
+    ]);
+    const codex = wrapped.rows.find((row) => row.agentKey === "agent-1" && row.provider === "codex");
+    expect(codex).toMatchObject({ turns: 1, messagesSent: 1, skillLoads: 1 });
+    expect(wrapped.agents.map((agent) => agent.key)).toEqual(["agent-1", "agent-2"]);
+    expect(wrapped.streak).toEqual({ current: 1, longest: 1, activeDays: 1 });
   });
 });

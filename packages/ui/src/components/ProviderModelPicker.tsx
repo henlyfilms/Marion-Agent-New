@@ -73,6 +73,7 @@ import {
   providerUsable,
   splitServiceName,
 } from "./provider-model-options";
+import { providerHidden, useHiddenProviders } from "./provider-visibility";
 import { SwapLabel, type SwapMotion } from "./SwapLabel";
 
 interface ProviderModelPickerProps {
@@ -179,8 +180,14 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   let root: HTMLDivElement | undefined;
   let popover: HTMLElement | undefined;
 
+  const hiddenProviders = useHiddenProviders();
   const visibleProviders = createMemo(() =>
-    PROVIDERS.filter((provider) => provider === CUSTOM_RAIL || !providerTurnedOff(props.agentStatus, provider)),
+    PROVIDERS.filter(
+      (provider) =>
+        provider === CUSTOM_RAIL ||
+        (!providerTurnedOff(props.agentStatus, provider) &&
+          !providerHidden(hiddenProviders(), provider, props.provider)),
+    ),
   );
   const railPool = (rail: RailId) => {
     if (rail === CUSTOM_RAIL) return null;

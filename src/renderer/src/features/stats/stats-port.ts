@@ -3,7 +3,7 @@ import type { MarionDesktopApi } from "@marion/contracts/ipc";
 export interface StatsPort {
   marionStats: Pick<
     MarionDesktopApi["marionStats"],
-    "summary" | "memory" | "workloadSettings" | "setWorkloadSettings" | "onMemoryChanged"
+    "summary" | "agentDetail" | "wrapped" | "memory" | "workloadSettings" | "setWorkloadSettings" | "onMemoryChanged"
   >;
   agent: Pick<MarionDesktopApi["agent"], "onScopedEvent">;
 }
