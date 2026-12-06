@@ -4,7 +4,7 @@ import { Effect } from "effect";
 
 const logger = createMarionLogger("reply-bursts");
 
-export interface ReplyBurstCandidate {
+interface ReplyBurstCandidate {
   delivery: QueueDelivery;
   independent: boolean;
 }

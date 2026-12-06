@@ -418,6 +418,12 @@ describe("Claude cloud sessions", () => {
     expect(repositoryFromRemote("git@github.com:henlyfilms/Marion-Agent-New.git")).toBe("henlyfilms/Marion-Agent-New");
     expect(repositoryFromRemote("https://github.com/henlyfilms/site")).toBe("henlyfilms/site");
     expect(repositoryFromRemote("https://other.example/github.com/henlyfilms/site")).toBeNull();
+    expect(repositoryFromRemote("https://oauth2:token@github.com/henlyfilms/site.git")).toBe("henlyfilms/site");
+    expect(repositoryFromRemote("ssh://git@github.com:22/henlyfilms/site.git")).toBe("henlyfilms/site");
+    expect(repositoryFromRemote("http://github.com/henlyfilms/site/")).toBe("henlyfilms/site");
+    expect(repositoryFromRemote("https://github.com.evil.example/henlyfilms/site")).toBeNull();
+    expect(repositoryFromRemote("https://github.com@evil.example/henlyfilms/site")).toBeNull();
+    expect(repositoryFromRemote("https://github.com/henlyfilms/site/tree/main")).toBeNull();
   });
 
   it("reads the cloud settings, sign-in and Auto mode that Claude Code 2.1.337 reports", () => {

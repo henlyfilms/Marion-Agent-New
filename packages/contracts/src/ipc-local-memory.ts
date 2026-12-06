@@ -5,7 +5,7 @@ export const MEMORY_PRESSURE_LEVELS = ["normal", "warning", "critical"] as const
 export type MemoryPressureLevel = (typeof MEMORY_PRESSURE_LEVELS)[number];
 
 export const LOCAL_MODEL_SERVER_STATES = ["running", "absent"] as const;
-export type LocalModelServerState = (typeof LOCAL_MODEL_SERVER_STATES)[number];
+type LocalModelServerState = (typeof LOCAL_MODEL_SERVER_STATES)[number];
 
 export const LOCAL_MEMORY_LIMITS = {
   models: 32,
@@ -41,9 +41,9 @@ export interface WorkloadSettings {
   parallelReplies: number;
 }
 
-export const RAM_CEILING_PERCENT_MIN = 50;
+const RAM_CEILING_PERCENT_MIN = 50;
 export const RAM_CEILING_PERCENT_MAX = 95;
-export const RAM_RESUME_GAP_MIN = 5;
+const RAM_RESUME_GAP_MIN = 5;
 export const PARALLEL_REPLIES_MAX = 4;
 
 export const DEFAULT_WORKLOAD_SETTINGS: WorkloadSettings = {

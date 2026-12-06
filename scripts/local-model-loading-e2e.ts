@@ -92,7 +92,13 @@ try {
     harness: "opencode",
   };
   const piOllama: CustomProviderConfig = { ...ollama, id: "pi-ollama", harness: "pi" };
-  const providers = [ollama, remote, piOllama];
+  const directOllama: CustomProviderConfig = {
+    ...ollama,
+    id: "direct-ollama",
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    harness: "ollama",
+  };
+  const providers = [ollama, remote, piOllama, directOllama];
 
   const coldId = savedCustomModelId(ollama.id, ollama.harness, COLD_MODEL);
   const warmId = savedCustomModelId(ollama.id, ollama.harness, WARM_MODEL);
@@ -106,6 +112,8 @@ try {
       localModelTarget(savedCustomModelId(piOllama.id, piOllama.harness, COLD_MODEL), providers)?.model,
       COLD_MODEL,
     );
+    const direct = localModelTarget(savedCustomModelId(directOllama.id, directOllama.harness, COLD_MODEL), providers);
+    assert.equal(direct?.root, `http://127.0.0.1:${address.port}`);
   });
   check("never probes remote endpoints, unknown models or built-in providers", () => {
     assert.equal(localModelTarget(savedCustomModelId(remote.id, remote.harness, "big"), providers), null);

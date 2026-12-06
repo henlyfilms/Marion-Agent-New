@@ -28,7 +28,7 @@ export function isCustomProviderHarness(value: unknown): value is CustomProvider
   return isOneOf(CUSTOM_PROVIDER_HARNESSES, value);
 }
 
-export const OLLAMA_DEFAULT_PORT = "11434";
+const OLLAMA_DEFAULT_PORT = "11434";
 
 export interface CustomProviderAddress {
   readonly id: string;
@@ -173,8 +173,8 @@ export interface CustomProviderSummary {
   discovery?: CustomProviderDiscoveryState;
 }
 
-export const CUSTOM_PROVIDER_DISCOVERY_STATES = ["online", "offline"] as const;
-export type CustomProviderDiscoveryState = (typeof CUSTOM_PROVIDER_DISCOVERY_STATES)[number];
+const CUSTOM_PROVIDER_DISCOVERY_STATES = ["online", "offline"] as const;
+type CustomProviderDiscoveryState = (typeof CUSTOM_PROVIDER_DISCOVERY_STATES)[number];
 
 export function mergeDiscoveredModels(
   saved: readonly CustomProviderModel[],

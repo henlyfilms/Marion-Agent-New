@@ -5,7 +5,7 @@ export type UiMode = "simple" | "advanced";
 
 export const UI_MODE_STORAGE_KEY = "marion:ui-mode";
 
-export const ADVANCED_ONLY_PAGES: ReadonlySet<WindowPage> = new Set<WindowPage>([
+const ADVANCED_ONLY_PAGES: ReadonlySet<WindowPage> = new Set<WindowPage>([
   "workflows",
   "crm",
   "library",

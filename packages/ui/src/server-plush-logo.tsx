@@ -36,7 +36,7 @@ function mix(from: string, to: string, amount: number): string {
     .join("")}`;
 }
 
-export function serverBerrySvg(shape: AgentAvatarShape, color: string): string {
+function serverBerrySvg(shape: AgentAvatarShape, color: string): string {
   const geometry = BERRY_AVATAR_GEOMETRY[shape];
   const [stemX, stemY] = geometry.stem;
   const { y, dx, s } = geometry.eyes;

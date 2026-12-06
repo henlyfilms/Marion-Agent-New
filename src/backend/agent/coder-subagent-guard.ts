@@ -42,7 +42,7 @@ const CODEX_FINISHED_AGENT_STATES = new Set([
 ]);
 const LABEL_LIMIT = 120;
 
-export type UnfinishedSubagentState = "running" | "background";
+type UnfinishedSubagentState = "running" | "background";
 
 export interface UnfinishedSubagent {
   id: string;

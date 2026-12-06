@@ -21,7 +21,7 @@ function at(now: number, minutesAgo: number): string {
   return new Date(now - minutesAgo * MINUTE).toISOString();
 }
 
-export function previewWorkRuns(now = Date.now()): ConversationWorkRun[] {
+function previewWorkRuns(now = Date.now()): ConversationWorkRun[] {
   return [
     {
       id: "a1b2c3d4",
@@ -237,7 +237,7 @@ function reporterRows(now: number): SessionRow[] {
   ];
 }
 
-export function previewSessionList(now = Date.now()): SessionList {
+function previewSessionList(now = Date.now()): SessionList {
   const sessions = [...previewWorkRuns(now).map(builderRow), ...reporterRows(now)].toSorted((left, right) =>
     right.startedAt.localeCompare(left.startedAt),
   );

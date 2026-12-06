@@ -7,7 +7,7 @@ interface FolderTurn {
   gate: Deferred.Deferred<void>;
 }
 
-export function foldersOverlap(left: string, right: string): boolean {
+function foldersOverlap(left: string, right: string): boolean {
   const inside = (parent: string, child: string) => {
     const path = relative(parent, child);
     return path === "" || (!path.startsWith("..") && !isAbsolute(path));

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
@@ -336,7 +337,9 @@ export class CoderRelay implements CoderHost {
     const execution = this.#folderTurns.take(
       run.folder,
       Effect.suspend(() =>
-        controller.signal.aborted ? Effect.fail(new Error("The run stopped before it started.")) : launch,
+        controller.signal.aborted
+          ? Effect.fail(new Error(sourceText("error.agent.coderRunStoppedBeforeStart")))
+          : launch,
       ),
     );
     const work = execution.pipe(
@@ -471,7 +474,7 @@ export class CoderRelay implements CoderHost {
   }
 }
 
-export function liveUsage(
+function liveUsage(
   run: Pick<CoderRunStart, "provider" | "model">,
   progress: (usage: CoderRunUsage) => void,
   now: () => number = Date.now,

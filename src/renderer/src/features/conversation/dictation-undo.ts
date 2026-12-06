@@ -10,7 +10,7 @@ export interface DictationRecovery {
   transcript: string;
 }
 
-export interface DictationHistory {
+interface DictationHistory {
   undo: DictationRecovery | null;
   redo: DictationRecovery | null;
   paused: DictationRecovery | null;

@@ -221,7 +221,9 @@ export class LocalSkillLibrary {
         const current = yield* this.currentAt(id, expectedRevision);
         if (revision >= current.version)
           return yield* new LocalSkillFailure({
-            cause: new Error(`Choose an earlier revision than ${current.version} to restore.`),
+            cause: new Error(
+              sourceText("error.skill.localRestoreEarlierRevision", { revision: String(current.version) }),
+            ),
           });
         return yield* this.publishNext(current, yield* this.bundle(id, yield* this.revision(id, revision)));
       }),

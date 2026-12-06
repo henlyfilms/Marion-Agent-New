@@ -20,7 +20,7 @@ const NAMESPACE_HOSTS = /^(?:hf\.co|huggingface\.co|registry\.ollama\.ai)$/u;
 const VARIANT_SUFFIXES =
   /[-_.](?:abliterated|uncensored|mlx|gguf|instruct|chat|it|base|latest|q\d\w*|fp16|bf16|\d+(?:\.\d+)?[bm])$/u;
 
-export function modelNameSegments(modelId: string): string[] {
+function modelNameSegments(modelId: string): string[] {
   const segments = modelId
     .trim()
     .split("/")

@@ -5,7 +5,7 @@ import { PreferenceStore } from "./preference-file";
 
 export const RELEASE_READY_NOTICE_FILE = "release-ready-notice.json";
 
-export interface ReleaseReadyNotice {
+interface ReleaseReadyNotice {
   readonly notifiedVersion: string | null;
 }
 
@@ -24,7 +24,7 @@ export function createReleaseReadyNoticeStore(path: string): ReleaseReadyNoticeS
   });
 }
 
-export function installableReleaseVersion(status: UpdateStatus): string | null {
+function installableReleaseVersion(status: UpdateStatus): string | null {
   if (status.phase !== "available" && status.phase !== "ready") return null;
   const version = status.availableVersion?.trim();
   if (!version || version === status.currentVersion) return null;
@@ -33,7 +33,7 @@ export function installableReleaseVersion(status: UpdateStatus): string | null {
 
 export interface ReleaseReadyNotifierOptions {
   readonly store: ReleaseReadyNoticeStore;
-  readonly show: (version: string) => void;
+  readonly show: (version: string) => boolean;
   readonly onWriteFailed?: ((error: unknown) => void) | undefined;
 }
 
@@ -44,8 +44,8 @@ export function createReleaseReadyNotifier(
   return (status) => {
     const version = installableReleaseVersion(status);
     if (version === null || version === claimed) return Promise.resolve();
+    if (!options.show(version)) return Promise.resolve();
     claimed = version;
-    options.show(version);
     return Effect.runPromise(options.store.set({ notifiedVersion: version })).then(
       () => undefined,
       (error: unknown) => options.onWriteFailed?.(error),

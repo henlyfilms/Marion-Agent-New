@@ -8,7 +8,7 @@ import type {
 import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import type { CoderProvider } from "./coder-relay-rules";
 
-export const TASK_TOKEN_BUDGET = 2_000_000;
+const TASK_TOKEN_BUDGET = 2_000_000;
 const WEIGHTS = { input: 1, cached: 0.1, cacheWrite: 1.25, output: 5 } as const;
 const ONE_MILLION_WINDOW = 1_000_000;
 const SUBAGENT_LIMIT = 999;
@@ -40,7 +40,7 @@ function record(value: unknown): DynamicRecord | undefined {
   return isDynamicRecord(value) ? value : undefined;
 }
 
-export function tokenBag(source: unknown, shape: TokenShape): ConversationWorkRunTokens | undefined {
+function tokenBag(source: unknown, shape: TokenShape): ConversationWorkRunTokens | undefined {
   const bag = record(source);
   if (!bag) return undefined;
   const input = count(bag.input_tokens, bag.inputTokens, bag.prompt_tokens, bag.promptTokenCount, bag.prompt);

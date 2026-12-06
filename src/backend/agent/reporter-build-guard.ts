@@ -15,7 +15,7 @@ function editedPath(toolInput: unknown): string | null {
   return typeof path === "string" && path.trim() !== "" ? path : null;
 }
 
-export function gitWorkTreeRoot(path: string, exists: (path: string) => boolean = existsSync): string | null {
+function gitWorkTreeRoot(path: string, exists: (path: string) => boolean = existsSync): string | null {
   let folder = path;
   for (;;) {
     if (exists(resolve(folder, ".git"))) return folder;

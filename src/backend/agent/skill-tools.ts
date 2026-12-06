@@ -22,7 +22,7 @@ export const createSkillSchema = z.object({ sourcePath }).strict();
 export const reviseSkillSchema = z.object({ skillId, expectedRevision: revision, sourcePath }).strict();
 export const readSkillSchema = z.object({ skillId, revision: revision.optional() }).strict();
 const PATCH_TEXT_LIMIT = 20_000;
-export const patchSkillSchema = z
+const patchSkillSchema = z
   .object({
     skillId,
     expectedRevision: revision,
@@ -35,7 +35,7 @@ export const patchSkillSchema = z
     replaceAll: z.boolean().optional().describe("Replace every match instead of exactly one."),
   })
   .strict();
-export const restoreSkillRevisionSchema = z
+const restoreSkillRevisionSchema = z
   .object({ skillId, expectedRevision: revision, revision: revision.describe("The earlier revision to restore.") })
   .strict();
 

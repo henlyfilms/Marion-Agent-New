@@ -12,7 +12,7 @@ import {
   type MarionStatsTokens,
 } from "@marion/contracts/ipc";
 
-export const DAY_MS = 86_400_000;
+const DAY_MS = 86_400_000;
 const SLOT_MS = 15 * 60 * 1000;
 export const LOCAL_CHAT_PROVIDER = "local";
 
@@ -92,7 +92,7 @@ function usableTimeZone(timeZone: string): string {
   }
 }
 
-export function statsCalendar(timeZone: string): (at: number) => When {
+function statsCalendar(timeZone: string): (at: number) => When {
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone: usableTimeZone(timeZone),
     year: "numeric",
@@ -120,11 +120,11 @@ export function statsCalendar(timeZone: string): (at: number) => When {
   };
 }
 
-export function statsDateKey(day: number): string {
+function statsDateKey(day: number): string {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 
-export function statsStreaks(activeDays: Iterable<number>, today: number) {
+function statsStreaks(activeDays: Iterable<number>, today: number) {
   const days = [...new Set(activeDays)].sort((a, b) => a - b);
   let longest = 0;
   let run = 0;

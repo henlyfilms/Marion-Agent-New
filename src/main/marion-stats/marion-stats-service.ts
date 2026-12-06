@@ -20,7 +20,7 @@ import type { MarionStatsStore } from "../../backend/marion-stats/marion-stats-s
 import { computeMarionStats } from "../../backend/marion-stats/marion-stats-summary";
 import { OldStatsDatabaseError, readOldMarionStats } from "./old-stats-reader";
 
-export class MarionStatsFailure extends Schema.TaggedError<MarionStatsFailure>()("MarionStatsFailure", {
+class MarionStatsFailure extends Schema.TaggedError<MarionStatsFailure>()("MarionStatsFailure", {
   cause: Schema.Defect(),
 }) {}
 

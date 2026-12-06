@@ -306,7 +306,7 @@ export function WorkTraceButton(props: { trace: AgentStepsTrace; opener?: WorkTr
   );
 }
 
-export interface AgentStepsRuntime {
+interface AgentStepsRuntime {
   provider: string;
   model: string;
   effort?: AgentReasoningEffort | undefined;

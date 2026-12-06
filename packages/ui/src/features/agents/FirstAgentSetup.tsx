@@ -104,7 +104,7 @@ const FIRST_AGENT_FACES: ReadonlyArray<{ shape: SupportedAvatarSilhouetteId; exp
 
 const FIRST_AGENT_AVATAR_SEEDS = FIRST_AGENT_FACES.map((face) => avatarSeedForFace("first-bot", face));
 
-export function firstAgentShape(draft: Pick<FirstAgentDraft, "avatarSeed" | "avatarShape">): AgentAvatarShape {
+function firstAgentShape(draft: Pick<FirstAgentDraft, "avatarSeed" | "avatarShape">): AgentAvatarShape {
   return draft.avatarShape ?? agentAvatarShapeForId(draft.avatarSeed);
 }
 

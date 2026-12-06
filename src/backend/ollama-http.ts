@@ -15,16 +15,14 @@ export interface OllamaTarget {
   readonly headers: readonly CustomProviderHeader[];
 }
 
-export class OllamaUnreachable extends Schema.TaggedError<OllamaUnreachable>()("OllamaUnreachable", {
+class OllamaUnreachable extends Schema.TaggedError<OllamaUnreachable>()("OllamaUnreachable", {
   url: Schema.String,
 }) {}
 
-export class OllamaRejected extends Schema.TaggedError<OllamaRejected>()("OllamaRejected", {
+class OllamaRejected extends Schema.TaggedError<OllamaRejected>()("OllamaRejected", {
   status: Schema.Number,
   detail: Schema.String,
 }) {}
-
-export type OllamaRequestFailure = OllamaUnreachable | OllamaRejected;
 
 export function ollamaRootUrl(baseUrl: string): string {
   const url = URL.parse(baseUrl);
@@ -107,7 +105,7 @@ function listedModels(ids: readonly string[]): CustomProviderModel[] {
   return models;
 }
 
-export const listOllamaModels = Effect.fn("OllamaHttp.listModels")(function* (
+const listOllamaModels = Effect.fn("OllamaHttp.listModels")(function* (
   target: OllamaTarget,
   timeoutMs: number = OLLAMA_DISCOVERY_TIMEOUT_MS,
 ) {
@@ -162,7 +160,3 @@ export const discoverOllamaModels = Effect.fn("OllamaHttp.discover")(function* (
   discoveries.set(key, next);
   return next;
 });
-
-export function forgetOllamaDiscoveries(): void {
-  discoveries.clear();
-}

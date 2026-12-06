@@ -424,12 +424,17 @@ const PROTECTED_BRANCH =
 
 const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
+const CURRENT_BRANCH_NAMES: ReadonlySet<string> = new Set(["HEAD", "@"]);
+
+const VERSION_TAG = /^v?\d+(?:\.\d+)*(?:[-+].*)?$/iu;
+
 function pushTargetIsOrdinary(refspec: string): boolean {
   if (refspec.startsWith("+") || refspec.startsWith(":") || refspec.includes("*")) return false;
   const parts = refspec.split(":");
   if (parts.length > 2) return false;
+  if (parts.some((part) => VERSION_TAG.test(part))) return false;
   const destination = (parts[1] ?? parts[0] ?? "").replace(/^refs\/heads\//u, "");
-  if (destination === "" || destination === "HEAD" || destination.startsWith("refs/")) return false;
+  if (destination === "" || CURRENT_BRANCH_NAMES.has(destination) || destination.startsWith("refs/")) return false;
   if (destination.startsWith("-") || destination.includes("..") || destination.includes("@{")) return false;
   return !PROTECTED_BRANCH.test(destination);
 }
