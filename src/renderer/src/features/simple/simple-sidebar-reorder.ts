@@ -11,6 +11,7 @@ const RESHAPE_PX = 8;
 const RESHAPE_START_OPACITY = 0.2;
 
 const SIMPLE_REORDER_ATTRIBUTE = "data-reorder-id";
+const SIMPLE_REORDER_STATIC_ATTRIBUTE = "data-reorder-static";
 
 interface Slot {
   element: HTMLElement;
@@ -166,6 +167,7 @@ export function createSimpleReorder(options: SimpleReorderOptions) {
     if (current.list.isConnected) current.list.setPointerCapture?.(current.pointerId);
     const top = scrollTop();
     current.slots = itemsOf(current.list)
+      .filter((element) => !element.hasAttribute(SIMPLE_REORDER_STATIC_ATTRIBUTE))
       .filter((element) => element.offsetHeight > 0 || element === current.item)
       .map((element) => slotOf(element, top));
     for (const slot of current.slots) for (const animation of slot.element.getAnimations?.() ?? []) animation.cancel();
@@ -225,7 +227,7 @@ export function createSimpleReorder(options: SimpleReorderOptions) {
     if (!(event.target instanceof Element)) return;
     const item = event.target.closest<HTMLElement>(`[${SIMPLE_REORDER_ATTRIBUTE}]`);
     const id = item?.getAttribute(SIMPLE_REORDER_ATTRIBUTE);
-    if (!item || !id || !this.contains(item)) return;
+    if (!item || !id || item.hasAttribute(SIMPLE_REORDER_STATIC_ATTRIBUTE) || !this.contains(item)) return;
     suppressClickUntil = 0;
     const current: Gesture = {
       list: this,

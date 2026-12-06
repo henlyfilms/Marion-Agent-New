@@ -71,9 +71,18 @@ const Agents = createSimpleContext({
     const noAgentIds: ReadonlySet<string> = new Set();
     const userPausedAgentIds = createMemo(() => (userHiddenAgentsWork() ? noAgentIds : userHiddenAgentIds()));
 
+    let launchHiddenChecked = false;
     function applyUserHiddenAgents(agents: HiddenAgent[]): void {
       if (!scopeIsCurrent()) return;
       setUserHiddenAgents(agents);
+      if (launchHiddenChecked || chatWindowAgentId) return;
+      launchHiddenChecked = true;
+      const current = untrack(activeAgentId);
+      if (!current || openedAgentChatId === current) return;
+      if (!agents.some((entry) => entry.agentId === current)) return;
+      const hidden = new Set(agents.map((entry) => entry.agentId));
+      const next = untrack(agentList).find((agent) => !hidden.has(agent.id));
+      if (next) setActiveAgentId(next.id);
     }
 
     const [ownAgentLevels, setOwnAgentLevels] = createSignal<ReadonlyMap<string, ServerNotificationLevel>>(new Map());
@@ -128,9 +137,10 @@ const Agents = createSimpleContext({
       );
       setAgentListSettled(true);
       setActiveAgentId((current) => {
-        const preferred = current || savedAgentId;
-        if (profiles.some((agent) => agent.id === preferred)) return preferred;
         const hidden = untrack(userHiddenAgentIds);
+        const savedIsHidden = !current && !chatWindowAgentId && hidden.has(savedAgentId);
+        const preferred = current || (savedIsHidden ? "" : savedAgentId);
+        if (profiles.some((agent) => agent.id === preferred)) return preferred;
         return (profiles.find((agent) => !hidden.has(agent.id)) ?? profiles[0])?.id ?? "";
       });
       if (profiles.length === 0 && !agentSetupOpen()) {

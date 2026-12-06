@@ -39,7 +39,7 @@ const Sidebar = createSimpleContext({
 
     async function applySidebarLayoutAction(action: SidebarLayoutAction): Promise<SidebarLayoutSnapshot> {
       const layout = await sidebarPort().agent.mutateSidebarLayout(action);
-      setSidebarLayout(layout);
+      setSidebarLayout((current) => (layout.revision >= current.revision ? layout : current));
       return layout;
     }
 

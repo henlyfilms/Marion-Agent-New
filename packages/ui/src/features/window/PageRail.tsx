@@ -498,6 +498,7 @@ export interface PageRailProps {
   onToggleUiMode?: (() => void) | undefined;
   settingsNotice?: string | undefined;
   help: JSX.Element;
+  theme?: JSX.Element;
   server?: JSX.Element;
   logo?: { variant: AppLogoVariant; href?: string | undefined } | undefined;
 }
@@ -862,6 +863,7 @@ export function PageRail(props: PageRailProps) {
                 </RailButton>
               )}
             </Show>
+            {props.theme}
             <RailButton
               label={
                 props.settingsNotice

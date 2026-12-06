@@ -1,4 +1,5 @@
 import {
+  type AppAppearance,
   type AppAppearancePreference,
   type AppFontFamily,
   type AppThemePalette,
@@ -22,6 +23,7 @@ import { applyAppFonts } from "./app-fonts";
 import { appPort } from "./app-port";
 import { applyChatBackground } from "./chat-background";
 import { syncColorScheme } from "./color-scheme";
+import { crossfadeTheme } from "./theme-crossfade";
 import { applyThemePalette } from "./theme-palette";
 import { sweepTheme } from "./theme-sweep";
 import { setWindowGlass } from "./window-glass";
@@ -205,6 +207,20 @@ function cachePreference(preference: AppAppearancePreference): void {
   } catch {}
 }
 
+let crossfadeNextChange = false;
+
+export function changeThemeWithCrossfade(appearance: AppAppearance): Promise<void> {
+  crossfadeNextChange = true;
+  return appPort()
+    .setAppAppearancePreference({ appearance, palette: null })
+    .then(
+      () => undefined,
+      () => {
+        crossfadeNextChange = false;
+      },
+    );
+}
+
 export function syncAppearance(options: { windowGlass?: boolean; sweep?: boolean } = {}): void {
   let preference = cachedPreference();
   const scheme = syncColorScheme(() => selectedThemePalette(preference)?.scheme ?? preference.appearance);
@@ -235,7 +251,10 @@ export function syncAppearance(options: { windowGlass?: boolean; sweep?: boolean
   appPort().onAppAppearancePreference((next) => {
     const before = latest;
     latest = next;
+    const crossfade = crossfadeNextChange;
+    crossfadeNextChange = false;
     if (options.sweep === false || visibleLook(next) === visibleLook(before)) apply(next);
+    else if (crossfade) crossfadeTheme(() => apply(latest));
     else sweepTheme(() => apply(latest));
   });
 }

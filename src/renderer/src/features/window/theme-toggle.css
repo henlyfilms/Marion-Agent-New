@@ -1,0 +1,41 @@
+.theme-toggle-glyph {
+  display: grid;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  place-items: center;
+}
+
+.window-rail-button .theme-toggle-glyph {
+  width: var(--marion-icon-lg);
+  height: var(--marion-icon-lg);
+}
+
+.theme-toggle-glyph > svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  transition:
+    opacity var(--marion-duration-overlay) var(--marion-ease-ios),
+    rotate var(--marion-duration-panel) var(--marion-ease-ios),
+    scale var(--marion-duration-panel) var(--marion-ease-ios);
+}
+
+.theme-toggle-btn[data-scheme="light"] .theme-toggle-sun,
+.theme-toggle-btn[data-scheme="dark"] .theme-toggle-moon {
+  opacity: 0;
+  rotate: -90deg;
+  scale: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle-glyph > svg {
+    transition: opacity var(--marion-duration-fast) linear;
+    rotate: none;
+    scale: none;
+  }
+
+  .theme-toggle-btn[data-scheme] :is(.theme-toggle-sun, .theme-toggle-moon) {
+    rotate: none;
+    scale: none;
+  }
+}

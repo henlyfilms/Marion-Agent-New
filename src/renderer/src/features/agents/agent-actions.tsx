@@ -219,7 +219,6 @@ const AgentActions = createSimpleContext({
       const agent = agentList().find((candidate) => candidate.id === agentId);
       if (!agent) return;
       const serverId = activeServerId();
-      const marketplaceAgent = Boolean(agent.marketplaceSource);
       const wasActive = activeAgentId() === agentId;
       const others = agentList().filter((candidate) => candidate.id !== agentId);
       const userHidden = userHiddenAgentIds();
@@ -252,8 +251,6 @@ const AgentActions = createSimpleContext({
       }
 
       function forgetDeletedAgent(): void {
-        if (marketplaceAgent) {
-        }
         forgetAgentDrafts({ serverId, agentId });
         if (!scopeIsCurrent()) return;
         forgetHiddenAgent(agentId);
@@ -282,8 +279,6 @@ const AgentActions = createSimpleContext({
           if (!stillListed) {
             forgetDeletedAgent();
             return;
-          }
-          if (marketplaceAgent) {
           }
           if (scopeIsCurrent()) showAgent();
           const { t, errorMessage } = currentText();
@@ -320,6 +315,16 @@ const AgentActions = createSimpleContext({
       });
     });
 
+    function nextVisibleAgentId(agentId: string): string {
+      const agents = agentList();
+      const index = agents.findIndex((candidate) => candidate.id === agentId);
+      const hiddenIds = userHiddenAgentIds();
+      const visible = (candidate: (typeof agents)[number]) => candidate.id !== agentId && !hiddenIds.has(candidate.id);
+      return (
+        (agents.slice(index + 1).find(visible) ?? agents.slice(0, Math.max(index, 0)).reverse().find(visible))?.id ?? ""
+      );
+    }
+
     async function setAgentHiddenByUser(agentId: string, hidden: boolean): Promise<void> {
       if (agentSetupOpen() && creatingAgent()) return;
       const agent = agentList().find((candidate) => candidate.id === agentId);
@@ -328,9 +333,12 @@ const AgentActions = createSimpleContext({
       const toastId = `agent-hide-${serverId}-${agentId}`;
       const previous = userHiddenAgents().find((entry) => entry.agentId === agentId);
       const withoutAgent = () => userHiddenAgents().filter((entry) => entry.agentId !== agentId);
+      const movedFromAgent = hidden && activeAgentId() === agentId;
+      const nextAgentId = movedFromAgent ? nextVisibleAgentId(agentId) : "";
       applyUserHiddenAgents(
         hidden ? [...withoutAgent(), { agentId, hiddenAt: new Date().toISOString() }] : withoutAgent(),
       );
+      if (movedFromAgent) setActiveAgentId(nextAgentId);
       if (hidden) {
         const { t } = currentText();
         hideToastIds.add(toastId);
@@ -349,6 +357,7 @@ const AgentActions = createSimpleContext({
       } catch (error) {
         if (!scopeIsCurrent()) return;
         applyUserHiddenAgents(previous ? [...withoutAgent(), previous] : withoutAgent());
+        if (movedFromAgent && activeAgentId() === nextAgentId) setActiveAgentId(agentId);
         if (hideToastIds.delete(toastId)) toast.dismiss(toastId);
         const { t, errorMessage } = currentText();
         actionToast.error(t(hidden ? "agent.error.hideFailed" : "agent.error.restoreFailed"), {

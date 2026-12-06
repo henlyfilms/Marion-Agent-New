@@ -99,32 +99,24 @@ const Navigation = createSimpleContext({
       query: string,
       cursor?: string,
     ): Promise<GlobalSearchPage<{ agentId: string; message: AgentMessage }>> {
-      try {
-        const page = await appPort().agent.searchConversationMessages({
-          query,
-          ...(cursor === undefined ? {} : { cursor }),
-          limit: 100,
-          includeSideThreads: true,
-        });
-        if (cursor === undefined) searchHitThreads.clear();
-        for (const result of page.results) {
-          if (result.taskId) searchHitThreads.set(searchHitKey(result.agentId, result.message.id), result.taskId);
-        }
-        if (cursor === undefined) {
-        }
-        return {
-          results: page.results.map((result) => ({
-            agentId: result.agentId,
-            message: toAgentMessage(result.message, result.agentId),
-          })),
-          total: page.total,
-          nextCursor: page.nextCursor,
-        };
-      } catch (error) {
-        if (cursor === undefined) {
-        }
-        throw error;
+      const page = await appPort().agent.searchConversationMessages({
+        query,
+        ...(cursor === undefined ? {} : { cursor }),
+        limit: 100,
+        includeSideThreads: true,
+      });
+      if (cursor === undefined) searchHitThreads.clear();
+      for (const result of page.results) {
+        if (result.taskId) searchHitThreads.set(searchHitKey(result.agentId, result.message.id), result.taskId);
       }
+      return {
+        results: page.results.map((result) => ({
+          agentId: result.agentId,
+          message: toAgentMessage(result.message, result.agentId),
+        })),
+        total: page.total,
+        nextCursor: page.nextCursor,
+      };
     }
 
     function selectGlobalSearchMessage(agentId: string, messageId: string): void {

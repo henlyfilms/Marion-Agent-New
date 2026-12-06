@@ -44,3 +44,14 @@ html:active-view-transition-type(theme-sweep)::view-transition-image-pair(root) 
 html:active-view-transition-type(theme-sweep)::view-transition-new(theme-sweep) {
   mix-blend-mode: normal;
 }
+
+html:active-view-transition-type(theme-crossfade)::view-transition-group(*) {
+  animation-duration: var(--marion-duration-view-swap);
+  animation-timing-function: var(--marion-ease-ios);
+}
+
+html:active-view-transition-type(theme-crossfade)::view-transition-old(*),
+html:active-view-transition-type(theme-crossfade)::view-transition-new(*) {
+  animation-duration: var(--marion-duration-view-swap);
+  animation-timing-function: var(--marion-ease-ios);
+}

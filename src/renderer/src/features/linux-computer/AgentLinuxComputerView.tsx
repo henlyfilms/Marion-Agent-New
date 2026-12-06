@@ -24,6 +24,7 @@ import { useText } from "@marion/ui/text";
 import { createStore, onSettled, Show } from "solid-js";
 import { controlForKey, screenPoint } from "./linux-computer-keys";
 import { type LinuxComputerPort, linuxComputerPort } from "./linux-computer-port";
+import { elementIsShown, registerLinuxComputerViewer } from "./linux-computer-viewers";
 
 const FRAME_INTERVAL_MS = 1000;
 const STATE_REFRESH_TICKS = 5;
@@ -77,6 +78,7 @@ export function LinuxComputerControls(props: {
   const initial: ViewerState = { view: null, frame: null, control: false, busy: false, error: null };
   const [state, setState] = createStore(initial);
   let screen: HTMLImageElement | undefined;
+  let root: HTMLDivElement | undefined;
 
   async function run(action: () => Promise<void>): Promise<void> {
     setState((current) => {
@@ -112,17 +114,19 @@ export function LinuxComputerControls(props: {
     let timer: number | undefined;
     let tick = 0;
     const agentId = props.agentId;
+    const viewer = registerLinuxComputerViewer(agentId, () => elementIsShown(root));
     const poll = async () => {
       if (!active) return;
       tick += 1;
-      if (document.visibilityState === "visible" && state.view?.settings.enabled && state.view.state !== "running") {
+      const polls = viewer.polls();
+      if (polls && state.view?.settings.enabled && state.view.state !== "running") {
         if (tick % STATE_REFRESH_TICKS === 0) {
           const view = await port()
             .agent({ agentId })
             .catch(() => null);
           if (active && view) showView(view);
         }
-      } else if (document.visibilityState === "visible" && state.view?.state === "running") {
+      } else if (polls && state.view?.state === "running") {
         try {
           const frame = await port().frame({ agentId });
           if (!active) return;
@@ -155,6 +159,7 @@ export function LinuxComputerControls(props: {
       });
     return () => {
       active = false;
+      viewer.dispose();
       if (timer !== undefined) window.clearTimeout(timer);
     };
   });
@@ -183,7 +188,7 @@ export function LinuxComputerControls(props: {
   }
 
   return (
-    <div class="agent-memories-page">
+    <div ref={(element) => (root = element)} class="agent-memories-page">
       <Show when={state.view}>
         {(view) => (
           <>

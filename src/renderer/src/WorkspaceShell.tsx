@@ -193,7 +193,7 @@ export function WorkspaceShell(props: {
       },
       toggleSidebar: () => {
         if (layout.uiMode() === "simple") {
-          layout.setSidebarCollapsed(!layout.leftPanelNarrow());
+          layout.setSidebarCollapsed(!layout.leftPanelCollapsed());
           return true;
         }
         if (layout.sidebarClosed()) layout.expandSidebar();

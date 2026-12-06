@@ -78,6 +78,14 @@ function readRailHiddenChoices(): RailPinChoices {
   return readRailChoices(RAIL_HIDDEN_STORAGE_KEY);
 }
 
+function readStoredText(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function readSidebarChatOrder(): SidebarChatOrder {
   try {
     const saved = window.localStorage.getItem(SIDEBAR_CHAT_ORDER_STORAGE_KEY);
@@ -95,10 +103,10 @@ const Layout = createSimpleContext({
       readPanelWidth(LEFT_PANEL_STORAGE_KEY, LEFT_PANEL_DEFAULT, LEFT_PANEL_MIN, LEFT_PANEL_MAX),
     );
     const [leftPanelCollapsed, setLeftPanelCollapsed] = createSignal(
-      window.localStorage.getItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY) === "true",
+      readStoredText(LEFT_PANEL_COLLAPSED_STORAGE_KEY) === "true",
     );
     const [serverView, setServerViewSignal] = createSignal<ServerView>(
-      window.localStorage.getItem(SERVER_VIEW_STORAGE_KEY) === "rail" ? "rail" : "menu",
+      readStoredText(SERVER_VIEW_STORAGE_KEY) === "rail" ? "rail" : "menu",
     );
     const [sidebarChatOrder, setSidebarChatOrderSignal] = createSignal<SidebarChatOrder>(readSidebarChatOrder());
     const [railPinChoices, setRailPinChoices] = createSignal<RailPinChoices>(readRailPinChoices());
@@ -114,7 +122,7 @@ const Layout = createSimpleContext({
     });
     const [leftPanelAutoCompact, setLeftPanelAutoCompact] = createSignal(false);
     const [sidebarClosed, setSidebarClosedSignal] = createSignal(
-      window.localStorage.getItem(LEFT_PANEL_CLOSED_STORAGE_KEY) === "true",
+      readStoredText(LEFT_PANEL_CLOSED_STORAGE_KEY) === "true",
     );
     const leftPanelNarrow = createMemo(() => leftPanelCollapsed() || leftPanelAutoCompact());
     const leftPanelCompact = createMemo(() => sidebarClosed() || leftPanelNarrow());
@@ -152,17 +160,23 @@ const Layout = createSimpleContext({
 
     function setSidebarCollapsed(collapsed: boolean): void {
       setLeftPanelCollapsed(collapsed);
-      window.localStorage.setItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY, String(collapsed));
+      try {
+        window.localStorage.setItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY, String(collapsed));
+      } catch {}
     }
 
     function setSidebarClosed(closed: boolean): void {
       setSidebarClosedSignal(closed);
-      window.localStorage.setItem(LEFT_PANEL_CLOSED_STORAGE_KEY, String(closed));
+      try {
+        window.localStorage.setItem(LEFT_PANEL_CLOSED_STORAGE_KEY, String(closed));
+      } catch {}
     }
 
     function setServerView(view: ServerView): void {
       setServerViewSignal(view);
-      window.localStorage.setItem(SERVER_VIEW_STORAGE_KEY, view);
+      try {
+        window.localStorage.setItem(SERVER_VIEW_STORAGE_KEY, view);
+      } catch {}
     }
 
     function setSidebarChatOrder(order: SidebarChatOrder): void {
@@ -220,6 +234,7 @@ const Layout = createSimpleContext({
       leftPanelAutoCompact,
       leftPanelCompact,
       leftPanelNarrow,
+      leftPanelCollapsed,
       setSidebarCollapsed,
       sidebarClosed,
       setSidebarClosed,
