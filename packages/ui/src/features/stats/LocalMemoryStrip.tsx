@@ -1,0 +1,53 @@
+import type { LocalMemorySnapshot } from "@marion/contracts/ipc";
+import { CirclePause, MemoryStick } from "@marion/ui";
+import { Show } from "solid-js";
+import { useText } from "../../text";
+
+export function localMemoryStripShown(memory: LocalMemorySnapshot | null): boolean {
+  return memory !== null && (memory.paused || memory.models.length > 0);
+}
+
+export function LocalMemoryStrip(props: { memory: LocalMemorySnapshot }) {
+  const { t, format } = useText();
+  const modelBytes = () => props.memory.models.reduce((total, model) => total + model.sizeBytes, 0);
+  const modelText = () => {
+    const models = props.memory.models;
+    const first = models[0];
+    if (models.length === 1 && first)
+      return t("stats.memory.strip.model", { model: first.name, size: format.fileSize(first.sizeBytes) });
+    return t("stats.memory.strip.models", {
+      count: models.length,
+      amount: format.number(models.length),
+      size: format.fileSize(modelBytes()),
+    });
+  };
+  return (
+    <section
+      class="local-memory-strip"
+      role="status"
+      aria-label={t("stats.memory.strip.label")}
+      data-paused={props.memory.paused ? "" : undefined}
+    >
+      <span class="local-memory-strip-icon" aria-hidden="true">
+        <Show when={props.memory.paused} fallback={<MemoryStick />}>
+          <CirclePause />
+        </Show>
+      </span>
+      <span class="local-memory-strip-text">{props.memory.paused ? t("stats.memory.strip.paused") : modelText()}</span>
+      <Show when={props.memory.usedPercent}>
+        {(percent) => (
+          <span class="local-memory-strip-used">
+            <span
+              class="local-memory-strip-meter"
+              aria-hidden="true"
+              style={{ "--stats-fill": String(Math.min(1, percent() / 100)) }}
+            >
+              <span class="local-memory-strip-fill" />
+            </span>
+            {t("stats.memory.strip.used", { percent: format.number(Math.round(percent())) })}
+          </span>
+        )}
+      </Show>
+    </section>
+  );
+}

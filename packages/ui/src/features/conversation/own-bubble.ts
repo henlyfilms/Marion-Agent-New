@@ -23,7 +23,7 @@ export const CHAT_COLOR_SOURCES = ["mine", "agent"] as const;
 export type ChatColorSource = (typeof CHAT_COLOR_SOURCES)[number];
 export const AGENT_BUBBLE_SOURCES = ["theme", "agent"] as const;
 export type AgentBubbleSource = (typeof AGENT_BUBBLE_SOURCES)[number];
-export const DEFAULT_OWN_BUBBLE_COLOR: AvatarColor = "#2f6fed";
+const DEFAULT_OWN_BUBBLE_COLOR: AvatarColor = "#2f6fed";
 
 export interface ChatColorPreference {
   ownBubble: ChatColorSource;

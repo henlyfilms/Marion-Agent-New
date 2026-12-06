@@ -2,6 +2,8 @@ import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.agent", {
   "error.agent.coderWakeTitle": "Builder request paused",
+  "error.agent.coderRunStopped": "The Builder run was stopped.",
+  "error.agent.coderRunStoppedBeforeStart": "The Builder run was stopped before it started.",
   "error.agent.coderWakeStopped":
     "The Builder wake ended before launch. Ask your agent to resume request {requestId} if you still want this work.",
   "error.agent.coderWakeProviderUnavailable":
@@ -213,4 +215,38 @@ export const messages = defineMessages("error.agent", {
   "error.agent.screenCaptureFailed": "The screen capture failed. Try again.",
   "error.agent.cloudFolderNotTrusted":
     "Claude Code does not trust {folder} yet. Open Terminal, run claude in that folder once, and accept the trust prompt. Then ask again.",
+  "error.agent.cloudCliMissing":
+    "Marion Agent cannot find Claude Code on this Mac. Install it with `curl -fsSL https://claude.ai/install.sh | bash`, then ask again.",
+  "error.agent.cloudCliUnsupported":
+    "This version of Claude Code has no --cloud option. Run `claude update` in Terminal, then ask again.",
+  "error.agent.cloudCliHelpFailed":
+    "Claude Code did not respond to the cloud check. Run `claude --version` in Terminal to check that it starts, then ask again.",
+  "error.agent.cloudRepoRequired": "Give the exact GitHub repository as owner/name to start a Builder in the cloud.",
+  "error.agent.cloudRepoOriginMissing": "Select a clone with a GitHub origin for {repo}, or leave the folder out.",
+  "error.agent.cloudRepoMismatch":
+    "The clone's GitHub origin does not match {repo}. Leave the folder out to use a fresh GitHub checkout.",
+  "error.agent.cloudRepoUnreachable":
+    "Marion Agent cannot reach {repo} on GitHub with your GitHub sign-in. Check the name, or connect GitHub in Settings > Connections.",
+  "error.agent.cloudCheckoutFailed":
+    "Marion Agent cannot prepare a checkout of {repo} on this Mac. Check free disk space.",
+  "error.agent.cloudSignedOut":
+    "Claude Code on this Mac is signed out. Run `claude auth login` in Terminal once, then ask again.",
+  "error.agent.cloudAccountUnsupported":
+    "Claude Code on this Mac uses {provider}. Cloud sessions need a claude.ai account: run `claude auth login` in Terminal.",
+  "error.agent.cloudAuthUnverified":
+    "Claude Code did not report its sign-in. Run `claude auth status` in Terminal; if it says signed out, run `claude auth login`.",
+  "error.agent.cloudAutoModeUnavailable":
+    "Claude Code cannot read its Auto mode settings. Run `claude auto-mode config` in Terminal to see the problem.",
+  "error.agent.cloudChangedAfterApproval":
+    "The Claude Code install or the repository changed after you approved. Ask again to approve the new setup.",
+  "error.agent.claudeCliNotStarted":
+    "Marion Agent found {program} but could not start it ({detail}). This is a PATH or install problem, not a sign-in problem. Run `{program} --version` in Terminal; if it works there, reinstall it with `curl -fsSL https://claude.ai/install.sh | bash`.",
+  "error.agent.claudeSessionUnavailable":
+    "The earlier Claude Code session for this folder is not available to the account that is signed in now. Marion Agent starts a new session on the next run. Ask again.",
+  "error.agent.claudePolicyBlocked":
+    "Your Claude account or organization does not allow this ({detail}). Signing in again does not fix it. Ask the account admin to allow it.",
+  "error.agent.claudeSignInNeeded":
+    "Claude Code on this Mac needs a new sign-in ({detail}). Run `claude auth login` in Terminal once, then ask again.",
+  "error.agent.cloudSettingsUnverified":
+    "This version of Claude Code cannot start in Auto mode with a set model and effort. Run `claude update` in Terminal.",
 });

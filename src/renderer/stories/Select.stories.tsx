@@ -20,7 +20,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function ReasoningSelect(props: { size?: "sm" | "md" | undefined; disabled?: boolean | undefined }) {
+function ReasoningSelect(props: {
+  size?: "sm" | "md" | undefined;
+  disabled?: boolean | undefined;
+  indicator?: "chevrons" | "chevron" | undefined;
+}) {
   const [value, setValue] = createSignal("Medium");
   return (
     <Select<string>
@@ -30,7 +34,7 @@ function ReasoningSelect(props: { size?: "sm" | "md" | undefined; disabled?: boo
       onChange={(next) => next && setValue(next)}
       itemComponent={(item) => <SelectItem item={item.item}>{item.item.rawValue}</SelectItem>}
     >
-      <SelectTrigger size={props.size} aria-label="Reasoning level">
+      <SelectTrigger size={props.size} indicator={props.indicator} aria-label="Reasoning level">
         <SelectValue<string>>{(state) => state.selectedOption()}</SelectValue>
       </SelectTrigger>
       <SelectContent />
@@ -78,6 +82,7 @@ export const Gallery: Story = {
         <ReasoningSelect />
         <ReasoningSelect size="sm" />
         <ReasoningSelect disabled />
+        <ReasoningSelect size="sm" indicator="chevron" />
         <GroupedSelect />
       </div>
     </main>

@@ -19,6 +19,7 @@ import {
   isCustomProviderInputs,
   isCustomProviderMaxOutput,
   isCustomProviderModelEfforts,
+  isCustomProviderModelIds,
   isNewCustomProviderId,
 } from "@marion/contracts/ipc";
 import { isString } from "@marion/contracts/runtime-values";
@@ -153,6 +154,13 @@ function parseHarness(value: unknown): CustomProviderHarness | undefined {
   return value;
 }
 
+function parseHiddenModels(value: unknown): { hiddenModels?: string[] } {
+  if (value === undefined) return {};
+  if (!isCustomProviderModelIds(value, CUSTOM_PROVIDER_LIMITS.discoveredModels))
+    throw new Error(sourceText("error.provider.modelIdCharacter"));
+  return { hiddenModels: [...new Set(value)] };
+}
+
 export function parseSaveCustomProvider(input: unknown): SaveCustomProviderInput {
   if (!isObject(input)) throw new Error("Invalid endpoint.");
   const id = parseProviderId(input.id);
@@ -165,6 +173,7 @@ export function parseSaveCustomProvider(input: unknown): SaveCustomProviderInput
     models: parseModels(id, input.models),
     headers: parseHeaders(input.headers),
     ...(harness ? { harness } : {}),
+    ...parseHiddenModels(input.hiddenModels),
   };
 }
 
@@ -182,6 +191,7 @@ export function parseUpdateCustomProvider(input: unknown): UpdateCustomProviderI
     ...(apiKey ? { apiKey } : {}),
     ...(input.headers === undefined ? {} : { headers: parseHeaderInputs(input.headers) }),
     ...(harness ? { harness } : {}),
+    ...parseHiddenModels(input.hiddenModels),
   };
 }
 

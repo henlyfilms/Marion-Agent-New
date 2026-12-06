@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { isPageAllowedInUiMode, parseUiMode, readUiMode, UI_MODE_STORAGE_KEY, writeUiMode } from "./ui-mode";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  isPageAllowedInUiMode,
+  parseUiMode,
+  readUiMode,
+  runUiModeTransition,
+  UI_MODE_STORAGE_KEY,
+  UI_MODE_TRANSITION_TYPE,
+  type UiModeTransitionHost,
+  writeUiMode,
+} from "./ui-mode";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map<string, string>(Object.entries(initial));
@@ -43,5 +52,51 @@ describe("Simple vs Advanced UI mode", () => {
 
     expect(isPageAllowedInUiMode("workflows", "advanced")).toBe(true);
     expect(isPageAllowedInUiMode("crm", "advanced")).toBe(true);
+  });
+});
+
+describe("Simple <-> Advanced mode transition", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function viewTransitionHost(visibilityState: DocumentVisibilityState = "visible") {
+    const calls: string[][] = [];
+    const host: UiModeTransitionHost = {
+      visibilityState,
+      startViewTransition(options) {
+        calls.push(options.types);
+        options.update();
+        return { ready: Promise.resolve() };
+      },
+    };
+    return { host, calls };
+  }
+
+  it("swaps the mode inside a typed ui-mode-swap view transition", () => {
+    const { host, calls } = viewTransitionHost();
+    const apply = vi.fn();
+    runUiModeTransition(apply, host);
+    expect(calls).toEqual([[UI_MODE_TRANSITION_TYPE]]);
+    expect(UI_MODE_TRANSITION_TYPE).toBe("ui-mode-swap");
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("swaps at once without the View Transitions API or in a hidden window", () => {
+    const apply = vi.fn();
+    runUiModeTransition(apply, { visibilityState: "visible" });
+    const hidden = viewTransitionHost("hidden");
+    runUiModeTransition(apply, hidden.host);
+    expect(hidden.calls).toHaveLength(0);
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
+  it("swaps at once when the owner asks for reduced motion", () => {
+    vi.stubGlobal("window", { matchMedia: (query: string) => ({ matches: query.includes("reduce") }) });
+    const { host, calls } = viewTransitionHost();
+    const apply = vi.fn();
+    runUiModeTransition(apply, host);
+    expect(calls).toHaveLength(0);
+    expect(apply).toHaveBeenCalledTimes(1);
   });
 });

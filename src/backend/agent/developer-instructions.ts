@@ -13,6 +13,7 @@ import {
   agentAutomationAllowed,
   agentComputerUseEnabled,
   agentMemoryEnabled,
+  agentPrivateChatEnabled,
   agentQuickAcknowledgementEnabled,
   COMPUTER_USE_MCP_SERVER_NAME,
   DEFAULT_AGENT_MEMORY_LIMIT,
@@ -65,6 +66,14 @@ function inputRefusalRules(onWayland: boolean, foregroundInput: boolean): string
 
 const WINDOWS_MENU_RULE =
   ' On Windows, a foreground click or key puts the window that was in front before it back in front, and that closes a menu that the action opened. To choose an item in an app\'s menu, call invoke_menu with the full path from the top-level menu, such as ["File", "Export"]. When a menu that you opened is gone in the next read, do not click it again: use invoke_menu. When invoke_menu cannot find the path, tell the user in one plain sentence that you cannot keep that menu open, and ask them to choose the item.';
+
+export function builderInstruction(agent: Pick<AgentSummary, "builderLocation">): string {
+  const role =
+    "For coding work you are the Reporter: you plan, read, review and report. Builders change the code. For each change to code or files in a project or repository, send a Builder with marion.ask_coder and review its coder report before you answer; do not edit project files yourself, even small fixes. You may read files and run read-only checks to plan or review.";
+  return agent.builderLocation === "cloud"
+    ? `${role} Your Builder location is Cloud, set by the owner: every Builder runs in the cloud on claude.ai. Call marion.ask_coder with repo (owner/name) and prompt; a folder is optional. Do not look for a local clone and do not run a coding CLI on this Mac. Give the owner the session link.`
+    : `${role} Your Builder location is Local: Builders run on this Mac in a folder. When the owner asks for cloud work in this chat, call marion.ask_coder with location "cloud" and repo (owner/name) at once; do not look for a local folder first.`;
+}
 
 function folderToolsInstruction(workspaceOnly: boolean, addedFolders: boolean): string {
   const reach = addedFolders
@@ -537,6 +546,12 @@ export function developerInstructions(
           `The user also gave you these folders to work in: ${folders.join(", ")}. You can change files and run commands in them. They belong to the user: keep your own files in your working directory.`,
         ]
       : []),
+    builderInstruction(agent),
+    ...(agentPrivateChatEnabled(agent)
+      ? [
+          "Your chat is private, set by the owner. Other agents cannot see you, message you, or change you, and you cannot list, message, change, or start work for other agents or channels. Do all work yourself.",
+        ]
+      : []),
     ...(unreachable.length
       ? [
           `The user already added these folders in your settings, but this Mac does not let Marion Agent open them now: ${unreachable.join(", ")}. Do not ask the user to add them again. Tell the user to allow Marion Agent in System Settings > Privacy & Security > Files and Folders (or Full Disk Access), or to check that the folder still exists, and then send the next message.`,
@@ -598,15 +613,25 @@ export function developerInstructions(
   ].join("\n");
 }
 
+export function skillInstructions(autonomous: boolean): string {
+  const base =
+    "Keep reusable procedures in skills, with generic steps and no personal data; confirm before you uninstall a shared skill.";
+  if (!autonomous)
+    return `${base} When you see a recurring, high-value workflow or design standard that no skill covers, suggest in one sentence to save it as a skill; create or change a skill only after the user agrees.`;
+  return [
+    base,
+    "When a task shows a recurring, high-value workflow or design standard that no skill covers (it will repeat for this user, and its steps or rules took effort to find), create a local skill on your own with marion.create_skill and follow marion-skill-creator; when a local skill covers it, refine that skill instead. Not for a task done once.",
+    "Keep each skill generic: no names, dates, quotes, secrets, personal data or one-time details.",
+    "When the user corrects how you follow one of your local skills (id local-skill-…), or you fix a failed step of one, change it in the same turn: marion.patch_skill for one exact find-and-replace in SKILL.md, marion.revise_skill to rewrite files. Change only that step and keep it generic.",
+    "After each skill change, tell the user in one sentence. Not for a one-time preference; to undo a change, use marion.restore_skill_revision.",
+  ].join(" ");
+}
+
 function memoryInstructions(
   enabled: boolean,
   options: Pick<DeveloperInstructionOptions, "memoryReview" | "skillRevision">,
 ): string[] {
-  const skills = `Keep reusable procedures in skills, with generic steps and no personal data; confirm before you uninstall a shared skill.${
-    options.skillRevision
-      ? " When the user corrects how you follow one of your local skills (id local-skill-…), or you fix a failed step of one, revise it in the same turn with marion.revise_skill: change only that step, keep it generic, and tell the user in one sentence. Not for a one-time preference; to undo, publish the revision before."
-      : ""
-  }`;
+  const skills = skillInstructions(options.skillRevision === true);
   if (!enabled)
     return [
       "The user turned Marion Agent memory off for you: you have no Marion Agent saved memories, and marion.search_memories, marion.remember and marion.forget_memory do not work. When an MCP app with memory tools is connected, such as Mem0, search it when a past preference, decision, or fact could help and before you ask the user to repeat one, and save durable preferences and facts there. When no memory app is connected and the user asks you to remember something, say that memory is off and that the user can turn on Marion Agent memory in your settings or connect a memory app.",

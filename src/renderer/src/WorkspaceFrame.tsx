@@ -1,6 +1,8 @@
 import { replayEnterMotion } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, omit, type ParentProps, Show } from "solid-js";
+import { createExitGhost } from "./features/simple/simple-motion";
+import { freezePageExitLayout } from "./features/window/page-exit-layout";
 import { type WindowPage, windowPageKind } from "./features/window/window-page-context";
 import { useLayout } from "./layout";
 import { LEFT_PANEL_COMPACT } from "./layout-constants";
@@ -48,6 +50,12 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
     },
     { defer: true },
   );
+
+  createExitGhost({
+    open: pageOpen,
+    element: pageElement,
+    prepare: freezePageExitLayout,
+  });
 
   const compactWidth = () => props.compact && (!pageOpen() || layout.leftPanelNarrow());
   const leftPanelWidth = () => (compactWidth() ? LEFT_PANEL_COMPACT : layout.leftPanelWidth());

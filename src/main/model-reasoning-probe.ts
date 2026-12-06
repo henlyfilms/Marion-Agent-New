@@ -1,5 +1,6 @@
 import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { Effect, Schema } from "effect";
+import { ollamaApiRoot } from "../backend/agent/local-model-load";
 import { readLimitedBody } from "../backend/limited-body";
 import type { CustomProviderConfig } from "../backend/opencode-config";
 
@@ -16,13 +17,6 @@ class ReasoningUnknown extends Schema.TaggedError<ReasoningUnknown>()("Reasoning
 }) {}
 
 const UNREACHABLE = "unreachable" as const;
-
-function ollamaRoot(baseUrl: string): string | null {
-  const url = URL.parse(baseUrl);
-  if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
-  const path = url.pathname.replace(/\/+$/, "");
-  return path.endsWith("/v1") ? `${url.origin}${path.slice(0, -"/v1".length)}` : null;
-}
 
 const readJson = Effect.fn("ModelReasoningProbe.readJson")(function* (
   url: string,
@@ -49,7 +43,7 @@ export type ReasoningProbe = (
 ) => Effect.Effect<readonly string[] | null | typeof UNREACHABLE>;
 
 const probeModelsWithoutReasoning: ReasoningProbe = Effect.fn("ModelReasoningProbe.probe")(function* (target, models) {
-  const root = ollamaRoot(target.baseUrl);
+  const root = ollamaApiRoot(target.baseUrl);
   if (root === null) return null;
   const headers = new Headers({ Accept: "application/json", "Content-Type": "application/json" });
   for (const header of target.headers) headers.set(header.name, header.value);

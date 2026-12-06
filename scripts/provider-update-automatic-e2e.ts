@@ -25,6 +25,7 @@ interface Report {
   laterCheck?: { phases: Record<string, string[]> };
   turnedOn?: { phases: Record<string, string[]>; offerAfterOff: string | null };
   cancelled?: { phases: Record<string, string[]>; offer: string | null };
+  toggle?: { offPhases: Record<string, string[]>; offerWhileOff: string | null; onPhases: Record<string, string[]> };
 }
 
 const root = await mkdtemp(join(tmpdir(), "marion-provider-update-automatic-e2e-"));
@@ -52,9 +53,11 @@ async function startManager(
   name: string,
   providers: ManagedProviderId[],
   availableDiskBytes: () => Promise<number> = async () => Number.MAX_SAFE_INTEGER,
+  autoUpdateProviders = true,
 ) {
   const manager = new ProviderRuntimeManager({
     root: join(root, name),
+    autoUpdateProviders,
     isProviderOn: (provider) => provider !== OFF || offTurnedOn,
     availableDiskBytes,
     fetchImpl: async () => {
@@ -176,6 +179,26 @@ try {
     "a cancelled update does not start again by itself",
   );
   assert.notEqual(afterCancel.offer, null, "a cancelled update stays offered");
+
+  const toggle = await startManager("toggle", [MANAGED], undefined, false);
+  managers.push(toggle.manager);
+  toggle.manager.startUpdateChecks();
+  await runCauseEffect(toggle.manager.checkForUpdates()).catch(() => undefined);
+  const offPhases = phases(toggle.snapshots);
+  const offerWhileOff = offer(toggle.manager, MANAGED);
+  assert.ok(!offPhases[MANAGED]?.includes("downloading"), "with the toggle off, no CLI update starts by itself");
+  assert.notEqual(offerWhileOff, null, "with the toggle off, the update stays offered");
+  toggle.snapshots.length = 0;
+  const toggledOn = nextStatus(
+    toggle.manager,
+    "the update after the toggle turns on",
+    (snapshot) => snapshot.providers[MANAGED].phase === "download-error",
+  );
+  toggle.manager.setAutoUpdateProviders(true);
+  await toggledOn;
+  const onPhases = phases(toggle.snapshots);
+  report.toggle = { offPhases, offerWhileOff, onPhases };
+  assert.ok(onPhases[MANAGED]?.includes("downloading"), "turning the toggle on starts the CLI update at once");
 
   report.passed = true;
 } finally {

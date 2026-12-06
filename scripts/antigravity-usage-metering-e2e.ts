@@ -436,22 +436,12 @@ try {
   assert.equal(failedRead, null, "a failed usage command shows no usage");
   assert.equal(textAnswer, null, "an answer that is not a usage report shows no usage");
   assert.equal(repeatedRuns, 0, "a CLI that gave no usage report is not asked again");
-  const geminiHomeFlag = `--gemini-dir=${geminiHome}`;
   assert.ok(report.planUsage.usageRuns.length >= 5, "each reading runs the usage command");
   for (const run of report.planUsage.usageRuns) {
     assert.deepEqual(
       run.argv,
-      [
-        geminiHomeFlag,
-        "--app-data-dir=antigravity-acp",
-        "--mode",
-        "plan",
-        "--print",
-        "/usage",
-        "--output-format",
-        "json",
-      ],
-      "the usage command reads the agent's own Gemini folders",
+      ["--mode", "plan", "--print", "/usage", "--output-format", "json"],
+      "the usage command runs plan mode with no folder flags",
     );
     assert.equal(run.wsl, "Marion Agent", "the usage command reads the token file like the ACP server");
     assert.notEqual(resolve(run.cwd), resolve(process.cwd()), "the usage command runs in a private folder");

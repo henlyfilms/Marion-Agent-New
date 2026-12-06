@@ -78,6 +78,21 @@
 .agent-usage-loading {
   color: var(--marion-text-muted);
   font-size: var(--marion-text-md);
+  animation: agent-usage-fade-in var(--marion-duration-page) var(--marion-ease-out) 160ms backwards;
+}
+.agent-usage-report {
+  animation: agent-usage-fade-in var(--marion-duration-page) var(--marion-ease-out);
+}
+@keyframes agent-usage-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-usage-loading,
+  .agent-usage-report {
+    animation: none;
+  }
 }
 .agent-usage-placeholder {
   height: 280px;
@@ -148,4 +163,20 @@
 
 .app-window > .app-loading {
   position: fixed;
+}
+
+.app-frame > .window-page[data-closing] {
+  z-index: 2;
+  pointer-events: none;
+  animation: app-window-page-exit var(--marion-duration-overlay) var(--marion-ease-dismiss) both;
+}
+.app-frame > .window-page[data-closing] * {
+  animation: none;
+  transition: none;
+}
+@keyframes app-window-page-exit {
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }

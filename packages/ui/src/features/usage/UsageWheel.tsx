@@ -8,7 +8,7 @@ const SLIVER = 3;
 const CENTER = 10;
 const RADIUS = 7.5;
 
-export function usageWheelTone(percent: number): UsageWheelTone {
+function usageWheelTone(percent: number): UsageWheelTone {
   const value = clampPercent(percent);
   if (value < LOW_LIMIT) return "low";
   return value < HIGH_LIMIT ? "medium" : "high";

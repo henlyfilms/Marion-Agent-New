@@ -21,6 +21,7 @@ import {
 import { currentText } from "@marion/ui/text";
 import type { VirtualItem } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { useInlineNarration } from "../../../inline-narration-preference";
 import { groupAgentMessageMarkers, markOpenAgentMessages, teammateTurnAnswers } from "../agent-message-timeline";
 import type { ConversationProps, ConversationTarget } from "../conversation-types";
 import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
@@ -110,7 +111,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
         times.set(message.turnId, message.createdAt);
     return times;
   });
+  const inlineNarration = useInlineNarration();
   const progressRows = (thinking: AgentMessage): AgentMessage[] => {
+    if (!inlineNarration()) return [];
     const channel = deps.props.channel;
     if (!channel) return narrationRows(thinking, deps.props.agent?.provider);
     const answeredAt = thinking.turnId ? channelAnswerTimes().get(thinking.turnId) : undefined;

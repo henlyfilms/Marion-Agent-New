@@ -1,4 +1,4 @@
-import { ProviderLogo, type ProviderLogoVariant } from "@marion/brand";
+import type { ProviderLogoVariant } from "@marion/brand";
 import type {
   ConversationWorkRun,
   ConversationWorkRunProvider,
@@ -15,16 +15,20 @@ import {
   Cloud,
   ExternalLink,
   FolderOpen,
+  Monitor,
   Square,
   TriangleAlert,
 } from "@marion/ui";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
-import { type AgentStepsTrace, WorkTraceButton } from "./AgentSteps";
+import { type AgentStepsTrace, createWorkTraceOpener, WorkTraceButton } from "./AgentSteps";
 import { createClock, timeOf, useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
+import { useWorkCardLabel, WorkCardCollapse, WorkCardHeader, type WorkCardState } from "./WorkCard";
+
+const BUILDER_ROLE = { kind: "builder" } as const;
 
 export type WorkRunSessionUsage = WorkRunPlanUsage;
 
@@ -51,12 +55,12 @@ const PROVIDER_LOGO = {
   gemini: "antigravity",
 } as const satisfies Record<ConversationWorkRunProvider, ProviderLogoVariant>;
 
-const STATUS_BADGE = {
-  running: "primary-light",
-  completed: "success-light",
-  failed: "destructive-light",
-  stopped: "secondary",
-} as const satisfies Record<ConversationWorkRunStatus, string>;
+const STATE = {
+  running: "running",
+  completed: "completed",
+  failed: "failed",
+  stopped: "stopped",
+} as const satisfies Record<ConversationWorkRunStatus, WorkCardState>;
 
 function statusText(t: AppTranslate, run: ConversationWorkRun, time: string): string {
   switch (run.status) {
@@ -115,6 +119,8 @@ const VISIBLE_STEPS_COLLAPSED = 4;
 
 export function WorkRunCard(props: WorkRunCardProps) {
   const { t } = useText();
+  const cardLabel = useWorkCardLabel();
+  const traceOpener = createWorkTraceOpener();
   const duration = useDuration();
   const now = createClock(() => props.run.status === "running");
   const [stepsExpanded, setStepsExpanded] = createSignal(false);
@@ -125,28 +131,53 @@ export function WorkRunCard(props: WorkRunCardProps) {
   const modelLabel = () => (props.run.model ? shortModelLabel(props.run.provider, props.run.model) : null);
   const effortLabel = () => (props.run.effort ? t(REASONING_LABEL[props.run.effort]) : null);
   const locationLabel = () => t(cloud() ? "chat.workRun.location.cloud" : "chat.workRun.location.local");
+  const locationDetail = () => t(cloud() ? "chat.workRun.location.cloudDetail" : "chat.workRun.location.localDetail");
   const subtitleTitle = () =>
     [providerName(), modelLabel(), effortLabel(), locationLabel()]
       .filter((part): part is string => part !== null)
       .join(" · ");
   const hasCollapsedSteps = () => props.run.steps.length > VISIBLE_STEPS_COLLAPSED;
-  const visibleSteps = () =>
-    stepsExpanded() || !hasCollapsedSteps() ? props.run.steps : props.run.steps.slice(-VISIBLE_STEPS_COLLAPSED);
+  const olderSteps = () => props.run.steps.slice(0, -VISIBLE_STEPS_COLLAPSED);
+  const recentSteps = () => (hasCollapsedSteps() ? props.run.steps.slice(-VISIBLE_STEPS_COLLAPSED) : props.run.steps);
+  const olderStepsId = createUniqueId();
+  const stepRow = (step: ConversationWorkRunStep) => (
+    <li class="work-run-step" data-kind={step.kind}>
+      <span class="work-run-step-provider">{providerName()}</span>
+      <StepIcon kind={step.kind} />
+      <span class="work-run-step-text">{stepText(t, step)}</span>
+      <Show when={step.kind === "link" && props.onOpenLink && props.run.url}>
+        {(url) => (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            class="work-run-open"
+            onClick={() => props.onOpenLink?.(url())}
+          >
+            {t("chat.workRun.openSession")}
+            <ExternalLink data-icon="inline-end" aria-hidden="true" />
+          </Button>
+        )}
+      </Show>
+    </li>
+  );
   return (
     <section
       class="work-run-card"
       data-status={props.run.status}
-      aria-label={t("chat.workRun.label", { provider: providerName(), title: props.run.title })}
+      aria-label={cardLabel(
+        BUILDER_ROLE,
+        t("chat.workRun.label", { provider: providerName(), title: props.run.title }),
+      )}
     >
-      <header class="work-run-header">
-        <span class="work-run-mark" data-provider={PROVIDER_LOGO[props.run.provider]}>
-          <ProviderLogo provider={PROVIDER_LOGO[props.run.provider]} class="work-run-logo" />
-        </span>
-        <span class="work-run-heading">
-          <span class="work-run-title" title={props.run.title}>
-            {props.run.title}
-          </span>
-          <span class="work-run-subtitle" title={subtitleTitle()}>
+      <WorkCardHeader
+        role={BUILDER_ROLE}
+        provider={PROVIDER_LOGO[props.run.provider]}
+        title={props.run.title}
+        titleText={props.run.title}
+        subtitleText={subtitleTitle()}
+        subtitle={
+          <>
             <span>{providerName()}</span>
             <Show when={modelLabel()}>
               {(model) => (
@@ -164,25 +195,36 @@ export function WorkRunCard(props: WorkRunCardProps) {
                 </span>
               )}
             </Show>
-            {" · "}
-            <span>{locationLabel()}</span>
-          </span>
-        </span>
-        <WorkRunMeters
-          usage={props.run.usage}
-          context={props.run.context}
-          live={running()}
-          plan={props.session}
-          showFiveHourPercent={props.showFiveHourPercent}
-        />
-        <Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} />}</Show>
-        <Badge variant={STATUS_BADGE[props.run.status]} class="work-run-status">
-          <Show when={running()}>
-            <span class="work-run-pulse" aria-hidden="true" />
-          </Show>
-          {statusText(t, props.run, elapsed())}
-        </Badge>
-      </header>
+          </>
+        }
+        extra={
+          <Badge
+            variant={cloud() ? "primary-light" : "secondary"}
+            class="work-run-location"
+            data-location={cloud() ? "cloud" : "local"}
+            title={locationDetail()}
+          >
+            <Show when={cloud()} fallback={<Monitor aria-hidden="true" />}>
+              <Cloud aria-hidden="true" />
+            </Show>
+            {locationLabel()}
+            <span class="sr-only">{locationDetail()}</span>
+          </Badge>
+        }
+        meters={
+          <WorkRunMeters
+            usage={props.run.usage}
+            context={props.run.context}
+            live={running()}
+            plan={props.session}
+            showFiveHourPercent={props.showFiveHourPercent}
+          />
+        }
+        trace={<Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} opener={traceOpener} />}</Show>}
+        onMark={props.trace ? traceOpener.open : undefined}
+        state={STATE[props.run.status]}
+        status={statusText(t, props.run, elapsed())}
+      />
       <Show when={props.run.steps.length > 0}>
         <div class="work-run-feed">
           <Show when={hasCollapsedSteps()}>
@@ -192,6 +234,7 @@ export function WorkRunCard(props: WorkRunCardProps) {
               size="xs"
               class="work-run-more"
               aria-expanded={stepsExpanded() ? "true" : "false"}
+              aria-controls={olderStepsId}
               data-expanded={stepsExpanded() ? "" : undefined}
               onClick={() => setStepsExpanded((open) => !open)}
             >
@@ -202,30 +245,17 @@ export function WorkRunCard(props: WorkRunCardProps) {
               </span>
               <ChevronDown class="work-run-more-icon" aria-hidden="true" />
             </Button>
+            <WorkCardCollapse open={stepsExpanded()} id={olderStepsId}>
+              <ol class="work-run-steps">
+                <For each={olderSteps()} keyed={(step) => step.id}>
+                  {(step) => stepRow(step())}
+                </For>
+              </ol>
+            </WorkCardCollapse>
           </Show>
           <ol class="work-run-steps">
-            <For each={visibleSteps()} keyed={(step) => step.id}>
-              {(step) => (
-                <li class="work-run-step" data-kind={step().kind}>
-                  <span class="work-run-step-provider">{providerName()}</span>
-                  <StepIcon kind={step().kind} />
-                  <span class="work-run-step-text">{stepText(t, step())}</span>
-                  <Show when={step().kind === "link" && props.onOpenLink && props.run.url}>
-                    {(url) => (
-                      <Button
-                        type="button"
-                        variant="link"
-                        size="sm"
-                        class="work-run-open"
-                        onClick={() => props.onOpenLink?.(url())}
-                      >
-                        {t("chat.workRun.openSession")}
-                        <ExternalLink data-icon="inline-end" aria-hidden="true" />
-                      </Button>
-                    )}
-                  </Show>
-                </li>
-              )}
+            <For each={recentSteps()} keyed={(step) => step.id}>
+              {(step) => stepRow(step())}
             </For>
           </ol>
         </div>

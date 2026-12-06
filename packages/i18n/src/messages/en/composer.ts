@@ -80,6 +80,8 @@ export const messages = defineMessages("composer", {
   "composer.voice.blocked":
     "Microphone access is blocked. Allow Marion Agent to use the microphone in system settings.",
   "composer.voice.noMicrophone": "No microphone is available.",
+  "composer.voice.microphone.systemDefault": "System default",
+  "composer.voice.microphone.unnamed": "Microphone {index}",
   "composer.voice.startFailed": "Marion Agent could not start voice recording.",
   "composer.voice.microphoneUnavailable":
     "Marion Agent could not open the microphone. Close other apps that use it, make sure that it is connected and allowed in system settings, then try again.",
@@ -96,6 +98,13 @@ export const messages = defineMessages("composer", {
   "composer.voice.engineStoppedAgain":
     "The transcription engine stopped again. Record again, or choose another voice model in Settings > Voice.",
   "composer.voice.modelMissing": "The voice model is not downloaded.",
+  "composer.voice.paused": "Dictation is paused. Click the text to keep it.",
+  "composer.voice.resume": "Resume",
+  "composer.voice.resumeLabel": "Resume dictation",
+  "composer.voice.undoCancel": "Undid cancelling dictation.",
+  "composer.voice.undoStop": "Undid stopping dictation.",
+  "composer.voice.redoCancel": "Redid cancelling dictation.",
+  "composer.voice.redoStop": "Redid stopping dictation.",
   "composer.reply.toYou": "Replying to your message",
   "composer.reply.toAgent": "Replying to Agent",
   "composer.reply.attachment": "Attachment",
@@ -177,6 +186,7 @@ export const messages = defineMessages("composer", {
   "composer.error.changeModel": "Could not change model. Try again.",
   "composer.error.changeEffort": "Could not change effort. Try again.",
   "composer.error.changeFastMode": "Could not change fast mode. Try again.",
+  "composer.error.changeBuilderLocation": "Could not change the Builder location. Try again.",
   "composer.fastMode.confirmTitle": "Turn on fast mode?",
   "composer.fastMode.confirmDescription":
     "Claude answers faster, but each token costs more. With a Claude subscription, fast mode always uses usage credits, also when your plan has usage left.",
@@ -199,6 +209,8 @@ export const messages = defineMessages("composer", {
   "composer.context.category.free": "Free space",
   "composer.context.autoAt": "Context compacts automatically at {percent}.",
   "composer.context.nativeAuto": "The provider manages automatic compaction.",
+  "composer.context.autoUsed":
+    "This chat used its one automatic compaction. It does not compact again by itself. Use Compact now when you need space.",
   "composer.compaction.estimated": "Estimated progress",
   "composer.context.noAuto": "This agent does not compact its context.",
   "composer.context.lastCompaction": "Last compaction: {before} → {after} tokens",

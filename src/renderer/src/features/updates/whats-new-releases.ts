@@ -11,7 +11,7 @@ const releaseSchema = z.object({
   groups: z.array(z.object({ type: z.enum(["added", "changed", "fixed"]), items: z.array(z.string()) })),
 });
 
-const whatsNewReleasesSchema = z.array(releaseSchema);
+export const whatsNewReleasesSchema = z.array(releaseSchema);
 
 async function loadNotes(url: string, signal: AbortSignal): Promise<WhatsNewRelease[]> {
   const response = await fetch(url, { signal });

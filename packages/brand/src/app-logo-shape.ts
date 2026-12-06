@@ -58,9 +58,9 @@ export const APP_LOGO_EYES = {
   tilt: -15,
 } as const;
 
-export const APP_LOGO_BERRY_LIGHT_MIX = 0.25;
-export const APP_LOGO_BERRY_SHADE = "#271034";
-export const APP_LOGO_BERRY_SHADE_MIX = 0.28;
+const APP_LOGO_BERRY_LIGHT_MIX = 0.25;
+const APP_LOGO_BERRY_SHADE = "#271034";
+const APP_LOGO_BERRY_SHADE_MIX = 0.28;
 
 function mixHex(from: string, to: string, amount: number): string {
   const channels = (hex: string) => [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16));

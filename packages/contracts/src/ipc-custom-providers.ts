@@ -8,6 +8,7 @@ export const CUSTOM_PROVIDER_LIMITS = {
   apiKey: 4_096,
   baseUrl: 2_048,
   models: 64,
+  discoveredModels: 256,
   headers: 32,
   contextWindowMin: 1_024,
   contextWindowMax: 100_000_000,
@@ -19,12 +20,36 @@ export const CUSTOM_PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
 const CUSTOM_PROVIDER_HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
 
-export const CUSTOM_PROVIDER_HARNESSES = ["opencode", "pi"] as const satisfies readonly AgentProviderId[];
+export const CUSTOM_PROVIDER_HARNESSES = ["opencode", "pi", "ollama"] as const satisfies readonly AgentProviderId[];
 export type CustomProviderHarness = (typeof CUSTOM_PROVIDER_HARNESSES)[number];
 export const DEFAULT_CUSTOM_PROVIDER_HARNESS: CustomProviderHarness = "opencode";
 
 export function isCustomProviderHarness(value: unknown): value is CustomProviderHarness {
   return isOneOf(CUSTOM_PROVIDER_HARNESSES, value);
+}
+
+const OLLAMA_DEFAULT_PORT = "11434";
+
+export interface CustomProviderAddress {
+  readonly id: string;
+  readonly name: string;
+  readonly baseUrl: string;
+}
+
+export function isOllamaEndpoint(endpoint: CustomProviderAddress): boolean {
+  if (/ollama/iu.test(endpoint.id) || /ollama/iu.test(endpoint.name)) return true;
+  const url = URL.parse(endpoint.baseUrl);
+  return url !== null && (url.port === OLLAMA_DEFAULT_PORT || /ollama/iu.test(url.hostname));
+}
+
+export function implicitCustomProviderHarness(endpoint: CustomProviderAddress): CustomProviderHarness {
+  return isOllamaEndpoint(endpoint) ? "ollama" : DEFAULT_CUSTOM_PROVIDER_HARNESS;
+}
+
+export function customProviderHarnessOf(
+  endpoint: CustomProviderAddress & { readonly harness?: CustomProviderHarness | undefined },
+): CustomProviderHarness {
+  return endpoint.harness ?? implicitCustomProviderHarness(endpoint);
 }
 
 export interface CustomProviderModel {
@@ -41,11 +66,11 @@ export type CustomProviderInputKind = (typeof CUSTOM_PROVIDER_INPUT_KINDS)[numbe
 
 export const CUSTOM_PROVIDER_HARNESS_INPUT_KINDS: Readonly<
   Record<CustomProviderHarness, readonly CustomProviderInputKind[]>
-> = { opencode: CUSTOM_PROVIDER_INPUT_KINDS, pi: ["image"] };
+> = { opencode: CUSTOM_PROVIDER_INPUT_KINDS, pi: ["image"], ollama: ["image"] };
 
 export const CUSTOM_PROVIDER_DEFAULT_INPUTS: Readonly<
   Record<CustomProviderHarness, readonly CustomProviderInputKind[]>
-> = { opencode: ["image"], pi: [] };
+> = { opencode: ["image"], pi: [], ollama: [] };
 
 export function isCustomProviderInputs(value: unknown): value is CustomProviderInputKind[] {
   return (Array.isArray(value) && value.length === 0) || isOrderedSubset(CUSTOM_PROVIDER_INPUT_KINDS, value);
@@ -117,6 +142,7 @@ export interface SaveCustomProviderInput {
   models: CustomProviderModel[];
   headers: CustomProviderHeader[];
   harness?: CustomProviderHarness;
+  hiddenModels?: string[];
 }
 
 export interface UpdateCustomProviderInput {
@@ -127,6 +153,7 @@ export interface UpdateCustomProviderInput {
   apiKey?: string;
   headers?: CustomProviderHeaderInput[];
   harness?: CustomProviderHarness;
+  hiddenModels?: string[];
 }
 
 export interface DeleteCustomProviderInput {
@@ -141,6 +168,36 @@ export interface CustomProviderSummary {
   headerNames?: string[];
   models: CustomProviderModel[];
   harness?: CustomProviderHarness;
+  hiddenModels?: string[];
+  discoveredModels?: CustomProviderModel[];
+  discovery?: CustomProviderDiscoveryState;
+}
+
+const CUSTOM_PROVIDER_DISCOVERY_STATES = ["online", "offline"] as const;
+type CustomProviderDiscoveryState = (typeof CUSTOM_PROVIDER_DISCOVERY_STATES)[number];
+
+export function mergeDiscoveredModels(
+  saved: readonly CustomProviderModel[],
+  discovered: readonly CustomProviderModel[],
+  hidden: readonly string[] = [],
+): CustomProviderModel[] {
+  const hiddenIds = new Set(hidden);
+  const merged = saved.filter((model) => !hiddenIds.has(model.id));
+  const listed = new Set(saved.map((model) => model.id));
+  for (const model of discovered) {
+    if (listed.has(model.id) || hiddenIds.has(model.id)) continue;
+    listed.add(model.id);
+    merged.push(model);
+  }
+  return merged;
+}
+
+export function isCustomProviderModelIds(value: unknown, limit: number): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= limit &&
+    value.every((id) => isBoundedString(id, INPUT_LIMITS.identifier) && id.length > 0)
+  );
 }
 
 export const CUSTOM_PROVIDER_RESTARTS = ["restarted", "skipped-busy", "not-running"] as const;
@@ -178,7 +235,14 @@ export function isCustomProviderSummary(value: unknown): value is CustomProvider
     (value.harness === undefined || isCustomProviderHarness(value.harness)) &&
     Array.isArray(value.models) &&
     value.models.length <= CUSTOM_PROVIDER_LIMITS.models &&
-    value.models.every(isCustomProviderModel)
+    value.models.every(isCustomProviderModel) &&
+    (value.hiddenModels === undefined ||
+      isCustomProviderModelIds(value.hiddenModels, CUSTOM_PROVIDER_LIMITS.discoveredModels)) &&
+    (value.discoveredModels === undefined ||
+      (Array.isArray(value.discoveredModels) &&
+        value.discoveredModels.length <= CUSTOM_PROVIDER_LIMITS.discoveredModels &&
+        value.discoveredModels.every(isCustomProviderModel))) &&
+    (value.discovery === undefined || isOneOf(CUSTOM_PROVIDER_DISCOVERY_STATES, value.discovery))
   );
 }
 

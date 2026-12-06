@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -16,7 +17,9 @@ import {
 } from "../src/backend/agent/personal-tools";
 import { QuotaReservations } from "../src/backend/agent/quota-reservations";
 import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
+import { resolveClaudeCli } from "../src/backend/cli";
 
+import { createClaudeCloudHost } from "../src/main/cloud-session-cli";
 import type { CoderCommand } from "../src/main/coder-cli";
 import { CoderRelay } from "../src/main/coder-relay";
 
@@ -79,16 +82,28 @@ const grantHost = {
 };
 
 const started: CoderRunStart[] = [];
+const terminals: Array<(() => void) | undefined> = [];
+let builderSignals = 0;
 const approvedFolders = new Set<string>();
 const host: PersonalToolsHost = {
   coder: {
     folderApproved: (_agentId, folder) => approvedFolders.has(folder),
     approveFolder: (_agentId, folder) => Effect.sync(() => void approvedFolders.add(folder)),
     running: () => [],
-    start: (run) => Effect.sync(() => void started.push(run)),
+    start: (run, _finished, _progress, terminal) =>
+      Effect.sync(() => {
+        started.push(run);
+        terminals.push(terminal);
+      }),
   },
   cloud: {
-    supported: () => Effect.succeed({ supported: true, reason: null }),
+    preflight: ({ folder, repo }) =>
+      Effect.succeed({
+        folder: folder ?? "/managed",
+        repo: repo ?? "example/project",
+        managed: folder === null,
+        fingerprint: "f",
+      }),
     launch: () => Effect.succeed({ url: "https://claude.ai/code/session_test" }),
   },
 };
@@ -113,6 +128,9 @@ function context(options: { ownerFullAccess: boolean; answer: ToolApprovalDecisi
     folderRefusal: (folder) => agentFolderRefusal(grantHost, agent.id, folder),
     grantFolder: (folder) => grantAgentFolder(grantHost, agent.id, folder),
     showWorkRun: () => {},
+    builderRunsChanged: () => {
+      builderSignals += 1;
+    },
     coderMcpServers: () => Effect.succeed({}),
     settleCoderRun: () => Effect.void,
     showSetting: () => {},
@@ -137,12 +155,327 @@ function resultText(response: { success: boolean; contentItems: ReadonlyArray<{ 
 }
 
 try {
+  await step(
+    "Claude cloud verifies sign-in, Auto mode and GitHub access with the resolved executable before and after approval",
+    async () => {
+      const cliDir = join(root, ".local", "bin");
+      const executable = join(cliDir, "claude");
+      const trace = join(root, "claude-cloud-trace");
+      const fakeGitHub = join(root, "fake-github");
+      mkdirSync(cliDir, { recursive: true });
+      writeFileSync(
+        executable,
+        `#!/bin/sh
+printf '%s\\n' "$*" >> "${trace}"
+if [ "$1" = auth ] && [ -f "${trace}.auth-no-node" ]; then printf '%s\\n' 'env: node: No such file or directory' >&2; exit 127; fi
+if [ "$1" = --permission-mode ] && [ -f "${trace}.launch-fail" ]; then cat "${trace}.launch-fail" >&2; exit "$(cat "${trace}.launch-exit")"; fi
+case ":$PATH:" in
+  *":${cliDir}:"*) ;;
+  *) exit 1 ;;
+esac
+case "$1" in
+  --version) printf '%s\\n' '2.1.337 (Claude Code)' ;;
+  --help)
+    if [ -f "${trace}.no-cloud" ]; then
+      printf '%s\\n' '--continue'
+      exit 0
+    fi
+    printf '%s\\n' '  --cloud [description]  Create a cloud session' '  --effort <level>  Effort' '  --model <model>  Model' '  --permission-mode <mode>  Mode' '      (choices: "acceptEdits", "auto",' '      "plan")' ;;
+  auth)
+    if [ -f "${trace}.signed-out" ]; then printf '%s\\n' '{"loggedIn": false}'; exit 1; fi
+    printf '%s\\n' '{"loggedIn": true, "authMethod": "oauth_token", "apiProvider": "firstParty"}' ;;
+  auto-mode) printf '%s\\n' '{"allow": []}' ;;
+  --permission-mode)
+    [ "$2" = auto ] && [ "$3" = --model ] && [ "$4" = claude-opus-5-5 ] &&
+    [ "$5" = --effort ] && [ "$6" = medium ] && [ "$7" = --cloud ] || exit 1
+    printf '%s\\n' "cwd=$(pwd)" >> "${trace}"
+    printf '%s\\n' 'https://claude.ai/code/session_stub' ;;
+  *) exit 1 ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      for (const repo of ["example/project", "example/other"]) {
+        const bare = join(fakeGitHub, `${repo}.git`);
+        const seed = join(root, "seed", repo);
+        mkdirSync(seed, { recursive: true });
+        execFileSync("git", ["init", "--quiet", "-b", "main", seed]);
+        execFileSync("git", [
+          "-C",
+          seed,
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "-m",
+          "seed",
+        ]);
+        execFileSync("git", ["clone", "--quiet", "--bare", seed, bare]);
+      }
+      const gitEnvironment = () => ({
+        GIT_CONFIG_COUNT: "2",
+        GIT_CONFIG_KEY_0: `url.file://${fakeGitHub}/.insteadOf`,
+        GIT_CONFIG_VALUE_0: "https://github.com/",
+        GIT_CONFIG_KEY_1: "protocol.file.allow",
+        GIT_CONFIG_VALUE_1: "always",
+      });
+      execFileSync("git", ["init", "--quiet", workspace]);
+      execFileSync("git", ["-C", workspace, "remote", "add", "origin", "https://github.com/example/project.git"]);
+      const { PATH, MARION_CLAUDE_PATH } = process.env;
+      process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+      process.env.MARION_CLAUDE_PATH = executable;
+      const checkoutRoot = join(root, "cloud-checkouts");
+      const resolveStub = () => resolveClaudeCli({ bundledExecutable: null });
+      const cloudHost = (resolveCli: () => ReturnType<typeof resolveClaudeCli> = resolveStub) =>
+        createClaudeCloudHost({ resolveCli, gitEnvironment, checkoutRoot });
+      const processTrace = () => readFileSync(trace, "utf8").trim().split("\n");
+      const launches = () => processTrace().filter((line) => line.includes("--cloud"));
+      const cards: string[] = [];
+      const call = (
+        cli: ReturnType<typeof createClaudeCloudHost>,
+        answer: ToolApprovalDecision,
+        args: { repo?: string; folder?: string },
+        onApproval?: () => void,
+      ) => {
+        const toolContext = context({ ownerFullAccess: false, answer, cards });
+        const approve = toolContext.approve;
+        if (onApproval)
+          toolContext.approve = (reason) => approve(reason).pipe(Effect.tap(() => Effect.sync(onApproval)));
+        return Effect.runPromise(
+          handlePersonalTool(
+            { ...askCoder(workspace), tool: "start_cloud_session", arguments: { goal: "Check the layout", ...args } },
+            { ...host, cloud: cli },
+            toolContext,
+          ),
+        );
+      };
+      const inWorkspace = { folder: workspace, repo: "example/project" };
+      try {
+        const missing = cloudHost(() => resolveClaudeCli({ systemCandidates: [], bundledExecutable: null }));
+        const absent = await call(missing, "accept", inWorkspace);
+        assert.equal(absent.success, false);
+        assert.match(resultText(absent), /cannot find Claude Code on this Mac/);
+        assert.deepEqual(cards, []);
+
+        writeFileSync(`${trace}.no-cloud`, "");
+        const unavailable = await call(cloudHost(), "accept", inWorkspace);
+        assert.equal(unavailable.success, false);
+        assert.match(resultText(unavailable), /has no --cloud option\. Run `claude update`/);
+        await rm(`${trace}.no-cloud`);
+
+        writeFileSync(`${trace}.signed-out`, "");
+        const signedOut = await call(cloudHost(), "accept", inWorkspace);
+        assert.equal(signedOut.success, false);
+        assert.match(resultText(signedOut), /signed out\. Run `claude auth login`/);
+        await rm(`${trace}.signed-out`);
+        assert.deepEqual(cards, []);
+
+        const noRepo = await call(cloudHost(), "accept", {});
+        assert.equal(noRepo.success, false);
+        assert.match(resultText(noRepo), /Give the exact GitHub repository/);
+        const wrongRepo = await call(cloudHost(), "accept", { folder: workspace, repo: "example/other" });
+        assert.equal(wrongRepo.success, false);
+        assert.match(resultText(wrongRepo), /origin does not match example\/other/);
+        const unreachable = await call(cloudHost(), "accept", { repo: "example/missing" });
+        assert.equal(unreachable.success, false);
+        assert.match(resultText(unreachable), /cannot reach example\/missing on GitHub/);
+        assert.deepEqual(cards, []);
+
+        for (const answer of ["decline", "cancel"] as const) {
+          const rejected = await call(cloudHost(), answer, inWorkspace);
+          assert.equal(rejected.success, false);
+          assert.match(resultText(rejected), /did not approve/);
+        }
+        assert.equal(cards.length, 2);
+        assert.deepEqual(launches(), []);
+
+        const changedOrigin = await call(cloudHost(), "accept", inWorkspace, () => {
+          execFileSync("git", ["-C", workspace, "remote", "set-url", "origin", "https://github.com/example/other.git"]);
+        });
+        assert.equal(changedOrigin.success, false);
+        assert.match(resultText(changedOrigin), /origin does not match example\/project/);
+        execFileSync("git", ["-C", workspace, "remote", "set-url", "origin", "https://github.com/example/project.git"]);
+        assert.deepEqual(launches(), []);
+
+        const fromFolder = await call(cloudHost(), "accept", { folder: workspace });
+        assert.equal(fromFolder.success, true, resultText(fromFolder));
+        assert.match(resultText(fromFolder), /https:\/\/claude\.ai\/code\/session_stub/);
+        assert.match(
+          cards.at(-1) ?? "",
+          /Builder in the cloud: Claude Opus 5\.5 Medium in Auto mode on claude\.ai for example\/project/,
+        );
+
+        const managed = await call(cloudHost(), "accept", { repo: "example/project" });
+        assert.equal(managed.success, true, resultText(managed));
+        assert.match(cards.at(-1) ?? "", /from a fresh GitHub checkout/);
+        const managedAgain = await call(cloudHost(), "accept", { repo: "Example/Project" });
+        assert.equal(managedAgain.success, true, resultText(managedAgain));
+        assert.deepEqual(launches(), [
+          "--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout",
+          "--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout",
+          "--permission-mode auto --model claude-opus-5-5 --effort medium --cloud Check the layout",
+        ]);
+        const folders = processTrace()
+          .filter((line) => line.startsWith("cwd="))
+          .map((line) => line.slice(4));
+        assert.deepEqual(folders, [
+          workspace,
+          join(checkoutRoot, "example__project"),
+          join(checkoutRoot, "example__project"),
+        ]);
+
+        const cardsBefore = cards.length;
+        writeFileSync(`${trace}.auth-no-node`, "");
+        const noNode = await call(cloudHost(), "accept", inWorkspace);
+        await rm(`${trace}.auth-no-node`);
+        assert.equal(noNode.success, false);
+        assert.match(resultText(noNode), /not a sign-in problem/u);
+        assert.doesNotMatch(resultText(noNode), /auth login|codex|gemini/iu);
+        assert.equal(cards.length, cardsBefore);
+
+        const launchFailure = async (message: string, exit: number) => {
+          writeFileSync(`${trace}.launch-fail`, `${message}\n`);
+          writeFileSync(`${trace}.launch-exit`, String(exit));
+          try {
+            return resultText(await call(cloudHost(), "accept", inWorkspace));
+          } finally {
+            await rm(`${trace}.launch-fail`);
+            await rm(`${trace}.launch-exit`);
+          }
+        };
+        const policy = await launchFailure("Error: Remote sessions are disabled by your organization's policy.", 1);
+        assert.match(policy, /does not allow this/u);
+        assert.match(policy, /not retryable/u);
+        assert.doesNotMatch(policy, /auth login|codex|gemini/iu);
+        const signIn = await launchFailure("Invalid API key · Please run /login", 1);
+        assert.match(signIn, /needs a new sign-in.*claude auth login/u);
+        assert.doesNotMatch(signIn, /codex|gemini/iu);
+        const finder = await launchFailure("env: node: No such file or directory", 127);
+        assert.match(finder, /not a sign-in problem/u);
+        assert.doesNotMatch(finder, /auth login|codex|gemini/iu);
+        return { launches: launches().length, cards: cards.length, classified: ["discovery", "policy", "auth"] };
+      } finally {
+        if (PATH === undefined) delete process.env.PATH;
+        else process.env.PATH = PATH;
+        if (MARION_CLAUDE_PATH === undefined) delete process.env.MARION_CLAUDE_PATH;
+        else process.env.MARION_CLAUDE_PATH = MARION_CLAUDE_PATH;
+      }
+    },
+  );
+
+  await step("The Builder location decides cloud or local, and Cloud is a hard rule", async () => {
+    const launches: string[] = [];
+    const cloudHost: PersonalToolsHost = {
+      ...host,
+      cloud: {
+        preflight: ({ folder, repo }) =>
+          Effect.succeed({
+            folder: folder ?? "/managed",
+            repo: repo ?? "example/project",
+            managed: folder === null,
+            fingerprint: "f",
+          }),
+        launch: ({ plan }) =>
+          Effect.sync(() => {
+            launches.push(plan.repo);
+            return { url: "https://claude.ai/code/session_route" };
+          }),
+      },
+    };
+    const run = async (
+      location: "local" | "cloud" | undefined,
+      args: { provider?: string; folder?: string; repo?: string; location?: string },
+    ) => {
+      const saved = agent;
+      agent = { ...agent, ...(location === "cloud" ? { builderLocation: "cloud" as const } : {}) };
+      try {
+        const cards: string[] = [];
+        return await Effect.runPromise(
+          handlePersonalTool(
+            { ...askCoder(project), arguments: { prompt: "Fix the bug.", ...args } },
+            cloudHost,
+            context({ ownerFullAccess: true, answer: "accept", cards }),
+          ),
+        );
+      } finally {
+        agent = saved;
+      }
+    };
+    const before = started.length;
+    const setting = await run("cloud", { provider: "claude", folder: project, repo: "example/project" });
+    assert.equal(setting.success, true, resultText(setting));
+    assert.match(resultText(setting), /"location":"cloud"/);
+    const settingNoFolder = await run("cloud", { repo: "example/site" });
+    assert.equal(settingNoFolder.success, true, resultText(settingNoFolder));
+    const askedLocal = await run("cloud", {
+      provider: "claude",
+      folder: project,
+      repo: "example/project",
+      location: "local",
+    });
+    assert.equal(askedLocal.success, true, resultText(askedLocal));
+    assert.match(resultText(askedLocal), /"location":"cloud"/);
+    const codex = await run("cloud", { provider: "codex", folder: project, repo: "example/project" });
+    assert.equal(codex.success, false);
+    assert.match(resultText(codex), /cloud Builders run only on Claude/);
+    const perRequest = await run(undefined, { provider: "claude", location: "cloud", repo: "example/project" });
+    assert.equal(perRequest.success, true, resultText(perRequest));
+    assert.deepEqual(launches, ["example/project", "example/site", "example/project", "example/project"]);
+    assert.equal(started.length, before);
+    const local = await run(undefined, { provider: "claude", folder: project });
+    assert.equal(local.success, true, resultText(local));
+    assert.match(resultText(local), /"location":"local"/);
+    assert.equal(started.length, before + 1);
+    assert.equal(launches.length, 4);
+    return { cloudLaunches: launches.length, localRuns: started.length - before };
+  });
+
+  await step("A stale signed-out status is checked again live before a Builder is refused", async () => {
+    const cards: string[] = [];
+    const before = started.length;
+    let state: "sign-in-required" | "available" = "sign-in-required";
+    let rechecks = 0;
+    const toolContext = context({ ownerFullAccess: true, answer: "accept", cards });
+    toolContext.providerState = () => ({
+      status: { id: "claude", state, message: null },
+      limited: false,
+      resetsAt: null,
+    });
+    toolContext.refreshProvider = () =>
+      Effect.sync(() => {
+        rechecks += 1;
+        state = "available";
+      });
+    const response = await Effect.runPromise(handlePersonalTool(askCoder(project), host, toolContext));
+    assert.equal(response.success, true, resultText(response));
+    assert.equal(rechecks, 1);
+    assert.equal(started.length, before + 1);
+    const stillOut = context({ ownerFullAccess: true, answer: "accept", cards });
+    stillOut.providerState = () => ({
+      status: { id: "claude", state: "sign-in-required", message: null },
+      limited: false,
+      resetsAt: null,
+    });
+    stillOut.refreshProvider = () => Effect.void;
+    const refused = await Effect.runPromise(handlePersonalTool(askCoder(project), host, stillOut));
+    assert.equal(refused.success, false);
+    assert.match(resultText(refused), /signed out/);
+    return { rechecks };
+  });
+
   await step("Full access runs the coder in a folder that the owner has not given", async () => {
     const cards: string[] = [];
+    const signalsBefore = builderSignals;
     const response = await Effect.runPromise(
       handlePersonalTool(askCoder(project), host, context({ ownerFullAccess: true, answer: "decline", cards })),
     );
     assert.equal(response.success, true, resultText(response));
+    assert.equal(builderSignals, signalsBefore + 1, "The sidebar learns that the Builder started.");
+    terminals.at(-1)?.();
+    assert.equal(builderSignals, signalsBefore + 2, "The sidebar learns that the Builder ended.");
     assert.equal(cards.length, 0);
     assert.equal(started.at(-1)?.folder, project);
     assert.deepEqual(agent.additionalFolders, []);

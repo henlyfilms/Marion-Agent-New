@@ -56,11 +56,25 @@ export function isUpdateActivePhase(phase: UpdatePhase): boolean {
   return ACTIVE_PHASES.has(phase);
 }
 
+export const RELEASE_BUILD_STATES = [
+  "queued",
+  "building",
+  "ready",
+  "failed",
+  "canceled",
+  "superseded",
+  "unavailable",
+] as const;
+export type ReleaseBuildState = (typeof RELEASE_BUILD_STATES)[number];
+
 export interface ReleaseBuildStatus {
-  status: "queued" | "in_progress";
+  status: ReleaseBuildState;
+  runId: string;
   url: string;
   startedAt: string;
   commitTitle: string | null;
+  completedAt: string | null;
+  etaAt: string | null;
 }
 
 export interface UpdateStatus {
@@ -212,6 +226,10 @@ export interface MacAccessResult {
   status: (typeof MAC_AUTOMATION_STATUSES)[number];
 }
 
+export const MAC_ACCESS_STATES = ["granted", "denied", "not-determined", "restricted", "unknown"] as const;
+
+export type MacAccessState = (typeof MAC_ACCESS_STATES)[number];
+
 export interface BackgroundProcess {
   id: string;
   pid: number;
@@ -287,6 +305,14 @@ export interface ComputerUseCursorPoint {
 export interface ChatWindowTarget {
   serverId: string;
   agentId: string;
+}
+
+export const EDIT_COMMANDS = ["undo", "redo"] as const;
+
+export type EditCommand = (typeof EDIT_COMMANDS)[number];
+
+export interface EditCommandRequest {
+  command: EditCommand;
 }
 
 export interface SentMessageStats {

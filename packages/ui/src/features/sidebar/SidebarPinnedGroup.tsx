@@ -2,6 +2,7 @@ import { coordinatorText } from "@marion/contracts/coordinator-text";
 import { Badge, buttonVariants, ContextMenu } from "@marion/ui";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
+import { PrivateChatBadge } from "../agents/PrivateChatBadge";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "./SidebarAgentIndicator";
@@ -10,6 +11,7 @@ import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { sidebarUnreadBadge } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel } from "./sidebar-filtering";
 import { sidebarPinnedItemKey } from "./sidebar-pins";
+import { stripMarkdownPreview } from "./sidebar-preview-text";
 import { useSidebarScope } from "./sidebar-scope";
 import type { SidebarChatItem } from "./sidebar-types";
 
@@ -58,9 +60,10 @@ export function SidebarPinnedGroup() {
               const active = () => chatIsActive(item.chat);
               const [menuOpen, setMenuOpen] = createSignal(false);
               const pinnedPreview = () => {
-                if (item.chat.kind === "agent") return item.chat.agent.preview;
+                if (item.chat.kind === "agent") return stripMarkdownPreview(item.chat.agent.preview);
                 const lastMessage = item.chat.channel.lastMessage;
-                if (lastMessage) return coordinatorText(lastMessage.author, lastMessage.text, sourceText);
+                if (lastMessage)
+                  return stripMarkdownPreview(coordinatorText(lastMessage.author, lastMessage.text, sourceText));
                 return props.channelPreviewsPending === true ? undefined : t("sidebar.channel.noMessages");
               };
               const channelWait = () => (item.chat.kind === "channel" ? props.channelWaits?.[item.chat.id] : undefined);
@@ -81,9 +84,10 @@ export function SidebarPinnedGroup() {
                     ? t("sidebar.pinned.channelWithState", { name: name(), state: stateLabel() })
                     : t("sidebar.pinned.channel", { name: name() });
                 }
-                return stateLabel()
+                const label = stateLabel()
                   ? t("sidebar.pinned.agentWithState", { name: name(), state: stateLabel() })
                   : t("sidebar.pinned.agent", { name: name() });
+                return item.chat.agent.privateChat ? `${label}. ${t("agent.privateChat.badge")}` : label;
               };
               return (
                 <li
@@ -148,9 +152,14 @@ export function SidebarPinnedGroup() {
                                   agentState={() => props.agentStates[agent().id]}
                                 />
                                 <span class="agent-row-copy sidebar-pinned-copy">
-                                  <strong class="sidebar-pinned-name" title={name()}>
-                                    {name()}
-                                  </strong>
+                                  <span class="sidebar-pinned-name-line">
+                                    <strong class="sidebar-pinned-name" title={name()}>
+                                      {name()}
+                                    </strong>
+                                    <Show when={agent().privateChat}>
+                                      <PrivateChatBadge class="sidebar-pinned-private" />
+                                    </Show>
+                                  </span>
                                   <Show when={agent().title.trim()}>
                                     {(label) => (
                                       <Badge class="sidebar-pinned-title" title={label()}>

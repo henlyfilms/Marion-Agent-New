@@ -1,4 +1,10 @@
-import type { AvatarImageInput, OwnerProfile, ServerSummary, UpdateStatus } from "@marion/contracts/ipc";
+import type {
+  AvatarImageInput,
+  OwnerProfile,
+  ReleaseBuildStatus,
+  ServerSummary,
+  UpdateStatus,
+} from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Button, Toaster, toast } from "@marion/ui";
 import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@marion/ui/features/settings/app-settings";
@@ -46,7 +52,12 @@ function storyInitialUpdateStatus(props: {
   scheduledRestart?: UpdateStatus["scheduledRestart"];
   stagedVersion?: string;
   notInstalled?: boolean;
+  releaseBuild?: ReleaseBuildStatus;
 }): UpdateStatus {
+  if (props.releaseBuild)
+    return props.releaseBuild.status === "ready"
+      ? { ...storyUpdateStatus, phase: "available", availableVersion: "0.3.0", releaseBuild: props.releaseBuild }
+      : { ...storyUpdateStatus, releaseBuild: props.releaseBuild };
   if (props.notInstalled)
     return {
       ...storyUpdateStatus,
@@ -85,6 +96,7 @@ function SettingsModalStory(props: {
   scheduledRestart?: UpdateStatus["scheduledRestart"];
   stagedVersion?: string;
   notInstalled?: boolean;
+  releaseBuild?: ReleaseBuildStatus;
   voice?: MockVoiceOptions;
   codexLiveAccess?: CodexLiveAccess;
   agentDock?: boolean;
@@ -320,6 +332,50 @@ export const StagedRollout: Story = {
 
 export const UpdateNotInstalled: Story = {
   render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled />,
+};
+
+const storyReleaseBuild: ReleaseBuildStatus = {
+  status: "building",
+  runId: "4242",
+  url: "https://github.com/henlyfilms/Marion-Agent-New/actions/runs/4242",
+  startedAt: "2026-12-01T14:50:00Z",
+  commitTitle: "Fix usage rail centering (#91)",
+  completedAt: null,
+  etaAt: "2026-12-01T15:12:00Z",
+};
+
+export const ReleaseBuilding: Story = {
+  render: () => <SettingsModalStory initialOpen initialTab="updates" releaseBuild={storyReleaseBuild} />,
+};
+
+export const ReleaseReadyToInstall: Story = {
+  render: () => (
+    <SettingsModalStory
+      initialOpen
+      initialTab="updates"
+      releaseBuild={{ ...storyReleaseBuild, status: "ready", completedAt: "2026-12-01T15:11:00Z", etaAt: null }}
+    />
+  ),
+};
+
+export const ReleaseFailed: Story = {
+  render: () => (
+    <SettingsModalStory
+      initialOpen
+      initialTab="updates"
+      releaseBuild={{ ...storyReleaseBuild, status: "failed", completedAt: "2026-12-01T15:05:00Z", etaAt: null }}
+    />
+  ),
+};
+
+export const ReleaseSuperseded: Story = {
+  render: () => (
+    <SettingsModalStory
+      initialOpen
+      initialTab="updates"
+      releaseBuild={{ ...storyReleaseBuild, status: "superseded", completedAt: "2026-12-01T15:01:00Z", etaAt: null }}
+    />
+  ),
 };
 
 export const Interactive: Story = {

@@ -1,6 +1,6 @@
 import type { ConversationWorkRunUsage } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
-import { resolveFiveHourSessionMeter } from "./work-run-five-hour";
+import { resolveFiveHourSessionDetail, resolveFiveHourSessionMeter } from "./work-run-five-hour";
 
 function baseUsage(overrides: Partial<ConversationWorkRunUsage> = {}): ConversationWorkRunUsage {
   return {
@@ -15,31 +15,49 @@ function baseUsage(overrides: Partial<ConversationWorkRunUsage> = {}): Conversat
   };
 }
 
+const ACCOUNT = { usedPercent: 11, resetsAt: 1_800_000_000_000 };
+
 describe("resolveFiveHourSessionMeter", () => {
-  it("returns incremental delta when five-hour limit moved and taskBasis is not limit", () => {
+  it("shows the run delta when the run moved the five-hour limit", () => {
     const usage = baseUsage({
       taskBasis: "tokens",
       limit: { kind: "five-hour", startPercent: 20, usedPercent: 26, resetsAt: null },
     });
-    expect(resolveFiveHourSessionMeter(usage, null)).toEqual({ percent: 6, isDelta: true });
+    expect(resolveFiveHourSessionMeter(usage, null, true)).toEqual({ percent: 6, kind: "run-delta" });
+    expect(resolveFiveHourSessionMeter(usage, null, false)).toEqual({ percent: 6, kind: "run-delta" });
   });
 
-  it("returns total five-hour used percent when taskBasis already displays the delta", () => {
+  it("marks the total as the account window when the usage meter already shows the delta", () => {
     const usage = baseUsage({
       taskBasis: "limit",
       limit: { kind: "five-hour", startPercent: 20, usedPercent: 26, resetsAt: null },
     });
-    expect(resolveFiveHourSessionMeter(usage, null)).toEqual({ percent: 26, isDelta: false });
+    expect(resolveFiveHourSessionMeter(usage, null, true)).toEqual({ percent: 26, kind: "account-now" });
+    expect(resolveFiveHourSessionMeter(usage, null, false)).toEqual({ percent: 26, kind: "account-at-end" });
   });
 
-  it("falls back to provider 5-hour plan usage when run has no five-hour limit", () => {
-    expect(resolveFiveHourSessionMeter(baseUsage(), { usedPercent: 34, resetsAt: null })).toEqual({
-      percent: 34,
-      isDelta: false,
+  it("never shows the account 11% as the use of one run", () => {
+    expect(resolveFiveHourSessionMeter(baseUsage(), ACCOUNT, true)).toEqual({ percent: 11, kind: "account-now" });
+  });
+
+  it("never paints a finished card with the live account value", () => {
+    expect(resolveFiveHourSessionMeter(baseUsage(), ACCOUNT, false)).toBeNull();
+    expect(resolveFiveHourSessionDetail(baseUsage(), ACCOUNT, false)).toBeNull();
+  });
+
+  it("keeps the run's own snapshot on a finished card and labels it as the account window at the end", () => {
+    const usage = baseUsage({ limit: { kind: "five-hour", startPercent: 9, usedPercent: 9, resetsAt: null } });
+    expect(resolveFiveHourSessionMeter(usage, ACCOUNT, false)).toEqual({ percent: 9, kind: "account-at-end" });
+    expect(resolveFiveHourSessionDetail(usage, ACCOUNT, false)).toEqual({
+      usedPercent: 9,
+      startPercent: null,
+      deltaPercent: null,
+      resetsAt: null,
+      account: "account-at-end",
     });
   });
 
   it("returns null when neither five-hour limit nor plan usage is available", () => {
-    expect(resolveFiveHourSessionMeter(null, null)).toBeNull();
+    expect(resolveFiveHourSessionMeter(null, null, true)).toBeNull();
   });
 });

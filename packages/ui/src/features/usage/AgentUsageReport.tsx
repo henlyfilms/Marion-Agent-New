@@ -195,13 +195,19 @@ export function AgentUsageReport(props: {
                 {t("usage.viewDailyData")}
               </Button>
             </div>
-            <UsageChart
-              result={props.result}
-              metric={props.metric}
-              bucket={bucket()}
-              label={t(TREND_TITLES[props.metric][bucket()])}
-              seriesColor={seriesColor()}
-            />
+            <Show when={`${props.metric}:${bucket()}`} keyed>
+              {(view) => (
+                <div class="agent-usage-chart-swap" data-view={view}>
+                  <UsageChart
+                    result={props.result}
+                    metric={props.metric}
+                    bucket={bucket()}
+                    label={t(TREND_TITLES[props.metric][bucket()])}
+                    seriesColor={seriesColor()}
+                  />
+                </div>
+              )}
+            </Show>
           </section>
         </div>
         <section aria-label={t("usage.totals.title")}>

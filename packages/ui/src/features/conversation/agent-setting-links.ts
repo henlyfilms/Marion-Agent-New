@@ -41,6 +41,11 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
     page: "permissions",
     match: "agentSettings.computerUse.title",
   },
+  "agent.private-chat": {
+    title: "agentSettings.privateChat.title",
+    page: "permissions",
+    match: "agentSettings.privateChat.title",
+  },
   "agent.local-scripts": {
     title: "agentSettings.automation.title",
     page: "permissions",

@@ -44,7 +44,13 @@ const log = (entry) => fs.appendFileSync(process.env.FAKE_AGY_LOG, JSON.stringif
   pid: process.pid, home, key: process.env.GEMINI_API_KEY ?? null, ...entry,
 }) + NL);
 if (process.argv.includes("--print")) {
-  log({ event: "usage", argv: process.argv.slice(2), wsl: process.env.WSL_DISTRO_NAME ?? null });
+  const stagedToken = path.join(process.env.HOME ?? "", ".gemini", "antigravity-cli", "${TOKEN_FILE}");
+  log({
+    event: "usage",
+    argv: process.argv.slice(2),
+    wsl: process.env.WSL_DISTRO_NAME ?? null,
+    stagedToken: fs.existsSync(stagedToken) ? fs.readFileSync(stagedToken, "utf8") : null,
+  });
   const bucket = { window: "5h", remaining_fraction: 0.25, reset_time: new Date(Date.now() + 3600000).toISOString() };
   process.stdout.write(JSON.stringify({ command: { data: { groups: [{ name: "Gemini Fake", buckets: [bucket] }] } } }) + NL);
   process.exit(0);
@@ -144,6 +150,7 @@ interface LogEntry {
   argv?: string[];
   wsl?: string | null;
   tokenAtStart?: boolean;
+  stagedToken?: string | null;
 }
 
 interface Report {
@@ -170,7 +177,12 @@ interface Report {
   accountUsage?: {
     googleRequests: string[];
     usedPercent: number | null;
-    usageRuns: { home: string | null; key: string | null; argv: string[] | undefined }[];
+    usageRuns: {
+      home: string | null;
+      key: string | null;
+      argv: string[] | undefined;
+      stagedToken: string | null | undefined;
+    }[];
   };
   idleUsage?: { processesStarted: number };
   busyReconnect?: { error: string; loggedOut: boolean; agentProcessKept: boolean };
@@ -421,20 +433,22 @@ try {
     usedPercent: usage.limits.find((limit) => limit.accountId === account.id)?.primary?.usedPercent ?? null,
     usageRuns: (await entries())
       .filter((entry) => entry.event === "usage")
-      .map((entry) => ({ home: entry.home, key: entry.key, argv: entry.argv })),
+      .map((entry) => ({ home: entry.home, key: entry.key, argv: entry.argv, stagedToken: entry.stagedToken })),
   };
+  const accountToken = await readFile(join(accountHome, "antigravity-acp", TOKEN_FILE), "utf8");
+  const defaultToken = await readFile(join(defaultHome, "antigravity-acp", TOKEN_FILE), "utf8").catch(() => null);
   assert.deepEqual(report.accountUsage.googleRequests, [], "the usage read sends nothing to Google");
   assert.equal(report.accountUsage.usedPercent, 75, "the account shows its Gemini plan usage");
   assert.ok(
-    report.accountUsage.usageRuns.some((run) => run.home === accountHome),
-    "the account's usage command reads the account's folder",
+    report.accountUsage.usageRuns.some((run) => run.stagedToken === accountToken),
+    "the account's usage command reads the account's own token",
   );
   assert.ok(
-    report.accountUsage.usageRuns.every((run) => run.home !== accountHome || run.key === null),
+    report.accountUsage.usageRuns.every((run) => run.key === null),
     "the account's usage command never gets the saved key",
   );
   assert.ok(
-    report.accountUsage.usageRuns.every((run) => run.home !== defaultHome),
+    report.accountUsage.usageRuns.every((run) => defaultToken === null || run.stagedToken !== defaultToken),
     "the first account on a saved key runs no usage command",
   );
 

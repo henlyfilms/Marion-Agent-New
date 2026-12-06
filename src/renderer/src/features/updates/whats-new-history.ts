@@ -22,14 +22,12 @@ export function selectWhatsNewReleases(
   current: string,
   previous: string | null,
 ): WhatsNewRelease[] {
-  return releases
-    .filter((release) =>
-      previous === null
-        ? release.version === current
-        : compareReleaseVersions(release.version, previous) > 0 &&
-          compareReleaseVersions(release.version, current) <= 0,
-    )
+  const shipped = releases
+    .filter((release) => compareReleaseVersions(release.version, current) <= 0)
     .sort((a, b) => compareReleaseVersions(b.version, a.version));
+  if (previous !== null) return shipped.filter((release) => compareReleaseVersions(release.version, previous) > 0);
+  const newest = shipped[0];
+  return newest ? [newest] : [];
 }
 
 export interface VersionStorage {

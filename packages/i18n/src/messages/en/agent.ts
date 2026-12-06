@@ -2,6 +2,7 @@ import { defineMessages } from "../../message";
 
 export const messages = defineMessages("agent", {
   "agent.access.workspaceOnly": "Workspace only",
+  "agent.privateChat.badge": "Private chat — hidden from other agents",
   "agent.setup.nameFallback": "New agent",
   "agent.setup.titleAdditional": "Create a new agent",
   "agent.setup.titleFirst": "Create your first agent",
@@ -9,7 +10,6 @@ export const messages = defineMessages("agent", {
   "agent.setup.colorAutomatic": "Automatic agent color",
   "agent.setup.colorOption": "{color} agent color",
   "agent.setup.face": "Agent face",
-  "agent.setup.faceOption": "Agent face {number}",
   "agent.setup.name": "Name",
   "agent.setup.purpose": "What should this agent help with?",
   "agent.setup.purposePlaceholder": "Plan trips, compare options, or help with everyday work.",

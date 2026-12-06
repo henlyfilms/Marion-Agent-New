@@ -1,4 +1,6 @@
-export const VOICE_INPUT_DEVICE_STORAGE_KEY = "marion:voice-input-device-id";
+import { ensureMicrophoneExplained } from "../permissions/permission-gate";
+
+const VOICE_INPUT_DEVICE_STORAGE_KEY = "marion:voice-input-device-id";
 export const SYSTEM_DEFAULT_MICROPHONE_ID = "";
 
 export interface VoiceInputDeviceOption {
@@ -32,12 +34,18 @@ export function buildAudioInputConstraints(deviceId: string): boolean | MediaTra
   return trimmed ? { deviceId: { exact: trimmed } } : true;
 }
 
+export interface VoiceInputDeviceNames {
+  readonly systemDefault: string;
+  readonly unnamed: (index: number) => string;
+}
+
 export async function listAudioInputDevices(
+  names: VoiceInputDeviceNames,
   mediaDevices: Pick<MediaDevices, "enumerateDevices"> | undefined = typeof navigator !== "undefined"
     ? navigator.mediaDevices
     : undefined,
 ): Promise<VoiceInputDeviceOption[]> {
-  const options: VoiceInputDeviceOption[] = [{ id: SYSTEM_DEFAULT_MICROPHONE_ID, name: "System Default" }];
+  const options: VoiceInputDeviceOption[] = [{ id: SYSTEM_DEFAULT_MICROPHONE_ID, name: names.systemDefault }];
   if (!mediaDevices?.enumerateDevices) return options;
   try {
     const devices = await mediaDevices.enumerateDevices();
@@ -46,11 +54,15 @@ export async function listAudioInputDevices(
     for (const device of devices) {
       if (device.kind !== "audioinput" || !device.deviceId || seen.has(device.deviceId)) continue;
       seen.add(device.deviceId);
-      const label = device.label?.trim() || `Microphone ${fallbackIndex++}`;
+      const label = device.label?.trim() || names.unnamed(fallbackIndex++);
       options.push({ id: device.deviceId, name: label });
     }
   } catch {}
   return options;
+}
+
+export function connectedVoiceInputDeviceId(selectedId: string, options: readonly VoiceInputDeviceOption[]): string {
+  return options.some((option) => option.id === selectedId) ? selectedId : SYSTEM_DEFAULT_MICROPHONE_ID;
 }
 
 function isDisconnectedDeviceError(error: unknown): boolean {
@@ -62,6 +74,7 @@ export async function requestVoiceInputStream(
   deviceId: string = readVoiceInputDeviceId(),
   mediaDevices: Pick<MediaDevices, "getUserMedia"> = navigator.mediaDevices,
 ): Promise<MediaStream> {
+  await ensureMicrophoneExplained();
   return requestVoiceInputStreamWith(deviceId, mediaDevices);
 }
 

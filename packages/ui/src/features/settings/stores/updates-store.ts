@@ -4,6 +4,7 @@ import type { AppTextKey } from "@marion/i18n";
 import { createMemo, createSignal } from "solid-js";
 import { currentText } from "../../../text";
 import { presentUpdateStatus } from "../../updates/update-status";
+import { releaseBuildView } from "../release-build-view";
 
 interface UpdatesStoreProps {
   appInfo: AppInfo | null;
@@ -117,7 +118,7 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
 
   const [idleRestartBusy, setIdleRestartBusy] = createSignal(false);
   const idleRestart = () => (props.updateStatus.phase === "installing" ? undefined : props.updateStatus.idleRestart);
-  const releaseBuild = () => props.updateStatus.releaseBuild;
+  const releaseBuild = createMemo(() => releaseBuildView(props.updateStatus));
   const idleRestartInstalls = () => props.updateStatus.phase === "ready" && !presentation().managed;
   const idleRestartOffered = () => Boolean(props.onRestartWhenIdle) && props.updateStatus.phase !== "installing";
 

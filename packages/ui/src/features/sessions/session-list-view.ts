@@ -32,7 +32,7 @@ export function sessionTokens(row: SessionRow): number {
   return row.usage ? workRunTokenTotal(row.usage.tokens) : 0;
 }
 
-export function sessionContextShare(row: SessionRow): number {
+function sessionContextShare(row: SessionRow): number {
   return row.context ? row.context.used / row.context.window : -1;
 }
 

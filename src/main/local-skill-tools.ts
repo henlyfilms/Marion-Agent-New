@@ -1,10 +1,11 @@
 import { join, posix } from "node:path";
 import { MANAGED_SKILL_FOLDERS } from "@marion/contracts/agent-providers";
-import type { InstalledSkill } from "@marion/contracts/ipc";
+import type { InstalledSkill, MarketplaceSkillDetail } from "@marion/contracts/ipc";
 import { registerPublicValues } from "@marion/logging";
 import { Effect } from "effect";
-import type { LocalSkillTools } from "../backend/agent/skill-tools";
+import { type LocalSkillTools, patchSkillText } from "../backend/agent/skill-tools";
 import { ToolOperationFailed, toToolOperationFailed } from "../backend/agent/tool-operation";
+import type { LocalSkillFailure } from "./local-skill-library";
 import type { SkillMarketplaceService } from "./skill-marketplace-service";
 
 export const keepSkillIdsReadable = (installed: readonly InstalledSkill[]) =>
@@ -18,6 +19,27 @@ export const keepSkillIdsReadable = (installed: readonly InstalledSkill[]) =>
 
 export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTools {
   const library = skills.requireLocalLibrary();
+  const publishInstalled = (
+    agentId: string,
+    skillId: string,
+    publish: Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure>,
+  ): Effect.Effect<MarketplaceSkillDetail, ToolOperationFailed> =>
+    Effect.gen(function* () {
+      const installed = yield* skills.installedRevision(agentId, skillId).pipe(toToolOperationFailed);
+      const skill = yield* publish.pipe(toToolOperationFailed);
+      if (installed === null) return skill;
+      yield* skills.installLocal({ agentId, skillId: skill.id, revision: skill.version }).pipe(
+        Effect.mapError(
+          (failure) =>
+            new ToolOperationFailed({
+              cause: new Error(
+                `Skill ${skill.id} was saved as revision ${skill.version}, but your installed copy was not replaced${failure.cause instanceof Error ? `: ${failure.cause.message}` : "."} Install revision ${skill.version} with install_local_skill. Do not revise it again.`,
+              ),
+            }),
+        ),
+      );
+      return skill;
+    });
   return {
     list: () => library.listWithUnreadable().pipe(toToolOperationFailed),
     get: (input) =>
@@ -26,24 +48,27 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         return { ...detail, archivePath: join(library.root, detail.id, String(detail.version), "bundle.zip") };
       }),
     revise: (input) =>
-      Effect.gen(function* () {
-        const installed = yield* skills.installedRevision(input.agentId, input.skillId).pipe(toToolOperationFailed);
-        const skill = yield* library
-          .revise(input.agentId, input.skillId, input.expectedRevision, input.sourcePath)
-          .pipe(toToolOperationFailed);
-        if (installed === null) return skill;
-        yield* skills.installLocal({ agentId: input.agentId, skillId: skill.id, revision: skill.version }).pipe(
-          Effect.mapError(
-            (failure) =>
-              new ToolOperationFailed({
-                cause: new Error(
-                  `Skill ${skill.id} was saved as revision ${skill.version}, but your installed copy was not replaced${failure.cause instanceof Error ? `: ${failure.cause.message}` : "."} Install revision ${skill.version} with install_local_skill. Do not revise it again.`,
-                ),
-              }),
-          ),
-        );
-        return skill;
-      }),
+      publishInstalled(
+        input.agentId,
+        input.skillId,
+        library.revise(input.agentId, input.skillId, input.expectedRevision, input.sourcePath),
+      ),
+    patch: (input) =>
+      publishInstalled(
+        input.agentId,
+        input.skillId,
+        library.patchSkillFile(input.skillId, input.expectedRevision, (text) => {
+          const result = patchSkillText(text, input);
+          if (!result.ok) throw new Error(result.message);
+          return result.text;
+        }),
+      ),
+    restore: (input) =>
+      publishInstalled(
+        input.agentId,
+        input.skillId,
+        library.restore(input.skillId, input.expectedRevision, input.revision),
+      ),
     install: (input) =>
       skills.installLocal(input).pipe(
         Effect.tap((skill) => keepSkillIdsReadable([skill])),

@@ -19,6 +19,7 @@ export interface AppPort {
   getChatWindows: MarionDesktopApi["getChatWindows"];
   onChatWindows: MarionDesktopApi["onChatWindows"];
   onQuitShortcutHint: MarionDesktopApi["onQuitShortcutHint"];
+  onEditCommand: MarionDesktopApi["onEditCommand"];
   setAppAppearancePreference: MarionDesktopApi["setAppAppearancePreference"];
   setAppInterfaceSizePreference: MarionDesktopApi["setAppInterfaceSizePreference"];
   setAppLanguagePreference: MarionDesktopApi["setAppLanguagePreference"];
@@ -37,7 +38,7 @@ export interface AppPort {
   routineFeed: MarionDesktopApi["routineFeed"];
   events: MarionDesktopApi["events"];
   plugins: Pick<MarionDesktopApi["plugins"], "onOpenListing" | "takePendingListing">;
-  macAutomation: Pick<MarionDesktopApi["macAutomation"], "requestAll">;
+  macAutomation: Pick<MarionDesktopApi["macAutomation"], "requestItem" | "accessState">;
 }
 
 export function appPort(): AppPort {

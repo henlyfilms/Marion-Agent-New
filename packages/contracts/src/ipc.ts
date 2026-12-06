@@ -76,6 +76,7 @@ export * from "./ipc-learning";
 export * from "./ipc-library-folders";
 export * from "./ipc-link-account";
 export * from "./ipc-linux-computer";
+export * from "./ipc-local-memory";
 export * from "./ipc-machine-resources";
 export * from "./ipc-marion-import";
 export * from "./ipc-marion-life";

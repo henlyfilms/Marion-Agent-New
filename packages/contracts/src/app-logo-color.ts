@@ -32,7 +32,7 @@ export const APP_LOGO_COLOR_HEX = {
   white: "#fefdff",
 } as const satisfies Record<AppLogoColor, `#${string}`>;
 
-export const DEFAULT_APP_LOGO_EYE_HEX = "#fff9fc";
+const DEFAULT_APP_LOGO_EYE_HEX = "#fff9fc";
 
 const LIGHT_BODY_EYE_HEX = "#040007";
 

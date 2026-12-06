@@ -184,8 +184,18 @@ and `build/macos/icon-production.iconset` (set `MARION_ICON_CHROMIUM` to a Chrom
       other provider runs.
 - [ ] Two `ask_coder` runs in the same folder: both run, and the second card says "run 2 in this
       folder". A run of more than 30 minutes is not stopped.
-- [ ] `start_cloud_session` from a clone of a GitHub repository: the approval card shows, then the
-      `claude.ai/code` link card. With a Claude CLI without `--cloud`, the tool gives a clear error.
+- [ ] `start_cloud_session` with Finder's minimal PATH prefers the installed `claude` (for example
+      `~/.local/bin/claude`) over the bundled one, and uses the same executable for the checks and
+      the launch. It reads `claude auth status --json` and `claude auto-mode config` before the
+      approval card. A signed-out CLI says to run `claude auth login`. A missing CLI, a CLI without
+      `--cloud`, an unreachable repository or a mismatched origin gives an error before approval.
+      A declined approval or a failed recheck starts no session.
+- [ ] `start_cloud_session` with only `repo` (no folder) makes a fresh checkout under
+      `~/Library/Application Support/Marion Agent Next/provider-state/cloud-checkouts/` with the
+      GitHub connection, then launches from it. A private repository works when GitHub is connected
+      in Settings > Connections.
+- [ ] Owner-approved live launch: the claude.ai session runs in Auto mode with Opus 5.5 at Medium
+      effort (check the session header on claude.ai).
 - [ ] `ask_coder` with a folder path that is a symlink to a folder outside the agent's folders: the
       tool refuses it with "The owner has not given you this folder."
 - [ ] After `start_cloud_session` shows the link, `ps -ax | grep 'claude --cloud'` shows no process
@@ -373,3 +383,30 @@ restarts and is replaced. These checks stay for the owner's Mac:
       Allow and Deny buttons. Voice does not approve it.
 - [ ] Lock the screen during a reply, then unlock: the mode is still there or shows Not connected.
 - [ ] Exit (or Esc) shows the normal chat with the full history.
+
+## Memory guard and parallel replies
+
+- [ ] Open Stats. The Memory card shows used, total and free memory that match Activity Monitor >
+      Memory within a few percent, and it updates about every 5 seconds.
+- [ ] `sysctl -n kern.memorystatus_vm_pressure_level` prints 1, 2 or 4. The card shows Normal, High
+      or Very high to match.
+- [ ] With Ollama running, `ollama run qwen3:8b` once. The card lists the model with the size that
+      `ollama ps` shows, and a slim strip above the chat names it. Quit Ollama: the card says Ollama
+      is not running and the strip goes away.
+- [ ] Set "Pause new work at" to 70% with use above 70%. The strip says new work waits. Send a
+      message: it stays queued and the running turn goes on. Set it back to 85%: the queued message
+      runs once.
+- [ ] While an agent runs a long turn, have two other agents ask it questions. Each question runs
+      in its own task thread, each asker gets one reply, and the long turn is not stopped.
+
+## Release build tracking and dictation finish time
+
+- [ ] Merge a change to `main`. Settings > Updates shows the build as queued, then building with a
+      "Usually ready by" time. When the build finishes, it shows "New update ready to install", and
+      macOS shows one Marion Agent notice for the new version. Quit and open the app: no second
+      notice comes for the same version.
+- [ ] Push twice fast so that GitHub cancels the first Release run. Settings > Updates shows the
+      newer build, or "Update build replaced". It never shows "failed", and no notice comes.
+- [ ] Run `bun scripts/voice-host-bench.ts` with Parakeet Unified EN 0.6B before and after commit
+      "Reuse decoded parts" (cold and warm, short and extended clips). Then dictate for two minutes
+      in the app and compare the time from stop to the final text.

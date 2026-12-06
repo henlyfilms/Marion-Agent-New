@@ -161,6 +161,7 @@ export interface AgentContextState {
     usedTokens: number;
     windowTokens: number;
     autoCompactAt: number | null;
+    autoCompactUsed?: boolean;
     nativeManaged: boolean;
     estimated?: boolean;
     categories?: AgentContextCategoryUsage[];
@@ -203,6 +204,7 @@ function isAgentContextState(value: unknown): value is AgentContextState {
         usage.windowTokens > 0 &&
         isBoolean(usage.nativeManaged) &&
         (usage.estimated === undefined || isBoolean(usage.estimated)) &&
+        (usage.autoCompactUsed === undefined || isBoolean(usage.autoCompactUsed)) &&
         (usage.categories === undefined || isAgentContextCategories(usage.categories)) &&
         (usage.autoCompactAt === null || (isContextCount(usage.autoCompactAt) && usage.autoCompactAt <= 1)))) &&
     (compaction === null ||
@@ -241,6 +243,7 @@ export interface AgentRuntimeSnapshot {
   failedModels?: AgentModelChoice[];
   subagentTurns?: Array<{ agentId: string; turnId: string }>;
   backgroundWork?: Array<{ agentId: string; taskId: string | null; since: number }>;
+  builderRuns?: Array<{ agentId: string; runId: string }>;
 }
 
 export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSnapshot {
@@ -326,7 +329,11 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
             (work.taskId === null || isIdentifier(work.taskId)) &&
             typeof work.since === "number" &&
             Number.isFinite(work.since),
-        )))
+        ))) &&
+    (value.builderRuns === undefined ||
+      (Array.isArray(value.builderRuns) &&
+        value.builderRuns.length <= INPUT_LIMITS.agents &&
+        value.builderRuns.every((run) => isDynamicRecord(run) && isIdentifier(run.agentId) && isIdentifier(run.runId))))
   );
 }
 

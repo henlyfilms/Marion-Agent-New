@@ -3,19 +3,25 @@ import { join } from "node:path";
 import type { AppTranslate } from "@marion/i18n";
 import { type BrowserWindow, dialog, type OpenDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import type { LocalRamGuard } from "../local-memory/local-ram-guard";
+import type { WorkloadSettingsStore } from "../local-memory/workload-settings-store";
 import type { MarionStatsService } from "../marion-stats/marion-stats-service";
 import { OLD_MARION_DATABASE_FILE, OLD_MARION_DATABASE_FOLDER } from "../marion-stats/old-stats-reader";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
-import { parseMarionStatsInput } from "./marion-stats-inputs";
+import { parseMarionStatsInput, parseWorkloadSettingsInput } from "./marion-stats-inputs";
 
 export interface MarionStatsIpcDependencies {
   marionStats: MarionStatsService;
+  localMemory: LocalRamGuard;
+  workloadSettings: WorkloadSettingsStore;
   getMainWindow: () => BrowserWindow | null;
   translate: AppTranslate;
 }
 
 export function marionStatsIpcHandlers({
   marionStats,
+  localMemory,
+  workloadSettings,
   getMainWindow,
   translate,
 }: MarionStatsIpcDependencies): Pick<IpcGroupHandlers, "marionStats"> {
@@ -38,6 +44,11 @@ export function marionStatsIpcHandlers({
         return path ? runCauseEffect(marionStats.importFile(path)) : null;
       }),
       summary: payloadHandler(parseMarionStatsInput, (input) => runCauseEffect(marionStats.summary(input))),
+      memory: handler(() => localMemory.snapshot()),
+      workloadSettings: handler(() => workloadSettings.get()),
+      setWorkloadSettings: payloadHandler(parseWorkloadSettingsInput, (settings) =>
+        runCauseEffect(workloadSettings.set(settings)),
+      ),
     },
   };
 }

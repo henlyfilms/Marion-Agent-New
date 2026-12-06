@@ -35,7 +35,7 @@ export interface ConversationWorkRunTokens {
   reasoning: number;
 }
 
-export const WORK_RUN_LIMIT_KINDS = ["five-hour", "weekly", "weekly-opus", "weekly-sonnet", "other"] as const;
+const WORK_RUN_LIMIT_KINDS = ["five-hour", "weekly", "weekly-opus", "weekly-sonnet", "other"] as const;
 export type ConversationWorkRunLimitKind = (typeof WORK_RUN_LIMIT_KINDS)[number];
 
 export interface ConversationWorkRunLimit {
@@ -46,7 +46,7 @@ export interface ConversationWorkRunLimit {
 }
 
 const WORK_RUN_TASK_BASES = ["limit", "tokens"] as const;
-export type ConversationWorkRunTaskBasis = (typeof WORK_RUN_TASK_BASES)[number];
+type ConversationWorkRunTaskBasis = (typeof WORK_RUN_TASK_BASES)[number];
 
 export interface ConversationWorkRunUsage {
   tokens: ConversationWorkRunTokens;

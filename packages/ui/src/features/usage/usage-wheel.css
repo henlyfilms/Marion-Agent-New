@@ -118,6 +118,11 @@
   margin-top: var(--marion-space-1-5);
 }
 
+.work-run-meters-detail .work-run-meters-emphasis {
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-medium);
+}
+
 .work-run-meters-detail small {
   opacity: 0.78;
   font-size: var(--marion-text-sm);

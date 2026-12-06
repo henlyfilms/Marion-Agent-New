@@ -392,6 +392,81 @@ const DEPLOY_TOOLS: Readonly<Record<string, (args: string[]) => boolean>> = {
   dotnet: (args) => positional(args).join(" ").startsWith("nuget push"),
 };
 
+function gitSubcommand(args: readonly string[]): { name: string; args: string[] } | null {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? "";
+    if (GIT_VALUE_FLAGS.has(arg)) {
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) continue;
+    return { name: arg, args: args.slice(index + 1) };
+  }
+  return null;
+}
+
+const ORDINARY_PUSH_FLAGS: ReadonlySet<string> = new Set([
+  "-u",
+  "--set-upstream",
+  "-q",
+  "--quiet",
+  "-v",
+  "--verbose",
+  "--progress",
+  "--no-progress",
+  "--porcelain",
+  "-n",
+  "--dry-run",
+]);
+
+const PROTECTED_BRANCH =
+  /^(?:main|master|trunk|develop|production|prod|stable|live|gh-pages)$|^(?:release|hotfix)(?:[/-]|$)/iu;
+
+const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+const CURRENT_BRANCH_NAMES: ReadonlySet<string> = new Set(["HEAD", "@"]);
+
+const VERSION_TAG = /^v?\d+(?:\.\d+)*(?:[-+].*)?$/iu;
+
+function pushTargetIsOrdinary(refspec: string): boolean {
+  if (refspec.startsWith("+") || refspec.startsWith(":") || refspec.includes("*")) return false;
+  const parts = refspec.split(":");
+  if (parts.length > 2) return false;
+  if (parts.some((part) => VERSION_TAG.test(part))) return false;
+  const destination = (parts[1] ?? parts[0] ?? "").replace(/^refs\/heads\//u, "");
+  if (destination === "" || CURRENT_BRANCH_NAMES.has(destination) || destination.startsWith("refs/")) return false;
+  if (destination.startsWith("-") || destination.includes("..") || destination.includes("@{")) return false;
+  return !PROTECTED_BRANCH.test(destination);
+}
+
+function gitPushReason(args: readonly string[]): OwnerApprovalReason | null {
+  if (args.some((arg) => arg.startsWith("-") && arg !== "--" && !ORDINARY_PUSH_FLAGS.has(arg))) return "publishing";
+  const [remote, ...refspecs] = positional(args);
+  if (remote === undefined || refspecs.length === 0 || !REMOTE_NAME.test(remote)) return "publishing";
+  return refspecs.every(pushTargetIsOrdinary) ? null : "publishing";
+}
+
+const GH_VALUE_FLAGS: ReadonlySet<string> = new Set(["-R", "--repo", "-X", "--method", "-H", "--header"]);
+
+function ghReason(args: readonly string[]): OwnerApprovalReason | null {
+  const [group, action] = positional(args, GH_VALUE_FLAGS);
+  if (group === "release" && ["create", "upload", "edit", "delete"].includes(action ?? "")) return "publishing";
+  if (group === "pr" && action === "merge") return "publishing";
+  if (action === "delete" || (group === "repo" && action === "archive")) return "deletion";
+  if (group === "api") return ghApiMethod(args) === "DELETE" ? "deletion" : null;
+  return null;
+}
+
+function ghApiMethod(args: readonly string[]): string {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? "";
+    if (arg === "-X" || arg === "--method") return (args[index + 1] ?? "").toUpperCase();
+    if (arg.startsWith("--method=")) return arg.slice("--method=".length).toUpperCase();
+    if (arg.startsWith("-X") && arg.length > 2) return arg.slice(2).toUpperCase();
+  }
+  return "GET";
+}
+
 const PACKAGE_MANAGERS: ReadonlySet<string> = new Set(["npm", "pnpm", "bun", "yarn"]);
 
 const PACKAGE_RUNNERS: ReadonlySet<string> = new Set(["npx", "bunx", "pnpx"]);
@@ -416,16 +491,10 @@ function argvReason(argv: readonly string[], context: OwnerApprovalContext, dept
   }
   if (name === "eval") return commandReason(args.join(" "), context, depth + 1);
   if (name === "git") {
-    const [subcommand] = positional(args, GIT_VALUE_FLAGS);
-    return subcommand === "push" ? "publishing" : null;
+    const subcommand = gitSubcommand(args);
+    return subcommand?.name === "push" ? gitPushReason(subcommand.args) : null;
   }
-  if (name === "gh") {
-    const [group, action] = positional(args, new Set(["-R", "--repo"]));
-    if (group === "release" && ["create", "upload", "edit", "delete"].includes(action ?? "")) return "publishing";
-    if (group === "repo" && action === "delete") return "deletion";
-    if (group === "pr" && action === "merge") return "publishing";
-    return null;
-  }
+  if (name === "gh") return ghReason(args);
   if (PACKAGE_RUNNERS.has(name)) {
     const start = args.findIndex((arg) => !arg.startsWith("-"));
     return start < 0 ? null : argvReason(args.slice(start), context, depth + 1);

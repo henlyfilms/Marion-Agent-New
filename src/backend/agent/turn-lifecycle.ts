@@ -83,6 +83,7 @@ import { readCapturedSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
 import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage } from "./instructions-changes";
+import { type LocalModelTarget, ModelLoadSignals, probeLocalModelResidency } from "./local-model-load";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
 import { type FinishCheckMode, type PlanContinuation, promisesWork, waitsForUser } from "./plan-continuation";
@@ -278,6 +279,7 @@ export interface TurnHooks {
   checkFinish?(agentId: string, input: FinishCheckInput): Effect.Effect<FinishCheckResult | null>;
   emitToolUsage(usage: ToolUsageSignal): void;
   turnModel(agentId: string, turnId: string): string | null;
+  localModelTarget?(agentId: string, turnId: string): LocalModelTarget | null;
   quotaTurnStarted?(deliveryId: string, turnId: string): void;
   quotaTurnEnded?(turnId: string): void;
   mayFailOver(agentId: string): boolean;
@@ -388,6 +390,7 @@ export class TurnLifecycle {
   readonly #observedCompactions = new Map<string, string>();
   readonly #itemTurns = new Map<string, string>();
   readonly #traces = new TurnTraces();
+  readonly #modelLoads: ModelLoadSignals;
   #scope = Scope.makeUnsafe();
   readonly #turnAssociations = new Map<string, Deferred.Deferred<void, TurnOperationFailed>>();
   readonly #turnErrors = new Map<string, string>();
@@ -477,6 +480,7 @@ export class TurnLifecycle {
     this.#usageLimits = options.usageLimits;
     this.#planContinuation = options.planContinuation;
     this.#hooks = options.hooks;
+    this.#modelLoads = new ModelLoadSignals((event) => this.#hooks.emit(event));
     this.#mailbox.useTaskRunsInProvider((agentId, taskId) => this.#taskRunsInProvider(agentId, taskId));
   }
 
@@ -653,6 +657,7 @@ export class TurnLifecycle {
     for (const [turnId, turn] of this.#runningTurns) {
       if (turn.client !== client) continue;
       this.#runningTurns.delete(turnId);
+      this.#modelLoads.end(turnId);
       this.#hooks.quotaTurnEnded?.(turnId);
       this.#turnRetries.delete(turnId);
       this.#capacityNotices.delete(turnId);
@@ -1441,6 +1446,7 @@ export class TurnLifecycle {
         }
         this.#hooks.emit({ type: "turn-started", agentId, threadId: publicThreadId, turnId, origin });
         this.#conversation.emitConversation(snapshot, "turn.started", { turnId });
+        yield* this.#probeModelLoad(agentId, publicThreadId, turnId);
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (workspace) yield* this.#instructions.startTurn(agentId, turnId, workspace);
         return;
@@ -2260,6 +2266,7 @@ export class TurnLifecycle {
     function* (this: TurnLifecycle, agentId: string, threadId: string, turnId: string, status: string) {
       const running = this.#runningTurns.get(turnId);
       this.#runningTurns.delete(turnId);
+      this.#modelLoads.end(turnId);
       this.#markEnded(turnId);
       this.#completingTurns.add(turnId);
       const toolOutcomes = this.#traces.toolOutcomes(turnId);
@@ -2737,7 +2744,12 @@ export class TurnLifecycle {
           yield* this.#mailbox.markTerminal(delivery.delivery.id, terminal, reason).pipe(toTurnOperationFailed);
           this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.delivery.id);
         }
-        if (!continuation && !this.#conversation.isExecutionThread(snapshot.threadId) && terminal === "completed") {
+        const ownThread = !this.#conversation.isExecutionThread(snapshot.threadId);
+        if (
+          !continuation &&
+          (ownThread || this.#conversation.isTaskThread(snapshot.threadId)) &&
+          terminal === "completed"
+        ) {
           const resultText = quiet ? answerText : latestAssistant?.text;
           const noResult =
             resultText !== undefined
@@ -2748,7 +2760,7 @@ export class TurnLifecycle {
           for (const delivery of deliveries)
             if (yield* this.#relayAgentResult(agentId, turnId, delivery, deliveries, resultText, noResult))
               resulted.push(delivery);
-          yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
+          if (ownThread) yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
         }
         if (resulted.length > 0)
           keepBounded(this.#lastResults, resultsKey, {
@@ -2937,6 +2949,7 @@ export class TurnLifecycle {
     if (running) this.#keepTurnTiming(turnId, running);
     this.#showKeptSafetyBlock(agentId, turnId);
     this.#runningTurns.delete(turnId);
+    this.#modelLoads.end(turnId);
     this.#turnRetries.delete(turnId);
     this.#capacityNotices.delete(turnId);
     this.#retryNotices.delete(turnId);
@@ -3205,6 +3218,23 @@ export class TurnLifecycle {
     if (acted) running.acted = true;
     if (acted && !reaction) running.workedBesidesReaction = true;
     if (streamed) running.firstOutputAt ??= Date.now();
+    if (streamed) this.#modelLoads.output(turnId);
+  }
+
+  #probeModelLoad(agentId: string, threadId: string, turnId: string): Effect.Effect<void> {
+    const target = this.#hooks.localModelTarget?.(agentId, turnId);
+    if (!target) return Effect.void;
+    this.#modelLoads.begin(turnId, agentId, threadId);
+    return probeLocalModelResidency(target).pipe(
+      Effect.tap((residency) =>
+        Effect.sync(() => {
+          const running = this.#runningTurns.get(turnId);
+          this.#modelLoads.probed(turnId, running && running.firstOutputAt === null ? residency : "unknown");
+        }),
+      ),
+      Effect.forkIn(this.#scope, { startImmediately: true }),
+      Effect.asVoid,
+    );
   }
 
   readonly #associateStartedTurn = Effect.fn("TurnLifecycle.associateStartedTurn")(function* (
@@ -3779,6 +3809,7 @@ export class TurnLifecycle {
     error: string | null = null,
   ): void {
     const running = (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
+    this.#modelLoads.output(turnId);
     this.#hooks.emit({
       type: "turn-progress",
       agentId,

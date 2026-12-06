@@ -26,6 +26,7 @@ import type {
   FullAccessPreference,
   IdleRestartTarget,
   InstallSkillInput,
+  MacAccessItem,
   MacAutomationTarget,
   MacPermissionId,
   MemoryReviewPreference,
@@ -82,6 +83,7 @@ import {
   isModelDefaultsChange,
   isUniversalMemoryChange,
   isUniversalSkillChange,
+  MAC_ACCESS_ITEMS,
   MAC_AUTOMATION_TARGETS,
   MODEL_DEFAULT_PROVIDERS,
   QUIT_GUARDS,
@@ -407,6 +409,11 @@ export function parseMacPermission(input: unknown): MacPermissionId {
   if (input !== "screen-recording" && input !== "accessibility") {
     throw new Error("Unknown macOS permission.");
   }
+  return input;
+}
+
+export function parseMacAccessItem(input: unknown): MacAccessItem {
+  if (!isOneOf(MAC_ACCESS_ITEMS, input)) throw new Error("Unknown Mac access item.");
   return input;
 }
 

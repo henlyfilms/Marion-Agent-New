@@ -46,7 +46,7 @@ function id(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 && value.length <= ID_LIMIT ? value : null;
 }
 
-export function parseOldUsage(raw: unknown): MarionStatsExportUsage[] {
+function parseOldUsage(raw: unknown): MarionStatsExportUsage[] {
   if (typeof raw !== "string" || !raw) return [];
   let list: unknown;
   try {

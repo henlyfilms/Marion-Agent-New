@@ -2,11 +2,21 @@ import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Option, Schema } from "effect";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
+import {
+  HEADLESS_CLAUDE_ENVIRONMENT,
+  HEADLESS_SUBAGENT_RULE,
+  headlessCodexArgs,
+  headlessGeminiPrompt,
+  type UnfinishedSubagent,
+  unfinishedSubagents,
+} from "../backend/agent/coder-subagent-guard";
 import { coderUsageFromLines } from "../backend/agent/coder-usage-meter";
 import type { CoderRunUsage } from "../backend/agent/personal-tools";
 import { agentLaunchPath } from "../backend/cli";
+import { endProcessGroup } from "./process-group";
 
 const OUTPUT_HEAD_LIMIT = 2 * 1024 * 1024;
 const OUTPUT_TAIL_LIMIT = 2 * 1024 * 1024;
@@ -46,6 +56,8 @@ function coderArgs(input: CoderCommandInput): string[] {
         "--output-format",
         "stream-json",
         "--verbose",
+        "--append-system-prompt",
+        HEADLESS_SUBAGENT_RULE,
         ...(input.addDirs ?? []).flatMap((dir) => ["--add-dir", dir]),
         ...(input.mcpConfigFile ? ["--mcp-config", input.mcpConfigFile] : []),
         ...(input.resumeId ? ["--resume", input.resumeId] : []),
@@ -58,6 +70,7 @@ function coderArgs(input: CoderCommandInput): string[] {
         input.model,
         "-c",
         `model_reasoning_effort="${input.effort}"`,
+        ...headlessCodexArgs(),
         ...(input.fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox", "workspace-write"]),
         "--skip-git-repo-check",
         ...(input.resumeId ? ["resume", input.resumeId] : []),
@@ -66,7 +79,7 @@ function coderArgs(input: CoderCommandInput): string[] {
     case "gemini":
       return [
         "-p",
-        input.prompt,
+        headlessGeminiPrompt(input.prompt),
         "-m",
         input.model,
         "--approval-mode",
@@ -78,7 +91,8 @@ function coderArgs(input: CoderCommandInput): string[] {
 }
 
 export function coderCommand(input: CoderCommandInput): CoderCommand {
-  return { program: input.provider, args: coderArgs(input), environment: { ...input.environment } };
+  const guard = input.provider === "claude" ? HEADLESS_CLAUDE_ENVIRONMENT : {};
+  return { program: input.provider, args: coderArgs(input), environment: { ...input.environment, ...guard } };
 }
 
 export interface CoderOutput {
@@ -86,6 +100,7 @@ export interface CoderOutput {
   sessionId: string | null;
   error: string | null;
   usage: CoderRunUsage | null;
+  unfinishedSubagents?: UnfinishedSubagent[];
 }
 
 const ClaudeResultLine = Schema.Struct({
@@ -123,13 +138,17 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
       .map((line) => decodeClaudeResult(line))
       .flatMap(Option.toArray)
       .at(-1);
-    if (!result) return { text: lines.length > 0 ? "" : stdout.trim(), sessionId: null, error: null, usage: null };
+    const unfinished = unfinishedSubagents(provider, lines);
+    const subagents = unfinished.length > 0 ? { unfinishedSubagents: unfinished } : {};
+    if (!result)
+      return { text: lines.length > 0 ? "" : stdout.trim(), sessionId: null, error: null, usage: null, ...subagents };
     const text = result.result ?? "";
     return {
       text,
       sessionId: result.session_id ?? null,
       error: result.is_error === true ? text || "Claude Code reported an error." : null,
       usage: usageOf(provider, model, lines),
+      ...subagents,
     };
   }
   if (provider === "codex") {
@@ -151,11 +170,13 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
       if (isString(line.message)) error = line.message;
       else if (isDynamicRecord(line.error) && isString(line.error.message)) error = line.error.message;
     }
+    const unfinished = unfinishedSubagents(provider, lines);
     return {
       text: text || (lines.length === 0 ? stdout.trim() : ""),
       sessionId,
       error,
       usage: usageOf(provider, model, lines),
+      ...(unfinished.length > 0 ? { unfinishedSubagents: unfinished } : {}),
     };
   }
   const geminiLines = lines.length > 0 ? lines : jsonLines(stdout);
@@ -215,12 +236,28 @@ function runCoderChild(
     let head = "";
     let tail = "";
     let stderr = "";
+    let settled = false;
+    let groupEnded = false;
     const child = spawn(command.program, command.args, {
       cwd,
       env: { ...process.env, ...command.environment, PATH },
       stdio: ["ignore", "pipe", "pipe"],
-      signal,
+      detached: true,
     });
+    const endGroup = () => {
+      if (groupEnded) return;
+      groupEnded = true;
+      endProcessGroup(child);
+    };
+    const abort = () => endGroup();
+    const settle = (effect: Effect.Effect<CoderProcessResult, Error>) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", abort);
+      resume(effect);
+    };
+    if (signal.aborted) endGroup();
+    else signal.addEventListener("abort", abort, { once: true });
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       onStdout?.(chunk);
       if (head.length < OUTPUT_HEAD_LIMIT) head += chunk;
@@ -229,9 +266,21 @@ function runCoderChild(
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
       stderr = (stderr + chunk).slice(-ERROR_TAIL);
     });
-    child.once("error", (error) => resume(Effect.fail(error)));
+    child.once("exit", endGroup);
+    child.once("error", (error) => {
+      endGroup();
+      settle(Effect.fail(error));
+    });
     child.once("close", (exitCode) =>
-      resume(Effect.succeed({ exitCode, stdout: tail ? `${head}\n${tail}` : head, stderr })),
+      settle(
+        signal.aborted
+          ? Effect.fail(new Error(sourceText("error.agent.coderRunStopped")))
+          : Effect.succeed({ exitCode, stdout: tail ? `${head}\n${tail}` : head, stderr }),
+      ),
     );
+    return Effect.sync(() => {
+      signal.removeEventListener("abort", abort);
+      endGroup();
+    });
   });
 }

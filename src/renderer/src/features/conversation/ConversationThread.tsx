@@ -14,6 +14,7 @@ import { toAgentMessages } from "../../app-message-projection";
 import { threadAwaitingReplies } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { useInlineNarration } from "../../inline-narration-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { useAuth } from "../account/account-context";
@@ -100,9 +101,12 @@ export function ConversationThread() {
     { key: "id" },
   );
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
+  const inlineNarration = useInlineNarration();
   const shownMessages = createMemo(() =>
     withQuestionContext(
-      props.responseStyle === "natural" ? naturalThreadRows(messages, props.agent?.provider, streamHeld) : messages,
+      props.responseStyle === "natural"
+        ? naturalThreadRows(messages, props.agent?.provider, streamHeld, inlineNarration())
+        : messages,
       messages,
       props.prompt?.turnId,
       (thinking) => narrationRows(thinking, props.agent?.provider),

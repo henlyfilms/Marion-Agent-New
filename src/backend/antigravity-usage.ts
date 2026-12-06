@@ -7,6 +7,7 @@ import { createMarionLogger } from "@marion/logging";
 import { Effect, Option, Result, Schema } from "effect";
 import type { AcpCliRunner } from "./acp-client";
 import { ANTIGRAVITY_TOKEN_FILE } from "./antigravity-token-import";
+import { browserSuppressionEnv } from "./browser-launch-guard";
 import type { AgentCliInfo } from "./cli";
 import { isMissingFileError } from "./file-errors";
 import { type AccountRateLimitsReadResult, bindingWindow } from "./protocol";
@@ -51,7 +52,7 @@ const decodeUsageBucket = Schema.decodeUnknownOption(UsageBucket);
 const decodeUsageGroup = Schema.decodeUnknownOption(UsageGroup);
 
 export interface AntigravityUsageRequest {
-  readonly cli: Pick<AgentCliInfo, "executable" | "version">;
+  readonly cli: Pick<AgentCliInfo, "executable" | "version" | "launchPath">;
   readonly tokenFile: string;
   readonly cwd: string;
   readonly model: string | null;
@@ -76,7 +77,11 @@ export const readAntigravityUsage = Effect.fn("Antigravity.readUsage")(function*
     runCli(ANTIGRAVITY_USAGE_ARGS, {
       timeoutMs: ANTIGRAVITY_USAGE_TIMEOUT_MS,
       cwd: request.cwd,
-      env: { HOME: tempHome, USERPROFILE: tempHome },
+      env: {
+        HOME: tempHome,
+        USERPROFILE: tempHome,
+        ...browserSuppressionEnv(request.cli.launchPath ?? process.env.PATH),
+      },
     }),
   ).pipe(Effect.ensuring(Effect.promise(() => rm(tempHome, { recursive: true, force: true }).catch(() => undefined))));
 
@@ -87,7 +92,7 @@ export const readAntigravityUsage = Effect.fn("Antigravity.readUsage")(function*
   const groups = usageReportGroups(output.success);
   if (Option.isNone(groups)) {
     if (AUTH_REQUIRED_OUTPUT.test(output.success)) {
-      logger.warn("Gemini asked to sign in before reporting plan usage.");
+      logger.warn("Gemini asked to sign in before reporting plan usage. Marion Agent did not open a browser.");
       return NO_USAGE;
     }
     cliWithoutUsageCommand.add(cliKey);

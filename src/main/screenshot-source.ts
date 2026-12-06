@@ -6,6 +6,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { SCREENSHOT_LIMITS } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
+import { isProtectedHomePath } from "../backend/protected-home-paths";
 
 const FOLDER_LOOKUP_TIMEOUT_MS = 3_000;
 const READ_CONCURRENCY = 8;
@@ -76,6 +77,7 @@ export function screenshotFolderFrom(saved: string, home: string): ScreenshotFol
   const trimmed = saved.trim();
   if (!trimmed) return { path: desktop, dedicated: false };
   const path = resolve(expandHomePath(trimmed, home));
+  if (isProtectedHomePath(path, home)) return { path: desktop, dedicated: false };
   return { path, dedicated: path !== desktop };
 }
 

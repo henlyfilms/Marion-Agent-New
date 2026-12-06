@@ -20,6 +20,7 @@ import {
   useCompactMessageActions,
 } from "../../compact-message-actions-preference";
 import { playSoundChoice, readTaskSound, setTaskSound } from "../../completion-sound";
+import { readInlineNarration, setInlineNarration, useInlineNarration } from "../../inline-narration-preference";
 import { usePlatform } from "../../platform";
 import { readRestoreLastWorkspace, writeRestoreLastWorkspace } from "../../restore-workspace-preference";
 import { readSendShortcutMode, setSendShortcutMode, useSendShortcutMode } from "../../send-shortcut-preference";
@@ -118,6 +119,7 @@ const Settings = createSimpleContext({
         sendShortcut: readSendShortcutMode(),
         restoreLastWorkspace: readRestoreLastWorkspace(),
         showAgentSteps: readShowAgentSteps(),
+        inlineNarration: readInlineNarration(),
         compactMessageActions: readCompactMessageActions(),
         soundFeedback: isActionSoundEnabled(),
         soundTheme: readActionSoundTheme(),
@@ -137,6 +139,15 @@ const Settings = createSimpleContext({
       (show) => {
         setGeneralSettings((current) =>
           current.showAgentSteps === show ? current : { ...current, showAgentSteps: show },
+        );
+      },
+    );
+    const inlineNarration = useInlineNarration();
+    createEffect(
+      () => inlineNarration(),
+      (show) => {
+        setGeneralSettings((current) =>
+          current.inlineNarration === show ? current : { ...current, inlineNarration: show },
         );
       },
     );
@@ -196,6 +207,9 @@ const Settings = createSimpleContext({
       }
       if (previous.showAgentSteps !== value.showAgentSteps) {
         setShowAgentSteps(value.showAgentSteps);
+      }
+      if (previous.inlineNarration !== value.inlineNarration) {
+        setInlineNarration(value.inlineNarration);
       }
       if (previous.restoreLastWorkspace !== value.restoreLastWorkspace) {
         writeRestoreLastWorkspace(value.restoreLastWorkspace);

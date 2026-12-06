@@ -115,6 +115,8 @@ function decodeProvider(value: unknown): MarionStatsProvider {
   return {
     provider: text(row.provider),
     runs: amount(row.runs),
+    chatTurns: amount(row.chatTurns),
+    builderRuns: amount(row.builderRuns),
     completed: amount(row.completed),
     failed: amount(row.failed),
     stopped: amount(row.stopped),

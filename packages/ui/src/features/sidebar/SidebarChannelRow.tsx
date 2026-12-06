@@ -10,6 +10,7 @@ import { SidebarChannelContextMenu, SidebarDeletedChannelContextMenu } from "./S
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
 import { sidebarUnreadBadge } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel, sidebarMessageTime } from "./sidebar-filtering";
+import { stripMarkdownPreview } from "./sidebar-preview-text";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?: boolean }) {
@@ -41,7 +42,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
   const lastMessageText = () => {
     const message = rowProps.channel.lastMessage;
     if (!message) return undefined;
-    return coordinatorText(message.author, message.text, sourceText);
+    return stripMarkdownPreview(coordinatorText(message.author, message.text, sourceText));
   };
   const preview = () => {
     const text = wait()?.detail || (lastMessageText() ?? (previewPending() ? "" : t("sidebar.channel.noMessages")));

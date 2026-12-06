@@ -1,8 +1,10 @@
 import {
   MAC_ACCESS_ITEMS,
+  MAC_ACCESS_STATES,
   MAC_AUTOMATION_STATUSES,
   MAC_AUTOMATION_TARGETS,
   type MacAccessResult,
+  type MacAccessState,
   type MacAutomationResult,
 } from "@marion/contracts/ipc";
 import { isDynamicRecord, isOneOf } from "@marion/contracts/runtime-values";
@@ -23,7 +25,7 @@ export function decodeMacAutomationResults(value: unknown): MacAutomationResult[
   return value.map(decodeMacAutomationResult);
 }
 
-function decodeMacAccessResult(value: unknown): MacAccessResult {
+export function decodeMacAccessResult(value: unknown): MacAccessResult {
   if (
     !isDynamicRecord(value) ||
     !isOneOf(MAC_ACCESS_ITEMS, value.item) ||
@@ -34,7 +36,7 @@ function decodeMacAccessResult(value: unknown): MacAccessResult {
   return { item: value.item, status: value.status };
 }
 
-export function decodeMacAccessResults(value: unknown): MacAccessResult[] {
-  if (!Array.isArray(value)) throw new Error("Invalid Mac access answers.");
-  return value.map(decodeMacAccessResult);
+export function decodeMacAccessState(value: unknown): MacAccessState {
+  if (!isOneOf(MAC_ACCESS_STATES, value)) throw new Error("Invalid Mac access state.");
+  return value;
 }

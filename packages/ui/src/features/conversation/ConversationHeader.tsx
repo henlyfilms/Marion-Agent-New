@@ -3,6 +3,10 @@ import { ProviderModelPicker } from "@marion/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
 import { agentAccessLockLabel } from "@marion/ui/features/agents/agent-access";
+import {
+  BuilderLocationSelect,
+  type BuilderLocationSelectProps,
+} from "@marion/ui/features/conversation/BuilderLocationSelect";
 import { RemoteDesktopIcon } from "@marion/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@marion/ui/features/conversation/PinnedMessages";
 import { TabShape } from "@marion/ui/features/conversation/TabShape";
@@ -15,6 +19,7 @@ export interface ConversationHeaderProps {
   agent: AgentProfile | null | undefined;
   title?: JSX.Element | undefined;
   modelPicker: ComponentProps<typeof ProviderModelPicker>;
+  builderLocation?: BuilderLocationSelectProps | undefined;
   pendingModel?: ConversationHeaderPendingModel | undefined;
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
@@ -171,6 +176,9 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         </Show>
         <Show when={props.agent}>
           <ProviderModelPicker {...props.modelPicker} />
+        </Show>
+        <Show when={props.agent && props.builderLocation}>
+          {(location) => <BuilderLocationSelect {...location()} triggerClass="conversation-builder-location" />}
         </Show>
         <Show when={props.remoteControl}>
           {(control) => (

@@ -12,7 +12,7 @@ import type {
   ProviderModelVisibilityChange,
 } from "@marion/contracts/ipc";
 import {
-  DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  customProviderHarnessOf,
   isCustomProviderContextWindow,
   isCustomProviderMaxOutput,
   OPENCODE_RECOMMENDED_FREE_MODELS,
@@ -322,10 +322,7 @@ function savedEndpointModels(endpoints: readonly CustomProviderSummary[]): Set<M
   return new Set(
     endpoints.flatMap((endpoint) =>
       endpoint.models.map((model) =>
-        modelKey(
-          endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
-          savedCustomModelId(endpoint.id, endpoint.harness, model.id),
-        ),
+        modelKey(customProviderHarnessOf(endpoint), savedCustomModelId(endpoint.id, endpoint.harness, model.id)),
       ),
     ),
   );

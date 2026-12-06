@@ -26,7 +26,7 @@ export type OfflinePromptEnqueueResult =
   | { readonly queued: true; readonly item: OfflinePromptItem }
   | { readonly queued: false; readonly reason: "empty" | "has-attachments" | "full" };
 
-export type OfflinePromptSendResult =
+type OfflinePromptSendResult =
   | { readonly messageId: string }
   | { readonly error: string; readonly permanent?: boolean | undefined };
 
@@ -58,6 +58,19 @@ export function isPermanentOfflineSendError(error: unknown): boolean {
   if (!message.trim()) return false;
   if (TRANSIENT_ERROR_PATTERN.test(message)) return false;
   return PERMANENT_ERROR_PATTERN.test(message);
+}
+
+type OfflineDelivery = Promise<"next" | "stop">;
+
+const deliveriesByStorage = new WeakMap<OfflinePromptStorage, Map<string, OfflineDelivery>>();
+
+function sharedDeliveries(storage: OfflinePromptStorage | undefined): Map<string, OfflineDelivery> {
+  if (!storage) return new Map();
+  const existing = deliveriesByStorage.get(storage);
+  if (existing) return existing;
+  const created = new Map<string, OfflineDelivery>();
+  deliveriesByStorage.set(storage, created);
+  return created;
 }
 
 function defaultStorage(): OfflinePromptStorage | undefined {
@@ -130,6 +143,7 @@ export function createOfflinePromptQueue(options: OfflinePromptQueueOptions) {
   const [items, setItemsSignal] = createSignal<readonly OfflinePromptItem[]>(readStoredItems(storage));
   const [flushing, setFlushing] = createSignal(false);
   let activeFlush: Promise<void> | null = null;
+  const deliveries = sharedDeliveries(storage);
 
   function syncFromStorage(): readonly OfflinePromptItem[] {
     if (!storage) return items();
@@ -188,6 +202,58 @@ export function createOfflinePromptQueue(options: OfflinePromptQueueOptions) {
     return items().filter((item) => item.serverId === target.serverId && item.agentId === target.agentId);
   }
 
+  async function deliver(head: OfflinePromptItem): OfflineDelivery {
+    if (options.isHealthy) {
+      let healthy = false;
+      try {
+        healthy = await options.isHealthy(head.serverId);
+      } catch {
+        healthy = false;
+      }
+      if (!healthy) return "stop";
+    }
+    if (!isOnline()) return "stop";
+
+    let result: OfflinePromptSendResult;
+    try {
+      result = await options.send(head);
+    } catch (error) {
+      if (!isPermanentOfflineSendError(error)) return "stop";
+      remove(head.id);
+      options.onItemRejected?.(head, error instanceof Error ? error.message : String(error));
+      return "next";
+    }
+
+    if ("messageId" in result) {
+      remove(head.id);
+      options.onItemSent?.(head, result.messageId);
+      return "next";
+    }
+
+    if (result.permanent === true || isPermanentOfflineSendError(result.error)) {
+      remove(head.id);
+      options.onItemRejected?.(head, result.error);
+      return "next";
+    }
+
+    return "stop";
+  }
+
+  async function deliverOnce(head: OfflinePromptItem): OfflineDelivery {
+    const shared = deliveries.get(head.id);
+    if (shared) {
+      await shared;
+      return syncFromStorage().some((item) => item.id === head.id) ? "stop" : "next";
+    }
+    const delivery = deliver(head);
+    deliveries.set(head.id, delivery);
+    try {
+      return await delivery;
+    } finally {
+      if (deliveries.get(head.id) === delivery) deliveries.delete(head.id);
+    }
+  }
+
   async function runFlush(): Promise<void> {
     setFlushing(true);
     try {
@@ -195,43 +261,7 @@ export function createOfflinePromptQueue(options: OfflinePromptQueueOptions) {
         if (!isOnline()) break;
         const head = items()[0];
         if (!head) break;
-        if (options.isHealthy) {
-          let healthy = false;
-          try {
-            healthy = await options.isHealthy(head.serverId);
-          } catch {
-            healthy = false;
-          }
-          if (!healthy) break;
-        }
-        if (!isOnline()) break;
-
-        let result: OfflinePromptSendResult;
-        try {
-          result = await options.send(head);
-        } catch (error) {
-          if (isPermanentOfflineSendError(error)) {
-            remove(head.id);
-            options.onItemRejected?.(head, error instanceof Error ? error.message : String(error));
-            continue;
-          }
-          break;
-        }
-
-        if ("messageId" in result) {
-          remove(head.id);
-          options.onItemSent?.(head, result.messageId);
-          continue;
-        }
-
-        if (result.permanent === true || isPermanentOfflineSendError(result.error)) {
-          remove(head.id);
-          options.onItemRejected?.(head, result.error);
-          continue;
-        }
-
-        // Transient failure or mid-flush disconnect: keep head and remaining items in FIFO order.
-        break;
+        if ((await deliverOnce(head)) === "stop") break;
       }
     } finally {
       setFlushing(false);
@@ -240,9 +270,11 @@ export function createOfflinePromptQueue(options: OfflinePromptQueueOptions) {
 
   function flush(): Promise<void> {
     if (activeFlush) return activeFlush;
-    const task = runFlush().finally(() => {
-      if (activeFlush === task) activeFlush = null;
-    });
+    const task = Promise.resolve()
+      .then(runFlush)
+      .finally(() => {
+        if (activeFlush === task) activeFlush = null;
+      });
     activeFlush = task;
     return task;
   }

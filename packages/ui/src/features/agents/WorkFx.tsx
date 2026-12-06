@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
-export const WORK_FX_STYLES = ["halo", "orbit", "comet", "ripple", "sparkle", "swirl"] as const;
-export type WorkFxStyle = (typeof WORK_FX_STYLES)[number];
+const WORK_FX_STYLES = ["halo", "orbit", "comet", "ripple", "sparkle", "swirl"] as const;
+type WorkFxStyle = (typeof WORK_FX_STYLES)[number];
 export type WorkFxLayerName = "back" | "front";
 
 const FAMILIES = ["rainbow", "aurora", "neon", "candy"] as const;
@@ -108,7 +108,7 @@ function familyColors(fill: string, family: Family, hueSeed: number): readonly s
   }
 }
 
-export function workFxFor(seed: string, fill: string): Omit<WorkFxState, "leaving"> {
+function workFxFor(seed: string, fill: string): Omit<WorkFxState, "leaving"> {
   const value = hash(seed || "agent");
   const order = value % 997;
   const round = order + Math.floor(order / 6);

@@ -29,6 +29,8 @@ import {
   type DiscoverModelsResult,
   decodeExternalLinkTarget,
   decodeScheduledUpdateRestart,
+  EDIT_COMMANDS,
+  type EditCommandRequest,
   type ExportResult,
   type ExternalLinkBrowser,
   type ExternalLinkBrowsers,
@@ -92,6 +94,7 @@ import {
   parseLinkAccountStatus,
   parseOnePasswordConnectorStatus,
   QUIT_GUARDS,
+  RELEASE_BUILD_STATES,
   type SentMessageStats,
   type SpeechAudio,
   type SpeechModelStatus,
@@ -293,6 +296,12 @@ export function decodeChatWindowTargets(value: unknown): ChatWindowTarget[] {
   });
 }
 
+export function decodeEditCommandRequest(value: unknown): EditCommandRequest {
+  const request = decodeRecord(value, "edit command");
+  if (!isOneOf(EDIT_COMMANDS, request.command)) throw new Error("Invalid edit command.");
+  return { command: request.command };
+}
+
 export function decodeOwnerProfile(value: unknown): OwnerProfile {
   const profile = decodeRecord(value, "owner profile");
   const { chatColor } = profile;
@@ -344,12 +353,15 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
 function decodeReleaseBuild(value: unknown): NonNullable<UpdateStatus["releaseBuild"]> {
   const build = decodeRecord(value, "release build");
   const { status } = build;
-  if (!isOneOf(["queued", "in_progress"] as const, status)) throw new Error("Invalid release build status.");
+  if (!isOneOf(RELEASE_BUILD_STATES, status)) throw new Error("Invalid release build status.");
   return {
     status,
+    runId: requiredString(build, "runId"),
     url: requiredString(build, "url"),
     startedAt: requiredString(build, "startedAt"),
     commitTitle: nullableString(build, "commitTitle"),
+    completedAt: nullableString(build, "completedAt"),
+    etaAt: nullableString(build, "etaAt"),
   };
 }
 

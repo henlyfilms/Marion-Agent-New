@@ -1,38 +1,38 @@
+import { ProviderLogo, resolveModelFamilyLogo } from "@marion/brand";
 import {
   isAgentProvider,
+  type LocalMemorySnapshot,
   type MarionStatsAgent,
   type MarionStatsDay,
+  type MarionStatsModel,
   type MarionStatsProvider,
   type MarionStatsSummary,
+  type WorkloadSettings,
 } from "@marion/contracts/ipc";
-import {
-  Badge,
-  Button,
-  ChartNoAxesColumnIncreasing,
-  Cpu,
-  Flame,
-  FolderOpen,
-  MessageSquare,
-  Sparkles,
-  Trophy,
-} from "@marion/ui";
+import { Badge, Button, ChartNoAxesColumnIncreasing, Cpu, FolderOpen, Trophy } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { RollingPrice } from "../../rolling-price";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { UsageProviderMark } from "../usage/UsageProviderMark";
 import { usageProviderName, usageSeriesColor } from "../usage/usage-format";
+import { MessagesEmblem, StreakEmblem, TokensEmblem } from "./StatsEmblems";
+import { StatsMemoryCard } from "./StatsMemoryCard";
 import {
   parseStatsDay,
+  type StatsBarLayout,
   statsActivity,
+  statsBarIndex,
+  statsBarLayout,
   statsCount,
   statsDayDetails,
   statsDuration,
   statsHeatmapLayout,
   statsHour,
   statsLevel,
+  statsShares,
   statsTokens,
   statsWeekday,
 } from "./stats-view";
@@ -43,6 +43,10 @@ export interface StatsDashboardProps {
   refreshing: boolean;
   onOpenAgent?: ((agentId: string) => void) | undefined;
   onImport?: (() => void) | undefined;
+  memory?: LocalMemorySnapshot | null | undefined;
+  workloadSettings?: WorkloadSettings | null | undefined;
+  savingWorkload?: boolean | undefined;
+  onWorkloadSettingsChange?: ((settings: WorkloadSettings) => void) | undefined;
 }
 
 const DAY_LONG: Intl.DateTimeFormatOptions = { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" };
@@ -86,13 +90,46 @@ function BarChart(props: { days: readonly MarionStatsDay[] }) {
   const max = createMemo(() => Math.max(1, ...props.days.map(statsActivity)));
   const step = () => (props.days.length > 14 ? 5 : 1);
   const [hover, setHover] = createSignal<MarionStatsDay | null>(null);
+  const [width, setWidth] = createSignal(0);
+  const layout = createMemo<StatsBarLayout | null>(() => statsBarLayout(width(), props.days.length));
+  let plot: HTMLDivElement | undefined;
+  onSettled(() => {
+    const element = plot;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+    observer.observe(element);
+    setWidth(element.clientWidth);
+    return () => observer.disconnect();
+  });
+  const pitch = (): Record<string, string> => {
+    const current = layout();
+    return current
+      ? {
+          "--stats-bars": String(props.days.length),
+          "--stats-bar-width": `${current.bar}px`,
+          "--stats-bar-gap": `${current.gap}px`,
+          "--stats-bar-offset": `${current.offset}px`,
+        }
+      : { "--stats-bars": String(props.days.length) };
+  };
+  const track = (event: PointerEvent) => {
+    const element = plot;
+    if (!element) return;
+    const box = element.getBoundingClientRect();
+    const day = props.days[statsBarIndex(event.clientX - box.left, box.width, props.days.length, layout())];
+    const next = day && statsActivity(day) > 0 ? day : null;
+    if (next?.date !== hover()?.date) setHover(next);
+  };
   return (
     <div class="stats-bars">
       <div
+        ref={plot}
         class="stats-bars-plot"
+        data-snapped={layout() ? "" : undefined}
         role="img"
         aria-label={t("stats.daily.label", { days: statsCount("stats.count.days", props.days.length, text) })}
-        style={{ "--stats-bars": String(props.days.length) }}
+        style={pitch()}
+        onPointerMove={track}
         onPointerLeave={() => setHover(null)}
       >
         <For each={props.days} keyed={(day) => day.date}>
@@ -102,7 +139,6 @@ function BarChart(props: { days: readonly MarionStatsDay[] }) {
               data-active={statsActivity(day()) > 0 ? "" : undefined}
               data-today={index() === props.days.length - 1 ? "" : undefined}
               data-hover={hover()?.date === day().date ? "" : undefined}
-              onPointerEnter={() => setHover(day())}
             >
               <span
                 class="stats-bar-fill"
@@ -114,7 +150,7 @@ function BarChart(props: { days: readonly MarionStatsDay[] }) {
           )}
         </For>
       </div>
-      <div class="stats-bars-axis" aria-hidden="true" style={{ "--stats-bars": String(props.days.length) }}>
+      <div class="stats-bars-axis" data-snapped={layout() ? "" : undefined} aria-hidden="true" style={pitch()}>
         <For each={props.days} keyed={(day) => day.date}>
           {(day, index) => (
             <span>
@@ -320,10 +356,18 @@ function providerName(provider: string, local: string): string {
   return provider === "local" ? local : usageProviderName(provider);
 }
 
-function ProviderRow(props: { provider: MarionStatsProvider; max: number }) {
+function ProviderRow(props: { provider: MarionStatsProvider; share: number; max: number }) {
   const text = useText();
   const { t, format } = text;
   const finished = () => props.provider.completed + props.provider.failed + props.provider.stopped;
+  const parts = () => {
+    const list: string[] = [];
+    if (props.provider.chatTurns) list.push(statsCount("stats.count.turns", props.provider.chatTurns, text));
+    if (props.provider.builderRuns) list.push(statsCount("stats.count.builderRuns", props.provider.builderRuns, text));
+    list.push(t("stats.tokens", { amount: statsTokens(props.provider.tokens.total, text) }));
+    return list.join(" · ");
+  };
+  const share = () => format.percent(props.share / 100);
   return (
     <li class="stats-provider" style={{ "--stats-accent": usageSeriesColor(props.provider.provider) }}>
       <span class="stats-provider-mark" aria-hidden="true">
@@ -334,27 +378,49 @@ function ProviderRow(props: { provider: MarionStatsProvider; max: number }) {
       <span class="stats-provider-main">
         <span class="stats-provider-top">
           <strong>{providerName(props.provider.provider, t("stats.providers.local"))}</strong>
-          <span>
-            {t("stats.providers.row", {
-              runs: statsCount("stats.count.runs", props.provider.runs, text),
-              tokens: t("stats.tokens", { amount: statsTokens(props.provider.tokens.total, text) }),
-            })}
-          </span>
+          <span>{parts()}</span>
         </span>
         <span class="stats-meter" aria-hidden="true">
           <span style={{ "--stats-fill": String(props.max ? props.provider.tokens.total / props.max : 0) }} />
         </span>
+        <Show when={props.provider.completionRate !== null}>
+          <small
+            class="stats-provider-builder"
+            title={t("stats.providers.rate", { completed: props.provider.completed, finished: finished() })}
+          >
+            {t("stats.providers.builderRate", { percent: format.percent(props.provider.completionRate ?? 0) })}
+          </small>
+        </Show>
       </span>
-      <span
-        class="stats-provider-rate"
-        title={
-          props.provider.completionRate === null
-            ? t("stats.providers.rateNone")
-            : t("stats.providers.rate", { completed: props.provider.completed, finished: finished() })
-        }
-      >
-        {props.provider.completionRate === null ? t("stats.none") : format.percent(props.provider.completionRate)}
-        <small>{t("stats.providers.done")}</small>
+      <span class="stats-provider-rate" title={t("stats.providers.shareLabel", { percent: share() })}>
+        {share()}
+        <small>{t("stats.providers.share")}</small>
+      </span>
+    </li>
+  );
+}
+
+function ModelRow(props: { model: MarionStatsModel; max: number }) {
+  const text = useText();
+  const { t } = text;
+  return (
+    <li class="stats-model" style={{ "--stats-accent": usageSeriesColor(props.model.provider) }}>
+      <span class="stats-model-top">
+        <strong>
+          <Show when={resolveModelFamilyLogo(props.model.model, props.model.provider)}>
+            {(family) => <ProviderLogo provider={family()} class="stats-model-mark" />}
+          </Show>
+          {props.model.label || props.model.model || t("stats.models.unknown")}
+        </strong>
+        <small>
+          {t("stats.models.row", {
+            runs: statsCount("stats.count.runs", props.model.runs, text),
+            tokens: t("stats.tokens", { amount: statsTokens(props.model.tokens.total, text) }),
+          })}
+        </small>
+      </span>
+      <span class="stats-meter" aria-hidden="true">
+        <span style={{ "--stats-fill": String(props.max ? props.model.tokens.total / props.max : 0) }} />
       </span>
     </li>
   );
@@ -381,6 +447,8 @@ export function StatsDashboard(props: StatsDashboardProps) {
   const maxProviderTokens = createMemo(() =>
     Math.max(1, ...summary().providers.map((provider) => provider.tokens.total)),
   );
+  const providerShares = createMemo(() => statsShares(summary().providers.map((provider) => provider.tokens.total)));
+  const maxModelTokens = createMemo(() => Math.max(1, ...summary().models.map((model) => model.tokens.total)));
   const maxWeekday = createMemo(() => Math.max(1, ...summary().insights.weekdayCounts));
   const empty = () => summary().totals.totalMessages === 0 && summary().totals.runs === 0;
   const streakDetail = () => {
@@ -403,7 +471,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
         <Kpi
           tone="flame"
           order={0}
-          icon={<Flame />}
+          icon={<StreakEmblem />}
           label={t("stats.kpi.streak")}
           value={
             <>
@@ -422,7 +490,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
         </Kpi>
         <Kpi
           order={1}
-          icon={<Sparkles />}
+          icon={<TokensEmblem />}
           label={t("stats.kpi.tokens")}
           value={<RollingPrice class="stats-kpi-number" value={summary().totals.tokens.total} format={tokens} />}
           detail={t("stats.kpi.tokensDetail", {
@@ -432,7 +500,7 @@ export function StatsDashboard(props: StatsDashboardProps) {
         />
         <Kpi
           order={2}
-          icon={<MessageSquare />}
+          icon={<MessagesEmblem />}
           label={t("stats.kpi.messages")}
           value={<RollingPrice class="stats-kpi-number" value={summary().totals.userMessages} format={format.number} />}
           detail={t("stats.kpi.messagesDetail", {
@@ -479,6 +547,16 @@ export function StatsDashboard(props: StatsDashboardProps) {
         </div>
       </Show>
 
+      <Show when={props.memory !== undefined || props.workloadSettings !== undefined}>
+        <StatsMemoryCard
+          memory={props.memory ?? null}
+          settings={props.workloadSettings ?? null}
+          saving={props.savingWorkload}
+          order={4}
+          onSettingsChange={props.onWorkloadSettingsChange}
+        />
+      </Show>
+
       <section class="stats-card stats-rise" style={{ "--stats-order": "4" }} aria-label={t("stats.daily.title")}>
         <header class="stats-card-head">
           <h2>{t("stats.daily.title")}</h2>
@@ -489,9 +567,11 @@ export function StatsDashboard(props: StatsDashboardProps) {
             })}
           </span>
         </header>
-        <Show when={summary().range === "all"} fallback={<BarChart days={summary().days} />}>
-          <Heatmap days={summary().days} />
-        </Show>
+        <div class="stats-range-view" data-range={summary().range}>
+          <Show when={summary().range === "all"} fallback={<BarChart days={summary().days} />}>
+            <Heatmap days={summary().days} />
+          </Show>
+        </div>
       </section>
 
       <section class="stats-card stats-rise" style={{ "--stats-order": "5" }} aria-label={t("stats.agents.title")}>
@@ -534,19 +614,22 @@ export function StatsDashboard(props: StatsDashboardProps) {
           >
             <ul class="stats-providers">
               <For each={summary().providers} keyed={(provider) => provider.provider}>
-                {(provider) => <ProviderRow provider={provider()} max={maxProviderTokens()} />}
+                {(provider, index) => (
+                  <ProviderRow provider={provider()} share={providerShares()[index()] ?? 0} max={maxProviderTokens()} />
+                )}
               </For>
             </ul>
           </Show>
-          <Show when={summary().models[0]}>
-            {(model) => (
-              <p class="stats-models">
-                {t("stats.models.top", {
-                  model: model().label || model().model || t("stats.models.unknown"),
-                  tokens: t("stats.tokens", { amount: tokens(model().tokens.total) }),
-                })}
-              </p>
-            )}
+          <Show when={summary().models.length > 0}>
+            <h3 class="stats-folders-title">
+              <Cpu aria-hidden="true" />
+              {t("stats.models.title")}
+            </h3>
+            <ul class="stats-models">
+              <For each={summary().models} keyed={(model) => JSON.stringify([model.provider, model.model])}>
+                {(model) => <ModelRow model={model()} max={maxModelTokens()} />}
+              </For>
+            </ul>
           </Show>
         </section>
 

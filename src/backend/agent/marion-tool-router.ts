@@ -205,6 +205,7 @@ import {
 } from "./model-tools";
 import { agentWorkspaceConfined } from "./owner-full-access";
 import { type CoderRecovery, handlePersonalTool, PERSONAL_TOOLS, type PersonalToolsHost } from "./personal-tools";
+import { lockedAgentIds, privateChatLayout, privateChatRefusal, reachableForPrivateChat } from "./private-chat-guard";
 import {
   createAgentToolSchema,
   defaultChoiceInput,
@@ -425,7 +426,9 @@ export interface MarionToolRouterHooks {
   providerVersion(provider: AgentProvider): string | null;
   readCoderQuota?(provider: AgentProvider, model: string): Effect.Effect<QuotaReading>;
   coderUsageLimit?(provider: AgentProvider, model: string): { limited: boolean; resetsAt: number | null };
+  refreshProviderStatus?(provider: AgentProvider): Effect.Effect<void>;
   settleCoderRun?(agentId: string, recovery: CoderRecovery): Effect.Effect<void, ToolOperationFailed>;
+  builderRunsChanged?(): void;
   coderMcpServers?(agentId: string): Effect.Effect<Record<string, ClaudeMcpServer>>;
   agentFolderRefusal?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null>;
   grantAgentFolder?(agentId: string, folder: string): Effect.Effect<FolderRefusal | null, ToolOperationFailed>;
@@ -1439,6 +1442,8 @@ export class MarionToolRouter {
   ) {
     const senderAgentId = this.#conversation.agentForThread(params.threadId);
     if (!senderAgentId) throw new Error("The sending Marion Agent agent is unknown.");
+    const privacyRefusal = this.#privateChatRefusal(params, senderAgentId);
+    if (privacyRefusal !== null) return marionToolFailure(privacyRefusal);
 
     if (LOCAL_SKILL_TOOL_DEFINITIONS.some((tool) => tool.name === params.tool)) {
       const reportFailure = (error: unknown) =>
@@ -1526,9 +1531,11 @@ export class MarionToolRouter {
 
     if (params.tool === "list_channels") {
       const args = listChannelsToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+      const locked = lockedAgentIds(senderAgentId, this.#hooks.listAgents());
       return marionToolResult({
         channels: this.#channels
           .handoffTargets(args.archived === true)
+          .filter((channel) => !channel.members.some((member) => locked.has(member.agentId)))
           .map((channel) => ({ ...channel, instructions: listedDescription(channel.instructions) })),
       });
     }
@@ -1834,6 +1841,7 @@ export class MarionToolRouter {
       this.#sidebarLayout,
       () => new Set(this.#hooks.listAgents().map((agent) => agent.id)),
       () => new Set(this.#channels.store.ids()),
+      (layout) => privateChatLayout(layout, senderAgentId, this.#hooks.listAgents()),
     );
     if (sidebarResult) return sidebarResult;
 
@@ -2178,6 +2186,8 @@ export class MarionToolRouter {
         ownerFullAccess: this.#approvalAutomation.fullAccess(),
         executionThreadId,
         providerState,
+        refreshProvider: (provider: CoderProvider) =>
+          this.#hooks.refreshProviderStatus?.(CODER_DEFAULTS[provider].agentProvider) ?? Effect.void,
         ...(this.#hooks.readCoderQuota
           ? {
               readQuota: (provider: CoderProvider, model: string) =>
@@ -2204,6 +2214,7 @@ export class MarionToolRouter {
             .ensureSnapshot(senderAgentId, executionThreadId)
             .messages.find(({ id }) => id === workRunMessageId(runId))?.workRun,
         showWorkRun: (run) => this.#showWorkRun(senderAgentId, executionThreadId, params.turnId, run),
+        builderRunsChanged: () => this.#hooks.builderRunsChanged?.(),
         coderMcpServers: () => this.#hooks.coderMcpServers?.(senderAgentId) ?? Effect.succeed({}),
         settleCoderRun: (recovery) => this.#hooks.settleCoderRun?.(senderAgentId, recovery) ?? Effect.void,
         showSetting: () =>
@@ -2761,18 +2772,30 @@ export class MarionToolRouter {
     return [...ids];
   }
 
+  #privateChatRefusal(params: DynamicToolCallParams, senderAgentId: string): string | null {
+    const agents = this.#hooks.listAgents();
+    const refusal = privateChatRefusal(params.tool, params.arguments, senderAgentId, agents);
+    if (refusal !== null) return refusal;
+    const channelId = isRecord(params.arguments) ? params.arguments.channelId : undefined;
+    if (!isString(channelId) || !this.#channels.store.exists(channelId)) return null;
+    const locked = lockedAgentIds(senderAgentId, agents);
+    if (locked.size === 0) return null;
+    const channel = this.#channels.store.get(channelId);
+    return channel.members.some((member) => locked.has(member.agentId)) || locked.has(channel.leadAgentId ?? "")
+      ? sourceText("error.backend.channelNotFound")
+      : null;
+  }
+
   #reachableAgents(senderAgentId: string, requesterIds: readonly string[]): AgentSummary[] {
-    return this.#hooks
-      .listAgents()
-      .filter(
-        (agent) =>
-          agent.id === senderAgentId ||
-          requesterIds.every(
-            (personId) =>
-              agentAccessRank(this.#channels.hooks.personAgentLevel?.(personId, agent.id) ?? "manage") >=
-              agentAccessRank("chat"),
-          ),
-      );
+    return reachableForPrivateChat(senderAgentId, this.#hooks.listAgents()).filter(
+      (agent) =>
+        agent.id === senderAgentId ||
+        requesterIds.every(
+          (personId) =>
+            agentAccessRank(this.#channels.hooks.personAgentLevel?.(personId, agent.id) ?? "manage") >=
+            agentAccessRank("chat"),
+        ),
+    );
   }
 
   #fromRemoteMember(agentId: string, turnId: string): boolean {

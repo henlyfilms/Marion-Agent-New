@@ -9,10 +9,10 @@ import {
 } from "./ipc-conversation-work-run";
 import { isBoolean, isDynamicRecord, isOneOf } from "./runtime-values";
 
-export const SESSION_KINDS = ["reporter", "builder", "cloud"] as const;
-export type SessionKind = (typeof SESSION_KINDS)[number];
+const SESSION_KINDS = ["reporter", "builder", "cloud"] as const;
+type SessionKind = (typeof SESSION_KINDS)[number];
 
-export const SESSION_STATUSES = ["running", "active", "completed", "inactive", "failed", "stopped"] as const;
+const SESSION_STATUSES = ["running", "active", "completed", "inactive", "failed", "stopped"] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];
 
 export interface SessionRow {

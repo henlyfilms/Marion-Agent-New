@@ -1,4 +1,4 @@
-import { HelpMenu, type HelpMenuNews } from "@marion/ui/features/updates/HelpMenu";
+import { HelpMenu, type HelpMenuNews, type HelpMenuProps } from "@marion/ui/features/updates/HelpMenu";
 import { whatsNewEntry } from "@marion/ui/features/updates/whats-new";
 import { createSignal } from "solid-js";
 import { useI18n } from "../../i18n-context";
@@ -11,6 +11,9 @@ export function RailHelpMenu(props: {
   version: string | null;
   onOpenWhatsNew: () => void;
   onOpenUrl: (url: string) => Promise<void>;
+  triggerClass?: string;
+  placement?: HelpMenuProps["placement"];
+  tooltipPlacement?: HelpMenuProps["tooltipPlacement"];
 }) {
   const i18n = useI18n();
   const [news, setNews] = createSignal<readonly HelpMenuNews[]>([]);
@@ -46,7 +49,9 @@ export function RailHelpMenu(props: {
   return (
     <HelpMenu
       news={news()}
-      triggerClass="window-rail-button"
+      triggerClass={props.triggerClass ?? "window-rail-button"}
+      placement={props.placement}
+      tooltipPlacement={props.tooltipPlacement}
       onOpen={() => void loadNews()}
       onOpenWhatsNew={props.onOpenWhatsNew}
     />

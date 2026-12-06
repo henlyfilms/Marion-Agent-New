@@ -45,6 +45,7 @@ import type { AgentClient } from "./agent-client";
 import { ANTIGRAVITY_TOKEN_FILE, importAntigravityToken, readAntigravityEmail } from "./antigravity-token-import";
 import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
+import { browserSuppressionEnv, NO_BROWSER_SSH_CONNECTION } from "./browser-launch-guard";
 import { ClaudeAgentClient } from "./claude-client";
 import {
   type AgentCliInfo,
@@ -86,6 +87,7 @@ import type { McpOAuthAuthority } from "./mcp-oauth-provider";
 import type { McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
 import type { McpDropReporter, McpEndpointSource, McpServerSource, McpToolRuntimeSource } from "./mcp-provider-shapes";
 import { MuseAgentClient } from "./muse-client";
+import { OllamaAgentClient } from "./ollama-client";
 import { openCodeAgentDefaultsEnv, openCodeUserConfigHasMediaSetup } from "./opencode-agent-defaults";
 import {
   CUSTOM_ENDPOINT_SILENCE_MS,
@@ -258,7 +260,11 @@ function antigravityUsesSavedKey(context: ProviderClientContext): boolean {
   return Boolean(context.apiKey("antigravity")) && !context.accountEnvironment;
 }
 
-function antigravityKeyOptions(context: ProviderClientContext, agentEnvironment: boolean) {
+export function antigravityKeyOptions(
+  context: ProviderClientContext,
+  agentEnvironment: boolean,
+  cli: Pick<AgentCliInfo, "launchPath">,
+) {
   const account = context.accountEnvironment;
   const variables = () => context.providerEnvironment?.("antigravity") ?? {};
   const key = () =>
@@ -269,11 +275,15 @@ function antigravityKeyOptions(context: ProviderClientContext, agentEnvironment:
     extraEnv: () => {
       importAntigravityToken(antigravityAppDataDir({ ...process.env, ...account }));
       const saved = key();
-      return {
+      const environment: Record<string, string> = {
         ...(agentEnvironment ? context.agentEnvironment?.() : {}),
         ...account,
         ...(saved ? { GEMINI_API_KEY: saved } : {}),
         ...variables(),
+      };
+      return {
+        ...environment,
+        ...browserSuppressionEnv(environment.PATH ?? cli.launchPath ?? process.env.PATH),
       };
     },
     redactValues: () => {
@@ -349,7 +359,7 @@ const ANTIGRAVITY_SIGN_IN: AcpAuthenticateSignIn = {
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
 };
 
-const ANTIGRAVITY_LINK_ONLY_ENV = { ...ANTIGRAVITY_ENV, SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0" };
+const ANTIGRAVITY_LINK_ONLY_ENV = { ...ANTIGRAVITY_ENV, SSH_CONNECTION: NO_BROWSER_SSH_CONNECTION };
 
 const ANTIGRAVITY_CODE_SIGN_IN: ProviderSignInCommand = {
   argv: () => Effect.succeed([...antigravityArgv({ ...process.env, ...ANTIGRAVITY_ENV }), "--login"]),
@@ -645,6 +655,17 @@ function piProfileClient(
   });
 }
 
+const OLLAMA_DIRECT_ROUTE: AgentCliInfo = { executable: "ollama", version: "direct" };
+
+function ollamaClient(timeout: number, context: ProviderClientContext, profileGeneration: boolean): AgentClient {
+  return new OllamaAgentClient({
+    endpoints: customProvidersOn(context.customProviders, "ollama"),
+    requestTimeoutMs: timeout,
+    history: profileGeneration ? undefined : context.history?.("ollama"),
+    profileGeneration,
+  });
+}
+
 export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
   {
     id: "pi",
@@ -796,6 +817,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         claudeFallbackApiKey(context),
         context.claudeUserSetup,
         context.launchProcess,
+        context.fitImage,
       ),
     authState: (account) => ({ kind: "claude", email: account?.email ?? null }),
     validateAccount: () => undefined,
@@ -1009,7 +1031,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...(confinement
           ? { confine: (target) => confineSpawnTarget(target, confinement, antigravityAccountStatePaths(context)) }
           : {}),
-        ...antigravityKeyOptions(context, true),
+        ...antigravityKeyOptions(context, true, cli),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
         servesModel: context.servesModel,
         mcpServers: context.mcpServers,
@@ -1041,7 +1063,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         profileGeneration: true,
         discoveryCwd: () => discoveryFolder("antigravity"),
         privateTemp: antigravityTemp(context),
-        ...antigravityKeyOptions(context, false),
+        ...antigravityKeyOptions(context, false, cli),
         signInMessage: sourceText("error.provider.antigravitySignIn"),
         servesModel: context.servesModel,
       }),
@@ -1469,6 +1491,16 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.history?.("acp"),
       ),
     authState: () => ({ kind: "acp", email: null }),
+    validateAccount: () => undefined,
+  },
+  {
+    id: "ollama",
+    signIn: { kind: "external" },
+    catalog: { hiddenWhenSignedOut: true, relistWhileRunning: true },
+    resolveCli: () => Effect.succeed(OLLAMA_DIRECT_ROUTE),
+    createClient: (_cli, timeout, context) => ollamaClient(timeout, context, false),
+    createProfileClient: (_cli, timeout, context) => ollamaClient(timeout, context, true),
+    authState: (account) => ({ kind: "ollama", email: account?.email ?? null }),
     validateAccount: () => undefined,
   },
 ] as const;
