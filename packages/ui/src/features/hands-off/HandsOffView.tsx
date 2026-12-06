@@ -26,7 +26,7 @@ const PHASE_LABELS: Record<HandsOffPhase, AppTextKey> = {
 
 const WAVE_LEVELS = 24;
 
-export interface HandsOffApprovalView {
+interface HandsOffApprovalView {
   approval: AgentApproval;
   agentName: string;
   more: number;
@@ -50,7 +50,7 @@ export interface HandsOffViewProps {
   onExit: () => void;
 }
 
-export function handsOffPhase(phase: VoicePhase, muted: boolean, approval: boolean): HandsOffPhase {
+function handsOffPhase(phase: VoicePhase, muted: boolean, approval: boolean): HandsOffPhase {
   if (approval) return "approval";
   if (phase === "listening" && muted) return "muted";
   return phase;

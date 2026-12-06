@@ -9,7 +9,6 @@ export {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
   AVATAR_HUE_CHOICES,
-  AVATAR_STYLES,
   type AvatarColorChoice,
   type AvatarStyle,
   avatarDefaultSeed,

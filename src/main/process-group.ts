@@ -1,8 +1,8 @@
 import type { ChildProcess } from "node:child_process";
 
-export const PROCESS_GROUP_KILL_GRACE_MS = 5_000;
+const PROCESS_GROUP_KILL_GRACE_MS = 5_000;
 
-export function signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+function signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   try {
     process.kill(-child.pid, signal);

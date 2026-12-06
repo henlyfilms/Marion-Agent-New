@@ -199,8 +199,6 @@ const FACE_SEED_TRIES = 10_000;
 
 export type AvatarStyle = "plush" | "flat";
 
-export const AVATAR_STYLES: readonly AvatarStyle[] = ["plush", "flat"];
-
 const STYLE_SEED_SEGMENT: Readonly<Record<AvatarStyle, string>> = { plush: "face", flat: "flat" };
 
 const FLAT_SEED_PATTERN = /:flat:\d+$/;

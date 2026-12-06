@@ -26,7 +26,7 @@ export type OfflinePromptEnqueueResult =
   | { readonly queued: true; readonly item: OfflinePromptItem }
   | { readonly queued: false; readonly reason: "empty" | "has-attachments" | "full" };
 
-export type OfflinePromptSendResult =
+type OfflinePromptSendResult =
   | { readonly messageId: string }
   | { readonly error: string; readonly permanent?: boolean | undefined };
 

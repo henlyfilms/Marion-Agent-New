@@ -111,7 +111,7 @@ const builderRoutingSchema = z.looseObject({
   repo: repoSchema.optional(),
 });
 
-export function builderLocationFor(
+function builderLocationFor(
   agent: Pick<AgentSummary, "builderLocation">,
   requested: BuilderLocation | undefined,
 ): BuilderLocation {
@@ -818,13 +818,13 @@ function toolFailureText(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-export interface CloudBuilderRequest {
+interface CloudBuilderRequest {
   repo: string | null;
   folder: string | null;
   goal: string;
 }
 
-export const runCloudBuilder = Effect.fn("PersonalTools.runCloudBuilder")(function* (
+const runCloudBuilder = Effect.fn("PersonalTools.runCloudBuilder")(function* (
   input: CloudBuilderRequest,
   host: PersonalToolsHost,
   context: PersonalToolContext,

@@ -5,7 +5,7 @@ import { PreferenceStore } from "./preference-file";
 
 export const RELEASE_READY_NOTICE_FILE = "release-ready-notice.json";
 
-export interface ReleaseReadyNotice {
+interface ReleaseReadyNotice {
   readonly notifiedVersion: string | null;
 }
 
@@ -24,7 +24,7 @@ export function createReleaseReadyNoticeStore(path: string): ReleaseReadyNoticeS
   });
 }
 
-export function installableReleaseVersion(status: UpdateStatus): string | null {
+function installableReleaseVersion(status: UpdateStatus): string | null {
   if (status.phase !== "available" && status.phase !== "ready") return null;
   const version = status.availableVersion?.trim();
   if (!version || version === status.currentVersion) return null;

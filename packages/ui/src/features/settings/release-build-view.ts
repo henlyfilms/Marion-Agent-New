@@ -1,7 +1,7 @@
 import type { ReleaseBuildState, ReleaseBuildStatus, UpdateStatus } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 
-export type ReleaseBuildTone = "neutral" | "success" | "warning" | "danger";
+type ReleaseBuildTone = "neutral" | "success" | "warning" | "danger";
 export type ReleaseBuildIcon = "clock" | "ready" | "failed" | "stopped" | "unavailable";
 
 export interface ReleaseBuildView {

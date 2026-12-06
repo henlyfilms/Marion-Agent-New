@@ -9,9 +9,9 @@ import {
 import { Deferred, Effect } from "effect";
 import type { HostMemory, HostMemoryLevel } from "../../backend/host-memory";
 
-export const LOCAL_RAM_SAMPLE_MS = 5_000;
+const LOCAL_RAM_SAMPLE_MS = 5_000;
 
-export interface LocalRamReadings {
+interface LocalRamReadings {
   memory: () => Effect.Effect<{ totalBytes: number; availableBytes: number } | null>;
   pressure: () => Effect.Effect<MemoryPressureLevel | null>;
   models: () => Effect.Effect<LocalModelMemory[] | null>;

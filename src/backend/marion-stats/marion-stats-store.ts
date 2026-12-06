@@ -31,13 +31,13 @@ export interface ImportedStatsRows {
   importedAt: string | null;
 }
 
-export interface LocalStatsMessage {
+interface LocalStatsMessage {
   agentId: string;
   at: number;
   kind: "user" | "assistant";
 }
 
-export interface LocalStatsTurn {
+interface LocalStatsTurn {
   agentId: string;
   sessionId: string;
   turnId: string;
@@ -48,7 +48,7 @@ export interface LocalStatsTurn {
   output: number;
 }
 
-export interface LocalStatsWorkRun {
+interface LocalStatsWorkRun {
   agentId: string;
   provider: string;
   kind: string;

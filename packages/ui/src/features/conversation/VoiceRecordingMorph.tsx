@@ -139,7 +139,7 @@ export function VoiceRecordingMorph(props: {
   );
 }
 
-export interface ComposerVoiceMenuOption {
+interface ComposerVoiceMenuOption {
   id: string;
   name: string;
 }

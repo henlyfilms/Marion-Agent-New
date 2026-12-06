@@ -53,14 +53,14 @@ export function repositoryFromRemote(remote: string): string | null {
   return match?.[1] ?? null;
 }
 
-export function terminalText(raw: string): string {
+function terminalText(raw: string): string {
   const spaced = raw.replace(CURSOR_FORWARD, (_match, count: string) =>
     " ".repeat(Math.min(Number(count || "1"), CURSOR_FORWARD_LIMIT)),
   );
   return stripVTControlCharacters(spaced);
 }
 
-export function lastTerminalLine(raw: string): string | null {
+function lastTerminalLine(raw: string): string | null {
   const lines = terminalText(raw)
     .split(/\r\n|\r|\n/u)
     .map((line) => line.replace(/\s+/gu, " ").trim())
@@ -68,7 +68,7 @@ export function lastTerminalLine(raw: string): string | null {
   return lines.at(-1) ?? null;
 }
 
-export function asksFolderTrust(raw: string): boolean {
+function asksFolderTrust(raw: string): boolean {
   const compact = terminalText(raw)
     .replace(/[\s\u2019']+/gu, "")
     .toLowerCase();

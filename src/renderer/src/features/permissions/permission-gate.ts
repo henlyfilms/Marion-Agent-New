@@ -59,7 +59,7 @@ export const permissionGate = createPermissionGate();
 
 const STATE_KNOWN_ITEMS: ReadonlySet<MacAccessItem> = new Set(["microphone", "screen-recording"]);
 
-export function needsExplanation(item: MacAccessItem, state: MacAccessState): boolean {
+function needsExplanation(item: MacAccessItem, state: MacAccessState): boolean {
   if (state === "granted" || state === "denied" || state === "restricted") return false;
   if (state === "not-determined") return true;
   return !STATE_KNOWN_ITEMS.has(item);
@@ -90,7 +90,7 @@ export async function explainedAutomationTargets(
   return allowed;
 }
 
-export function microphoneSkippedError(): Error {
+function microphoneSkippedError(): Error {
   return new DOMException("Microphone access was skipped.", "NotAllowedError");
 }
 
@@ -112,7 +112,7 @@ export async function ensureMicrophoneExplained(
 
 const NO_BROWSER_SIGN_IN = new Set(["opencode"]);
 
-export function signInOpensBrowser(provider: string): boolean {
+function signInOpensBrowser(provider: string): boolean {
   return !NO_BROWSER_SIGN_IN.has(provider);
 }
 

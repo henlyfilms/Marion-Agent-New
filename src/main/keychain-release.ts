@@ -35,7 +35,7 @@ class KeychainReleaseFailure extends Schema.TaggedError<KeychainReleaseFailure>(
   cause: Schema.Defect(),
 }) {}
 
-export interface SecurityResult {
+interface SecurityResult {
   status: number | null;
   stdout: string;
 }
@@ -96,7 +96,7 @@ export type LegacyKeyCapture =
   | { outcome: "no-keychain-item" }
   | { outcome: "not-allowed" };
 
-export function captureLegacySafeStorageKey(input: {
+function captureLegacySafeStorageKey(input: {
   userDataPath: string;
   serviceName: string;
   security: SecurityRunner;
@@ -133,13 +133,13 @@ function cookieVersion(db: DatabaseSync): number {
   return Number.isInteger(value) ? value : 0;
 }
 
-export interface CookieRelease {
+interface CookieRelease {
   databases: number;
   released: number;
   failed: number;
 }
 
-export function releaseCookieDatabase(path: string, key: Buffer): { released: number; failed: number } {
+function releaseCookieDatabase(path: string, key: Buffer): { released: number; failed: number } {
   const db = new DatabaseSync(path);
   try {
     const withDomainHash = cookieVersion(db) >= DOMAIN_HASH_COOKIE_VERSION;
@@ -172,7 +172,7 @@ export function releaseCookieDatabase(path: string, key: Buffer): { released: nu
   }
 }
 
-export function releaseCookies(userDataPath: string, key: Buffer): CookieRelease {
+function releaseCookies(userDataPath: string, key: Buffer): CookieRelease {
   const result: CookieRelease = { databases: 0, released: 0, failed: 0 };
   for (const path of cookieDatabases(userDataPath)) {
     const one = releaseCookieDatabase(path, key);

@@ -46,11 +46,7 @@ export function startWorkRun(start: WorkRunStart, now = new Date()): Conversatio
   );
 }
 
-export function withStep(
-  run: ConversationWorkRun,
-  kind: ConversationWorkRunStepKind,
-  detail: string,
-): ConversationWorkRun {
+function withStep(run: ConversationWorkRun, kind: ConversationWorkRunStepKind, detail: string): ConversationWorkRun {
   const step = { id: `${run.id}:${run.steps.length}`, kind, detail: workRunText(detail, WORK_RUN_DETAIL_LIMIT) };
   return { ...run, steps: [...run.steps, step].slice(-WORK_RUN_STEP_LIMIT) };
 }

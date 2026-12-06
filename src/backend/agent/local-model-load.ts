@@ -54,7 +54,7 @@ function ollamaModelName(name: string): string {
   return lower.indexOf(":", slash + 1) === -1 ? `${lower}:latest` : lower;
 }
 
-export function residencyFromPs(body: DynamicRecord, model: string): LocalModelResidency {
+function residencyFromPs(body: DynamicRecord, model: string): LocalModelResidency {
   if (!Array.isArray(body.models)) return "unknown";
   const wanted = ollamaModelName(model);
   const loaded = getArray(body, "models").flatMap((entry) =>

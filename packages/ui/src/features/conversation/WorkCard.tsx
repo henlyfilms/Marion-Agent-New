@@ -43,7 +43,7 @@ export function workCardProviderName(provider: string): string {
   return isAgentProvider(provider) ? providerDisplayName(provider) : provider;
 }
 
-export interface WorkCardToggle {
+interface WorkCardToggle {
   expanded: boolean;
   controls: string | undefined;
   label?: string | undefined;

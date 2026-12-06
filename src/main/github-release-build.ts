@@ -13,7 +13,7 @@ const TERMINAL_VISIBLE_MS = 24 * 60 * 60 * 1000;
 const QUEUED_RUN_STATES = new Set(["queued", "waiting", "requested", "pending"]);
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure", "action_required", "stale"]);
 
-export type ReleaseBuildFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+type ReleaseBuildFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface ReleaseBuildFetchOptions {
   readonly owner?: string | undefined;
@@ -77,7 +77,7 @@ function median(values: readonly number[]): number | null {
   return sorted.length % 2 === 1 ? upper : Math.round(((sorted[middle - 1] ?? upper) + upper) / 2);
 }
 
-export function expectedReleaseBuildDurationMs(runs: readonly ReleaseRun[]): number | null {
+function expectedReleaseBuildDurationMs(runs: readonly ReleaseRun[]): number | null {
   const durations: number[] = [];
   for (const run of runs) {
     if (durations.length >= ETA_SAMPLE_SIZE) break;
@@ -129,11 +129,7 @@ export function parseReleaseBuild(payload: unknown, now: number = Date.now()): R
   };
 }
 
-export function classifyTrackedRun(
-  payload: unknown,
-  runId: string,
-  now: number = Date.now(),
-): ReleaseBuildState | null {
+function classifyTrackedRun(payload: unknown, runId: string, now: number = Date.now()): ReleaseBuildState | null {
   if (!isDynamicRecord(payload) || !Array.isArray(payload.workflow_runs)) return null;
   const runs = payload.workflow_runs.map((run) => readRun(run, now)).filter((run): run is ReleaseRun => run !== null);
   const tracked = runs.find((run) => run.id === runId);

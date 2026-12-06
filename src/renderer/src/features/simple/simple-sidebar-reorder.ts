@@ -8,7 +8,7 @@ const EDGE_SCROLL_PX = 48;
 const SETTLE_MS = 260;
 const SETTLE_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 
-export const SIMPLE_REORDER_ATTRIBUTE = "data-reorder-id";
+const SIMPLE_REORDER_ATTRIBUTE = "data-reorder-id";
 
 interface Slot {
   element: HTMLElement;

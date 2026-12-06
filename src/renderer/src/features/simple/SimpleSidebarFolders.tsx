@@ -46,7 +46,7 @@ export interface SimpleFolderController {
   renderChannel: (channel: ChannelSummary) => JSX.Element;
 }
 
-export function SimpleFolderEditor(props: { editor: SidebarPendingStore }) {
+function SimpleFolderEditor(props: { editor: SidebarPendingStore }) {
   const { t } = useText();
   const editor = () => props.editor.pending.sectionEditor;
   let element: HTMLInputElement | undefined;

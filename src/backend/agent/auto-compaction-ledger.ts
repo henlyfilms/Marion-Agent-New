@@ -5,7 +5,7 @@ import { readVersionedJsonFile } from "../versioned-json-store";
 
 const logger = createMarionLogger("auto-compaction-ledger");
 
-export const AUTO_COMPACTION_LEDGER_LIMIT = 5_000;
+const AUTO_COMPACTION_LEDGER_LIMIT = 5_000;
 
 const AutoCompactionState = Schema.Literals(["reserved", "completed"]);
 

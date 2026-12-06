@@ -471,7 +471,7 @@ export class CoderRelay implements CoderHost {
   }
 }
 
-export function liveUsage(
+function liveUsage(
   run: Pick<CoderRunStart, "provider" | "model">,
   progress: (usage: CoderRunUsage) => void,
   now: () => number = Date.now,

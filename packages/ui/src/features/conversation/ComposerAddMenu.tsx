@@ -17,9 +17,9 @@ import type { AgentProfile } from "../../data";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AgentNewChatDialog } from "./AgentNewChatDialog";
 
-export type ComposerMoveTarget = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
+type ComposerMoveTarget = Pick<AgentProfile, "id" | "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
 
-export interface ComposerMoveToChatMenu {
+interface ComposerMoveToChatMenu {
   targets: readonly ComposerMoveTarget[];
   canMovePromptAndFiles: boolean;
   canMoveFilesOnly: boolean;

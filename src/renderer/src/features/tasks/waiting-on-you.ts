@@ -2,7 +2,7 @@ import type { AgentApproval, AgentTask } from "@marion/contracts/ipc";
 import type { AgentProfile } from "@marion/ui/data";
 import { attentionKey, type PendingAttentionPrompts } from "../agents/agent-runtime-snapshot";
 
-export type WaitingOnYouKind = "approval" | "answer" | "takeover";
+type WaitingOnYouKind = "approval" | "answer" | "takeover";
 
 export interface WaitingOnYouItem {
   readonly id: string;

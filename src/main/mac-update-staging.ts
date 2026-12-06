@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 
-export const SQUIRREL_STAGE_TIMEOUT_MS = 120_000;
+const SQUIRREL_STAGE_TIMEOUT_MS = 120_000;
 
 export interface SquirrelUpdater {
   checkForUpdates(): void;

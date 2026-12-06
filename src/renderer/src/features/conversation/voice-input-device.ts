@@ -1,5 +1,6 @@
 import { ensureMicrophoneExplained } from "../permissions/permission-gate";
-export const VOICE_INPUT_DEVICE_STORAGE_KEY = "marion:voice-input-device-id";
+
+const VOICE_INPUT_DEVICE_STORAGE_KEY = "marion:voice-input-device-id";
 export const SYSTEM_DEFAULT_MICROPHONE_ID = "";
 
 export interface VoiceInputDeviceOption {

@@ -18,7 +18,7 @@ export function memoryPressureReader(platform: NodeJS.Platform): MemoryPressureR
   return () => Effect.succeed(null);
 }
 
-export function darwinPressureLevel(text: string): MemoryPressureLevel | null {
+function darwinPressureLevel(text: string): MemoryPressureLevel | null {
   const level = Number(text.trim());
   if (level === 1) return "normal";
   if (level === 2) return "warning";
@@ -26,7 +26,7 @@ export function darwinPressureLevel(text: string): MemoryPressureLevel | null {
   return null;
 }
 
-export function linuxPressureLevel(text: string): MemoryPressureLevel | null {
+function linuxPressureLevel(text: string): MemoryPressureLevel | null {
   const average = (kind: "some" | "full"): number | null => {
     const match = new RegExp(`^${kind} avg10=(\\d+(?:\\.\\d+)?)`, "mu").exec(text);
     return match?.[1] === undefined ? null : Number(match[1]);

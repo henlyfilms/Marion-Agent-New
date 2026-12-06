@@ -16,7 +16,7 @@ const SOLO_REFUSED_TOOLS: ReadonlySet<string> = new Set([
 
 type AgentPrivacy = Pick<AgentSummary, "id" | "privateChat">;
 
-export function agentIdArguments(value: unknown, depth = 0): string[] {
+function agentIdArguments(value: unknown, depth = 0): string[] {
   if (depth > MAX_ARGUMENT_DEPTH) return [];
   if (Array.isArray(value)) return value.flatMap((item) => agentIdArguments(item, depth + 1));
   if (!isRecord(value)) return [];
@@ -32,7 +32,7 @@ export function agentIdArguments(value: unknown, depth = 0): string[] {
   });
 }
 
-export function privateChatReaches(sender: AgentPrivacy | undefined, agent: AgentPrivacy): boolean {
+function privateChatReaches(sender: AgentPrivacy | undefined, agent: AgentPrivacy): boolean {
   if (sender && agent.id === sender.id) return true;
   if (sender && agentPrivateChatEnabled(sender)) return false;
   return !agentPrivateChatEnabled(agent);
@@ -46,7 +46,7 @@ export function reachableForPrivateChat<Agent extends AgentPrivacy>(
   return agents.filter((agent) => privateChatReaches(sender, agent));
 }
 
-export function privateChatSoloText(): string {
+function privateChatSoloText(): string {
   return sourceText("error.backend.privateChatSolo");
 }
 

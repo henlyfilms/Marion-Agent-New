@@ -35,7 +35,7 @@ interface ThreadContextBudget {
 
 const logger = createMarionLogger("context-compaction");
 
-export const CONTEXT_COMPACTION_THRESHOLD = 0.8;
+const CONTEXT_COMPACTION_THRESHOLD = 0.8;
 export const CONTEXT_COMPACTION_MAX_TOKENS = 120_000;
 const INEFFECTIVE_COMPACTION_SHARE = CONTEXT_COMPACTION_THRESHOLD - 0.1;
 const MINIMUM_GROWTH_SHARE = 0.05;
@@ -43,11 +43,10 @@ const INEFFECTIVE_COMPACTION_LIMIT = 2;
 const FAILED_COMPACTION_LIMIT = 2;
 const REPEATED_COMPACTION_LIMIT = 2;
 export const CONTEXT_ROTATION_ACTIVE_TOKENS = 100_000;
-export const CONTEXT_ROTATION_SHARE = 0.6;
-export const CONTEXT_ROTATION_COMPACTION_LIMIT = 1;
+const CONTEXT_ROTATION_SHARE = 0.6;
+const CONTEXT_ROTATION_COMPACTION_LIMIT = 1;
 export const CONTEXT_REVIEW_ACTIVE_TOKENS = 75_000;
-export const CONTEXT_REVIEW_SHARE = 0.4;
-export const AUTOMATIC_COMPACTION_LIMIT = 1;
+const CONTEXT_REVIEW_SHARE = 0.4;
 
 export type ContextRotationAdvice =
   | { kind: "none" }
@@ -171,7 +170,7 @@ export interface ContextCompactionOptions {
   reporterChat?(agentId: string, threadId: string): string | null;
 }
 
-export function compactsOnRequest(mode: AgentClient["contextCompaction"]): boolean {
+function compactsOnRequest(mode: AgentClient["contextCompaction"]): boolean {
   return mode === "events" || mode === "request" || mode === "handoff";
 }
 

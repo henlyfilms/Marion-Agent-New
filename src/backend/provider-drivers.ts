@@ -655,7 +655,7 @@ function piProfileClient(
   });
 }
 
-export const OLLAMA_DIRECT_ROUTE: AgentCliInfo = { executable: "ollama", version: "direct" };
+const OLLAMA_DIRECT_ROUTE: AgentCliInfo = { executable: "ollama", version: "direct" };
 
 function ollamaClient(timeout: number, context: ProviderClientContext, profileGeneration: boolean): AgentClient {
   return new OllamaAgentClient({

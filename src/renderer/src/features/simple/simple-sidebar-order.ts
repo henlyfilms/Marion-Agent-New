@@ -156,7 +156,7 @@ export function reorderSimplePinnedItems(
   });
 }
 
-export interface SimpleSidebarFolderNode<T, C = never> {
+interface SimpleSidebarFolderNode<T, C = never> {
   id: string;
   custom: boolean;
   name: string;
@@ -231,7 +231,7 @@ export function buildSimpleSidebarFolders<T extends { id: string }, C extends { 
   return { rootIds, nodes, parents, headed: layout.sections.length > 0 };
 }
 
-export function simpleFolderChildren<T, C>(tree: SimpleSidebarFolderTree<T, C>, parentId: string | null): string[] {
+function simpleFolderChildren<T, C>(tree: SimpleSidebarFolderTree<T, C>, parentId: string | null): string[] {
   return parentId === null ? tree.rootIds : (tree.nodes.get(parentId)?.childIds ?? []);
 }
 
