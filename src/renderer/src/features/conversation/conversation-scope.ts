@@ -242,6 +242,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setSettingsModel,
     settingsReasoning,
     setSettingsReasoning,
+    settingsAgentId,
+    setSettingsAgentId,
     browserAddress,
     setBrowserAddress,
     browserPipBounds,
@@ -2473,6 +2475,7 @@ export function createConversationViewScope(props: ConversationProps) {
           queued?.reasoningEffort,
           queued?.providerAccountId,
         ].join("\u0000"),
+        id: agent.id,
         provider: queued?.provider ?? agent.provider,
         model: queued?.model ?? agent.model,
         reasoningEffort: queued?.reasoningEffort ?? agent.reasoningEffort,
@@ -2496,6 +2499,7 @@ export function createConversationViewScope(props: ConversationProps) {
         setSettingsProvider(pendingSettings.settings.provider);
         setSettingsModel(pendingSettings.settings.model);
         setSettingsReasoning(pendingSettings.settings.reasoningEffort);
+        setSettingsAgentId(agent.id);
         return;
       }
       if (agent.signature === lastRuntimeSettingsSignature) return;
@@ -2503,6 +2507,7 @@ export function createConversationViewScope(props: ConversationProps) {
       if (isKnownAgentProvider(provider)) setSettingsProvider(provider);
       setSettingsModel(agent.model);
       setSettingsReasoning(agent.reasoningEffort);
+      setSettingsAgentId(agent.id);
     },
   );
 
@@ -3254,6 +3259,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setShowComposerActions,
     settingsModel,
     settingsProvider,
+    settingsReady: () => settingsAgentId() === props.agent?.id,
     settingsOpen,
     settingsReasoning,
     setSidePanelWidth,

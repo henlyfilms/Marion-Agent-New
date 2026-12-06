@@ -21,8 +21,8 @@ import {
   SelectValue,
 } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createStore, For, onSettled } from "solid-js";
-import { EFFORT_LABEL } from "./model-defaults-view";
+import { createStore, For, onSettled, Show } from "solid-js";
+import { builderTakesEffort, EFFORT_LABEL } from "./model-defaults-view";
 import { settingsPort } from "./settings-port";
 
 const FALLBACK_EFFORTS: readonly AgentReasoningEffort[] = ["low", "medium", "high"];
@@ -92,6 +92,7 @@ export function ProviderModelDefaultRows(props: {
   defaults: ModelDefaults;
   selectMount?: HTMLElement | undefined;
   compact?: boolean | undefined;
+  builder?: boolean | undefined;
 }) {
   const { t } = useText();
   const models = () => props.editor.state.models;
@@ -114,6 +115,7 @@ export function ProviderModelDefaultRows(props: {
       {(provider) => {
         const entry = () => props.defaults.providers[provider];
         const name = agentProviderName(provider);
+        const showsEffort = () => props.builder !== true || builderTakesEffort(provider);
         return (
           <Item
             data-settings-row="settings.models.provider.title"
@@ -141,21 +143,25 @@ export function ProviderModelDefaultRows(props: {
                 </SelectTrigger>
                 <SelectContent mount={props.selectMount} />
               </Select>
-              <Select<AgentReasoningEffort>
-                class="settings-modal-select"
-                options={efforts(provider, entry().model, entry().effort)}
-                value={entry().effort}
-                onChange={(effort) => effort && void props.editor.save({ providers: { [provider]: { effort } } })}
-                placement="bottom-end"
-                itemComponent={(itemProps) => (
-                  <SelectItem item={itemProps.item}>{t(EFFORT_LABEL[itemProps.item.rawValue])}</SelectItem>
-                )}
-              >
-                <SelectTrigger size="sm" aria-label={`${name} ${t("settings.models.effort")}`}>
-                  <SelectValue<AgentReasoningEffort>>{(state) => t(EFFORT_LABEL[state.selectedOption()])}</SelectValue>
-                </SelectTrigger>
-                <SelectContent mount={props.selectMount} />
-              </Select>
+              <Show when={showsEffort()}>
+                <Select<AgentReasoningEffort>
+                  class="settings-modal-select"
+                  options={efforts(provider, entry().model, entry().effort)}
+                  value={entry().effort}
+                  onChange={(effort) => effort && void props.editor.save({ providers: { [provider]: { effort } } })}
+                  placement="bottom-end"
+                  itemComponent={(itemProps) => (
+                    <SelectItem item={itemProps.item}>{t(EFFORT_LABEL[itemProps.item.rawValue])}</SelectItem>
+                  )}
+                >
+                  <SelectTrigger size="sm" aria-label={`${name} ${t("settings.models.effort")}`}>
+                    <SelectValue<AgentReasoningEffort>>
+                      {(state) => t(EFFORT_LABEL[state.selectedOption()])}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent mount={props.selectMount} />
+                </Select>
+              </Show>
             </ItemActions>
           </Item>
         );

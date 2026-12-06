@@ -20,7 +20,7 @@ export function BuilderModelsPane(props: { resizer?: JSX.Element }) {
         <Show when={editor.state.defaults}>
           {(defaults) => (
             <ItemGroup class="settings-modal-card">
-              <ProviderModelDefaultRows editor={editor} defaults={defaults()} compact />
+              <ProviderModelDefaultRows editor={editor} defaults={defaults()} compact builder />
             </ItemGroup>
           )}
         </Show>

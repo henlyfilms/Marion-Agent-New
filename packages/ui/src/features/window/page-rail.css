@@ -105,8 +105,8 @@
 
 .window-rail-button[aria-current="page"],
 .window-rail-button[aria-current="page"]:hover:not(:disabled):not([data-disabled]) {
-  background: var(--marion-bg-control-active);
-  color: var(--marion-text-primary);
+  background: var(--marion-rail-current-bg);
+  color: var(--marion-rail-current-text);
 }
 
 .window-rail-button:active:not(:disabled, [data-disabled]) {

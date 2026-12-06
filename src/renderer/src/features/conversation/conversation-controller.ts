@@ -509,6 +509,7 @@ export function createServerConversationState(keepSidePanelFiles = false) {
   const [settingsProvider, setSettingsProvider] = createSignal<AgentProviderId>("codex");
   const [settingsModel, setSettingsModel] = createSignal<AgentModelId>("gpt-6-luna");
   const [settingsReasoning, setSettingsReasoning] = createSignal<AgentReasoningEffort>("medium");
+  const [settingsAgentId, setSettingsAgentId] = createSignal<string | null>(null);
   const [browserAddress, setBrowserAddress] = createSignal("https://www.google.com");
   const [sidebarFilePreview, writeSidebarFilePreview] = createSignal<SidebarFilePreview | null>(null);
   let previewPageUrl: string | undefined;
@@ -560,6 +561,8 @@ export function createServerConversationState(keepSidePanelFiles = false) {
     setSettingsModel,
     settingsReasoning,
     setSettingsReasoning,
+    settingsAgentId,
+    setSettingsAgentId,
     browserAddress,
     setBrowserAddress,
     sidebarFilePreview,
