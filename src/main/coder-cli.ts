@@ -4,11 +4,11 @@ import { delimiter, isAbsolute, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Option, Schema } from "effect";
+import { type BuilderSkill, builderInstructions } from "../backend/agent/builder-skills";
 import { coderActivityFromLines } from "../backend/agent/coder-activity";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
 import {
   HEADLESS_CLAUDE_ENVIRONMENT,
-  HEADLESS_SUBAGENT_RULE,
   headlessCodexArgs,
   headlessGeminiPrompt,
   type UnfinishedSubagent,
@@ -33,6 +33,7 @@ export interface CoderCommandInput {
   addDirs?: readonly string[] | undefined;
   fullAccess?: boolean | undefined;
   environment?: Readonly<Record<string, string>> | undefined;
+  builderSkills?: readonly BuilderSkill[] | undefined;
 }
 
 export interface CoderCommand {
@@ -42,6 +43,7 @@ export interface CoderCommand {
 }
 
 function coderArgs(input: CoderCommandInput): string[] {
+  const instructions = builderInstructions(input.builderSkills);
   switch (input.provider) {
     case "claude":
       return [
@@ -58,7 +60,7 @@ function coderArgs(input: CoderCommandInput): string[] {
         "stream-json",
         "--verbose",
         "--append-system-prompt",
-        HEADLESS_SUBAGENT_RULE,
+        instructions,
         ...(input.addDirs ?? []).flatMap((dir) => ["--add-dir", dir]),
         ...(input.mcpConfigFile ? ["--mcp-config", input.mcpConfigFile] : []),
         ...(input.resumeId ? ["--resume", input.resumeId] : []),
@@ -71,7 +73,7 @@ function coderArgs(input: CoderCommandInput): string[] {
         input.model,
         "-c",
         `model_reasoning_effort="${input.effort}"`,
-        ...headlessCodexArgs(),
+        ...headlessCodexArgs(instructions),
         ...(input.fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox", "workspace-write"]),
         "--skip-git-repo-check",
         ...(input.resumeId ? ["resume", input.resumeId] : []),
@@ -80,7 +82,7 @@ function coderArgs(input: CoderCommandInput): string[] {
     case "gemini":
       return [
         "-p",
-        headlessGeminiPrompt(input.prompt),
+        headlessGeminiPrompt(input.prompt, instructions),
         "-m",
         input.model,
         "--approval-mode",

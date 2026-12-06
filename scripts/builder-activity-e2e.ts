@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { isConversationWorkRun } from "@marion/contracts/ipc";
 import { Effect } from "effect";
+import { BUILDER_BASE_RULE, readBuilderSkills } from "../src/backend/agent/builder-skills";
 import type { CoderRunReport, CoderRunStart, CoderRunUsage } from "../src/backend/agent/personal-tools";
-import { spawnCoderProcess } from "../src/main/coder-cli";
+import { coderCommand, spawnCoderProcess } from "../src/main/coder-cli";
 import { CoderRelay, liveCoderProgress } from "../src/main/coder-relay";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/builder-activity-e2e");
@@ -242,6 +243,36 @@ try {
     }));
     assert.equal(isConversationWorkRun({ ...card, activity: many }), false);
     return { ok: true };
+  });
+
+  await step("Every Builder CLI gets the Builder base and the owner's Builder skills", async () => {
+    const skills = join(root, "Builder Skills");
+    mkdirSync(join(skills, "lean-tests"), { recursive: true });
+    writeFileSync(
+      join(skills, "lean-tests", "SKILL.md"),
+      '---\nname: Lean tests\ndescription: "Run only the tests for changed files."\n---\n\nRun the narrowest tests.\n',
+    );
+    mkdirSync(join(skills, "empty"), { recursive: true });
+    const found = readBuilderSkills(skills);
+    assert.deepEqual(
+      found.map((skill) => [skill.name, skill.description]),
+      [["Lean tests", "Run only the tests for changed files."]],
+    );
+    assert.deepEqual(readBuilderSkills(join(root, "missing")), []);
+    for (const provider of ["claude", "codex", "gemini"] as const) {
+      const command = coderCommand({
+        provider,
+        model: "m",
+        effort: "medium",
+        prompt: "Fix it.",
+        resumeId: null,
+        builderSkills: found,
+      });
+      const text = command.args.join("\n");
+      assert.ok(text.includes(BUILDER_BASE_RULE), `${provider} misses the Builder base.`);
+      assert.ok(text.includes(join(skills, "lean-tests", "SKILL.md")), `${provider} misses the skill path.`);
+    }
+    return { skills: found.length };
   });
 
   report.passed = true;

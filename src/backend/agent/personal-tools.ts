@@ -25,6 +25,7 @@ import {
   type CoderEffort,
   type CoderProvider,
   type CoderProviderState,
+  checkCoderModel,
   coderCandidateRoute,
   coderFolderAccess,
   coderNeedsApproval,
@@ -344,6 +345,7 @@ export interface PersonalToolContext {
   executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
   coderDefaults?(): CoderDefaults;
+  coderModels?(provider: CoderProvider): readonly string[];
   refreshProvider?(provider: CoderProvider): Effect.Effect<void>;
   readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
@@ -499,7 +501,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   if (!continuation && context.existingWorkRun?.(runId)) {
     return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
   }
-  const input =
+  const requested =
     continuation && saved && route
       ? {
           ...route,
@@ -519,8 +521,19 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   if (prior && (!resume || (prior.wakeAt !== null && prior.wakeAt > Date.now())))
     return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
   const discard = () => host.coder.discardParked?.(context.agent.id, runId) ?? Effect.void;
-  yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
   const coderDefaults = context.coderDefaults?.() ?? CODER_DEFAULTS;
+  const modelCheck = checkCoderModel(
+    requested.provider,
+    requested.model,
+    context.coderModels?.(requested.provider) ?? [],
+    coderDefaults,
+  );
+  if ("refusal" in modelCheck) {
+    if (parked) yield* discard();
+    return marionToolFailure(modelCheck.refusal);
+  }
+  const input = modelCheck.model === undefined ? requested : { ...requested, model: modelCheck.model };
+  yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
   const primary = decideCoderRun(input, context.providerState(input.provider, input.model), coderDefaults);
   if (primary.kind === "refuse" && primary.reason !== "limited") {
     if (parked) yield* discard();

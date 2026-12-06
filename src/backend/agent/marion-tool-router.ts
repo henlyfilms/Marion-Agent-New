@@ -2189,6 +2189,11 @@ export class MarionToolRouter {
         executionThreadId,
         providerState,
         coderDefaults: () => coderDefaults,
+        coderModels: (provider: CoderProvider) =>
+          this.#hooks
+            .listModels()
+            .filter((model) => model.provider === CODER_DEFAULTS[provider].agentProvider)
+            .map((model) => model.id),
         refreshProvider: (provider: CoderProvider) =>
           this.#hooks.refreshProviderStatus?.(CODER_DEFAULTS[provider].agentProvider) ?? Effect.void,
         ...(this.#hooks.readCoderQuota

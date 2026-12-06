@@ -21,12 +21,12 @@ export const HEADLESS_CHILD_REPORTING: Readonly<Record<CoderProvider, HeadlessCh
   gemini: "synchronous-result",
 };
 
-export function headlessCodexArgs(): string[] {
-  return ["-c", `developer_instructions=${JSON.stringify(HEADLESS_SUBAGENT_RULE)}`];
+export function headlessCodexArgs(instructions: string = HEADLESS_SUBAGENT_RULE): string[] {
+  return ["-c", `developer_instructions=${JSON.stringify(instructions)}`];
 }
 
-export function headlessGeminiPrompt(prompt: string): string {
-  return `${HEADLESS_SUBAGENT_RULE}\n\n${prompt}`;
+export function headlessGeminiPrompt(prompt: string, instructions: string = HEADLESS_SUBAGENT_RULE): string {
+  return `${instructions}\n\n${prompt}`;
 }
 
 const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);

@@ -5,6 +5,7 @@ import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
+import { readBuilderSkills } from "../backend/agent/builder-skills";
 import { CoderActivityFeed } from "../backend/agent/coder-activity";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
@@ -75,6 +76,7 @@ export interface CoderRelayOptions {
   fullAccess?: () => boolean;
   environment?: () => Record<string, string>;
   finished?: (run: CoderRunStart, report: CoderRunReport, startedAt: number) => void;
+  builderSkillsDirectory?: string | undefined;
 }
 
 interface ActiveRun {
@@ -94,6 +96,7 @@ export class CoderRelay implements CoderHost {
   readonly #stateDirectory: string;
   readonly #finished: CoderRelayOptions["finished"];
   readonly #fullAccess: () => boolean;
+  readonly #builderSkillsDirectory: string | undefined;
   readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #sessions = new Map<string, string>();
@@ -120,6 +123,7 @@ export class CoderRelay implements CoderHost {
     this.#stateDirectory = options.stateDirectory;
     this.#finished = options.finished;
     this.#fullAccess = options.fullAccess ?? (() => false);
+    this.#builderSkillsDirectory = options.builderSkillsDirectory;
     this.#environment = options.environment ?? (() => ({}));
   }
 
@@ -318,13 +322,17 @@ export class CoderRelay implements CoderHost {
       (mcpConfigFile) => {
         resumedFrom = resumeId();
         const live = progress ? liveCoderProgress(run, progress) : undefined;
+        const skillsDirectory = this.#builderSkillsDirectory;
+        const builderSkills = skillsDirectory ? readBuilderSkills(skillsDirectory) : [];
+        const skillDirs = skillsDirectory && builderSkills.length > 0 ? [skillsDirectory] : [];
         return this.#runner
           .run(
             coderCommand({
               ...run,
               resumeId: resumedFrom,
               mcpConfigFile,
-              addDirs: run.provider === "claude" ? run.addDirs : [],
+              addDirs: run.provider === "claude" ? [...run.addDirs, ...skillDirs] : [],
+              builderSkills,
               fullAccess: this.#fullAccess(),
               environment: this.#environment(),
             }),
