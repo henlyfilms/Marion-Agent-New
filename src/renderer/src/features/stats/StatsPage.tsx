@@ -13,9 +13,8 @@ import { statsCount, statsRangeLabels, statsRanges, statsRangeText } from "@mari
 import { PageHeader } from "@marion/ui/features/window/PageHeader";
 import { useText } from "@marion/ui/text";
 import { errorReference } from "@marion/user-errors";
-import { createSignal, createStore, onSettled, Show } from "solid-js";
+import { createSignal, createStore, flush, onSettled, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
-import { useShowOpenCode } from "../../opencode-visibility-preference";
 import { useAgents } from "../agents/agents-context";
 import { useSettings } from "../settings/settings-context";
 import { createBackgroundRefresh } from "../usage/background-refresh";
@@ -65,7 +64,7 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
   let generation = 0;
   let detailGeneration = 0;
   let leaveTimer: ReturnType<typeof setTimeout> | undefined;
-  const showOpenCode = useShowOpenCode();
+  let openedFrom: HTMLElement | null = null;
   const [agentView, setAgentView] = createStore<AgentDetailState>({
     agent: null,
     detail: null,
@@ -104,6 +103,7 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
 
   function openAgentStats(agent: MarionStatsAgent): void {
     clearTimeout(leaveTimer);
+    if (!agentView.agent) openedFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setAgentView((draft) => {
       draft.agent = agent;
       draft.detail = null;
@@ -125,7 +125,19 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
         draft.detail = null;
         draft.leaving = false;
       });
+      flush();
+      const origin = openedFrom;
+      openedFrom = null;
+      if (origin?.isConnected) origin.focus();
     }, DETAIL_EXIT_MS);
+  }
+
+  function closeDetailOnEscape(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !agentView.agent) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")) return;
+    event.preventDefault();
+    closeAgentStats();
   }
   const memory = createLocalMemory(() => port().marionStats);
   const [workload, setWorkload] = createSignal<WorkloadSettings | null>(null);
@@ -196,7 +208,9 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
     const unsubscribe = port().agent.onScopedEvent(({ serverId, event }) => {
       if (serverId === LOCAL_SERVER_ID && event.type === "turn-completed") refresh.request();
     });
+    window.addEventListener("keydown", closeDetailOnEscape, true);
     return () => {
+      window.removeEventListener("keydown", closeDetailOnEscape, true);
       generation++;
       detailGeneration++;
       clearTimeout(leaveTimer);
@@ -246,86 +260,90 @@ export function StatsPage(props: { onBack: () => void; port?: StatsPort }) {
           </IconButton>
         </div>
       </PageHeader>
-      <div class="stats-page-body" aria-busy={state.phase === "loading" ? "true" : "false"}>
-        <Show when={state.phase === "loading" && !state.summary}>
-          <div class="stats-page-loading" role="status">
-            <span>{t("stats.loading")}</span>
-            <div class="stats-page-placeholder" />
-            <div class="stats-page-placeholder" />
-          </div>
-        </Show>
-        <Show when={state.phase === "error" && !state.summary}>
-          <div class="stats-page-notice">
-            <p role="alert">
-              {t("stats.loadFailed")}
-              <ErrorReference reference={state.errorReference} />
-            </p>
-            <Button variant="secondary" onClick={() => void load()}>
-              {t("common.retry")}
-            </Button>
-          </div>
-        </Show>
-        <Show when={state.summary}>
-          {(summary) => (
-            <>
-              <StatsDashboard
-                summary={summary()}
-                agents={agentList()}
-                refreshing={state.phase === "loading"}
-                showOpenCode={showOpenCode()}
-                onOpenAgent={openAgentStats}
-                onImport={() => openAppSettings(null, "import")}
-                memory={memory()}
-                workloadSettings={workload()}
-                savingWorkload={savingWorkload()}
-                onWorkloadSettingsChange={(next) => void saveWorkload(next)}
+      <div class="stats-page-main">
+        <div
+          class="stats-page-body"
+          aria-busy={state.phase === "loading" ? "true" : "false"}
+          inert={agentView.agent !== null}
+        >
+          <Show when={state.phase === "loading" && !state.summary}>
+            <div class="stats-page-loading" role="status">
+              <span>{t("stats.loading")}</span>
+              <div class="stats-page-placeholder" />
+              <div class="stats-page-placeholder" />
+            </div>
+          </Show>
+          <Show when={state.phase === "error" && !state.summary}>
+            <div class="stats-page-notice">
+              <p role="alert">
+                {t("stats.loadFailed")}
+                <ErrorReference reference={state.errorReference} />
+              </p>
+              <Button variant="secondary" onClick={() => void load()}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          </Show>
+          <Show when={state.summary}>
+            {(summary) => (
+              <>
+                <StatsDashboard
+                  summary={summary()}
+                  agents={agentList()}
+                  refreshing={state.phase === "loading"}
+                  onOpenAgent={openAgentStats}
+                  onImport={() => openAppSettings(null, "import")}
+                  memory={memory()}
+                  workloadSettings={workload()}
+                  savingWorkload={savingWorkload()}
+                  onWorkloadSettingsChange={(next) => void saveWorkload(next)}
+                />
+                <footer class="stats-page-footer">
+                  <span>{t("stats.footer.clock")}</span>
+                  <span>
+                    {summary().sources.importedAt
+                      ? t("stats.footer.imported", {
+                          messages: statsCount("stats.count.messages", summary().sources.importedMessages, text),
+                          runs: statsCount("stats.count.runs", summary().sources.importedRuns, text),
+                          date: format.date(Date.parse(summary().sources.importedAt ?? ""), { dateStyle: "medium" }),
+                        })
+                      : t("stats.footer.notImported")}
+                  </span>
+                  <Show when={summary().sources.localSince}>
+                    {(since) => (
+                      <span>
+                        {t("stats.footer.local", { date: format.date(Date.parse(since()), { dateStyle: "medium" }) })}
+                      </span>
+                    )}
+                  </Show>
+                  <span>
+                    {t("stats.footer.updated", {
+                      time: format.date(summary().generatedAt, { hour: "numeric", minute: "2-digit" }),
+                    })}
+                  </span>
+                </footer>
+              </>
+            )}
+          </Show>
+        </div>
+        <Show when={agentView.agent}>
+          {(agent) => (
+            <div class="stats-agent-detail-layer" data-leaving={agentView.leaving ? "" : undefined}>
+              <StatsAgentDetail
+                agent={agent()}
+                live={agentList().find((candidate) => candidate.id === agent().agentId)}
+                detail={agentView.detail}
+                phase={agentView.phase}
+                errorReference={agentView.errorReference}
+                leaving={agentView.leaving}
+                onClose={closeAgentStats}
+                onRetry={() => void loadDetail(agent())}
+                onOpenChat={openChatFor(agent())}
               />
-              <footer class="stats-page-footer">
-                <span>{t("stats.footer.clock")}</span>
-                <span>
-                  {summary().sources.importedAt
-                    ? t("stats.footer.imported", {
-                        messages: statsCount("stats.count.messages", summary().sources.importedMessages, text),
-                        runs: statsCount("stats.count.runs", summary().sources.importedRuns, text),
-                        date: format.date(Date.parse(summary().sources.importedAt ?? ""), { dateStyle: "medium" }),
-                      })
-                    : t("stats.footer.notImported")}
-                </span>
-                <Show when={summary().sources.localSince}>
-                  {(since) => (
-                    <span>
-                      {t("stats.footer.local", { date: format.date(Date.parse(since()), { dateStyle: "medium" }) })}
-                    </span>
-                  )}
-                </Show>
-                <span>
-                  {t("stats.footer.updated", {
-                    time: format.date(summary().generatedAt, { hour: "numeric", minute: "2-digit" }),
-                  })}
-                </span>
-              </footer>
-            </>
+            </div>
           )}
         </Show>
       </div>
-      <Show when={agentView.agent}>
-        {(agent) => (
-          <div class="stats-agent-detail-layer" data-leaving={agentView.leaving ? "" : undefined}>
-            <StatsAgentDetail
-              agent={agent()}
-              live={agentList().find((candidate) => candidate.id === agent().agentId)}
-              detail={agentView.detail}
-              phase={agentView.phase}
-              errorReference={agentView.errorReference}
-              leaving={agentView.leaving}
-              showOpenCode={showOpenCode()}
-              onClose={closeAgentStats}
-              onRetry={() => void loadDetail(agent())}
-              onOpenChat={openChatFor(agent())}
-            />
-          </div>
-        )}
-      </Show>
     </section>
   );
 }

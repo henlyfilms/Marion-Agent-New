@@ -16,7 +16,15 @@ import { useText } from "../../text";
 import { UsageProviderMark } from "../usage/UsageProviderMark";
 import { usageSeriesColor } from "../usage/usage-format";
 import { StatsAvatar, StatsBarChart, StatsHeatmap, statsProviderName } from "./StatsDashboard";
-import { statsCount, statsDuration, statsHour, statsShares, statsTokens, statsWeekday } from "./stats-view";
+import {
+  statsCount,
+  statsDuration,
+  statsHour,
+  statsProviderShown,
+  statsShares,
+  statsTokens,
+  statsWeekday,
+} from "./stats-view";
 
 export interface StatsAgentDetailProps {
   agent: MarionStatsAgent;
@@ -25,7 +33,6 @@ export interface StatsAgentDetailProps {
   phase: "loading" | "ready" | "error";
   errorReference: string | null;
   leaving: boolean;
-  showOpenCode: boolean;
   onClose: () => void;
   onRetry: () => void;
   onOpenChat?: (() => void) | undefined;
@@ -105,8 +112,8 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
   const name = () => props.live?.name ?? props.agent.name;
   const tokens = (value: number) => t("stats.tokens", { amount: statsTokens(value, text) });
   const providers = createMemo<MarionStatsAgentProvider[]>(() =>
-    (props.detail?.providers ?? []).filter(
-      (provider) => provider.provider !== "opencode" || props.showOpenCode || provider.tokens.total > 0,
+    (props.detail?.providers ?? []).filter((provider) =>
+      statsProviderShown(provider.provider, provider.tokens.total, provider.turns),
     ),
   );
   const providerShares = createMemo(() => statsShares(providers().map((provider) => provider.tokens.total)));
@@ -127,12 +134,6 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
       data-leaving={props.leaving ? "" : undefined}
       tabindex="-1"
       aria-label={t("stats.agent.label", { name: name() })}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          props.onClose();
-        }
-      }}
     >
       <header class="stats-agent-detail-head">
         <IconButton variant="ghost" label={t("stats.agent.back")} onClick={() => props.onClose()}>

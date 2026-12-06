@@ -29,6 +29,13 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.stats-page-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
 .stats-page-body {
   display: flex;
   flex-direction: column;

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import type { AgentProviderId } from "@marion/contracts/agent-providers";
 import {
+  AGENT_REASONING_EFFORTS,
   type AgentReasoningEffort,
   folderInside,
   type ModelDefaultProvider,
@@ -13,8 +14,43 @@ import type { ProviderStatusRow } from "./model-tools";
 export const CODER_PROVIDERS = ["claude", "codex", "gemini"] as const;
 export type CoderProvider = (typeof CODER_PROVIDERS)[number];
 
-export const CODER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly AgentReasoningEffort[];
+export const CODER_EFFORTS = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const satisfies readonly AgentReasoningEffort[];
 export type CoderEffort = (typeof CODER_EFFORTS)[number];
+
+export const CODER_PROVIDER_EFFORTS: Readonly<Record<CoderProvider, readonly CoderEffort[]>> = {
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  codex: ["minimal", "low", "medium", "high", "xhigh"],
+  gemini: ["low", "medium", "high"],
+};
+
+function effortRank(effort: AgentReasoningEffort): number {
+  return AGENT_REASONING_EFFORTS.indexOf(effort);
+}
+
+export function coderEffortFor(provider: CoderProvider, effort: AgentReasoningEffort): CoderEffort {
+  const supported = CODER_PROVIDER_EFFORTS[provider];
+  const exact = supported.find((candidate) => candidate === effort);
+  if (exact) return exact;
+  const distance = (candidate: CoderEffort) => Math.abs(effortRank(candidate) - effortRank(effort));
+  return supported.reduce((best, candidate) => (distance(candidate) < distance(best) ? candidate : best));
+}
+
+const CODER_MODEL_FAMILY: Readonly<Record<CoderProvider, (model: string) => boolean>> = {
+  claude: (model) => model.startsWith("claude-"),
+  codex: (model) => model.startsWith("gpt-") || model.includes("codex"),
+  gemini: (model) => model.startsWith("gemini-"),
+};
+
+export function coderModelFits(provider: CoderProvider, model: string): boolean {
+  return CODER_MODEL_FAMILY[provider](model.trim().toLowerCase());
+}
 
 export interface CoderDefault {
   agentProvider: AgentProviderId;
@@ -37,15 +73,12 @@ const CODER_MODEL_DEFAULT_PROVIDER: Readonly<Record<CoderProvider, ModelDefaultP
   gemini: "antigravity",
 };
 
-function coderEffortWithin(effort: AgentReasoningEffort): CoderEffort {
-  if (effort === "low" || effort === "medium" || effort === "high") return effort;
-  return effort === "none" || effort === "minimal" ? "low" : "high";
-}
-
 export function coderDefaultsFrom(defaults: ModelDefaults): CoderDefaults {
   const entry = (provider: CoderProvider): CoderDefault => {
     const saved = defaults.providers[CODER_MODEL_DEFAULT_PROVIDER[provider]];
-    return { ...CODER_DEFAULTS[provider], model: saved.model, effort: coderEffortWithin(saved.effort) };
+    const built = CODER_DEFAULTS[provider];
+    const model = coderModelFits(provider, saved.model) ? saved.model : built.model;
+    return { ...built, model, effort: coderEffortFor(provider, saved.effort) };
   };
   return { claude: entry("claude"), codex: entry("codex"), gemini: entry("gemini") };
 }
@@ -97,7 +130,7 @@ export function decideCoderRun(
     kind: "run",
     provider: request.provider,
     model: request.model?.trim() || chosen.model,
-    effort: request.effort ?? chosen.effort,
+    effort: request.effort === undefined ? chosen.effort : coderEffortFor(request.provider, request.effort),
   };
 }
 

@@ -36,7 +36,10 @@ export function SettingsModelsTab(props: SettingsModelsTabProps) {
     <Show when={editor.state.defaults}>
       {(current) => (
         <>
-          <SettingsSection title={i18n.t("settings.tab.models.title")}>
+          <SettingsSection
+            title={i18n.t("settings.tab.models.title")}
+            description={i18n.t("settings.models.builderNote")}
+          >
             <ItemGroup class="settings-modal-card">
               <Item data-settings-row="settings.models.defaultProvider.title" class="settings-modal-row">
                 <ItemContent>

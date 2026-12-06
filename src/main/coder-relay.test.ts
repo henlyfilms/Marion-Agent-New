@@ -92,6 +92,19 @@ describe("coderCommand", () => {
     expect(args.slice(-2)).toEqual(["--resume", "s1"]);
   });
 
+  it("passes the owner's higher efforts through to Claude Code and Codex", () => {
+    const base = { prompt: "p", resumeId: null };
+    expect(coderCommand({ ...base, provider: "claude", model: "claude-opus-5-5", effort: "max" }).args).toEqual(
+      expect.arrayContaining(["--effort", "max"]),
+    );
+    expect(coderCommand({ ...base, provider: "codex", model: "gpt-6.2-sol", effort: "xhigh" }).args).toEqual(
+      expect.arrayContaining(["-c", 'model_reasoning_effort="xhigh"']),
+    );
+    expect(coderCommand({ ...base, provider: "codex", model: "gpt-6.2-sol", effort: "minimal" }).args).toEqual(
+      expect.arrayContaining(["-c", 'model_reasoning_effort="minimal"']),
+    );
+  });
+
   it("passes Codex sandbox options to exec before resuming a session", () => {
     const { args } = coderCommand({
       provider: "codex",

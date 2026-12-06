@@ -33,6 +33,7 @@ import {
   statsHour,
   statsLevel,
   statsProviderRows,
+  statsProviderShown,
   statsShares,
   statsTokens,
   statsWeekday,
@@ -43,7 +44,6 @@ export interface StatsDashboardProps {
   agents: readonly AgentProfile[];
   refreshing: boolean;
   onOpenAgent?: ((agent: MarionStatsAgent) => void) | undefined;
-  showOpenCode?: boolean | undefined;
   onImport?: (() => void) | undefined;
   memory?: LocalMemorySnapshot | null | undefined;
   workloadSettings?: WorkloadSettings | null | undefined;
@@ -446,11 +446,11 @@ export function StatsDashboard(props: StatsDashboardProps) {
     agentId === null ? undefined : props.agents.find((agent) => agent.id === agentId);
   const top = createMemo(() => summary().agents[0] ?? null);
   const maxWork = createMemo(() => Math.max(1, ...summary().agents.map((agent) => agent.totalMessages + agent.runs)));
-  const providers = createMemo(() => statsProviderRows(summary().providers, props.showOpenCode === true));
+  const providers = createMemo(() => statsProviderRows(summary().providers));
   const maxProviderTokens = createMemo(() => Math.max(1, ...providers().map((provider) => provider.tokens.total)));
   const providerShares = createMemo(() => statsShares(providers().map((provider) => provider.tokens.total)));
   const models = createMemo(() =>
-    summary().models.filter((model) => model.provider !== "opencode" || props.showOpenCode === true),
+    summary().models.filter((model) => statsProviderShown(model.provider, model.tokens.total, model.runs)),
   );
   const maxModelTokens = createMemo(() => Math.max(1, ...models().map((model) => model.tokens.total)));
   const maxWeekday = createMemo(() => Math.max(1, ...summary().insights.weekdayCounts));

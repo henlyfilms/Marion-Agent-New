@@ -124,7 +124,7 @@ function byUse(a: MarionStatsUse, b: MarionStatsUse): number {
 }
 
 function active(fact: StatsFact): boolean {
-  return fact.sent > 0 || fact.turns > 0;
+  return fact.sent > 0 || fact.role === "builder";
 }
 
 export function computeMarionAgentDetail(
@@ -298,12 +298,10 @@ export function computeMarionWrapped(
     hourCounts[when.hour] = (hourCounts[when.hour] ?? 0) + 1;
   }
 
-  const sorted = [...rows.values()].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.agentKey.localeCompare(b.agentKey) || byUse(a, b),
-  );
-  const agents: MarionStatsWrappedAgent[] = [...agentDays.entries()]
-    .map(([key, days]) => {
+  const agents: MarionStatsWrappedAgent[] = [...new Set([...rows.values()].map((row) => row.agentKey))]
+    .map((key) => {
       const identity = identities.get(key);
+      const days = agentDays.get(key) ?? new Set<number>();
       return {
         key,
         agentId: identity?.agentId ?? null,
@@ -315,13 +313,17 @@ export function computeMarionWrapped(
     })
     .sort((a, b) => b.activeDays - a.activeDays || a.name.localeCompare(b.name))
     .slice(0, MARION_STATS_WRAPPED_LIMITS.agents);
-  const streak = statsStreaks(allDays, toDay);
+  const kept = new Set(agents.map((agent) => agent.key));
+  const sorted = [...rows.values()]
+    .filter((row) => kept.has(row.agentKey))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.agentKey.localeCompare(b.agentKey) || byUse(a, b));
+  const streak = statsStreaks(allDays, Math.min(toDay, whenOf(options.now).day));
   return {
     from: options.from,
     to: options.to,
     timeZone: options.timeZone,
     generatedAt: options.now,
-    rows: sorted.slice(0, MARION_STATS_WRAPPED_LIMITS.rows),
+    rows: sorted.slice(-MARION_STATS_WRAPPED_LIMITS.rows),
     truncated: sorted.length > MARION_STATS_WRAPPED_LIMITS.rows,
     agents,
     hourCounts,

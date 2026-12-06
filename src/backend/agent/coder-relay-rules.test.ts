@@ -7,7 +7,9 @@ import {
   CODER_PROVIDERS,
   type CoderProviderState,
   coderDefaultsFrom,
+  coderEffortFor,
   coderFolderAccess,
+  coderModelFits,
   coderNeedsApproval,
   coderRunLabel,
   decideCoderRun,
@@ -41,16 +43,16 @@ describe("decideCoderRun", () => {
       providers: {
         codex: { model: "gpt-6.2-astra", effort: "xhigh" },
         antigravity: { model: "gemini-3.8-flash", effort: "minimal" },
-        claude: { model: "claude-sonnet-5-5", effort: "low" },
+        claude: { model: "claude-sonnet-5-5", effort: "max" },
       },
     });
     expect(decideCoderRun({ provider: "claude" }, READY, defaults)).toMatchObject({
       model: "claude-sonnet-5-5",
-      effort: "low",
+      effort: "max",
     });
     expect(decideCoderRun({ provider: "codex" }, READY, defaults)).toMatchObject({
       model: "gpt-6.2-astra",
-      effort: "high",
+      effort: "xhigh",
     });
     expect(decideCoderRun({ provider: "gemini" }, READY, defaults)).toMatchObject({
       model: "gemini-3.8-flash",
@@ -62,6 +64,57 @@ describe("decideCoderRun", () => {
       model: "gpt-6.2-sol",
       effort: "medium",
     });
+  });
+
+  it("ignores a saved default model from another provider family", () => {
+    const defaults = coderDefaultsFrom({
+      ...DEFAULT_MODEL_DEFAULTS,
+      providers: {
+        codex: { model: "claude-opus-5-5", effort: "medium" },
+        antigravity: { model: "claude-opus-5-5", effort: "medium" },
+        claude: { model: "gemini-4-neon", effort: "medium" },
+      },
+    });
+    expect(defaults.gemini.model).toBe("gemini-4-neon");
+    expect(defaults.codex.model).toBe("gpt-6.2-sol");
+    expect(defaults.claude.model).toBe("claude-opus-5-5");
+    expect(coderModelFits("codex", "gpt-5.3-codex")).toBe(true);
+    expect(coderModelFits("gemini", "Gemini-3.8-flash")).toBe(true);
+    expect(coderModelFits("gemini", "claude-opus-5-5")).toBe(false);
+  });
+
+  it.each([
+    ["claude", "none", "low"],
+    ["claude", "minimal", "low"],
+    ["claude", "xhigh", "xhigh"],
+    ["claude", "max", "max"],
+    ["claude", "ultra", "max"],
+    ["codex", "none", "minimal"],
+    ["codex", "minimal", "minimal"],
+    ["codex", "xhigh", "xhigh"],
+    ["codex", "max", "xhigh"],
+    ["codex", "ultra", "xhigh"],
+    ["gemini", "minimal", "low"],
+    ["gemini", "xhigh", "high"],
+    ["gemini", "medium", "medium"],
+  ] as const)("gives %s the nearest supported effort for %s", (provider, saved, expected) => {
+    expect(coderEffortFor(provider, saved)).toBe(expected);
+    const defaults = coderDefaultsFrom({
+      ...DEFAULT_MODEL_DEFAULTS,
+      providers: {
+        codex: { model: "gpt-6.2-sol", effort: saved },
+        antigravity: { model: "gemini-4-neon", effort: saved },
+        claude: { model: "claude-opus-5-5", effort: saved },
+      },
+    });
+    expect(defaults[provider].effort).toBe(expected);
+    expect(decideCoderRun({ provider, effort: "max" }, READY).kind).toBe("run");
+  });
+
+  it("maps an agent-requested effort to one the coder CLI accepts", () => {
+    expect(decideCoderRun({ provider: "codex", effort: "max" }, READY)).toMatchObject({ effort: "xhigh" });
+    expect(decideCoderRun({ provider: "claude", effort: "minimal" }, READY)).toMatchObject({ effort: "low" });
+    expect(decideCoderRun({ provider: "claude", effort: "xhigh" }, READY)).toMatchObject({ effort: "xhigh" });
   });
 
   it("keeps the model and effort that the agent asks for", () => {

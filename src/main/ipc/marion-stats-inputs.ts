@@ -29,7 +29,8 @@ export function parseMarionStatsAgentInput(value: unknown): MarionStatsAgentInpu
 
 function statsDate(value: unknown, field: string): string {
   const date = requireString(value, field, 10);
-  if (!DATE_PATTERN.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`)))
+  const at = DATE_PATTERN.test(date) ? Date.parse(`${date}T00:00:00Z`) : Number.NaN;
+  if (!Number.isFinite(at) || new Date(at).toISOString().slice(0, 10) !== date)
     throw new Error(`The stats ${field} date is invalid.`);
   return date;
 }

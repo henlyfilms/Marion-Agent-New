@@ -72,6 +72,7 @@ export interface SetupProviderProps {
 
 export interface SetupProviderOptions {
   includeFree?: () => boolean;
+  offerFree?: boolean;
 }
 
 export interface SetupProviderChoice {
@@ -187,7 +188,9 @@ export function createSetupProviders(
     includeFree() || (selectedProvider() === FREE_PROVIDER && providerSelectedByUser() && !customSelected());
   const rowOptions = createMemo(() =>
     providerOptions().filter(
-      (option) => !providerHidden(hiddenProviders(), option.id, initial?.provider ?? selectedProvider()),
+      (option) =>
+        (settings.offerFree === true && option.id === FREE_PROVIDER) ||
+        !providerHidden(hiddenProviders(), option.id, initial?.provider ?? selectedProvider()),
     ),
   );
   const providerRows = createMemo(() => {
