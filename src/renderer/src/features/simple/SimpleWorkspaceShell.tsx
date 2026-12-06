@@ -2,7 +2,7 @@ import type { OwnerProfile } from "@marion/contracts/ipc";
 import { Button, ChevronLeft } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, onCleanup, type ParentProps, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, type ParentProps, Show } from "solid-js";
 import { useLayout } from "../../layout";
 import { CONVERSATION_MIN_WIDTH } from "../../layout-constants";
 import { usePlatform } from "../../platform";
@@ -56,12 +56,13 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const settingsOpen = () => windowPageKind(props.windowPage) === "settings";
   const fullPageOpen = () => pageOpen() && !settingsOpen();
   const mobileDetailShown = () => mobileChatOpen() || pageOpen();
-  const [autoCompact, setAutoCompact] = createSignal(
-    typeof window !== "undefined" && simpleSidebarCrowdsChat(window.innerWidth),
+  const [windowWidth, setWindowWidth] = createSignal(typeof window !== "undefined" ? window.innerWidth : 0);
+  const autoCompact = createMemo(
+    () => windowWidth() > 0 && simpleSidebarCrowdsChat(windowWidth() - layout.dockedSidePanelWidth()),
   );
   const [expandedOverCompact, setExpandedOverCompact] = createSignal(false);
   if (typeof window !== "undefined") {
-    const onResize = () => setAutoCompact(simpleSidebarCrowdsChat(window.innerWidth));
+    const onResize = () => setWindowWidth(window.innerWidth);
     window.addEventListener("resize", onResize);
     onCleanup(() => window.removeEventListener("resize", onResize));
   }

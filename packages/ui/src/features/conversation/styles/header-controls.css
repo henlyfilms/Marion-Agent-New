@@ -577,7 +577,7 @@
   animation: provider-model-panel-in var(--marion-duration-normal) var(--marion-ease-out) both;
 }
 
-.provider-model-panel[data-leaving] {
+.provider-model-panel:is([data-leaving], :not([data-selected])) {
   position: absolute;
   inset-block: 0;
   inset-inline: 52px 0;

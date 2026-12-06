@@ -40,3 +40,8 @@
 - New bot setup no longer picks a provider that you hid in Settings.
 - A file that is still uploading stays in your message box when another window changes the draft.
 - The Linux computer view keeps updating when a tooltip is over it.
+- Show the full role of each bot in the Advanced sidebar list too. A long role moves to its own
+  line under the name.
+- The model list no longer jumps to half width for a moment when you switch providers.
+- In Simple mode, when the side panel is open on a narrow window, the sidebar becomes the slim
+  avatar column so the chat keeps enough room.

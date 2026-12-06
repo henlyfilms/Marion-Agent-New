@@ -2276,6 +2276,26 @@ textarea {
   overflow: hidden;
 }
 
+.agent-row:has(.agent-row-name ~ .agent-role-badge) {
+  height: auto;
+}
+
+.agent-row-title:has(> .agent-row-name):has(.agent-role-badge) {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--marion-space-0-5);
+}
+
+.agent-row-title:has(> .agent-row-name) > .agent-role-badge {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-row-title:has(> .agent-row-name) > .agent-role-badge > span {
+  white-space: normal;
+}
+
 .agent-row-access {
   display: inline-flex;
   flex: none;
