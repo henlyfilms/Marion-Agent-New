@@ -230,8 +230,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setVoiceFailure,
     markingRead,
     setMarkingRead,
-    submitting,
-    setSubmitting,
+    chatSubmitting,
+    setChatSubmitting,
     dropActive,
     setDropActive,
     rightPanels,
@@ -479,6 +479,9 @@ export function createConversationViewScope(props: ConversationProps) {
   const currentChatErrorLink = () => currentChatErrorEntry()?.link ?? null;
   const currentChatErrorDetails = () => currentChatErrorEntry()?.details ?? null;
   const currentChatErrorNotice = () => currentChatErrorEntry()?.notice === true;
+  const submitting = (target = currentTarget()) => target !== undefined && chatSubmitting(composerDraftKey(target));
+  const setSubmitting = (value: boolean, target: ConversationTarget) =>
+    setChatSubmitting(composerDraftKey(target), value);
   const attachmentBusy = (target = currentTarget()) =>
     target !== undefined && importingDrafts().has(composerDraftKey(target));
   const uploadFailed = (target = currentTarget()) =>

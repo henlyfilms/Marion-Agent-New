@@ -33,8 +33,10 @@ import {
   THREAD_QUEUE_EDIT_STORAGE_KEY,
 } from "./composer-draft";
 import {
+  forgetStoredAgentDrafts,
   type StoredComposerDrafts,
   storedDraftAttachments,
+  withoutAgentDrafts,
   withoutDraftAttachments,
   writeComposerDraftsOnChange,
 } from "./composer-draft-storage";
@@ -267,11 +269,14 @@ export function createStableConversationState(
     setChannelDrafts((current) => withoutDraftAttachments(current, missing));
     setThreadDrafts((current) => withoutDraftAttachments(current, missing));
   }
-  if (storedDrafts && persistDrafts)
+  if (storedDrafts)
     writeComposerDraftsOnChange({
       drafts,
+      setDrafts,
       channelDrafts,
+      setChannelDrafts,
       threadDrafts,
+      setThreadDrafts,
       editingAgentId,
       editingServerId,
       editingDraftBackup,
@@ -390,6 +395,12 @@ export function createStableConversationState(
       setComposerFocusRequest((value) => value + 1);
     },
     feedbackFixes,
+    forgetAgentDrafts(target: { serverId: string; agentId: string }) {
+      const key = composerDraftKey(target);
+      setDrafts((current) => withoutAgentDrafts(current, key));
+      setThreadDrafts((current) => withoutAgentDrafts(current, key));
+      forgetStoredAgentDrafts(key);
+    },
     appendChannelText(target: { serverId: string; channelId: string }, text: string) {
       const key = composerDraftKey({ serverId: target.serverId, agentId: target.channelId });
       setChannelDrafts((current) => ({ ...current, [key]: appendDraftText(current[key] ?? EMPTY_DRAFT, text) }));
@@ -470,7 +481,16 @@ export function createServerConversationState(keepSidePanelFiles = false) {
   const [showComposerActions, setShowComposerActions] = createSignal(false);
   const [importingDrafts, setImportingDrafts] = createSignal<ReadonlySet<string>>(new Set());
   const [pastePreviews, setPastePreviews] = createSignal<readonly PastePreview[]>([]);
-  const [submitting, setSubmitting] = createSignal(false);
+  const [submittingChats, setSubmittingChats] = createSignal<ReadonlySet<string>>(new Set());
+  const chatSubmitting = (key: string) => submittingChats().has(key);
+  const setChatSubmitting = (key: string, submitting: boolean) =>
+    setSubmittingChats((current) => {
+      if (current.has(key) === submitting) return current;
+      const next = new Set(current);
+      if (submitting) next.add(key);
+      else next.delete(key);
+      return next;
+    });
   const [markingRead, setMarkingRead] = createSignal(false);
   const [dropActive, setDropActive] = createSignal(false);
   const [rightPanels, setRightPanels] = createSignal<Record<string, RightPanelMode>>({});
@@ -520,8 +540,8 @@ export function createServerConversationState(keepSidePanelFiles = false) {
     setImportingDrafts,
     pastePreviews,
     setPastePreviews,
-    submitting,
-    setSubmitting,
+    chatSubmitting,
+    setChatSubmitting,
     markingRead,
     setMarkingRead,
     dropActive,

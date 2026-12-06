@@ -1,7 +1,8 @@
 import type { AgentProviderId, ConversationWorkRunProvider, SessionList, SessionRow } from "@marion/contracts/ipc";
+import { ConfirmDialog } from "@marion/ui";
 import { SessionsPage } from "@marion/ui/features/sessions/SessionsPage";
 import type { SessionFilters } from "@marion/ui/features/sessions/session-list-view";
-import { currentText } from "@marion/ui/text";
+import { currentText, useText } from "@marion/ui/text";
 import { createStore, onSettled } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
@@ -40,7 +41,8 @@ export function SessionsPanel(props: SessionsPanelProps) {
     phase: "loading" | "ready" | "error";
     list: SessionList | null;
     filters: SessionFilters;
-  }>({ phase: "loading", list: null, filters: readSessionFilters() });
+    archivedRow: SessionRow | null;
+  }>({ phase: "loading", list: null, filters: readSessionFilters(), archivedRow: null });
   let generation = 0;
 
   async function load(): Promise<void> {
@@ -79,6 +81,24 @@ export function SessionsPanel(props: SessionsPanelProps) {
   }
 
   async function openChat(row: SessionRow): Promise<void> {
+    if (row.taskId !== null && (await threads.isArchived(row.agentId, row.taskId))) {
+      setState((draft) => {
+        draft.archivedRow = row;
+      });
+      return;
+    }
+    await showChat(row);
+  }
+
+  async function restoreAndOpen(row: SessionRow): Promise<void> {
+    if (row.taskId === null || !(await threads.reopen(row.agentId, row.taskId))) return;
+    setState((draft) => {
+      draft.archivedRow = null;
+    });
+    await showChat(row);
+  }
+
+  async function showChat(row: SessionRow): Promise<void> {
     windowPage.showAgents();
     selectAgent(row.agentId);
     if (row.taskId !== null) {
@@ -92,23 +112,43 @@ export function SessionsPanel(props: SessionsPanelProps) {
   }
 
   const frame = createPageHeaderFrame();
+  const { t } = useText();
   return (
-    <SessionsPage
-      phase={state.phase}
-      list={state.list}
-      agents={agentList()}
-      filters={state.filters}
-      onFiltersChange={changeFilters}
-      plan={(provider) => {
-        const workRunProvider = WORK_RUN_PROVIDER[provider];
-        return workRunProvider ? workRunSessionUsage(auth.accountUsage(), workRunProvider) : null;
-      }}
-      onOpenChat={(row) => void openChat(row)}
-      onOpenLink={(url) => void appPort().openUrl(url)}
-      onRetry={() => void load()}
-      onBack={props.onBack}
-      frame={frame()}
-      hostName={props.hostName}
-    />
+    <>
+      <SessionsPage
+        phase={state.phase}
+        list={state.list}
+        agents={agentList()}
+        filters={state.filters}
+        onFiltersChange={changeFilters}
+        plan={(provider) => {
+          const workRunProvider = WORK_RUN_PROVIDER[provider];
+          return workRunProvider ? workRunSessionUsage(auth.accountUsage(), workRunProvider) : null;
+        }}
+        onOpenChat={(row) => void openChat(row)}
+        onOpenLink={(url) => void appPort().openUrl(url)}
+        onRetry={() => void load()}
+        onBack={props.onBack}
+        frame={frame()}
+        hostName={props.hostName}
+      />
+      <ConfirmDialog
+        open={state.archivedRow !== null}
+        tone="default"
+        title={t("app.sessions.archived.title")}
+        description={t("app.sessions.archived.description")}
+        confirmLabel={t("conversation.threads.restore")}
+        initialFocus="cancel"
+        onCancel={() =>
+          setState((draft) => {
+            draft.archivedRow = null;
+          })
+        }
+        onConfirm={() => {
+          const row = state.archivedRow;
+          return row ? restoreAndOpen(row) : undefined;
+        }}
+      />
+    </>
   );
 }

@@ -33,3 +33,9 @@ export function writeAgentSelection(
     target.setItem(key, JSON.stringify(selections));
   } catch {}
 }
+
+export function forgetAgentSelections(key: string, storage?: Pick<Storage, "removeItem">): void {
+  try {
+    (storage ?? window.localStorage).removeItem(key);
+  } catch {}
+}

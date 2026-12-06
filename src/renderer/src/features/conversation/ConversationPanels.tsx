@@ -174,6 +174,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const bubbleStyle = useChatBubbleStyle();
   const {
     agentReady,
+    submitting: agentSubmitting,
     activateBrowserTab,
     activeBrowserTab,
     allBrowserTabs,
@@ -730,7 +731,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onCreateSkill={
                 props.server !== undefined &&
                 agentReady() &&
-                !controller.submitting() &&
+                !agentSubmitting() &&
                 controller.voicePhase() === "idle" &&
                 !controller.editingDeliveryId()
                   ? () => {
@@ -743,7 +744,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onTrySkill={
                 props.server !== undefined &&
                 agentReady() &&
-                !controller.submitting() &&
+                !agentSubmitting() &&
                 controller.voicePhase() === "idle" &&
                 !controller.editingDeliveryId()
                   ? (skill) => {

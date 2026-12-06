@@ -35,6 +35,7 @@ import { WorkspacePageRail } from "./features/window/WorkspacePageRail";
 import { useWindowPage } from "./features/window/window-page-context";
 import { useWorkspaceShortcuts } from "./features/window/workspace-shortcuts";
 import { useLayout } from "./layout";
+import { keepScrollAcrossModeSwitch } from "./mode-switch-scroll";
 import { usePlatform } from "./platform";
 import { startupLoadingScene } from "./startup-animation-preference";
 import { isPageAllowedInUiMode } from "./ui-mode";
@@ -266,45 +267,54 @@ export function WorkspaceShell(props: {
     </>
   );
 
+  const WorkspaceModes = () => {
+    const mainPanes = sharedMainPanes();
+    const after = sharedAfter();
+    const shownSimple = keepScrollAcrossModeSwitch(simpleMode);
+    return (
+      <Show
+        when={shownSimple()}
+        fallback={
+          <>
+            <WorkspacePageRail hidden={chatWindow} />
+            <WorkspaceFrame
+              class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
+              compact={layout.leftPanelCompact()}
+              initialLoading={!serversLoaded() || !scope.connection.synced}
+              connection={sharedConnectionNotices()}
+              windowPage={windowPage.page()}
+              left={
+                <Show when={!chatWindow}>
+                  <WorkspaceSidebar />
+                </Show>
+              }
+              page={<WindowPageView />}
+              after={after}
+            >
+              {mainPanes}
+            </WorkspaceFrame>
+          </>
+        }
+      >
+        <SimpleWorkspaceShell
+          account={props.account}
+          windowPage={windowPage.page()}
+          initialLoading={!serversLoaded() || !scope.connection.synced}
+          connection={sharedConnectionNotices()}
+          page={<WindowPageView />}
+          after={after}
+        >
+          {mainPanes}
+        </SimpleWorkspaceShell>
+      </Show>
+    );
+  };
+
   return (
     <ConnectorsProvider>
       <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
       <div class={["app-window", { "app-window-simple": simpleMode() }]}>
-        <Show
-          when={simpleMode()}
-          fallback={
-            <>
-              <WorkspacePageRail hidden={chatWindow} />
-              <WorkspaceFrame
-                class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
-                compact={layout.leftPanelCompact()}
-                initialLoading={!serversLoaded() || !scope.connection.synced}
-                connection={sharedConnectionNotices()}
-                windowPage={windowPage.page()}
-                left={
-                  <Show when={!chatWindow}>
-                    <WorkspaceSidebar />
-                  </Show>
-                }
-                page={<WindowPageView />}
-                after={sharedAfter()}
-              >
-                {sharedMainPanes()}
-              </WorkspaceFrame>
-            </>
-          }
-        >
-          <SimpleWorkspaceShell
-            account={props.account}
-            windowPage={windowPage.page()}
-            initialLoading={!serversLoaded() || !scope.connection.synced}
-            connection={sharedConnectionNotices()}
-            page={<WindowPageView />}
-            after={sharedAfter()}
-          >
-            {sharedMainPanes()}
-          </SimpleWorkspaceShell>
-        </Show>
+        <WorkspaceModes />
         <Show when={loadingCover()}>{connectionNotice(true)}</Show>
         <Show when={fullWindowLoading() && !loadingCover() && props.behindSplash?.()}>
           {connectionNotice(true, false)}

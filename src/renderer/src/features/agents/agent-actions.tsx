@@ -21,6 +21,7 @@ import { createSimpleContext } from "../../simple-context";
 import { useTurns } from "../../turns";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useConversation } from "../conversation/conversation-context";
+import { useConversationController } from "../conversation/conversation-controller-context";
 import { agentConversationKey } from "../conversation/conversation-keys";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
@@ -60,6 +61,7 @@ const AgentActions = createSimpleContext({
       applyOwnAgentLevels,
     } = useAgents();
     const { initializeConversation, removeConversation } = useConversation();
+    const { forgetAgentDrafts } = useConversationController();
     const threads = useAgentThreads();
     const { setActiveTurns, setFailedTurns, setQueues, setPendingPrompts } = useTurns();
     const { sidebarLayout, setSidebarLayout, applySidebarLayoutAction, removePinnedSidebarItemEverywhere } =
@@ -252,6 +254,7 @@ const AgentActions = createSimpleContext({
       function forgetDeletedAgent(): void {
         if (marketplaceAgent) {
         }
+        forgetAgentDrafts({ serverId, agentId });
         if (!scopeIsCurrent()) return;
         forgetHiddenAgent(agentId);
         threads.forgetAgent(agentId);

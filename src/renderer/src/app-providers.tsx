@@ -7,9 +7,11 @@ import { AppBootstrap } from "./app-bootstrap";
 import { AuthProvider } from "./features/account/account-context";
 import { AgentTasksProvider } from "./features/agent-tasks/agent-tasks-context";
 import { AgentThreadsProvider } from "./features/agent-threads/agent-threads-context";
+import { writeThreadTabs } from "./features/agent-threads/thread-tabs-storage";
 import { AgentActionsProvider } from "./features/agents/agent-actions";
 import { AgentEventBridge } from "./features/agents/agent-event-bridge";
 import { AgentReadTrackingProvider } from "./features/agents/agent-read-tracking";
+import { AGENT_SELECTION_STORAGE_KEY, forgetAgentSelections } from "./features/agents/agent-selection";
 import { AgentsProvider } from "./features/agents/agents-context";
 import { BrowserTabsProvider } from "./features/browser/browser-context";
 import { ServerBrowserWindowBridge } from "./features/browser/ServerBrowserWindowBridge";
@@ -47,6 +49,7 @@ import { NavigationProvider } from "./navigation";
 import { createHiddenProviders } from "./opencode-visibility-preference";
 import { PlatformProvider, usePlatform } from "./platform";
 import { ProvidersProvider } from "./providers";
+import { readRestoreLastWorkspace } from "./restore-workspace-preference";
 import { TurnsProvider } from "./turns";
 import { UiErrorsProvider } from "./ui-errors";
 
@@ -57,6 +60,7 @@ export interface AppProps {
 }
 
 export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
+  if (!props.chatWindow && !props.landingPreview && !readRestoreLastWorkspace()) startWithoutLastWorkspace();
   const stableConversation = createStableConversationState(
     { onTypingChange: () => undefined },
     !props.chatWindow,
@@ -118,6 +122,11 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
       </I18nProvider>
     </PlatformProvider>
   );
+}
+
+function startWithoutLastWorkspace(): void {
+  forgetAgentSelections(AGENT_SELECTION_STORAGE_KEY);
+  writeThreadTabs({});
 }
 
 function ServerScopeBoundary(props: ParentProps<ScopedConversationProps>): JSX.Element {

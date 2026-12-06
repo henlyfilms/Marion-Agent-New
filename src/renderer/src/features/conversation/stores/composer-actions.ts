@@ -123,8 +123,8 @@ export interface ComposerActionsDeps {
   setEditingOriginalAttachmentIds: (ids: string[]) => void;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
   setEditingPendingSave: (save: StoredQueueEdit["pendingSave"] | null) => void;
-  submitting: () => boolean;
-  setSubmitting: (submitting: boolean) => void;
+  submitting: (target?: ConversationTarget) => boolean;
+  setSubmitting: (submitting: boolean, target: ConversationTarget) => void;
   voicePhase: () => string;
   voiceThreadKey: () => string | undefined;
   setComposerError: (error: string | null, targetOverride?: ConversationTarget, cause?: unknown) => void;
@@ -390,7 +390,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   async function editQueuedMessage(delivery: QueueDelivery) {
     const agentId = deps.props.agent?.id;
     const serverId = deps.props.server?.id ?? "local";
-    if (!agentId || delivery.status !== "queued" || deps.submitting()) return;
+    if (!agentId || delivery.status !== "queued" || deps.submitting({ agentId, serverId })) return;
     if (deps.editingPendingSave()) return;
     if (deps.editingDeliveryId() && !(await cancelQueuedMessageEdit())) return;
     if (deps.props.agent?.id !== agentId || (deps.props.server?.id ?? "local") !== serverId) return;
@@ -413,7 +413,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         },
       }));
     };
-    deps.setSubmitting(true);
+    deps.setSubmitting(true, { agentId, serverId });
     try {
       if (editId)
         storeQueueEdit({
@@ -462,7 +462,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       );
       return;
     } finally {
-      deps.setSubmitting(false);
+      deps.setSubmitting(false, { agentId, serverId });
     }
     deps.clearConversationError({ agentId, serverId });
     deps.setComposerFocusRequest((current) => current + 1);
@@ -471,10 +471,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   }
 
   async function cancelQueuedMessageEdit() {
-    if (deps.submitting()) return false;
     const agentId = deps.editingAgentId() ?? deps.props.agent?.id;
     const serverId = deps.editingServerId() ?? deps.props.server?.id ?? "local";
     const target = agentId ? { agentId, serverId } : undefined;
+    if (deps.submitting(target)) return false;
     const editId = deps.editingEditId();
     const deliveryId = deps.editingDeliveryId();
     const queue = deps.props.queue;
@@ -484,7 +484,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       queue?.agentId === target.agentId &&
       queue.deliveries.find((item) => item.id === deliveryId)?.status !== "queued";
     if (target && editId && deliveryId && !unavailable) {
-      deps.setSubmitting(true);
+      deps.setSubmitting(true, target);
       try {
         await conversationRuntime().agent.editQueuedMessage(
           { agentId: target.agentId, action: "cancel", deliveryId, editId },
@@ -496,7 +496,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
           return false;
         }
       } finally {
-        deps.setSubmitting(false);
+        deps.setSubmitting(false, target);
       }
     }
     const backup = deps.editingDraftBackup();
@@ -578,7 +578,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const serverId = target?.serverId ?? deps.editingServerId() ?? deps.props.server?.id ?? "local";
     const deliveryId = target?.deliveryId ?? deps.editingDeliveryId();
     const draft = draftOverride ?? deps.currentDraft();
-    if (!agentId || !deliveryId || deps.submitting() || deps.attachmentBusy({ agentId, serverId })) return false;
+    if (!agentId || !deliveryId || deps.submitting({ agentId, serverId }) || deps.attachmentBusy({ agentId, serverId }))
+      return false;
     const editId = deps.editingEditId();
     if (
       !editId &&
@@ -616,7 +617,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     }
 
     stopTeamTyping();
-    deps.setSubmitting(true);
+    deps.setSubmitting(true, { agentId, serverId });
     deps.setComposerError(null, { agentId, serverId });
     if (editId && !hasPending) {
       try {
@@ -634,7 +635,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
           );
         }
       } catch (error) {
-        deps.setSubmitting(false);
+        deps.setSubmitting(false, { agentId, serverId });
         if (isQueueEditRejected(error) && deps.editingDeliveryId() === deliveryId) {
           endQueuedMessageEdit(null);
           return false;
@@ -671,7 +672,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         });
       } catch (error) {
         deps.setEditingPendingSave(null);
-        deps.setSubmitting(false);
+        deps.setSubmitting(false, { agentId, serverId });
         deps.setComposerError(t("composer.error.saveEditTryAgain"), { agentId, serverId }, error);
         return false;
       }
@@ -703,7 +704,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
           error,
         );
     } finally {
-      deps.setSubmitting(false);
+      deps.setSubmitting(false, { agentId, serverId });
     }
     if (!saved) return false;
     const savedTarget = { agentId, serverId };

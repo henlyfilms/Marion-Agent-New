@@ -153,6 +153,8 @@ export const messages = defineMessages("app", {
   "app.sessions.open.card": "Open the card in chat",
   "app.sessions.open.cloud": "Open on claude.ai",
   "app.sessions.open.missing": "Could not find this session in the chat. It may be deleted.",
+  "app.sessions.archived.title": "Restore this thread?",
+  "app.sessions.archived.description": "This thread is archived. Restore it to open it in the chat.",
   "app.settingsPage.title": "Your settings",
   "app.settingsPage.search": "Search settings",
   "app.settingsPage.searchPlaceholder": "Search settings…",
