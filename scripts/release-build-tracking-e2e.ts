@@ -79,10 +79,15 @@ const baseStatus: UpdateStatus = {
   errorCode: null,
 };
 
-async function openNotifier(shown: string[]) {
+async function openNotifier(shown: string[], notifications = { enabled: true }) {
   const store = createReleaseReadyNoticeStore(noticeFile);
   await Effect.runPromise(store.load());
-  return { store, notify: createReleaseReadyNotifier({ store, show: (version) => shown.push(version) }) };
+  const show = (version: string) => {
+    if (!notifications.enabled) return false;
+    shown.push(version);
+    return true;
+  };
+  return { store, notify: createReleaseReadyNotifier({ store, show }) };
 }
 
 try {
@@ -179,6 +184,15 @@ try {
   await restarted.notify({ ...baseStatus, phase: "available", availableVersion: "0.82.2" });
   assert.deepEqual(shown, ["0.82.1", "0.82.2"]);
   checks.push("a newer version gets its own single notice; the running version never does");
+
+  const notifications = { enabled: false };
+  const muted = await openNotifier(shown, notifications);
+  await muted.notify({ ...baseStatus, phase: "ready", availableVersion: "0.82.3", progress: 100 });
+  assert.deepEqual(shown, ["0.82.1", "0.82.2"]);
+  notifications.enabled = true;
+  await muted.notify({ ...baseStatus, phase: "ready", availableVersion: "0.82.3", progress: 100 });
+  assert.deepEqual(shown, ["0.82.1", "0.82.2", "0.82.3"]);
+  checks.push("a notice that notifications blocked is shown once they are on again");
 
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), JSON.stringify({ passed: true, checks }, null, 2));

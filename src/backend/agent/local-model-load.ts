@@ -1,7 +1,8 @@
-import { customProviderOfModel, savedCustomModelId } from "@marion/contracts/ipc";
+import { customProviderHarnessOf, customProviderOfModel, savedCustomModelId } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
+import { ollamaRootUrl } from "../ollama-http";
 import type { CustomProviderConfig } from "../opencode-config";
 import { getArray, getString } from "../protocol";
 
@@ -39,7 +40,8 @@ export function localModelTarget(
   if (!modelId) return null;
   const endpoint = customProviderOfModel(modelId, providers);
   if (!endpoint) return null;
-  const root = ollamaApiRoot(endpoint.baseUrl);
+  const root =
+    customProviderHarnessOf(endpoint) === "ollama" ? ollamaRootUrl(endpoint.baseUrl) : ollamaApiRoot(endpoint.baseUrl);
   if (root === null || !isLoopback(root)) return null;
   const model = endpoint.models.find(
     (entry) => savedCustomModelId(endpoint.id, endpoint.harness, entry.id) === modelId,

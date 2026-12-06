@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
+import { sourceText } from "@marion/i18n/source";
 import { Effect, Option, Schema } from "effect";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
 import {
@@ -273,7 +274,7 @@ function runCoderChild(
     child.once("close", (exitCode) =>
       settle(
         signal.aborted
-          ? Effect.fail(new Error("The coder run was stopped."))
+          ? Effect.fail(new Error(sourceText("error.agent.coderRunStopped")))
           : Effect.succeed({ exitCode, stdout: tail ? `${head}\n${tail}` : head, stderr }),
       ),
     );

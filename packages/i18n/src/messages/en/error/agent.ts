@@ -2,6 +2,8 @@ import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.agent", {
   "error.agent.coderWakeTitle": "Builder request paused",
+  "error.agent.coderRunStopped": "The Builder run was stopped.",
+  "error.agent.coderRunStoppedBeforeStart": "The Builder run was stopped before it started.",
   "error.agent.coderWakeStopped":
     "The Builder wake ended before launch. Ask your agent to resume request {requestId} if you still want this work.",
   "error.agent.coderWakeProviderUnavailable":

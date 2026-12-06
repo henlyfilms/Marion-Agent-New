@@ -1250,13 +1250,14 @@ if (!hasSingleInstanceLock) {
       const notifyReleaseReady = createReleaseReadyNotifier({
         store: built.releaseReadyNotice,
         show: (version) => {
-          if (!built.notificationPreference.get().desktopNotifications || !Notification.isSupported()) return;
+          if (!built.notificationPreference.get().desktopNotifications || !Notification.isSupported()) return false;
           const notification = new Notification({
             title: APP_DISPLAY_NAME,
             body: language.translate("notification.updateReady", { version }),
           });
           notification.on("click", reopenMainWindow);
           showRetainedNotification(notification);
+          return true;
         },
         onWriteFailed: (error) => logger.warn("Unable to save the update notice:", toLogValue(error)),
       });

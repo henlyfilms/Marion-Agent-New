@@ -45,12 +45,21 @@ export function cloudSupportFromHelp(help: string): boolean {
   return /(^|\s)--cloud(\s|,|=|$)/mu.test(help);
 }
 
+const GITHUB_REPOSITORY_PATH = /^\/?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/u;
+
+const GITHUB_REMOTE_PROTOCOLS: ReadonlySet<string> = new Set(["https:", "http:", "ssh:", "git+ssh:"]);
+
+function githubRemotePath(remote: string): string | null {
+  const scp = /^git@github\.com:(.*)$/iu.exec(remote);
+  if (scp) return scp[1] ?? null;
+  const url = URL.parse(remote);
+  if (url === null || !GITHUB_REMOTE_PROTOCOLS.has(url.protocol)) return null;
+  return url.hostname.toLowerCase() === "github.com" ? url.pathname : null;
+}
+
 export function repositoryFromRemote(remote: string): string | null {
-  const match =
-    /^(?:git@github\.com:|(?:https:\/\/|ssh:\/\/git@)github\.com\/)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/iu.exec(
-      remote.trim(),
-    );
-  return match?.[1] ?? null;
+  const path = githubRemotePath(remote.trim());
+  return path === null ? null : (GITHUB_REPOSITORY_PATH.exec(path)?.[1] ?? null);
 }
 
 function terminalText(raw: string): string {

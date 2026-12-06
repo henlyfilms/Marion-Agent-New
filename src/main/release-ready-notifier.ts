@@ -33,7 +33,7 @@ function installableReleaseVersion(status: UpdateStatus): string | null {
 
 export interface ReleaseReadyNotifierOptions {
   readonly store: ReleaseReadyNoticeStore;
-  readonly show: (version: string) => void;
+  readonly show: (version: string) => boolean;
   readonly onWriteFailed?: ((error: unknown) => void) | undefined;
 }
 
@@ -44,8 +44,8 @@ export function createReleaseReadyNotifier(
   return (status) => {
     const version = installableReleaseVersion(status);
     if (version === null || version === claimed) return Promise.resolve();
+    if (!options.show(version)) return Promise.resolve();
     claimed = version;
-    options.show(version);
     return Effect.runPromise(options.store.set({ notifiedVersion: version })).then(
       () => undefined,
       (error: unknown) => options.onWriteFailed?.(error),
