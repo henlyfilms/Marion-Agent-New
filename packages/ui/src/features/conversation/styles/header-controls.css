@@ -400,7 +400,7 @@
 
 .provider-model-layout {
   position: relative;
-  max-height: min(520px, calc(100dvh - 100px), var(--kb-popper-content-available-height, 520px));
+  height: min(520px, calc(100dvh - 100px), var(--kb-popper-content-available-height, 520px));
   display: flex;
   width: 100%;
   min-height: inherit;

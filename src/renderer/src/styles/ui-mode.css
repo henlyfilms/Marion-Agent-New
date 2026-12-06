@@ -5,6 +5,8 @@
 }
 
 .simple-shell {
+  --conversation-sidebar-open-width: clamp(280px, 26vw, 340px);
+
   position: relative;
   display: flex;
   grid-column: 1 / -1;
@@ -210,12 +212,27 @@
 }
 
 .simple-sidebar-scroll {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   padding: 0 var(--marion-space-2);
   scroll-padding-bottom: var(--simple-float-room);
+}
+
+.simple-sidebar .sidebar-selection-glider {
+  border-radius: var(--marion-radius-lg);
+  background: var(--marion-bg-control-active);
+}
+
+.simple-sidebar-scroll[data-selection-gliding] :is(.simple-pinned-item, .simple-bot-item) {
+  z-index: 1;
+}
+
+.simple-sidebar-scroll[data-selection-gliding] :is(.simple-bot-row, .simple-pinned-tile).is-selected {
+  background: transparent;
+  transition: none;
 }
 
 .simple-pinned-group {
@@ -305,8 +322,7 @@
   gap: 2px;
 }
 
-.simple-pinned-name,
-.simple-pinned-role {
+.simple-pinned-name {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -320,14 +336,31 @@
   line-height: var(--marion-leading-sm);
 }
 
-.simple-pinned-role {
+.simple-role-pill {
+  min-width: 0;
   padding: 0 var(--marion-space-1);
+  overflow: hidden;
   border: 1px solid var(--marion-border);
   border-radius: var(--marion-radius-xs);
   background: var(--marion-hover);
   color: var(--marion-text-readable);
   font-size: var(--marion-text-sm);
+  font-weight: var(--marion-weight-regular);
   line-height: var(--marion-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.simple-pinned-role {
+  max-width: calc(100% + var(--marion-space-2));
+  margin-inline: calc(var(--marion-space-1) * -1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.simple-bot-role {
+  flex: 0 100 auto;
 }
 
 .simple-sidebar.is-collapsed .simple-pinned-copy {
@@ -612,6 +645,8 @@
 }
 
 .simple-bot-name {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1218,7 +1253,10 @@
 
 /* Classic model + effort pill bar ABOVE the composer */
 .simple-shell[data-ui-mode="simple"]
-.composer-stack:has(> :not(.agent-queue-slot), > .agent-queue-slot > .agent-queue-slot-inner > *) {
+.composer-stack:has(> :not(.agent-queue-slot), > .agent-queue-slot > .agent-queue-slot-inner > *),
+.composer-stack:has(> :not(.agent-queue-slot), > .agent-queue-slot > .agent-queue-slot-inner > *):has(
+  ~ .simple-composer-runtime-bar
+) {
   margin-bottom: var(--marion-space-2);
   padding-bottom: 0;
 }
@@ -1236,12 +1274,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--marion-space-2);
-}
-
-.simple-composer-runtime-bar button {
-  border-radius: var(--marion-radius-pill);
-  background: var(--marion-bg-surface);
-  border: 1px solid var(--marion-border-strong);
 }
 
 .simple-effort-select {
@@ -1416,6 +1448,8 @@ html:active-view-transition-type(ui-mode-swap)::view-transition-new(root) {
 /* iPhone / Mobile single-pane push/back layout (<= 700px) */
 @media (max-width: 700px) {
   .simple-shell {
+    --conversation-sidebar-open-width: 0px;
+
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
 

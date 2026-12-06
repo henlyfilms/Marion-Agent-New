@@ -217,6 +217,7 @@ const Layout = createSimpleContext({
     return {
       leftPanelWidth,
       setLeftPanelWidth,
+      leftPanelAutoCompact,
       leftPanelCompact,
       leftPanelNarrow,
       setSidebarCollapsed,

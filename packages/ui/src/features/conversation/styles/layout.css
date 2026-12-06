@@ -10,15 +10,48 @@
     padding-inline-end var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1),
     --side-panel-reveal var(--panel-resize-duration, var(--marion-duration-overlay)) cubic-bezier(0.22, 1, 0.36, 1);
   --conversation-column-width: clamp(1440px, 65vw, 1920px);
+  --conversation-stable-room: calc(100cqw - var(--conversation-sidebar-open-width, 0px) - 24px);
+  --conversation-stable-on: max(0, sign(var(--conversation-stable-room) - 720px));
+  --conversation-stable-width: max(
+    720px,
+    min(var(--conversation-column-width), 100cqw - 2 * (var(--conversation-sidebar-open-width, 0px) + 12px))
+  );
+  --conversation-stable-start: max(
+    (100cqw - var(--conversation-stable-width)) /
+    2,
+    var(--conversation-sidebar-open-width, 0px) +
+    12px
+  );
 }
 
 .conversation-panel > .conversation-scroll > :is(.virtual-chat-list, .conversation-live) {
-  max-width: var(--conversation-column-width);
-  margin-inline: auto;
+  --conversation-stable-offset: calc(
+    max(0px, var(--conversation-stable-start) - 100cqw + 12px + 100%) *
+    var(--conversation-stable-on)
+  );
+
+  width: auto;
+  max-width: min(
+    100% -
+    var(--conversation-stable-offset),
+    var(--conversation-stable-width) +
+    (1 - var(--conversation-stable-on)) *
+    100%
+  );
+  margin-inline: var(--conversation-stable-offset) 0;
 }
 
 .conversation-panel > .composer-wrap {
-  padding-inline: max(var(--marion-space-1-5), calc((100% - var(--conversation-column-width) - 12px) / 2));
+  padding-inline: max(
+      var(--marion-space-1-5),
+      (var(--conversation-stable-start) - 6px - 100cqw + 100%) *
+      var(--conversation-stable-on)
+    )
+    max(
+      var(--marion-space-1-5),
+      (100cqw - var(--conversation-stable-start) - var(--conversation-stable-width) - 6px) *
+      var(--conversation-stable-on)
+    );
 }
 
 .conversation-panel[data-settings-panel]:where(:not(.browser-panel-active)) > .composer-wrap {

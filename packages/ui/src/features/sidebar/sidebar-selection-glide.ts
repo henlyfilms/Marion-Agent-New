@@ -14,14 +14,19 @@ function visibleRow(element: Element | null): HTMLElement | null {
   return element instanceof HTMLElement && element.isConnected && element.offsetHeight > 0 ? element : null;
 }
 
+export interface SidebarSelectionGlideOptions {
+  activeSelector?: string;
+  rowOf?: (container: HTMLElement, key: string) => HTMLElement | null;
+}
+
 function placeGlider(host: HTMLElement, target: DOMRect): HTMLElement {
   const box = host.getBoundingClientRect();
   const glider = document.createElement("div");
   glider.className = GLIDER_CLASS;
   glider.setAttribute("aria-hidden", "true");
   Object.assign(glider.style, {
-    top: `${target.top - box.top}px`,
-    left: `${target.left - box.left}px`,
+    top: `${target.top - box.top - host.clientTop + host.scrollTop}px`,
+    left: `${target.left - box.left - host.clientLeft + host.scrollLeft}px`,
     width: `${target.width}px`,
     height: `${target.height}px`,
   });
@@ -29,8 +34,14 @@ function placeGlider(host: HTMLElement, target: DOMRect): HTMLElement {
   return glider;
 }
 
-export function createSidebarSelectionGlide(host: () => HTMLElement | undefined, selection: () => string) {
+export function createSidebarSelectionGlide(
+  host: () => HTMLElement | undefined,
+  selection: () => string,
+  options: SidebarSelectionGlideOptions = {},
+) {
+  const activeSelector = options.activeSelector ?? ACTIVE_ROW;
   let previousRow: HTMLElement | null = null;
+  let previousKey = "";
   let handoffTimer = 0;
 
   function glide(container: HTMLElement, from: DOMRect, row: HTMLElement): void {
@@ -63,10 +74,12 @@ export function createSidebarSelectionGlide(host: () => HTMLElement | undefined,
 
   createEffect(
     () => [host(), selection()] as const,
-    ([container]) => {
-      const row = visibleRow(container?.querySelector(ACTIVE_ROW) ?? null);
-      const from = previousRow;
+    ([container, key]) => {
+      const row = visibleRow(container?.querySelector(activeSelector) ?? null);
+      const from =
+        previousRow?.isConnected || !container || !options.rowOf ? previousRow : options.rowOf(container, previousKey);
       previousRow = row;
+      previousKey = key;
       if (!container || !row || !from || from === row || typeof row.animate !== "function") return;
       if (prefersReducedMotion()) return;
       const running = container.querySelector<HTMLElement>(`:scope > .${GLIDER_CLASS}`);

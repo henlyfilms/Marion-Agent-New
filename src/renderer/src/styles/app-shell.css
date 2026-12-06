@@ -6,6 +6,7 @@
 .app-frame {
   --left-header-height: 38px;
   --server-rail-width: 64px;
+  --conversation-sidebar-open-width: var(--left-panel-open-width, 280px);
 
   position: relative;
   display: grid;
@@ -24,6 +25,8 @@
 }
 
 .app-frame-with-server-rail {
+  --conversation-sidebar-open-width: calc(var(--server-rail-width) + var(--left-panel-open-width, 280px));
+
   grid-template-columns: var(--server-rail-width) var(--left-panel-width, 280px) 0 minmax(0, 1fr);
 }
 

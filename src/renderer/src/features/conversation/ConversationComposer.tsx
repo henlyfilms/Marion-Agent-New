@@ -80,7 +80,6 @@ import {
 } from "solid-js";
 import { appPort } from "../../app-port";
 import { registerEditSurface } from "../../edit-commands";
-import { useLayout } from "../../layout";
 import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "../../send-shortcut-preference";
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
@@ -233,8 +232,6 @@ export function ConversationComposer() {
     builderLocation,
     changeBuilderLocation,
   } = useConversationViewScope();
-  const layout = useLayout();
-  const simpleMode = () => layout.uiMode() === "simple";
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
   const localEndpoints = useCustomProviders();
   const voicePhase = () =>
@@ -1012,7 +1009,7 @@ export function ConversationComposer() {
             )}
           </ComposerStackCard>
         </div>
-        <Show when={simpleMode() && !channel && props.agent}>
+        <Show when={!channel && props.agent}>
           {(agent) => {
             const effortOptions = createMemo(() => {
               const option = findModelOption(

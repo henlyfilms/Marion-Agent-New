@@ -45,6 +45,7 @@ import { PrivateChatBadge } from "@marion/ui/features/agents/PrivateChatBadge";
 import { sidebarSectionResolver } from "@marion/ui/features/sidebar/sidebar-agent-order";
 import { withoutUnpinnedExecutive } from "@marion/ui/features/sidebar/sidebar-pins";
 import { stripMarkdownPreview } from "@marion/ui/features/sidebar/sidebar-preview-text";
+import { createSidebarSelectionGlide } from "@marion/ui/features/sidebar/sidebar-selection-glide";
 import {
   SIDEBAR_CHAT_ORDER_LABEL,
   SIDEBAR_CHAT_ORDERS,
@@ -54,7 +55,7 @@ import {
 import { createSidebarPendingStore } from "@marion/ui/features/sidebar/stores/pending-store";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
@@ -84,7 +85,11 @@ import {
   simpleFolderAgents,
   simpleFolderLabel,
 } from "./simple-sidebar-order";
-import { createSimpleReorder } from "./simple-sidebar-reorder";
+import { createSimpleReorder, reorderItemRects, slideReorderItems } from "./simple-sidebar-reorder";
+
+const SECTION_SLIDE_MS = 420;
+const SECTION_SLIDE_WAIT_MS = 1500;
+const SIMPLE_SELECTED_ROW = ":is(.simple-bot-row, .simple-pinned-tile).is-selected";
 
 function accountInitials(account: OwnerProfile): string {
   const source = (account.name || "M").trim();
@@ -237,7 +242,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
 
   const assignAgentFolder = (agentId: string, sectionId: string | null) => {
     if (layoutSectionOf(agentId) === sectionId) return;
-    void persistLayout([{ type: "assign", agentId, sectionId }]);
+    slideAfter(() => void persistLayout([{ type: "assign", agentId, sectionId }]));
   };
 
   const movePinnedAgent = (move: SimpleSidebarMove) => {
@@ -296,6 +301,37 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   });
 
   const activeAgentId = () => (channels.state.selectedId ? "" : (activeAgent()?.id ?? ""));
+
+  let pendingSlide: { before: Map<string, DOMRect>; until: number } | undefined;
+  const slideAfter = (change: () => void) => {
+    if (scrollElement)
+      pendingSlide = { before: reorderItemRects(scrollElement), until: performance.now() + SECTION_SLIDE_WAIT_MS };
+    change();
+  };
+  createEffect(
+    () => `${pinnedAgents().map((agent) => agent.id)}|${visibleListedIds()}`,
+    () => {
+      const slide = pendingSlide;
+      if (!slide || !scrollElement) return;
+      pendingSlide = undefined;
+      if (performance.now() <= slide.until) slideReorderItems(scrollElement, slide.before, SECTION_SLIDE_MS);
+    },
+  );
+
+  const selectionKey = () => {
+    if (windowPage.page() !== "agents") return "";
+    const channelId = channels.state.selectedId;
+    return channelId ? `channel:${channelId}` : activeAgentId();
+  };
+  createSidebarSelectionGlide(() => scrollElement, selectionKey, {
+    activeSelector: SIMPLE_SELECTED_ROW,
+    rowOf: (container, key) =>
+      key
+        ? container.querySelector<HTMLElement>(
+            `[data-reorder-id="${CSS.escape(key)}"] :is(.simple-bot-row, .simple-pinned-tile)`,
+          )
+        : null,
+  });
 
   const openAgent = (agentId: string) => {
     channels.close();
@@ -378,8 +414,8 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               data-cuelume-tap="toggle"
               onSelect={() => {
                 const ref = { kind: "agent" as const, id: agent.id };
-                if (explicitPinned()) unpinSidebarItem(ref);
-                else pinSidebarItem(ref);
+                const pinned = explicitPinned();
+                slideAfter(() => (pinned ? unpinSidebarItem(ref) : pinSidebarItem(ref)));
               }}
             >
               <Show when={explicitPinned()} fallback={<Pin class="agent-context-icon size-4" aria-hidden="true" />}>
@@ -515,6 +551,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           <span class="simple-bot-text simple-collapse-fade">
             <span class="simple-bot-title">
               <span class="simple-bot-name">{agent.name}</span>
+              <Show when={agent.title.trim()}>
+                {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
+              </Show>
               <Show when={agent.privateChat}>
                 <PrivateChatBadge />
               </Show>
@@ -642,7 +681,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                     value={currentOrder()}
                     onChange={(value: string) => {
                       const order = SIDEBAR_CHAT_ORDERS.find((candidate) => candidate === value);
-                      if (order) layout.setSidebarChatOrder(order);
+                      if (order) slideAfter(() => layout.setSidebarChatOrder(order));
                     }}
                   >
                     <For each={SIDEBAR_CHAT_ORDERS}>
@@ -718,7 +757,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                       agent,
                       () => pinnedAgents().map((item) => item.id),
                       movePinnedAgent,
-                      () => false,
+                      () => !props.collapsed(),
                       "simple-pinned-item",
                       <ContextMenu.Root modal={false}>
                         <ContextMenu.Trigger
@@ -737,7 +776,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                           <span class="simple-pinned-copy simple-collapse-fade">
                             <span class="simple-pinned-name">{agent.name}</span>
                             <Show when={agent.title.trim()}>
-                              {(role) => <span class="simple-pinned-role">{role()}</span>}
+                              {(role) => <span class="simple-role-pill simple-pinned-role">{role()}</span>}
                             </Show>
                           </span>
                         </ContextMenu.Trigger>
