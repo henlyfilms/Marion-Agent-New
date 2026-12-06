@@ -145,6 +145,8 @@
   --marion-bg-control: #f7f6f3;
   --marion-bg-control-hover: #ebe8e3;
   --marion-bg-control-active: #e4e1dc;
+  --marion-rail-current-bg: var(--marion-accent-soft);
+  --marion-rail-current-text: var(--marion-accent-text);
   --marion-tabs-bar-bg: #e7e4df;
   --marion-tabs-pill-bg: #f7f6f3;
   --marion-bg-overlay: rgba(239, 237, 233, 0.92);

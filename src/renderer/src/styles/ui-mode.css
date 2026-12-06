@@ -1335,6 +1335,19 @@
   gap: var(--marion-space-2);
 }
 
+.simple-composer-runtime-skeleton {
+  height: var(--marion-control-md);
+  border-radius: var(--marion-radius-pill);
+}
+
+.simple-composer-model-skeleton {
+  width: 148px;
+}
+
+.simple-composer-effort-skeleton {
+  width: 88px;
+}
+
 .simple-effort-select {
   display: inline-flex;
   align-items: center;

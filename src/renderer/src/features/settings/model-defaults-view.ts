@@ -3,6 +3,7 @@ import {
   type ClientAgentModelOption,
   type ClientAgentSummary,
   isKnownAgentProvider,
+  type ModelDefaultProvider,
   type ModelDefaults,
   modelLabelOrId,
   providerDefaultEffort,
@@ -23,6 +24,12 @@ export const EFFORT_LABEL = {
   max: "provider.effort.max",
   ultra: "provider.effort.ultra",
 } as const satisfies Record<AgentReasoningEffort, AppTextKey>;
+
+const BUILDER_EFFORT_PROVIDERS: ReadonlySet<ModelDefaultProvider> = new Set(["codex", "claude"]);
+
+export function builderTakesEffort(provider: ModelDefaultProvider): boolean {
+  return BUILDER_EFFORT_PROVIDERS.has(provider);
+}
 
 export function createModelDefaults(): () => ModelDefaults | null {
   const [defaults, setDefaults] = createSignal<ModelDefaults | null>(null);
