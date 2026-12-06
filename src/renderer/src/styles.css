@@ -67,6 +67,7 @@
 @import "@marion/ui/features/window/page-header.css";
 @import "@marion/ui/features/window/page-rail.css";
 @import "./features/window/window.css";
+@import "./features/window/theme-toggle.css";
 @import "./features/files/library.css";
 @import "./features/crm/crm-page.css";
 @import "@marion/ui/features/settings/opencode-key-dialog.css";

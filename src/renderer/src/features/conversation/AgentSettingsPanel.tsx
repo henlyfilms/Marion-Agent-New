@@ -293,6 +293,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         state.instructions.open = false;
         state.skills.open = false;
         state.skills.reopenAfterMarketplace = false;
+        state.linuxComputer.open = false;
       });
       void tableCalls()
         .listTables()
@@ -598,7 +599,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           />
         )}
       </Show>
-      <Show when={draft.linuxComputer.open && props.localHost}>
+      <Show when={draft.linuxComputer.open && props.localHost ? props.agent.id : null} keyed>
         <AgentLinuxComputerView
           agentId={props.agent.id}
           agentName={props.agent.name}

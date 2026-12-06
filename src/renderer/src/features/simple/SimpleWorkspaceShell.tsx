@@ -2,8 +2,9 @@ import type { OwnerProfile } from "@marion/contracts/ipc";
 import { Button, ChevronLeft } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createSignal, onCleanup, type ParentProps, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, type ParentProps, Show } from "solid-js";
 import { useLayout } from "../../layout";
+import { CONVERSATION_MIN_WIDTH } from "../../layout-constants";
 import { usePlatform } from "../../platform";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
@@ -19,6 +20,18 @@ export type SimpleWorkspaceShellProps = ParentProps<{
   initialLoading?: boolean;
   after?: JSX.Element;
 }>;
+
+const SIMPLE_SIDEBAR_MIN_WIDTH = 280;
+const SIMPLE_SIDEBAR_MAX_WIDTH = 340;
+const SIMPLE_SIDEBAR_VIEWPORT_SHARE = 0.26;
+
+function simpleSidebarCrowdsChat(windowWidth: number): boolean {
+  const sidebarWidth = Math.min(
+    SIMPLE_SIDEBAR_MAX_WIDTH,
+    Math.max(SIMPLE_SIDEBAR_MIN_WIDTH, windowWidth * SIMPLE_SIDEBAR_VIEWPORT_SHARE),
+  );
+  return windowWidth - sidebarWidth < CONVERSATION_MIN_WIDTH;
+}
 
 export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const { t } = useText();
@@ -43,11 +56,29 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   const settingsOpen = () => windowPageKind(props.windowPage) === "settings";
   const fullPageOpen = () => pageOpen() && !settingsOpen();
   const mobileDetailShown = () => mobileChatOpen() || pageOpen();
-  const collapsed = () => !mobileLayout() && layout.leftPanelNarrow();
+  const [autoCompact, setAutoCompact] = createSignal(
+    typeof window !== "undefined" && simpleSidebarCrowdsChat(window.innerWidth),
+  );
+  const [expandedOverCompact, setExpandedOverCompact] = createSignal(false);
+  if (typeof window !== "undefined") {
+    const onResize = () => setAutoCompact(simpleSidebarCrowdsChat(window.innerWidth));
+    window.addEventListener("resize", onResize);
+    onCleanup(() => window.removeEventListener("resize", onResize));
+  }
+  createEffect(autoCompact, (compact) => {
+    if (!compact) setExpandedOverCompact(false);
+  });
+  const collapsed = () => !mobileLayout() && (layout.leftPanelCollapsed() || (autoCompact() && !expandedOverCompact()));
   const isDarwin = () => platform.appInfo()?.platform === "darwin";
 
   const toggleCollapse = () => {
-    layout.setSidebarCollapsed(!collapsed());
+    if (collapsed()) {
+      layout.setSidebarCollapsed(false);
+      setExpandedOverCompact(autoCompact());
+      return;
+    }
+    if (autoCompact()) setExpandedOverCompact(false);
+    else layout.setSidebarCollapsed(true);
   };
 
   createExitGhost({ open: fullPageOpen, element: () => pageViewElement });
