@@ -1682,6 +1682,11 @@
   display: none;
 }
 
+.wfn-tab-row[data-single] .agent-threads-tab.ui-sliding-tabs-trigger {
+  justify-content: center;
+  padding-inline: var(--marion-space-2);
+}
+
 .wfn-tab-row > .tab-shape {
   --tab-shape-fill: var(--marion-bg-frame);
 
