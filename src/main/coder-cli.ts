@@ -4,6 +4,7 @@ import { delimiter, isAbsolute, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Option, Schema } from "effect";
+import { coderActivityFromLines } from "../backend/agent/coder-activity";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
 import {
   HEADLESS_CLAUDE_ENVIRONMENT,
@@ -114,7 +115,10 @@ const decodeClaudeResult = Schema.decodeUnknownOption(ClaudeResultLine);
 
 function usageOf(provider: CoderProvider, model: string | null, lines: readonly unknown[]): CoderRunUsage | null {
   const reading = coderUsageFromLines(provider, model, lines);
-  return reading ? { model: reading.model, context: reading.context, usage: reading.usage } : null;
+  const activity = coderActivityFromLines(provider, lines);
+  const shown = activity.length > 0 ? { activity } : {};
+  if (reading) return { model: reading.model, context: reading.context, usage: reading.usage, ...shown };
+  return activity.length > 0 ? { model: null, context: null, usage: null, activity } : null;
 }
 
 export function jsonLine(line: string): unknown[] {
@@ -141,7 +145,13 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
     const unfinished = unfinishedSubagents(provider, lines);
     const subagents = unfinished.length > 0 ? { unfinishedSubagents: unfinished } : {};
     if (!result)
-      return { text: lines.length > 0 ? "" : stdout.trim(), sessionId: null, error: null, usage: null, ...subagents };
+      return {
+        text: lines.length > 0 ? "" : stdout.trim(),
+        sessionId: null,
+        error: null,
+        usage: usageOf(provider, model, lines),
+        ...subagents,
+      };
     const text = result.result ?? "";
     return {
       text,

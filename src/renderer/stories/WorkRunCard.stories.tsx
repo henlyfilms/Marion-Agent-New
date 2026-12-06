@@ -34,6 +34,18 @@ const WORKING: ConversationWorkRun = {
   },
 };
 
+const ACTIVITY: NonNullable<ConversationWorkRun["activity"]> = [
+  { id: "note-1", kind: "note", detail: "I start by finding the scene loaders and running the tests.", status: "done" },
+  { id: "tool-1", kind: "search", detail: "loadScene", status: "done" },
+  { id: "tool-2", kind: "read", detail: "scenes/loader.ts", status: "done" },
+  { id: "tool-3", kind: "command", detail: "Run the scene tests", status: "failed" },
+  { id: "tool-4", kind: "command", detail: "Install the missing test dependency", status: "done" },
+  { id: "tool-5", kind: "command", detail: "Run the scene tests again", status: "done" },
+  { id: "note-2", kind: "note", detail: "Two loaders point at removed files. I fix both now.", status: "done" },
+  { id: "tool-6", kind: "edit", detail: "scenes/mystery.ts", status: "done" },
+  { id: "tool-7", kind: "edit", detail: "scenes/hq.ts", status: "running" },
+];
+
 const DONE: ConversationWorkRun = {
   ...WORKING,
   id: "b2c3d4e5",
@@ -132,6 +144,17 @@ type Story = StoryObj<typeof meta>;
 export const Working: Story = {};
 
 export const Done: Story = { args: { run: DONE } };
+
+export const WorkingWithActivity: Story = { args: { run: { ...WORKING, activity: ACTIVITY } } };
+
+export const DoneWithActivity: Story = {
+  args: {
+    run: {
+      ...DONE,
+      activity: ACTIVITY.map((entry) => ({ ...entry, status: entry.status === "running" ? "done" : entry.status })),
+    },
+  },
+};
 
 export const CloudStarted: Story = { args: { run: CLOUD_STARTED } };
 

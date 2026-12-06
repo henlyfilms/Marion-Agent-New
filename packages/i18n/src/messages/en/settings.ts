@@ -198,10 +198,8 @@ export const messages = defineMessages("settings", {
   "settings.sendShortcut.modEnterMac": "⌘Enter to send",
   "settings.sendShortcut.modEnterWin": "Ctrl+Enter to send",
   "settings.showAgentSteps.title": "Show agent steps",
-  "settings.showAgentSteps.description": "Open the thinking, tool steps and memory changes of each turn by default.",
-  "settings.inlineNarration.title": "Show progress notes in chat",
-  "settings.inlineNarration.description":
-    "Show the short notes an agent writes while it works as separate chat lines. Work cards and replies stay the same.",
+  "settings.showAgentSteps.description":
+    "Open the tool steps of each teammate in a channel by default. In a chat, select the steps line under an answer to see them.",
   "settings.compactMessageActions.title": "Compact message actions",
   "settings.compactMessageActions.description":
     "Show React, Reply and More beside a message, and the time between messages. When this is off, every action and the time show under each message.",

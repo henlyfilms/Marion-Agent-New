@@ -27,6 +27,7 @@ import { type AgentStepsTrace, createWorkTraceOpener, WorkTraceButton } from "./
 import { createClock, timeOf, useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
 import { useWorkCardLabel, WorkCardCollapse, WorkCardHeader, type WorkCardState } from "./WorkCard";
+import { WorkRunActivityFeed } from "./WorkRunActivity";
 
 const BUILDER_ROLE = { kind: "builder" } as const;
 
@@ -117,6 +118,8 @@ function StepIcon(props: { kind: ConversationWorkRunStepKind }) {
 
 const VISIBLE_STEPS_COLLAPSED = 4;
 
+const LEADING_STEP_KINDS: ReadonlySet<ConversationWorkRunStepKind> = new Set(["start", "launch-repo", "launch-folder"]);
+
 export function WorkRunCard(props: WorkRunCardProps) {
   const { t } = useText();
   const cardLabel = useWorkCardLabel();
@@ -140,6 +143,9 @@ export function WorkRunCard(props: WorkRunCardProps) {
   const olderSteps = () => props.run.steps.slice(0, -VISIBLE_STEPS_COLLAPSED);
   const recentSteps = () => (hasCollapsedSteps() ? props.run.steps.slice(-VISIBLE_STEPS_COLLAPSED) : props.run.steps);
   const olderStepsId = createUniqueId();
+  const activity = () => props.run.activity ?? [];
+  const leadingSteps = () => props.run.steps.filter((step) => LEADING_STEP_KINDS.has(step.kind));
+  const trailingSteps = () => props.run.steps.filter((step) => !LEADING_STEP_KINDS.has(step.kind));
   const stepRow = (step: ConversationWorkRunStep) => (
     <li class="work-run-step" data-kind={step.kind}>
       <span class="work-run-step-provider">{providerName()}</span>
@@ -225,7 +231,22 @@ export function WorkRunCard(props: WorkRunCardProps) {
         state={STATE[props.run.status]}
         status={statusText(t, props.run, elapsed())}
       />
-      <Show when={props.run.steps.length > 0}>
+      <Show when={activity().length > 0}>
+        <div class="work-run-feed" data-activity="">
+          <ol class="work-run-steps">
+            <For each={leadingSteps()} keyed={(step) => step.id}>
+              {(step) => stepRow(step())}
+            </For>
+          </ol>
+          <WorkRunActivityFeed activity={activity()} live={running()} />
+          <ol class="work-run-steps">
+            <For each={trailingSteps()} keyed={(step) => step.id}>
+              {(step) => stepRow(step())}
+            </For>
+          </ol>
+        </div>
+      </Show>
+      <Show when={activity().length === 0 && props.run.steps.length > 0}>
         <div class="work-run-feed">
           <Show when={hasCollapsedSteps()}>
             <Button

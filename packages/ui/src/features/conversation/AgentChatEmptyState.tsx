@@ -112,13 +112,7 @@ function SampleTurnLoop(props: { agent: AgentProfile; prompt: string; skillName:
               </div>
               <Show when={shownSteps().length > 0}>
                 <div class="agent-chat-empty-row">
-                  <AgentActivityIndicator
-                    agent={props.agent}
-                    label={AGENT_ACTIVITY_LABELS[0]}
-                    detail={detail()}
-                    steps={shownSteps()}
-                    stepsOpenByDefault
-                  />
+                  <AgentActivityIndicator agent={props.agent} label={AGENT_ACTIVITY_LABELS[0]} detail={detail()} />
                 </div>
               </Show>
             </div>

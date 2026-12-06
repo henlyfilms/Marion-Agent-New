@@ -5,6 +5,7 @@ import {
   BUILDER_LOCATIONS,
   type BuilderLocation,
   type ConversationWorkRun,
+  type ConversationWorkRunActivity,
   type ConversationWorkRunContext,
   type ConversationWorkRunUsage,
   isComposioUrl,
@@ -71,7 +72,15 @@ export const coderRequestSchema = z.strictObject({
     .describe(
       "An absolute path, or the name of one of your folders. For a folder outside your workspace and folders, the owner gets a card to give it to you.",
     ),
-  model: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .max(INPUT_LIMITS.identifier)
+    .optional()
+    .describe(
+      "Model id, such as claude-opus-5-5 or claude-sonnet-5-5 for claude, gpt-6.2-sol for codex, gemini-4-neon for gemini. Use the model the owner names; leave unset for the owner's default.",
+    ),
   effort: z.enum(CODER_EFFORTS).optional().describe("Leave unset to use the owner's default effort for this provider."),
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
 });
@@ -187,7 +196,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, and Gemini CLI has no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
+      "Start a Builder: Claude Code, Codex or Gemini does coding, audit or research work in one of your folders. Required: provider, prompt and folder (or location cloud with repo). Use this, never your own subagent tools, for project work; start several runs for parallel parts. The run shows in the chat as a Builder card, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, and Gemini CLI has no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
       location: z
@@ -272,6 +281,7 @@ export interface CoderRunUsage {
   model: string | null;
   context: ConversationWorkRunContext | null;
   usage: ConversationWorkRunUsage | null;
+  activity?: readonly ConversationWorkRunActivity[] | undefined;
 }
 
 export interface CoderRunReport {
@@ -667,7 +677,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         const progress = (usage: CoderRunUsage) => {
           if (done) return;
           latest = usage;
-          context.showWorkRun(withRunUsage(card, usage, decision.model));
+          context.showWorkRun(withRunUsage(card, usage, decision.model, context.redact));
         };
         const recovery: CoderRecovery = { threadId: context.executionThreadId, turnId: params.turnId, card, handoff };
         const finished: CoderFinished = (report, checkpoint) => {
@@ -682,7 +692,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                 )
               : undefined;
           const completion = {
-            card: endWorkRun(card, {
+            card: endWorkRun(withRunActivity(card, endActivity(report.usage, latest), context.redact), {
               status: report.status,
               error: report.status === "failed" && report.error ? context.redact(report.error) : null,
               model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
@@ -801,13 +811,40 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   return marionToolFailure(lastRefusal ?? "No approved coder has verified capacity for this request.");
 });
 
-function withRunUsage(card: ConversationWorkRun, usage: CoderRunUsage, requested: string): ConversationWorkRun {
-  return {
-    ...card,
-    model: shownCoderModel(requested, usage.model),
-    ...(usage.context ? { context: usage.context } : {}),
-    ...(usage.usage ? { usage: usage.usage } : {}),
-  };
+function withRunUsage(
+  card: ConversationWorkRun,
+  usage: CoderRunUsage,
+  requested: string,
+  redact: (text: string) => string,
+): ConversationWorkRun {
+  return withRunActivity(
+    {
+      ...card,
+      model: shownCoderModel(requested, usage.model),
+      ...(usage.context ? { context: usage.context } : {}),
+      ...(usage.usage ? { usage: usage.usage } : {}),
+    },
+    usage.activity,
+    redact,
+  );
+}
+
+function withRunActivity(
+  card: ConversationWorkRun,
+  activity: readonly ConversationWorkRunActivity[] | undefined,
+  redact: (text: string) => string,
+): ConversationWorkRun {
+  if (!activity || activity.length === 0) return card;
+  return { ...card, activity: activity.map((entry) => ({ ...entry, detail: redact(entry.detail) })) };
+}
+
+function endActivity(
+  report: CoderRunUsage | null,
+  latest: CoderRunUsage | null,
+): readonly ConversationWorkRunActivity[] | undefined {
+  const final = report?.activity ?? [];
+  const live = latest?.activity ?? [];
+  return final.length >= live.length && final.length > 0 ? final : live.length > 0 ? live : undefined;
 }
 
 function shownCoderModel(requested: string, reported: string | null): string {
