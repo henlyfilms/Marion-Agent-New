@@ -1,12 +1,10 @@
-import { foreignProvider, isKnownAgentProvider } from "@marion/contracts/agent-providers";
+import { isKnownAgentProvider } from "@marion/contracts/agent-providers";
 import {
   type AgentModelId,
   type AgentProviderRef,
   type AgentReasoningEffort,
-  agentNextProviderAccountId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   providerDisplayName,
-  workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
 import { Button, PanelRight } from "@marion/ui";
 import { reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
@@ -18,7 +16,6 @@ import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversatio
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useLayout } from "../../layout";
-import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { useHandsOffEntry } from "../hands-off/hands-off-entry";
 import { useConversationViewScope } from "./conversation-scope";
 
@@ -36,21 +33,13 @@ import { useText } from "@marion/ui/text";
 export function ConversationHeader() {
   const { t } = useText();
   const layout = useLayout();
-  const localEndpoints = useCustomProviders();
   const simpleMode = () => layout.uiMode() === "simple";
   const {
     activeRightPanel,
     agentActivity,
     channel,
-    fastMode,
-    ultrafast,
-    fastModeChange,
-    builderLocation,
-    changeBuilderLocation,
     props,
     runningTurnRuntime,
-    selectAndConfirmModel,
-    selectAndConfirmReasoning,
     setActiveRightPanel,
     settingsModel,
     settingsProvider,
@@ -150,42 +139,9 @@ export function ConversationHeader() {
           title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
           onSettingsIntent={() => void loadAgentSettingsPanel()}
           onOpenSettings={() => setActiveRightPanel("settings")}
-          builderLocation={
-            channel
-              ? undefined
-              : { value: builderLocation(), onChange: (location) => void changeBuilderLocation(location) }
-          }
           onOpenChat={openMainChat()}
           titleSelected={titleSelected()}
           pendingModel={pendingModel()}
-          modelPicker={{
-            provider: settingsProvider(),
-            foreignProvider: props.agent ? foreignProvider(props.agent.provider) : undefined,
-            value: settingsModel(),
-            reasoningEffort: settingsReasoning(),
-            modelOptions: props.modelOptions,
-            agentStatus: props.agentStatus,
-            runtimeStatuses: props.providerRuntimeStatuses,
-            customProviders: props.customProviders,
-            customAgents: props.customAgents,
-            onDownloadProvider: props.onDownloadProvider,
-            onCancelProviderDownload: props.onCancelProviderDownload,
-            onConnectProvider: props.onConnectProvider,
-            canConnectProvider: props.canConnectProvider,
-            onManageProviders: props.onManageProviders,
-            onOpen: localEndpoints.refreshLocalModels,
-            disabledReason: t("conversation.header.modelsUnavailable"),
-            accountChoice: true,
-            providerAccountId: props.agent ? agentNextProviderAccountId(props.agent) : undefined,
-            workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
-            accountUsage: props.accountUsage,
-            onChange: (model, provider, accountId, effort) =>
-              void selectAndConfirmModel(model, provider, accountId, effort),
-            onReasoningEffortChange: (effort) => void selectAndConfirmReasoning(effort),
-            fastMode: fastMode(),
-            ultrafast: ultrafast(),
-            onFastModeChange: fastModeChange(),
-          }}
           threads={
             <Show when={props.threads}>
               {(threads) => (

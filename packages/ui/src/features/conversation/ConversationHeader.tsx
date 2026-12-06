@@ -18,7 +18,7 @@ import { modelPickerFit } from "./model-picker-fit";
 export interface ConversationHeaderProps {
   agent: AgentProfile | null | undefined;
   title?: JSX.Element | undefined;
-  modelPicker: ComponentProps<typeof ProviderModelPicker>;
+  modelPicker?: ComponentProps<typeof ProviderModelPicker> | undefined;
   builderLocation?: BuilderLocationSelectProps | undefined;
   pendingModel?: ConversationHeaderPendingModel | undefined;
   onSettingsIntent: () => void;
@@ -174,9 +174,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
             );
           }}
         </Show>
-        <Show when={props.agent}>
-          <ProviderModelPicker {...props.modelPicker} />
-        </Show>
+        <Show when={props.agent && props.modelPicker}>{(picker) => <ProviderModelPicker {...picker()} />}</Show>
         <Show when={props.agent && props.builderLocation}>
           {(location) => <BuilderLocationSelect {...location()} triggerClass="conversation-builder-location" />}
         </Show>
