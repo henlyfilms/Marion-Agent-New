@@ -9,7 +9,7 @@
   width: var(--side-panel-width, 380px);
   height: var(--left-header-height, 38px);
   min-width: 0;
-  padding: 0 var(--marion-space-2);
+  padding: 0 var(--marion-space-2) 0 var(--marion-space-3);
 }
 
 .side-panel-toggle-slot {
@@ -186,7 +186,7 @@
 }
 
 .side-panel-tab-select:focus-visible {
-  box-shadow: var(--marion-focus-ring);
+  box-shadow: inset var(--marion-focus-ring);
   outline: none;
 }
 

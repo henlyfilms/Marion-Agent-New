@@ -24,3 +24,9 @@
   first bot's computer. The view stops loading screen images while it is hidden or covered.
 - Show the full role of pinned bots in Advanced mode on up to two lines. Before, roles such as
   "Research partner" were cut off.
+- Show the full role of each bot in the Simple sidebar list. A long role moves to its own line
+  under the name, so the name and time stay readable.
+- Show "Marion Agent" in full at the top of the Simple sidebar, also on a narrow window.
+- Remove the empty space above the "Hidden" folder in the Simple sidebar.
+- Show your full name at the bottom of the Simple sidebar at its narrowest width.
+- Keep the outline of the open side-panel tab clear of the panel edge.

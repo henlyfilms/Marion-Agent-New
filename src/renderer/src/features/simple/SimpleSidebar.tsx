@@ -625,13 +625,15 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           {agentAvatar(agent, status)}
           <span class="simple-bot-text simple-collapse-fade">
             <span class="simple-bot-title">
-              <span class="simple-bot-name">{agent.name}</span>
-              <Show when={agent.title.trim()}>
-                {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
-              </Show>
-              <Show when={agent.privateChat}>
-                <PrivateChatBadge />
-              </Show>
+              <span class="simple-bot-heading">
+                <span class="simple-bot-name">{agent.name}</span>
+                <Show when={agent.title.trim()}>
+                  {(role) => <span class="simple-role-pill simple-bot-role">{role()}</span>}
+                </Show>
+                <Show when={agent.privateChat}>
+                  <PrivateChatBadge />
+                </Show>
+              </span>
               <Show when={activityTime(agent)}>{(time) => <span class="simple-bot-time">{time()}</span>}</Show>
             </span>
             <span class="simple-bot-preview">{previewText(agent, status.state())}</span>
