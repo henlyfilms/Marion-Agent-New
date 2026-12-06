@@ -184,6 +184,12 @@ describe("checkCoderModel", () => {
     expect(normalizeCoderModel("codex", " GPT-6.2-Sol ")).toBe("gpt-6.2-sol");
   });
 
+  it("accepts a well-formed id when the model list only has aliases", () => {
+    expect(checkCoderModel("claude", "Opus 5.5", ["opus", "sonnet[1m]", "default"])).toEqual({
+      model: "claude-opus-5-5",
+    });
+  });
+
   it("refuses an older Claude id that is not a current model and lists the current ids", () => {
     const check = checkCoderModel("claude", "claude-opus-4-5", CLAUDE_MODELS);
     expect(check).toEqual({ refusal: expect.stringContaining("claude-opus-5-5, claude-sonnet-5-5") });

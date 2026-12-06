@@ -9,6 +9,8 @@ import {
   type ConversationWorkRunContext,
   type ConversationWorkRunUsage,
   isComposioUrl,
+  WORK_RUN_ACTIVITY_DETAIL_LIMIT,
+  workRunText,
 } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Result, Schema, Semaphore } from "effect";
@@ -528,11 +530,9 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     context.coderModels?.(requested.provider) ?? [],
     coderDefaults,
   );
-  if ("refusal" in modelCheck) {
-    if (parked) yield* discard();
-    return marionToolFailure(modelCheck.refusal);
-  }
-  const input = modelCheck.model === undefined ? requested : { ...requested, model: modelCheck.model };
+  if ("refusal" in modelCheck && !parked) return marionToolFailure(modelCheck.refusal);
+  const input =
+    "model" in modelCheck && modelCheck.model !== undefined ? { ...requested, model: modelCheck.model } : requested;
   yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
   const primary = decideCoderRun(input, context.providerState(input.provider, input.model), coderDefaults);
   if (primary.kind === "refuse" && primary.reason !== "limited") {
@@ -705,13 +705,16 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                 )
               : undefined;
           const completion = {
-            card: endWorkRun(withRunActivity(card, endActivity(report.usage, latest), context.redact), {
-              status: report.status,
-              error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-              model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
-              context: report.usage?.context ?? latest?.context ?? null,
-              usage: report.usage?.usage ?? latest?.usage ?? null,
-            }),
+            card: endWorkRun(
+              withRunActivity(card, endActivity(report.usage, latest, report.status === "completed"), context.redact),
+              {
+                status: report.status,
+                error: report.status === "failed" && report.error ? context.redact(report.error) : null,
+                model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
+                context: report.usage?.context ?? latest?.context ?? null,
+                usage: report.usage?.usage ?? latest?.usage ?? null,
+              },
+            ),
             text: context.redact(coderReportText(report, handoff, continuationRoutes !== undefined)),
             ...(continuationRoutes ? { continuationRoutes } : {}),
           };
@@ -848,16 +851,25 @@ function withRunActivity(
   redact: (text: string) => string,
 ): ConversationWorkRun {
   if (!activity || activity.length === 0) return card;
-  return { ...card, activity: activity.map((entry) => ({ ...entry, detail: redact(entry.detail) })) };
+  return {
+    ...card,
+    activity: activity.map((entry) => ({
+      ...entry,
+      detail: workRunText(redact(entry.detail), WORK_RUN_ACTIVITY_DETAIL_LIMIT),
+    })),
+  };
 }
 
 function endActivity(
   report: CoderRunUsage | null,
   latest: CoderRunUsage | null,
+  completed: boolean,
 ): readonly ConversationWorkRunActivity[] | undefined {
   const final = report?.activity ?? [];
   const live = latest?.activity ?? [];
-  return final.length >= live.length && final.length > 0 ? final : live.length > 0 ? live : undefined;
+  const chosen = final.length >= live.length && final.length > 0 ? final : live.length > 0 ? live : undefined;
+  const settled = completed ? "done" : "failed";
+  return chosen?.map((entry) => (entry.status === "running" ? { ...entry, status: settled } : entry));
 }
 
 function shownCoderModel(requested: string, reported: string | null): string {

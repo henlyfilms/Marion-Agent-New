@@ -83,10 +83,17 @@ export function checkCoderModel(
     return {
       refusal: `"${requested}" is not a ${label} model. Current ${label} models: ${known.join(", ") || fallback}. ${choices}`,
     };
-  if (known.length === 0 || known.some((entry) => modelBase(entry.toLowerCase()) === modelBase(model)))
+  const listed = known.filter(
+    (entry) =>
+      /\d/u.test(modelBase(entry.toLowerCase())) && coderModelFits(provider, normalizeCoderModel(provider, entry)),
+  );
+  if (
+    listed.length === 0 ||
+    listed.some((entry) => modelBase(normalizeCoderModel(provider, entry)) === modelBase(model))
+  )
     return { model };
   return {
-    refusal: `${label} has no current model "${requested}". Current ${label} models: ${known.join(", ")}. ${choices}`,
+    refusal: `${label} has no current model "${requested}". Current ${label} models: ${listed.join(", ")}. ${choices}`,
   };
 }
 

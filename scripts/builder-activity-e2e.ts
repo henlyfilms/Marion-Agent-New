@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -253,12 +254,24 @@ try {
       '---\nname: Lean tests\ndescription: "Run only the tests for changed files."\n---\n\nRun the narrowest tests.\n',
     );
     mkdirSync(join(skills, "empty"), { recursive: true });
-    const found = readBuilderSkills(skills);
-    assert.deepEqual(
-      found.map((skill) => [skill.name, skill.description]),
-      [["Lean tests", "Run only the tests for changed files."]],
+    const elsewhere = join(root, "linked-skill");
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(
+      join(elsewhere, "SKILL.md"),
+      "---\r\nname: Linked\r\ndescription: >\r\n  Folded line one\r\n  and line two.\r\n---\r\n\r\nLinked body.\r\n",
     );
-    assert.deepEqual(readBuilderSkills(join(root, "missing")), []);
+    symlinkSync(elsewhere, join(skills, "linked"));
+    mkdirSync(join(skills, "pipe"), { recursive: true });
+    execFileSync("mkfifo", [join(skills, "pipe", "SKILL.md")]);
+    const found = await Effect.runPromise(readBuilderSkills(skills));
+    assert.deepEqual(
+      found.map((skill) => [skill.name, skill.description, skill.body]),
+      [
+        ["Lean tests", "Run only the tests for changed files.", "Run the narrowest tests."],
+        ["Linked", "Folded line one and line two.", "Linked body."],
+      ],
+    );
+    assert.deepEqual(await Effect.runPromise(readBuilderSkills(join(root, "missing"))), []);
     for (const provider of ["claude", "codex", "gemini"] as const) {
       const command = coderCommand({
         provider,
@@ -270,7 +283,8 @@ try {
       });
       const text = command.args.join("\n");
       assert.ok(text.includes(BUILDER_BASE_RULE), `${provider} misses the Builder base.`);
-      assert.ok(text.includes(join(skills, "lean-tests", "SKILL.md")), `${provider} misses the skill path.`);
+      for (const body of ["Run the narrowest tests.", "Linked body."])
+        assert.ok(text.includes(body), `${provider} misses a Builder skill.`);
     }
     return { skills: found.length };
   });

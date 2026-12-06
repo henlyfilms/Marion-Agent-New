@@ -321,26 +321,28 @@ export class CoderRelay implements CoderHost {
       this.#mcpConfigFile(run),
       (mcpConfigFile) => {
         resumedFrom = resumeId();
-        const live = progress ? liveCoderProgress(run, progress) : undefined;
         const skillsDirectory = this.#builderSkillsDirectory;
-        const builderSkills = skillsDirectory ? readBuilderSkills(skillsDirectory) : [];
-        const skillDirs = skillsDirectory && builderSkills.length > 0 ? [skillsDirectory] : [];
-        return this.#runner
-          .run(
-            coderCommand({
-              ...run,
-              resumeId: resumedFrom,
-              mcpConfigFile,
-              addDirs: run.provider === "claude" ? [...run.addDirs, ...skillDirs] : [],
-              builderSkills,
-              fullAccess: this.#fullAccess(),
-              environment: this.#environment(),
-            }),
-            run.folder,
-            controller.signal,
-            live?.onStdout,
-          )
-          .pipe(Effect.ensuring(Effect.sync(() => live?.stop())));
+        return (skillsDirectory ? readBuilderSkills(skillsDirectory) : Effect.succeed([])).pipe(
+          Effect.flatMap((builderSkills) => {
+            const live = progress ? liveCoderProgress(run, progress) : undefined;
+            return this.#runner
+              .run(
+                coderCommand({
+                  ...run,
+                  resumeId: resumedFrom,
+                  mcpConfigFile,
+                  addDirs: run.provider === "claude" ? run.addDirs : [],
+                  builderSkills,
+                  fullAccess: this.#fullAccess(),
+                  environment: this.#environment(),
+                }),
+                run.folder,
+                controller.signal,
+                live?.onStdout,
+              )
+              .pipe(Effect.ensuring(Effect.sync(() => live?.stop())));
+          }),
+        );
       },
       (mcpConfigFile) =>
         mcpConfigFile === null
@@ -508,6 +510,7 @@ export function liveCoderProgress(
   let stopped = false;
   const show = () => {
     if (stopped) return;
+    if (usagePending && !meter.reading()) usagePending = false;
     const at = now();
     const usageDue = usagePending && (usageShownAt === null || at - usageShownAt >= LIVE_USAGE_INTERVAL_MS);
     const activityWait = shownAt === null ? 0 : LIVE_ACTIVITY_INTERVAL_MS - (at - shownAt);
@@ -535,14 +538,18 @@ export function liveCoderProgress(
   };
   return {
     onStdout: (chunk) => {
-      const lines = (partial + chunk).split("\n");
-      partial = (lines.pop() ?? "").slice(-PARTIAL_LINE_LIMIT);
-      for (const line of lines)
-        for (const value of jsonLine(line)) {
-          usagePending = meter.feed(value) || usagePending;
-          activityPending = activity.feed(value) || activityPending;
-        }
-      show();
+      try {
+        const lines = (partial + chunk).split("\n");
+        partial = (lines.pop() ?? "").slice(-PARTIAL_LINE_LIMIT);
+        for (const line of lines)
+          for (const value of jsonLine(line)) {
+            usagePending = meter.feed(value) || usagePending;
+            activityPending = activity.feed(value) || activityPending;
+          }
+        show();
+      } catch (error) {
+        logger.warn("Could not read a Builder's output.", { error });
+      }
     },
     stop: () => {
       stopped = true;
