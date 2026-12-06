@@ -1,3 +1,4 @@
+import { MARION_STATS_WRAPPED_LIMITS } from "@marion/contracts/ipc";
 import { describe, expect, it } from "vitest";
 import { computeMarionAgentDetail, computeMarionWrapped } from "./marion-stats-detail";
 import { computeMarionStats, type StatsRecords, type StatsRun, type StatsUsage } from "./marion-stats-summary";
@@ -122,5 +123,80 @@ describe("stats wrapped", () => {
     expect(codex).toMatchObject({ turns: 1, messagesSent: 1, skillLoads: 1 });
     expect(wrapped.agents.map((agent) => agent.key)).toEqual(["agent-1", "agent-2"]);
     expect(wrapped.streak).toEqual({ current: 1, longest: 1, activeDays: 1 });
+  });
+});
+
+const DAY = 86_400_000;
+
+describe("stats agent detail activity", () => {
+  it("counts active days and peaks only from sent messages and Builder runs, as the summary does", () => {
+    const base = records();
+    const detail = computeMarionAgentDetail(
+      {
+        ...base,
+        usage: [...base.usage, { ...chat("codex", 10, 10), at: AT - 2 * DAY }],
+        runs: [],
+      },
+      "agent-1",
+      { range: "7d", timeZone: "UTC", now: NOW },
+    );
+    const summary = computeMarionStats({ ...base, runs: [] }, { range: "7d", timeZone: "UTC", now: NOW });
+    expect(detail.activeDays).toBe(1);
+    expect(detail.hourCounts.reduce((sum, count) => sum + count, 0)).toBe(1);
+    expect(detail.activeDays).toBe(summary.totals.activeDays);
+  });
+});
+
+describe("stats wrapped limits", () => {
+  it("drops the oldest rows when it truncates", () => {
+    const base = records();
+    const oldModels = Array.from({ length: MARION_STATS_WRAPPED_LIMITS.rows }, (_, index) => ({
+      ...chat("codex", 1, 1),
+      at: AT - DAY,
+      model: `old-${index}`,
+    }));
+    const wrapped = computeMarionWrapped(
+      { ...base, messages: [], runs: [], skillLoads: [], usage: [...oldModels, chat("claude", 5, 5)] },
+      { from: "2026-12-01", to: "2026-12-03", timeZone: "UTC", now: NOW },
+    );
+    expect(wrapped.truncated).toBe(true);
+    expect(wrapped.rows).toHaveLength(MARION_STATS_WRAPPED_LIMITS.rows);
+    expect(wrapped.rows.at(-1)).toMatchObject({ date: "2026-12-03", provider: "claude" });
+    expect(wrapped.rows[0]?.date).toBe("2026-12-02");
+  });
+
+  it("counts the current streak up to today when the range ends later", () => {
+    const base = records();
+    const wrapped = computeMarionWrapped(
+      { ...base, runs: [{ ...builder("completed"), at: AT - DAY }] },
+      { from: "2026-12-01", to: "2026-12-10", timeZone: "UTC", now: NOW },
+    );
+    expect(wrapped.streak).toEqual({ current: 2, longest: 2, activeDays: 2 });
+  });
+
+  it("keeps every row's agent in the capped agent list", () => {
+    const count = MARION_STATS_WRAPPED_LIMITS.agents + 3;
+    const identities = Array.from({ length: count }, (_, index) => ({
+      key: `agent-${index}`,
+      agentId: `agent-${index}`,
+      name: `Agent ${String(index).padStart(4, "0")}`,
+      label: "",
+      avatar: null,
+      imported: false,
+    }));
+    const wrapped = computeMarionWrapped(
+      {
+        ...records(),
+        identities,
+        messages: [],
+        runs: [],
+        skillLoads: [],
+        usage: identities.map((identity) => ({ ...chat("codex", 1, 1), agent: identity.key })),
+      },
+      { from: "2026-12-01", to: "2026-12-03", timeZone: "UTC", now: NOW },
+    );
+    const kept = new Set(wrapped.agents.map((agent) => agent.key));
+    expect(wrapped.agents).toHaveLength(MARION_STATS_WRAPPED_LIMITS.agents);
+    expect(wrapped.rows.every((row) => kept.has(row.agentKey))).toBe(true);
   });
 });

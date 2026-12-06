@@ -188,12 +188,13 @@ function emptyProvider(provider: string): MarionStatsProvider {
   };
 }
 
-export function statsProviderRows(
-  providers: readonly MarionStatsProvider[],
-  showOpenCode: boolean,
-): MarionStatsProvider[] {
-  const rows = providers.filter(
-    (provider) => provider.provider !== OPENCODE || (showOpenCode && provider.tokens.total + provider.runs > 0),
+export function statsProviderShown(provider: string, tokens: number, runs: number): boolean {
+  return provider !== OPENCODE || tokens + runs > 0;
+}
+
+export function statsProviderRows(providers: readonly MarionStatsProvider[]): MarionStatsProvider[] {
+  const rows = providers.filter((provider) =>
+    statsProviderShown(provider.provider, provider.tokens.total, provider.runs),
   );
   if (!rows.some((provider) => provider.provider === OLLAMA)) rows.push(emptyProvider(OLLAMA));
   return rows

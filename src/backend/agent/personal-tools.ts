@@ -71,7 +71,7 @@ export const coderRequestSchema = z.strictObject({
       "An absolute path, or the name of one of your folders. For a folder outside your workspace and folders, the owner gets a card to give it to you.",
     ),
   model: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
-  effort: z.enum(CODER_EFFORTS).optional(),
+  effort: z.enum(CODER_EFFORTS).optional().describe("Leave unset to use the owner's default effort for this provider."),
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
 });
 
@@ -186,7 +186,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
+      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, and Gemini CLI has no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
       location: z

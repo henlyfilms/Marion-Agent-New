@@ -16,6 +16,7 @@ export function BuilderModelsPane(props: { resizer?: JSX.Element }) {
       {props.resizer}
       <div class="side-panel-form-pane-scroll">
         <p class="side-panel-form-pane-note">{t("conversation.sidePanel.builders.description")}</p>
+        <p class="side-panel-form-pane-note">{t("settings.models.builderNote")}</p>
         <Show when={editor.state.defaults}>
           {(defaults) => (
             <ItemGroup class="settings-modal-card">

@@ -235,7 +235,7 @@ import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
-import { CODER_DEFAULTS, coderDefaultsFrom, decideCoderRun } from "./agent/coder-relay-rules";
+import { CODER_DEFAULTS, coderDefaultsFrom, coderEffortFor, decideCoderRun } from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
@@ -7072,7 +7072,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       kind: "coder",
       provider,
       model: entry.request.model ?? chosen.model,
-      effort: entry.request.effort ?? chosen.effort,
+      effort: entry.request.effort === undefined ? chosen.effort : coderEffortFor(provider, entry.request.effort),
       title: sourceText("error.agent.coderWakeTitle"),
       folder,
       step: { kind: "start", detail: folder },

@@ -444,6 +444,8 @@ export const messages = defineMessages("settings", {
   "settings.models.defaultProvider.description": "Agents that follow the default model use this provider.",
   "settings.models.provider.title": "{provider}",
   "settings.models.provider.description": "Default model and effort for {provider} chats and Builder runs.",
+  "settings.models.builderNote":
+    "Builders use a default model only from their own provider, else Claude Opus 5.5, GPT-6.2 Sol or Gemini 4 Neon. Claude Code takes Low to Max effort and Codex takes Minimal to Extra high. Gemini CLI has no effort setting. Other levels use the nearest one.",
   "settings.models.model": "Model",
   "settings.models.effort": "Effort",
   "settings.models.quotaFallback.title": "Quota fallback",
