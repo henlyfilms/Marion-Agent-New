@@ -1,6 +1,7 @@
 import type { AppLogoVariant } from "@marion/brand";
 import type { AgentModelId, AgentProviderId, AppSetupState, DesktopPlatform } from "@marion/contracts/ipc";
 import { Button, ErrorReference } from "@marion/ui";
+import { useHiddenProviders } from "@marion/ui/components/provider-visibility";
 import { useText } from "@marion/ui/text";
 import { createEffect, createSignal, createStore, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
@@ -51,7 +52,11 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     openingServer: null,
   });
   const [screenElement, setScreenElement] = createSignal<HTMLElement | undefined>();
-  const providers = createSetupProviders(props, undefined, { includeFree: () => state.path !== "plan" });
+  const hiddenProviders = useHiddenProviders();
+  const freeOffered = () => !hiddenProviders().includes(FREE_PROVIDER);
+  const providers = createSetupProviders(props, undefined, {
+    includeFree: () => freeOffered() && state.path !== "plan",
+  });
   const next = createSetupNext(providers);
   const nextReasonId = createUniqueId();
   const computerAvatar = createOnboardingAvatarVariant(onboardingSessionSeed(), "computer");
@@ -79,7 +84,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
   createEffect(
     () => {
       const free = option(FREE_PROVIDER);
-      return free?.state === "not-installed" && free.runtimeStatus?.phase === "not-downloaded";
+      return freeOffered() && free?.state === "not-installed" && free.runtimeStatus?.phase === "not-downloaded";
     },
     (missing) => {
       if (!missing || freeDownloadRequested) return;
@@ -335,7 +340,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
                         disabled={busy()}
                         loading={busy()}
                         reason={blockedReason()}
-                        onStartFree={startFree}
+                        onStartFree={freeOffered() ? startFree : undefined}
                         onUsePlan={usePlan}
                       />
                     }
@@ -396,7 +401,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
                   </p>
                 )}
               </Show>
-              <Show when={state.step === "plan"}>
+              <Show when={state.step === "plan" && freeOffered()}>
                 <Button type="button" variant="ghost" disabled={busy()} onClick={startFree}>
                   {t("onboarding.choice.startFreeInstead")}
                 </Button>

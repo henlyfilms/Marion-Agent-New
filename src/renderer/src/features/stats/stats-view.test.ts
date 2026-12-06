@@ -1,4 +1,5 @@
-import { statsBarIndex, statsBarLayout, statsShares } from "@marion/ui/features/stats/stats-view";
+import type { MarionStatsProvider } from "@marion/contracts/ipc";
+import { statsBarIndex, statsBarLayout, statsProviderRows, statsShares } from "@marion/ui/features/stats/stats-view";
 import { describe, expect, it } from "vitest";
 
 describe("stats provider shares", () => {
@@ -29,5 +30,47 @@ describe("stats bar layout", () => {
     expect(statsBarIndex(299, 300, 30, layout)).toBe(29);
     expect(statsBarIndex(-20, 300, 30, layout)).toBe(0);
     expect(statsBarIndex(150, 300, 30, null)).toBe(15);
+  });
+});
+
+const provider = (id: string, total: number): MarionStatsProvider => ({
+  provider: id,
+  runs: total ? 1 : 0,
+  chatTurns: total ? 1 : 0,
+  builderRuns: 0,
+  completed: 0,
+  failed: 0,
+  stopped: 0,
+  completionRate: null,
+  tokens: { input: total, output: 0, total },
+  durationMs: 0,
+});
+
+describe("stats provider rows", () => {
+  const providers = [
+    provider("claude", 39),
+    provider("codex", 27),
+    provider("antigravity", 34),
+    provider("opencode", 1),
+  ];
+
+  it("sorts by share of tokens and shows Ollama instead of hidden OpenCode", () => {
+    expect(statsProviderRows(providers, false).map((row) => row.provider)).toEqual([
+      "claude",
+      "antigravity",
+      "codex",
+      "ollama",
+    ]);
+  });
+
+  it("shows OpenCode only when it is turned on and has usage", () => {
+    expect(statsProviderRows(providers, true).map((row) => row.provider)).toEqual([
+      "claude",
+      "antigravity",
+      "codex",
+      "opencode",
+      "ollama",
+    ]);
+    expect(statsProviderRows([provider("opencode", 0)], true).map((row) => row.provider)).toEqual(["ollama"]);
   });
 });

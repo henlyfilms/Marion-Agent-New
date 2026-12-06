@@ -295,7 +295,12 @@ import { decodeLocalMemorySnapshot, decodeWorkloadSettings } from "./local-memor
 import { decodeMacAccessResult, decodeMacAccessState, decodeMacAutomationResults } from "./mac-automation-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
-import { decodeMarionStatsImportResult, decodeMarionStatsSummary } from "./marion-stats-decoding";
+import {
+  decodeMarionStatsAgentDetail,
+  decodeMarionStatsImportResult,
+  decodeMarionStatsSummary,
+  decodeMarionStatsWrapped,
+} from "./marion-stats-decoding";
 import {
   decodePasswordManagerChange,
   decodePasswordManagerResponse,
@@ -819,6 +824,8 @@ const marionApi: MarionDesktopApi = {
   marionStats: bridgeGroup(IPC_ENDPOINTS.marionStats, {
     importStats: decodeMarionStatsImportResult,
     summary: decodeMarionStatsSummary,
+    agentDetail: decodeMarionStatsAgentDetail,
+    wrapped: decodeMarionStatsWrapped,
     memory: decodeLocalMemorySnapshot,
     workloadSettings: decodeWorkloadSettings,
     setWorkloadSettings: decodeWorkloadSettings,

@@ -31,10 +31,15 @@ export interface ImportedStatsRows {
   importedAt: string | null;
 }
 
+export type LocalStatsTurnRole = "chat" | "reporter";
+
 interface LocalStatsMessage {
   agentId: string;
   at: number;
   kind: "user" | "assistant";
+  provider: string;
+  model: string;
+  role: LocalStatsTurnRole;
 }
 
 interface LocalStatsTurn {
@@ -46,6 +51,23 @@ interface LocalStatsTurn {
   at: number;
   input: number;
   output: number;
+  role: LocalStatsTurnRole;
+  status: string | null;
+  durationMs: number | null;
+}
+
+interface LocalStatsSkillLoad {
+  agentId: string;
+  at: number;
+  provider: string;
+  model: string;
+  role: LocalStatsTurnRole;
+}
+
+interface LocalTurnFacts {
+  role: LocalStatsTurnRole;
+  status: string | null;
+  durationMs: number | null;
 }
 
 interface LocalStatsWorkRun {
@@ -65,6 +87,7 @@ export interface LocalStatsRows {
   messages: LocalStatsMessage[];
   turns: LocalStatsTurn[];
   workRuns: LocalStatsWorkRun[];
+  skillLoads: LocalStatsSkillLoad[];
   since: string | null;
 }
 
@@ -78,6 +101,34 @@ const WORK_RUNS_SQL = `
   FROM projection_thread_messages AS message
   JOIN projection_threads AS thread ON thread.thread_id = message.thread_id
   WHERE message.item_type = 'work_run'`;
+
+const TURN_FACTS_SQL = `
+  SELECT turn.turn_id, turn.status, turn.started_at, turn.completed_at, side.thread_id AS task_thread
+  FROM projection_turns AS turn
+  LEFT JOIN projection_agent_threads AS side ON side.thread_id = turn.thread_id`;
+
+const SESSION_ROLES_SQL = `
+  SELECT session.id, side.thread_id AS task_thread
+  FROM projection_provider_sessions AS session
+  LEFT JOIN projection_agent_threads AS side ON side.thread_id = session.thread_id`;
+
+const SKILL_LOADS_SQL =
+  "SELECT agent_id, session_id, turn_id, provider, model, occurred_at FROM agent_usage_skill_loads";
+
+function roleOf(row: DynamicRecord): LocalStatsTurnRole {
+  return optionalStringColumn(row, "task_thread") === null ? "chat" : "reporter";
+}
+
+function turnFacts(row: DynamicRecord): LocalTurnFacts {
+  const started = Date.parse(requiredStringColumn(row, "started_at"));
+  const completedAt = optionalStringColumn(row, "completed_at");
+  const completed = completedAt === null ? Number.NaN : Date.parse(completedAt);
+  return {
+    role: roleOf(row),
+    status: requiredStringColumn(row, "status"),
+    durationMs: Number.isFinite(started) && Number.isFinite(completed) ? Math.max(0, completed - started) : null,
+  };
+}
 
 const WORK_RUN_PROVIDERS: Readonly<Record<string, string>> = { gemini: "antigravity" };
 
@@ -267,6 +318,14 @@ export class MarionStatsStore {
   readLocal(): LocalStatsRows {
     const db = this.#options.database.connection;
     const since = databaseRow(db.prepare("SELECT applied_at FROM schema_migrations WHERE version = 15").get());
+    const facts = new Map<string, LocalTurnFacts>();
+    for (const row of databaseRows(db.prepare(TURN_FACTS_SQL).all()))
+      facts.set(requiredStringColumn(row, "turn_id"), turnFacts(row));
+    const sessionRoles = new Map<string, LocalStatsTurnRole>();
+    for (const row of databaseRows(db.prepare(SESSION_ROLES_SQL).all()))
+      sessionRoles.set(requiredStringColumn(row, "id"), roleOf(row));
+    const roleFor = (sessionId: string, turnId: string): LocalStatsTurnRole =>
+      facts.get(turnId)?.role ?? sessionRoles.get(sessionId) ?? "chat";
     const messages: LocalStatsMessage[] = [];
     const turns = new Map<string, LocalStatsTurn>();
     const turnFor = (row: DynamicRecord, at: number) => {
@@ -278,7 +337,20 @@ export class MarionStatsStore {
       const key = JSON.stringify([agentId, sessionId, turnId, provider, model]);
       let turn = turns.get(key);
       if (!turn) {
-        turn = { agentId, sessionId, turnId, provider, model, at, input: 0, output: 0 };
+        const known = facts.get(turnId);
+        turn = {
+          agentId,
+          sessionId,
+          turnId,
+          provider,
+          model,
+          at,
+          input: 0,
+          output: 0,
+          role: roleFor(sessionId, turnId),
+          status: known?.status ?? null,
+          durationMs: known?.durationMs ?? null,
+        };
         turns.set(key, turn);
       } else if (at < turn.at) turn.at = at;
       return turn;
@@ -293,7 +365,14 @@ export class MarionStatsStore {
       const kind = requiredStringColumn(row, "kind");
       if (kind === "turn") turnFor(row, at);
       else if (kind === "user" || kind === "assistant")
-        messages.push({ agentId: requiredStringColumn(row, "agent_id"), at, kind });
+        messages.push({
+          agentId: requiredStringColumn(row, "agent_id"),
+          at,
+          kind,
+          provider: requiredStringColumn(row, "provider"),
+          model: requiredStringColumn(row, "model"),
+          role: roleFor(requiredStringColumn(row, "session_id"), requiredStringColumn(row, "turn_id")),
+        });
     }
     for (const row of databaseRows(
       db
@@ -312,10 +391,24 @@ export class MarionStatsStore {
     const workRuns = databaseRows(db.prepare(WORK_RUNS_SQL).all())
       .map(workRun)
       .filter((run): run is LocalStatsWorkRun => run !== null);
+    const skillLoads = databaseRows(db.prepare(SKILL_LOADS_SQL).all()).flatMap((row): LocalStatsSkillLoad[] => {
+      const at = Date.parse(requiredStringColumn(row, "occurred_at"));
+      if (!Number.isFinite(at)) return [];
+      return [
+        {
+          agentId: requiredStringColumn(row, "agent_id"),
+          at,
+          provider: requiredStringColumn(row, "provider"),
+          model: requiredStringColumn(row, "model"),
+          role: roleFor(requiredStringColumn(row, "session_id"), requiredStringColumn(row, "turn_id")),
+        },
+      ];
+    });
     return {
       messages,
       turns: [...turns.values()],
       workRuns,
+      skillLoads,
       since: since ? requiredStringColumn(since, "applied_at") : null,
     };
   }

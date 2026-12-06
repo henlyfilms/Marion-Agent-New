@@ -390,7 +390,15 @@ import type {
   SetMarionLifeKeyInput,
   SetMarionLifeOptionsInput,
 } from "./ipc-marion-life";
-import type { MarionStatsImportResult, MarionStatsInput, MarionStatsSummary } from "./ipc-marion-stats";
+import type {
+  MarionStatsAgentDetail,
+  MarionStatsAgentInput,
+  MarionStatsImportResult,
+  MarionStatsInput,
+  MarionStatsSummary,
+  MarionStatsWrapped,
+  MarionStatsWrappedInput,
+} from "./ipc-marion-stats";
 import type { McpAccessSnapshot, SetMcpAccessInput } from "./ipc-mcp-access";
 import type {
   CancelMcpSignInInput,
@@ -878,6 +886,8 @@ export const IPC_ENDPOINTS = {
   marionStats: {
     importStats: request<undefined, MarionStatsImportResult | null>()("marion-stats:import"),
     summary: request<MarionStatsInput, MarionStatsSummary>()("marion-stats:summary"),
+    agentDetail: request<MarionStatsAgentInput, MarionStatsAgentDetail>()("marion-stats:agent-detail"),
+    wrapped: request<MarionStatsWrappedInput, MarionStatsWrapped>()("marion-stats:wrapped"),
     memory: request<undefined, LocalMemorySnapshot>()("marion-stats:memory"),
     workloadSettings: request<undefined, WorkloadSettings>()("marion-stats:workload-settings"),
     setWorkloadSettings: request<WorkloadSettings, WorkloadSettings>()("marion-stats:set-workload-settings"),

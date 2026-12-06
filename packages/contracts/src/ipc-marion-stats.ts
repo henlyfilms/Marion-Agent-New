@@ -153,3 +153,109 @@ export interface MarionStatsImportResult {
   linkedAgents: number;
   downloadFile: string | null;
 }
+
+export const MARION_STATS_ROLES = ["chat", "reporter", "builder"] as const;
+export type MarionStatsRole = (typeof MARION_STATS_ROLES)[number];
+
+export const MARION_STATS_WRAPPED_LIMITS = {
+  rows: 50_000,
+  agents: MARION_STATS_LIMITS.agents,
+  days: MARION_STATS_LIMITS.days,
+} as const;
+
+export interface MarionStatsAgentInput extends MarionStatsInput {
+  key: string;
+}
+
+export interface MarionStatsUse {
+  turns: number;
+  tokens: MarionStatsTokens;
+  durationMs: number;
+}
+
+export interface MarionStatsAgentRole extends MarionStatsUse {
+  role: MarionStatsRole;
+}
+
+export interface MarionStatsAgentProvider extends MarionStatsUse {
+  provider: string;
+}
+
+export interface MarionStatsAgentModel extends MarionStatsUse {
+  provider: string;
+  model: string;
+  label: string;
+}
+
+export interface MarionStatsAgentDetail {
+  key: string;
+  range: MarionStatsRange;
+  from: string;
+  to: string;
+  generatedAt: number;
+  turns: number;
+  userMessages: number;
+  totalMessages: number;
+  tokens: MarionStatsTokens;
+  durationMs: number;
+  completed: number;
+  finished: number;
+  completionRate: number | null;
+  skillLoads: number;
+  activeDays: number;
+  longestStreak: number;
+  firstActiveAt: number | null;
+  lastActiveAt: number | null;
+  busiestWeekday: { day: number; count: number } | null;
+  peakHour: { hour: number; count: number } | null;
+  weekdayCounts: number[];
+  hourCounts: number[];
+  roles: MarionStatsAgentRole[];
+  providers: MarionStatsAgentProvider[];
+  models: MarionStatsAgentModel[];
+  days: MarionStatsDay[];
+}
+
+export interface MarionStatsWrappedInput {
+  from: string;
+  to: string;
+  timeZone: string;
+}
+
+export interface MarionStatsWrappedRow {
+  date: string;
+  agentKey: string;
+  provider: string;
+  model: string;
+  role: MarionStatsRole;
+  turns: number;
+  messagesSent: number;
+  tokens: MarionStatsTokens;
+  durationMs: number;
+  completed: number;
+  failed: number;
+  stopped: number;
+  skillLoads: number;
+}
+
+export interface MarionStatsWrappedAgent {
+  key: string;
+  agentId: string | null;
+  name: string;
+  imported: boolean;
+  activeDays: number;
+  longestStreak: number;
+}
+
+export interface MarionStatsWrapped {
+  from: string;
+  to: string;
+  timeZone: string;
+  generatedAt: number;
+  rows: MarionStatsWrappedRow[];
+  truncated: boolean;
+  agents: MarionStatsWrappedAgent[];
+  hourCounts: number[];
+  weekdayCounts: number[];
+  streak: { current: number; longest: number; activeDays: number };
+}

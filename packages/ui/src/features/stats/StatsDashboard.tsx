@@ -32,6 +32,7 @@ import {
   statsHeatmapLayout,
   statsHour,
   statsLevel,
+  statsProviderRows,
   statsShares,
   statsTokens,
   statsWeekday,
@@ -41,7 +42,8 @@ export interface StatsDashboardProps {
   summary: MarionStatsSummary;
   agents: readonly AgentProfile[];
   refreshing: boolean;
-  onOpenAgent?: ((agentId: string) => void) | undefined;
+  onOpenAgent?: ((agent: MarionStatsAgent) => void) | undefined;
+  showOpenCode?: boolean | undefined;
   onImport?: (() => void) | undefined;
   memory?: LocalMemorySnapshot | null | undefined;
   workloadSettings?: WorkloadSettings | null | undefined;
@@ -84,7 +86,7 @@ function Kpi(props: {
   );
 }
 
-function BarChart(props: { days: readonly MarionStatsDay[] }) {
+export function StatsBarChart(props: { days: readonly MarionStatsDay[] }) {
   const text = useText();
   const { t, format } = text;
   const max = createMemo(() => Math.max(1, ...props.days.map(statsActivity)));
@@ -189,7 +191,7 @@ function DayCaption(props: {
   );
 }
 
-function Heatmap(props: { days: readonly MarionStatsDay[] }) {
+export function StatsHeatmap(props: { days: readonly MarionStatsDay[] }) {
   const text = useText();
   const { t } = text;
   let scroller: HTMLDivElement | undefined;
@@ -248,7 +250,7 @@ function Heatmap(props: { days: readonly MarionStatsDay[] }) {
   );
 }
 
-function StatsAvatar(props: { agent: MarionStatsAgent; live: AgentProfile | undefined }) {
+export function StatsAvatar(props: { agent: MarionStatsAgent; live: AgentProfile | undefined }) {
   return (
     <Show
       when={props.live}
@@ -352,7 +354,7 @@ function AgentRow(props: {
   );
 }
 
-function providerName(provider: string, local: string): string {
+export function statsProviderName(provider: string, local: string): string {
   return provider === "local" ? local : usageProviderName(provider);
 }
 
@@ -377,7 +379,7 @@ function ProviderRow(props: { provider: MarionStatsProvider; share: number; max:
       </span>
       <span class="stats-provider-main">
         <span class="stats-provider-top">
-          <strong>{providerName(props.provider.provider, t("stats.providers.local"))}</strong>
+          <strong>{statsProviderName(props.provider.provider, t("stats.providers.local"))}</strong>
           <span>{parts()}</span>
         </span>
         <span class="stats-meter" aria-hidden="true">
@@ -444,11 +446,13 @@ export function StatsDashboard(props: StatsDashboardProps) {
     agentId === null ? undefined : props.agents.find((agent) => agent.id === agentId);
   const top = createMemo(() => summary().agents[0] ?? null);
   const maxWork = createMemo(() => Math.max(1, ...summary().agents.map((agent) => agent.totalMessages + agent.runs)));
-  const maxProviderTokens = createMemo(() =>
-    Math.max(1, ...summary().providers.map((provider) => provider.tokens.total)),
+  const providers = createMemo(() => statsProviderRows(summary().providers, props.showOpenCode === true));
+  const maxProviderTokens = createMemo(() => Math.max(1, ...providers().map((provider) => provider.tokens.total)));
+  const providerShares = createMemo(() => statsShares(providers().map((provider) => provider.tokens.total)));
+  const models = createMemo(() =>
+    summary().models.filter((model) => model.provider !== "opencode" || props.showOpenCode === true),
   );
-  const providerShares = createMemo(() => statsShares(summary().providers.map((provider) => provider.tokens.total)));
-  const maxModelTokens = createMemo(() => Math.max(1, ...summary().models.map((model) => model.tokens.total)));
+  const maxModelTokens = createMemo(() => Math.max(1, ...models().map((model) => model.tokens.total)));
   const maxWeekday = createMemo(() => Math.max(1, ...summary().insights.weekdayCounts));
   const empty = () => summary().totals.totalMessages === 0 && summary().totals.runs === 0;
   const streakDetail = () => {
@@ -462,11 +466,45 @@ export function StatsDashboard(props: StatsDashboardProps) {
   const tokens = (value: number) => statsTokens(value, text);
   const openAgent = (agent: MarionStatsAgent) => {
     const open = props.onOpenAgent;
-    const agentId = agent.agentId;
-    return open && agentId && liveAgent(agentId) ? () => open(agentId) : undefined;
+    return open ? () => open(agent) : undefined;
   };
   return (
     <div class="stats-content" data-refreshing={props.refreshing ? "" : undefined}>
+      <section
+        class="stats-card stats-providers-card stats-rise"
+        style={{ "--stats-order": "0" }}
+        aria-label={t("stats.providers.title")}
+      >
+        <header class="stats-card-head">
+          <h2>{t("stats.providers.title")}</h2>
+          <span>{t("stats.providers.detail")}</span>
+        </header>
+        <div class="stats-providers-columns">
+          <Show when={providers().length > 0} fallback={<p class="stats-card-empty">{t("stats.providers.empty")}</p>}>
+            <ul class="stats-providers">
+              <For each={providers()} keyed={(provider) => provider.provider}>
+                {(provider, index) => (
+                  <ProviderRow provider={provider()} share={providerShares()[index()] ?? 0} max={maxProviderTokens()} />
+                )}
+              </For>
+            </ul>
+          </Show>
+          <Show when={models().length > 0}>
+            <div class="stats-models-column">
+              <h3 class="stats-folders-title">
+                <Cpu aria-hidden="true" />
+                {t("stats.models.title")}
+              </h3>
+              <ul class="stats-models">
+                <For each={models()} keyed={(model) => JSON.stringify([model.provider, model.model])}>
+                  {(model) => <ModelRow model={model()} max={maxModelTokens()} />}
+                </For>
+              </ul>
+            </div>
+          </Show>
+        </div>
+      </section>
+
       <div class="stats-kpis">
         <Kpi
           tone="flame"
@@ -547,16 +585,6 @@ export function StatsDashboard(props: StatsDashboardProps) {
         </div>
       </Show>
 
-      <Show when={props.memory !== undefined || props.workloadSettings !== undefined}>
-        <StatsMemoryCard
-          memory={props.memory ?? null}
-          settings={props.workloadSettings ?? null}
-          saving={props.savingWorkload}
-          order={4}
-          onSettingsChange={props.onWorkloadSettingsChange}
-        />
-      </Show>
-
       <section class="stats-card stats-rise" style={{ "--stats-order": "4" }} aria-label={t("stats.daily.title")}>
         <header class="stats-card-head">
           <h2>{t("stats.daily.title")}</h2>
@@ -568,8 +596,8 @@ export function StatsDashboard(props: StatsDashboardProps) {
           </span>
         </header>
         <div class="stats-range-view" data-range={summary().range}>
-          <Show when={summary().range === "all"} fallback={<BarChart days={summary().days} />}>
-            <Heatmap days={summary().days} />
+          <Show when={summary().range === "all"} fallback={<StatsBarChart days={summary().days} />}>
+            <StatsHeatmap days={summary().days} />
           </Show>
         </div>
       </section>
@@ -602,141 +630,115 @@ export function StatsDashboard(props: StatsDashboardProps) {
         </Show>
       </section>
 
-      <div class="stats-split">
-        <section class="stats-card stats-rise" style={{ "--stats-order": "6" }} aria-label={t("stats.providers.title")}>
-          <header class="stats-card-head">
-            <h2>{t("stats.providers.title")}</h2>
-            <span>{t("stats.providers.detail")}</span>
-          </header>
-          <Show
-            when={summary().providers.length > 0}
-            fallback={<p class="stats-card-empty">{t("stats.providers.empty")}</p>}
-          >
-            <ul class="stats-providers">
-              <For each={summary().providers} keyed={(provider) => provider.provider}>
-                {(provider, index) => (
-                  <ProviderRow provider={provider()} share={providerShares()[index()] ?? 0} max={maxProviderTokens()} />
-                )}
-              </For>
-            </ul>
-          </Show>
-          <Show when={summary().models.length > 0}>
-            <h3 class="stats-folders-title">
-              <Cpu aria-hidden="true" />
-              {t("stats.models.title")}
-            </h3>
-            <ul class="stats-models">
-              <For each={summary().models} keyed={(model) => JSON.stringify([model.provider, model.model])}>
-                {(model) => <ModelRow model={model()} max={maxModelTokens()} />}
-              </For>
-            </ul>
-          </Show>
-        </section>
-
-        <section
-          class="stats-card stats-rise"
-          style={{ "--stats-order": "7" }}
-          aria-label={t("stats.highlights.title")}
-        >
-          <header class="stats-card-head">
-            <h2>{t("stats.highlights.title")}</h2>
-            <span>{t("stats.highlights.detail")}</span>
-          </header>
-          <div class="stats-insights">
-            <Insight
-              label={t("stats.highlights.busiestDay")}
-              value={
-                summary().insights.busiestWeekday
-                  ? statsWeekday(summary().insights.busiestWeekday?.day ?? 0, text)
-                  : t("stats.none")
-              }
-              detail={
-                summary().insights.busiestWeekday
-                  ? statsCount("stats.count.actions", summary().insights.busiestWeekday?.count ?? 0, text)
-                  : undefined
-              }
-            />
-            <Insight
-              label={t("stats.highlights.peakHour")}
-              value={
-                summary().insights.peakHour ? statsHour(summary().insights.peakHour?.hour ?? 0, text) : t("stats.none")
-              }
-              detail={
-                summary().insights.peakHour
-                  ? statsCount("stats.count.actions", summary().insights.peakHour?.count ?? 0, text)
-                  : undefined
-              }
-            />
-            <Insight
-              label={t("stats.highlights.success")}
-              value={
-                summary().insights.agentSuccessRate === null
-                  ? t("stats.none")
-                  : format.percent(summary().insights.agentSuccessRate ?? 0)
-              }
-              detail={
-                summary().totals.runs
-                  ? t("stats.highlights.successDetail", {
-                      completed: format.number(summary().totals.completedRuns),
-                      runs: format.number(summary().totals.runs),
-                    })
-                  : undefined
-              }
-            />
-            <Insight
-              label={t("stats.highlights.agentTime")}
-              value={statsDuration(summary().totals.agentTimeMs, text)}
-              detail={t("stats.highlights.agentTimeDetail")}
-            />
-          </div>
-          <div
-            class="stats-week"
-            role="img"
-            aria-label={t("stats.highlights.week", {
-              days: format.list(
-                summary().insights.weekdayCounts.map((count, day) =>
-                  t("stats.highlights.weekDay", { day: statsWeekday(day, text), count: format.number(count) }),
-                ),
+      <section class="stats-card stats-rise" style={{ "--stats-order": "6" }} aria-label={t("stats.highlights.title")}>
+        <header class="stats-card-head">
+          <h2>{t("stats.highlights.title")}</h2>
+          <span>{t("stats.highlights.detail")}</span>
+        </header>
+        <div class="stats-insights">
+          <Insight
+            label={t("stats.highlights.busiestDay")}
+            value={
+              summary().insights.busiestWeekday
+                ? statsWeekday(summary().insights.busiestWeekday?.day ?? 0, text)
+                : t("stats.none")
+            }
+            detail={
+              summary().insights.busiestWeekday
+                ? statsCount("stats.count.actions", summary().insights.busiestWeekday?.count ?? 0, text)
+                : undefined
+            }
+          />
+          <Insight
+            label={t("stats.highlights.peakHour")}
+            value={
+              summary().insights.peakHour ? statsHour(summary().insights.peakHour?.hour ?? 0, text) : t("stats.none")
+            }
+            detail={
+              summary().insights.peakHour
+                ? statsCount("stats.count.actions", summary().insights.peakHour?.count ?? 0, text)
+                : undefined
+            }
+          />
+          <Insight
+            label={t("stats.highlights.success")}
+            value={
+              summary().insights.agentSuccessRate === null
+                ? t("stats.none")
+                : format.percent(summary().insights.agentSuccessRate ?? 0)
+            }
+            detail={
+              summary().totals.runs
+                ? t("stats.highlights.successDetail", {
+                    completed: format.number(summary().totals.completedRuns),
+                    runs: format.number(summary().totals.runs),
+                  })
+                : undefined
+            }
+          />
+          <Insight
+            label={t("stats.highlights.agentTime")}
+            value={statsDuration(summary().totals.agentTimeMs, text)}
+            detail={t("stats.highlights.agentTimeDetail")}
+          />
+        </div>
+        <div
+          class="stats-week"
+          role="img"
+          aria-label={t("stats.highlights.week", {
+            days: format.list(
+              summary().insights.weekdayCounts.map((count, day) =>
+                t("stats.highlights.weekDay", { day: statsWeekday(day, text), count: format.number(count) }),
               ),
-            })}
-          >
-            <For each={summary().insights.weekdayCounts} keyed={false}>
-              {(count, day) => (
-                <span class="stats-week-day" data-top={summary().insights.busiestWeekday?.day === day ? "" : undefined}>
-                  <span class="stats-week-track">
-                    <i style={{ "--stats-fill": String(count() ? Math.max(0.08, count() / maxWeekday()) : 0) }} />
-                  </span>
-                  <b>{statsWeekday(day, text, "narrow")}</b>
+            ),
+          })}
+        >
+          <For each={summary().insights.weekdayCounts} keyed={false}>
+            {(count, day) => (
+              <span class="stats-week-day" data-top={summary().insights.busiestWeekday?.day === day ? "" : undefined}>
+                <span class="stats-week-track">
+                  <i style={{ "--stats-fill": String(count() ? Math.max(0.08, count() / maxWeekday()) : 0) }} />
                 </span>
+                <b>{statsWeekday(day, text, "narrow")}</b>
+              </span>
+            )}
+          </For>
+        </div>
+        <h3 class="stats-folders-title">
+          <FolderOpen aria-hidden="true" />
+          {t("stats.highlights.folders")}
+        </h3>
+        <Show
+          when={summary().insights.topFolders.length > 0}
+          fallback={<p class="stats-card-empty">{t("stats.highlights.foldersEmpty")}</p>}
+        >
+          <ul class="stats-folders">
+            <For each={summary().insights.topFolders} keyed={(folder) => folder.path}>
+              {(folder) => (
+                <li title={folder().path}>
+                  <span>{folder().name}</span>
+                  <small>
+                    {t("stats.highlights.folderRow", {
+                      runs: statsCount("stats.count.runs", folder().runs, text),
+                      tokens: t("stats.tokens", { amount: tokens(folder().tokens) }),
+                    })}
+                  </small>
+                </li>
               )}
             </For>
-          </div>
-          <h3 class="stats-folders-title">
-            <FolderOpen aria-hidden="true" />
-            {t("stats.highlights.folders")}
-          </h3>
-          <Show
-            when={summary().insights.topFolders.length > 0}
-            fallback={<p class="stats-card-empty">{t("stats.highlights.foldersEmpty")}</p>}
-          >
-            <ul class="stats-folders">
-              <For each={summary().insights.topFolders} keyed={(folder) => folder.path}>
-                {(folder) => (
-                  <li title={folder().path}>
-                    <span>{folder().name}</span>
-                    <small>
-                      {t("stats.highlights.folderRow", {
-                        runs: statsCount("stats.count.runs", folder().runs, text),
-                        tokens: t("stats.tokens", { amount: tokens(folder().tokens) }),
-                      })}
-                    </small>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-        </section>
-      </div>
+          </ul>
+        </Show>
+      </section>
+
+      <Show when={props.memory !== undefined || props.workloadSettings !== undefined}>
+        <StatsMemoryCard
+          memory={props.memory ?? null}
+          settings={props.workloadSettings ?? null}
+          saving={props.savingWorkload}
+          order={7}
+          onSettingsChange={props.onWorkloadSettingsChange}
+        />
+      </Show>
     </div>
   );
 }

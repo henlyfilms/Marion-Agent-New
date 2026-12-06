@@ -10,7 +10,7 @@ export interface FirstRunChoiceProps {
   disabled: boolean;
   loading: boolean;
   reason: string;
-  onStartFree: () => void;
+  onStartFree?: (() => void) | undefined;
   onUsePlan: () => void;
 }
 
@@ -29,27 +29,31 @@ export function FirstRunChoice(props: FirstRunChoiceProps) {
       </h1>
       <p class="onboarding-description">{t("onboarding.choice.description")}</p>
       <div class="first-run-choice-rows">
-        <Button
-          type="button"
-          variant="ghost"
-          class="first-run-choice-row"
-          disabled={props.disabled || props.loading}
-          aria-busy={props.loading ? "true" : undefined}
-          aria-label={t("onboarding.choice.startFree")}
-          aria-describedby={freeDescribedBy()}
-          onClick={() => props.onStartFree()}
-        >
-          <span class="first-run-choice-row-text">
-            <strong>{t("onboarding.choice.startFree")}</strong>
-            <span id={freeDetailId}>{t("onboarding.choice.freeDetail")}</span>
-          </span>
-          <Show
-            when={props.loading}
-            fallback={<ChevronRight class="first-run-choice-row-chevron" aria-hidden="true" />}
-          >
-            <Spinner size="sm" label={t("onboarding.opening")} />
-          </Show>
-        </Button>
+        <Show when={props.onStartFree}>
+          {(startFree) => (
+            <Button
+              type="button"
+              variant="ghost"
+              class="first-run-choice-row"
+              disabled={props.disabled || props.loading}
+              aria-busy={props.loading ? "true" : undefined}
+              aria-label={t("onboarding.choice.startFree")}
+              aria-describedby={freeDescribedBy()}
+              onClick={() => startFree()()}
+            >
+              <span class="first-run-choice-row-text">
+                <strong>{t("onboarding.choice.startFree")}</strong>
+                <span id={freeDetailId}>{t("onboarding.choice.freeDetail")}</span>
+              </span>
+              <Show
+                when={props.loading}
+                fallback={<ChevronRight class="first-run-choice-row-chevron" aria-hidden="true" />}
+              >
+                <Spinner size="sm" label={t("onboarding.opening")} />
+              </Show>
+            </Button>
+          )}
+        </Show>
         <Button
           type="button"
           variant="ghost"

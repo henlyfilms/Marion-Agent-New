@@ -106,6 +106,7 @@ import {
   servesCustomProvider,
   showProviderInUse,
 } from "../../components/provider-row";
+import { providerHidden, useHiddenProviders } from "../../components/provider-visibility";
 import { useText } from "../../text";
 import { toast } from "../../toast";
 import { AccountUsageWindowList } from "../account/AccountUsageDetails";
@@ -196,6 +197,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   claudeCompactWindow?: ProviderClaudeCompactWindow | undefined;
   environment?: ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined;
   modelVisibility?: ((provider: AgentProviderId) => ProviderModelVisibilityControl) | undefined;
+  openCodeShown?: { value: boolean; onChange: (shown: boolean) => void } | undefined;
   footer?: JSX.Element;
 }
 
@@ -306,14 +308,17 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
   };
   const matches = (...texts: (string | null | undefined)[]) =>
     needle() === "" || texts.some((text) => text?.toLowerCase().includes(needle()));
+  const hiddenProviders = useHiddenProviders();
   const shown = createMemo(() =>
-    props.options.filter((option) =>
-      matches(
-        option.name,
-        summary(option),
-        option.email,
-        ...(option.accounts ?? []).flatMap((account) => [account.label, account.email]),
-      ),
+    props.options.filter(
+      (option) =>
+        !providerHidden(hiddenProviders(), option.id) &&
+        matches(
+          option.name,
+          summary(option),
+          option.email,
+          ...(option.accounts ?? []).flatMap((account) => [account.label, account.email]),
+        ),
     ),
   );
   const connectedRows = () => shown().filter(isConnected);
@@ -383,6 +388,25 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
             </Show>
           </ItemGroup>
         </SettingsSection>
+      </Show>
+      <Show when={props.openCodeShown}>
+        {(control) => (
+          <ItemGroup class="settings-modal-card">
+            <Item class="settings-modal-row">
+              <ItemContent>
+                <ItemTitle id="provider-settings-show-opencode-label">{t("provider.settings.showOpenCode")}</ItemTitle>
+                <ItemDescription>{t("provider.settings.showOpenCodeHint")}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Switch
+                  checked={control().value}
+                  aria-labelledby="provider-settings-show-opencode-label"
+                  onChange={(shown: boolean) => control().onChange(shown)}
+                />
+              </ItemActions>
+            </Item>
+          </ItemGroup>
+        )}
       </Show>
       {props.footer}
     </>
@@ -486,10 +510,16 @@ interface DefaultChoice {
 
 function DefaultProviderRow(props: ProviderSettingsPageProps) {
   const { t } = useText();
+  const hiddenProviders = useHiddenProviders();
   const choices = (): DefaultChoice[] => {
     const value = props.defaultProvider?.value ?? null;
+    const hidden = hiddenProviders();
     const providers = props.options
-      .filter((option) => (option.state === "available" && !option.off) || option.id === value)
+      .filter(
+        (option) =>
+          ((option.state === "available" && !option.off) || option.id === value) &&
+          !providerHidden(hidden, option.id, value === "custom" ? null : value),
+      )
       .map((option) => ({ id: option.id, name: option.name }));
     const custom =
       (props.customProviders?.length ?? 0) > 0 && servesCustomEndpoints(props) && props.onAddCustomProvider;

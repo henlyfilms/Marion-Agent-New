@@ -1,4 +1,5 @@
 import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
+import { HiddenProvidersProvider } from "@marion/ui/components/provider-visibility";
 import type { JSX } from "@solidjs/web";
 import { type ParentProps, Show, untrack } from "solid-js";
 import { AnsweredPromptsProvider } from "./answered-prompts";
@@ -43,6 +44,7 @@ import { WindowPageProvider } from "./features/window/window-page-context";
 import { I18nProvider } from "./i18n-context";
 import { LayoutProvider } from "./layout";
 import { NavigationProvider } from "./navigation";
+import { createHiddenProviders } from "./opencode-visibility-preference";
 import { PlatformProvider, usePlatform } from "./platform";
 import { ProvidersProvider } from "./providers";
 import { TurnsProvider } from "./turns";
@@ -61,6 +63,7 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
     readStoredComposerDrafts(),
   );
   if (!props.chatWindow) followBrowserWindowEvents(stableConversation);
+  const hiddenProviders = createHiddenProviders();
   return (
     <PlatformProvider
       landingPreview={props.landingPreview}
@@ -68,48 +71,50 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
       chatWindow={props.chatWindow}
     >
       <I18nProvider>
-        <AuthProvider>
-          <SetupProvider>
-            <WhatsNewProvider>
-              <SettingsProvider>
-                <LayoutProvider>
-                  <UpdatesProvider>
-                    <CustomProvidersProvider>
-                      <CustomAgentsProvider>
-                        <ProviderDetectionProvider>
-                          <ServersProvider>
-                            <DynamicIslandProvider>
-                              <ServerSettingsProvider>
-                                <ServerSwitchProvider>
-                                  <AnsweredPromptsProvider>
-                                    <UiErrorsProvider>
-                                      <UsageProvider>
-                                        <WindowPageProvider>
-                                          <AgentReadTrackingProvider>
-                                            <Show when={!props.chatWindow}>
-                                              <AppBootstrap />
-                                            </Show>
-                                            <ServerScopeBoundary stableConversation={stableConversation}>
-                                              {props.children}
-                                            </ServerScopeBoundary>
-                                          </AgentReadTrackingProvider>
-                                        </WindowPageProvider>
-                                      </UsageProvider>
-                                    </UiErrorsProvider>
-                                  </AnsweredPromptsProvider>
-                                </ServerSwitchProvider>
-                              </ServerSettingsProvider>
-                            </DynamicIslandProvider>
-                          </ServersProvider>
-                        </ProviderDetectionProvider>
-                      </CustomAgentsProvider>
-                    </CustomProvidersProvider>
-                  </UpdatesProvider>
-                </LayoutProvider>
-              </SettingsProvider>
-            </WhatsNewProvider>
-          </SetupProvider>
-        </AuthProvider>
+        <HiddenProvidersProvider hidden={hiddenProviders}>
+          <AuthProvider>
+            <SetupProvider>
+              <WhatsNewProvider>
+                <SettingsProvider>
+                  <LayoutProvider>
+                    <UpdatesProvider>
+                      <CustomProvidersProvider>
+                        <CustomAgentsProvider>
+                          <ProviderDetectionProvider>
+                            <ServersProvider>
+                              <DynamicIslandProvider>
+                                <ServerSettingsProvider>
+                                  <ServerSwitchProvider>
+                                    <AnsweredPromptsProvider>
+                                      <UiErrorsProvider>
+                                        <UsageProvider>
+                                          <WindowPageProvider>
+                                            <AgentReadTrackingProvider>
+                                              <Show when={!props.chatWindow}>
+                                                <AppBootstrap />
+                                              </Show>
+                                              <ServerScopeBoundary stableConversation={stableConversation}>
+                                                {props.children}
+                                              </ServerScopeBoundary>
+                                            </AgentReadTrackingProvider>
+                                          </WindowPageProvider>
+                                        </UsageProvider>
+                                      </UiErrorsProvider>
+                                    </AnsweredPromptsProvider>
+                                  </ServerSwitchProvider>
+                                </ServerSettingsProvider>
+                              </DynamicIslandProvider>
+                            </ServersProvider>
+                          </ProviderDetectionProvider>
+                        </CustomAgentsProvider>
+                      </CustomProvidersProvider>
+                    </UpdatesProvider>
+                  </LayoutProvider>
+                </SettingsProvider>
+              </WhatsNewProvider>
+            </SetupProvider>
+          </AuthProvider>
+        </HiddenProvidersProvider>
       </I18nProvider>
     </PlatformProvider>
   );

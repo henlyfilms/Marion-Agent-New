@@ -67,6 +67,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import type { ProviderConnectionApi } from "../../components/provider-connection-api";
+import { setShowOpenCode, useShowOpenCode } from "../../opencode-visibility-preference";
 import { createCustomProviderHostState } from "../custom-providers/custom-provider-host-state";
 import {
   createProviderClaudeCompactWindow,
@@ -243,6 +244,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
     return provider ? savedCustomProviderDraft(provider, i18n.format) : undefined;
   };
 
+  const showOpenCode = useShowOpenCode();
   return (
     <div class="settings-provider-section">
       <ProviderSettingsPage
@@ -263,6 +265,12 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
             : undefined
         }
         disabled={Boolean(saving.pending)}
+        openCodeShown={{
+          get value() {
+            return showOpenCode();
+          },
+          onChange: setShowOpenCode,
+        }}
         usage={props.usage}
         customProviders={customProviders()}
         customProviderHarnesses={Boolean(harnesses())}

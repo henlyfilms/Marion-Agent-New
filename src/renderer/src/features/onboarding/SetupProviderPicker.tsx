@@ -23,6 +23,7 @@ import {
   type ProviderPickerOption,
 } from "@marion/ui/components/ProviderPicker";
 import { freeModelsReady, servesCustomProvider } from "@marion/ui/components/provider-row";
+import { providerHidden, useHiddenProviders } from "@marion/ui/components/provider-visibility";
 import {
   CustomProviderDialog,
   type CustomProviderHarnessChoice,
@@ -119,6 +120,7 @@ export function createSetupProviders(
 ) {
   const { t, errorMessage } = useText();
   const includeFree = () => settings.includeFree?.() ?? true;
+  const hiddenProviders = useHiddenProviders();
   const [selectedProvider, setSelectedProvider] = createSignal<AgentProviderId | null>(initial?.provider ?? null);
   const [customSelected, setCustomSelected] = createSignal(Boolean(untrack(() => initial?.customModel())));
   const [customModel, setCustomModel] = createSignal<AgentModelId | null>(
@@ -183,13 +185,18 @@ export function createSetupProviders(
   const [customRevealed, setCustomRevealed] = createSignal(false);
   const freeRow = () =>
     includeFree() || (selectedProvider() === FREE_PROVIDER && providerSelectedByUser() && !customSelected());
+  const rowOptions = createMemo(() =>
+    providerOptions().filter(
+      (option) => !providerHidden(hiddenProviders(), option.id, initial?.provider ?? selectedProvider()),
+    ),
+  );
   const providerRows = createMemo(() => {
     const kept = keptProviders();
     const host = Boolean(props.hostProviders);
-    const rows = onboardingProviderRows(providerOptions(), kept ?? [], freeRow(), host);
+    const rows = onboardingProviderRows(rowOptions(), kept ?? [], freeRow(), host);
     const saved = initial?.provider;
     if (kept || !saved || rows.listed.some((option) => option.id === saved)) return rows;
-    return onboardingProviderRows(providerOptions(), [...planRowIds(rows.listed), saved], freeRow(), host);
+    return onboardingProviderRows(rowOptions(), [...planRowIds(rows.listed), saved], freeRow(), host);
   });
   const providersReported = createMemo(
     () =>

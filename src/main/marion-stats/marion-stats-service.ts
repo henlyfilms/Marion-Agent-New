@@ -2,14 +2,19 @@ import { access, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type {
   AvatarColor,
+  MarionStatsAgentDetail,
+  MarionStatsAgentInput,
   MarionStatsImportResult,
   MarionStatsImportSource,
   MarionStatsInput,
   MarionStatsSummary,
+  MarionStatsWrapped,
+  MarionStatsWrappedInput,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
 import { writeJsonFileAtomically } from "../../backend/atomic-json-file";
+import { computeMarionAgentDetail, computeMarionWrapped } from "../../backend/marion-stats/marion-stats-detail";
 import {
   decodeMarionStatsExport,
   MARION_STATS_EXPORT_FILE_LIMIT_BYTES,
@@ -135,27 +140,56 @@ export class MarionStatsService {
     return result;
   });
 
-  readonly summary = Effect.fn("MarionStatsService.summary")(function* (
-    this: MarionStatsService,
-    input: MarionStatsInput,
-  ) {
+  readonly #records = Effect.fn("MarionStatsService.records")(function* (this: MarionStatsService) {
     const agents = yield* this.#options.agents();
     const store = this.#options.store;
     const rows = yield* Effect.try({
       try: () => ({ imported: store.readImported(), local: store.readLocal() }),
       catch: (cause) => new MarionStatsFailure({ cause }),
     });
-    const records = marionStatsRecords({
+    return marionStatsRecords({
       ...rows,
       agents,
       linkedAgentId: this.#options.linkedAgentId,
       avatarColor: this.#options.avatarColor,
     });
+  });
+
+  readonly summary = Effect.fn("MarionStatsService.summary")(function* (
+    this: MarionStatsService,
+    input: MarionStatsInput,
+  ) {
+    const records = yield* this.#records();
     const summary: MarionStatsSummary = computeMarionStats(records, {
       range: input.range,
       timeZone: input.timeZone,
       now: this.#now().getTime(),
     });
     return summary;
+  });
+
+  readonly agentDetail = Effect.fn("MarionStatsService.agentDetail")(function* (
+    this: MarionStatsService,
+    input: MarionStatsAgentInput,
+  ) {
+    const records = yield* this.#records();
+    const detail: MarionStatsAgentDetail = computeMarionAgentDetail(records, input.key, {
+      range: input.range,
+      timeZone: input.timeZone,
+      now: this.#now().getTime(),
+    });
+    return detail;
+  });
+
+  readonly wrapped = Effect.fn("MarionStatsService.wrapped")(function* (
+    this: MarionStatsService,
+    input: MarionStatsWrappedInput,
+  ) {
+    const records = yield* this.#records();
+    const wrapped: MarionStatsWrapped = computeMarionWrapped(records, {
+      ...input,
+      now: this.#now().getTime(),
+    });
+    return wrapped;
   });
 }
