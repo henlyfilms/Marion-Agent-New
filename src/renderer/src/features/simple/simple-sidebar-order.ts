@@ -113,9 +113,16 @@ export function planSimpleSidebarReorder(
     const before = next.slice(position + 1).find((agentId) => assigned(agentId) === targetSection) ?? null;
     return [{ type: "move-agent", agentId: move.id, sectionId: targetSection, beforeAgentId: before }];
   }
+  return planSimpleSidebarRewrite(next, assigned);
+}
+
+function planSimpleSidebarRewrite(
+  orderedIds: readonly string[],
+  sectionOf: (agentId: string) => string | null,
+): SidebarLayoutAction[] {
   const bySection = new Map<string | null, string[]>();
-  for (const agentId of next) {
-    const sectionId = assigned(agentId);
+  for (const agentId of orderedIds) {
+    const sectionId = sectionOf(agentId);
     const group = bySection.get(sectionId);
     if (group) group.push(agentId);
     else bySection.set(sectionId, [agentId]);
@@ -129,6 +136,19 @@ export function planSimpleSidebarReorder(
     }
   }
   return actions;
+}
+
+export function planSimpleSidebarRestore(
+  previous: SidebarLayoutSnapshot,
+  actions: readonly SidebarLayoutAction[],
+): SidebarLayoutAction[] {
+  const moved = new Set(actions.flatMap((action) => (action.type === "move-agent" ? [action.agentId] : [])));
+  if (moved.size === 0) return [];
+  const rank = new Map(previous.agentOrder.map((agentId, index) => [agentId, index]));
+  const ordered = [...moved].sort(
+    (left, right) => (rank.get(left) ?? Number.MAX_SAFE_INTEGER) - (rank.get(right) ?? Number.MAX_SAFE_INTEGER),
+  );
+  return planSimpleSidebarRewrite(ordered, layoutSectionOf(previous));
 }
 
 export function reorderSimplePinnedItems(

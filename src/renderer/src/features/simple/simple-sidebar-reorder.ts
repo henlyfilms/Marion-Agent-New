@@ -7,8 +7,11 @@ const CLICK_SUPPRESS_MS = 300;
 const EDGE_SCROLL_PX = 48;
 const SETTLE_MS = 260;
 const SETTLE_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+const RESHAPE_PX = 8;
+const RESHAPE_START_OPACITY = 0.2;
 
 const SIMPLE_REORDER_ATTRIBUTE = "data-reorder-id";
+const SIMPLE_REORDER_STATIC_ATTRIBUTE = "data-reorder-static";
 
 interface Slot {
   element: HTMLElement;
@@ -64,6 +67,35 @@ function slotOf(element: HTMLElement, scrollTop: number): Slot {
     width: rect.width,
     height: rect.height,
   };
+}
+
+export function reorderItemRects(root: HTMLElement): Map<string, DOMRect> {
+  return new Map(
+    itemsOf(root).map((element) => [
+      element.getAttribute(SIMPLE_REORDER_ATTRIBUTE) ?? "",
+      element.getBoundingClientRect(),
+    ]),
+  );
+}
+
+export function slideReorderItems(root: HTMLElement, before: ReadonlyMap<string, DOMRect>, durationMs = SETTLE_MS) {
+  if (reduceMotion()) return;
+  for (const element of itemsOf(root)) {
+    const from = before.get(element.getAttribute(SIMPLE_REORDER_ATTRIBUTE) ?? "");
+    if (!from) continue;
+    const to = element.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    const reshaped = Math.abs(from.width - to.width) > RESHAPE_PX;
+    element.animate?.(
+      [
+        { translate: `${dx}px ${dy}px`, opacity: reshaped ? RESHAPE_START_OPACITY : 1 },
+        { translate: "0px 0px", opacity: 1 },
+      ],
+      { duration: durationMs, easing: SETTLE_EASING },
+    );
+  }
 }
 
 function centerDistance(slot: Slot, x: number, y: number): number {
@@ -135,6 +167,7 @@ export function createSimpleReorder(options: SimpleReorderOptions) {
     if (current.list.isConnected) current.list.setPointerCapture?.(current.pointerId);
     const top = scrollTop();
     current.slots = itemsOf(current.list)
+      .filter((element) => !element.hasAttribute(SIMPLE_REORDER_STATIC_ATTRIBUTE))
       .filter((element) => element.offsetHeight > 0 || element === current.item)
       .map((element) => slotOf(element, top));
     for (const slot of current.slots) for (const animation of slot.element.getAnimations?.() ?? []) animation.cancel();
@@ -163,22 +196,7 @@ export function createSimpleReorder(options: SimpleReorderOptions) {
   };
 
   const settle = (list: HTMLElement, before: Map<string, DOMRect>) => {
-    if (reduceMotion()) return;
-    requestAnimationFrame(() => {
-      for (const element of itemsOf(list)) {
-        const id = element.getAttribute(SIMPLE_REORDER_ATTRIBUTE) ?? "";
-        const from = before.get(id);
-        if (!from) continue;
-        const to = element.getBoundingClientRect();
-        const dx = from.left - to.left;
-        const dy = from.top - to.top;
-        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-        element.animate?.([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], {
-          duration: SETTLE_MS,
-          easing: SETTLE_EASING,
-        });
-      }
-    });
+    requestAnimationFrame(() => slideReorderItems(list, before));
   };
 
   const finish = (event: PointerEvent, commit: boolean) => {
@@ -209,7 +227,7 @@ export function createSimpleReorder(options: SimpleReorderOptions) {
     if (!(event.target instanceof Element)) return;
     const item = event.target.closest<HTMLElement>(`[${SIMPLE_REORDER_ATTRIBUTE}]`);
     const id = item?.getAttribute(SIMPLE_REORDER_ATTRIBUTE);
-    if (!item || !id || !this.contains(item)) return;
+    if (!item || !id || item.hasAttribute(SIMPLE_REORDER_STATIC_ATTRIBUTE) || !this.contains(item)) return;
     suppressClickUntil = 0;
     const current: Gesture = {
       list: this,

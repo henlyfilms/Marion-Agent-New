@@ -240,6 +240,7 @@ import { createMockHostPersonality } from "./mock-host-personality";
 import { createMockHostTimezone } from "./mock-host-timezone";
 import { createMockHostTurnLimits } from "./mock-host-turn-limits";
 import { createMockLinkAccount } from "./mock-link-account";
+import { mockLinuxComputerFrame } from "./mock-linux-computer";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
@@ -1532,7 +1533,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
           running.delete(agentId);
           return view(agentId);
         },
-        frame: async () => null,
+        frame: async ({ agentId }) => (running.has(agentId) ? mockLinuxComputerFrame(agentId, Date.now()) : null),
         control: async () => undefined,
         onChanged: () => () => undefined,
       };

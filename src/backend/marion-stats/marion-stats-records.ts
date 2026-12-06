@@ -80,7 +80,7 @@ export function marionStatsRecords(input: StatsRecordsInput): StatsRecords {
     const agent = keyOf.get(message.agentId);
     if (!agent) continue;
     const chat = `imported:${message.agentId}:${message.chat}`;
-    messages.push({ agent, chat, at: message.at, kind: message.kind });
+    messages.push({ agent, chat, at: message.at, kind: message.kind, provider: "", model: "", role: "chat" });
     if (message.kind !== "reply") continue;
     for (const entry of message.usage) {
       const provider = OLD_CHAT_PROVIDERS.has(entry.provider) ? currentProvider(entry.provider) : LOCAL_CHAT_PROVIDER;
@@ -94,6 +94,9 @@ export function marionStatsRecords(input: StatsRecordsInput): StatsRecords {
         input: entry.input,
         output: entry.output,
         run: provider === LOCAL_CHAT_PROVIDER,
+        role: "chat",
+        status: null,
+        durationMs: null,
       });
     }
   }
@@ -125,6 +128,9 @@ export function marionStatsRecords(input: StatsRecordsInput): StatsRecords {
         chat: null,
         at: message.at,
         kind: message.kind === "user" ? "sent" : "reply",
+        provider: message.provider,
+        model: message.model,
+        role: message.role,
       });
   for (const turn of input.local.turns)
     if (localIds.has(turn.agentId))
@@ -138,6 +144,9 @@ export function marionStatsRecords(input: StatsRecordsInput): StatsRecords {
         input: turn.input,
         output: turn.output,
         run: true,
+        role: turn.role,
+        status: turn.status,
+        durationMs: turn.durationMs,
       });
 
   for (const run of input.local.workRuns)
@@ -159,11 +168,22 @@ export function marionStatsRecords(input: StatsRecordsInput): StatsRecords {
         countTokens: true,
       });
 
+  const skillLoads = input.local.skillLoads
+    .filter((load) => localIds.has(load.agentId))
+    .map((load) => ({
+      agent: load.agentId,
+      at: load.at,
+      provider: load.provider,
+      model: load.model,
+      role: load.role,
+    }));
+
   return {
     identities: [...identities.values()],
     messages,
     usage,
     runs,
+    skillLoads,
     sources: {
       importedAt: input.imported.importedAt,
       importedMessages: input.imported.messages.length,

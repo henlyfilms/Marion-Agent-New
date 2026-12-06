@@ -1,10 +1,11 @@
-import type { McpSignInState, ServerSummary } from "@marion/contracts/ipc";
+import { LOCAL_SERVER_ID, type McpSignInState, type ServerSummary } from "@marion/contracts/ipc";
 import type { ComponentProps } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Loading, omit, Show } from "solid-js";
 import { ChannelCreateDialog } from "./features/channels/ChannelCreateDialog";
 import { useChannels } from "./features/channels/channels-context";
 import type { ConnectorRegistry } from "./features/connectors/connector-registry";
 import { useConversationController } from "./features/conversation/conversation-controller-context";
+import { composerDraftKey } from "./features/conversation/conversation-keys";
 import type { ServerStorageOptions } from "./features/files/ServerStoragePanel";
 import { serverHasStorage } from "./features/files/storage-usage";
 import type { ServerSettingsModalProps } from "./features/servers/ServerSettingsModal";
@@ -44,7 +45,9 @@ export function MarketplaceOverlay(props: {
     () =>
       manage() &&
       props.composerAvailable &&
-      !controller.submitting() &&
+      !controller.chatSubmitting(
+        composerDraftKey({ serverId: props.server?.id ?? LOCAL_SERVER_ID, agentId: props.activeAgentId }),
+      ) &&
       controller.voicePhase() === "idle" &&
       !controller.editingDeliveryId(),
   );

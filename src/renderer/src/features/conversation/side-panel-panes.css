@@ -1,0 +1,50 @@
+.side-panel-form-pane-scroll {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--marion-space-3);
+  overflow-y: auto;
+  padding: var(--marion-space-3) var(--marion-space-3) var(--marion-space-8);
+}
+
+.side-panel-form-pane-scroll > .agent-memories-page {
+  padding: 0;
+}
+
+.side-panel-form-pane-note {
+  margin: 0;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-sm);
+}
+
+.provider-model-default-compact.settings-modal-row {
+  flex-wrap: wrap;
+  row-gap: var(--marion-space-2);
+}
+
+.provider-model-default-compact.settings-modal-row > .ui-item-actions {
+  flex: 1 1 100%;
+  justify-content: flex-start;
+}
+
+.provider-model-default-compact.settings-modal-row .settings-modal-select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.side-panel-pane-status-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--marion-space-2);
+  padding: var(--marion-space-6);
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  text-align: center;
+}
+
+.side-panel-pane-status-body > p {
+  margin: 0;
+}

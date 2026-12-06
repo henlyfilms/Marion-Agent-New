@@ -11,6 +11,7 @@ import { createMemo, createSignal } from "solid-js";
 import type { AgentProfile } from "../../../data";
 import { currentText } from "../../../text";
 import { teamMemberName } from "../../team/TeamPersonAvatar";
+import { createSidebarActivity, sidebarAgentActivitySource, sidebarChannelActivitySource } from "../sidebar-activity";
 import { sidebarSectionResolver, sortByLayoutOrder, sortSidebarChatItems } from "../sidebar-agent-order";
 import {
   SIDEBAR_NO_LIST_FILTER,
@@ -22,11 +23,6 @@ import {
 } from "../sidebar-list-filter";
 import { sidebarPinnedItemKey } from "../sidebar-pins";
 import type { ResolvedPinnedItem, SidebarChatItem, SidebarProps } from "../sidebar-types";
-
-function sidebarChatActivity(at: string | null | undefined): number {
-  const time = at ? Date.parse(at) : Number.NaN;
-  return Number.isNaN(time) ? 0 : time;
-}
 
 type PinnedItemSource = SidebarProps["agents"][number] | NonNullable<SidebarProps["channels"]>[number];
 
@@ -242,30 +238,11 @@ export function createSidebarDataStore(deps: {
       return items;
     });
   }
-  let heldActivityKey = "";
-  const activityKey = createMemo(() => {
-    if (chatOrder() === "manual") {
-      heldActivityKey = "";
-      return "";
-    }
-    const next = [
-      ...props.agents.map((agent) => `${agent.id}\t${sidebarChatActivity(agent.updatedAt)}`),
-      ...channels().map(
-        (channel) => `${channel.id}\t${sidebarChatActivity(channel.lastMessage?.at ?? channel.createdAt)}`,
-      ),
-    ].join("\n");
-    if (!deps.dragActive()) heldActivityKey = next;
-    return heldActivityKey;
+  const activityById = createSidebarActivity({
+    enabled: () => chatOrder() !== "manual",
+    sources: () => [...props.agents.map(sidebarAgentActivitySource), ...channels().map(sidebarChannelActivitySource)],
+    dragActive: deps.dragActive,
   });
-  const activityById = createMemo(
-    () =>
-      new Map(
-        (activityKey() ? activityKey().split("\n") : []).map((entry) => {
-          const [chatId = "", time = "0"] = entry.split("\t");
-          return [chatId, Number(time)] as const;
-        }),
-      ),
-  );
   const byRecent = (items: SidebarChatItem[]) => {
     const activity = activityById();
     return [...items].sort((left, right) => (activity.get(right.id) ?? 0) - (activity.get(left.id) ?? 0));

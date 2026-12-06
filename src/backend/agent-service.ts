@@ -235,7 +235,13 @@ import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
-import { CODER_DEFAULTS, decideCoderRun } from "./agent/coder-relay-rules";
+import {
+  CODER_DEFAULTS,
+  coderCandidateRoute,
+  coderDefaultsFrom,
+  coderEffortFor,
+  decideCoderRun,
+} from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import { ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
@@ -7021,9 +7027,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     const { request } = entry;
     let waiting = false;
+    const coderDefaults = coderDefaultsFrom(this.#modelDefaults.get());
     for (const provider of new Set([request.provider, ...(request.quota_fallbacks ?? [])])) {
       const bound = CODER_DEFAULTS[provider].agentProvider;
-      const model = (provider === request.provider ? request.model : undefined) ?? CODER_DEFAULTS[provider].model;
+      const route = coderCandidateRoute(provider, request, coderDefaults);
+      const model = route.model;
       const status = this.getStatus().providers?.find(({ id }) => id === bound);
       if (status?.state === "checking" || status?.connectionState === "connecting") {
         waiting = true;
@@ -7031,7 +7039,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }
       const limit = usageLimitOf({ provider: bound, model });
       const limited = this.#usageLimits.isLimited(limit) || this.#usageLimits.isSpent(limit);
-      const decision = decideCoderRun({ provider, model }, { status, limited, resetsAt: null });
+      const decision = decideCoderRun({ provider, ...route }, { status, limited, resetsAt: null }, coderDefaults);
       if (decision.kind === "refuse") {
         if (decision.reason === "limited") waiting = true;
         else if (provider === request.provider) break;
@@ -7061,7 +7069,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const threadId = entry.threadId ?? activeThreadId;
     if (!threadId) return Effect.void;
     const { provider, folder } = entry.request;
-    const chosen = CODER_DEFAULTS[provider];
+    const chosen = coderDefaultsFrom(this.#modelDefaults.get())[provider];
     const error = sourceText(
       reason === "provider-unavailable" ? "error.agent.coderWakeProviderUnavailable" : "error.agent.coderWakeStopped",
       { requestId: entry.runId },
@@ -7071,7 +7079,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       kind: "coder",
       provider,
       model: entry.request.model ?? chosen.model,
-      effort: entry.request.effort ?? chosen.effort,
+      effort: entry.request.effort === undefined ? chosen.effort : coderEffortFor(provider, entry.request.effort),
       title: sourceText("error.agent.coderWakeTitle"),
       folder,
       step: { kind: "start", detail: folder },

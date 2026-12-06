@@ -6,7 +6,8 @@ import { MessageSelectionActions } from "@marion/ui/features/conversation/Select
 import { CoveredVoiceRecording } from "@marion/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@marion/ui/text";
 import { Portal } from "@solidjs/web";
-import { createEffect, Show } from "solid-js";
+import { createEffect, onCleanup, Show } from "solid-js";
+import { useLayout } from "../../layout";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { agentFolderCalls } from "./agent-folders-port";
 import { ConversationComposer } from "./ConversationComposer";
@@ -61,6 +62,14 @@ export function ConversationView(props: ConversationProps) {
     return sidePanelOpen();
   };
   const sideSplitsShown = () => sidePanelOpen() && sideSplits().length > 0;
+  const layout = useLayout();
+  createEffect(
+    () => (sidePanelUsesBrowserWidth() && !(sidePanelOpen() && sidePanel().maximized) ? sidePanelWidth() : 0),
+    (width) => {
+      layout.setDockedSidePanelWidth(width);
+    },
+  );
+  onCleanup(() => layout.setDockedSidePanelWidth(0));
   const sideSplitStyle = () => {
     const count = sideSplits().length;
     const share = sideSplitShare(count);

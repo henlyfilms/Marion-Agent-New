@@ -43,6 +43,7 @@
 @import "@marion/ui/features/channels/channel-avatar.css";
 @import "./features/channels/channels.css";
 @import "./features/linux-computer/linux-computer.css";
+@import "./features/conversation/side-panel-panes.css";
 @import "@marion/ui/features/channels/channel-activity.css";
 @import "@marion/ui/features/channels/channel-context-actions.css";
 @import "@marion/ui/features/workflows/workflow-nodes.css";
@@ -66,6 +67,7 @@
 @import "@marion/ui/features/window/page-header.css";
 @import "@marion/ui/features/window/page-rail.css";
 @import "./features/window/window.css";
+@import "./features/window/theme-toggle.css";
 @import "./features/files/library.css";
 @import "./features/crm/crm-page.css";
 @import "@marion/ui/features/settings/opencode-key-dialog.css";

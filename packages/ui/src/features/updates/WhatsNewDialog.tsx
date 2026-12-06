@@ -20,20 +20,57 @@ const GROUP_LABEL = {
 } as const satisfies Record<WhatsNewGroupType, AppTextKey>;
 
 const OPEN_FIX_LIMIT = 3;
+const LEAVE_FALLBACK_MS = 400;
+
+type WhatsNewPhase = "closed" | "open" | "leaving";
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
 
 export interface WhatsNewDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   version: string;
   previousVersion: string | null;
+  history?: boolean;
   notes: WhatsNewNotes;
   onRetry: () => void;
+}
+
+interface WhatsNewSection {
+  release: WhatsNewRelease | null;
+  notices: readonly string[];
+  groups: readonly WhatsNewGroup[];
 }
 
 export function WhatsNewDialog(props: WhatsNewDialogProps) {
   const { t } = useText();
   const releases = (): readonly WhatsNewRelease[] => (props.notes.status === "ready" ? props.notes.releases : []);
   let doneButton: HTMLButtonElement | undefined;
+  const [phase, setPhase] = createSignal<WhatsNewPhase>("closed");
+  const leaving = () => phase() === "leaving";
+
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) {
+        setPhase("open");
+        return;
+      }
+      if (prefersReducedMotion()) {
+        setPhase("closed");
+        return;
+      }
+      setPhase((current) => (current === "closed" ? "closed" : "leaving"));
+      const fallback = window.setTimeout(() => setPhase("closed"), LEAVE_FALLBACK_MS);
+      return () => window.clearTimeout(fallback);
+    },
+  );
+
+  function finishLeaving(event: AnimationEvent): void {
+    if (event.target === event.currentTarget && leaving()) setPhase("closed");
+  }
 
   function retry(): void {
     doneButton?.focus({ preventScroll: true });
@@ -41,12 +78,14 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
   }
 
   return (
-    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog.Root open={phase() !== "closed"} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay class="whats-new-backdrop">
+        <Dialog.Overlay class="whats-new-backdrop" data-leaving={leaving() ? "" : undefined}>
           <Dialog.Content
             as="section"
             class="whats-new-dialog"
+            data-leaving={leaving() ? "" : undefined}
+            onAnimationEnd={finishLeaving}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               doneButton?.focus({ preventScroll: true });
@@ -79,7 +118,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
               </Text>
             </header>
 
-            <WhatsNewBody notes={props.notes} releases={releases()} onRetry={retry} />
+            <WhatsNewBody notes={props.notes} releases={releases()} history={props.history === true} onRetry={retry} />
 
             <footer class="whats-new-actions">
               <Button
@@ -100,13 +139,21 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
   );
 }
 
-function WhatsNewBody(props: { notes: WhatsNewNotes; releases: readonly WhatsNewRelease[]; onRetry: () => void }) {
+function WhatsNewBody(props: {
+  notes: WhatsNewNotes;
+  releases: readonly WhatsNewRelease[];
+  history: boolean;
+  onRetry: () => void;
+}) {
   const { t } = useText();
-  const summary = createMemo(() => summarizeWhatsNew(props.releases));
-  const noticeTitleId = createUniqueId();
+  const sections = createMemo((): readonly WhatsNewSection[] => {
+    if (props.releases.length <= 1) return [{ release: null, ...summarizeWhatsNew(props.releases) }];
+    return props.releases.map((release) => ({ release, ...summarizeWhatsNew([release]) }));
+  });
+  const empty = () => sections().every((section) => section.notices.length === 0 && section.groups.length === 0);
   const fades = createScrollFades();
   onSettled(() => fades.stop);
-  createEffect(summary, () => fades.remeasure());
+  createEffect(sections, () => fades.remeasure());
 
   return (
     <div
@@ -133,7 +180,7 @@ function WhatsNewBody(props: { notes: WhatsNewNotes; releases: readonly WhatsNew
             </Button>
           </div>
         </Match>
-        <Match when={summary().groups.length === 0 && summary().notices.length === 0}>
+        <Match when={empty()}>
           <div class="whats-new-state">
             <Heading as="h3" size="sm">
               {t("update.whatsNew.empty.title")}
@@ -142,22 +189,52 @@ function WhatsNewBody(props: { notes: WhatsNewNotes; releases: readonly WhatsNew
           </div>
         </Match>
         <Match when>
-          <Show when={summary().notices.length > 0}>
-            <section class="whats-new-notice" aria-labelledby={noticeTitleId}>
-              <h3 class="whats-new-notice-title" id={noticeTitleId}>
-                <TriangleAlert aria-hidden="true" />
-                {t("update.whatsNew.notices")}
-              </h3>
-              <ul class="whats-new-list">
-                <For each={summary().notices}>{(notice) => <WhatsNewItem text={notice} />}</For>
-              </ul>
-            </section>
-          </Show>
-          <For each={summary().groups}>
-            {(group) => <WhatsNewGroupSection group={group} onToggle={fades.remeasure} />}
+          <For each={sections()}>
+            {(section) => (
+              <WhatsNewReleaseSection section={section} fixesOpen={props.history} onToggle={fades.remeasure} />
+            )}
           </For>
         </Match>
       </Switch>
+    </div>
+  );
+}
+
+function WhatsNewReleaseSection(props: { section: WhatsNewSection; fixesOpen: boolean; onToggle: () => void }) {
+  const { t } = useText();
+  const noticeTitleId = createUniqueId();
+  const nested = () => props.section.release !== null;
+
+  return (
+    <div class="whats-new-release">
+      <Show when={props.section.release}>
+        {(release) => (
+          <h3 class="whats-new-release-title">
+            <WhatsNewVersionLine version={release().version} previousVersion={null} date={release().date} />
+          </h3>
+        )}
+      </Show>
+      <Show when={props.section.notices.length > 0}>
+        <section class="whats-new-notice" aria-labelledby={noticeTitleId}>
+          <h3 class="whats-new-notice-title" id={noticeTitleId} aria-level={nested() ? 4 : undefined}>
+            <TriangleAlert aria-hidden="true" />
+            {t("update.whatsNew.notices")}
+          </h3>
+          <ul class="whats-new-list">
+            <For each={props.section.notices}>{(notice) => <WhatsNewItem text={notice} />}</For>
+          </ul>
+        </section>
+      </Show>
+      <For each={props.section.groups}>
+        {(group) => (
+          <WhatsNewGroupSection
+            group={group}
+            nested={nested()}
+            initiallyOpen={props.fixesOpen}
+            onToggle={props.onToggle}
+          />
+        )}
+      </For>
     </div>
   );
 }
@@ -189,10 +266,15 @@ function WhatsNewVersionLine(props: { version: string; previousVersion: string |
   );
 }
 
-function WhatsNewGroupSection(props: { group: WhatsNewGroup; onToggle: () => void }) {
+function WhatsNewGroupSection(props: {
+  group: WhatsNewGroup;
+  nested: boolean;
+  initiallyOpen: boolean;
+  onToggle: () => void;
+}) {
   const { t } = useText();
   const collapsible = () => props.group.type === "fixed" && props.group.items.length > OPEN_FIX_LIMIT;
-  const [expanded, setExpanded] = createSignal(false);
+  const [expanded, setExpanded] = createSignal(() => props.initiallyOpen);
   const listId = createUniqueId();
   const titleId = createUniqueId();
 
@@ -203,7 +285,7 @@ function WhatsNewGroupSection(props: { group: WhatsNewGroup; onToggle: () => voi
 
   return (
     <section class="whats-new-group" data-type={props.group.type} aria-labelledby={titleId}>
-      <h3 class="whats-new-group-title" id={titleId}>
+      <h3 class="whats-new-group-title" id={titleId} aria-level={props.nested ? 4 : undefined}>
         <span class="whats-new-group-dot" aria-hidden="true" />
         {t(GROUP_LABEL[props.group.type])}
         <span class="whats-new-group-count" aria-hidden="true">

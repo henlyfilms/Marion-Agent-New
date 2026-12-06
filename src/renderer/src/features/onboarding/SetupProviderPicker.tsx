@@ -23,6 +23,7 @@ import {
   type ProviderPickerOption,
 } from "@marion/ui/components/ProviderPicker";
 import { freeModelsReady, servesCustomProvider } from "@marion/ui/components/provider-row";
+import { providerHidden, useHiddenProviders } from "@marion/ui/components/provider-visibility";
 import {
   CustomProviderDialog,
   type CustomProviderHarnessChoice,
@@ -71,6 +72,7 @@ export interface SetupProviderProps {
 
 export interface SetupProviderOptions {
   includeFree?: () => boolean;
+  offerFree?: boolean;
 }
 
 export interface SetupProviderChoice {
@@ -119,6 +121,7 @@ export function createSetupProviders(
 ) {
   const { t, errorMessage } = useText();
   const includeFree = () => settings.includeFree?.() ?? true;
+  const hiddenProviders = useHiddenProviders();
   const [selectedProvider, setSelectedProvider] = createSignal<AgentProviderId | null>(initial?.provider ?? null);
   const [customSelected, setCustomSelected] = createSignal(Boolean(untrack(() => initial?.customModel())));
   const [customModel, setCustomModel] = createSignal<AgentModelId | null>(
@@ -183,13 +186,20 @@ export function createSetupProviders(
   const [customRevealed, setCustomRevealed] = createSignal(false);
   const freeRow = () =>
     includeFree() || (selectedProvider() === FREE_PROVIDER && providerSelectedByUser() && !customSelected());
+  const rowOptions = createMemo(() =>
+    providerOptions().filter(
+      (option) =>
+        (settings.offerFree === true && option.id === FREE_PROVIDER) ||
+        !providerHidden(hiddenProviders(), option.id, initial?.provider ?? selectedProvider()),
+    ),
+  );
   const providerRows = createMemo(() => {
     const kept = keptProviders();
     const host = Boolean(props.hostProviders);
-    const rows = onboardingProviderRows(providerOptions(), kept ?? [], freeRow(), host);
+    const rows = onboardingProviderRows(rowOptions(), kept ?? [], freeRow(), host);
     const saved = initial?.provider;
     if (kept || !saved || rows.listed.some((option) => option.id === saved)) return rows;
-    return onboardingProviderRows(providerOptions(), [...planRowIds(rows.listed), saved], freeRow(), host);
+    return onboardingProviderRows(rowOptions(), [...planRowIds(rows.listed), saved], freeRow(), host);
   });
   const providersReported = createMemo(
     () =>
@@ -323,13 +333,19 @@ export function createSetupProviders(
   createEffect(
     () => ({
       options: providerOptions(),
+      hidden: hiddenProviders(),
       selected: selectedProvider(),
       selectedByUser: providerSelectedByUser(),
       withFree: includeFree(),
     }),
-    ({ options: allOptions, selected, selectedByUser, withFree }) => {
+    ({ options: allOptions, hidden, selected, selectedByUser, withFree }) => {
       if (selectedByUser && selected && allOptions.some((provider) => provider.id === selected)) return;
-      const options = withFree ? allOptions : allOptions.filter((provider) => provider.id !== FREE_PROVIDER);
+      const shown = allOptions.filter(
+        (provider) =>
+          (settings.offerFree === true && provider.id === FREE_PROVIDER) ||
+          !providerHidden(hidden, provider.id, initial?.provider),
+      );
+      const options = withFree ? shown : shown.filter((provider) => provider.id !== FREE_PROVIDER);
       const signedIn = options.find((provider) => provider.state === "available" && !provider.freeModels);
       const selectedReady = options.some((provider) => provider.id === selected && providerReady(provider));
       if (selectedReady && !(signedIn && selected === FREE_PROVIDER)) return;

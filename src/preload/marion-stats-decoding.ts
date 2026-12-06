@@ -4,7 +4,13 @@ import {
   MARION_STATS_IMPORT_SOURCES,
   MARION_STATS_LIMITS,
   MARION_STATS_RANGES,
+  MARION_STATS_ROLES,
+  MARION_STATS_WRAPPED_LIMITS,
   type MarionStatsAgent,
+  type MarionStatsAgentDetail,
+  type MarionStatsAgentModel,
+  type MarionStatsAgentProvider,
+  type MarionStatsAgentRole,
   type MarionStatsAvatar,
   type MarionStatsDay,
   type MarionStatsFolder,
@@ -18,6 +24,10 @@ import {
   type MarionStatsSummary,
   type MarionStatsTokens,
   type MarionStatsTotals,
+  type MarionStatsUse,
+  type MarionStatsWrapped,
+  type MarionStatsWrappedAgent,
+  type MarionStatsWrappedRow,
 } from "@marion/contracts/ipc";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
 
@@ -245,4 +255,108 @@ function decodeImportResult(value: unknown): MarionStatsImportResult {
 
 export function decodeMarionStatsImportResult(value: unknown): MarionStatsImportResult | null {
   return value === null ? null : decodeImportResult(value);
+}
+
+function decodeUse(row: ReturnType<typeof record>): MarionStatsUse {
+  return { turns: amount(row.turns), tokens: decodeTokens(row.tokens), durationMs: amount(row.durationMs) };
+}
+
+function decodeRole(value: unknown): MarionStatsAgentRole {
+  const row = record(value);
+  if (!isOneOf(MARION_STATS_ROLES, row.role)) invalid();
+  return { role: row.role, ...decodeUse(row) };
+}
+
+function decodeAgentProvider(value: unknown): MarionStatsAgentProvider {
+  const row = record(value);
+  return { provider: text(row.provider), ...decodeUse(row) };
+}
+
+function decodeAgentModel(value: unknown): MarionStatsAgentModel {
+  const row = record(value);
+  return { provider: text(row.provider), model: text(row.model), label: text(row.label), ...decodeUse(row) };
+}
+
+export function decodeMarionStatsAgentDetail(value: unknown): MarionStatsAgentDetail {
+  const row = record(value);
+  if (!isOneOf(MARION_STATS_RANGES, row.range)) invalid();
+  const weekday = decodePeak(row.busiestWeekday, "day");
+  const hour = decodePeak(row.peakHour, "hour");
+  return {
+    key: text(row.key, KEY_LIMIT),
+    range: row.range,
+    from: text(row.from, DATE_LIMIT),
+    to: text(row.to, DATE_LIMIT),
+    generatedAt: amount(row.generatedAt),
+    turns: amount(row.turns),
+    userMessages: amount(row.userMessages),
+    totalMessages: amount(row.totalMessages),
+    tokens: decodeTokens(row.tokens),
+    durationMs: amount(row.durationMs),
+    completed: amount(row.completed),
+    finished: amount(row.finished),
+    completionRate: ratio(row.completionRate),
+    skillLoads: amount(row.skillLoads),
+    activeDays: amount(row.activeDays),
+    longestStreak: amount(row.longestStreak),
+    firstActiveAt: nullableAmount(row.firstActiveAt),
+    lastActiveAt: nullableAmount(row.lastActiveAt),
+    busiestWeekday: weekday && { day: weekday.value, count: weekday.count },
+    peakHour: hour && { hour: hour.value, count: hour.count },
+    weekdayCounts: list(row.weekdayCounts, 7, amount),
+    hourCounts: list(row.hourCounts, 24, amount),
+    roles: list(row.roles, MARION_STATS_ROLES.length, decodeRole),
+    providers: list(row.providers, MARION_STATS_LIMITS.agents, decodeAgentProvider),
+    models: list(row.models, MARION_STATS_LIMITS.agents, decodeAgentModel),
+    days: list(row.days, MARION_STATS_LIMITS.days, decodeDay),
+  };
+}
+
+function decodeWrappedRow(value: unknown): MarionStatsWrappedRow {
+  const row = record(value);
+  if (!isOneOf(MARION_STATS_ROLES, row.role)) invalid();
+  return {
+    date: text(row.date, DATE_LIMIT),
+    agentKey: text(row.agentKey, KEY_LIMIT),
+    provider: text(row.provider),
+    model: text(row.model),
+    role: row.role,
+    turns: amount(row.turns),
+    messagesSent: amount(row.messagesSent),
+    tokens: decodeTokens(row.tokens),
+    durationMs: amount(row.durationMs),
+    completed: amount(row.completed),
+    failed: amount(row.failed),
+    stopped: amount(row.stopped),
+    skillLoads: amount(row.skillLoads),
+  };
+}
+
+function decodeWrappedAgent(value: unknown): MarionStatsWrappedAgent {
+  const row = record(value);
+  return {
+    key: text(row.key, KEY_LIMIT),
+    agentId: nullableText(row.agentId, KEY_LIMIT),
+    name: text(row.name),
+    imported: bool(row.imported),
+    activeDays: amount(row.activeDays),
+    longestStreak: amount(row.longestStreak),
+  };
+}
+
+export function decodeMarionStatsWrapped(value: unknown): MarionStatsWrapped {
+  const row = record(value);
+  const streak = record(row.streak);
+  return {
+    from: text(row.from, DATE_LIMIT),
+    to: text(row.to, DATE_LIMIT),
+    timeZone: text(row.timeZone, MARION_STATS_LIMITS.timeZone),
+    generatedAt: amount(row.generatedAt),
+    rows: list(row.rows, MARION_STATS_WRAPPED_LIMITS.rows, decodeWrappedRow),
+    truncated: bool(row.truncated),
+    agents: list(row.agents, MARION_STATS_WRAPPED_LIMITS.agents, decodeWrappedAgent),
+    hourCounts: list(row.hourCounts, 24, amount),
+    weekdayCounts: list(row.weekdayCounts, 7, amount),
+    streak: { current: amount(streak.current), longest: amount(streak.longest), activeDays: amount(streak.activeDays) },
+  };
 }

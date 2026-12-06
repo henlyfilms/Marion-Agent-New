@@ -20,9 +20,11 @@ import {
   CODER_DEFAULTS,
   CODER_EFFORTS,
   CODER_PROVIDERS,
+  type CoderDefaults,
   type CoderEffort,
   type CoderProvider,
   type CoderProviderState,
+  coderCandidateRoute,
   coderFolderAccess,
   coderNeedsApproval,
   coderRunLabel,
@@ -70,7 +72,7 @@ export const coderRequestSchema = z.strictObject({
       "An absolute path, or the name of one of your folders. For a folder outside your workspace and folders, the owner gets a card to give it to you.",
     ),
   model: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
-  effort: z.enum(CODER_EFFORTS).optional(),
+  effort: z.enum(CODER_EFFORTS).optional().describe("Leave unset to use the owner's default effort for this provider."),
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
 });
 
@@ -185,7 +187,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Defaults: Claude claude-opus-5-5, Codex gpt-6.2-sol, Gemini gemini-4-neon, all at medium effort. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
+      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, and Gemini CLI has no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
       location: z
@@ -331,6 +333,7 @@ export interface PersonalToolContext {
   ownerFullAccess: boolean;
   executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
+  coderDefaults?(): CoderDefaults;
   refreshProvider?(provider: CoderProvider): Effect.Effect<void>;
   readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
@@ -507,7 +510,8 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
   const discard = () => host.coder.discardParked?.(context.agent.id, runId) ?? Effect.void;
   yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
-  const primary = decideCoderRun(input, context.providerState(input.provider, input.model));
+  const coderDefaults = context.coderDefaults?.() ?? CODER_DEFAULTS;
+  const primary = decideCoderRun(input, context.providerState(input.provider, input.model), coderDefaults);
   if (primary.kind === "refuse" && primary.reason !== "limited") {
     if (parked) yield* discard();
     return marionToolFailure(primary.message);
@@ -546,15 +550,17 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   let lastRefusal = primary.kind === "refuse" ? primary.message : null;
   const quotaResets: (number | null)[] = [];
   for (const candidateProvider of readReserve ? providers : [input.provider]) {
-    const request = candidateProvider === input.provider ? input : { provider: candidateProvider };
-    const candidateModel =
-      (candidateProvider === input.provider ? input.model : undefined) ?? CODER_DEFAULTS[candidateProvider].model;
+    const request =
+      candidateProvider === input.provider
+        ? input
+        : { provider: candidateProvider, ...coderCandidateRoute(candidateProvider, input, coderDefaults) };
+    const candidateModel = coderCandidateRoute(candidateProvider, input, coderDefaults).model;
     const state = readReserve ? yield* readReserve(candidateProvider, candidateModel) : null;
     if (readReserve && !state) {
       if (parked) quotaResets.push(null);
       continue;
     }
-    const decision = state ? decideCoderRun(request, state) : primary;
+    const decision = state ? decideCoderRun(request, state, coderDefaults) : primary;
     if (decision.kind === "refuse") {
       if (candidateProvider === input.provider && decision.reason !== "limited")
         return marionToolFailure(decision.message);
@@ -645,7 +651,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           if (parked) quotaResets.push(null);
           return null;
         }
-        const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState);
+        const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState, coderDefaults);
         if (dispatchDecision.kind === "refuse") {
           lastRefusal = dispatchDecision.message;
           if (dispatchDecision.reason === "limited" && (readReserve || host.coder.park)) {
@@ -672,13 +678,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
               ? providers.map((candidate) =>
                   candidate === provider
                     ? { provider, model, effort }
-                    : {
-                        provider: candidate,
-                        model:
-                          (candidate === input.provider ? input.model : undefined) ?? CODER_DEFAULTS[candidate].model,
-                        effort:
-                          (candidate === input.provider ? input.effort : undefined) ?? CODER_DEFAULTS[candidate].effort,
-                      },
+                    : { provider: candidate, ...coderCandidateRoute(candidate, input, coderDefaults) },
                 )
               : undefined;
           const completion = {
@@ -701,7 +701,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         const admission = quota?.reserve();
         if (admission && !("lease" in admission)) {
           quotaResets.push(admission.waitsForRelease ? null : admission.resetsAt);
-          const refusal = decideCoderRun({ provider, model, effort }, { ...currentState, ...admission });
+          const refusal = decideCoderRun({ provider, model, effort }, { ...currentState, ...admission }, coderDefaults);
           if (refusal.kind === "refuse") lastRefusal = refusal.message;
           return null;
         }

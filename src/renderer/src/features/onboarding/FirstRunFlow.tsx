@@ -51,7 +51,10 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     openingServer: null,
   });
   const [screenElement, setScreenElement] = createSignal<HTMLElement | undefined>();
-  const providers = createSetupProviders(props, undefined, { includeFree: () => state.path !== "plan" });
+  const providers = createSetupProviders(props, undefined, {
+    includeFree: () => state.path !== "plan",
+    offerFree: true,
+  });
   const next = createSetupNext(providers);
   const nextReasonId = createUniqueId();
   const computerAvatar = createOnboardingAvatarVariant(onboardingSessionSeed(), "computer");

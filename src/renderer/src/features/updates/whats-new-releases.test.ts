@@ -1,7 +1,12 @@
 import { summarizeWhatsNew, type WhatsNewRelease } from "@marion/ui/features/updates/whats-new";
 import { describe, expect, it } from "vitest";
 import packageJson from "../../../../../package.json";
-import { compareReleaseVersions, releaseVersion, selectWhatsNewReleases } from "./whats-new-history";
+import {
+  compareReleaseVersions,
+  releaseVersion,
+  selectWhatsNewReleases,
+  shippedWhatsNewReleases,
+} from "./whats-new-history";
 import { whatsNewReleasesSchema } from "./whats-new-releases";
 import releasesJson from "./whats-new-releases.json";
 
@@ -39,6 +44,19 @@ describe("What's new release notes", () => {
       oldest.version,
     ]);
     expect(selectWhatsNewReleases(releases, "0.0.1", null)).toEqual([]);
+  });
+
+  it("shows every shipped release, newest first, in the full changelog", () => {
+    const newest = newestRelease();
+    const shipped = shippedWhatsNewReleases(releases, newest.version);
+    expect(shipped).toHaveLength(releases.length);
+    expect(shipped[0]?.version).toBe(newest.version);
+    for (let index = 1; index < shipped.length; index++) {
+      expect(compareReleaseVersions(shipped[index - 1]?.version ?? "", shipped[index]?.version ?? "")).toBeGreaterThan(
+        0,
+      );
+    }
+    expect(shippedWhatsNewReleases(releases, "0.0.1")).toEqual([]);
   });
 
   it("lists a release at or after the package.json version", () => {

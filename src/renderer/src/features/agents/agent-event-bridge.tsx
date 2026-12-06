@@ -210,7 +210,7 @@ export function AgentEventBridge() {
         applyStoredAgents(event.agents);
         return;
       case "sidebar-layout-changed":
-        setSidebarLayout(event.layout);
+        setSidebarLayout((current) => (event.layout.revision >= current.revision ? event.layout : current));
         return;
       case "sidebar-pins-changed":
         receiveServerPins(activeServerId(), { items: event.items, updatedAt: event.updatedAt });

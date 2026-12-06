@@ -22,6 +22,7 @@ import { useUsage } from "../usage/usage-context";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { desktopMediaCredits } from "../workflows/workflows-port";
 import { RailHelpMenu } from "./RailHelpMenu";
+import { ThemeToggleButton } from "./ThemeToggleButton";
 import { useWindowPage } from "./window-page-context";
 
 export function WorkspacePageRail(props: { hidden: boolean }) {
@@ -143,6 +144,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       help={
         <RailHelpMenu version={whatsNew.state.version} onOpenWhatsNew={whatsNew.reopen} onOpenUrl={appPort().openUrl} />
       }
+      theme={<ThemeToggleButton class="window-rail-button" tooltipPlacement="right" />}
     />
   );
 }

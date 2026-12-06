@@ -2,14 +2,56 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import type { AgentProviderId } from "@marion/contracts/agent-providers";
-import { type AgentReasoningEffort, folderInside } from "@marion/contracts/ipc";
+import {
+  AGENT_REASONING_EFFORTS,
+  type AgentReasoningEffort,
+  folderInside,
+  type ModelDefaultProvider,
+  type ModelDefaults,
+  QUOTA_FALLBACK_CHAIN,
+} from "@marion/contracts/ipc";
 import type { ProviderStatusRow } from "./model-tools";
 
 export const CODER_PROVIDERS = ["claude", "codex", "gemini"] as const;
 export type CoderProvider = (typeof CODER_PROVIDERS)[number];
 
-export const CODER_EFFORTS = ["low", "medium", "high"] as const satisfies readonly AgentReasoningEffort[];
+export const CODER_EFFORTS = [
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const satisfies readonly AgentReasoningEffort[];
 export type CoderEffort = (typeof CODER_EFFORTS)[number];
+
+export const CODER_PROVIDER_EFFORTS: Readonly<Record<CoderProvider, readonly CoderEffort[]>> = {
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  codex: ["minimal", "low", "medium", "high", "xhigh"],
+  gemini: ["low", "medium", "high"],
+};
+
+function effortRank(effort: AgentReasoningEffort): number {
+  return AGENT_REASONING_EFFORTS.indexOf(effort);
+}
+
+export function coderEffortFor(provider: CoderProvider, effort: AgentReasoningEffort): CoderEffort {
+  const supported = CODER_PROVIDER_EFFORTS[provider];
+  const exact = supported.find((candidate) => candidate === effort);
+  if (exact) return exact;
+  const distance = (candidate: CoderEffort) => Math.abs(effortRank(candidate) - effortRank(effort));
+  return supported.reduce((best, candidate) => (distance(candidate) < distance(best) ? candidate : best));
+}
+
+const CODER_MODEL_FAMILY: Readonly<Record<CoderProvider, (model: string) => boolean>> = {
+  claude: (model) => model.startsWith("claude-"),
+  codex: (model) => model.startsWith("gpt-") || model.includes("codex"),
+  gemini: (model) => model.startsWith("gemini-"),
+};
+
+export function coderModelFits(provider: CoderProvider, model: string): boolean {
+  return CODER_MODEL_FAMILY[provider](model.trim().toLowerCase());
+}
 
 export interface CoderDefault {
   agentProvider: AgentProviderId;
@@ -23,6 +65,49 @@ export const CODER_DEFAULTS: Readonly<Record<CoderProvider, CoderDefault>> = {
   codex: { agentProvider: "codex", label: "Codex", model: "gpt-6.2-sol", effort: "medium" },
   gemini: { agentProvider: "antigravity", label: "Gemini", model: "gemini-4-neon", effort: "medium" },
 };
+
+export type CoderDefaults = Readonly<Record<CoderProvider, CoderDefault>>;
+
+const CODER_MODEL_DEFAULT_PROVIDER: Readonly<Record<CoderProvider, ModelDefaultProvider>> = {
+  claude: "claude",
+  codex: "codex",
+  gemini: "antigravity",
+};
+
+export function coderDefaultsFrom(defaults: ModelDefaults): CoderDefaults {
+  const entry = (provider: CoderProvider): CoderDefault => {
+    const saved = defaults.providers[CODER_MODEL_DEFAULT_PROVIDER[provider]];
+    const built = CODER_DEFAULTS[provider];
+    const model = coderModelFits(provider, saved.model) ? saved.model : built.model;
+    return { ...built, model, effort: coderEffortFor(provider, saved.effort) };
+  };
+  return { claude: entry("claude"), codex: entry("codex"), gemini: entry("gemini") };
+}
+
+export interface CoderRoute {
+  model: string;
+  effort: CoderEffort;
+}
+
+export function coderFallbackRoute(provider: CoderProvider, defaults: CoderDefaults = CODER_DEFAULTS): CoderRoute {
+  const step = QUOTA_FALLBACK_CHAIN.find((entry) => entry.provider === CODER_MODEL_DEFAULT_PROVIDER[provider]);
+  return {
+    model: step?.model ?? defaults[provider].model,
+    effort: coderEffortFor(provider, step?.effort ?? "medium"),
+  };
+}
+
+export function coderCandidateRoute(
+  candidate: CoderProvider,
+  request: CoderRequest,
+  defaults: CoderDefaults = CODER_DEFAULTS,
+): CoderRoute {
+  if (candidate !== request.provider) return coderFallbackRoute(candidate, defaults);
+  return {
+    model: request.model?.trim() || defaults[candidate].model,
+    effort: request.effort === undefined ? defaults[candidate].effort : coderEffortFor(candidate, request.effort),
+  };
+}
 
 export interface CoderRequest {
   provider: CoderProvider;
@@ -46,8 +131,12 @@ function resetText(resetsAt: number | null): string {
   return resetsAt === null ? "an unknown time" : new Date(resetsAt).toISOString();
 }
 
-export function decideCoderRun(request: CoderRequest, state: CoderProviderState): CoderDecision {
-  const chosen = CODER_DEFAULTS[request.provider];
+export function decideCoderRun(
+  request: CoderRequest,
+  state: CoderProviderState,
+  defaults: CoderDefaults = CODER_DEFAULTS,
+): CoderDecision {
+  const chosen = defaults[request.provider];
   const refuse = (reason: CoderRefusal, message: string): CoderDecision => ({
     kind: "refuse",
     provider: request.provider,
@@ -67,7 +156,7 @@ export function decideCoderRun(request: CoderRequest, state: CoderProviderState)
     kind: "run",
     provider: request.provider,
     model: request.model?.trim() || chosen.model,
-    effort: request.effort ?? chosen.effort,
+    effort: request.effort === undefined ? chosen.effort : coderEffortFor(request.provider, request.effort),
   };
 }
 

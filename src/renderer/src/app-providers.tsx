@@ -1,4 +1,5 @@
 import { type ChatWindowTarget, LOCAL_SERVER_ID } from "@marion/contracts/ipc";
+import { HiddenProvidersProvider } from "@marion/ui/components/provider-visibility";
 import type { JSX } from "@solidjs/web";
 import { type ParentProps, Show, untrack } from "solid-js";
 import { AnsweredPromptsProvider } from "./answered-prompts";
@@ -6,9 +7,11 @@ import { AppBootstrap } from "./app-bootstrap";
 import { AuthProvider } from "./features/account/account-context";
 import { AgentTasksProvider } from "./features/agent-tasks/agent-tasks-context";
 import { AgentThreadsProvider } from "./features/agent-threads/agent-threads-context";
+import { writeThreadTabs } from "./features/agent-threads/thread-tabs-storage";
 import { AgentActionsProvider } from "./features/agents/agent-actions";
 import { AgentEventBridge } from "./features/agents/agent-event-bridge";
 import { AgentReadTrackingProvider } from "./features/agents/agent-read-tracking";
+import { AGENT_SELECTION_STORAGE_KEY, forgetAgentSelections } from "./features/agents/agent-selection";
 import { AgentsProvider } from "./features/agents/agents-context";
 import { BrowserTabsProvider } from "./features/browser/browser-context";
 import { ServerBrowserWindowBridge } from "./features/browser/ServerBrowserWindowBridge";
@@ -43,8 +46,10 @@ import { WindowPageProvider } from "./features/window/window-page-context";
 import { I18nProvider } from "./i18n-context";
 import { LayoutProvider } from "./layout";
 import { NavigationProvider } from "./navigation";
+import { createHiddenProviders } from "./opencode-visibility-preference";
 import { PlatformProvider, usePlatform } from "./platform";
 import { ProvidersProvider } from "./providers";
+import { readRestoreLastWorkspace } from "./restore-workspace-preference";
 import { TurnsProvider } from "./turns";
 import { UiErrorsProvider } from "./ui-errors";
 
@@ -55,12 +60,14 @@ export interface AppProps {
 }
 
 export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
+  if (!props.chatWindow && !props.landingPreview && !readRestoreLastWorkspace()) startWithoutLastWorkspace();
   const stableConversation = createStableConversationState(
     { onTypingChange: () => undefined },
     !props.chatWindow,
     readStoredComposerDrafts(),
   );
   if (!props.chatWindow) followBrowserWindowEvents(stableConversation);
+  const hiddenProviders = createHiddenProviders();
   return (
     <PlatformProvider
       landingPreview={props.landingPreview}
@@ -68,51 +75,58 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
       chatWindow={props.chatWindow}
     >
       <I18nProvider>
-        <AuthProvider>
-          <SetupProvider>
-            <WhatsNewProvider>
-              <SettingsProvider>
-                <LayoutProvider>
-                  <UpdatesProvider>
-                    <CustomProvidersProvider>
-                      <CustomAgentsProvider>
-                        <ProviderDetectionProvider>
-                          <ServersProvider>
-                            <DynamicIslandProvider>
-                              <ServerSettingsProvider>
-                                <ServerSwitchProvider>
-                                  <AnsweredPromptsProvider>
-                                    <UiErrorsProvider>
-                                      <UsageProvider>
-                                        <WindowPageProvider>
-                                          <AgentReadTrackingProvider>
-                                            <Show when={!props.chatWindow}>
-                                              <AppBootstrap />
-                                            </Show>
-                                            <ServerScopeBoundary stableConversation={stableConversation}>
-                                              {props.children}
-                                            </ServerScopeBoundary>
-                                          </AgentReadTrackingProvider>
-                                        </WindowPageProvider>
-                                      </UsageProvider>
-                                    </UiErrorsProvider>
-                                  </AnsweredPromptsProvider>
-                                </ServerSwitchProvider>
-                              </ServerSettingsProvider>
-                            </DynamicIslandProvider>
-                          </ServersProvider>
-                        </ProviderDetectionProvider>
-                      </CustomAgentsProvider>
-                    </CustomProvidersProvider>
-                  </UpdatesProvider>
-                </LayoutProvider>
-              </SettingsProvider>
-            </WhatsNewProvider>
-          </SetupProvider>
-        </AuthProvider>
+        <HiddenProvidersProvider hidden={hiddenProviders}>
+          <AuthProvider>
+            <SetupProvider>
+              <WhatsNewProvider>
+                <SettingsProvider>
+                  <LayoutProvider>
+                    <UpdatesProvider>
+                      <CustomProvidersProvider>
+                        <CustomAgentsProvider>
+                          <ProviderDetectionProvider>
+                            <ServersProvider>
+                              <DynamicIslandProvider>
+                                <ServerSettingsProvider>
+                                  <ServerSwitchProvider>
+                                    <AnsweredPromptsProvider>
+                                      <UiErrorsProvider>
+                                        <UsageProvider>
+                                          <WindowPageProvider>
+                                            <AgentReadTrackingProvider>
+                                              <Show when={!props.chatWindow}>
+                                                <AppBootstrap />
+                                              </Show>
+                                              <ServerScopeBoundary stableConversation={stableConversation}>
+                                                {props.children}
+                                              </ServerScopeBoundary>
+                                            </AgentReadTrackingProvider>
+                                          </WindowPageProvider>
+                                        </UsageProvider>
+                                      </UiErrorsProvider>
+                                    </AnsweredPromptsProvider>
+                                  </ServerSwitchProvider>
+                                </ServerSettingsProvider>
+                              </DynamicIslandProvider>
+                            </ServersProvider>
+                          </ProviderDetectionProvider>
+                        </CustomAgentsProvider>
+                      </CustomProvidersProvider>
+                    </UpdatesProvider>
+                  </LayoutProvider>
+                </SettingsProvider>
+              </WhatsNewProvider>
+            </SetupProvider>
+          </AuthProvider>
+        </HiddenProvidersProvider>
       </I18nProvider>
     </PlatformProvider>
   );
+}
+
+function startWithoutLastWorkspace(): void {
+  forgetAgentSelections(AGENT_SELECTION_STORAGE_KEY);
+  writeThreadTabs({});
 }
 
 function ServerScopeBoundary(props: ParentProps<ScopedConversationProps>): JSX.Element {

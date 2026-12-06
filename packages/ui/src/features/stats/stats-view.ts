@@ -1,4 +1,4 @@
-import type { MarionStatsDay, MarionStatsRange, MarionStatsSummary } from "@marion/contracts/ipc";
+import type { MarionStatsDay, MarionStatsProvider, MarionStatsRange, MarionStatsSummary } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { TextValue } from "../../text";
 
@@ -108,6 +108,7 @@ type StatsCountKey =
   | "stats.count.chats"
   | "stats.count.runs"
   | "stats.count.turns"
+  | "stats.count.turnsAll"
   | "stats.count.builderRuns"
   | "stats.count.messages"
   | "stats.count.activeDays"
@@ -167,4 +168,40 @@ export function statsBarIndex(x: number, width: number, count: number, layout: S
   const pitch = layout ? layout.bar + layout.gap : width / count;
   const start = layout ? layout.offset : 0;
   return Math.min(count - 1, Math.max(0, Math.floor((x - start + (layout ? layout.gap / 2 : 0)) / pitch)));
+}
+
+const OPENCODE = "opencode";
+const OLLAMA = "ollama";
+
+function emptyProvider(provider: string): MarionStatsProvider {
+  return {
+    provider,
+    runs: 0,
+    chatTurns: 0,
+    builderRuns: 0,
+    completed: 0,
+    failed: 0,
+    stopped: 0,
+    completionRate: null,
+    tokens: { input: 0, output: 0, total: 0 },
+    durationMs: 0,
+  };
+}
+
+export function statsProviderShown(provider: string, tokens: number, runs: number): boolean {
+  return provider !== OPENCODE || tokens + runs > 0;
+}
+
+export function statsProviderRows(providers: readonly MarionStatsProvider[]): MarionStatsProvider[] {
+  const rows = providers.filter((provider) =>
+    statsProviderShown(provider.provider, provider.tokens.total, provider.runs),
+  );
+  if (!rows.some((provider) => provider.provider === OLLAMA)) rows.push(emptyProvider(OLLAMA));
+  return rows
+    .map((provider, index) => ({ provider, index }))
+    .sort(
+      (a, b) =>
+        b.provider.tokens.total - a.provider.tokens.total || b.provider.runs - a.provider.runs || a.index - b.index,
+    )
+    .map(({ provider }) => provider);
 }

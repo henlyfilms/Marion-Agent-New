@@ -145,6 +145,7 @@ import {
   CODER_DEFAULTS,
   type CoderProvider,
   type CoderProviderState,
+  coderDefaultsFrom,
   coderFolderAccess,
   type FolderRefusal,
   resolveCoderFolder,
@@ -2171,8 +2172,9 @@ export class MarionToolRouter {
 
     if (PERSONAL_TOOLS.has(params.tool)) {
       const agent = this.#requireAgent(senderAgentId);
+      const coderDefaults = coderDefaultsFrom(this.#hooks.modelDefaults());
       const providerState = (provider: CoderProvider, model?: string): CoderProviderState => {
-        const chosen = CODER_DEFAULTS[provider];
+        const chosen = coderDefaults[provider];
         const limit = this.#hooks.coderUsageLimit?.(chosen.agentProvider, model ?? chosen.model) ?? {
           limited: false,
           resetsAt: null,
@@ -2186,6 +2188,7 @@ export class MarionToolRouter {
         ownerFullAccess: this.#approvalAutomation.fullAccess(),
         executionThreadId,
         providerState,
+        coderDefaults: () => coderDefaults,
         refreshProvider: (provider: CoderProvider) =>
           this.#hooks.refreshProviderStatus?.(CODER_DEFAULTS[provider].agentProvider) ?? Effect.void,
         ...(this.#hooks.readCoderQuota

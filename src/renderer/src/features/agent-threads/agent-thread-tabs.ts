@@ -193,6 +193,17 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     if (scopeIsCurrent()) open(agentId, id);
   }
 
+  async function isArchived(agentId: string, id: string): Promise<boolean> {
+    if (!task(agentId, id) && tasks.available()) await tasks.loadTasks(agentId);
+    const entry = task(agentId, id);
+    return entry === undefined || entry.state === "closed";
+  }
+
+  async function reopen(agentId: string, id: string): Promise<boolean> {
+    const entry = task(agentId, id);
+    return (entry !== undefined && entry.state !== "closed") || tasks.reopenTask(agentId, id);
+  }
+
   async function rename(agentId: string, id: string, title: string): Promise<void> {
     await tasks.renameTask(agentId, id, title);
   }
@@ -459,6 +470,8 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     moveSide,
     archive,
     restore,
+    isArchived,
+    reopen,
     rename,
     remove,
     send,

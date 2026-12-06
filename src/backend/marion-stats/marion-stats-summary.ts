@@ -25,11 +25,16 @@ export interface StatsIdentity {
   imported: boolean;
 }
 
+export type StatsTurnRole = "chat" | "reporter";
+
 export interface StatsMessage {
   agent: string;
   chat: string | null;
   at: number;
   kind: "sent" | "reply" | "other";
+  provider: string;
+  model: string;
+  role: StatsTurnRole;
 }
 
 export interface StatsUsage {
@@ -42,6 +47,17 @@ export interface StatsUsage {
   input: number;
   output: number;
   run: boolean;
+  role: StatsTurnRole;
+  status: string | null;
+  durationMs: number | null;
+}
+
+export interface StatsSkillLoad {
+  agent: string;
+  at: number;
+  provider: string;
+  model: string;
+  role: StatsTurnRole;
 }
 
 export interface StatsRun {
@@ -66,6 +82,7 @@ export interface StatsRecords {
   messages: readonly StatsMessage[];
   usage: readonly StatsUsage[];
   runs: readonly StatsRun[];
+  skillLoads: readonly StatsSkillLoad[];
   sources: MarionStatsSources;
 }
 
@@ -75,7 +92,7 @@ export interface StatsSummaryOptions {
   now: number;
 }
 
-interface When {
+export interface When {
   day: number;
   weekday: number;
   hour: number;
@@ -92,7 +109,7 @@ function usableTimeZone(timeZone: string): string {
   }
 }
 
-function statsCalendar(timeZone: string): (at: number) => When {
+export function statsCalendar(timeZone: string): (at: number) => When {
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone: usableTimeZone(timeZone),
     year: "numeric",
@@ -120,11 +137,11 @@ function statsCalendar(timeZone: string): (at: number) => When {
   };
 }
 
-function statsDateKey(day: number): string {
+export function statsDateKey(day: number): string {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 
-function statsStreaks(activeDays: Iterable<number>, today: number) {
+export function statsStreaks(activeDays: Iterable<number>, today: number) {
   const days = [...new Set(activeDays)].sort((a, b) => a - b);
   let longest = 0;
   let run = 0;
@@ -145,23 +162,23 @@ function statsStreaks(activeDays: Iterable<number>, today: number) {
   return { current, longest, activeDays: days.length, activeToday, lastActiveDay: days.at(-1) ?? null };
 }
 
-const noTokens = (): MarionStatsTokens => ({ input: 0, output: 0, total: 0 });
+export const noTokens = (): MarionStatsTokens => ({ input: 0, output: 0, total: 0 });
 
-function addTokens(to: MarionStatsTokens, input: number, output: number): void {
+export function addTokens(to: MarionStatsTokens, input: number, output: number): void {
   to.input += input;
   to.output += output;
   to.total += input + output;
 }
 
-function peak(counts: readonly number[]): number {
+export function peak(counts: readonly number[]): number {
   const best = Math.max(...counts);
   return best > 0 ? counts.indexOf(best) : -1;
 }
 
-const LIVE = new Set(["running", "waiting"]);
+export const LIVE_RUN_STATUSES = new Set(["running", "waiting"]);
 const PROVIDER_ORDER = ["claude", "codex", "antigravity", LOCAL_CHAT_PROVIDER];
 
-function providerOrder(provider: string): number {
+export function providerOrder(provider: string): number {
   const index = PROVIDER_ORDER.indexOf(provider);
   return index === -1 ? PROVIDER_ORDER.length - 1 : index;
 }
@@ -311,7 +328,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
   for (const run of runs) {
     const when = whenOf(run.at);
     if (!inRange(when.day)) continue;
-    const duration = LIVE.has(run.status) ? Math.max(0, now - run.at) : run.durationMs;
+    const duration = LIVE_RUN_STATUSES.has(run.status) ? Math.max(0, now - run.at) : run.durationMs;
     const stat = statFor(run.agent);
     const day = dayRows.get(when.day);
     stat.runs++;
@@ -397,7 +414,11 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
     days: [...dayRows.values()],
     agents: agents.slice(0, MARION_STATS_LIMITS.agents),
     providers: [...providerStats.values()].sort(
-      (a, b) => providerOrder(a.provider) - providerOrder(b.provider) || a.provider.localeCompare(b.provider),
+      (a, b) =>
+        b.tokens.total - a.tokens.total ||
+        b.runs - a.runs ||
+        providerOrder(a.provider) - providerOrder(b.provider) ||
+        a.provider.localeCompare(b.provider),
     ),
     models: [...modelStats.values()]
       .sort((a, b) => b.tokens.total - a.tokens.total || b.runs - a.runs)

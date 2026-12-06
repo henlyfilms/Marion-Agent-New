@@ -59,6 +59,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
 
   const compactWidth = () => props.compact && (!pageOpen() || layout.leftPanelNarrow());
   const leftPanelWidth = () => (compactWidth() ? LEFT_PANEL_COMPACT : layout.leftPanelWidth());
+  const leftPanelOpenWidth = () => (layout.leftPanelAutoCompact() ? LEFT_PANEL_COMPACT : layout.leftPanelWidth());
 
   return (
     <div
@@ -80,7 +81,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
         },
       ]}
       aria-hidden={props.hidden ? "true" : undefined}
-      style={`--left-panel-width: ${leftPanelWidth()}px`}
+      style={`--left-panel-width: ${leftPanelWidth()}px; --left-panel-open-width: ${leftPanelOpenWidth()}px`}
     >
       {props.left}
       <WorkspaceLeftPanelResizer />

@@ -110,7 +110,10 @@ async function seedWorkflow(host: Page, title: string) {
 
 async function openWorkflows(page: Page): Promise<void> {
   const serverMenu = page.getByRole("button", { name: /^Open server menu for / });
-  if ((await serverMenu.getAttribute("aria-label")) !== `Open server menu for ${HOST_NAME}`) {
+  if (
+    (await serverMenu.count()) > 0 &&
+    (await serverMenu.getAttribute("aria-label")) !== `Open server menu for ${HOST_NAME}`
+  ) {
     await serverMenu.click();
     await page.getByRole("menuitem", { name: HOST_NAME, exact: true }).click();
     await page.getByRole("button", { name: `Open server menu for ${HOST_NAME}`, exact: true }).waitFor();
@@ -121,8 +124,7 @@ async function openWorkflows(page: Page): Promise<void> {
 
 async function openWorkflow(page: Page, title: string): Promise<void> {
   const canvas = page.getByRole("main", { name: /^Workflow canvas: / });
-  const current = (await canvas.getAttribute("aria-label"))?.replace(/^Workflow canvas: /, "") ?? "";
-  await canvas.getByRole("button", { name: current, exact: true }).first().click();
+  await canvas.getByRole("button", { name: /^All workflows/ }).click();
   await page.getByRole("menuitem", { name: new RegExp(`^${title} `) }).click();
   await page.getByRole("main", { name: `Workflow canvas: ${title}`, exact: true }).waitFor({ timeout: WAIT_MS });
 }
@@ -130,7 +132,7 @@ async function openWorkflow(page: Page, title: string): Promise<void> {
 async function duplicateSource(page: Page): Promise<void> {
   const node = page.locator(`[data-node-id="${SOURCE}"]`).first();
   await node.waitFor({ timeout: WAIT_MS });
-  await node.click({ button: "right", position: { x: 8, y: 8 } });
+  await node.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
 }
 

@@ -9,7 +9,7 @@ import {
 import { createStore } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { STORY_AGENT, STORY_AGENT_STATUS, STORY_MODELS, storyRuntimeSettings } from "./fixtures";
+import { STORY_AGENT } from "./fixtures";
 import "./agent-threads-story.css";
 
 const IDLE: ThreadStatus = { kind: "idle" };
@@ -107,15 +107,6 @@ function ThreadHeaderStory(props: HeaderFixture) {
         onSettingsIntent={fn()}
         onOpenSettings={fn()}
         onOpenChat={state.active === MAIN_THREAD_ID ? undefined : () => open(MAIN_THREAD_ID)}
-        modelPicker={{
-          provider: storyRuntimeSettings(STORY_AGENT).provider,
-          value: STORY_AGENT.model,
-          reasoningEffort: STORY_AGENT.reasoningEffort,
-          modelOptions: STORY_MODELS,
-          agentStatus: STORY_AGENT_STATUS,
-          onChange: fn(),
-          onReasoningEffortChange: fn(),
-        }}
         threads={
           <ThreadHeader
             threads={state.threads}

@@ -2,21 +2,26 @@ import { access, readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type {
   AvatarColor,
+  MarionStatsAgentDetail,
+  MarionStatsAgentInput,
   MarionStatsImportResult,
   MarionStatsImportSource,
   MarionStatsInput,
   MarionStatsSummary,
+  MarionStatsWrapped,
+  MarionStatsWrappedInput,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema } from "effect";
 import { writeJsonFileAtomically } from "../../backend/atomic-json-file";
+import { computeMarionAgentDetail, computeMarionWrapped } from "../../backend/marion-stats/marion-stats-detail";
 import {
   decodeMarionStatsExport,
   MARION_STATS_EXPORT_FILE_LIMIT_BYTES,
   type MarionStatsExport,
 } from "../../backend/marion-stats/marion-stats-export";
 import { type LocalStatsAgent, marionStatsRecords } from "../../backend/marion-stats/marion-stats-records";
-import type { MarionStatsStore } from "../../backend/marion-stats/marion-stats-store";
+import type { LocalStatsScope, MarionStatsStore } from "../../backend/marion-stats/marion-stats-store";
 import { computeMarionStats } from "../../backend/marion-stats/marion-stats-summary";
 import { OldStatsDatabaseError, readOldMarionStats } from "./old-stats-reader";
 
@@ -31,6 +36,13 @@ export interface MarionStatsServiceOptions {
   avatarColor: (color: string | null) => AvatarColor | null;
   downloadsDirectory: () => string;
   now?: () => Date;
+}
+
+const DAY_MS = 86_400_000;
+const WRAPPED_DAY_MARGIN = 2;
+
+function dayEdge(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString();
 }
 
 const fail = (message: string) => new MarionStatsFailure({ cause: new Error(message) });
@@ -135,27 +147,62 @@ export class MarionStatsService {
     return result;
   });
 
-  readonly summary = Effect.fn("MarionStatsService.summary")(function* (
+  readonly #records = Effect.fn("MarionStatsService.records")(function* (
     this: MarionStatsService,
-    input: MarionStatsInput,
+    scope: LocalStatsScope = {},
   ) {
     const agents = yield* this.#options.agents();
     const store = this.#options.store;
     const rows = yield* Effect.try({
-      try: () => ({ imported: store.readImported(), local: store.readLocal() }),
+      try: () => ({ imported: store.readImported(), local: store.readLocal(scope) }),
       catch: (cause) => new MarionStatsFailure({ cause }),
     });
-    const records = marionStatsRecords({
+    return marionStatsRecords({
       ...rows,
       agents,
       linkedAgentId: this.#options.linkedAgentId,
       avatarColor: this.#options.avatarColor,
     });
+  });
+
+  readonly summary = Effect.fn("MarionStatsService.summary")(function* (
+    this: MarionStatsService,
+    input: MarionStatsInput,
+  ) {
+    const records = yield* this.#records();
     const summary: MarionStatsSummary = computeMarionStats(records, {
       range: input.range,
       timeZone: input.timeZone,
       now: this.#now().getTime(),
     });
     return summary;
+  });
+
+  readonly agentDetail = Effect.fn("MarionStatsService.agentDetail")(function* (
+    this: MarionStatsService,
+    input: MarionStatsAgentInput,
+  ) {
+    const records = yield* this.#records({ agentId: input.key });
+    const detail: MarionStatsAgentDetail = computeMarionAgentDetail(records, input.key, {
+      range: input.range,
+      timeZone: input.timeZone,
+      now: this.#now().getTime(),
+    });
+    return detail;
+  });
+
+  readonly wrapped = Effect.fn("MarionStatsService.wrapped")(function* (
+    this: MarionStatsService,
+    input: MarionStatsWrappedInput,
+  ) {
+    const records = yield* this.#records({
+      from: dayEdge(input.from, -WRAPPED_DAY_MARGIN),
+      to: dayEdge(input.to, WRAPPED_DAY_MARGIN + 1),
+    });
+    const wrapped: MarionStatsWrapped = computeMarionWrapped(records, {
+      ...input,
+      now: this.#now().getTime(),
+    });
+    return wrapped;
   });
 }

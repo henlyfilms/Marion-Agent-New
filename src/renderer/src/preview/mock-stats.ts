@@ -3,10 +3,14 @@ import {
   type LocalMemorySnapshot,
   type MarionDesktopApi,
   type MarionStatsAgent,
+  type MarionStatsAgentDetail,
+  type MarionStatsAgentInput,
   type MarionStatsDay,
   type MarionStatsInput,
   type MarionStatsProvider,
   type MarionStatsSummary,
+  type MarionStatsWrapped,
+  type MarionStatsWrappedInput,
   parseWorkloadSettings,
   ramCeilingPaused,
   type WorkloadSettings,
@@ -351,5 +355,141 @@ export function mockMarionStats(agents: () => readonly MockStatsAgent[]): Marion
       downloadFile: `/Users/henly/Downloads/Marion Agent stats ${new Date().toISOString().slice(0, 10)}.json`,
     }),
     summary: async (input: MarionStatsInput) => mockStatsSummary(input, agents()),
+    agentDetail: async (input: MarionStatsAgentInput) => mockAgentDetail(input, agents()),
+    wrapped: async (input: MarionStatsWrappedInput) => mockWrapped(input, agents()),
+  };
+}
+
+const ROLE_SPLIT = [
+  { role: "chat", share: 0.56 },
+  { role: "reporter", share: 0.29 },
+  { role: "builder", share: 0.15 },
+] as const;
+
+function splitTokens(total: number, share: number) {
+  const part = Math.round(total * share);
+  const input = Math.round(part * 0.78);
+  return { input, output: part - input, total: part };
+}
+
+export function mockAgentDetail(
+  input: MarionStatsAgentInput,
+  agents: readonly MockStatsAgent[],
+): MarionStatsAgentDetail {
+  const summary = mockStatsSummary(input, agents);
+  const row = summary.agents.find((agent) => agent.key === input.key);
+  const index = Math.max(
+    0,
+    summary.agents.findIndex((agent) => agent.key === input.key),
+  );
+  const share = row && summary.totals.tokens.total ? row.tokens.total / summary.totals.tokens.total : 0;
+  const turns = row ? row.messages + row.runs : 0;
+  const tokens = row?.tokens.total ?? 0;
+  const providerTotal = summary.providers.reduce((total, provider) => total + provider.tokens.total, 0) || 1;
+  const days = summary.days.map((day) => ({
+    date: day.date,
+    messages: Math.round(day.messages * share),
+    runs: Math.round(day.runs * share + day.messages * share * 0.9),
+    tokens: Math.round(day.tokens * share),
+  }));
+  const weekdayCounts = summary.insights.weekdayCounts.map((count) => Math.round(count * share));
+  const hourCounts = summary.insights.hourCounts.map((count) => Math.round(count * share));
+  const busiest = weekdayCounts.indexOf(Math.max(...weekdayCounts));
+  const peak = hourCounts.indexOf(Math.max(...hourCounts));
+  const activeDays = days.filter((day) => day.messages + day.runs > 0).length;
+  return {
+    key: input.key,
+    range: input.range,
+    from: summary.from,
+    to: summary.to,
+    generatedAt: summary.generatedAt,
+    turns,
+    userMessages: row?.messages ?? 0,
+    totalMessages: row?.totalMessages ?? 0,
+    tokens: row?.tokens ?? { input: 0, output: 0, total: 0 },
+    durationMs: turns * 95_000,
+    completed: Math.round(turns * 0.92),
+    finished: turns,
+    completionRate: turns ? Math.round(turns * 0.92) / turns : null,
+    skillLoads: Math.round(turns * 0.18),
+    activeDays,
+    longestStreak: Math.max(0, Math.min(activeDays, 6 - index)),
+    firstActiveAt: row ? Date.parse(`${summary.from}T09:00:00Z`) : null,
+    lastActiveAt: row?.lastActiveAt ?? null,
+    busiestWeekday: busiest >= 0 && turns ? { day: busiest, count: weekdayCounts[busiest] ?? 0 } : null,
+    peakHour: peak >= 0 && turns ? { hour: peak, count: hourCounts[peak] ?? 0 } : null,
+    weekdayCounts,
+    hourCounts,
+    roles: ROLE_SPLIT.map((entry) => ({
+      role: entry.role,
+      turns: Math.round(turns * entry.share),
+      tokens: splitTokens(tokens, entry.share),
+      durationMs: Math.round(turns * entry.share * 95_000),
+    })),
+    providers: summary.providers
+      .filter((provider) => provider.tokens.total > 0)
+      .map((provider) => ({
+        provider: provider.provider,
+        turns: Math.round((turns * provider.tokens.total) / providerTotal),
+        tokens: splitTokens(tokens, provider.tokens.total / providerTotal),
+        durationMs: Math.round(provider.durationMs * share),
+      })),
+    models: summary.models.map((model) => ({
+      provider: model.provider,
+      model: model.model,
+      label: model.label,
+      turns: Math.round(model.runs * share),
+      tokens: splitTokens(tokens, model.tokens.total / (summary.totals.tokens.total || 1)),
+      durationMs: Math.round(model.runs * share * 95_000),
+    })),
+    days,
+  };
+}
+
+export function mockWrapped(input: MarionStatsWrappedInput, agents: readonly MockStatsAgent[]): MarionStatsWrapped {
+  const summary = mockStatsSummary({ range: "all", timeZone: input.timeZone }, agents);
+  const days = summary.days.filter((day) => day.date >= input.from && day.date <= input.to);
+  const local = summary.agents.filter((agent) => !agent.imported);
+  const total = local.reduce((sum, agent) => sum + agent.tokens.total, 0) || 1;
+  const rows = days.flatMap((day) =>
+    local.flatMap((agent) =>
+      ROLE_SPLIT.map((entry) => {
+        const share = (agent.tokens.total / total) * entry.share;
+        return {
+          date: day.date,
+          agentKey: agent.key,
+          provider: entry.role === "builder" ? "claude" : "codex",
+          model: entry.role === "builder" ? "claude-opus-5-5" : "gpt-6.2-sol",
+          role: entry.role,
+          turns: Math.round((day.messages + day.runs) * share),
+          messagesSent: entry.role === "chat" ? Math.round(day.messages * (agent.tokens.total / total)) : 0,
+          tokens: splitTokens(day.tokens, share),
+          durationMs: Math.round(day.runs * share * 95_000),
+          completed: entry.role === "builder" ? Math.round(day.runs * share) : 0,
+          failed: 0,
+          stopped: 0,
+          skillLoads: 0,
+        };
+      }),
+    ),
+  );
+  return {
+    from: input.from,
+    to: input.to,
+    timeZone: input.timeZone,
+    generatedAt: summary.generatedAt,
+    rows: rows.filter((row) => row.turns + row.messagesSent + row.tokens.total > 0),
+    truncated: false,
+    agents: local.map((agent) => ({
+      key: agent.key,
+      agentId: agent.agentId,
+      name: agent.name,
+      imported: false,
+      activeDays: days.filter((day) => day.messages + day.runs > 0).length,
+      longestStreak: summary.streak.longest,
+    })),
+    hourCounts: summary.insights.hourCounts,
+    weekdayCounts: summary.insights.weekdayCounts,
+    streak: { current: summary.streak.current, longest: summary.streak.longest, activeDays: summary.streak.activeDays },
   };
 }

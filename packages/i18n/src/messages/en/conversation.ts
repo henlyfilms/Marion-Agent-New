@@ -60,6 +60,13 @@ export const messages = defineMessages("conversation", {
   "conversation.sidePanel.pane.browser": "Browser",
   "conversation.sidePanel.pane.files": "Files",
   "conversation.sidePanel.pane.threads": "Threads",
+  "conversation.sidePanel.pane.computer": "Linux computer",
+  "conversation.sidePanel.pane.builders": "Builder models",
+  "conversation.sidePanel.loading": "Loading this pane…",
+  "conversation.sidePanel.paneFailed": "This pane could not load.",
+  "conversation.sidePanel.retryPane": "Try again",
+  "conversation.sidePanel.builders.description":
+    "Builder runs use these models when the request names no model or effort. Chats that follow the default model use them too.",
   "conversation.threads.new": "New thread",
   "conversation.threads.all": "All threads",
   "conversation.threads.empty": "No threads yet",
