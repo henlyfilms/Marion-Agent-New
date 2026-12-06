@@ -7,6 +7,7 @@ import {
   Button,
   buttonVariants,
   ChevronDown,
+  Code,
   ContextMenu,
   DropdownMenu,
   Ellipsis,
@@ -19,6 +20,7 @@ import {
   MessageSquare,
   MessagesSquare,
   Minimize2,
+  Monitor,
   PanelRight,
   Plus,
   Rows2,
@@ -74,9 +76,11 @@ function fileValue(key: string): string {
 
 const SIDE_PANEL_PANES = {
   browser: { label: "conversation.sidePanel.pane.browser", icon: () => <ComputerIcon /> },
+  computer: { label: "conversation.sidePanel.pane.computer", icon: () => <Monitor aria-hidden="true" /> },
   files: { label: "conversation.sidePanel.pane.files", icon: () => <Folder aria-hidden="true" /> },
   threads: { label: "conversation.sidePanel.pane.threads", icon: () => <MessagesSquare aria-hidden="true" /> },
   settings: { label: "conversation.sidePanel.pane.settings", icon: () => <Settings aria-hidden="true" /> },
+  builders: { label: "conversation.sidePanel.pane.builders", icon: () => <Code aria-hidden="true" /> },
   question: {
     label: "conversation.sidePanel.pane.question",
     icon: () => <MessageCircleQuestionMark aria-hidden="true" />,

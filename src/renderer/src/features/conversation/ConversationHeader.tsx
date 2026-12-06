@@ -45,6 +45,8 @@ export function ConversationHeader() {
     settingsProvider,
     settingsReasoning,
     sideThreadOpen,
+    sidePanelOpen,
+    toggleSidePanel,
     messagePins,
     replyJump,
     moveThreadToPanel,
@@ -173,10 +175,14 @@ export function ConversationHeader() {
               type="button"
               variant="ghost"
               size="icon-sm"
-              class={["simple-chat-header-btn", { "is-active": activeRightPanel() === "settings" }]}
-              aria-label={t("app.rail.settings")}
-              title={t("app.rail.settings")}
-              onClick={toggleSimpleDetails}
+              class={["simple-chat-header-btn", { "is-active": sidePanelOpen() }]}
+              aria-label={sidePanelOpen() ? t("conversation.sidePanel.close") : t("conversation.sidePanel.open")}
+              title={sidePanelOpen() ? t("conversation.sidePanel.close") : t("conversation.sidePanel.open")}
+              aria-expanded={sidePanelOpen() ? "true" : "false"}
+              onClick={() => {
+                void loadAgentSettingsPanel();
+                toggleSidePanel();
+              }}
             >
               <PanelRight aria-hidden="true" />
             </Button>

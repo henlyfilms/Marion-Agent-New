@@ -973,6 +973,10 @@
   display: none;
 }
 
+.simple-main-panes > .server-connection-content {
+  min-width: 0;
+}
+
 .simple-page-view {
   position: absolute;
   inset: 0;
@@ -1105,10 +1109,6 @@
 
 .simple-settings-modal-body .settings-page-close {
   display: none;
-}
-
-.simple-shell[data-ui-mode="simple"] .side-panel-docked > :is(.browser-panel, .settings-panel) {
-  top: 0;
 }
 
 .simple-mobile-topbar {
