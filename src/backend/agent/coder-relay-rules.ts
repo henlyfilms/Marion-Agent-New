@@ -2,7 +2,12 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import type { AgentProviderId } from "@marion/contracts/agent-providers";
-import { type AgentReasoningEffort, folderInside } from "@marion/contracts/ipc";
+import {
+  type AgentReasoningEffort,
+  folderInside,
+  type ModelDefaultProvider,
+  type ModelDefaults,
+} from "@marion/contracts/ipc";
 import type { ProviderStatusRow } from "./model-tools";
 
 export const CODER_PROVIDERS = ["claude", "codex", "gemini"] as const;
@@ -23,6 +28,27 @@ export const CODER_DEFAULTS: Readonly<Record<CoderProvider, CoderDefault>> = {
   codex: { agentProvider: "codex", label: "Codex", model: "gpt-6.2-sol", effort: "medium" },
   gemini: { agentProvider: "antigravity", label: "Gemini", model: "gemini-4-neon", effort: "medium" },
 };
+
+export type CoderDefaults = Readonly<Record<CoderProvider, CoderDefault>>;
+
+const CODER_MODEL_DEFAULT_PROVIDER: Readonly<Record<CoderProvider, ModelDefaultProvider>> = {
+  claude: "claude",
+  codex: "codex",
+  gemini: "antigravity",
+};
+
+function coderEffortWithin(effort: AgentReasoningEffort): CoderEffort {
+  if (effort === "low" || effort === "medium" || effort === "high") return effort;
+  return effort === "none" || effort === "minimal" ? "low" : "high";
+}
+
+export function coderDefaultsFrom(defaults: ModelDefaults): CoderDefaults {
+  const entry = (provider: CoderProvider): CoderDefault => {
+    const saved = defaults.providers[CODER_MODEL_DEFAULT_PROVIDER[provider]];
+    return { ...CODER_DEFAULTS[provider], model: saved.model, effort: coderEffortWithin(saved.effort) };
+  };
+  return { claude: entry("claude"), codex: entry("codex"), gemini: entry("gemini") };
+}
 
 export interface CoderRequest {
   provider: CoderProvider;
@@ -46,8 +72,12 @@ function resetText(resetsAt: number | null): string {
   return resetsAt === null ? "an unknown time" : new Date(resetsAt).toISOString();
 }
 
-export function decideCoderRun(request: CoderRequest, state: CoderProviderState): CoderDecision {
-  const chosen = CODER_DEFAULTS[request.provider];
+export function decideCoderRun(
+  request: CoderRequest,
+  state: CoderProviderState,
+  defaults: CoderDefaults = CODER_DEFAULTS,
+): CoderDecision {
+  const chosen = defaults[request.provider];
   const refuse = (reason: CoderRefusal, message: string): CoderDecision => ({
     kind: "refuse",
     provider: request.provider,

@@ -1,10 +1,12 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_MODEL_DEFAULTS } from "@marion/contracts/ipc";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CODER_PROVIDERS,
   type CoderProviderState,
+  coderDefaultsFrom,
   coderFolderAccess,
   coderNeedsApproval,
   coderRunLabel,
@@ -31,6 +33,35 @@ describe("decideCoderRun", () => {
     });
     expect(decideCoderRun({ provider: "codex" }, READY)).toMatchObject({ model: "gpt-6.2-sol", effort: "medium" });
     expect(decideCoderRun({ provider: "gemini" }, READY)).toMatchObject({ model: "gemini-4-neon", effort: "medium" });
+  });
+
+  it("uses the saved default model and effort of each provider for Builder runs", () => {
+    const defaults = coderDefaultsFrom({
+      ...DEFAULT_MODEL_DEFAULTS,
+      providers: {
+        codex: { model: "gpt-6.2-astra", effort: "xhigh" },
+        antigravity: { model: "gemini-3.8-flash", effort: "minimal" },
+        claude: { model: "claude-sonnet-5-5", effort: "low" },
+      },
+    });
+    expect(decideCoderRun({ provider: "claude" }, READY, defaults)).toMatchObject({
+      model: "claude-sonnet-5-5",
+      effort: "low",
+    });
+    expect(decideCoderRun({ provider: "codex" }, READY, defaults)).toMatchObject({
+      model: "gpt-6.2-astra",
+      effort: "high",
+    });
+    expect(decideCoderRun({ provider: "gemini" }, READY, defaults)).toMatchObject({
+      model: "gemini-3.8-flash",
+      effort: "low",
+    });
+    expect(
+      decideCoderRun({ provider: "codex", model: "gpt-6.2-sol", effort: "medium" }, READY, defaults),
+    ).toMatchObject({
+      model: "gpt-6.2-sol",
+      effort: "medium",
+    });
   });
 
   it("keeps the model and effort that the agent asks for", () => {

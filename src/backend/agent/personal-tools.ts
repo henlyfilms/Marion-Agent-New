@@ -20,6 +20,7 @@ import {
   CODER_DEFAULTS,
   CODER_EFFORTS,
   CODER_PROVIDERS,
+  type CoderDefaults,
   type CoderEffort,
   type CoderProvider,
   type CoderProviderState,
@@ -331,6 +332,7 @@ export interface PersonalToolContext {
   ownerFullAccess: boolean;
   executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
+  coderDefaults?(): CoderDefaults;
   refreshProvider?(provider: CoderProvider): Effect.Effect<void>;
   readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
@@ -507,7 +509,8 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
     return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
   const discard = () => host.coder.discardParked?.(context.agent.id, runId) ?? Effect.void;
   yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
-  const primary = decideCoderRun(input, context.providerState(input.provider, input.model));
+  const coderDefaults = context.coderDefaults?.() ?? CODER_DEFAULTS;
+  const primary = decideCoderRun(input, context.providerState(input.provider, input.model), coderDefaults);
   if (primary.kind === "refuse" && primary.reason !== "limited") {
     if (parked) yield* discard();
     return marionToolFailure(primary.message);
@@ -548,13 +551,13 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   for (const candidateProvider of readReserve ? providers : [input.provider]) {
     const request = candidateProvider === input.provider ? input : { provider: candidateProvider };
     const candidateModel =
-      (candidateProvider === input.provider ? input.model : undefined) ?? CODER_DEFAULTS[candidateProvider].model;
+      (candidateProvider === input.provider ? input.model : undefined) ?? coderDefaults[candidateProvider].model;
     const state = readReserve ? yield* readReserve(candidateProvider, candidateModel) : null;
     if (readReserve && !state) {
       if (parked) quotaResets.push(null);
       continue;
     }
-    const decision = state ? decideCoderRun(request, state) : primary;
+    const decision = state ? decideCoderRun(request, state, coderDefaults) : primary;
     if (decision.kind === "refuse") {
       if (candidateProvider === input.provider && decision.reason !== "limited")
         return marionToolFailure(decision.message);
@@ -645,7 +648,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           if (parked) quotaResets.push(null);
           return null;
         }
-        const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState);
+        const dispatchDecision = decideCoderRun({ provider, model, effort }, dispatchState, coderDefaults);
         if (dispatchDecision.kind === "refuse") {
           lastRefusal = dispatchDecision.message;
           if (dispatchDecision.reason === "limited" && (readReserve || host.coder.park)) {
@@ -675,9 +678,9 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                     : {
                         provider: candidate,
                         model:
-                          (candidate === input.provider ? input.model : undefined) ?? CODER_DEFAULTS[candidate].model,
+                          (candidate === input.provider ? input.model : undefined) ?? coderDefaults[candidate].model,
                         effort:
-                          (candidate === input.provider ? input.effort : undefined) ?? CODER_DEFAULTS[candidate].effort,
+                          (candidate === input.provider ? input.effort : undefined) ?? coderDefaults[candidate].effort,
                       },
                 )
               : undefined;
@@ -701,7 +704,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         const admission = quota?.reserve();
         if (admission && !("lease" in admission)) {
           quotaResets.push(admission.waitsForRelease ? null : admission.resetsAt);
-          const refusal = decideCoderRun({ provider, model, effort }, { ...currentState, ...admission });
+          const refusal = decideCoderRun({ provider, model, effort }, { ...currentState, ...admission }, coderDefaults);
           if (refusal.kind === "refuse") lastRefusal = refusal.message;
           return null;
         }

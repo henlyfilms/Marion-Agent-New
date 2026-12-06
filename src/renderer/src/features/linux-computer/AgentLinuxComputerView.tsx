@@ -50,6 +50,28 @@ export function AgentLinuxComputerView(props: {
   onClose: () => void;
   port?: LinuxComputerPort | undefined;
 }) {
+  const { t } = useText();
+  return (
+    <div class="agent-memories-view">
+      <SettingsPanelHeader
+        title={t("agentSettings.linuxComputer.title")}
+        onBack={props.onBack}
+        backLabel={t("agentSettings.backToSettings")}
+        onClose={props.onClose}
+        closeLabel={t("agentSettings.closeDetails")}
+      />
+      <SettingsPanelContent>
+        <LinuxComputerControls agentId={props.agentId} agentName={props.agentName} port={props.port} />
+      </SettingsPanelContent>
+    </div>
+  );
+}
+
+export function LinuxComputerControls(props: {
+  agentId: string;
+  agentName: string;
+  port?: LinuxComputerPort | undefined;
+}) {
   const { t, errorMessage } = useText();
   const port = () => props.port ?? linuxComputerPort();
   const initial: ViewerState = { view: null, frame: null, control: false, busy: false, error: null };
@@ -161,167 +183,156 @@ export function AgentLinuxComputerView(props: {
   }
 
   return (
-    <div class="agent-memories-view">
-      <SettingsPanelHeader
-        title={t("agentSettings.linuxComputer.title")}
-        onBack={props.onBack}
-        backLabel={t("agentSettings.backToSettings")}
-        onClose={props.onClose}
-        closeLabel={t("agentSettings.closeDetails")}
-      />
-      <SettingsPanelContent>
-        <div class="agent-memories-page">
-          <Show when={state.view}>
-            {(view) => (
-              <>
-                <ItemGroup class="settings-modal-card">
-                  <SwitchField
-                    checked={view().settings.enabled}
-                    disabled={state.busy}
-                    onChange={(checked) => void setSettings({ enabled: checked })}
-                    label={t("agentSettings.linuxComputer.enabled.title")}
-                    description={t("agentSettings.linuxComputer.enabled.description", { name: props.agentName })}
-                  />
-                  <SwitchField
-                    checked={view().settings.alwaysOn}
-                    disabled={state.busy || !view().settings.enabled}
-                    onChange={(checked) => void setSettings({ alwaysOn: checked })}
-                    label={t("agentSettings.linuxComputer.alwaysOn.title")}
-                    description={t("agentSettings.linuxComputer.alwaysOn.description")}
-                  />
-                  <Show when={view().settings.enabled}>
-                    <Item class="settings-modal-row">
-                      <ItemContent>
-                        <ItemTitle>{t(STATE_KEYS[view().state])}</ItemTitle>
-                        <Show when={view().error}>{(message) => <ItemDescription>{message()}</ItemDescription>}</Show>
-                        <Show when={view().shareFolder}>
-                          {(folder) => (
-                            <ItemDescription>
-                              {t("agentSettings.linuxComputer.shareFolder", { path: folder() })}
-                            </ItemDescription>
-                          )}
-                        </Show>
-                      </ItemContent>
-                      <ItemActions>
-                        <Show
-                          when={view().state === "running"}
-                          fallback={
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              type="button"
-                              disabled={state.busy || view().state === "starting"}
-                              onClick={() => void wake()}
-                            >
-                              {t("agentSettings.linuxComputer.wake")}
-                            </Button>
-                          }
-                        >
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            type="button"
-                            disabled={state.busy}
-                            onClick={() => void hibernate()}
-                          >
-                            {t("agentSettings.linuxComputer.hibernate")}
-                          </Button>
-                        </Show>
-                      </ItemActions>
-                    </Item>
-                  </Show>
-                </ItemGroup>
-                <Show when={view().state === "running" && state.frame}>
-                  {(frame) => (
-                    <div class="linux-computer-viewer">
-                      <div class="linux-computer-viewer-bar">
-                        <span class="linux-computer-viewer-note">
-                          {state.control
-                            ? t("agentSettings.linuxComputer.controlOn")
-                            : t("agentSettings.linuxComputer.controlOff")}
-                        </span>
+    <div class="agent-memories-page">
+      <Show when={state.view}>
+        {(view) => (
+          <>
+            <ItemGroup class="settings-modal-card">
+              <SwitchField
+                checked={view().settings.enabled}
+                disabled={state.busy}
+                onChange={(checked) => void setSettings({ enabled: checked })}
+                label={t("agentSettings.linuxComputer.enabled.title")}
+                description={t("agentSettings.linuxComputer.enabled.description", { name: props.agentName })}
+              />
+              <SwitchField
+                checked={view().settings.alwaysOn}
+                disabled={state.busy || !view().settings.enabled}
+                onChange={(checked) => void setSettings({ alwaysOn: checked })}
+                label={t("agentSettings.linuxComputer.alwaysOn.title")}
+                description={t("agentSettings.linuxComputer.alwaysOn.description")}
+              />
+              <Show when={view().settings.enabled}>
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemTitle>{t(STATE_KEYS[view().state])}</ItemTitle>
+                    <Show when={view().error}>{(message) => <ItemDescription>{message()}</ItemDescription>}</Show>
+                    <Show when={view().shareFolder}>
+                      {(folder) => (
+                        <ItemDescription>
+                          {t("agentSettings.linuxComputer.shareFolder", { path: folder() })}
+                        </ItemDescription>
+                      )}
+                    </Show>
+                  </ItemContent>
+                  <ItemActions>
+                    <Show
+                      when={view().state === "running"}
+                      fallback={
                         <Button
-                          variant={state.control ? "secondary" : "outline"}
+                          variant="outline"
                           size="sm"
                           type="button"
-                          onClick={() =>
-                            setState((current) => {
-                              current.control = !current.control;
-                            })
-                          }
+                          disabled={state.busy || view().state === "starting"}
+                          onClick={() => void wake()}
                         >
-                          {state.control
-                            ? t("agentSettings.linuxComputer.releaseControl")
-                            : t("agentSettings.linuxComputer.takeControl")}
+                          {t("agentSettings.linuxComputer.wake")}
                         </Button>
-                      </div>
-                      <div
-                        class="linux-computer-screen"
-                        role="application"
-                        aria-label={t("agentSettings.linuxComputer.screenLabel", { name: props.agentName })}
-                        tabindex="0"
-                        data-control={state.control ? "" : undefined}
-                        onClick={(event: MouseEvent) => {
-                          const point = pointAt(event);
-                          if (point) send({ kind: "click", ...point, button: "left", double: false });
-                        }}
-                        onDblClick={(event: MouseEvent) => {
-                          const point = pointAt(event);
-                          if (point) send({ kind: "click", ...point, button: "left", double: true });
-                        }}
-                        onContextMenu={(event: MouseEvent) => {
-                          if (!state.control) return;
-                          event.preventDefault();
-                          const point = pointAt(event);
-                          if (point) send({ kind: "click", ...point, button: "right", double: false });
-                        }}
-                        onWheel={(event: WheelEvent) => {
-                          if (!state.control) return;
-                          event.preventDefault();
-                          const point = pointAt(event);
-                          if (point)
-                            send({
-                              kind: "scroll",
-                              ...point,
-                              direction: event.deltaY < 0 ? "up" : "down",
-                              amount: Math.min(25, Math.max(1, Math.round(Math.abs(event.deltaY) / 40))),
-                            });
-                        }}
-                        onKeyDown={(event: KeyboardEvent) => {
-                          if (!state.control) return;
-                          const control = controlForKey(event);
-                          if (!control) return;
-                          event.preventDefault();
-                          send(control);
-                        }}
+                      }
+                    >
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        type="button"
+                        disabled={state.busy}
+                        onClick={() => void hibernate()}
                       >
-                        <img
-                          ref={(element) => (screen = element)}
-                          src={frame().imageUrl}
-                          alt={t("agentSettings.linuxComputer.screenLabel", { name: props.agentName })}
-                          draggable={false}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </Show>
-              </>
-            )}
-          </Show>
-          <Show when={state.error}>
-            {(message) => (
-              <Alert tone="danger" role="alert">
-                <AlertIcon>
-                  <TriangleAlert aria-hidden="true" />
-                </AlertIcon>
-                <AlertContent>
-                  <AlertDescription>{message()}</AlertDescription>
-                </AlertContent>
-              </Alert>
-            )}
-          </Show>
-        </div>
-      </SettingsPanelContent>
+                        {t("agentSettings.linuxComputer.hibernate")}
+                      </Button>
+                    </Show>
+                  </ItemActions>
+                </Item>
+              </Show>
+            </ItemGroup>
+            <Show when={view().state === "running" && state.frame}>
+              {(frame) => (
+                <div class="linux-computer-viewer">
+                  <div class="linux-computer-viewer-bar">
+                    <span class="linux-computer-viewer-note">
+                      {state.control
+                        ? t("agentSettings.linuxComputer.controlOn")
+                        : t("agentSettings.linuxComputer.controlOff")}
+                    </span>
+                    <Button
+                      variant={state.control ? "secondary" : "outline"}
+                      size="sm"
+                      type="button"
+                      onClick={() =>
+                        setState((current) => {
+                          current.control = !current.control;
+                        })
+                      }
+                    >
+                      {state.control
+                        ? t("agentSettings.linuxComputer.releaseControl")
+                        : t("agentSettings.linuxComputer.takeControl")}
+                    </Button>
+                  </div>
+                  <div
+                    class="linux-computer-screen"
+                    role="application"
+                    aria-label={t("agentSettings.linuxComputer.screenLabel", { name: props.agentName })}
+                    tabindex="0"
+                    data-control={state.control ? "" : undefined}
+                    onClick={(event: MouseEvent) => {
+                      const point = pointAt(event);
+                      if (point) send({ kind: "click", ...point, button: "left", double: false });
+                    }}
+                    onDblClick={(event: MouseEvent) => {
+                      const point = pointAt(event);
+                      if (point) send({ kind: "click", ...point, button: "left", double: true });
+                    }}
+                    onContextMenu={(event: MouseEvent) => {
+                      if (!state.control) return;
+                      event.preventDefault();
+                      const point = pointAt(event);
+                      if (point) send({ kind: "click", ...point, button: "right", double: false });
+                    }}
+                    onWheel={(event: WheelEvent) => {
+                      if (!state.control) return;
+                      event.preventDefault();
+                      const point = pointAt(event);
+                      if (point)
+                        send({
+                          kind: "scroll",
+                          ...point,
+                          direction: event.deltaY < 0 ? "up" : "down",
+                          amount: Math.min(25, Math.max(1, Math.round(Math.abs(event.deltaY) / 40))),
+                        });
+                    }}
+                    onKeyDown={(event: KeyboardEvent) => {
+                      if (!state.control) return;
+                      const control = controlForKey(event);
+                      if (!control) return;
+                      event.preventDefault();
+                      send(control);
+                    }}
+                  >
+                    <img
+                      ref={(element) => (screen = element)}
+                      src={frame().imageUrl}
+                      alt={t("agentSettings.linuxComputer.screenLabel", { name: props.agentName })}
+                      draggable={false}
+                    />
+                  </div>
+                </div>
+              )}
+            </Show>
+          </>
+        )}
+      </Show>
+      <Show when={state.error}>
+        {(message) => (
+          <Alert tone="danger" role="alert">
+            <AlertIcon>
+              <TriangleAlert aria-hidden="true" />
+            </AlertIcon>
+            <AlertContent>
+              <AlertDescription>{message()}</AlertDescription>
+            </AlertContent>
+          </Alert>
+        )}
+      </Show>
     </div>
   );
 }
