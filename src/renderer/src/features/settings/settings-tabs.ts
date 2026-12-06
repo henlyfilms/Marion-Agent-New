@@ -71,7 +71,6 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.sendShortcut.title", descriptionKey: "settings.sendShortcut.description" },
       { titleKey: "sidebar.order.title", descriptionKey: "settings.chatOrder.description" },
       { titleKey: "settings.showAgentSteps.title", descriptionKey: "settings.showAgentSteps.description" },
-      { titleKey: "settings.inlineNarration.title", descriptionKey: "settings.inlineNarration.description" },
       {
         titleKey: "settings.compactMessageActions.title",
         descriptionKey: "settings.compactMessageActions.description",

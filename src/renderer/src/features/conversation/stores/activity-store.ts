@@ -4,17 +4,10 @@ import {
   type AgentReasoningEffort,
   type AgentStepActivity,
   agentStepActivity,
-  customProviderOfModel,
-  isCustomProviderHarness,
-  savedCustomModelId,
 } from "@marion/contracts/ipc";
 import { markdownPreviewText } from "@marion/contracts/markdown-preview-text";
 import type { AgentMessage, AgentProfile } from "@marion/ui/data";
-import {
-  type AgentActivityLabel,
-  type LiveWorkRuntime,
-  nextAgentActivityLabel,
-} from "@marion/ui/features/conversation/AgentActivity";
+import { type AgentActivityLabel, nextAgentActivityLabel } from "@marion/ui/features/conversation/AgentActivity";
 import {
   agentActivityExitDelay,
   agentActivityExitDuration,
@@ -22,7 +15,6 @@ import {
 } from "@marion/ui/features/conversation/activity-timing";
 import { currentText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
-import { useInlineNarration } from "../../../inline-narration-preference";
 import { agentConversationKey } from "../conversation-keys";
 import type { ConversationProps } from "../conversation-types";
 
@@ -116,13 +108,12 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     { lazy: true },
   );
   const activeTurnOutputShown = () => activityOutput().shown;
-  const inlineNarration = useInlineNarration();
   const latestActiveCommentary = createMemo(() => {
     const activeTurnId = deps.props.activeTurnId;
     if (!activeTurnId) return null;
     const streamingMessage = streamingAgentMessage();
     if (streamingMessage && streamingMessage.itemType !== "commentary") return null;
-    if (!deps.props.channel && deps.props.responseStyle === "natural" && inlineNarration()) return null;
+    if (!deps.props.channel && deps.props.responseStyle === "natural") return null;
     for (let index = deps.props.messages.length - 1; index >= 0; index -= 1) {
       const message = deps.props.messages[index];
       if (message?.turnId !== activeTurnId || message.itemType !== "commentary") continue;
@@ -346,23 +337,6 @@ export function createActivityStore(deps: ActivityStoreDeps) {
   const providerOffline = createMemo(
     () => waitsForProvider() && !online() && clock() - lastTurnUpdateAt() >= OFFLINE_SILENT_AFTER_MS,
   );
-  const liveTurnRuntime = createMemo<LiveWorkRuntime | null>(() => {
-    const agent = deps.props.agent;
-    const running = runningTurnRuntime() ?? (agent && deps.activeDeliveries().length > 0 ? agent : null);
-    if (!running) return null;
-    const endpoint = isCustomProviderHarness(running.provider)
-      ? customProviderOfModel(running.model, deps.props.customProviders ?? [])
-      : undefined;
-    const model = endpoint?.models.find(
-      (entry) => savedCustomModelId(endpoint.id, endpoint.harness, entry.id) === running.model,
-    );
-    return {
-      provider: running.provider,
-      model: running.model,
-      reasoningEffort: running.reasoningEffort,
-      ...(endpoint ? { providerName: endpoint.name, modelLabel: model?.name ?? model?.id, customEndpoint: true } : {}),
-    };
-  });
   onCleanup(() => {
     clearAgentActivityShowTimer();
     clearAgentActivityExitDelayTimer();
@@ -384,7 +358,6 @@ export function createActivityStore(deps: ActivityStoreDeps) {
     agentActivity,
     activityLabel,
     runningTurnRuntime,
-    liveTurnRuntime,
     modelLoading,
     providerSilentMinutes,
     providerOffline,

@@ -16,38 +16,6 @@
   overflow-clip-margin: 0;
 }
 
-.agent-activity-card-slot {
-  min-height: 0;
-  overflow: clip;
-  overflow-clip-margin: var(--marion-space-3);
-}
-
-.agent-activity-card {
-  margin-block: var(--marion-space-3) var(--marion-space-2);
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-  transition:
-    opacity var(--marion-duration-overlay) var(--marion-ease-ios),
-    transform var(--marion-duration-overlay) var(--marion-ease-ios);
-}
-
-@starting-style {
-  .agent-activity-card {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-.agent-activity-entry[data-state="exiting"] .agent-activity-card-slot {
-  overflow-clip-margin: 0;
-}
-
-.agent-activity-entry[data-state="exiting"] .agent-activity-card {
-  opacity: 0;
-  transform: translateY(2px);
-}
-
 .agent-activity-content .work-trace-button,
 .agent-activity-content .agent-steps-toggle,
 .agent-activity-steps {
@@ -257,8 +225,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-steps-chevron,
-  .agent-activity-card {
+  .agent-steps-chevron {
     transition: none;
   }
 

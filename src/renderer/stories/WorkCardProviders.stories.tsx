@@ -113,13 +113,6 @@ export const LiveAndFinished: Story = {
               label="Working on it…"
               detail="Running the tests…"
               since={STARTED_AT}
-              startedAt={STARTED_AT}
-              runtime={{ provider: entry.provider, model: entry.model, reasoningEffort: "medium" }}
-              steps={STEPS}
-              trace={TRACE}
-              usage={entry.usage}
-              context={entry.context}
-              plan={ACCOUNT}
             />
             <AgentStepsDisclosure
               steps={STEPS}

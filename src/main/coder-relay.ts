@@ -5,6 +5,8 @@ import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Result } from "effect";
+import { readBuilderSkills } from "../backend/agent/builder-skills";
+import { CoderActivityFeed } from "../backend/agent/coder-activity";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import { CoderUsageMeter } from "../backend/agent/coder-usage-meter";
 import type {
@@ -31,6 +33,7 @@ const ERROR_LIMIT = 500;
 const APPROVED_FOLDER_LIMIT = 200;
 const CODER_SESSION_LIMIT = 200;
 const LIVE_USAGE_INTERVAL_MS = 10_000;
+const LIVE_ACTIVITY_INTERVAL_MS = 1_500;
 const PARTIAL_LINE_LIMIT = 4 * 1024 * 1024;
 
 const logger = createMarionLogger("coder-relay");
@@ -73,6 +76,7 @@ export interface CoderRelayOptions {
   fullAccess?: () => boolean;
   environment?: () => Record<string, string>;
   finished?: (run: CoderRunStart, report: CoderRunReport, startedAt: number) => void;
+  builderSkillsDirectory?: string | undefined;
 }
 
 interface ActiveRun {
@@ -92,6 +96,7 @@ export class CoderRelay implements CoderHost {
   readonly #stateDirectory: string;
   readonly #finished: CoderRelayOptions["finished"];
   readonly #fullAccess: () => boolean;
+  readonly #builderSkillsDirectory: string | undefined;
   readonly #environment: () => Record<string, string>;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #sessions = new Map<string, string>();
@@ -118,6 +123,7 @@ export class CoderRelay implements CoderHost {
     this.#stateDirectory = options.stateDirectory;
     this.#finished = options.finished;
     this.#fullAccess = options.fullAccess ?? (() => false);
+    this.#builderSkillsDirectory = options.builderSkillsDirectory;
     this.#environment = options.environment ?? (() => ({}));
   }
 
@@ -315,18 +321,27 @@ export class CoderRelay implements CoderHost {
       this.#mcpConfigFile(run),
       (mcpConfigFile) => {
         resumedFrom = resumeId();
-        return this.#runner.run(
-          coderCommand({
-            ...run,
-            resumeId: resumedFrom,
-            mcpConfigFile,
-            addDirs: run.provider === "claude" ? run.addDirs : [],
-            fullAccess: this.#fullAccess(),
-            environment: this.#environment(),
+        const skillsDirectory = this.#builderSkillsDirectory;
+        return (skillsDirectory ? readBuilderSkills(skillsDirectory) : Effect.succeed([])).pipe(
+          Effect.flatMap((builderSkills) => {
+            const live = progress ? liveCoderProgress(run, progress) : undefined;
+            return this.#runner
+              .run(
+                coderCommand({
+                  ...run,
+                  resumeId: resumedFrom,
+                  mcpConfigFile,
+                  addDirs: run.provider === "claude" ? run.addDirs : [],
+                  builderSkills,
+                  fullAccess: this.#fullAccess(),
+                  environment: this.#environment(),
+                }),
+                run.folder,
+                controller.signal,
+                live?.onStdout,
+              )
+              .pipe(Effect.ensuring(Effect.sync(() => live?.stop())));
           }),
-          run.folder,
-          controller.signal,
-          progress ? liveUsage(run, progress) : undefined,
         );
       },
       (mcpConfigFile) =>
@@ -474,24 +489,72 @@ export class CoderRelay implements CoderHost {
   }
 }
 
-function liveUsage(
+export interface LiveCoderProgress {
+  onStdout: (chunk: string) => void;
+  stop: () => void;
+}
+
+export function liveCoderProgress(
   run: Pick<CoderRunStart, "provider" | "model">,
   progress: (usage: CoderRunUsage) => void,
   now: () => number = Date.now,
-): (chunk: string) => void {
+): LiveCoderProgress {
   const meter = new CoderUsageMeter(run.provider, run.model);
+  const activity = new CoderActivityFeed(run.provider);
   let partial = "";
+  let usageShownAt: number | null = null;
   let shownAt: number | null = null;
-  let pending = false;
-  return (chunk) => {
-    const lines = (partial + chunk).split("\n");
-    partial = (lines.pop() ?? "").slice(-PARTIAL_LINE_LIMIT);
-    for (const line of lines) for (const value of jsonLine(line)) pending = meter.feed(value) || pending;
-    if (!pending || (shownAt !== null && now() - shownAt < LIVE_USAGE_INTERVAL_MS)) return;
+  let usagePending = false;
+  let activityPending = false;
+  let trailing: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const show = () => {
+    if (stopped) return;
+    if (usagePending && !meter.reading()) usagePending = false;
+    const at = now();
+    const usageDue = usagePending && (usageShownAt === null || at - usageShownAt >= LIVE_USAGE_INTERVAL_MS);
+    const activityWait = shownAt === null ? 0 : LIVE_ACTIVITY_INTERVAL_MS - (at - shownAt);
+    const activityDue = activityPending && activityWait <= 0;
+    if (activityPending && !activityDue && trailing === undefined)
+      trailing = setTimeout(() => {
+        trailing = undefined;
+        show();
+      }, activityWait);
+    if (!usageDue && !activityDue) return;
     const reading = meter.reading();
-    if (!reading) return;
-    pending = false;
-    shownAt = now();
-    progress({ model: reading.model, context: reading.context, usage: reading.usage });
+    if (usageDue && reading) {
+      usagePending = false;
+      usageShownAt = at;
+    }
+    activityPending = false;
+    shownAt = at;
+    const entries = activity.entries();
+    progress({
+      model: reading?.model ?? null,
+      context: reading?.context ?? null,
+      usage: reading?.usage ?? null,
+      ...(entries.length > 0 ? { activity: entries } : {}),
+    });
+  };
+  return {
+    onStdout: (chunk) => {
+      try {
+        const lines = (partial + chunk).split("\n");
+        partial = (lines.pop() ?? "").slice(-PARTIAL_LINE_LIMIT);
+        for (const line of lines)
+          for (const value of jsonLine(line)) {
+            usagePending = meter.feed(value) || usagePending;
+            activityPending = activity.feed(value) || activityPending;
+          }
+        show();
+      } catch (error) {
+        logger.warn("Could not read a Builder's output.", { error });
+      }
+    },
+    stop: () => {
+      stopped = true;
+      if (trailing !== undefined) clearTimeout(trailing);
+      trailing = undefined;
+    },
   };
 }

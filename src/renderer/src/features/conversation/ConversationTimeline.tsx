@@ -3,10 +3,7 @@ import { chatVisualReply } from "@marion/contracts/chat-visual";
 import {
   type AgentApproval,
   type ConversationMessageSender,
-  type ConversationWorkRunContext,
   type ConversationWorkRunProvider,
-  customProviderOfModel,
-  isCustomProviderHarness,
   LOCAL_SERVER_ID,
   type MessageReaction,
 } from "@marion/contracts/ipc";
@@ -99,7 +96,7 @@ import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-s
 import { createSubagentDock } from "./subagent-dock";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
-import { agentSessionUsage, workRunSessionUsage } from "./work-run-session";
+import { workRunSessionUsage } from "./work-run-session";
 
 function markerOnlyMessage(message: AgentMessage): boolean {
   return Boolean(message.actionMarker);
@@ -200,7 +197,6 @@ export function ConversationTimeline() {
     reactToMessage,
     withPendingReaction,
     renderedAgentActivity,
-    liveTurnRuntime,
     activeStepActivity,
     activeTurnOutputShown,
     providerOffline,
@@ -239,21 +235,6 @@ export function ConversationTimeline() {
   const controller = useConversationController();
   const auth = useAuth();
   const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
-  const liveWorkContext = createMemo<ConversationWorkRunContext | null>(() => {
-    const usage = props.contextState?.usage;
-    if (!usage || !Number.isFinite(usage.usedTokens) || !Number.isFinite(usage.windowTokens) || usage.windowTokens <= 0)
-      return null;
-    return { used: usage.usedTokens, window: usage.windowTokens };
-  });
-  const liveWorkPlan = createMemo(() => {
-    const agent = props.agent;
-    const endpointModel =
-      liveTurnRuntime()?.customEndpoint === true ||
-      (agent !== undefined &&
-        isCustomProviderHarness(agent.provider) &&
-        customProviderOfModel(agent.model, props.customProviders ?? []) !== undefined);
-    return endpointModel ? null : agentSessionUsage(auth.accountUsage(), agent?.provider, agent?.providerAccountId);
-  });
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
   const waitingProviderName = () => {
@@ -699,22 +680,6 @@ export function ConversationTimeline() {
     messages: () => props.messages,
     lines: () => props.turnStepLines,
     activeTurnId: () => props.activeTurnId,
-  });
-  const latestStepsMessageId = createMemo(() => {
-    if (channel) return null;
-    const messages = props.messages;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const candidate = messages[index];
-      if (!candidate) continue;
-      if (
-        turnSteps.stepsAbove(candidate.id) ||
-        ((candidate.kind === "memory-changes" || candidate.kind === "thinking") &&
-          turnSteps.stepsOfTurn(candidate.turnId).length > 0)
-      ) {
-        return candidate.id;
-      }
-    }
-    return null;
   });
   const showAgentSteps = useShowAgentSteps();
   const compactActions = useCompactMessageActions();
@@ -1383,18 +1348,8 @@ export function ConversationTimeline() {
                           <AgentStepsDisclosure
                             trace={turnTrace.forTurn((message() ?? initialMessage).turnId)}
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
-                            defaultOpen={showAgentSteps()}
-                            reporter={channel ? undefined : props.agent}
-                            context={
-                              !channel && (message() ?? initialMessage).id === latestStepsMessageId()
-                                ? liveWorkContext()
-                                : undefined
-                            }
-                            plan={
-                              !channel && (message() ?? initialMessage).id === latestStepsMessageId()
-                                ? liveWorkPlan()
-                                : undefined
-                            }
+                            defaultOpen={false}
+                            list={false}
                           />
                         </article>
                       </ChatRowBoundary>
@@ -1480,24 +1435,20 @@ export function ConversationTimeline() {
                     if (currentMessage) void copyMessage(currentMessage);
                   },
                 };
-                const stepsInRow = () =>
-                  author().kind === "agent" && !message()?.questionPrompt && (Boolean(channel) || !showAgentSteps());
+                const stepsInRow = () => author().kind === "agent" && !message()?.questionPrompt;
                 const actionsBeside = () => stepsInRow() || author().kind === "you";
                 const stepsDisclosure = () => (
                   <Show when={turnSteps.stepsAbove(message()?.id)}>
                     {(steps) => (
                       <AgentStepsDisclosure
                         steps={steps()}
-                        defaultOpen={showAgentSteps()}
-                        list={!stepsInRow()}
+                        defaultOpen={false}
+                        list={false}
                         trace={traceAbove(
                           message()?.id,
                           channel && author().kind === "agent" ? author().name : undefined,
                         )}
                         facts={turnSteps.factsAbove(message()?.id)}
-                        reporter={channel ? undefined : props.agent}
-                        context={!channel && message()?.id === latestStepsMessageId() ? liveWorkContext() : undefined}
-                        plan={!channel && message()?.id === latestStepsMessageId() ? liveWorkPlan() : undefined}
                       />
                     )}
                   </Show>
@@ -1828,17 +1779,10 @@ export function ConversationTimeline() {
                       label={activity().label}
                       phase={activity().phase}
                       since={activity().since}
-                      startedAt={activity().startedAt}
-                      runtime={liveTurnRuntime()}
-                      trace={turnTrace.forTurn(props.activeTurnId ?? undefined)}
-                      steps={turnSteps.activeSteps()}
-                      stepsOpenByDefault={showAgentSteps()}
                       waitingFor={waitingProviderName()}
                       plain={plainActivity()}
                       outputShown={activeTurnOutputShown()}
                       activity={activeStepActivity()}
-                      context={liveWorkContext()}
-                      plan={liveWorkPlan()}
                     />
                   )}
                 </Show>

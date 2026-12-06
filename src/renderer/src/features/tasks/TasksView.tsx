@@ -48,11 +48,9 @@ import {
   untrack,
 } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { useShowAgentSteps } from "../../agent-steps-preference";
 import { toAgentMessages } from "../../app-message-projection";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { readPanelWidth, savePanelWidth } from "../../components/panel-width-storage";
-import { useInlineNarration } from "../../inline-narration-preference";
 import { usePlatform } from "../../platform";
 import type { PendingAttentionPrompts } from "../agents/agent-runtime-snapshot";
 import { readAgentSelection, writeAgentSelection } from "../agents/agent-selection";
@@ -182,7 +180,6 @@ export function TasksView(props: TasksViewProps) {
     ),
   });
   const { appFocused, appInfo } = usePlatform();
-  const showAgentSteps = useShowAgentSteps();
   const bubbleStyle = useChatBubbleStyle();
   let pending: PendingStart | null = null;
   let generation = 0;
@@ -726,10 +723,9 @@ export function TasksView(props: TasksViewProps) {
       { key: "id" },
     );
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
-    const inlineNarration = useInlineNarration();
     const shownMessages = createMemo(() =>
       props.responseStyle === "natural"
-        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld, inlineNarration())
+        ? naturalThreadRows(messages, (owner() ?? props.agents[0])?.provider, streamHeld)
         : messages,
     );
     const turnSteps = createTurnSteps({
@@ -852,7 +848,6 @@ export function TasksView(props: TasksViewProps) {
               traceAbove={turnTrace.above}
               traceForTurn={turnTrace.forTurn}
               activeSteps={turnSteps.activeSteps()}
-              stepsOpenByDefault={showAgentSteps()}
               sendShortcut={props.sendShortcut}
             />
           </TaskPanel>

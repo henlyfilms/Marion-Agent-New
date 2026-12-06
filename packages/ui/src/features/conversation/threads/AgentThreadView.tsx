@@ -239,7 +239,6 @@ export interface AgentThreadViewProps {
   traceAbove?: ((messageId: string) => AgentStepsTrace) | undefined;
   activeSteps?: readonly AgentStep[] | undefined;
   backgroundWorkSince?: number | undefined;
-  stepsOpenByDefault?: boolean | undefined;
   scrollRef?: ((element: HTMLElement) => void) | undefined;
   showFullMessage?: ((message: AgentMessage) => boolean) | undefined;
   sendShortcut?: SendShortcut | undefined;
@@ -624,12 +623,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const shownRow = (message: AgentMessage) =>
     shownInThread(message) || (message.kind === "thinking" && props.stepsAbove?.(message.id) !== undefined);
   const shownRows = createMemo(() => props.messages.filter(shownRow));
-  const latestStepsId = createMemo(() => shownRows().findLast((row) => props.stepsAbove?.(row.id))?.id);
-  const workPlan = () => props.sessionUsage?.(props.agent.provider, props.agent.providerAccountId);
-  const workContext = () =>
-    props.context && props.context.windowTokens > 0
-      ? { used: props.context.usedTokens, window: props.context.windowTokens }
-      : undefined;
   const turnOutputShown = (turnId: string | null) =>
     turnId !== null &&
     shownRows().some(
@@ -820,7 +813,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                 props.subagents && message().kind === "subagents" ? message().subagents : undefined;
               const stepsInRow = () =>
                 props.traceAbove !== undefined &&
-                !props.stepsOpenByDefault &&
                 message().kind !== "thinking" &&
                 message().questionPrompt === undefined &&
                 !agentMessageMarker(message()) &&
@@ -833,11 +825,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   {(steps) => (
                     <AgentStepsDisclosure
                       steps={steps()}
-                      defaultOpen={props.stepsOpenByDefault ?? false}
-                      list={!stepsInRow()}
+                      defaultOpen={false}
+                      list={false}
                       trace={props.traceAbove?.(message().id)}
-                      plan={message().id === latestStepsId() ? workPlan() : undefined}
-                      context={message().id === latestStepsId() ? workContext() : undefined}
                       facts={props.factsAbove?.(message().id)}
                     />
                   )}
@@ -991,11 +981,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   agent={props.agent}
                   label={activityLabel()}
                   detail={task().progress}
-                  plan={workPlan()}
-                  context={workContext()}
-                  trace={props.traceForTurn?.(task().activeTurnId ?? undefined)}
-                  steps={props.activeSteps}
-                  stepsOpenByDefault={props.stepsOpenByDefault}
                   plain={plainActivity()}
                   outputShown={turnOutputShown(task().activeTurnId)}
                 />

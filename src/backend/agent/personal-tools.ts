@@ -5,9 +5,12 @@ import {
   BUILDER_LOCATIONS,
   type BuilderLocation,
   type ConversationWorkRun,
+  type ConversationWorkRunActivity,
   type ConversationWorkRunContext,
   type ConversationWorkRunUsage,
   isComposioUrl,
+  WORK_RUN_ACTIVITY_DETAIL_LIMIT,
+  workRunText,
 } from "@marion/contracts/ipc";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { Effect, Result, Schema, Semaphore } from "effect";
@@ -24,6 +27,7 @@ import {
   type CoderEffort,
   type CoderProvider,
   type CoderProviderState,
+  checkCoderModel,
   coderCandidateRoute,
   coderFolderAccess,
   coderNeedsApproval,
@@ -71,7 +75,15 @@ export const coderRequestSchema = z.strictObject({
     .describe(
       "An absolute path, or the name of one of your folders. For a folder outside your workspace and folders, the owner gets a card to give it to you.",
     ),
-  model: z.string().trim().min(1).max(INPUT_LIMITS.identifier).optional(),
+  model: z
+    .string()
+    .trim()
+    .min(1)
+    .max(INPUT_LIMITS.identifier)
+    .optional()
+    .describe(
+      "Model id, such as claude-opus-5-5 or claude-sonnet-5-5 for claude, gpt-6.2-sol for codex, gemini-4-neon for gemini. Use the model the owner names; leave unset for the owner's default.",
+    ),
   effort: z.enum(CODER_EFFORTS).optional().describe("Leave unset to use the owner's default effort for this provider."),
   new_session: z.boolean().optional().describe("True to start fresh instead of continuing the last session there."),
 });
@@ -187,7 +199,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Ask Claude Code, Codex or Gemini to do coding work in one of your folders. The run shows in the chat, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, and Gemini CLI has no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
+      "Start a Builder: Claude Code, Codex or Gemini does coding, audit or research work in one of your folders. Required: provider, prompt and folder (or location cloud with repo). Use this, never your own subagent tools, for project work; start several runs for parallel parts. The run shows in the chat as a Builder card, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, and Gemini CLI has no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
       location: z
@@ -272,6 +284,7 @@ export interface CoderRunUsage {
   model: string | null;
   context: ConversationWorkRunContext | null;
   usage: ConversationWorkRunUsage | null;
+  activity?: readonly ConversationWorkRunActivity[] | undefined;
 }
 
 export interface CoderRunReport {
@@ -334,6 +347,7 @@ export interface PersonalToolContext {
   executionThreadId: string;
   providerState(provider: CoderProvider, model?: string): CoderProviderState;
   coderDefaults?(): CoderDefaults;
+  coderModels?(provider: CoderProvider): readonly string[];
   refreshProvider?(provider: CoderProvider): Effect.Effect<void>;
   readQuota?(provider: CoderProvider, model: string): Effect.Effect<QuotaReading | null>;
   readProviderReserve?(provider: CoderProvider, model: string): Effect.Effect<CoderProviderState | null>;
@@ -489,7 +503,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   if (!continuation && context.existingWorkRun?.(runId)) {
     return marionToolResult({ status: "already-recorded", runId, note: "Use the existing coder work card." });
   }
-  const input =
+  const requested =
     continuation && saved && route
       ? {
           ...route,
@@ -509,8 +523,17 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   if (prior && (!resume || (prior.wakeAt !== null && prior.wakeAt > Date.now())))
     return marionToolResult({ status: "parked", runId, wakeAt: prior.wakeAt });
   const discard = () => host.coder.discardParked?.(context.agent.id, runId) ?? Effect.void;
-  yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
   const coderDefaults = context.coderDefaults?.() ?? CODER_DEFAULTS;
+  const modelCheck = checkCoderModel(
+    requested.provider,
+    requested.model,
+    context.coderModels?.(requested.provider) ?? [],
+    coderDefaults,
+  );
+  if ("refusal" in modelCheck && !parked) return marionToolFailure(modelCheck.refusal);
+  const input =
+    "model" in modelCheck && modelCheck.model !== undefined ? { ...requested, model: modelCheck.model } : requested;
+  yield* refreshUnreadyProviders([input.provider, ...(input.quota_fallbacks ?? [])], context);
   const primary = decideCoderRun(input, context.providerState(input.provider, input.model), coderDefaults);
   if (primary.kind === "refuse" && primary.reason !== "limited") {
     if (parked) yield* discard();
@@ -667,7 +690,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         const progress = (usage: CoderRunUsage) => {
           if (done) return;
           latest = usage;
-          context.showWorkRun(withRunUsage(card, usage, decision.model));
+          context.showWorkRun(withRunUsage(card, usage, decision.model, context.redact));
         };
         const recovery: CoderRecovery = { threadId: context.executionThreadId, turnId: params.turnId, card, handoff };
         const finished: CoderFinished = (report, checkpoint) => {
@@ -682,13 +705,16 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                 )
               : undefined;
           const completion = {
-            card: endWorkRun(card, {
-              status: report.status,
-              error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-              model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
-              context: report.usage?.context ?? latest?.context ?? null,
-              usage: report.usage?.usage ?? latest?.usage ?? null,
-            }),
+            card: endWorkRun(
+              withRunActivity(card, endActivity(report.usage, latest, report.status === "completed"), context.redact),
+              {
+                status: report.status,
+                error: report.status === "failed" && report.error ? context.redact(report.error) : null,
+                model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
+                context: report.usage?.context ?? latest?.context ?? null,
+                usage: report.usage?.usage ?? latest?.usage ?? null,
+              },
+            ),
             text: context.redact(coderReportText(report, handoff, continuationRoutes !== undefined)),
             ...(continuationRoutes ? { continuationRoutes } : {}),
           };
@@ -801,13 +827,49 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
   return marionToolFailure(lastRefusal ?? "No approved coder has verified capacity for this request.");
 });
 
-function withRunUsage(card: ConversationWorkRun, usage: CoderRunUsage, requested: string): ConversationWorkRun {
+function withRunUsage(
+  card: ConversationWorkRun,
+  usage: CoderRunUsage,
+  requested: string,
+  redact: (text: string) => string,
+): ConversationWorkRun {
+  return withRunActivity(
+    {
+      ...card,
+      model: shownCoderModel(requested, usage.model),
+      ...(usage.context ? { context: usage.context } : {}),
+      ...(usage.usage ? { usage: usage.usage } : {}),
+    },
+    usage.activity,
+    redact,
+  );
+}
+
+function withRunActivity(
+  card: ConversationWorkRun,
+  activity: readonly ConversationWorkRunActivity[] | undefined,
+  redact: (text: string) => string,
+): ConversationWorkRun {
+  if (!activity || activity.length === 0) return card;
   return {
     ...card,
-    model: shownCoderModel(requested, usage.model),
-    ...(usage.context ? { context: usage.context } : {}),
-    ...(usage.usage ? { usage: usage.usage } : {}),
+    activity: activity.map((entry) => ({
+      ...entry,
+      detail: workRunText(redact(entry.detail), WORK_RUN_ACTIVITY_DETAIL_LIMIT),
+    })),
   };
+}
+
+function endActivity(
+  report: CoderRunUsage | null,
+  latest: CoderRunUsage | null,
+  completed: boolean,
+): readonly ConversationWorkRunActivity[] | undefined {
+  const final = report?.activity ?? [];
+  const live = latest?.activity ?? [];
+  const chosen = final.length >= live.length && final.length > 0 ? final : live.length > 0 ? live : undefined;
+  const settled = completed ? "done" : "failed";
+  return chosen?.map((entry) => (entry.status === "running" ? { ...entry, status: settled } : entry));
 }
 
 function shownCoderModel(requested: string, reported: string | null): string {

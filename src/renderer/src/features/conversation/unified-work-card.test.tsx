@@ -52,6 +52,17 @@ function agent(provider: AgentProviderId, model: string): AgentProfile {
   };
 }
 
+function activityStatus(): string | null {
+  return screen.getByRole("status").getAttribute("aria-label");
+}
+
+function expectNoWorkCard(): void {
+  expect(screen.queryByRole("region", { name: /^Reporter/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /steps/i })).toBeNull();
+  expect(screen.queryByText("Reporter")).toBeNull();
+  expect(screen.queryByLabelText(/5-hour/)).toBeNull();
+}
+
 function cardHeader(): HTMLElement {
   const header = document.querySelector("header");
   if (!(header instanceof HTMLElement)) throw new Error("The work card has no header.");
@@ -86,26 +97,18 @@ describe("unified work card", () => {
       expect(header.getByRole("button", { name: /2 steps/ }).getAttribute("aria-expanded")).toBe("false");
     });
 
-    it(`shows a running ${provider.name} turn with a Working timer and the account 5-hour window`, () => {
+    it(`shows a running ${provider.name} Reporter turn as one plain chat line without a work card`, () => {
       render(() => (
         <AgentActivityIndicator
           agent={agent(provider.id, provider.model)}
           label="Working on it…"
+          detail="Reading the repository"
           since={Date.now() - 171_000}
-          steps={STEPS}
-          context={CONTEXT}
-          usage={USAGE}
-          plan={PLAN}
         />
       ));
-      const header = within(cardHeader());
-      expect(header.getByTitle(new RegExp(`^Bob · ${provider.name} · `))).toBeTruthy();
-      expect(header.getByText("Reporter")).toBeTruthy();
-      expect(header.getByText(/^Working · 2m 5\ds$/)).toBeTruthy();
-      expect(
-        header.getByLabelText(/Account 5-hour window now: 7% used by all work, not by this run alone/),
-      ).toBeTruthy();
-      expect(header.getByText("5h acct")).toBeTruthy();
+      expectNoWorkCard();
+      expect(activityStatus()).toBe("Bob is working: Reading the repository");
+      expect(screen.getByText(/^2m 5\ds$/)).toBeTruthy();
     });
   }
 
@@ -150,33 +153,17 @@ describe("unified work card", () => {
 });
 
 describe("live work card continuity", () => {
-  it("renders one Reporter work card for a step-free local turn without plan quota", async () => {
+  it("shows the waiting provider in plain words while a Reporter turn waits", () => {
     render(() => (
       <AgentActivityIndicator
         agent={agent("claude", "claude-opus-5-5")}
         label="Thinking it through…"
-        detail="Loading up the model…"
+        waitingFor="Claude"
         since={Date.now() - 4_000}
-        startedAt={Date.now() - 4_000}
-        runtime={{
-          provider: "opencode",
-          model: "ollama/qwen3.5:9b",
-          reasoningEffort: "medium",
-          providerName: "Ollama",
-          modelLabel: "qwen3.5:9b",
-          customEndpoint: true,
-        }}
-        steps={[]}
       />
     ));
-    const card = await screen.findByRole("region", { name: "Reporter: Current activity" });
-    const header = within(card);
-    expect(header.getByTitle("Loading up the model…")).toBeTruthy();
-    expect(header.getByText("Reporter")).toBeTruthy();
-    expect(header.getByText("Bob")).toBeTruthy();
-    expect(header.getByTitle("Bob · Ollama · qwen3.5:9b · Medium")).toBeTruthy();
-    expect(header.queryByLabelText(/5-hour session usage/)).toBeNull();
-    expect(header.queryByRole("button", { name: /steps/i })).toBeNull();
+    expectNoWorkCard();
+    expect(activityStatus()).toBe("Bob is waiting for Claude");
   });
 
   it("labels Builder runs with the role and keeps the provider logo as the only mark", () => {
@@ -202,39 +189,24 @@ describe("live work card continuity", () => {
     expect(within(card).queryByText("Reporter")).toBeNull();
   });
 
-  it("keeps the same card and the user's expansion choice through a rapid streaming replay", async () => {
-    const [steps, setSteps] = createSignal<AgentStep[]>([]);
+  it("keeps one plain status line through a rapid streaming replay", () => {
     const [detail, setDetail] = createSignal<string | null>(null);
-    const startedAt = Date.now();
     render(() => (
       <AgentActivityIndicator
         agent={agent("claude", "claude-opus-5-5")}
         label="Working on it…"
         detail={detail()}
-        since={startedAt}
-        startedAt={startedAt}
-        runtime={{ provider: "claude", model: "claude-opus-5-5", reasoningEffort: "medium" }}
-        steps={steps()}
+        since={Date.now()}
       />
     ));
-    const card = await screen.findByRole("region", { name: "Reporter: Current activity" });
-    const replay: AgentStep[] = [];
-    let toggled = false;
+    const status = screen.getByRole("status");
     for (let update = 0; update < 240; update += 1) {
-      if (update % 12 === 0) replay.push({ id: `step-${update}`, kind: "progress", text: `Reading file ${update}` });
-      setSteps([...replay]);
       setDetail(update % 3 === 0 ? null : `Reading file ${update}`);
       flush();
-      expect(screen.getByRole("region", { name: "Reporter: Current activity" })).toBe(card);
-      if (!toggled) {
-        within(card).getByRole("button", { name: "Show steps" }).click();
-        flush();
-        toggled = true;
-      }
-      expect(within(card).getByRole("button", { name: "Hide steps" }).getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("status")).toBe(status);
     }
-    expect(within(card).getByTitle("Reading file 239")).toBeTruthy();
-    expect(within(card).getAllByRole("listitem")).toHaveLength(20);
+    expect(activityStatus()).toBe("Bob is working: Reading file 239");
+    expectNoWorkCard();
   });
 });
 
@@ -291,21 +263,6 @@ describe("work card trace", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("opens the trace from the live card mark", async () => {
-    render(() => (
-      <AgentActivityIndicator
-        agent={agent("claude", "claude-opus-5-5")}
-        label="Working on it…"
-        since={Date.now() - 5_000}
-        steps={STEPS}
-        trace={TRACE}
-      />
-    ));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    headerAvatar().click();
-    await screen.findByRole("dialog", { name: "Trace" });
-  });
-
   it("opens the trace from the Builder provider logo without a second tab stop", async () => {
     render(() => <WorkRunCard run={builderRun("run-trace")} trace={TRACE} />);
     const traceButtons = within(cardHeader()).getAllByRole("button", { name: "Trace" });
@@ -318,5 +275,59 @@ describe("work card trace", () => {
   it("keeps the provider logo static when there is no trace", () => {
     render(() => <WorkRunCard run={builderRun("run-plain")} />);
     expect(within(cardHeader()).queryByRole("button")).toBeNull();
+  });
+});
+
+const ACTIVITY: NonNullable<ConversationWorkRun["activity"]> = [
+  { id: "note-1", kind: "note", detail: "I will check the build first.", status: "done" },
+  { id: "tool-a", kind: "command", detail: "Run the tests", status: "failed" },
+  { id: "tool-b", kind: "read", detail: "src/main.ts", status: "done" },
+  { id: "tool-c", kind: "command", detail: "Run the tests again", status: "done" },
+  { id: "note-2", kind: "note", detail: "The tests pass now.", status: "done" },
+  { id: "tool-d", kind: "edit", detail: "src/app.ts", status: "running" },
+];
+
+describe("Builder activity", () => {
+  it("shows narration lines and grouped tool rows with failed attempts", async () => {
+    render(() => <WorkRunCard run={{ ...builderRun("run-activity"), activity: ACTIVITY }} />);
+    const feed = screen.getByRole("region", { name: "Builder activity" });
+    expect(within(feed).getByText("I will check the build first.")).toBeTruthy();
+    expect(within(feed).getByText("The tests pass now.")).toBeTruthy();
+    const group = within(feed).getByRole("button", { name: /Ran 2 commands, Read 1 file/ });
+    expect(within(group).getByText("1 failed")).toBeTruthy();
+    group.click();
+    await waitFor(() => expect(group.getAttribute("aria-expanded")).toBe("true"));
+    expect(within(feed).getByText("Run the tests")).toBeTruthy();
+    expect(within(feed).getByText("Failed")).toBeTruthy();
+    const live = within(feed).getByRole("button", { name: /Edited 1 file/ });
+    expect(within(live).getAllByText("src/app.ts").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the activity of a finished run without a live line", () => {
+    const run: ConversationWorkRun = {
+      ...builderRun("run-done"),
+      status: "completed",
+      endedAt: new Date().toISOString(),
+      activity: ACTIVITY,
+    };
+    render(() => <WorkRunCard run={run} />);
+    const feed = screen.getByRole("region", { name: "Builder activity" });
+    expect(within(feed).getByText("The tests pass now.")).toBeTruthy();
+    expect(within(feed).queryByText("src/app.ts")).toBeNull();
+  });
+
+  it("folds old updates behind a button", () => {
+    const activity = Array.from({ length: 20 }, (_, index) => ({
+      id: `note-${index}`,
+      kind: "note" as const,
+      detail: `Update ${index}`,
+      status: "done" as const,
+    }));
+    render(() => <WorkRunCard run={{ ...builderRun("run-long"), activity }} />);
+    expect(screen.queryByText("Update 0")).toBeNull();
+    expect(screen.getByText("Update 19")).toBeTruthy();
+    screen.getByRole("button", { name: "Show 12 earlier updates" }).click();
+    flush();
+    expect(screen.getByText("Update 0")).toBeTruthy();
   });
 });

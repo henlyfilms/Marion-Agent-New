@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CODER_PROVIDERS,
   type CoderProviderState,
+  checkCoderModel,
   coderCandidateRoute,
   coderDefaultsFrom,
   coderEffortFor,
@@ -14,6 +15,7 @@ import {
   coderNeedsApproval,
   coderRunLabel,
   decideCoderRun,
+  normalizeCoderModel,
   type RealPath,
   resolveCoderFolder,
 } from "./coder-relay-rules";
@@ -170,6 +172,47 @@ describe("decideCoderRun", () => {
       { ...READY, limited: true, resetsAt: Date.UTC(2026, 10, 28, 18) },
     );
     expect(decision.kind === "refuse" && decision.message).toContain("2026-11-28T18:00:00.000Z");
+  });
+});
+
+const CLAUDE_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5[1m]", "claude-opus-5"];
+
+describe("checkCoderModel", () => {
+  it("maps the names the owner writes to the exact Claude id", () => {
+    for (const name of ["Opus 5.5", "opus-5.5", "claude-opus-5.5", "Claude Opus 5.5", "claude_opus_5_5"])
+      expect(checkCoderModel("claude", name, CLAUDE_MODELS)).toEqual({ model: "claude-opus-5-5" });
+    expect(normalizeCoderModel("codex", " GPT-6.2-Sol ")).toBe("gpt-6.2-sol");
+  });
+
+  it("accepts a well-formed id when the model list only has aliases", () => {
+    expect(checkCoderModel("claude", "Opus 5.5", ["opus", "sonnet[1m]", "default"])).toEqual({
+      model: "claude-opus-5-5",
+    });
+  });
+
+  it("refuses an older Claude id that is not a current model and lists the current ids", () => {
+    const check = checkCoderModel("claude", "claude-opus-4-5", CLAUDE_MODELS);
+    expect(check).toEqual({ refusal: expect.stringContaining("claude-opus-5-5, claude-sonnet-5-5") });
+    expect(check).toEqual({ refusal: expect.stringContaining('no current model "claude-opus-4-5"') });
+  });
+
+  it("does not take Opus 5 for Opus 5.5, and accepts variant and dated ids", () => {
+    expect(checkCoderModel("claude", "claude-opus-5", CLAUDE_MODELS)).toEqual({ model: "claude-opus-5" });
+    expect(checkCoderModel("claude", "claude-haiku-5-5", CLAUDE_MODELS)).toEqual({ model: "claude-haiku-5-5" });
+    expect(checkCoderModel("claude", "claude-opus-5-5-20261101", CLAUDE_MODELS)).toEqual({
+      model: "claude-opus-5-5-20261101",
+    });
+    expect(checkCoderModel("claude", "claude-opus-5-6", CLAUDE_MODELS)).toHaveProperty("refusal");
+  });
+
+  it("refuses a model of another provider and keeps the default when no model is given", () => {
+    expect(checkCoderModel("claude", "gpt-6.2-sol", CLAUDE_MODELS)).toHaveProperty("refusal");
+    expect(checkCoderModel("claude", undefined, CLAUDE_MODELS)).toEqual({ model: undefined });
+    expect(checkCoderModel("claude", "  ", CLAUDE_MODELS)).toEqual({ model: undefined });
+  });
+
+  it("accepts a fitting id when the model list is not known yet", () => {
+    expect(checkCoderModel("claude", "claude-opus-4-5", [])).toEqual({ model: "claude-opus-4-5" });
   });
 });
 

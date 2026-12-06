@@ -561,7 +561,6 @@ export function createConversationViewScope(props: ConversationProps) {
     setAgentActivitySpaceReserved,
     agentActivity,
     runningTurnRuntime,
-    liveTurnRuntime,
     providerSilentMinutes,
     providerOffline,
   } = activity;
@@ -3034,7 +3033,6 @@ export function createConversationViewScope(props: ConversationProps) {
     activeChatSearchIndex,
     agentActivity,
     runningTurnRuntime,
-    liveTurnRuntime,
     agentReady,
     providerUpdateRequired,
     agentActivitySpaceReserved,
