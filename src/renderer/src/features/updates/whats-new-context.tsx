@@ -10,8 +10,11 @@ import {
   readWhatsNewVersion,
   releaseVersion,
   selectWhatsNewReleases,
+  shippedWhatsNewReleases,
 } from "./whats-new-history";
 import { loadWhatsNewReleases } from "./whats-new-releases";
+
+const MANUAL_OPEN_WAIT_MS = 200;
 
 const WhatsNew = createSimpleContext({
   name: "WhatsNew",
@@ -29,18 +32,31 @@ const WhatsNew = createSimpleContext({
       open: boolean;
       version: string;
       previousVersion: string | null;
+      history: boolean;
       notes: WhatsNewNotes;
-    }>({ open: false, version: "", previousVersion: null, notes: { status: "loading" } });
+    }>({ open: false, version: "", previousVersion: null, history: false, notes: { status: "loading" } });
     let initialized = false;
     let request = 0;
     let pending: AbortController | undefined;
     let shown: { locale: TranslatedLocale; automatic: boolean } | undefined;
+    let openTimer: number | undefined;
     onSettled(() => () => {
       request++;
       pending?.abort();
+      window.clearTimeout(openTimer);
     });
 
-    async function load(automatic: boolean, version: string, from: string | null): Promise<void> {
+    function openWhenStill(id: number): void {
+      window.clearTimeout(openTimer);
+      openTimer = window.setTimeout(() => {
+        if (id !== request) return;
+        setState((draft) => {
+          draft.open = true;
+        });
+      }, MANUAL_OPEN_WAIT_MS);
+    }
+
+    async function load(automatic: boolean, version: string, from: string | null, history = false): Promise<void> {
       const id = ++request;
       pending?.abort();
       const controller = new AbortController();
@@ -50,20 +66,27 @@ const WhatsNew = createSimpleContext({
       setState((draft) => {
         draft.version = version;
         draft.previousVersion = from;
+        draft.history = history;
         draft.notes = { status: "loading" };
-        if (!automatic) draft.open = true;
       });
+      if (!automatic && !state.open) openWhenStill(id);
       let notes: WhatsNewNotes;
       try {
         const whatsNewReleases = await (props.loadReleases ?? loadWhatsNewReleases)(
           AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
           locale,
         );
-        notes = { status: "ready", releases: selectWhatsNewReleases(whatsNewReleases, version, from) };
+        notes = {
+          status: "ready",
+          releases: history
+            ? shippedWhatsNewReleases(whatsNewReleases, version)
+            : selectWhatsNewReleases(whatsNewReleases, version, from),
+        };
       } catch {
         notes = { status: "failed" };
       }
       if (id !== request) return;
+      window.clearTimeout(openTimer);
       if (automatic && !claimWhatsNewVersion(storage, version)) {
         shown = undefined;
         return;
@@ -71,6 +94,7 @@ const WhatsNew = createSimpleContext({
       const summary = notes.status === "ready" ? summarizeWhatsNew(notes.releases) : null;
       setState((draft) => {
         draft.notes = notes;
+        if (!automatic) draft.open = true;
         if (automatic) draft.open = summary === null || summary.notices.length > 0 || summary.groups.length > 0;
       });
       if (!state.open) shown = undefined;
@@ -78,7 +102,7 @@ const WhatsNew = createSimpleContext({
 
     createEffect(i18n.locale, (locale) => {
       if (!shown || shown.locale === locale) return;
-      void load(shown.automatic && !state.open, state.version, state.previousVersion);
+      void load(shown.automatic && !state.open, state.version, state.previousVersion, state.history);
     });
 
     createEffect(platform.appInfo, (info) => {
@@ -111,7 +135,7 @@ const WhatsNew = createSimpleContext({
       if (!version) return;
       claimWhatsNewVersion(storage, version);
       started = true;
-      void load(false, version, null);
+      void load(false, version, null, true);
     }
 
     return {
@@ -119,11 +143,12 @@ const WhatsNew = createSimpleContext({
       start,
       reopen,
       retry: () => {
-        void load(false, state.version, state.previousVersion);
+        void load(false, state.version, state.previousVersion, state.history);
       },
       close: () => {
         request++;
         pending?.abort();
+        window.clearTimeout(openTimer);
         shown = undefined;
         setState((draft) => {
           draft.open = false;

@@ -17,14 +17,18 @@ export function compareReleaseVersions(left: string, right: string): number {
   return 0;
 }
 
+export function shippedWhatsNewReleases(releases: readonly WhatsNewRelease[], current: string): WhatsNewRelease[] {
+  return releases
+    .filter((release) => compareReleaseVersions(release.version, current) <= 0)
+    .sort((a, b) => compareReleaseVersions(b.version, a.version));
+}
+
 export function selectWhatsNewReleases(
   releases: readonly WhatsNewRelease[],
   current: string,
   previous: string | null,
 ): WhatsNewRelease[] {
-  const shipped = releases
-    .filter((release) => compareReleaseVersions(release.version, current) <= 0)
-    .sort((a, b) => compareReleaseVersions(b.version, a.version));
+  const shipped = shippedWhatsNewReleases(releases, current);
   if (previous !== null) return shipped.filter((release) => compareReleaseVersions(release.version, previous) > 0);
   const newest = shipped[0];
   return newest ? [newest] : [];

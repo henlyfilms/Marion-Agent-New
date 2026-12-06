@@ -122,6 +122,14 @@ export const SkippedVersions: Story = {
   },
 };
 
+export const FullChangelog: Story = {
+  args: {
+    previousVersion: null,
+    history: true,
+    notes: { status: "ready", releases: [RELEASE_0_23, RELEASE_0_22] },
+  },
+};
+
 export const FixesOnly: Story = {
   args: { version: "0.23.1", previousVersion: "0.23.0", notes: { status: "ready", releases: [FIXES_ONLY] } },
 };
