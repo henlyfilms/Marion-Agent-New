@@ -76,6 +76,8 @@ export function checkCoderModel(
 ): CoderModelCheck {
   if (requested === undefined || requested.trim() === "") return { model: undefined };
   const model = normalizeCoderModel(provider, requested);
+  const alias = provider === "claude" ? /^claude-(opus|sonnet|haiku|fable)$/u.exec(model)?.[1] : undefined;
+  if (alias) return { model: alias };
   const label = defaults[provider].label;
   const fallback = defaults[provider].model;
   const choices = `Use one of these ids, or leave model unset for the owner's default, ${fallback}. Ask the owner before you use a model that is not listed.`;

@@ -211,6 +211,11 @@ describe("checkCoderModel", () => {
     expect(checkCoderModel("claude", "  ", CLAUDE_MODELS)).toEqual({ model: undefined });
   });
 
+  it("passes a bare family name to the CLI as its alias", () => {
+    expect(checkCoderModel("claude", "Opus", CLAUDE_MODELS)).toEqual({ model: "opus" });
+    expect(checkCoderModel("claude", "claude-sonnet", CLAUDE_MODELS)).toEqual({ model: "sonnet" });
+  });
+
   it("accepts a fitting id when the model list is not known yet", () => {
     expect(checkCoderModel("claude", "claude-opus-4-5", [])).toEqual({ model: "claude-opus-4-5" });
   });
