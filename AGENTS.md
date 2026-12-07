@@ -3,7 +3,8 @@
 Marion Agent is a personal desktop app for one owner (Henly) on macOS. It runs a team of AI agents
 ("bots" in the UI) with their own workspaces, memories, skills, routines and approvals. It started as
 a fork of OpenBot 0.81.0. It is not a public product: there are no accounts, no billing, no
-telemetry, no mobile app and no joined servers.
+telemetry, no native mobile app and no joined servers. Phone access serves the same UI to the
+owner's iPhone over their own Tailscale network.
 
 ## Communication
 

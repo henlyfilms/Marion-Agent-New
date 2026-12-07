@@ -101,6 +101,7 @@ import { memoryIpcHandlers } from "./ipc/memory-handlers";
 import { notificationIpcHandlers } from "./ipc/notification-handlers";
 import { onePasswordConnectorIpcHandlers } from "./ipc/onepassword-connector-handlers";
 import { passwordManagersIpcHandlers } from "./ipc/password-managers-handlers";
+import { phoneAccessIpcHandlers } from "./ipc/phone-access-handlers";
 import { pluginIpcHandlers } from "./ipc/plugin-handlers";
 import { profileIpcHandlers } from "./ipc/profile-handlers";
 import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
@@ -685,6 +686,7 @@ function registerIpcHandlers({
   marionLife,
   linuxComputers,
   webhookRelaySettings,
+  phoneAccess,
 }: ApplicationServices): void {
   const getDialogParent = () => windows.getChatWindows().find((window) => window.isFocused()) ?? windowHolder.current;
 
@@ -876,6 +878,7 @@ function registerIpcHandlers({
     }),
     ...marionLifeIpcHandlers(marionLife),
     ...webhookRelayIpcHandlers(webhookRelaySettings),
+    ...phoneAccessIpcHandlers(phoneAccess),
     ...linuxComputerIpcHandlers(linuxComputers),
     ...marionImportIpcHandlers({ marionImport, getMainWindow: getDialogParent, translate: language.translate }),
     ...marionStatsIpcHandlers({

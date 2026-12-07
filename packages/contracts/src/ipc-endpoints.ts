@@ -430,6 +430,7 @@ import type {
   OnePasswordHostConnectInput,
 } from "./ipc-onepassword-connector";
 import type { PasswordManagerConnectInput, PasswordManagerId, PasswordManagerStatus } from "./ipc-password-managers";
+import type { PhoneAccessStatus, SetPhoneAccessInput } from "./ipc-phone-access";
 import type { PromptCacheTtl, PromptCacheTtlSetting } from "./ipc-prompt-cache";
 import type {
   DetectedModelServer,
@@ -849,6 +850,13 @@ export const IPC_ENDPOINTS = {
     addComposio: request<AddComposioServerInput, void>()("marion-life:add-composio"),
     changed: event<MarionLifeState>()("marion-life:changed"),
     connectivity: event<ConnectivityNotice>()("marion-life:connectivity"),
+  },
+  phoneAccess: {
+    getStatus: request<undefined, PhoneAccessStatus>()("phone-access:get-status"),
+    setEnabled: request<SetPhoneAccessInput, PhoneAccessStatus>()("phone-access:set-enabled"),
+    linkTailscale: request<undefined, PhoneAccessStatus>()("phone-access:link-tailscale"),
+    resetPairing: request<undefined, PhoneAccessStatus>()("phone-access:reset-pairing"),
+    changed: event<PhoneAccessStatus>()("phone-access:changed"),
   },
   webhookRelay: {
     getStatus: request<undefined, WebhookRelayStatus>()("webhook-relay:get-status"),
@@ -1630,6 +1638,7 @@ export const IPC_GROUP_PATHS = {
   macAutomation: "macAutomation",
   screenshots: "screenshots",
   marionLife: "marionLife",
+  phoneAccess: "phoneAccess",
   webhookRelay: "webhookRelay",
   linuxComputer: "linuxComputer",
   learning: "learning",

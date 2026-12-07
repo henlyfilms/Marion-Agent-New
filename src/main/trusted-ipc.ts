@@ -41,6 +41,34 @@ export interface IpcCallRecord {
 
 let ipcCallObserver: ((call: IpcCallRecord) => void) | null = null;
 
+type PhoneHandler = (payload: unknown) => unknown;
+
+const phoneHandlers = new Map<string, PhoneHandler | null>();
+
+class PhoneChannelUnavailable extends Error {
+  override readonly name = "PhoneChannelUnavailable";
+}
+
+export interface PhoneReply {
+  done: (value: unknown) => void;
+  failed: (error: unknown) => void;
+}
+
+export function invokeFromPhone(channel: string, payload: unknown, reply: PhoneReply): void {
+  const phoneHandler = phoneHandlers.get(channel);
+  if (phoneHandler === undefined) {
+    reply.failed(new Error("Rejected phone request for an unknown channel."));
+    return;
+  }
+  if (phoneHandler === null) {
+    reply.failed(new PhoneChannelUnavailable(channel));
+    return;
+  }
+  Promise.resolve()
+    .then(() => phoneHandler(payload))
+    .then(reply.done, reply.failed);
+}
+
 export function setIpcCallObserver(observer: ((call: IpcCallRecord) => void) | null): void {
   ipcCallObserver = observer;
 }
@@ -103,17 +131,20 @@ export function handleTrusted<Payload, Result>(
   handler: (payload: Payload) => Result,
 ): void;
 export function handleTrusted(channel: string, ...registration: TrustedRegistration): void {
-  ipcMain.handle(channel, (event, payload: unknown) => {
-    if (!isTrustedRendererUrl(event.senderFrame?.url)) {
-      throw new Error("Rejected IPC request from an untrusted renderer.");
-    }
-    return carryReference(() =>
+  const run = (payload: unknown) =>
+    carryReference(() =>
       observeCall(channel, () => {
         if (registration.length === 1) return registration[0]();
         const [decode, handler] = registration;
         return handler(decode(payload));
       }),
     );
+  phoneHandlers.set(channel, run);
+  ipcMain.handle(channel, (event, payload: unknown) => {
+    if (!isTrustedRendererUrl(event.senderFrame?.url)) {
+      throw new Error("Rejected IPC request from an untrusted renderer.");
+    }
+    return run(payload);
   });
 }
 
@@ -133,6 +164,7 @@ export function handleTrustedWithEvent<Payload, Result>(
   handler: (event: IpcMainInvokeEvent, payload: Payload) => Result,
 ): void;
 export function handleTrustedWithEvent(channel: string, ...registration: TrustedEventRegistration): void {
+  phoneHandlers.set(channel, null);
   ipcMain.handle(channel, (event, payload: unknown) => {
     if (!isTrustedRendererUrl(event.senderFrame?.url)) {
       throw new Error("Rejected IPC request from an untrusted renderer.");

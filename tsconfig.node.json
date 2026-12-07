@@ -13,6 +13,7 @@
     "src/backend/**/*.ts",
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
+    "src/phone/**/*.ts",
     "packages/contracts/src/**/*.ts",
     "packages/logging/src/**/*.ts"
   ]

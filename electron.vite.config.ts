@@ -19,6 +19,14 @@ const releasedMigrationAliases = {
 
 const SIGNALS_CHUNK = "signals";
 
+const PHONE_BRIDGE_ENTRY = "phoneBridge";
+const PHONE_BRIDGE_FILE = "phone-bridge.js";
+const PHONE_ELECTRON_SHIM = resolve("src/phone/electron-shim.ts");
+const PHONE_SOURCES = [resolve("src/phone"), resolve("src/preload")];
+
+const rendererEntryFileNames = (chunk: { name: string }) =>
+  chunk.name === PHONE_BRIDGE_ENTRY ? PHONE_BRIDGE_FILE : "assets/[name]-[hash].js";
+
 const benchRendererOutput = {
   manualChunks: (id: string) => (id.includes("/@solidjs/signals/") ? SIGNALS_CHUNK : undefined),
   chunkFileNames: (chunk: { name: string }) =>
@@ -84,6 +92,7 @@ export default defineConfig({
       }),
       tailwindcss({ optimize: false }),
       devWorktree(resolve(".")),
+      phoneElectronShim(),
     ],
     optimizeDeps: {
       exclude: ["@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
@@ -100,13 +109,27 @@ export default defineConfig({
           browserPip: resolve("src/renderer/browser-pip.html"),
           browserPipControls: resolve("src/renderer/browser-pip-controls.html"),
           browserWindow: resolve("src/renderer/browser-window.html"),
+          [PHONE_BRIDGE_ENTRY]: resolve("src/phone/bridge.ts"),
         },
-        ...(benchBuild ? { output: benchRendererOutput } : {}),
+        output: benchBuild
+          ? { ...benchRendererOutput, entryFileNames: rendererEntryFileNames }
+          : { entryFileNames: rendererEntryFileNames },
       },
       ...(benchBuild ? { minify: false } : {}),
     },
   },
 });
+
+function phoneElectronShim(): Plugin {
+  return {
+    name: "marion-phone-electron-shim",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (source !== "electron" || !importer) return null;
+      return PHONE_SOURCES.some((directory) => importer.startsWith(directory)) ? PHONE_ELECTRON_SHIM : null;
+    },
+  };
+}
 
 function benchBuildMarker(): Plugin {
   return {

@@ -417,6 +417,22 @@ export const messages = defineMessages("settings", {
   "settings.connections.composio.key": "Composio API key",
   "settings.connections.composio.add": "Add Composio",
   "settings.connections.composio.added": "Composio is added. You find it in Marketplace > Apps.",
+  "settings.connections.phoneAccess.title": "Phone access",
+  "settings.connections.phoneAccess.description":
+    "Use Marion Agent in Safari on your iPhone. Only devices in your Tailscale network can open it.",
+  "settings.connections.phoneAccess.help":
+    "On your iPhone, scan this code, or paste the link in Safari. Then tap Share > Add to Home Screen.",
+  "settings.connections.phoneAccess.status.notInstalled": "Install Tailscale on this Mac to use phone access.",
+  "settings.connections.phoneAccess.status.notConnected": "Tailscale is not connected. Connect it on this Mac.",
+  "settings.connections.phoneAccess.status.notLinked": "Tailscale does not share Marion Agent yet.",
+  "settings.connections.phoneAccess.status.linked": "Ready. Your iPhone can open Marion Agent.",
+  "settings.connections.phoneAccess.connected": "Open on {count} device(s) now.",
+  "settings.connections.phoneAccess.link": "Share with Tailscale",
+  "settings.connections.phoneAccess.qrLabel": "Pairing code for your iPhone",
+  "settings.connections.phoneAccess.copy": "Copy link",
+  "settings.connections.phoneAccess.copied": "Pairing link copied.",
+  "settings.connections.phoneAccess.copyFailed": "Could not copy the link. Try again.",
+  "settings.connections.phoneAccess.reset": "Unpair all",
   "settings.connections.webhookRelay.title": "Webhook relay",
   "settings.connections.webhookRelay.description":
     "Your own relay gives webhook routines a public URL. Only routes and webhook bodies pass through it.",

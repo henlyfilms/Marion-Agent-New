@@ -14,6 +14,7 @@ export interface SettingsPort {
   skills: Pick<MarionDesktopApi["skills"], "localList">;
   marionLife: MarionDesktopApi["marionLife"];
   webhookRelay: MarionDesktopApi["webhookRelay"];
+  phoneAccess: MarionDesktopApi["phoneAccess"];
   linuxComputer: MarionDesktopApi["linuxComputer"];
   marionImport: MarionDesktopApi["marionImport"];
   marionStats: Pick<MarionDesktopApi["marionStats"], "importStats">;

@@ -11,6 +11,7 @@ import type {
   MarionLifeState,
   McpSignInApp,
   McpSignInAppState,
+  PhoneAccessStatus,
   ServerNotificationLevel,
   WebhookRelayStatus,
 } from "@marion/contracts/ipc";
@@ -1678,6 +1679,34 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         addComposio: async () => undefined,
         onChanged: () => () => undefined,
         onConnectivity: () => () => undefined,
+      };
+    })(),
+    phoneAccess: (() => {
+      let status: PhoneAccessStatus = {
+        enabled: false,
+        serving: false,
+        tailscale: "linked",
+        url: null,
+        pairingUrl: null,
+        connectedDevices: 0,
+      };
+      const linked = (enabled: boolean): PhoneAccessStatus => ({
+        enabled,
+        serving: enabled,
+        tailscale: "linked",
+        url: enabled ? "https://mac.example.ts.net:10443/" : null,
+        pairingUrl: enabled ? "https://mac.example.ts.net:10443/pair?code=preview" : null,
+        connectedDevices: 0,
+      });
+      return {
+        getStatus: async () => status,
+        setEnabled: async ({ enabled }) => {
+          status = linked(enabled);
+          return status;
+        },
+        linkTailscale: async () => status,
+        resetPairing: async () => status,
+        onChanged: () => () => undefined,
       };
     })(),
     webhookRelay: (() => {

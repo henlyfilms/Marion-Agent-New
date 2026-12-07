@@ -93,4 +93,17 @@ export const messages = defineMessages("error.connector", {
   "error.connector.protonPassSignInTimeout": "The Proton sign-in took too long. Connect again.",
   "error.connector.protonPassSetupFailed":
     "Could not make the vault Shared with Marion Agent or its access key in Proton Pass. Connect again.",
+  "error.connector.phoneAccessFailed": "Marion Agent could not change phone access. Try again.",
+  "error.connector.phoneAccessPortBusy":
+    "Another app uses the phone access port. Quit that app, then turn phone access on again.",
+  "error.connector.phoneTailscaleMissing": "Install Tailscale on this Mac, then try again.",
+  "error.connector.phoneTailscaleOffline": "Connect Tailscale on this Mac, then try again.",
+  "error.connector.phoneTailscaleLinkFailed": "Tailscale could not share Marion Agent. Open Tailscale and try again.",
+  "error.connector.phonePageTitle": "Marion Agent",
+  "error.connector.phonePageUnpaired":
+    "Pair this device first. On your Mac, open Settings > Connections > Phone access. Scan the code, or paste the pairing link here.",
+  "error.connector.phonePageRefused": "This pairing link is not valid. Copy a new link from Phone access on your Mac.",
+  "error.connector.phonePageLocked": "Too many wrong pairing links. Wait 10 minutes, then try again.",
+  "error.connector.phonePageLinkLabel": "Pairing link",
+  "error.connector.phonePagePair": "Pair",
 });

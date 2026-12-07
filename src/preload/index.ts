@@ -307,6 +307,7 @@ import {
   decodePasswordManagerResponse,
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
+import { decodePhoneAccessStatus } from "./phone-access-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
 import { decodeRecentScreenshotList } from "./screenshot-decoding";
 import {
@@ -790,6 +791,13 @@ const marionApi: MarionDesktopApi = {
     addComposio: decodeVoid,
     changed: decodeMarionLifeState,
     connectivity: decodeConnectivityNotice,
+  }),
+  phoneAccess: bridgeGroup(IPC_ENDPOINTS.phoneAccess, {
+    getStatus: decodePhoneAccessStatus,
+    setEnabled: decodePhoneAccessStatus,
+    linkTailscale: decodePhoneAccessStatus,
+    resetPairing: decodePhoneAccessStatus,
+    changed: decodePhoneAccessStatus,
   }),
   webhookRelay: bridgeGroup(IPC_ENDPOINTS.webhookRelay, {
     getStatus: decodeWebhookRelayStatus,

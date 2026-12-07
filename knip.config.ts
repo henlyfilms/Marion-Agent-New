@@ -12,6 +12,7 @@ const config: KnipConfig = {
   ignore: ["tools/**/fixtures/**"],
   ignoreIssues: {
     "relay/src/worker.ts": ["exports", "types"],
+    "src/phone/electron-shim.ts": ["exports"],
     "scripts/provider-live/e2e.config.ts": ["exports"],
     "tools/vitest/hermetic-global-setup.ts": ["exports"],
     "src/backend/migrations/[0-9]*.ts": ["exports"],
@@ -53,6 +54,8 @@ const config: KnipConfig = {
         "scripts/**/*.ts",
         "tools/**/*.ts",
         "src/renderer/stories/prototype-support.tsx",
+        "src/phone/bridge.ts",
+        "src/phone/electron-shim.ts",
         "relay/src/worker.ts",
         "relay/src/bun-server.ts",
       ],

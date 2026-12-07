@@ -55,6 +55,14 @@ Marion Agent connects only to these destinations:
   is kept encrypted on the Mac.
 - **The app update feed**, to find and download new versions of Marion Agent.
 
+**Phone access** (Settings > Connections > Phone access, off by default) is not an outbound
+connection. It opens a server on `127.0.0.1` only, and asks the owner's Tailscale app to share it
+with the owner's own tailnet (`tailscale serve`, never Funnel). Nothing on the public internet can
+reach it. Each device must pair once with a secret link from Settings; the secret is kept encrypted
+on the Mac, and "Unpair all" makes every paired device pair again. A paired device sees and controls
+the same data as the Mac window. Files that agents make open in a sandbox, so they cannot act as the
+app.
+
 Pictures in chats follow the same list: a picture or a site icon in an agent's reply loads from the
 page that the agent cites, only when remote content is on. The Marketplace loads no remote icons:
 catalog apps and skills show a neutral icon, and the online Agents and Skills catalogs are off.

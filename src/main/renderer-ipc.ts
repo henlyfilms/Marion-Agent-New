@@ -20,11 +20,24 @@ export interface RendererIpcWindow {
   };
 }
 
+export type RendererMirror = (
+  window: RendererIpcWindow | null | undefined,
+  channel: string,
+  args: readonly unknown[],
+) => void;
+
+let rendererMirror: RendererMirror | null = null;
+
+export function setRendererMirror(mirror: RendererMirror | null): void {
+  rendererMirror = mirror;
+}
+
 export function sendToRenderer<Payload>(
   window: RendererIpcWindow | null | undefined,
   endpoint: EventEndpoint<string, Payload>,
   ...args: EventArgs<NoInfer<Payload>>
 ): boolean {
+  rendererMirror?.(window, endpoint.channel, args);
   if (!window || window.isDestroyed()) return false;
 
   try {

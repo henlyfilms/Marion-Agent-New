@@ -37,6 +37,8 @@ import {
   latestTurnAnswer,
   MARION_LIFE_ENDPOINT,
   MARION_LIFE_MCP_SERVER_ID,
+  PHONE_ACCESS_HTTPS_PORT,
+  PHONE_ACCESS_LOCAL_PORT,
 } from "@marion/contracts/ipc";
 import { isValidSemver } from "@marion/contracts/release-version";
 import { localeDirection } from "@marion/i18n";
@@ -53,6 +55,7 @@ import {
   net,
   powerSaveBlocker,
   screen,
+  session,
   shell,
   systemPreferences,
 } from "electron";
@@ -129,6 +132,7 @@ import {
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { AppBehaviorService } from "./app-behavior-service";
+import { resolveAppIconPath } from "./app-icon";
 import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
@@ -302,6 +306,14 @@ import { EncryptedRecordStore } from "./password-managers/encrypted-record-store
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
+import {
+  PHONE_ACCESS_SETTINGS_FILE,
+  PHONE_ACCESS_TOKEN_FILE,
+  PhoneAccess,
+  phoneAccessPreferenceStore,
+} from "./phone-access/phone-access";
+import { PhoneServer } from "./phone-access/phone-server";
+import { createTailscaleAdapter } from "./phone-access/tailscale-adapter";
 import { catalogPluginSlug, loadCatalogPluginServers } from "./plugin-catalog-servers";
 import { PluginCatalogService } from "./plugin-catalog-service";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
@@ -326,7 +338,7 @@ import {
 } from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
-import { sendToRenderer } from "./renderer-ipc";
+import { sendToRenderer, setRendererMirror } from "./renderer-ipc";
 import { RequestedUpdate } from "./requested-update";
 import { ResourceMonitor } from "./resource-monitor";
 import { StatementTimings } from "./resource-summary";
@@ -353,6 +365,7 @@ import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store
 import type { TeardownRegistry } from "./teardown-registry";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
 import { TraceFile } from "./trace-file";
+import { invokeFromPhone } from "./trusted-ipc";
 import { UniversalSkillSync } from "./universal-skill-sync";
 import { UniversalTeamPreferenceStore } from "./universal-team-preference-store";
 import {
@@ -498,6 +511,7 @@ const TEARDOWN_ORDER = {
   routineResults: 84,
   messaging: 85,
   webhookRelay: 85.4,
+  phoneAccess: 85.5,
   hostEvents: 85.5,
   watchWidgetPush: 85.7,
   watchRelay: 85.75,
@@ -639,6 +653,7 @@ export interface ApplicationServices {
   webhookPrincipal: () => string | null;
   webhookRelay: WebhookRelayClient;
   webhookRelaySettings: WebhookRelaySettings;
+  phoneAccess: PhoneAccess;
   customProviders: CustomProviderStore;
   customProviderChanges: CustomProviderChanges;
   customAgentChanges: CustomAgentChanges;
@@ -2366,6 +2381,58 @@ export async function createApplicationServices({
     },
   });
   webhookRelaySettings.start();
+  const phoneAccessPreference = phoneAccessPreferenceStore(join(app.getPath("userData"), PHONE_ACCESS_SETTINGS_FILE));
+  await runCauseEffect(phoneAccessPreference.load());
+  const phoneAccessToken = new VoiceApiKeyStore({
+    path: join(app.getPath("userData"), PHONE_ACCESS_TOKEN_FILE),
+    cipher: secretCipher,
+  });
+  await runCauseEffect(phoneAccessToken.load());
+  let phoneAccess: PhoneAccess | null = null;
+  const phoneServer = new PhoneServer({
+    rendererDirectory: resolve(__dirname, "../renderer"),
+    sessionMatches: (value) => phoneAccess?.sessionMatches(value) ?? false,
+    pair: (code) => phoneAccess?.pair(code) ?? null,
+    invoke: invokeFromPhone,
+    fetchResource: (url, range) =>
+      session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
+    clientsChanged: () => {
+      if (phoneAccess) void Effect.runPromise(Effect.ignore(phoneAccess.clientsChanged()));
+    },
+  });
+  phoneServer.setIconFile(
+    resolveAppIconPath({
+      variant: "production",
+      platform: process.platform,
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      sourceRoot: resolve(__dirname, "../.."),
+    }),
+  );
+  phoneAccess = new PhoneAccess({
+    preference: phoneAccessPreference,
+    token: phoneAccessToken,
+    tailscale: createTailscaleAdapter(),
+    server: phoneServer,
+    localPort: app.isPackaged ? PHONE_ACCESS_LOCAL_PORT : 0,
+    httpsPort: app.isPackaged ? PHONE_ACCESS_HTTPS_PORT : PHONE_ACCESS_HTTPS_PORT + 1,
+    changed: (status) => {
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
+    },
+  });
+  setRendererMirror((window, channel, args) => {
+    if (phoneServer.clientCount === 0) return;
+    if (window && window !== windows.getMainWindow()) return;
+    phoneServer.broadcast(channel, args);
+  });
+  void runCauseEffect(phoneAccess.start()).catch((error: unknown) =>
+    logger.warn("Phone access did not start.", toLogValue(error)),
+  );
+  teardown.push(TEARDOWN_ORDER.phoneAccess, "phone access", async () => {
+    setRendererMirror(null);
+    await runCauseEffect(phoneAccess.dispose());
+  });
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
     await Effect.runPromise(eventsRuntime.stop());
   });
@@ -3060,6 +3127,7 @@ export async function createApplicationServices({
     webhookPrincipal,
     webhookRelay,
     webhookRelaySettings,
+    phoneAccess,
     customProviders,
     customProviderChanges,
     customAgentChanges,

@@ -410,3 +410,14 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Run `bun scripts/voice-host-bench.ts` with Parakeet Unified EN 0.6B before and after commit
       "Reuse decoded parts" (cold and warm, short and extended clips). Then dictate for two minutes
       in the app and compare the time from stop to the final text.
+
+## Phone access over Tailscale
+
+- [ ] With Tailscale connected, turn on Settings > Connections > Phone access. The section shows
+      "Ready" and a code. `tailscale serve status` lists port 10443 for `127.0.0.1:8791`.
+- [ ] On the iPhone (Tailscale on), scan the code. Marion Agent opens in Safari. Share > Add to Home
+      Screen, then open it from the Home Screen. It opens without a second pairing.
+- [ ] Send a message from the iPhone. The Mac window shows it, and the reply streams on both.
+- [ ] Lock the iPhone for a minute, then open the app again. It reconnects and shows new messages.
+- [ ] Click "Unpair all". The iPhone shows the pairing page.
+- [ ] Turn phone access off. `tailscale serve status` no longer lists port 10443.

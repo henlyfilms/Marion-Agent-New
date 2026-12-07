@@ -1,7 +1,13 @@
 // @vitest-environment node
 
 import { describe, expect, it, vi } from "vitest";
-import { handleTrusted, handleTrustedWithEvent, type IpcCallRecord, setIpcCallObserver } from "./trusted-ipc";
+import {
+  handleTrusted,
+  handleTrustedWithEvent,
+  type IpcCallRecord,
+  invokeFromPhone,
+  setIpcCallObserver,
+} from "./trusted-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 
 const { registrations } = vi.hoisted(() => ({
@@ -187,5 +193,46 @@ describe("trusted IPC call observer", () => {
       { name: "test:observed", outcome: "error" },
     ]);
     expect(Object.keys(calls[0] ?? {}).sort()).toEqual(["durationMs", "name", "outcome"]);
+  });
+});
+
+function phoneCall(channel: string, payload: unknown): Promise<string | null> {
+  return new Promise((resolve, reject) =>
+    invokeFromPhone(channel, payload, {
+      done: (value) => resolve(typeof value === "string" ? value : null),
+      failed: reject,
+    }),
+  );
+}
+
+describe("phone calls", () => {
+  it("run the same decoder and handler as the desktop window", async () => {
+    handleTrusted(
+      "test:phone-decoded",
+      (value) => {
+        if (typeof value !== "string") throw new Error("Text is required.");
+        return value;
+      },
+      (payload) => `handled:${payload}`,
+    );
+
+    await expect(phoneCall("test:phone-decoded", "one")).resolves.toBe("handled:one");
+    await expect(phoneCall("test:phone-decoded", 42)).rejects.toThrow("Text is required.");
+  });
+
+  it("refuse channels that no handler registered", async () => {
+    await expect(phoneCall("test:phone-missing", null)).rejects.toThrow(
+      "Rejected phone request for an unknown channel.",
+    );
+  });
+
+  it("refuse handlers that need a desktop window sender", async () => {
+    let handled = 0;
+    handleTrustedWithEvent("test:phone-window-only", () => {
+      handled += 1;
+    });
+
+    await expect(phoneCall("test:phone-window-only", null)).rejects.toMatchObject({ name: "PhoneChannelUnavailable" });
+    expect(handled).toBe(0);
   });
 });
