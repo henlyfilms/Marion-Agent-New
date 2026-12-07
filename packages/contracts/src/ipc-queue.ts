@@ -223,4 +223,9 @@ export interface InterruptTurnInput {
   turnId: string;
 }
 
+export interface StopBuilderRunsInput {
+  agentId: string;
+  runId?: string;
+}
+
 export type EditQueuedMessageInput = QueueEditRequest & { agentId: string };

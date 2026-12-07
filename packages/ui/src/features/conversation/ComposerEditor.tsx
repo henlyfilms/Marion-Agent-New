@@ -16,6 +16,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  flush,
   onCleanup,
   onSettled,
   Show,
@@ -34,6 +35,15 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { AnchoredTooltip } from "./AnchoredTooltip";
 import { AttachmentReferenceVisual } from "./AttachmentReference";
+import {
+  type ComposerCommand,
+  commandTakesArgument,
+  exactCommand,
+  matchingChoices,
+  matchingCommands,
+  type SlashQuery,
+  slashQueryAt,
+} from "./composer-commands";
 import {
   automaticMentionSpaceAtCaretBoundary,
   type ComposerPasteResult,
@@ -99,6 +109,7 @@ interface ComposerEditorProps {
   agentId: string | undefined;
   agents: ComposerAgent[];
   skills?: ComposerSkill[] | undefined;
+  commands?: readonly ComposerCommand[] | undefined;
   mcpServers?: ComposerMcpServer[] | undefined;
   attachments?: DraftAttachment[] | undefined;
   browserTabs?: ComposerBrowserTab[] | undefined;
@@ -154,7 +165,7 @@ interface MentionContext {
   query: string;
   start: number;
   end: number;
-  trigger: "@" | "$";
+  trigger: "@" | "$" | "/";
 }
 
 const DICTATION_INTERIM_WORDS = 2;
@@ -166,6 +177,7 @@ const THREAD_SEARCH_ROWS = 5;
 const PASTED_TEXT_FILE_NAME = "pasted-text.txt";
 
 const PICKER_EXIT_FALLBACK_MS = 300;
+const SLASH_QUERY_LIMIT = 400;
 
 function leavePicker(picker: HTMLElement, parent: HTMLElement): void {
   if (!parent.isConnected || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -258,7 +270,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
     );
   });
   const matchingSkills = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const context = mention();
+    const query =
+      context?.trigger === "/"
+        ? (slashQueryAt(`/${context.query}`)?.name ?? "")
+        : (context?.query.trim().toLocaleLowerCase() ?? "");
     const ranked = usableSkills().flatMap((skill) => {
       const rank = skillMatchRank(skill, query);
       return rank === null ? [] : [{ skill, rank }];
@@ -336,8 +352,56 @@ export function ComposerEditor(props: ComposerEditorProps) {
     }
     return rows;
   });
+  const slashQuery = createMemo<SlashQuery | null>(() => {
+    const context = mention();
+    return context?.trigger === "/" ? slashQueryAt(`/${context.query}`) : null;
+  });
+  const slashCommand = createMemo(() => {
+    const query = slashQuery();
+    if (!query?.hasArgument) return undefined;
+    const command = exactCommand(props.commands ?? [], query.name);
+    return command && (!query.argument || commandTakesArgument(command)) ? command : undefined;
+  });
+  const slashSkill = createMemo(() => {
+    const query = slashQuery();
+    if (!query?.hasArgument || slashCommand()) return undefined;
+    return usableSkills().find(
+      (skill) => skill.slug.toLocaleLowerCase() === query.name || skill.name.toLocaleLowerCase() === query.name,
+    );
+  });
+  const slashSections = (): PickerSection[] => {
+    const query = slashQuery();
+    if (!query) return [];
+    const command = slashCommand();
+    if (command) {
+      const options: PickerOption[] = command.choices
+        ? matchingChoices(command, query.argument).map((choice) => ({ type: "choice" as const, command, choice }))
+        : [{ type: "command" as const, command }];
+      return options.length > 0 ? [{ id: "commands", title: "composer.picker.section.commands", options }] : [];
+    }
+    const skill = slashSkill();
+    if (skill) return [{ id: "skills", title: null, options: [{ type: "skill" as const, skill, showSlug: false }] }];
+    if (query.hasArgument) return [];
+    const sections: PickerSection[] = [
+      {
+        id: "commands",
+        title: "composer.picker.section.commands",
+        options: matchingCommands(props.commands ?? [], query.name).map((command) => ({
+          type: "command" as const,
+          command,
+        })),
+      },
+      {
+        id: "skills",
+        title: "composer.picker.section.skills",
+        options: matchingSkills().map((match) => ({ type: "skill" as const, ...match })),
+      },
+    ];
+    return sections.filter((section) => section.options.length > 0);
+  };
   const pickerSections = createMemo<PickerSection[]>(() => {
     const trigger = mention()?.trigger;
+    if (trigger === "/") return slashSections();
     if (trigger === "$") {
       const skillOptions = matchingSkills().map((match) => ({ type: "skill" as const, ...match }));
       const skillSections: PickerSection[] = [
@@ -398,6 +462,19 @@ export function ComposerEditor(props: ComposerEditorProps) {
   });
   const pickerStatus = createMemo(() => {
     const context = mention();
+    if (context?.trigger === "/") {
+      const query = slashQuery();
+      if (!query?.name || matchingOptions().length > 0) return null;
+      const command = slashCommand();
+      if (command?.choices && query.argument)
+        return t("composer.picker.noChoiceMatch", {
+          value: query.argument,
+          name: command.name,
+          choices: command.choices.map((choice) => choice.id).join(", "),
+        });
+      if (query.hasArgument) return null;
+      return t("composer.picker.noCommandMatch", { query: query.name });
+    }
     if (context?.trigger !== "$" || matchingOptions().length > 0 || skillProblems().length > 0) return null;
     if (requestedMentionStart() !== context.start && context.query.trim()) return null;
     if (usableSkills().length === 0)
@@ -412,7 +489,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const option = matchingOptions()[activeOption()];
     return option ? pickerOptionId(option) : undefined;
   });
-  const pickerQuery = () => mention()?.query.trim() ?? "";
+  const pickerQuery = () => {
+    const slash = slashQuery();
+    if (slash) return slash.hasArgument ? slash.argument : slash.name;
+    return mention()?.query.trim() ?? "";
+  };
   const descriptionMatchQuery = (option: PickerOption) =>
     option.type === "tab" || (option.type === "thread" && option.snippet !== undefined) ? pickerQuery() : "";
   const pickerOptionElements = new Map<string, HTMLElement>();
@@ -779,10 +860,87 @@ export function ComposerEditor(props: ComposerEditorProps) {
     if (!selection || selection.anchor !== selection.focus) return null;
     const beforeCaret = editorText(editor).slice(0, selection.focus);
     const match = beforeCaret.match(/(?:^|\s)([@$])([^@$\n\uFFFC]{0,60})$/u);
-    if (!match) return null;
+    if (!match) return slashAtCaret(beforeCaret);
     const trigger = match[1] === "$" ? "$" : "@";
     const query = match[2] ?? "";
     return { query, start: beforeCaret.length - query.length - 1, end: beforeCaret.length, trigger };
+  }
+
+  function slashAtCaret(beforeCaret: string): MentionContext | null {
+    if (!props.commands || props.commands.length === 0 || beforeCaret.length > SLASH_QUERY_LIMIT) return null;
+    if (!slashQueryAt(beforeCaret)) return null;
+    const start = beforeCaret.indexOf("/");
+    return { query: beforeCaret.slice(start + 1), start, end: beforeCaret.length, trigger: "/" };
+  }
+
+  function replaceMentionText(context: MentionContext, text: string) {
+    if (!editor) return;
+    const range = rangeFromTextOffsets(editor, context.start, context.end);
+    if (!range) return;
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    if (text) range.insertNode(node);
+    const selection = window.getSelection();
+    if (text) range.setStartAfter(node);
+    range.collapse(true);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  }
+
+  function runCommand(command: ComposerCommand, argument: string) {
+    const context = mention();
+    if (!editor || !context) return;
+    replaceMentionText(context, "");
+    setMention(null);
+    emitValue();
+    editor.focus();
+    void Promise.resolve().then(() => command.run(argument));
+  }
+
+  function completeCommand(command: ComposerCommand) {
+    const context = mention();
+    if (!editor || !context) return;
+    replaceMentionText(context, `/${command.name} `);
+    emitValue();
+    editor.focus();
+    updateMention();
+  }
+
+  function insertSlashSkill(skill: ComposerSkill, send: boolean) {
+    const context = mention();
+    if (!editor || !context) return;
+    const query = slashQueryAt(`/${context.query}`);
+    const argument = query?.argument ?? "";
+    const range = rangeFromTextOffsets(editor, context.start, context.end);
+    if (!range) return;
+    range.deleteContents();
+    const trailing = document.createTextNode(argument ? ` ${argument}` : " ");
+    range.insertNode(trailing);
+    range.insertNode(createSkillToken(skill));
+    const selection = window.getSelection();
+    range.setStartAfter(trailing);
+    range.collapse(true);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    setMention(null);
+    emitValue();
+    editor.focus();
+    if (!send) return;
+    flush();
+    props.onSubmit();
+  }
+
+  function chooseSlashOption(option: PickerOption, key: "Enter" | "Tab") {
+    const query = slashQuery();
+    if (option.type === "choice") return runCommand(option.command, option.choice.id);
+    if (option.type === "skill") return insertSlashSkill(option.skill, key === "Enter");
+    if (option.type !== "command") return insertOption(option);
+    const command = option.command;
+    const takesArgument = commandTakesArgument(command);
+    const typedArgument = query?.hasArgument && exactCommand(props.commands ?? [], query.name) === command;
+    if (takesArgument && !typedArgument && (key === "Tab" || command.choices?.length)) return completeCommand(command);
+    if (key === "Tab" && !typedArgument && !takesArgument) return completeCommand(command);
+    return runCommand(command, typedArgument ? (query?.argument ?? "") : "");
   }
 
   function updateMention() {
@@ -820,7 +978,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
   function insertOption(option: PickerOption) {
     const context = mention();
-    if (!editor || !context) return;
+    if (!editor || !context || option.type === "command" || option.type === "choice") return;
     const range = rangeFromTextOffsets(editor, context.start, context.end);
     if (!range) return;
     range.deleteContents();
@@ -924,7 +1082,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
       setMention(null);
       return true;
     }
-    if (options.length === 0) return false;
+    if (options.length === 0) {
+      const unknownCommand = context.trigger === "/" && event.key === "Enter" && !slashCommand() && pickerStatus();
+      if (!unknownCommand) return false;
+      event.preventDefault();
+      return true;
+    }
     if (event.key === "ArrowDown") {
       event.preventDefault();
       moveActiveOption(1, options.length);
@@ -938,7 +1101,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
     if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
       event.preventDefault();
       const option = options[activeOption()];
-      if (option) insertOption(option);
+      if (option && context.trigger === "/") chooseSlashOption(option, event.key === "Tab" ? "Tab" : "Enter");
+      else if (option) insertOption(option);
       return true;
     }
     return false;
@@ -1224,7 +1388,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 ref={bindPickerList}
                 class="mention-picker-list"
                 aria-label={t(
-                  mention()?.trigger === "$" ? "composer.picker.skillLabel" : "composer.picker.mentionLabel",
+                  mention()?.trigger === "/"
+                    ? "composer.picker.commandLabel"
+                    : mention()?.trigger === "$"
+                      ? "composer.picker.skillLabel"
+                      : "composer.picker.mentionLabel",
                 )}
                 options={pickerSections()}
                 optionGroupChildren="options"
@@ -1250,7 +1418,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 onChange={(keys) => {
                   const key = keys.values().next().value;
                   const option = matchingOptions().find((candidate) => pickerOptionKey(candidate) === key);
-                  if (option) insertOption(option);
+                  if (option && mention()?.trigger === "/") chooseSlashOption(option, "Enter");
+                  else if (option) insertOption(option);
                 }}
                 renderItem={(item) => {
                   const option = item.rawValue;
@@ -1303,6 +1472,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
                         <span class="mention-picker-skill-icon" aria-hidden="true">
                           <Split />
                         </span>
+                      ) : option.type === "command" || option.type === "choice" ? (
+                        <span class="mention-picker-skill-icon" aria-hidden="true">
+                          <Dynamic component={option.command.icon} aria-hidden="true" />
+                        </span>
                       ) : (
                         <AttachmentReferenceVisual name={option.attachment.name} />
                       )}
@@ -1311,6 +1484,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       </strong>
                       <Show when={option.type === "skill" && option.showSlug ? option.skill.slug : undefined}>
                         {(slug) => <span class="mention-picker-slug">{slug()}</span>}
+                      </Show>
+                      <Show when={option.type === "command" ? option.command.argumentHint : undefined}>
+                        {(hint) => <span class="mention-picker-slug">{hint()}</span>}
                       </Show>
                       <Show when={pickerOptionDescription(option, t, format)}>
                         {(description) => (

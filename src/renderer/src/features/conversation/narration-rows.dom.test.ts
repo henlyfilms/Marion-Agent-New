@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@marion/ui/data";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { naturalThreadRows } from "./narration-rows";
 
 const question: AgentMessage = {
@@ -34,39 +34,10 @@ const answer: AgentMessage = {
   kind: "text",
 };
 
-const shownIds = (inlineNarration: boolean) =>
-  naturalThreadRows([question, steps, answer], "claude", () => false, inlineNarration).map((row) => row.id);
+const shownIds = () => naturalThreadRows([question, steps, answer], "claude", () => false).map((row) => row.id);
 
-describe("inline narration rows", () => {
-  it("keep the question, the work card and the final answer, without progress notes, when narration is off", () => {
-    expect(shownIds(false)).toEqual(["question", "steps", "answer"]);
-  });
-
-  it("add each distinct progress note before the work card when narration is on", () => {
-    expect(shownIds(true)).toEqual(["question", "turn-1:narration:1", "steps", "answer"]);
-  });
-});
-
-describe("inline narration preference", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-    vi.resetModules();
-  });
-
-  it("is off for a fresh profile", async () => {
-    const { useInlineNarration } = await import("../../inline-narration-preference");
-    expect(useInlineNarration()()).toBe(false);
-  });
-
-  it("keeps a saved choice and applies a change at once", async () => {
-    window.localStorage.setItem("marion:inline-narration", "true");
-    const { setInlineNarration, useInlineNarration } = await import("../../inline-narration-preference");
-    const shown = useInlineNarration();
-    expect(shown()).toBe(true);
-    setInlineNarration(false);
-    expect(window.localStorage.getItem("marion:inline-narration")).toBe("false");
-    vi.resetModules();
-    const reloaded = await import("../../inline-narration-preference");
-    expect(reloaded.useInlineNarration()()).toBe(false);
+describe("Reporter progress notes", () => {
+  it("show each distinct progress note as chat text before the steps summary and the answer", () => {
+    expect(shownIds()).toEqual(["question", "turn-1:narration:1", "steps", "answer"]);
   });
 });

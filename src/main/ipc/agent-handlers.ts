@@ -81,6 +81,7 @@ import {
   parseSidebarFolderAction,
   parseStartAgentTask,
   parseSteerQueuedMessage,
+  parseStopBuilderRuns,
   parseUpdateAgent,
   parseUpdateQueuedMessage,
   parseWithdrawFeedback,
@@ -320,6 +321,9 @@ export function agentIpcHandlers({
       reorderQueue: scopedHandler(parseReorderQueue, (parsed) => runCauseEffect(service.reorderQueue(parsed))),
       interrupt: scopedHandler(parseInterrupt, (parsed) =>
         runCauseEffect(service.interrupt(parsed.agentId, parsed.turnId)),
+      ),
+      stopBuilderRuns: scopedHandler(parseStopBuilderRuns, (parsed) =>
+        runCauseEffect(service.stopBuilderRuns(parsed.agentId, parsed.runId)),
       ),
       clearContext: scopedHandler(parseAgentId, (agentId) => runCauseEffect(service.clearAgentContext(agentId))),
       deleteHistory: scopedHandler(parseAgentId, (agentId) => runCauseEffect(service.deleteAgentHistory(agentId))),

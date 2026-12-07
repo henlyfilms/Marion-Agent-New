@@ -59,6 +59,10 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+function stepText(step: AgentStep | undefined): string | null {
+  return step && step.kind !== "memory" ? step.text : null;
+}
+
 export const Running: Story = {
   render: () => {
     const [shown, setShown] = createSignal(1);
@@ -68,13 +72,7 @@ export const Running: Story = {
     });
     return (
       <div style={{ width: "640px" }}>
-        <AgentActivityIndicator
-          agent={STORY_AGENTS[0]}
-          label="Working on it…"
-          detail="Gathering the relevant information…"
-          steps={STEPS.slice(0, shown())}
-          stepsOpenByDefault
-        />
+        <AgentActivityIndicator agent={STORY_AGENTS[0]} label="Working on it…" detail={stepText(STEPS[shown() - 1])} />
       </div>
     );
   },
@@ -87,7 +85,6 @@ export const RunningClosed: Story = {
         agent={STORY_AGENTS[0]}
         label="Working on it…"
         detail="Gathering the relevant information…"
-        steps={STEPS}
       />
     </div>
   ),
@@ -152,20 +149,10 @@ export const FailedSteps: Story = {
   ),
 };
 
-const OLLAMA_RUNTIME = { provider: "opencode", model: "ollama/qwen3.5:9b", reasoningEffort: "medium" } as const;
-const CLAUDE_RUNTIME = { provider: "claude", model: "claude-opus-5-5", reasoningEffort: "medium" } as const;
-
 export const StepFreeTurn: Story = {
   render: () => (
     <div style={{ width: "640px" }}>
-      <AgentActivityIndicator
-        agent={STORY_AGENTS[0]}
-        label="Thinking it through…"
-        since={Date.now() - 12_000}
-        startedAt={Date.now() - 12_000}
-        runtime={OLLAMA_RUNTIME}
-        steps={[]}
-      />
+      <AgentActivityIndicator agent={STORY_AGENTS[0]} label="Thinking it through…" since={Date.now() - 12_000} />
     </div>
   ),
 };
@@ -178,9 +165,6 @@ export const ColdLocalModel: Story = {
         label="Thinking it through…"
         detail="Loading up the model…"
         since={Date.now() - 21_000}
-        startedAt={Date.now() - 21_000}
-        runtime={OLLAMA_RUNTIME}
-        steps={[]}
       />
     </div>
   ),
@@ -206,9 +190,6 @@ export const StreamingBurst: Story = {
           label="Working on it…"
           detail={latest()?.text ?? null}
           since={startedAt}
-          startedAt={startedAt}
-          runtime={CLAUDE_RUNTIME}
-          steps={STEPS.slice(0, shown())}
         />
       </div>
     );

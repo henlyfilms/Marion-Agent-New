@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@marion/contracts/agent-providers";
 import { leadingAddress } from "@marion/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
@@ -57,6 +57,7 @@ import {
   systemPreferences,
 } from "electron";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
+import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { AgentApiKeys } from "../backend/agent-api-keys";
@@ -1595,6 +1596,7 @@ export async function createApplicationServices({
     runner: spawnCoderProcess,
     fullAccess: () => fullAccess.enabled(),
     environment: () => githubConnector.agentEnvironment(),
+    builderSkillsDirectory: join(dirname(store.sharedRoot), BUILDER_SKILLS_FOLDER),
     finished: (run, report, startedAt) => {
       if (run.provider !== "claude") return;
       const agent = service.listAgents().find((candidate) => candidate.id === run.agentId);

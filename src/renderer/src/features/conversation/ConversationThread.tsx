@@ -9,12 +9,10 @@ import type { AgentThreadBranchSource } from "@marion/ui/features/conversation/t
 import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createProjection, createSignal, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { useShowAgentSteps } from "../../agent-steps-preference";
 import { toAgentMessages } from "../../app-message-projection";
 import { threadAwaitingReplies } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
-import { useInlineNarration } from "../../inline-narration-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { useAuth } from "../account/account-context";
@@ -101,12 +99,9 @@ export function ConversationThread() {
     { key: "id" },
   );
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
-  const inlineNarration = useInlineNarration();
   const shownMessages = createMemo(() =>
     withQuestionContext(
-      props.responseStyle === "natural"
-        ? naturalThreadRows(messages, props.agent?.provider, streamHeld, inlineNarration())
-        : messages,
+      props.responseStyle === "natural" ? naturalThreadRows(messages, props.agent?.provider, streamHeld) : messages,
       messages,
       props.prompt?.turnId,
       (thinking) => narrationRows(thinking, props.agent?.provider),
@@ -123,7 +118,6 @@ export function ConversationThread() {
     agentName: () => props.agent?.name,
     agents: () => props.agents,
   });
-  const showAgentSteps = useShowAgentSteps();
   const compactMessageActions = useCompactMessageActions();
   const bubbleStyle = useChatBubbleStyle();
   const { appFocused } = usePlatform();
@@ -326,9 +320,9 @@ export function ConversationThread() {
             sessionUsage={(provider, accountId) => agentSessionUsage(auth.accountUsage(), provider, accountId)}
             traceAbove={turnTrace.above}
             traceForTurn={turnTrace.forTurn}
+            onStopWorkRun={props.onStopBuilderRun}
             activeSteps={turnSteps.activeSteps()}
             backgroundWorkSince={threadBackgroundWorkSince(current().threads.open?.id)}
-            stepsOpenByDefault={showAgentSteps()}
             sendShortcut={deviceSendShortcut(props.platform)}
             onCopyMessage={(message) => void copyMessage(message)}
             copiedMessageId={copiedMessageId()}

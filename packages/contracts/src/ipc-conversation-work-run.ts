@@ -22,6 +22,33 @@ export interface ConversationWorkRunStep {
   detail: string;
 }
 
+export const WORK_RUN_ACTIVITY_KINDS = [
+  "note",
+  "command",
+  "read",
+  "edit",
+  "search",
+  "web",
+  "agent",
+  "plan",
+  "other",
+] as const;
+export type ConversationWorkRunActivityKind = (typeof WORK_RUN_ACTIVITY_KINDS)[number];
+
+const WORK_RUN_ACTIVITY_STATUSES = ["running", "done", "failed", "stopped"] as const;
+export type ConversationWorkRunActivityStatus = (typeof WORK_RUN_ACTIVITY_STATUSES)[number];
+
+export interface ConversationWorkRunActivity {
+  id: string;
+  kind: ConversationWorkRunActivityKind;
+  detail: string;
+  status: ConversationWorkRunActivityStatus;
+}
+
+export const WORK_RUN_ACTIVITY_LIMIT = 300;
+export const WORK_RUN_ACTIVITY_DETAIL_LIMIT = 400;
+const WORK_RUN_ACTIVITY_ID_LIMIT = 200;
+
 export interface ConversationWorkRunContext {
   used: number;
   window: number;
@@ -71,6 +98,7 @@ export interface ConversationWorkRun {
   startedAt: string;
   endedAt: string | null;
   steps: ConversationWorkRunStep[];
+  activity?: ConversationWorkRunActivity[] | undefined;
   error: string | null;
   context?: ConversationWorkRunContext | undefined;
   usage?: ConversationWorkRunUsage | undefined;
@@ -105,6 +133,10 @@ export function isConversationWorkRun(value: unknown): value is ConversationWork
     Array.isArray(value.steps) &&
     value.steps.length <= WORK_RUN_STEP_LIMIT &&
     value.steps.every(isConversationWorkRunStep) &&
+    (value.activity === undefined ||
+      (Array.isArray(value.activity) &&
+        value.activity.length <= WORK_RUN_ACTIVITY_LIMIT &&
+        value.activity.every(isConversationWorkRunActivity))) &&
     isNullableBoundedString(value.error, WORK_RUN_DETAIL_LIMIT) &&
     (value.context === undefined || isConversationWorkRunContext(value.context)) &&
     (value.usage === undefined || isConversationWorkRunUsage(value.usage))
@@ -117,6 +149,17 @@ function isConversationWorkRunStep(value: unknown): value is ConversationWorkRun
     isIdentifier(value.id) &&
     isOneOf(WORK_RUN_STEP_KINDS, value.kind) &&
     isBoundedString(value.detail, WORK_RUN_DETAIL_LIMIT)
+  );
+}
+
+function isConversationWorkRunActivity(value: unknown): value is ConversationWorkRunActivity {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.id, WORK_RUN_ACTIVITY_ID_LIMIT) &&
+    value.id !== "" &&
+    isOneOf(WORK_RUN_ACTIVITY_KINDS, value.kind) &&
+    isBoundedString(value.detail, WORK_RUN_ACTIVITY_DETAIL_LIMIT) &&
+    isOneOf(WORK_RUN_ACTIVITY_STATUSES, value.status)
   );
 }
 

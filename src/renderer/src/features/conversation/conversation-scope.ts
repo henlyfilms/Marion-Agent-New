@@ -561,7 +561,6 @@ export function createConversationViewScope(props: ConversationProps) {
     setAgentActivitySpaceReserved,
     agentActivity,
     runningTurnRuntime,
-    liveTurnRuntime,
     providerSilentMinutes,
     providerOffline,
   } = activity;
@@ -997,6 +996,15 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const handleChatSearchShortcut = (event: KeyboardEvent) => {
     (sideThreadOpen() ? threadSearch : search).handleChatSearchShortcut(event);
+  };
+  const openChatSearch = (query: string) => {
+    if (sideThreadOpen()) {
+      threadSearch.openChatSearch();
+      setThreadSearchQuery(query);
+      return;
+    }
+    search.openChatSearch();
+    setChatSearchQuery(query);
   };
   const threadQueue = createThreadQueue({
     props,
@@ -3034,7 +3042,6 @@ export function createConversationViewScope(props: ConversationProps) {
     activeChatSearchIndex,
     agentActivity,
     runningTurnRuntime,
-    liveTurnRuntime,
     agentReady,
     providerUpdateRequired,
     agentActivitySpaceReserved,
@@ -3070,6 +3077,7 @@ export function createConversationViewScope(props: ConversationProps) {
     startBrowserTeach,
     stopBrowserTeach,
     closeChatSearch,
+    openChatSearch,
     clearNewMessages,
     closeShownSidePanelFile,
     composerError: currentComposerError,

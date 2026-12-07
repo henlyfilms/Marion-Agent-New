@@ -15,6 +15,17 @@ function foldersOverlap(left: string, right: string): boolean {
   return inside(left, right) || inside(right, left);
 }
 
+export class FolderTurnAbandoned extends Error {}
+
+function abandoned(signal: AbortSignal): Effect.Effect<never, FolderTurnAbandoned> {
+  return Effect.callback<never, FolderTurnAbandoned>((resume) => {
+    const abort = () => resume(Effect.fail(new FolderTurnAbandoned("The run stopped before its folder was free.")));
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    return Effect.sync(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 export class CoderFolderTurns {
   readonly #turns: FolderTurn[] = [];
 
@@ -23,12 +34,17 @@ export class CoderFolderTurns {
     return this.#turns.some((turn) => foldersOverlap(turn.folder, target));
   }
 
-  take<A, E, R>(folder: string, work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+  take<A, E, R>(
+    folder: string,
+    work: Effect.Effect<A, E, R>,
+    signal?: AbortSignal,
+  ): Effect.Effect<A, E | FolderTurnAbandoned, R> {
     return Effect.suspend(() => {
       const turn: FolderTurn = { folder: resolve(folder), started: false, gate: Deferred.makeUnsafe<void>() };
       this.#turns.push(turn);
       this.#wake();
-      return Deferred.await(turn.gate).pipe(
+      const gate = signal ? Effect.raceFirst(Deferred.await(turn.gate), abandoned(signal)) : Deferred.await(turn.gate);
+      return gate.pipe(
         Effect.andThen(work),
         Effect.ensuring(
           Effect.sync(() => {

@@ -452,6 +452,7 @@ import type {
   QueueSnapshot,
   ReorderQueueInput,
   SteerQueuedMessageInput,
+  StopBuilderRunsInput,
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
 import type { HostRemoteChatContent, RemoteChatContentChange } from "./ipc-remote-chat-content";
@@ -1287,6 +1288,7 @@ export const IPC_ENDPOINTS = {
     updateQueuedMessage: scopedRequest<UpdateQueuedMessageInput, void>()("agent:update-queued-message"),
     reorderQueue: scopedRequest<ReorderQueueInput, void>()("agent:reorder-queue"),
     interrupt: scopedRequest<InterruptTurnInput, void>()("agent:interrupt"),
+    stopBuilderRuns: scopedRequest<StopBuilderRunsInput, number>()("agent:stop-builder-runs"),
     clearContext: scopedRequest<string, void>()("agent:clear-context"),
     deleteHistory: scopedRequest<string, void>()("agent:delete-history"),
     compactContext: scopedRequest<string, void>()("agent:compact-context"),

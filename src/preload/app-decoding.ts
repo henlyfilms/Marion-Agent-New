@@ -585,6 +585,11 @@ export function decodeAgentImportSkill(value: unknown): string {
 
 export const decodeVoid = emptyDecoder("IPC returned unexpected data.");
 
+export function decodeStoppedBuilderCount(value: unknown): number {
+  if (!isNumber(value) || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid Builder stop response.");
+  return value;
+}
+
 export function decodeGitHubConnectorStatus(value: unknown): GitHubConnectorStatus {
   const status = parseGitHubConnectorStatus(value);
   if (!status) throw new Error("Invalid GitHub connector response.");

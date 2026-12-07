@@ -53,6 +53,52 @@ export function coderModelFits(provider: CoderProvider, model: string): boolean 
   return CODER_MODEL_FAMILY[provider](model.trim().toLowerCase());
 }
 
+const CLAUDE_FAMILY = /^(opus|sonnet|haiku|fable)\b/u;
+
+export function normalizeCoderModel(provider: CoderProvider, model: string): string {
+  const plain = model.trim().toLowerCase().replace(/\s+/gu, "-");
+  if (provider !== "claude") return plain;
+  const id = plain.replace(/[._]+/gu, "-").replace(/-+/gu, "-");
+  return CLAUDE_FAMILY.test(id) ? `claude-${id}` : id;
+}
+
+function modelBase(model: string): string {
+  return model.replace(/\[[a-z0-9]+\]$/u, "").replace(/-\d{8}$/u, "");
+}
+
+export type CoderModelCheck = { model: string | undefined } | { refusal: string };
+
+export function checkCoderModel(
+  provider: CoderProvider,
+  requested: string | undefined,
+  known: readonly string[],
+  defaults: CoderDefaults = CODER_DEFAULTS,
+): CoderModelCheck {
+  if (requested === undefined || requested.trim() === "") return { model: undefined };
+  const model = normalizeCoderModel(provider, requested);
+  const alias = provider === "claude" ? /^claude-(opus|sonnet|haiku|fable)$/u.exec(model)?.[1] : undefined;
+  if (alias) return { model: alias };
+  const label = defaults[provider].label;
+  const fallback = defaults[provider].model;
+  const choices = `Use one of these ids, or leave model unset for the owner's default, ${fallback}. Ask the owner before you use a model that is not listed.`;
+  if (!coderModelFits(provider, model))
+    return {
+      refusal: `"${requested}" is not a ${label} model. Current ${label} models: ${known.join(", ") || fallback}. ${choices}`,
+    };
+  const listed = known.filter(
+    (entry) =>
+      /\d/u.test(modelBase(entry.toLowerCase())) && coderModelFits(provider, normalizeCoderModel(provider, entry)),
+  );
+  if (
+    listed.length === 0 ||
+    listed.some((entry) => modelBase(normalizeCoderModel(provider, entry)) === modelBase(model))
+  )
+    return { model };
+  return {
+    refusal: `${label} has no current model "${requested}". Current ${label} models: ${listed.join(", ")}. ${choices}`,
+  };
+}
+
 export interface CoderDefault {
   agentProvider: AgentProviderId;
   label: string;

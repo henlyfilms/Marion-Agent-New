@@ -4,10 +4,11 @@ import { delimiter, isAbsolute, join } from "node:path";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Option, Schema } from "effect";
+import { type BuilderSkill, builderInstructions } from "../backend/agent/builder-skills";
+import { coderActivityFromLines } from "../backend/agent/coder-activity";
 import type { CoderEffort, CoderProvider } from "../backend/agent/coder-relay-rules";
 import {
   HEADLESS_CLAUDE_ENVIRONMENT,
-  HEADLESS_SUBAGENT_RULE,
   headlessCodexArgs,
   headlessGeminiPrompt,
   type UnfinishedSubagent,
@@ -32,6 +33,7 @@ export interface CoderCommandInput {
   addDirs?: readonly string[] | undefined;
   fullAccess?: boolean | undefined;
   environment?: Readonly<Record<string, string>> | undefined;
+  builderSkills?: readonly BuilderSkill[] | undefined;
 }
 
 export interface CoderCommand {
@@ -41,6 +43,7 @@ export interface CoderCommand {
 }
 
 function coderArgs(input: CoderCommandInput): string[] {
+  const instructions = builderInstructions(input.builderSkills);
   switch (input.provider) {
     case "claude":
       return [
@@ -57,7 +60,7 @@ function coderArgs(input: CoderCommandInput): string[] {
         "stream-json",
         "--verbose",
         "--append-system-prompt",
-        HEADLESS_SUBAGENT_RULE,
+        instructions,
         ...(input.addDirs ?? []).flatMap((dir) => ["--add-dir", dir]),
         ...(input.mcpConfigFile ? ["--mcp-config", input.mcpConfigFile] : []),
         ...(input.resumeId ? ["--resume", input.resumeId] : []),
@@ -70,7 +73,7 @@ function coderArgs(input: CoderCommandInput): string[] {
         input.model,
         "-c",
         `model_reasoning_effort="${input.effort}"`,
-        ...headlessCodexArgs(),
+        ...headlessCodexArgs(instructions),
         ...(input.fullAccess ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--sandbox", "workspace-write"]),
         "--skip-git-repo-check",
         ...(input.resumeId ? ["resume", input.resumeId] : []),
@@ -79,7 +82,7 @@ function coderArgs(input: CoderCommandInput): string[] {
     case "gemini":
       return [
         "-p",
-        headlessGeminiPrompt(input.prompt),
+        headlessGeminiPrompt(input.prompt, instructions),
         "-m",
         input.model,
         "--approval-mode",
@@ -114,7 +117,10 @@ const decodeClaudeResult = Schema.decodeUnknownOption(ClaudeResultLine);
 
 function usageOf(provider: CoderProvider, model: string | null, lines: readonly unknown[]): CoderRunUsage | null {
   const reading = coderUsageFromLines(provider, model, lines);
-  return reading ? { model: reading.model, context: reading.context, usage: reading.usage } : null;
+  const activity = coderActivityFromLines(provider, lines);
+  const shown = activity.length > 0 ? { activity } : {};
+  if (reading) return { model: reading.model, context: reading.context, usage: reading.usage, ...shown };
+  return activity.length > 0 ? { model: null, context: null, usage: null, activity } : null;
 }
 
 export function jsonLine(line: string): unknown[] {
@@ -141,7 +147,13 @@ export function parseCoderOutput(provider: CoderProvider, stdout: string, model:
     const unfinished = unfinishedSubagents(provider, lines);
     const subagents = unfinished.length > 0 ? { unfinishedSubagents: unfinished } : {};
     if (!result)
-      return { text: lines.length > 0 ? "" : stdout.trim(), sessionId: null, error: null, usage: null, ...subagents };
+      return {
+        text: lines.length > 0 ? "" : stdout.trim(),
+        sessionId: null,
+        error: null,
+        usage: usageOf(provider, model, lines),
+        ...subagents,
+      };
     const text = result.result ?? "";
     return {
       text,

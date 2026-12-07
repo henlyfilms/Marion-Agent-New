@@ -22,6 +22,7 @@ export const BUILTIN_TOOL_CATALOG = [MARION_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_TO
 );
 
 const DIRECT_NAMES = new Set([
+  "ask_coder",
   "ask_user",
   "ask_ui",
   "attach_files_to_response",

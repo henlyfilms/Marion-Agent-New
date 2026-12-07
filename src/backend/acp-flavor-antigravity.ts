@@ -408,13 +408,21 @@ function antigravitySessionFiles(argv: readonly string[], sessionId: string): st
   ];
 }
 
+export const ANTIGRAVITY_DISABLED_TOOLS = [
+  "schedule",
+  "run_workflow",
+  "invoke_subagent",
+  "start_subagent",
+  "swarm_wait",
+] as const;
+
 export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   ownMcpServerNames: antigravityOwnMcpServerNames,
   sessionFiles: antigravitySessionFiles,
   relayStdioMcpServers: "unconfined",
   mcpToolCallLimitMs: 180_000,
   mcpListLimit: { ms: 5_000, since: "1.5.11" },
-  sessionMeta: { antigravity: { disabledTools: ["schedule", "run_workflow"] } },
+  sessionMeta: { antigravity: { disabledTools: [...ANTIGRAVITY_DISABLED_TOOLS] } },
   approvedEditSweep: /^\s*Tool call was approved but never executed\.?\s*$/u,
   mcpCallInputNamesServer: true,
   bridgeToolsWithoutCard: true,

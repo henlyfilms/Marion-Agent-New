@@ -18,6 +18,7 @@ import {
   seededAttentionPrompts,
 } from "./features/agents/agent-runtime-snapshot";
 import { useAgents } from "./features/agents/agents-context";
+import { backgroundWorkKey } from "./features/conversation/background-work-key";
 import { agentConversationKey, promptRequestKey } from "./features/conversation/conversation-keys";
 import type { PromptAnswerOptions } from "./features/conversation/conversation-types";
 import type { TurnStepLines } from "./features/conversation/turn-step-lines";
@@ -533,20 +534,42 @@ const Turns = createSimpleContext({
         });
     }
 
+    function codexSubagentTurn(agent: { id: string; provider: string }): string | null {
+      return agent.provider === "codex" ? (subagentTurns()[agent.id] ?? null) : null;
+    }
+
+    function mainBackgroundWork(agent: { id: string; provider: string }): string | null {
+      if (agent.provider !== "claude") return null;
+      return backgroundWork()[backgroundWorkKey(agent.id, null)] === undefined ? null : `background:${agent.id}`;
+    }
+
     function stoppableSubagentTurn(agent: { id: string; provider: string } | undefined): string | null {
-      return agent?.provider === "codex" ? (subagentTurns()[agent.id] ?? null) : null;
+      if (!agent) return null;
+      return codexSubagentTurn(agent) ?? builderRuns()[agent.id] ?? mainBackgroundWork(agent);
+    }
+
+    function stopBuilderRun(agentId: string, runId?: string) {
+      const serverId = activeServerId();
+      void turnsPort()
+        .agent.stopBuilderRuns(runId === undefined ? { agentId } : { agentId, runId })
+        .catch((error) => {
+          appendUiError(agentId, error, currentText().t("app.errorStatus.stop"), serverId);
+        });
     }
 
     function stopActiveTurn() {
       const agent = activeAgent();
-      const turnId = agent ? (activeTurns()[agent.id] ?? stoppableSubagentTurn(agent)) : null;
-      if (!agent || !turnId) return;
+      if (!agent) return;
+      const turnId = activeTurns()[agent.id] ?? codexSubagentTurn(agent);
+      if (!turnId && !builderRuns()[agent.id] && !mainBackgroundWork(agent)) return;
       const serverId = activeServerId();
-      void turnsPort()
-        .agent.interrupt({ agentId: agent.id, turnId })
-        .catch((error) => {
-          appendUiError(agent.id, error, currentText().t("app.errorStatus.stop"), serverId);
-        });
+      if (turnId)
+        void turnsPort()
+          .agent.interrupt({ agentId: agent.id, turnId })
+          .catch((error) => {
+            appendUiError(agent.id, error, currentText().t("app.errorStatus.stop"), serverId);
+          });
+      stopBuilderRun(agent.id);
     }
 
     const activeQueue = createMemo(() => {
@@ -632,6 +655,7 @@ const Turns = createSimpleContext({
       updateQueuedMessage,
       reorderQueue,
       stopActiveTurn,
+      stopBuilderRun,
       stoppableSubagentTurn,
     };
   },

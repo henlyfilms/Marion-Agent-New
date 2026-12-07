@@ -315,6 +315,7 @@ interface AgentStepsRuntime {
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
+  stopped?: true | undefined;
   runtime?: AgentStepsRuntime | undefined;
 }
 
@@ -378,6 +379,7 @@ export function AgentStepsDisclosure(props: {
   };
   const status = () => {
     const facts = props.facts;
+    if (facts?.stopped) return text.t("chat.steps.stoppedAfter", { time: turnTime(facts.durationMs) });
     return facts
       ? text.t("chat.workRun.status.completed", { time: turnTime(facts.durationMs) })
       : text.t("chat.workRun.status.done");
@@ -415,7 +417,13 @@ export function AgentStepsDisclosure(props: {
       >
         <span class="agent-steps-summary">{summary()}</span>
         <Show when={props.facts}>
-          {(facts) => <span class="agent-steps-duration">{turnTime(facts().durationMs)}</span>}
+          {(facts) => (
+            <span class="agent-steps-duration">
+              {facts().stopped
+                ? text.t("chat.steps.stoppedAfter", { time: turnTime(facts().durationMs) })
+                : turnTime(facts().durationMs)}
+            </span>
+          )}
         </Show>
         <Show when={opensTrace()}>
           <Workflow class="agent-steps-chevron" aria-hidden="true" />

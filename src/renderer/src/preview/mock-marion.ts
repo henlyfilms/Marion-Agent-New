@@ -3519,6 +3519,25 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
           snapshot.messages = [];
         });
       },
+      stopBuilderRuns: async (input) => {
+        let stopped = 0;
+        const endedAt = new Date().toISOString();
+        updateSnapshot(input.agentId, (snapshot) => {
+          for (const message of snapshot.messages) {
+            const run = message.workRun;
+            if (run?.status !== "running" || run.kind !== "coder") continue;
+            if (input.runId !== undefined && run.id !== input.runId) continue;
+            message.workRun = {
+              ...run,
+              status: "stopped",
+              endedAt,
+              steps: [...run.steps, { id: `${run.id}-stop`, kind: "stop", detail: "" }],
+            };
+            stopped += 1;
+          }
+        });
+        return stopped;
+      },
       compactContext: async () => undefined,
       compactTaskContext: async () => undefined,
       respondToPrompt: async (input: RespondToPromptInput) => {
