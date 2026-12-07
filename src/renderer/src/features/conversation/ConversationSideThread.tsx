@@ -304,6 +304,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             sessionUsage={(provider, accountId) => agentSessionUsage(auth.accountUsage(), provider, accountId)}
             traceAbove={turnTrace.above}
             traceForTurn={turnTrace.forTurn}
+            onStopWorkRun={view.onStopBuilderRun}
             activeSteps={turnSteps.activeSteps()}
             backgroundWorkSince={threadBackgroundWorkSince(current().thread.task?.id)}
             onCopyMessage={(message) => void copyMessage(message)}

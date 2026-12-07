@@ -89,6 +89,7 @@ import {
   type SidebarLayoutAction,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
+  type StopBuilderRunsInput,
   type TestChannelRoutineInput,
   type TestRoutineInput,
   type UpdateAgentInput,
@@ -1130,6 +1131,13 @@ export function parseInterrupt(value: unknown): InterruptTurnInput {
     agentId: requireString(value.agentId, "agentId"),
     turnId: requireString(value.turnId, "turnId"),
   };
+}
+
+export function parseStopBuilderRuns(value: unknown): StopBuilderRunsInput {
+  if (!isObject(value)) throw new Error("Invalid Builder stop request.");
+  const agentId = requireString(value.agentId, "agentId");
+  if (value.runId === undefined) return { agentId };
+  return { agentId, runId: requireString(value.runId, "runId") };
 }
 
 export function parsePromptResponse(value: unknown): RespondToPromptInput {

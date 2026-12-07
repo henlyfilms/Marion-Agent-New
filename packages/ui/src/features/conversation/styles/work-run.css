@@ -189,6 +189,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.work-run-stop {
+  flex: 0 0 auto;
+}
+
 .work-card-agent-name {
   color: var(--marion-text-primary);
   font-weight: var(--marion-weight-semibold);

@@ -63,6 +63,8 @@ export interface WorkCardHeaderProps {
   trace?: JSX.Element;
   state: WorkCardState;
   status: string;
+  statusTitle?: string | undefined;
+  action?: JSX.Element;
   toggle?: WorkCardToggle | undefined;
   role?: WorkCardRole | undefined;
   onMark?: (() => void) | undefined;
@@ -198,12 +200,13 @@ export function WorkCardHeader(props: WorkCardHeaderProps) {
       {props.extra}
       {props.meters}
       {props.trace}
-      <Badge variant={STATE_BADGE[props.state]} class="work-run-status">
+      <Badge variant={STATE_BADGE[props.state]} class="work-run-status" title={props.statusTitle}>
         <Show when={props.state === "running"}>
           <span class="work-run-pulse" aria-hidden="true" />
         </Show>
         {props.status}
       </Badge>
+      {props.action}
     </header>
   );
 }

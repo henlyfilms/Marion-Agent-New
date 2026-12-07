@@ -309,6 +309,7 @@ export interface CoderHost {
   approveFolder(agentId: string, folder: string): Effect.Effect<void>;
   running(): ReadonlyArray<{ runId: string; agentId: string; folder: string; provider?: CoderProvider }>;
   folderBusy?(folder: string): boolean;
+  stop?(agentId: string, runId?: string): number;
   start(
     run: CoderRunStart,
     finished: CoderFinished,
@@ -395,6 +396,11 @@ function coderReportText(report: CoderRunReport, handoff: string, canContinue: b
     `Coder report (Marion Agent note): ${report.label}, ${report.model}, run ${report.runId}.`,
     `Status: ${report.status}`,
     ...(report.error ? [`Error: ${report.error}`] : []),
+    ...(report.status === "stopped"
+      ? [
+          "The owner stopped this Builder. Do not start it again or continue its work unless the owner asks. Check what it changed before you describe it.",
+        ]
+      : []),
     ...unfinishedSubagentLines(report.unfinishedSubagents),
     ...(report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error)
       ? [
@@ -705,16 +711,13 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
                 )
               : undefined;
           const completion = {
-            card: endWorkRun(
-              withRunActivity(card, endActivity(report.usage, latest, report.status === "completed"), context.redact),
-              {
-                status: report.status,
-                error: report.status === "failed" && report.error ? context.redact(report.error) : null,
-                model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
-                context: report.usage?.context ?? latest?.context ?? null,
-                usage: report.usage?.usage ?? latest?.usage ?? null,
-              },
-            ),
+            card: endWorkRun(withRunActivity(card, endActivity(report.usage, latest, report.status), context.redact), {
+              status: report.status,
+              error: report.status === "failed" && report.error ? context.redact(report.error) : null,
+              model: shownCoderModel(decision.model, report.usage?.model ?? latest?.model ?? null),
+              context: report.usage?.context ?? latest?.context ?? null,
+              usage: report.usage?.usage ?? latest?.usage ?? null,
+            }),
             text: context.redact(coderReportText(report, handoff, continuationRoutes !== undefined)),
             ...(continuationRoutes ? { continuationRoutes } : {}),
           };
@@ -863,12 +866,12 @@ function withRunActivity(
 function endActivity(
   report: CoderRunUsage | null,
   latest: CoderRunUsage | null,
-  completed: boolean,
+  status: CoderRunReport["status"],
 ): readonly ConversationWorkRunActivity[] | undefined {
   const final = report?.activity ?? [];
   const live = latest?.activity ?? [];
   const chosen = final.length >= live.length && final.length > 0 ? final : live.length > 0 ? live : undefined;
-  const settled = completed ? "done" : "failed";
+  const settled = status === "completed" ? "done" : status === "stopped" ? "stopped" : "failed";
   return chosen?.map((entry) => (entry.status === "running" ? { ...entry, status: settled } : entry));
 }
 

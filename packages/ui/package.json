@@ -102,6 +102,7 @@
     "./features/conversation/AgentActivity": "./src/features/conversation/AgentActivity.tsx",
     "./features/conversation/AgentChatEmptyState": "./src/features/conversation/AgentChatEmptyState.tsx",
     "./features/conversation/BuilderLocationSelect": "./src/features/conversation/BuilderLocationSelect.tsx",
+    "./features/conversation/composer-commands": "./src/features/conversation/composer-commands.ts",
     "./features/conversation/AgentFolders": "./src/features/conversation/AgentFolders.tsx",
     "./features/conversation/HostFolderPicker": "./src/features/conversation/HostFolderPicker.tsx",
     "./features/conversation/AgentInstructionsView": "./src/features/conversation/AgentInstructionsView.tsx",

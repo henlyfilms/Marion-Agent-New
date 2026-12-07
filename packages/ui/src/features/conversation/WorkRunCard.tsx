@@ -30,6 +30,7 @@ import { useWorkCardLabel, WorkCardCollapse, WorkCardHeader, type WorkCardState 
 import { WorkRunActivityFeed } from "./WorkRunActivity";
 
 const BUILDER_ROLE = { kind: "builder" } as const;
+const STOP_RETRY_MS = 5000;
 
 export type WorkRunSessionUsage = WorkRunPlanUsage;
 
@@ -39,6 +40,7 @@ export interface WorkRunCardProps {
   session?: WorkRunSessionUsage | null | undefined;
   showFiveHourPercent?: boolean | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
+  onStop?: (() => void) | undefined;
 }
 
 type WorkRunProviderName = ConversationWorkRunProvider | "cloud";
@@ -63,7 +65,34 @@ const STATE = {
   stopped: "stopped",
 } as const satisfies Record<ConversationWorkRunStatus, WorkCardState>;
 
-function statusText(t: AppTranslate, run: ConversationWorkRun, time: string): string {
+interface WorkRunTimes {
+  started: string;
+  ended: string | null;
+}
+
+function workRunTimes(
+  run: ConversationWorkRun,
+  date: (value: number, options: Intl.DateTimeFormatOptions) => string,
+  options: Intl.DateTimeFormatOptions,
+): WorkRunTimes {
+  const ended = run.endedAt ? Date.parse(run.endedAt) : Number.NaN;
+  return {
+    started: date(Date.parse(run.startedAt), options),
+    ended: Number.isFinite(ended) ? date(ended, options) : null,
+  };
+}
+
+const CLOCK_TIME = { timeStyle: "short" } as const satisfies Intl.DateTimeFormatOptions;
+const FULL_TIME = { dateStyle: "medium", timeStyle: "short" } as const satisfies Intl.DateTimeFormatOptions;
+
+function timesTitle(t: AppTranslate, run: ConversationWorkRun, times: WorkRunTimes): string {
+  if (times.ended === null) return t("chat.workRun.times.running", { started: times.started });
+  return run.status === "stopped"
+    ? t("chat.workRun.times.stopped", { started: times.started, ended: times.ended })
+    : t("chat.workRun.times.ended", { started: times.started, ended: times.ended });
+}
+
+function statusText(t: AppTranslate, run: ConversationWorkRun, time: string, clock: WorkRunTimes): string {
   switch (run.status) {
     case "running":
       return t("chat.workRun.status.running", { time });
@@ -74,7 +103,7 @@ function statusText(t: AppTranslate, run: ConversationWorkRun, time: string): st
     case "failed":
       return t("chat.workRun.status.failed", { time });
     case "stopped":
-      return t("chat.workRun.status.stopped", { time });
+      return t("chat.workRun.status.stopped", { stopped: clock.ended ?? time, started: clock.started });
   }
 }
 
@@ -121,12 +150,13 @@ const VISIBLE_STEPS_COLLAPSED = 4;
 const LEADING_STEP_KINDS: ReadonlySet<ConversationWorkRunStepKind> = new Set(["start", "launch-repo", "launch-folder"]);
 
 export function WorkRunCard(props: WorkRunCardProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   const cardLabel = useWorkCardLabel();
   const traceOpener = createWorkTraceOpener();
   const duration = useDuration();
   const now = createClock(() => props.run.status === "running");
   const [stepsExpanded, setStepsExpanded] = createSignal(false);
+  const [stopping, setStopping] = createSignal(false);
   const elapsed = () => duration(timeOf(props.run.endedAt, now()) - timeOf(props.run.startedAt, now()));
   const cloud = () => props.run.kind === "cloud";
   const running = () => props.run.status === "running";
@@ -229,7 +259,31 @@ export function WorkRunCard(props: WorkRunCardProps) {
         trace={<Show when={props.trace}>{(trace) => <WorkTraceButton trace={trace()} opener={traceOpener} />}</Show>}
         onMark={props.trace ? traceOpener.open : undefined}
         state={STATE[props.run.status]}
-        status={statusText(t, props.run, elapsed())}
+        status={statusText(t, props.run, elapsed(), workRunTimes(props.run, format.date, CLOCK_TIME))}
+        statusTitle={timesTitle(t, props.run, workRunTimes(props.run, format.date, FULL_TIME))}
+        action={
+          <Show when={running() && !cloud() && props.onStop}>
+            {(stop) => (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                class="work-run-stop"
+                aria-label={t("chat.workRun.stopLabel")}
+                title={t("chat.workRun.stopLabel")}
+                disabled={stopping()}
+                onClick={() => {
+                  setStopping(true);
+                  setTimeout(() => setStopping(false), STOP_RETRY_MS);
+                  stop()();
+                }}
+              >
+                <Square aria-hidden="true" />
+                {t("chat.workRun.stop")}
+              </Button>
+            )}
+          </Show>
+        }
       />
       <Show when={activity().length > 0}>
         <div class="work-run-feed" data-activity="">

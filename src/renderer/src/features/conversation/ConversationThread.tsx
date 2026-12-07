@@ -320,6 +320,7 @@ export function ConversationThread() {
             sessionUsage={(provider, accountId) => agentSessionUsage(auth.accountUsage(), provider, accountId)}
             traceAbove={turnTrace.above}
             traceForTurn={turnTrace.forTurn}
+            onStopWorkRun={props.onStopBuilderRun}
             activeSteps={turnSteps.activeSteps()}
             backgroundWorkSince={threadBackgroundWorkSince(current().threads.open?.id)}
             sendShortcut={deviceSendShortcut(props.platform)}

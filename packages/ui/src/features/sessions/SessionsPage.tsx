@@ -465,7 +465,7 @@ function SessionRowItem(props: {
             <Show when={endedAt()}>
               {(ended) => (
                 <div>
-                  <dt>{t("app.sessions.fact.ended")}</dt>
+                  <dt>{t(props.row.status === "stopped" ? "app.sessions.fact.stopped" : "app.sessions.fact.ended")}</dt>
                   <dd>{ended()}</dd>
                 </div>
               )}

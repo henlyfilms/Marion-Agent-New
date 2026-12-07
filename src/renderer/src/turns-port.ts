@@ -20,6 +20,7 @@ export interface TurnsPort {
     | "respondToBrowserTakeover"
     | "respondToPrompt"
     | "steerQueuedMessage"
+    | "stopBuilderRuns"
     | "updateQueuedMessage"
   >;
 }

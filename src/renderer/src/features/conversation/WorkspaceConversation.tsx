@@ -130,6 +130,7 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
     updateQueuedMessage,
     reorderQueue,
     stopActiveTurn,
+    stopBuilderRun,
     stoppableSubagentTurn,
     backgroundWork,
     usageLimits,
@@ -550,6 +551,10 @@ export function WorkspaceConversation(props: { account: () => OwnerProfile }) {
         onActivateBrowserTab={activateBrowserTab}
         onCloseBrowserTab={closeBrowserTab}
         onStop={stopActiveTurn}
+        onStopBuilderRun={(runId) => {
+          const agentId = activeAgent()?.id;
+          if (agentId) stopBuilderRun(agentId, runId);
+        }}
       />
       <ProviderSignInDialogs api={connection} opener="composer" />
     </>

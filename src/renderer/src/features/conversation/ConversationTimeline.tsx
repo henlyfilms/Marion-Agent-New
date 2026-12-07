@@ -1106,6 +1106,7 @@ export function ConversationTimeline() {
                                                             : undefined
                                                         }
                                                         workRunSession={workRunSession}
+                                                        onStopWorkRun={channel ? undefined : props.onStopBuilderRun}
                                                         showWorkRunFiveHour
                                                       />
                                                     }

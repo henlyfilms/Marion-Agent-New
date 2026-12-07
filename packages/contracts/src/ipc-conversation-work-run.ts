@@ -35,7 +35,7 @@ export const WORK_RUN_ACTIVITY_KINDS = [
 ] as const;
 export type ConversationWorkRunActivityKind = (typeof WORK_RUN_ACTIVITY_KINDS)[number];
 
-const WORK_RUN_ACTIVITY_STATUSES = ["running", "done", "failed"] as const;
+const WORK_RUN_ACTIVITY_STATUSES = ["running", "done", "failed", "stopped"] as const;
 export type ConversationWorkRunActivityStatus = (typeof WORK_RUN_ACTIVITY_STATUSES)[number];
 
 export interface ConversationWorkRunActivity {

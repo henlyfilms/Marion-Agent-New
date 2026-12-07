@@ -154,6 +154,8 @@ function guessedSpans(timed: readonly TimedStep[], lastEnd: number, labels: Trac
   return spans;
 }
 
+const STOPPED_STATUS = "Stopped";
+
 export function isTurnAnswer(message: AgentMessage): boolean {
   return message.author === "agent" && message.kind === "text" && !silentAgentAnswer(message);
 }
@@ -176,11 +178,13 @@ export function createTurnSteps(deps: {
     const traces = new Map<string, ConversationTurnTrace>();
     const sent = new Map<string, AgentMessage[]>();
     const replies = new Map<string, AgentMessage[]>();
+    const stopped = new Set<string>();
     for (const message of deps.messages()) {
       const replyTo = message.exchange?.direction === "incoming" ? message.exchange.replyToMessageId : null;
       if (replyTo) replies.set(replyTo, [...(replies.get(replyTo) ?? []), message]);
       const turnId = message.turnId;
       if (!turnId) continue;
+      if (message.status === STOPPED_STATUS) stopped.add(turnId);
       if (message.exchange?.direction === "outgoing" && message.exchange.expectsReply !== false)
         sent.set(turnId, [...(sent.get(turnId) ?? []), message]);
       if (message.createdAt && !startTimes.has(turnId)) startTimes.set(turnId, message.createdAt);
@@ -198,7 +202,7 @@ export function createTurnSteps(deps: {
     const lines = deps.lines() ?? {};
     for (const turnId of lists.keys())
       if (!thinking.has(turnId) && !memory.has(turnId) && !lines[turnId] && !traces.has(turnId)) lists.delete(turnId);
-    return { thinking, memory, subagents, answers, silent, answerTimes, startTimes, traces, sent, replies };
+    return { thinking, memory, subagents, answers, silent, answerTimes, startTimes, traces, sent, replies, stopped };
   });
 
   function timedSteps(turnId: string): TimedStep[] {
@@ -308,6 +312,7 @@ export function createTurnSteps(deps: {
       return {
         durationMs: turn.turnEnd - turn.turnStart,
         failed: failedSteps + failedSubagents,
+        ...(turnId !== undefined && sources().stopped.has(turnId) ? { stopped: true } : {}),
         ...(runtime ? { runtime } : {}),
       };
     },

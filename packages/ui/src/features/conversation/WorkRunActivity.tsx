@@ -17,6 +17,7 @@ import {
   Pencil,
   Puzzle,
   Search,
+  Square,
   SquareTerminal,
 } from "../../icons";
 import { useText } from "../../text";
@@ -103,6 +104,7 @@ function failedCount(entries: readonly ConversationWorkRunActivity[]): number {
 function KindIcon(props: { kind: ConversationWorkRunActivityKind; status: ConversationWorkRunActivityStatus }) {
   const icon = (): JSX.Element => {
     if (props.status === "failed") return <CircleX class="work-run-activity-icon" aria-hidden="true" />;
+    if (props.status === "stopped") return <Square class="work-run-activity-icon" aria-hidden="true" />;
     switch (props.kind) {
       case "command":
         return <SquareTerminal class="work-run-activity-icon" aria-hidden="true" />;

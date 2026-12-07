@@ -7112,7 +7112,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         catch: (cause) => new ToolOperationFailed({ cause }),
       });
     if (completion) {
-      yield* this.#enqueueAgentReport(agentId, completion.text, key);
+      if (completion.card.status !== "stopped") yield* this.#enqueueAgentReport(agentId, completion.text, key);
       if (this.#stopping) return yield* new ToolOperationFailed({ cause: new Error("Marion Agent is stopping.") });
       yield* persistCard(completion.card, false);
       return;
@@ -8264,6 +8264,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return assignment
       ? this.channels.store.context(assignment.channelId, assignment.agentId).threadId
       : this.#tasks.threadForDelivery(deliveryId);
+  }
+
+  stopBuilderRuns(agentId: string, runId?: string): Effect.Effect<number> {
+    return Effect.suspend(() => {
+      const stopped = this.#personalTools?.coder.stop?.(agentId, runId) ?? 0;
+      if (stopped > 0) this.#emitRuntimeSnapshot();
+      if (runId !== undefined) return Effect.succeed(stopped);
+      return this.#turn.stopBackgroundWork(agentId).pipe(Effect.map((background) => stopped + background));
+    });
   }
 
   interrupt(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {

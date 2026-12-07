@@ -4,6 +4,7 @@ import { Bot, File, Folder, Globe2, Plug, type Puzzle, ShieldCheck, Store, Users
 import type { ComposerAgent, ComposerBrowserTab, ComposerMcpServer, ComposerSkill, ComposerThread } from "../../data";
 import type { TextValue } from "../../text";
 import { browserDisplayUrl } from "../browser/browser-suggestions";
+import type { ComposerCommand, ComposerCommandChoice } from "./composer-commands";
 
 export interface PickerFrame {
   mount: HTMLElement | undefined;
@@ -17,7 +18,9 @@ export type PickerOption =
   | { type: "mcp"; server: ComposerMcpServer }
   | { type: "attachment"; attachment: DraftAttachment }
   | { type: "tab"; tab: ComposerBrowserTab }
-  | { type: "thread"; thread: ComposerThread; snippet?: string | undefined };
+  | { type: "thread"; thread: ComposerThread; snippet?: string | undefined }
+  | { type: "command"; command: ComposerCommand }
+  | { type: "choice"; command: ComposerCommand; choice: ComposerCommandChoice };
 
 export interface PickerSection {
   id: string;
@@ -31,6 +34,8 @@ export function pickerOptionKey(option: PickerOption): string {
   if (option.type === "skill") return `skill:${option.skill.skillId}`;
   if (option.type === "tab") return `tab:${option.tab.id}`;
   if (option.type === "thread") return `thread:${option.thread.id}`;
+  if (option.type === "command") return `command:${option.command.name}`;
+  if (option.type === "choice") return `choice:${option.command.name}:${option.choice.id}`;
   return option.type === "mcp" ? `mcp:${option.server.id}` : `attachment:${option.attachment.id}`;
 }
 
@@ -43,6 +48,9 @@ export function pickerOptionText(option: PickerOption, t: TextValue["t"]): strin
   }
   if (option.type === "tab") return t("composer.picker.option.tab", { name: tabTitle(option.tab) });
   if (option.type === "thread") return t("composer.picker.option.thread", { name: option.thread.title });
+  if (option.type === "command")
+    return t("composer.picker.option.command", { name: `/${option.command.name}`, description: option.command.title });
+  if (option.type === "choice") return option.choice.label;
   return option.type === "mcp"
     ? t("composer.picker.option.mcp", { name: option.server.name })
     : t("composer.picker.option.file", { name: option.attachment.name });
@@ -54,6 +62,8 @@ export function pickerOptionName(option: PickerOption, t: TextValue["t"]): strin
   if (option.type === "skill") return option.skill.name;
   if (option.type === "tab") return tabTitle(option.tab);
   if (option.type === "thread") return option.thread.title;
+  if (option.type === "command") return `/${option.command.name}`;
+  if (option.type === "choice") return option.choice.label;
   return option.type === "mcp" ? option.server.name : option.attachment.name;
 }
 
@@ -68,6 +78,8 @@ export function pickerOptionDescription(
   if (option.type === "mcp") return mcpServerDescription(option.server);
   if (option.type === "tab") return browserDisplayUrl(option.tab.url) || undefined;
   if (option.type === "thread") return option.snippet ?? threadDetail(option.thread);
+  if (option.type === "command") return option.command.description;
+  if (option.type === "choice") return `/${option.command.name} ${option.choice.id}`;
   return option.agent.description.trim() || option.agent.title.trim() || undefined;
 }
 
@@ -117,7 +129,8 @@ export function pickerOptionBadge(
   option: PickerOption,
   t: TextValue["t"],
 ): { label: string; icon?: typeof Puzzle } | null {
-  if (option.type === "tab") return null;
+  if (option.type === "tab" || option.type === "command") return null;
+  if (option.type === "choice") return option.choice.current ? { label: t("composer.picker.badge.current") } : null;
   if (option.type === "thread") return { label: t(THREAD_STATE_LABELS[threadStateLabel(option.thread)]) };
   if (option.type === "agent") return { label: t("composer.picker.badge.agent"), icon: Bot };
   if (option.type === "everyone") return { label: t("composer.picker.badge.channel"), icon: UsersRound };

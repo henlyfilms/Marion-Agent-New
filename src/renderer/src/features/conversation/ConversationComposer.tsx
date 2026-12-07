@@ -63,6 +63,7 @@ import {
   ContextUsageMeter,
   contextUsageView,
 } from "@marion/ui/features/conversation/ContextUsage";
+import { commandForSubmit } from "@marion/ui/features/conversation/composer-commands";
 import { type OpenWaitItem, OpenWaits } from "@marion/ui/features/conversation/OpenWaits";
 import { SpeakingBar } from "@marion/ui/features/conversation/SpeakingBar";
 import { ComposerVoiceControls, type ComposerVoiceMenu } from "@marion/ui/features/conversation/VoiceRecordingMorph";
@@ -90,6 +91,7 @@ import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { ConversationBrowserTabNotice } from "./ConversationBrowserTabNotice";
 import { copyComposerSelection, readComposerCopy } from "./composer-clipboard";
+import { composerCommands } from "./composer-command-list";
 import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
@@ -233,6 +235,11 @@ export function ConversationComposer() {
     fastModeChange,
     builderLocation,
     changeBuilderLocation,
+    askSideQuestion: sendSideQuestion,
+    startNewThread,
+    openChatSearch,
+    openAgentSettingRow,
+    setActiveRightPanel,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
   const localEndpoints = useCustomProviders();
@@ -415,6 +422,72 @@ export function ConversationComposer() {
   const compaction = () => {
     const value = context()?.compaction;
     return value && value.id !== dismissedCompactions()[currentChatConversationKey() ?? ""] ? value : null;
+  };
+  const working = () => Boolean(props.activeTurnId || props.subagentTurnId);
+  const currentModelOption = createMemo(() =>
+    findModelOption(props.modelOptions, props.agentStatus?.providers, settingsProvider(), settingsModel()),
+  );
+  const commandEfforts = createMemo(() => {
+    const option = currentModelOption();
+    if (!option || option.reasoningEffortConfigurable === false) return [];
+    return option.supportedReasoningEfforts;
+  });
+  const commands = createMemo(() => {
+    const agent = channel ? undefined : props.agent;
+    const agentId = agent?.id;
+    const openRow = (
+      row: "agent.model" | "agent.memories" | "agent.skills" | "agent.instructions" | "agent.routines",
+    ) => (agentId ? () => openAgentSettingRow(agentId, row) : undefined);
+    const sideQuestion = askSideQuestion();
+    const fastChange = fastModeChange();
+    return composerCommands({
+      text: { t, errorMessage },
+      clearContext: agent ? props.onClearAgentContext : undefined,
+      compactContext: agent ? props.onCompactAgentContext : undefined,
+      compactionRunning: context()?.compaction?.status === "running",
+      stop: channel ? undefined : props.onStop,
+      working: working(),
+      sideQuestion: sideQuestion
+        ? (question) => {
+            openSideQuestion();
+            if (question.trim()) sendSideQuestion(question.trim());
+          }
+        : undefined,
+      newThread: agent && props.threads?.header.onNew ? startNewThread : undefined,
+      search: (query) => openChatSearch(query),
+      openModel: openRow("agent.model"),
+      efforts: agent ? commandEfforts() : [],
+      effort: settingsReasoning(),
+      effortLabel: (effort) => reasoningLabel(effort, t),
+      setEffort: agent ? selectAndConfirmReasoning : undefined,
+      fastMode:
+        agent && currentModelOption()?.fastServiceTier
+          ? { on: fastMode(), set: (on) => fastChange(on, on && ultrafast()) }
+          : undefined,
+      openMemories: openRow("agent.memories"),
+      openSkills: openRow("agent.skills"),
+      openInstructions: openRow("agent.instructions"),
+      openRoutines: openRow("agent.routines"),
+      openSettings: agentId ? () => setActiveRightPanel("settings", agentId) : undefined,
+      openMarketplace: props.onOpenMarketplace,
+      openUsage: props.onOpenUsage ? () => props.onOpenUsage?.(null) : undefined,
+      attach: attachmentBusy() ? undefined : openAttachmentPicker,
+      screenshots: screenshotsAvailable() ? () => void openScreenshotPicker() : undefined,
+      voice: openVoiceConversation(),
+      teach: teachTask(),
+    });
+  });
+  const runTypedCommand = (): boolean => {
+    const draft = currentDraft();
+    if (editingDeliveryId()) return false;
+    const typed = commandForSubmit(commands(), draft.text);
+    if (!typed) return false;
+    updateCurrentDraft({ text: "" });
+    void Promise.resolve(typed.command.run(typed.argument));
+    return true;
+  };
+  const submitOrRunCommand = () => {
+    if (!runTypedCommand()) submitComposer();
   };
 
   const signInRequired = createMemo(() => {
@@ -619,7 +692,7 @@ export function ConversationComposer() {
       ? undefined
       : t(sendShortcutHintKey(deviceSendShortcut(props.platform), editingDeliveryId() ? "save" : "send"));
   const sendFromButton = () => {
-    submitComposer();
+    submitOrRunCommand();
     if (!usesTouchLayout()) setComposerFocusRequest((current) => current + 1);
   };
   const SendControl = () => (
@@ -1161,7 +1234,8 @@ export function ConversationComposer() {
                 updateCurrentDraft({ text });
                 updateTeamTyping(text);
               }}
-              onSubmit={submitComposer}
+              onSubmit={submitOrRunCommand}
+              commands={editingDeliveryId() ? [] : commands()}
               onSteer={steerOnTab()}
               sendShortcut={deviceSendShortcut(props.platform)}
               dictation={{

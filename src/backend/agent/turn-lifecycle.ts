@@ -510,6 +510,26 @@ export class TurnLifecycle {
     return work.slice(-INPUT_LIMITS.agents);
   }
 
+  stopBackgroundWork(agentId: string): Effect.Effect<number> {
+    const mainThreadId = this.#store.get(agentId)?.threadId;
+    const clients = [...this.#waitingThreads].flatMap(([threadId, work]) => {
+      if (work.agentId !== agentId || !work.client.stopBackgroundWork) return [];
+      if (this.#taskForThread(agentId, threadId) !== null || this.#conversation.isRoutineSession(threadId)) return [];
+      if (this.#conversation.publicThreadId(agentId, threadId) !== mainThreadId) return [];
+      return [{ threadId, client: work.client }];
+    });
+    return Effect.forEach(clients, ({ threadId, client }) =>
+      (client.stopBackgroundWork?.(threadId) ?? Effect.succeed(0)).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            logger.warn("Could not stop an agent's background work.", { provider: client.provider, error: failure });
+            return 0;
+          }),
+        ),
+      ),
+    ).pipe(Effect.map((counts) => counts.reduce((total, count) => total + count, 0)));
+  }
+
   forgetAgent(agentId: string): void {
     this.fileHistory.forgetAgent(agentId);
     this.#failedTurns.delete(agentId);
@@ -2505,6 +2525,19 @@ export class TurnLifecycle {
           repeatable || resumed || failedOver || runsAgainHere || compactionContinuation ? "interrupted" : status,
         );
         markIncompleteMediaGeneration(message, message.status);
+      }
+      if (
+        status === "interrupted" &&
+        this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)
+      ) {
+        const answer = snapshot.messages.findLast(
+          (message) =>
+            message.turnId === turnId &&
+            message.author === "assistant" &&
+            message.itemType === "agentMessage" &&
+            message.status === "completed",
+        );
+        if (answer) answer.status = "interrupted";
       }
       for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
       if (resumed) {

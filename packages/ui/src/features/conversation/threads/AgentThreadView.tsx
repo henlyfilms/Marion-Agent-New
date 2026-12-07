@@ -236,6 +236,7 @@ export interface AgentThreadViewProps {
   factsAbove?: ((messageId: string) => AgentStepsFacts | undefined) | undefined;
   sessionUsage?: ((provider: string, accountId?: string) => WorkRunPlanUsage | null) | undefined;
   traceForTurn?: ((turnId: string | undefined) => AgentStepsTrace) | undefined;
+  onStopWorkRun?: ((runId: string) => void) | undefined;
   traceAbove?: ((messageId: string) => AgentStepsTrace) | undefined;
   activeSteps?: readonly AgentStep[] | undefined;
   backgroundWorkSince?: number | undefined;
@@ -903,6 +904,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
                           workRunSession={props.sessionUsage}
                           workRunTrace={message().turnId ? props.traceForTurn?.(message().turnId) : undefined}
+                          onStopWorkRun={props.onStopWorkRun}
                           onOpenLink={props.onOpenLink}
                           onOpenSkill={props.changeMarkerActions?.onOpenSkill}
                           onOpenInstructions={props.changeMarkerActions?.onOpenInstructions}

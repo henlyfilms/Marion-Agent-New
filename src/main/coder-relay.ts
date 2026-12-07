@@ -85,6 +85,7 @@ interface ActiveRun {
   folder: string;
   controller: AbortController;
   provider: CoderRunStart["provider"];
+  stoppedByOwner: boolean;
 }
 
 export class CoderRelay implements CoderHost {
@@ -242,7 +243,15 @@ export class CoderRelay implements CoderHost {
     }
     if (run.continuation && [...this.#runs.values()].some(({ folder }) => folder === run.folder))
       return yield* new ToolOperationFailed({ cause: new Error("A Builder is working in the reviewed folder.") });
-    this.#runs.set(runId, { runId, agentId: run.agentId, folder: run.folder, controller, provider: run.provider });
+    const active: ActiveRun = {
+      runId,
+      agentId: run.agentId,
+      folder: run.folder,
+      controller,
+      provider: run.provider,
+      stoppedByOwner: false,
+    };
+    this.#runs.set(runId, active);
     yield* Effect.tryPromise({
       try: () => stat(run.folder),
       catch: () => new ToolOperationFailed({ cause: new Error(`The folder ${run.folder} does not exist.`) }),
@@ -356,16 +365,29 @@ export class CoderRelay implements CoderHost {
           ? Effect.fail(new Error(sourceText("error.agent.coderRunStoppedBeforeStart")))
           : launch,
       ),
+      controller.signal,
     );
     const work = execution.pipe(
       Effect.result,
       Effect.flatMap((outcome): Effect.Effect<CoderRunReport> => {
+        if (controller.signal.aborted) {
+          const partial = Result.isSuccess(outcome)
+            ? parseCoderOutput(run.provider, outcome.success.stdout, run.model)
+            : null;
+          return Effect.succeed({
+            ...base,
+            status: "stopped",
+            text: partial?.text ?? "",
+            error: null,
+            usage: partial?.usage ?? null,
+          });
+        }
         if (Result.isFailure(outcome))
           return Effect.succeed({
             ...base,
-            status: controller.signal.aborted ? "stopped" : "failed",
+            status: "failed",
             text: "",
-            error: (run.provider === "claude" && !controller.signal.aborted
+            error: (run.provider === "claude"
               ? claudeCliFailureText(classifyClaudeSpawnError(outcome.failure), outcome.failure.message)
               : outcome.failure.message
             ).slice(0, ERROR_LIMIT),
@@ -408,7 +430,7 @@ export class CoderRelay implements CoderHost {
       }),
       Effect.tap((report) =>
         Effect.gen({ self: this }, function* () {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted && !active.stoppedByOwner) return;
           yield* finished(report, (completion) =>
             recovery
               ? this.#recovery
@@ -480,6 +502,18 @@ export class CoderRelay implements CoderHost {
         }),
       ),
     );
+  }
+
+  stop(agentId: string, runId?: string): number {
+    let stopped = 0;
+    for (const run of this.#runs.values()) {
+      if (run.agentId !== agentId || (runId !== undefined && run.runId !== runId)) continue;
+      if (run.controller.signal.aborted) continue;
+      run.stoppedByOwner = true;
+      run.controller.abort();
+      stopped += 1;
+    }
+    return stopped;
   }
 
   dispose(): void {

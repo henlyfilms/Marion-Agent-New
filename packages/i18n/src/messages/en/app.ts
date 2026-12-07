@@ -154,6 +154,7 @@ export const messages = defineMessages("app", {
   "app.sessions.fact.folder": "Folder",
   "app.sessions.fact.started": "Started",
   "app.sessions.fact.ended": "Ended",
+  "app.sessions.fact.stopped": "Stopped",
   "app.sessions.fact.duration": "Duration",
   "app.sessions.fact.tokens": "Tokens",
   "app.sessions.open.chat": "Open in chat",

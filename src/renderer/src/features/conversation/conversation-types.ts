@@ -105,7 +105,7 @@ export interface ConversationProps {
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;
   notice?: JSX.Element | undefined;
-  onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
+  onOpenUsage?: ((trigger: HTMLElement | null) => void) | undefined;
   onOpenMarketplace?: (() => void) | undefined;
   onOpenMarketplaceApp?: ((request: { appId: string; connect: boolean }) => void) | undefined;
   appSettingOpener?: ((settingId: AppSettingLinkId) => (() => void) | undefined) | undefined;
@@ -241,6 +241,7 @@ export interface ConversationProps {
   onActivateBrowserTab: (tabId: string) => void;
   onCloseBrowserTab: (tabId: string) => void | Promise<void>;
   onStop: () => void;
+  onStopBuilderRun?: ((runId: string) => void) | undefined;
 }
 
 export type SendMessageResult = { messageId: string } | { error: string; reference?: string | null };

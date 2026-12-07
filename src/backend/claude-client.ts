@@ -442,6 +442,7 @@ interface ThreadRuntime {
   backgroundRoster: ClaudeBackgroundTask[];
   unreportedTasks: ClaudeBackgroundTask[];
   awaitsResultTurn: boolean;
+  dropResultTurn: boolean;
   taskTurns: Map<string, string | typeof SUBAGENT_OWNED_TASK>;
   endedTaskTurns: (string | null)[];
   subagentLimit: { resetsAt: number | null; text: string } | null;
@@ -608,6 +609,7 @@ interface ClaudeQuery extends AsyncIterable<ClaudeStreamMessage> {
   getContextUsage?(options: { detail: "summary" }): Promise<unknown>;
   initializationResult?(): Promise<unknown>;
   mcpServerStatus?(): Promise<unknown>;
+  stopTask?(taskId: string): Promise<void>;
   setModel(model?: string): Promise<void>;
   setPermissionMode(mode: PermissionMode): Promise<void>;
   applyFlagSettings(settings: { effortLevel?: ClaudeEffort | null; fastMode?: boolean }): Promise<void>;
@@ -922,6 +924,23 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (lost && lost.runtime !== runtime) this.#lostWork.delete(runtime.id);
     return lost?.runtime === runtime;
   }
+
+  readonly stopBackgroundWork = Effect.fn("ClaudeAgentClient.stopBackgroundWork")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ) {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime || runtime.backgroundRoster.length === 0) return 0;
+    const tasks = [...runtime.backgroundRoster];
+    runtime.dropResultTurn = true;
+    for (const task of tasks)
+      yield* providerCall(() => runtime.query.stopTask?.(task.id) ?? Promise.resolve()).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => queryLogger.warn("Claude did not stop a background task.", { error: failure })),
+        ),
+      );
+    return tasks.length;
+  });
 
   wakesAfterBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
     return this.holdsBackgroundWork(threadId);
@@ -1801,6 +1820,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       backgroundRoster: [],
       unreportedTasks: [],
       awaitsResultTurn: false,
+      dropResultTurn: false,
       taskTurns: new Map(),
       endedTaskTurns: [],
       subagentLimit: null,
@@ -1989,6 +2009,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.activeTurn = turn;
     runtime.nextTurnId = null;
     runtime.awaitsResultTurn = false;
+    if (unprompted && runtime.dropResultTurn) {
+      turn.stopRequested = true;
+      void runtime.query.interrupt().catch(() => undefined);
+    }
+    runtime.dropResultTurn = false;
     runtime.unreportedTasks = [];
     startClaudePlanTurn(runtime.plan);
     this.#threads.holdForTurn(runtime);
