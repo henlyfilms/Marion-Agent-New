@@ -35,8 +35,15 @@ function decodePhoneAccessPreference(parsed: unknown): PhoneAccessPreference | n
   return { enabled: parsed.enabled === true };
 }
 
-export function phoneAccessPreferenceStore(path: string): PreferenceStore<PhoneAccessPreference> {
-  return new PreferenceStore({ path, defaultValue: { enabled: false }, decode: decodePhoneAccessPreference });
+export function phoneAccessPreferenceStore(
+  path: string,
+  enabledByDefault: boolean,
+): PreferenceStore<PhoneAccessPreference> {
+  return new PreferenceStore({
+    path,
+    defaultValue: { enabled: enabledByDefault },
+    decode: decodePhoneAccessPreference,
+  });
 }
 
 function phoneSessionValue(token: string): string {
@@ -79,9 +86,11 @@ export class PhoneAccess {
 
   readonly start = Effect.fn("PhoneAccess.start")(function* (this: PhoneAccess) {
     if (!this.#options.preference.get().enabled) return;
+    if (this.#options.token.get() === null) yield* Effect.ignore(this.#newToken());
     const started = yield* Effect.result(this.#listen());
     if (Result.isFailure(started)) return;
     yield* Effect.ignore(this.#link());
+    yield* Effect.ignore(this.#publish());
   });
 
   readonly status = Effect.fn("PhoneAccess.status")(function* (this: PhoneAccess) {

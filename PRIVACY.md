@@ -55,7 +55,8 @@ Marion Agent connects only to these destinations:
   is kept encrypted on the Mac.
 - **The app update feed**, to find and download new versions of Marion Agent.
 
-**Phone access** (Settings > Connections > Phone access, off by default) is not an outbound
+**Phone access** (Settings > Connections > Phone access, on by default in the installed app; turn it
+off there) is not an outbound
 connection. It opens a server on `127.0.0.1` only, and asks the owner's Tailscale app to share it
 with the owner's own tailnet (`tailscale serve`, never Funnel). Nothing on the public internet can
 reach it. Each device must pair once with a secret link from Settings; the secret is kept encrypted

@@ -2381,7 +2381,10 @@ export async function createApplicationServices({
     },
   });
   webhookRelaySettings.start();
-  const phoneAccessPreference = phoneAccessPreferenceStore(join(app.getPath("userData"), PHONE_ACCESS_SETTINGS_FILE));
+  const phoneAccessPreference = phoneAccessPreferenceStore(
+    join(app.getPath("userData"), PHONE_ACCESS_SETTINGS_FILE),
+    app.isPackaged,
+  );
   await runCauseEffect(phoneAccessPreference.load());
   const phoneAccessToken = new VoiceApiKeyStore({
     path: join(app.getPath("userData"), PHONE_ACCESS_TOKEN_FILE),

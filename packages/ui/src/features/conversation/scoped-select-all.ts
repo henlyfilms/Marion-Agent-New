@@ -19,12 +19,6 @@ export function selectContentsOf(element: Element): void {
   selection.addRange(range);
 }
 
-/**
- * Keeps Select All inside one read-only page, such as an opened file in the side panel.
- * Cmd/Ctrl+A selects only the page; a Select All that the Edit menu or the context menu
- * sends to the whole window is narrowed to the page while focus is inside it.
- * Editable fields inside the page keep their own native Select All, Copy and Paste.
- */
 export function installScopedSelectAll(element: HTMLElement): () => void {
   const doc = element.ownerDocument;
   const onKeyDown = (event: KeyboardEvent) => {

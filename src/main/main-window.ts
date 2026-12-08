@@ -589,9 +589,11 @@ function attachAppInput(
             active.dispatchEvent(new KeyboardEvent("keydown", key));
             return;
           }
-          if (!(active instanceof HTMLElement) || !active.isContentEditable) return;
+          const scope = active instanceof HTMLElement ? active.closest("[data-select-all-scope]") : null;
+          const target = active instanceof HTMLElement && active.isContentEditable ? active : scope;
+          if (!target) return;
           const range = document.createRange();
-          range.selectNodeContents(active);
+          range.selectNodeContents(target);
           const selection = window.getSelection();
           selection?.removeAllRanges();
           selection?.addRange(range);

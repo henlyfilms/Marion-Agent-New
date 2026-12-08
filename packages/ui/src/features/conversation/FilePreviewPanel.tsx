@@ -295,7 +295,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           <X class="browser-toolbar-icon" />
         </HeaderButton>
       </header>
-      <div class="file-preview-content" ref={contentElement} tabindex={-1}>
+      <div class="file-preview-content" ref={contentElement} tabindex={-1} data-select-all-scope="">
         <Show when={props.directory}>
           {(directory) => (
             <Show

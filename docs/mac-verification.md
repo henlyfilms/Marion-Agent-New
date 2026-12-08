@@ -413,7 +413,8 @@ restarts and is replaced. These checks stay for the owner's Mac:
 
 ## Phone access over Tailscale
 
-- [ ] With Tailscale connected, turn on Settings > Connections > Phone access. The section shows
+- [ ] With Tailscale connected, open Settings > Connections > Phone access. It is on by default after
+      the update. The section shows
       "Ready" and a code. `tailscale serve status` lists port 10443 for `127.0.0.1:8791`.
 - [ ] On the iPhone (Tailscale on), scan the code. Marion Agent opens in Safari. Share > Add to Home
       Screen, then open it from the Home Screen. It opens without a second pairing.
@@ -421,3 +422,9 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Lock the iPhone for a minute, then open the app again. It reconnects and shows new messages.
 - [ ] Click "Unpair all". The iPhone shows the pairing page.
 - [ ] Turn phone access off. `tailscale serve status` no longer lists port 10443.
+
+## Select All in the side-panel file preview
+
+- [ ] Open a text file in the side panel, click inside it and press Cmd+A. Only the file text is
+      selected. Edit > Select All does the same. In the message box, Cmd+A still selects only the
+      draft.
