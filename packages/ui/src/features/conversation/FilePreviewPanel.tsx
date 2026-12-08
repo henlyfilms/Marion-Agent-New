@@ -36,6 +36,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { MediaFilePreview } from "./MediaFilePreview";
+import { installScopedSelectAll } from "./scoped-select-all";
 
 const PANEL_MIN = SETTINGS_PANEL_DEFAULT;
 const TEXT_LIMIT = 1_000_000;
@@ -86,6 +87,8 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const [rawSource, setRawSource] = createSignal(false);
   const [wrapLines, setWrapLines] = createSignal(untrack(() => props.readWrapLines()));
   let currentPreviewUrl: string | null = null;
+  let contentElement: HTMLDivElement | undefined;
+  onSettled(() => (contentElement ? installScopedSelectAll(contentElement) : undefined));
   let revealFrame: number | undefined;
   const file = () => (props.directory ? null : props.preview);
   const previewKind = () => file()?.previewKind;
@@ -292,7 +295,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           <X class="browser-toolbar-icon" />
         </HeaderButton>
       </header>
-      <div class="file-preview-content">
+      <div class="file-preview-content" ref={contentElement} tabindex={-1}>
         <Show when={props.directory}>
           {(directory) => (
             <Show

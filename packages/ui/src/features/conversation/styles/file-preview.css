@@ -61,6 +61,13 @@
   flex: 1;
   overflow: auto;
   background: var(--marion-bg-canvas);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.file-preview-content:focus-visible {
+  box-shadow: inset var(--marion-focus-ring);
 }
 
 .markdown-file-preview {

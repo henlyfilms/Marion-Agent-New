@@ -84,6 +84,33 @@ interface MathToken extends Tokens.Generic {
   display: boolean;
 }
 
+const SPACED_FILE_LINK_TARGET = String.raw`(?:file:\/\/(?:localhost)?\/|~\/|\/|[A-Za-z]:[\\/])[^\n()<>"]*? [^\n()<>"]*?`;
+const SPACED_FILE_LINK = new RegExp(String.raw`^\[([^\[\]\n]+)\]\(\s*(${SPACED_FILE_LINK_TARGET})\s*\)`, "u");
+const SPACED_FILE_LINK_SEARCH = new RegExp(String.raw`(?<!!)\[[^\[\]\n]+\]\(\s*${SPACED_FILE_LINK_TARGET}\s*\)`, "u");
+
+function spacedFileLinkStart(source: string): number | undefined {
+  const index = source.search(SPACED_FILE_LINK_SEARCH);
+  return index < 0 ? undefined : index;
+}
+
+/**
+ * Reads `[label](/path with spaces/file.sql)`, which CommonMark refuses because link
+ * targets can not hold raw spaces. Only local paths qualify; web links, images, link
+ * titles and code spans keep the standard rules.
+ */
+export function spacedFileLinkAt(
+  source: string,
+  previous?: Token,
+): { raw: string; text: string; href: string } | undefined {
+  const match = SPACED_FILE_LINK.exec(source);
+  const text = match?.[1];
+  const href = match?.[2]?.trim();
+  if (!match || !text || !href) return undefined;
+  if (previous?.type === "text" && previous.raw.endsWith("!")) return undefined;
+  if (/\s'[^']*'$/u.test(href)) return undefined;
+  return { raw: match[0], text, href };
+}
+
 const markdown = new Marked({
   gfm: true,
   breaks: true,
@@ -110,6 +137,16 @@ const markdown = new Marked({
       tokenizer(source): MathToken | undefined {
         const math = inlineChatMath(source);
         if (math) return { type: "inlineMath", raw: math.raw, text: math.tex, display: math.display };
+      },
+    },
+    {
+      name: "spacedFileLink",
+      level: "inline",
+      start: spacedFileLinkStart,
+      tokenizer(source, tokens): Tokens.Link | undefined {
+        const link = spacedFileLinkAt(source, tokens.at(-1));
+        if (!link) return undefined;
+        return { ...link, type: "link", title: null, tokens: this.lexer.inlineTokens(link.text) };
       },
     },
     {
