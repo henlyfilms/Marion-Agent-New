@@ -189,7 +189,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.work-run-stop {
+.work-run-stop,
+.work-run-marion-code {
   flex: 0 0 auto;
 }
 

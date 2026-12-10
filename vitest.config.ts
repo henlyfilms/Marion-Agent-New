@@ -59,6 +59,7 @@ export default defineConfig({
       "**/.worktrees/**",
       "**/.claude/worktrees/**",
       "**/.codex/**",
+      "marion-code/**",
     ],
   },
 });

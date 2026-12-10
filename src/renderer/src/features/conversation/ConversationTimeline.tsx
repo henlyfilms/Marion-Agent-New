@@ -58,6 +58,7 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useChatColors } from "../../chat-color-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { useAuth } from "../account/account-context";
+import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
@@ -232,6 +233,10 @@ export function ConversationTimeline() {
     messagePins,
   } = useConversationViewScope();
   const { t, format } = useText();
+  const marionCode = useOptionalMarionCode();
+  const openWorkCardInMarionCode = marionCode
+    ? (folder: string | null) => marionCode.openMarionCode(folder ?? props.agent?.workspacePath ?? null)
+    : undefined;
   const controller = useConversationController();
   const auth = useAuth();
   const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
@@ -1107,6 +1112,7 @@ export function ConversationTimeline() {
                                                         }
                                                         workRunSession={workRunSession}
                                                         onStopWorkRun={channel ? undefined : props.onStopBuilderRun}
+                                                        onOpenInMarionCode={openWorkCardInMarionCode}
                                                         showWorkRunFiveHour
                                                       />
                                                     }
@@ -1351,6 +1357,9 @@ export function ConversationTimeline() {
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
                             defaultOpen={false}
                             list={false}
+                            onOpenInMarionCode={
+                              openWorkCardInMarionCode ? () => openWorkCardInMarionCode(null) : undefined
+                            }
                           />
                         </article>
                       </ChatRowBoundary>
@@ -1450,6 +1459,7 @@ export function ConversationTimeline() {
                           channel && author().kind === "agent" ? author().name : undefined,
                         )}
                         facts={turnSteps.factsAbove(message()?.id)}
+                        onOpenInMarionCode={openWorkCardInMarionCode ? () => openWorkCardInMarionCode(null) : undefined}
                       />
                     )}
                   </Show>

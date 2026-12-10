@@ -30,6 +30,7 @@ import { CustomProvidersProvider } from "./features/custom-providers/custom-prov
 import { ProviderDetectionProvider } from "./features/custom-providers/provider-detection-context";
 import { DynamicIslandBridge } from "./features/dynamic-island/dynamic-island-bridge";
 import { DynamicIslandProvider } from "./features/dynamic-island/dynamic-island-context";
+import { MarionCodeProvider } from "./features/marion-code/marion-code-context";
 import { SetupProvider } from "./features/onboarding/onboarding-context";
 import { ServerScopeProvider } from "./features/servers/server-scope";
 import { ServerSelectionProvider } from "./features/servers/server-selection";
@@ -93,14 +94,16 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
                                       <UiErrorsProvider>
                                         <UsageProvider>
                                           <WindowPageProvider>
-                                            <AgentReadTrackingProvider>
-                                              <Show when={!props.chatWindow}>
-                                                <AppBootstrap />
-                                              </Show>
-                                              <ServerScopeBoundary stableConversation={stableConversation}>
-                                                {props.children}
-                                              </ServerScopeBoundary>
-                                            </AgentReadTrackingProvider>
+                                            <MarionCodeProvider>
+                                              <AgentReadTrackingProvider>
+                                                <Show when={!props.chatWindow}>
+                                                  <AppBootstrap />
+                                                </Show>
+                                                <ServerScopeBoundary stableConversation={stableConversation}>
+                                                  {props.children}
+                                                </ServerScopeBoundary>
+                                              </AgentReadTrackingProvider>
+                                            </MarionCodeProvider>
                                           </WindowPageProvider>
                                         </UsageProvider>
                                       </UiErrorsProvider>

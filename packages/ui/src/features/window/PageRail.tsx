@@ -22,6 +22,7 @@ import {
   Plug,
   Settings,
   Sparkles,
+  SquareTerminal,
   Store,
   toast,
   Waypoints,
@@ -469,6 +470,8 @@ export type PageRailHideableItem = (typeof PAGE_RAIL_HIDEABLE_ITEMS)[number];
 export interface PageRailProps {
   hidden: boolean;
   current: PageRailPage | null;
+  marionCodeOpen?: boolean | undefined;
+  onToggleMarionCode?: (() => void) | undefined;
   pinned: readonly PageRailPinnablePage[];
   onPinChange: (page: PageRailPinnablePage, pinned: boolean) => void;
   usageRows: readonly AccountUsageProviderRow[];
@@ -778,6 +781,17 @@ export function PageRail(props: PageRailProps) {
           <RailButton label={t("app.rail.agents")} current={props.current === "agents"} onClick={props.onAgents}>
             <Bot aria-hidden="true" />
           </RailButton>
+          <Show when={props.onToggleMarionCode}>
+            {(onToggleMarionCode) => (
+              <RailButton
+                label={props.marionCodeOpen ? t("app.rail.switchToMarionAgent") : t("app.rail.switchToMarionCode")}
+                current={props.marionCodeOpen === true}
+                onClick={() => onToggleMarionCode()()}
+              >
+                <SquareTerminal aria-hidden="true" />
+              </RailButton>
+            )}
+          </Show>
           <For each={pages().filter((page) => props.pinned.includes(page.id))} keyed={(page) => page.id}>
             {(page) => (
               <RailButton

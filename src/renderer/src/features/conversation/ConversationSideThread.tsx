@@ -17,6 +17,7 @@ import { useCompactMessageActions } from "../../compact-message-actions-preferen
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { useAuth } from "../account/account-context";
+import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
@@ -63,6 +64,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     toggleSubagentPanel,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
+  const marionCode = useOptionalMarionCode();
   const backdropAction = useMessageBackdropAction();
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
     taskId === undefined ? undefined : view.backgroundWorkSince?.(taskId);
@@ -305,6 +307,11 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             traceAbove={turnTrace.above}
             traceForTurn={turnTrace.forTurn}
             onStopWorkRun={view.onStopBuilderRun}
+            onOpenInMarionCode={
+              marionCode
+                ? (folder) => marionCode.openMarionCode(folder ?? current().agent.workspacePath ?? null)
+                : undefined
+            }
             activeSteps={turnSteps.activeSteps()}
             backgroundWorkSince={threadBackgroundWorkSince(current().thread.task?.id)}
             onCopyMessage={(message) => void copyMessage(message)}

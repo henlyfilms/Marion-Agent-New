@@ -330,4 +330,37 @@ describe("Builder activity", () => {
     flush();
     expect(screen.getByText("Update 0")).toBeTruthy();
   });
+
+  it("opens the Builder run folder in Marion Code from the work card shortcut", () => {
+    let openedFolder: string | null | undefined;
+    const run: ConversationWorkRun = {
+      ...builderRun("run-marion-code"),
+      folder: "/workspace/my-project",
+    };
+    render(() => (
+      <WorkRunCard
+        run={run}
+        onOpenInMarionCode={(folder) => {
+          openedFolder = folder;
+        }}
+      />
+    ));
+    screen.getByRole("button", { name: "Open in Marion Code" }).click();
+    expect(openedFolder).toBe("/workspace/my-project");
+  });
+
+  it("triggers the Marion Code shortcut from a Reporter work card", () => {
+    let opened = false;
+    render(() => (
+      <AgentStepsDisclosure
+        steps={STEPS}
+        defaultOpen={false}
+        onOpenInMarionCode={() => {
+          opened = true;
+        }}
+      />
+    ));
+    screen.getByRole("button", { name: "Open in Marion Code" }).click();
+    expect(opened).toBe(true);
+  });
 });

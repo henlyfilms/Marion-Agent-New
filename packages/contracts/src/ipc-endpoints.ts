@@ -381,6 +381,7 @@ import type {
 } from "./ipc-linux-computer";
 import type { LocalMemorySnapshot, WorkloadSettings } from "./ipc-local-memory";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
+import type { MarionCodePickFolderInput, MarionCodeStatus } from "./ipc-marion-code";
 import type { ApplyMarionImportInput, MarionImportPreview, MarionImportResult } from "./ipc-marion-import";
 import type {
   AddComposioServerInput,
@@ -857,6 +858,13 @@ export const IPC_ENDPOINTS = {
     linkTailscale: request<undefined, PhoneAccessStatus>()("phone-access:link-tailscale"),
     resetPairing: request<undefined, PhoneAccessStatus>()("phone-access:reset-pairing"),
     changed: event<PhoneAccessStatus>()("phone-access:changed"),
+  },
+  marionCode: {
+    getStatus: request<undefined, MarionCodeStatus>()("marion-code:get-status"),
+    ensureStarted: request<undefined, MarionCodeStatus>()("marion-code:ensure-started"),
+    restart: request<undefined, MarionCodeStatus>()("marion-code:restart"),
+    pickFolder: request<MarionCodePickFolderInput | undefined, string | null>()("marion-code:pick-folder"),
+    changed: event<MarionCodeStatus>()("marion-code:changed"),
   },
   webhookRelay: {
     getStatus: request<undefined, WebhookRelayStatus>()("webhook-relay:get-status"),
@@ -1639,6 +1647,7 @@ export const IPC_GROUP_PATHS = {
   screenshots: "screenshots",
   marionLife: "marionLife",
   phoneAccess: "phoneAccess",
+  marionCode: "marionCode",
   webhookRelay: "webhookRelay",
   linuxComputer: "linuxComputer",
   learning: "learning",

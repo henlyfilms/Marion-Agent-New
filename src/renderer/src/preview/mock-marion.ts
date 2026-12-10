@@ -8,6 +8,7 @@ import type {
   CreateAgentInput,
   HiddenAgentsSnapshot,
   ListArchivedAgentTasksInput,
+  MarionCodeStatus,
   MarionLifeState,
   McpSignInApp,
   McpSignInAppState,
@@ -1706,6 +1707,26 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         },
         linkTailscale: async () => status,
         resetPairing: async () => status,
+        onChanged: () => () => undefined,
+      };
+    })(),
+    marionCode: (() => {
+      let status: MarionCodeStatus = {
+        state: "stopped",
+        url: null,
+        error: null,
+      };
+      return {
+        getStatus: async () => status,
+        ensureStarted: async () => {
+          status = { state: "ready", url: "http://127.0.0.1:3773/?embedded=marion-agent", error: null };
+          return status;
+        },
+        restart: async () => {
+          status = { state: "ready", url: "http://127.0.0.1:3773/?embedded=marion-agent", error: null };
+          return status;
+        },
+        pickFolder: async () => null,
         onChanged: () => () => undefined,
       };
     })(),

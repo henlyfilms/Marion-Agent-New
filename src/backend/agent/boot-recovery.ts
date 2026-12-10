@@ -284,8 +284,7 @@ export class BootRecovery {
       const agent = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
       const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? agent?.threadId;
       if (!agent || !threadId) return null;
-      const recoveryTurnId =
-        delivery.turnId ?? this.#store.database.readConversationRuntime(agent.id, threadId).activeTurnId;
+      const recoveryTurnId = delivery.turnId ?? this.#store.database.readActiveTurnId(agent.id, threadId);
       const streaming = this.#store.database
         .readConversationRecoveryMessages(agent.id, threadId, recoveryTurnId)
         .filter((message) => message.turnId === recoveryTurnId && message.status === "streaming");
@@ -444,7 +443,7 @@ export class BootRecovery {
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
       if (!agent.threadId) continue;
-      const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
+      const turnId = this.#store.database.readActiveTurnId(agent.id, agent.threadId);
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
       const changedMessages = this.#store.database
         .readConversationRecoveryMessages(agent.id, agent.threadId, turnId)

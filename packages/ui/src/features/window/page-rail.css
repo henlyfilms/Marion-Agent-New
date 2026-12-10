@@ -110,12 +110,12 @@
 }
 
 .window-rail-button:active:not(:disabled, [data-disabled]) {
-  transform: scale(0.94);
+  opacity: 0.78;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .window-rail-button:active {
-    transform: none;
+    opacity: 1;
   }
 }
 

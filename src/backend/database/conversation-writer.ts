@@ -23,6 +23,7 @@ import {
   withoutDeletedMessages,
 } from "./deleted-thread-messages";
 import { currentConversationMessage } from "./legacy-conversation-message";
+import { cachedStatement } from "./statement-cache";
 import { readOrderInputs, refreshChangedOrder, refreshThreadOrder } from "./thread-message-order";
 
 export function withoutQueuePositions(message: ConversationMessage): ConversationMessage {
@@ -318,15 +319,15 @@ export class ConversationWriter {
         }
         this.#roster.ensureThreadProjection(db, agent, sequence);
         const ordinalRow = databaseRow(
-          db
-            .prepare(
-              `SELECT COALESCE(MAX(ordinal), -1) + 1 AS ordinal
-               FROM projection_thread_messages WHERE thread_id = ?`,
-            )
-            .get(input.threadId),
+          cachedStatement(
+            db,
+            `SELECT COALESCE(MAX(ordinal), -1) + 1 AS ordinal
+             FROM projection_thread_messages WHERE thread_id = ?`,
+          ).get(input.threadId),
         );
         const ordinal = ordinalRow ? requiredNumberColumn(ordinalRow, "ordinal") : 0;
-        db.prepare(
+        cachedStatement(
+          db,
           `INSERT INTO projection_thread_messages (
              thread_id, message_id, turn_id, author, status, item_type, created_at,
              ordinal, message_json, last_event_sequence
@@ -346,7 +347,8 @@ export class ConversationWriter {
         refreshChangedOrder(db, input.threadId, new Map(), [input.message.id]);
         recordUsageMessage(db, agent.id, input.message, agent.provider, agent.model);
         for (const attachment of input.message.attachments ?? []) {
-          db.prepare(
+          cachedStatement(
+            db,
             `INSERT INTO projection_attachments
                (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
              VALUES (?, 'thread-message', ?, ?, '', ?, ?, ?)`,

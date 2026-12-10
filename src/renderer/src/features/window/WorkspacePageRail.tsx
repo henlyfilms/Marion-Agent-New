@@ -11,6 +11,7 @@ import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgents } from "../agents/agents-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasStorage } from "../files/storage-usage";
+import { useMarionCode } from "../marion-code/marion-code-context";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -28,6 +29,7 @@ import { useWindowPage } from "./window-page-context";
 export function WorkspacePageRail(props: { hidden: boolean }) {
   const text = useText();
   const windowPage = useWindowPage();
+  const marionCode = useMarionCode();
   const { openAppSettings, setSkillsMarketplaceOpen, setPendingPluginSlug, setPendingPluginConnect } = useSettings();
   const usage = useUsage();
   const updates = useUpdates();
@@ -66,24 +68,27 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     if (!layout.leftPanelCompact() || !isUpdateActivePhase(phase)) return undefined;
     return text.t(phase === "ready" || phase === "installing" ? "account.update.ready" : "account.update.available");
   };
-  const tasksAvailable = () => {
-    const server = activeServer();
-    return !server || true || true;
+  const leaveMarionCode = <T extends unknown[]>(action: (...args: T) => void) => {
+    return (...args: T) => {
+      marionCode.closeMarionCode();
+      action(...args);
+    };
   };
   const openProviders = () => {
     const server = activeServer();
     if (!server) return undefined;
-    return (button: HTMLElement) => openServerSettings(server.id, button, "providers");
+    return leaveMarionCode((button: HTMLElement) => openServerSettings(server.id, button, "providers"));
   };
   const crmShown = () => activeServer() !== undefined && usage.crmEnabled() === true;
   function crmRailAction(): ((button: HTMLElement) => void) | undefined {
-    return crmShown() ? windowPage.openCrm : undefined;
+    return crmShown() ? leaveMarionCode(windowPage.openCrm) : undefined;
   }
   function crmConnectorsAction(): ((button: HTMLElement) => void) | undefined {
     if (!crmShown()) return undefined;
-    return (button) => windowPage.openCrm(button, true);
+    return leaveMarionCode((button) => windowPage.openCrm(button, true));
   }
   const current = (): PageRailPage | null => {
+    if (marionCode.open()) return null;
     const page = windowPage.page();
     if (page === "agents") return "agents";
     if (page === "server-settings") {
@@ -98,6 +103,8 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     <PageRail
       hidden={props.hidden}
       current={current()}
+      marionCodeOpen={marionCode.open()}
+      onToggleMarionCode={platform.landingPreview ? undefined : () => marionCode.toggleMarionCode()}
       pinned={layout.railPinned()}
       onPinChange={layout.setRailPinned}
       usageRows={usageRows()}
@@ -108,22 +115,28 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onMediaCredits={
         simpleMode()
           ? undefined
-          : (provider) => {
+          : leaveMarionCode((provider) => {
               setPendingPluginConnect(false);
               setPendingPluginSlug(provider);
               setSkillsMarketplaceOpen(true);
-            }
+            })
       }
-      onAgents={() => windowPage.showAgents()}
-      onWorkflows={simpleMode() ? undefined : () => windowPage.openWorkflows(null)}
+      onAgents={leaveMarionCode(() => windowPage.showAgents())}
+      onWorkflows={simpleMode() ? undefined : leaveMarionCode(() => windowPage.openWorkflows(null))}
       onPreloadWorkflows={simpleMode() ? undefined : () => void WorkflowsPage.preload()}
-      onSchedule={simpleMode() ? undefined : windowPage.openSchedule}
-      onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
+      onSchedule={simpleMode() ? undefined : leaveMarionCode(windowPage.openSchedule)}
+      onTasks={leaveMarionCode(windowPage.openTasks)}
       tasksBadge={tasksWaitingCount()}
-      onSessions={simpleMode() ? undefined : windowPage.openSessions}
-      onUsage={windowPage.openUsage}
-      onStats={simpleMode() ? undefined : windowPage.openStats}
-      onLibrary={simpleMode() ? undefined : serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}
+      onSessions={simpleMode() ? undefined : leaveMarionCode(windowPage.openSessions)}
+      onUsage={leaveMarionCode(windowPage.openUsage)}
+      onStats={simpleMode() ? undefined : leaveMarionCode(windowPage.openStats)}
+      onLibrary={
+        simpleMode()
+          ? undefined
+          : serverHasStorage(activeServer())
+            ? leaveMarionCode(windowPage.openLibrary)
+            : undefined
+      }
       onProviders={simpleMode() ? undefined : openProviders()}
       onCrm={simpleMode() ? undefined : crmRailAction()}
       onCrmConnectors={simpleMode() ? undefined : crmConnectorsAction()}
@@ -132,13 +145,15 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onMarketplace={
         simpleMode()
           ? undefined
-          : () => {
+          : leaveMarionCode(() => {
               setSkillsMarketplaceOpen(true);
-            }
+            })
       }
       uiMode={layout.uiMode()}
       onToggleUiMode={layout.toggleUiMode}
-      onSettings={(button) => (updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button))}
+      onSettings={leaveMarionCode((button) =>
+        updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button),
+      )}
       settingsNotice={updateNotice()}
       logo={logo()}
       help={

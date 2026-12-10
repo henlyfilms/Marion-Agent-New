@@ -1,0 +1,23 @@
+{
+  "name": "@marion/code-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @t3tools/web build && pnpm --filter t3 run build:server",
+    "build:web": "pnpm --filter @t3tools/web build",
+    "build:server": "pnpm --filter t3 run build:server",
+    "dev:server": "pnpm --filter t3 dev",
+    "dev:web": "pnpm --filter @t3tools/web dev",
+    "typecheck": "pnpm -r --workspace-concurrency=4 typecheck",
+    "test": "pnpm --filter t3 test && pnpm --filter @t3tools/web test"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.67.1",
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

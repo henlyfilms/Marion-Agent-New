@@ -166,6 +166,8 @@ export const messages = defineMessages("chat", {
     "Cache reads send this context again on each tool call, so the total grows faster than the context.",
   "chat.workRun.context.detail": "{used} of {window} tokens ({percent})",
   "chat.workRun.context.unknownWindow": "{used} tokens. The window size is not known.",
+  "chat.workCard.openInMarionCode": "Code",
+  "chat.workCard.openInMarionCodeLabel": "Open in Marion Code",
   "chat.trace.title": "Trace",
   "chat.trace.search": "Search steps",
   "chat.trace.steps": "Steps",

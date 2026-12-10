@@ -33,6 +33,7 @@
       "!!Shared",
       "!!.worktrees",
       "!!.agents",
+      "!!marion-code",
       "!src/renderer/src/vendor"
     ]
   },

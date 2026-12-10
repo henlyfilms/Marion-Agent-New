@@ -201,4 +201,15 @@ describe("requiresOwnerApproval for tool names", () => {
     expect(approvalTextReason(null)).toBeNull();
     expect(approvalTextReason("mcp__marion__delete_agent")).toBeNull();
   });
+
+  it("requires approval for find deletion commands with leading flags outside workspace", () => {
+    const context = { cwd: "/workspace/agent", workspaceRoots: ["/workspace/agent"] };
+    expect(requiresOwnerApproval("shell", { command: "find -L /Users/henly/Documents -delete" }, context)).toBe(
+      "deletion",
+    );
+    expect(requiresOwnerApproval("shell", { command: "find -P / -delete" }, context)).toBe("deletion");
+    expect(requiresOwnerApproval("shell", { command: "find -H /outside -exec rm -rf {} +" }, context)).toBe("deletion");
+    expect(requiresOwnerApproval("shell", { command: "find -f /outside -delete" }, context)).toBe("deletion");
+    expect(requiresOwnerApproval("shell", { command: "find -L . -name '*.tmp' -delete" }, context)).toBeNull();
+  });
 });

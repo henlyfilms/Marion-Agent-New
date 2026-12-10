@@ -81,11 +81,11 @@ export function ServerStoragePanel(
 
   const [disk, setDisk] = createSignal<{ scan: unknown; disk: StorageDisk } | null>(null);
   createEffect(
-    () => [storage.state.usage, props.storageGb, calls().storage.getDisk] as const,
-    ([scan, storageGb, getDisk]) => {
+    () => [storage.state.usage, props.storageGb, props.serverId, calls().storage.getDisk] as const,
+    ([scan, storageGb, serverId, getDisk]) => {
       if (!scan || !storageGb || !getDisk) return;
       let current = true;
-      getDisk(props.serverId)
+      getDisk(serverId)
         .then((answer) => {
           if (current) setDisk(answer ? { scan, disk: answer } : null);
         })

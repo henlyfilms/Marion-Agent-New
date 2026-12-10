@@ -16,6 +16,7 @@ import { useCompactMessageActions } from "../../compact-message-actions-preferen
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { useAuth } from "../account/account-context";
+import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
@@ -76,6 +77,7 @@ export function ConversationThread() {
     browserTabs,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
+  const marionCode = useOptionalMarionCode();
   const backdropAction = useMessageBackdropAction();
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
     taskId === undefined ? undefined : props.backgroundWorkSince?.(taskId);
@@ -321,6 +323,11 @@ export function ConversationThread() {
             traceAbove={turnTrace.above}
             traceForTurn={turnTrace.forTurn}
             onStopWorkRun={props.onStopBuilderRun}
+            onOpenInMarionCode={
+              marionCode
+                ? (folder) => marionCode.openMarionCode(folder ?? current().agent.workspacePath ?? null)
+                : undefined
+            }
             activeSteps={turnSteps.activeSteps()}
             backgroundWorkSince={threadBackgroundWorkSince(current().threads.open?.id)}
             sendShortcut={deviceSendShortcut(props.platform)}

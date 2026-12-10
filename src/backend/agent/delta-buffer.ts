@@ -10,6 +10,7 @@ const STORAGE_FAILURE_CODES = new Set([5, 6, 10, 13]);
 const SAVE_INTERVAL_MS = 100;
 const SAVE_INTERVAL_PER_MESSAGE_MS = 10;
 const LONGEST_SAVE_INTERVAL_MS = 500;
+const MAX_FAILURE_BACKOFF_MS = 10_000;
 
 function saveInterval(messagesInLastSave: number): number {
   return Math.min(
@@ -55,6 +56,7 @@ export class DeltaBuffer {
   readonly #pending = new Map<string, BufferedDelta>();
   #tick: NodeJS.Timeout | null = null;
   #saveFailing = false;
+  #consecutiveFailures = 0;
   #messagesInLastSave = 0;
   #lastSaveAt = 0;
 
@@ -81,7 +83,12 @@ export class DeltaBuffer {
   #schedule(): void {
     if (this.#tick) return;
     const recentLoad = Date.now() - this.#lastSaveAt <= LONGEST_SAVE_INTERVAL_MS ? this.#messagesInLastSave : 0;
-    this.#tick = setTimeout(() => this.#flushWaiting(), saveInterval(recentLoad));
+    const baseDelay = saveInterval(recentLoad);
+    const delay =
+      this.#consecutiveFailures > 0
+        ? Math.min(MAX_FAILURE_BACKOFF_MS, baseDelay * 2 ** Math.min(this.#consecutiveFailures, 6))
+        : baseDelay;
+    this.#tick = setTimeout(() => this.#flushWaiting(), delay);
   }
 
   flush(key: string): void {
@@ -160,11 +167,13 @@ export class DeltaBuffer {
   #saveFailed(error: unknown): void {
     if (!this.#saveFailing) logger.warn("Unable to save streamed text; a later save stores it", toLogValue(error));
     this.#saveFailing = true;
+    this.#consecutiveFailures += 1;
   }
 
   #saved(): void {
     if (this.#saveFailing) logger.info("Streamed text is saved again");
     this.#saveFailing = false;
+    this.#consecutiveFailures = 0;
   }
 
   #send(snapshot: ConversationSnapshot, pending: BufferedDelta, revision: number): void {

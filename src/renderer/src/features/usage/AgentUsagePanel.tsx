@@ -59,7 +59,18 @@ interface UsageState {
   serverId: string;
 }
 
+const MAX_REMEMBERED_REPORTS = 24;
 const rememberedReports = new Map<string, { result: HostAnalytics; agents: ClientAgentSummary[] }>();
+
+function rememberReport(key: string, value: { result: HostAnalytics; agents: ClientAgentSummary[] }): void {
+  if (rememberedReports.has(key)) rememberedReports.delete(key);
+  rememberedReports.set(key, value);
+  while (rememberedReports.size > MAX_REMEMBERED_REPORTS) {
+    const oldest = rememberedReports.keys().next().value;
+    if (oldest === undefined) break;
+    rememberedReports.delete(oldest);
+  }
+}
 
 function reportKey(serverId: string, range: HostAnalyticsInput): string {
   return JSON.stringify([serverId, range.agentId ?? "", range.startDate, range.endDate]);
@@ -86,9 +97,8 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     serverId: props.serverId,
   });
   let generation = 0;
-  async function load(range = state.range, background = false): Promise<void> {
+  async function load(range = state.range, background = false, serverId = props.serverId): Promise<void> {
     const request = ++generation;
-    const serverId = props.serverId;
     const agentId = range.agentId;
     if (!background)
       setState((draft) => {
@@ -105,7 +115,7 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
         port().agent.getHostAnalytics({ ...range }, serverId),
         port().agent.listAgents(serverId),
       ]);
-      if (result) rememberedReports.set(reportKey(serverId, range), { result, agents });
+      if (result) rememberReport(reportKey(serverId, range), { result, agents });
       if (request === generation && props.serverId === serverId && state.range.agentId === agentId)
         setState((draft) => {
           draft.agents = agents;
@@ -124,19 +134,22 @@ export function AgentUsagePanel(props: AgentUsagePanelProps) {
     }
   }
   createEffect(
-    () => [props.agentId, props.serverId],
-    () => {
+    () => [props.agentId, props.serverId] as const,
+    ([agentId, serverId]) => {
       setState((draft) => {
-        if (props.agentId === undefined) delete draft.range.agentId;
-        else draft.range.agentId = props.agentId;
-        if (draft.serverId !== props.serverId) draft.agents = [];
+        if (agentId === undefined) delete draft.range.agentId;
+        else draft.range.agentId = agentId;
+        if (draft.serverId !== serverId) draft.agents = [];
       });
     },
   );
   createEffect(
-    () => [state.range.agentId, props.serverId, state.range.startDate, state.range.endDate],
-    () => {
-      void load();
+    () =>
+      [state.range.agentId, props.serverId, state.range.startDate, state.range.endDate, state.range.timeZone] as const,
+    ([agentId, serverId, startDate, endDate, timeZone]) => {
+      const range: HostAnalyticsInput =
+        agentId === undefined ? { startDate, endDate, timeZone } : { startDate, endDate, timeZone, agentId };
+      void load(range, false, serverId);
     },
   );
   onSettled(() => {

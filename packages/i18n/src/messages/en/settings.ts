@@ -750,6 +750,7 @@ export const messages = defineMessages("settings", {
   "settings.shortcuts.command.toggleSidebar": "Show or hide the sidebar",
   "settings.shortcuts.command.showShortcuts": "Show keyboard shortcuts",
   "settings.shortcuts.command.handsOff": "Start hands-off mode",
+  "settings.shortcuts.command.toggleMarionCode": "Switch between Marion Agent and Marion Code",
   "settings.shortcuts.command.openSettings": "Open settings",
   "settings.shortcuts.command.stopAllAgents": "Stop all agents",
   "settings.shortcuts.command.switchServer": "Switch server",

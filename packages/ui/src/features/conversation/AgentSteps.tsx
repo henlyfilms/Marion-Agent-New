@@ -11,7 +11,7 @@ import { Badge } from "../../badge";
 import { Button, IconButton } from "../../button";
 import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import type { AgentProfile } from "../../data";
-import { Brain, ChevronRight, Puzzle, Sparkles, Workflow } from "../../icons";
+import { Brain, ChevronRight, Puzzle, Sparkles, SquareTerminal, Workflow } from "../../icons";
 import { type TextValue, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
@@ -329,6 +329,7 @@ export function AgentStepsDisclosure(props: {
   usage?: ConversationWorkRunUsage | null | undefined;
   plan?: WorkRunPlanUsage | null | undefined;
   reporter?: AgentProfile | undefined;
+  onOpenInMarionCode?: (() => void) | undefined;
 }) {
   const text = useText();
   const cardLabel = useWorkCardLabel();
@@ -472,6 +473,24 @@ export function AgentStepsDisclosure(props: {
             }
             state="completed"
             status={status()}
+            action={
+              <Show when={props.onOpenInMarionCode}>
+                {(openInMarionCode) => (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    class="work-run-marion-code"
+                    aria-label={text.t("chat.workCard.openInMarionCodeLabel")}
+                    title={text.t("chat.workCard.openInMarionCodeLabel")}
+                    onClick={() => openInMarionCode()()}
+                  >
+                    <SquareTerminal aria-hidden="true" />
+                    {text.t("chat.workCard.openInMarionCode")}
+                  </Button>
+                )}
+              </Show>
+            }
             toggle={{ expanded: open(), controls: panelId, onActivate: activate }}
             onMark={props.trace ? openTrace : undefined}
           />

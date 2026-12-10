@@ -37,6 +37,8 @@ export function spawnAgentDatabaseHost(): AgentDatabaseHostProcess {
   };
 }
 
+const INTEGRITY_CHECK_DEADLINE_MS = 30_000;
+
 export function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effect<readonly unknown[] | null> {
   return Effect.callback<readonly unknown[] | null>((resume) => {
     let host: AgentDatabaseHostProcess;
@@ -48,10 +50,15 @@ export function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effec
       return;
     }
     let settled = false;
+    let checkDeadline: ReturnType<typeof setTimeout> | null = null;
     const settle = (problems: readonly unknown[] | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(startDeadline);
+      if (checkDeadline !== null) {
+        clearTimeout(checkDeadline);
+        checkDeadline = null;
+      }
       host.kill();
       resume(Effect.succeed(problems));
     };
@@ -62,6 +69,10 @@ export function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effec
     host.onMessage((message) => {
       if ("kind" in message) {
         clearTimeout(startDeadline);
+        checkDeadline = setTimeout(() => {
+          logger.warn("The database integrity check timed out.");
+          settle(null);
+        }, INTEGRITY_CHECK_DEADLINE_MS);
         host.send({ kind: "integrity-check", id: 1, databasePath });
       } else if (message.ok) {
         settle(message.result.rows.map((row) => row[0]));
