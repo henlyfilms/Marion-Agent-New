@@ -198,6 +198,7 @@ export class PhoneServer {
   async start(port: number): Promise<number> {
     if (this.#server && this.#port !== null) return this.#port;
     const socketServer = new WebSocketServer({ noServer: true, maxPayload: SOCKET_MAX_PAYLOAD });
+    socketServer.on("error", () => undefined);
     const server = createServer((request, response) => {
       void this.#route(request, response).catch(() => {
         if (!response.headersSent) response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
@@ -224,6 +225,7 @@ export class PhoneServer {
     this.#server = server;
     this.#socketServer = socketServer;
     this.#ping = setInterval(() => this.#checkAlive(), PING_INTERVAL_MS);
+    this.#ping.unref();
     return this.#port;
   }
 
@@ -251,7 +253,11 @@ export class PhoneServer {
     if (this.#sockets.size === 0) return;
     const message = encodePhoneEvent(channel, args);
     for (const socket of this.#sockets) {
-      if (socket.readyState === socket.OPEN) socket.send(message);
+      if (socket.readyState === socket.OPEN) {
+        socket.send(message, (error) => {
+          if (error) socket.terminate();
+        });
+      }
     }
   }
 
@@ -264,6 +270,9 @@ export class PhoneServer {
     this.#sockets.add(socket);
     this.#alive.add(socket);
     this.#options.clientsChanged(this.#sockets.size);
+    socket.on("error", () => {
+      socket.terminate();
+    });
     socket.on("pong", () => this.#alive.add(socket));
     socket.on("message", (data) => this.#receive(socket, data.toString()));
     socket.on("close", () => {
@@ -290,7 +299,11 @@ export class PhoneServer {
       return;
     }
     const send = (encoded: string) => {
-      if (socket.readyState === socket.OPEN) socket.send(encoded);
+      if (socket.readyState === socket.OPEN) {
+        socket.send(encoded, (error) => {
+          if (error) socket.terminate();
+        });
+      }
     };
     this.#options.invoke(message.channel, message.payload, {
       done: (value) => send(encodePhoneResult(message.id, { value })),

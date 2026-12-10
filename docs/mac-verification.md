@@ -428,3 +428,24 @@ restarts and is replaced. These checks stay for the owner's Mac:
 - [ ] Open a text file in the side panel, click inside it and press Cmd+A. Only the file text is
       selected. Edit > Select All does the same. In the message box, Cmd+A still selects only the
       draft.
+
+## Marion Code workspace
+
+- [ ] Click the Marion Code button in the left rail (or press Cmd+Shift+M). Marion Code opens with a
+      smooth motion-blur slide, auto-signs in with no pairing prompt, and shows "Marion Code"
+      branding with no "T3 Code" or "T3 Connect" text.
+- [ ] Click the Marion Code button again (or press Cmd+Shift+M from inside Marion Code). Marion
+      Agent returns smoothly, and switching back to Marion Code keeps the open thread warm.
+- [ ] Switch between Light, Soft and Dark themes in Marion Agent. Marion Code updates its theme to
+      match.
+- [ ] On a Builder Work Card in chat or a task, click "Marion Code". Marion Agent switches to Marion
+      Code and opens that project folder directly.
+- [ ] Click "Add project" inside Marion Code. The native macOS folder picker opens and adds the
+      selected folder.
+- [ ] Open menus, popovers, dialogs, and tabs inside Marion Code, and click buttons. All transitions
+      use smooth motion-blur fades and glides with no squeeze-in or zoom-in scale animations.
+- [ ] In a packaged macOS `.app` build (`bun run dist:mac`), Marion Code starts through
+      `utilityProcess.fork` with `runAsNode: false`, stores data under
+      `~/Library/Application Support/Marion Agent Next/marion-code`, and leaves no orphan server
+      process after quitting Marion Agent.
+

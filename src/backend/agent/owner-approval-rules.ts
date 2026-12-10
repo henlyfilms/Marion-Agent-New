@@ -525,16 +525,43 @@ function argvReason(argv: readonly string[], context: OwnerApprovalContext, dept
   if (MAIL_COMMANDS.has(name)) return "external-send";
   if (DELETE_COMMANDS.has(name)) return deletesOutside(positional(args), context) ? "deletion" : null;
   if (name === "find" && args.some((arg) => arg === "-delete" || arg === "rm")) {
-    const roots = args.slice(
-      0,
-      Math.max(
-        0,
-        args.findIndex((arg) => arg.startsWith("-")),
-      ),
-    );
+    const roots = findSearchRoots(args);
     return deletesOutside(roots.length > 0 ? roots : ["."], context) ? "deletion" : null;
   }
   return null;
+}
+
+const FIND_LEADING_FLAGS = new Set(["-H", "-L", "-P", "-E", "-X", "-d", "-s", "-x"]);
+
+function findSearchRoots(args: readonly string[]): string[] {
+  const roots: string[] = [];
+  let index = 0;
+  while (index < args.length) {
+    const arg = args[index] ?? "";
+    if (arg === "-f") {
+      const target = args[index + 1];
+      if (target) roots.push(target);
+      index += 2;
+      continue;
+    }
+    if (arg.startsWith("-f") && arg.length > 2) {
+      roots.push(arg.slice(2));
+      index += 1;
+      continue;
+    }
+    if (FIND_LEADING_FLAGS.has(arg)) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  while (index < args.length) {
+    const arg = args[index] ?? "";
+    if (arg.startsWith("-") || arg === "!" || arg === "(") break;
+    roots.push(arg);
+    index += 1;
+  }
+  return roots;
 }
 
 function appleScriptReason(script: string): "app-quit" | "external-send" | null {

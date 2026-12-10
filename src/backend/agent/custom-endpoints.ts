@@ -627,7 +627,7 @@ export class CustomEndpoints {
     if (this.#mailbox.hasUnfinishedDelivery(agent.id)) return true;
     const active =
       this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
-      (agent.threadId ? this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId : null);
+      (agent.threadId ? this.#store.database.readActiveTurnId(agent.id, agent.threadId) : null);
     return Boolean(active);
   }
 }
