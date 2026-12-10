@@ -42,7 +42,15 @@ describe("Simple mode stylesheet", () => {
     expect(pill).toContain("color-mix(in srgb, var(--marion-bg-sidebar) 80%, transparent)");
     expect(pill).toContain("backdrop-filter: blur(16px) saturate(1.4)");
     expect(rule(".simple-bot-list")).toContain("padding-bottom: var(--simple-float-room)");
-    expect(rule(".simple-sidebar")).toContain("--simple-float-room: 64px");
+    expect(rule(".simple-sidebar")).toContain("--simple-float-room: 110px");
+    expect(rule(".simple-nav-pill-btn.simple-nav-pill-wide")).toContain("grid-column: 1 / -1");
+  });
+
+  it("sizes the chat column to the chat area, not the window", () => {
+    const main = rule(".simple-main-content");
+    expect(main).toContain("container-type: inline-size");
+    expect(main).toContain("--conversation-sidebar-open-width: 0px");
+    expect(rule(".simple-shell")).not.toContain("--conversation-sidebar-open-width");
   });
 
   it("shows the Switch to Advanced button without a resting border", () => {
