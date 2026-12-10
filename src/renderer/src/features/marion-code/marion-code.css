@@ -20,6 +20,7 @@
   grid-column: -2;
   grid-row: 1;
   display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   padding-block: var(--window-edge);
@@ -160,17 +161,23 @@
   margin-top: var(--marion-space-1);
 }
 
-.marion-code-return-button {
-  position: absolute;
-  z-index: 4;
-  top: var(--marion-space-2);
-  inset-inline-end: var(--marion-space-2);
+.marion-code-topbar {
   display: none;
-  background: var(--marion-bg-surface);
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: calc(var(--window-buttons-bottom) + var(--marion-space-2));
+  padding-block: 0 var(--marion-space-1);
+  padding-inline: calc(var(--window-buttons-end) + var(--marion-space-2)) var(--marion-space-2);
+  -webkit-app-region: drag;
 }
 
-.marion-code-surface-simple .marion-code-return-button {
-  display: inline-flex;
+.marion-code-surface-simple .marion-code-topbar {
+  display: flex;
+}
+
+.marion-code-return-button {
+  background: var(--marion-bg-surface);
+  -webkit-app-region: no-drag;
 }
 
 @media (max-width: 720px) {
@@ -179,8 +186,8 @@
     padding: var(--window-edge);
   }
 
-  .marion-code-return-button {
-    display: inline-flex;
+  .marion-code-topbar {
+    display: flex;
   }
 }
 

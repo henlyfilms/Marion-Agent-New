@@ -98,15 +98,17 @@ export function installMarionAgentHostBridge(): void {
   });
 
   if (isMarionAgentEmbedded()) {
-    window.addEventListener("keydown", (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat) return;
-      const primary = navigator.platform.toLowerCase().includes("mac") ? event.metaKey : event.ctrlKey;
-      if (primary && event.shiftKey && !event.altKey && event.code === "KeyM") {
+    window.addEventListener(
+      "keydown",
+      (event: KeyboardEvent) => {
+        const primary = navigator.platform.toLowerCase().includes("mac") ? event.metaKey : event.ctrlKey;
+        if (!primary || !event.shiftKey || event.altKey || event.code !== "KeyM") return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        postToMarionAgentHost({ type: "marion-code:toggle-host" });
-      }
-    });
+        if (!event.repeat) postToMarionAgentHost({ type: "marion-code:toggle-host" });
+      },
+      true,
+    );
     document.addEventListener("click", (event: MouseEvent) => {
       if (event.defaultPrevented || !(event.target instanceof Element)) return;
       const anchor = event.target.closest('a[target="_blank"][href]');

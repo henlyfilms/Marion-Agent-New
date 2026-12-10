@@ -185,6 +185,18 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
         aria-hidden={marionCode.open() ? undefined : "true"}
         aria-label={t("app.marionCode.title")}
       >
+        <header class="marion-code-topbar">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="marion-code-return-button"
+            onClick={marionCode.closeMarionCode}
+          >
+            <ArrowLeft aria-hidden="true" />
+            <span>{t("app.marionCode.backToAgent")}</span>
+          </Button>
+        </header>
         <div class="marion-code-card">
           <Show when={readyUrl()}>
             {(url) => (
@@ -238,17 +250,6 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
               </div>
             </div>
           </Show>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            class="marion-code-return-button"
-            onClick={marionCode.closeMarionCode}
-          >
-            <ArrowLeft aria-hidden="true" />
-            <span>{t("app.marionCode.backToAgent")}</span>
-          </Button>
         </div>
       </section>
     </Show>

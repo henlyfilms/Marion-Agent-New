@@ -257,9 +257,13 @@ export function codexDefaultReasoningEffortOverride(model: string): "medium" | u
 export function mapCodexModelCapabilities(
   model: CodexSchema.V2ModelListResponse__Model,
 ): ModelCapabilities {
+  const preferredDefaultEffort = model.supportedReasoningEfforts.some(
+    ({ reasoningEffort }) => reasoningEffort === "medium",
+  )
+    ? "medium"
+    : (codexDefaultReasoningEffortOverride(model.model) ?? model.defaultReasoningEffort);
   const reasoningOptions = model.supportedReasoningEfforts.map(({ reasoningEffort }) =>
-    reasoningEffort ===
-    (codexDefaultReasoningEffortOverride(model.model) ?? model.defaultReasoningEffort)
+    reasoningEffort === preferredDefaultEffort
       ? {
           id: reasoningEffort,
           label: reasoningEffortLabel(reasoningEffort),

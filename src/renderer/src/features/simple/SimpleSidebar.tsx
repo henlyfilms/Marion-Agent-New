@@ -1013,7 +1013,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               type="button"
               variant="ghost"
               size="sm"
-              class={["simple-nav-pill-btn", { "is-active": marionCode.open() }]}
+              class={["simple-nav-pill-btn", "simple-nav-pill-wide", { "is-active": marionCode.open() }]}
               aria-label={t("app.rail.marionCode")}
               onClick={() => marionCode.toggleMarionCode()}
             >

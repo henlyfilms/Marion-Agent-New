@@ -5,8 +5,6 @@
 }
 
 .simple-shell {
-  --conversation-sidebar-open-width: clamp(280px, 26vw, 340px);
-
   position: relative;
   display: flex;
   grid-column: 1 / -1;
@@ -22,7 +20,7 @@
 .simple-sidebar {
   --simple-avatar-size: 46px;
   --simple-rail-width: 74px;
-  --simple-float-room: 64px;
+  --simple-float-room: 110px;
 
   position: relative;
   display: flex;
@@ -38,7 +36,7 @@
 }
 
 .simple-sidebar.is-collapsed {
-  --simple-float-room: 106px;
+  --simple-float-room: 154px;
 
   width: var(--simple-rail-width);
 }
@@ -794,6 +792,10 @@
   pointer-events: none;
 }
 
+.simple-nav-pill-btn.simple-nav-pill-wide {
+  grid-column: 1 / -1;
+}
+
 .simple-sidebar.is-collapsed .simple-sidebar-nav-row {
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
@@ -1014,12 +1016,15 @@
 }
 
 .simple-main-content {
+  --conversation-sidebar-open-width: 0px;
+
   position: relative;
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .simple-main-panes {
@@ -1521,8 +1526,6 @@ html:active-view-transition-type(ui-mode-swap)::view-transition-new(root) {
 /* iPhone / Mobile single-pane push/back layout (<= 700px) */
 @media (max-width: 700px) {
   .simple-shell {
-    --conversation-sidebar-open-width: 0px;
-
     padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
 

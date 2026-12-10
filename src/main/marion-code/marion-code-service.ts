@@ -33,6 +33,7 @@ export interface MarionCodeServiceOptions {
   readonly spawner?: MarionCodeSpawner | undefined;
   readonly changed?: ((status: MarionCodeStatus) => void) | undefined;
   readonly readinessTimeoutMs?: number | undefined;
+  readonly launchPath?: (() => Promise<string | null>) | undefined;
 }
 
 export function resolveMarionCodeServerEntry(options: {
@@ -162,6 +163,16 @@ export class MarionCodeService {
     return { ...next };
   }
 
+  async #resolveLaunchPath(): Promise<string | null> {
+    if (!this.#options.launchPath) return null;
+    try {
+      return await this.#options.launchPath();
+    } catch (error) {
+      logger.warn("Could not read the login shell PATH for Marion Code.", toLogValue(error));
+      return null;
+    }
+  }
+
   async #stopInternal(): Promise<void> {
     this.#generation += 1;
     this.#startPromise = null;
@@ -227,6 +238,11 @@ export class MarionCodeService {
       return { ...this.#status };
     }
 
+    const launchPath = await this.#resolveLaunchPath();
+    if (generation !== this.#generation || this.#disposing) {
+      return { ...this.#status };
+    }
+
     const token = randomBytes(32).toString("hex");
     const args = [
       "--mode",
@@ -241,7 +257,9 @@ export class MarionCodeService {
     ];
     const env: NodeJS.ProcessEnv = {
       ...process.env,
+      ...(launchPath ? { PATH: launchPath } : {}),
       MARION_CODE_EMBEDDED: "1",
+      T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       T3CODE_DEV_AUTH_TOKEN: token,
       T3CODE_NO_BROWSER: "true",
       T3CODE_OTLP_TRACES_URL: "",
