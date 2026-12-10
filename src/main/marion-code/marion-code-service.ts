@@ -102,6 +102,18 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
 }
 
+async function waitWithTimeout(promise: Promise<void>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<false>((resolveTimeout) => {
+    timer = setTimeout(() => resolveTimeout(false), ms);
+  });
+  try {
+    return await Promise.race([promise.then(() => true as const), timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function probeServerReady(baseUrl: string): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 1_500);
@@ -124,7 +136,7 @@ export class MarionCodeService {
   readonly #readinessTimeoutMs: number;
   #status: MarionCodeStatus = { state: "stopped", url: null, error: null };
   #process: MarionCodeProcessHandle | null = null;
-  #processExited: Promise<void> | null = null;
+  #pendingExit: Promise<void> | null = null;
   #startPromise: Promise<MarionCodeStatus> | null = null;
   #disposing = false;
   #generation = 0;
@@ -173,27 +185,29 @@ export class MarionCodeService {
     }
   }
 
+  async #waitForPreviousExit(): Promise<void> {
+    const pending = this.#pendingExit;
+    if (!pending) return;
+    const stopped = await waitWithTimeout(pending, STOP_TIMEOUT_MS);
+    if (!stopped) logger.warn("Marion Code process did not stop in time.", { timeoutMs: STOP_TIMEOUT_MS });
+  }
+
   async #stopInternal(): Promise<void> {
     this.#generation += 1;
     this.#startPromise = null;
     const active = this.#process;
-    const exited = this.#processExited;
     this.#process = null;
-    this.#processExited = null;
+    if (!this.#disposing) {
+      this.#setStatus({ state: "stopped", url: null, error: null });
+    }
     if (active) {
       try {
         active.kill();
       } catch (error) {
         logger.warn("Could not stop Marion Code process cleanly.", toLogValue(error));
       }
-      if (exited) {
-        const stopped = await Promise.race([exited.then(() => true), delay(STOP_TIMEOUT_MS).then(() => false)]);
-        if (!stopped) logger.warn("Marion Code process did not stop in time.", { timeoutMs: STOP_TIMEOUT_MS });
-      }
     }
-    if (!this.#disposing) {
-      this.#setStatus({ state: "stopped", url: null, error: null });
-    }
+    await this.#waitForPreviousExit();
   }
 
   async #ensureStartedInternal(): Promise<MarionCodeStatus> {
@@ -243,6 +257,11 @@ export class MarionCodeService {
       return { ...this.#status };
     }
 
+    await this.#waitForPreviousExit();
+    if (generation !== this.#generation || this.#disposing) {
+      return { ...this.#status };
+    }
+
     const token = randomBytes(32).toString("hex");
     const args = [
       "--mode",
@@ -282,9 +301,10 @@ export class MarionCodeService {
 
     this.#process = handle;
     let markExited: () => void = () => undefined;
-    this.#processExited = new Promise<void>((resolveExit) => {
+    const exited = new Promise<void>((resolveExit) => {
       markExited = resolveExit;
     });
+    this.#pendingExit = exited;
     handle.onOutput((chunk) => {
       outputTail = (outputTail + redactSecrets(chunk)).slice(-OUTPUT_TAIL_LIMIT);
     });
@@ -292,9 +312,11 @@ export class MarionCodeService {
       exitedEarly = true;
       exitCode = code;
       markExited();
+      if (this.#pendingExit === exited) {
+        this.#pendingExit = null;
+      }
       if (this.#process === handle) {
         this.#process = null;
-        this.#processExited = null;
       }
       if (generation !== this.#generation || this.#disposing) return;
       if (this.#status.state === "ready") {
@@ -335,7 +357,6 @@ export class MarionCodeService {
     if (this.#process === handle) {
       handle.kill();
       this.#process = null;
-      this.#processExited = null;
     }
     const message = "Marion Code server timed out while starting.";
     logger.warn(message, { port, outputTail: outputTail.trim() });

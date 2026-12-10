@@ -73,7 +73,7 @@ export function resetShortcuts(): void {
   setOverridesSignal({});
 }
 
-function currentShortcut(command: ShortcutCommand): ShortcutChord {
+export function currentShortcut(command: ShortcutCommand): ShortcutChord {
   return resolveShortcut(command, overrides(), shortcutEnvironment());
 }
 

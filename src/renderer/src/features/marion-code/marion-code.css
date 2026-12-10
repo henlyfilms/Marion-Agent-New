@@ -165,10 +165,16 @@
   display: none;
   flex: 0 0 auto;
   align-items: center;
-  min-height: calc(var(--window-buttons-bottom) + var(--marion-space-2));
-  padding-block: 0 var(--marion-space-1);
-  padding-inline: calc(var(--window-buttons-end) + var(--marion-space-2)) var(--marion-space-2);
+  padding: var(--marion-space-2) var(--marion-space-2) var(--marion-space-1);
   -webkit-app-region: drag;
+}
+
+@media not (display-mode: fullscreen) {
+  .marion-code-surface-darwin .marion-code-topbar {
+    min-height: calc(var(--window-buttons-bottom) + var(--marion-space-2));
+    padding-block-start: 0;
+    padding-inline-start: calc(var(--window-buttons-end) + var(--marion-space-2));
+  }
 }
 
 .marion-code-surface-simple .marion-code-topbar {

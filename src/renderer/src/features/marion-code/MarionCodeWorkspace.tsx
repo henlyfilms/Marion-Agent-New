@@ -3,6 +3,8 @@ import { ArrowLeft, Button, CircleAlert, LoaderCircle, RefreshCw, SquareTerminal
 import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 import { appPort } from "../../app-port";
+import { currentShortcut } from "../../keyboard-shortcut-preference";
+import { usePlatform } from "../../platform";
 import { useMarionCode } from "./marion-code-context";
 
 type HostAppearance = "light" | "soft" | "dark";
@@ -37,7 +39,17 @@ type HostToMarionCodeMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
   | { readonly type: "marion-code:pick-folder-result"; readonly requestId: string; readonly path: string | null }
-  | { readonly type: "marion-code:focus" };
+  | { readonly type: "marion-code:focus" }
+  | {
+      readonly type: "marion-code:set-toggle-shortcut";
+      readonly shortcut: {
+        readonly code: string;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+        readonly shift: boolean;
+        readonly meta: boolean;
+      };
+    };
 
 type MarionCodeToHostMessage =
   | { readonly type: "marion-code:ready" }
@@ -65,6 +77,7 @@ function decodeFrameMessage(value: unknown): MarionCodeToHostMessage | null {
 export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined }) {
   const { t } = useText();
   const marionCode = useMarionCode();
+  const platform = usePlatform();
   const [iframeElement, setIframeElement] = createSignal<HTMLIFrameElement>();
   const [frameReady, setFrameReady] = createSignal(false);
   const [appearance, setAppearance] = createSignal<HostAppearance>(readHostAppearance());
@@ -101,6 +114,17 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     ([ready, nextAppearance, origin]) => {
       if (!ready || !origin) return;
       postToFrame({ type: "marion-code:set-theme", appearance: nextAppearance });
+    },
+  );
+
+  createEffect(
+    () => [frameReady(), currentShortcut("toggleMarionCode"), expectedOrigin()] as const,
+    ([ready, chord, origin]) => {
+      if (!ready || !origin) return;
+      postToFrame({
+        type: "marion-code:set-toggle-shortcut",
+        shortcut: { code: chord.code, ctrl: chord.ctrl, alt: chord.alt, shift: chord.shift, meta: chord.meta },
+      });
     },
   );
 
@@ -179,7 +203,13 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   return (
     <Show when={marionCode.everOpened()}>
       <section
-        class={["marion-code-surface", { "marion-code-surface-simple": props.simpleMode === true }]}
+        class={[
+          "marion-code-surface",
+          {
+            "marion-code-surface-simple": props.simpleMode === true,
+            "marion-code-surface-darwin": platform.appInfo()?.platform === "darwin",
+          },
+        ]}
         data-open={marionCode.open() ? "true" : "false"}
         inert={!marionCode.open()}
         aria-hidden={marionCode.open() ? undefined : "true"}

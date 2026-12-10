@@ -6,7 +6,16 @@ export type MarionAgentHostIncomingMessage =
       readonly requestId: string;
       readonly path: string | null;
     }
-  | { readonly type: "marion-code:focus" };
+  | { readonly type: "marion-code:focus" }
+  | { readonly type: "marion-code:set-toggle-shortcut"; readonly shortcut: ToggleShortcut };
+
+export interface ToggleShortcut {
+  readonly code: string;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly meta: boolean;
+}
 
 export type MarionAgentHostOutgoingMessage =
   | { readonly type: "marion-code:ready" }
@@ -24,6 +33,44 @@ const themeListeners = new Set<(appearance: "light" | "soft" | "dark") => void>(
 const queuedWorkspaces: string[] = [];
 let bridgeInstalled = false;
 let pickSequence = 0;
+let toggleShortcut: ToggleShortcut | null = null;
+
+function defaultToggleShortcut(): ToggleShortcut {
+  const mac = typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac");
+  return { code: "KeyM", ctrl: !mac, alt: false, shift: true, meta: mac };
+}
+
+function parseToggleShortcut(value: unknown): ToggleShortcut | null {
+  if (!isRecord(value) || typeof value.code !== "string" || value.code.length === 0) return null;
+  const { code, ctrl, alt, shift, meta } = value;
+  if (
+    typeof ctrl !== "boolean" ||
+    typeof alt !== "boolean" ||
+    typeof shift !== "boolean" ||
+    typeof meta !== "boolean"
+  ) {
+    return null;
+  }
+  return { code, ctrl, alt, shift, meta };
+}
+
+function shortcutCodeOfEvent(event: KeyboardEvent): string {
+  if (/^[a-z]$/i.test(event.key)) return `Key${event.key.toUpperCase()}`;
+  if (/^[0-9]$/.test(event.key)) return `Digit${event.key}`;
+  return event.code;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+}
+
+export function matchesToggleShortcut(event: KeyboardEvent, shortcut: ToggleShortcut): boolean {
+  if (event.isComposing || shortcutCodeOfEvent(event) !== shortcut.code) return false;
+  if (event.ctrlKey !== shortcut.ctrl || event.altKey !== shortcut.alt) return false;
+  if (event.shiftKey !== shortcut.shift || event.metaKey !== shortcut.meta) return false;
+  return shortcut.ctrl || shortcut.meta || shortcut.alt || !isEditableTarget(event.target);
+}
 
 export function isMarionAgentEmbedded(): boolean {
   if (typeof window === "undefined") return false;
@@ -49,7 +96,9 @@ export function installMarionAgentHostBridge(): void {
   bridgeInstalled = true;
 
   try {
-    const initialWorkspace = new URLSearchParams(window.location.search).get("openWorkspace")?.trim();
+    const initialWorkspace = new URLSearchParams(window.location.search)
+      .get("openWorkspace")
+      ?.trim();
     if (initialWorkspace) {
       queuedWorkspaces.push(initialWorkspace);
     }
@@ -94,6 +143,11 @@ export function installMarionAgentHostBridge(): void {
         window.focus();
         return;
       }
+      case "marion-code:set-toggle-shortcut": {
+        const shortcut = parseToggleShortcut(event.data.shortcut);
+        if (shortcut) toggleShortcut = shortcut;
+        return;
+      }
     }
   });
 
@@ -101,8 +155,7 @@ export function installMarionAgentHostBridge(): void {
     window.addEventListener(
       "keydown",
       (event: KeyboardEvent) => {
-        const primary = navigator.platform.toLowerCase().includes("mac") ? event.metaKey : event.ctrlKey;
-        if (!primary || !event.shiftKey || event.altKey || event.code !== "KeyM") return;
+        if (!matchesToggleShortcut(event, toggleShortcut ?? defaultToggleShortcut())) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (!event.repeat) postToMarionAgentHost({ type: "marion-code:toggle-host" });
