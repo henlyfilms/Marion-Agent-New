@@ -18,3 +18,5 @@
 - The Marion Code button in the Simple sidebar has its own row and no longer covers the bot list.
 - In Simple mode, the message box and chat now fill the space when you open or close the sidebar or
   the side panel.
+- In Simple mode, the "Memory is high" notice is a thin bar above the chat again. Before, it took
+  half of the chat area and pushed the chat to the side.

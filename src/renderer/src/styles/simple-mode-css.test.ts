@@ -51,6 +51,7 @@ describe("Simple mode stylesheet", () => {
     expect(main).toContain("container-type: inline-size");
     expect(main).toContain("--conversation-sidebar-open-width: 0px");
     expect(rule(".simple-shell")).not.toContain("--conversation-sidebar-open-width");
+    expect(rule(".simple-main-panes")).toContain("flex-direction: column");
   });
 
   it("shows the Switch to Advanced button without a resting border", () => {
