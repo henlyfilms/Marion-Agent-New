@@ -9,7 +9,7 @@ function compileCss(text: string): string {
 const config: KnipConfig = {
   compilers: { css: compileCss },
   includeEntryExports: true,
-  ignore: ["tools/**/fixtures/**"],
+  ignore: ["tools/**/fixtures/**", "marion-code/**"],
   ignoreIssues: {
     "relay/src/worker.ts": ["exports", "types"],
     "src/phone/electron-shim.ts": ["exports"],

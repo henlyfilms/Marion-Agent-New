@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "bundles": ["web", "server"],
+      "kind": "custom",
+      "license": "MIT",
+      "name": "T3 Code",
+      "noticeText": "MIT License\n\nCopyright (c) 2026 T3 Tools Inc.",
+      "sourceUrl": "https://github.com/pingdotgg/t3code",
+      "version": "0.1.15"
+    }
+  ]
+}
