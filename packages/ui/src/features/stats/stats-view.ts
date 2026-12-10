@@ -1,4 +1,10 @@
-import type { MarionStatsDay, MarionStatsProvider, MarionStatsRange, MarionStatsSummary } from "@marion/contracts/ipc";
+import type {
+  MarionStatsDay,
+  MarionStatsDayProvider,
+  MarionStatsProvider,
+  MarionStatsRange,
+  MarionStatsSummary,
+} from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import type { TextValue } from "../../text";
 
@@ -204,4 +210,151 @@ export function statsProviderRows(providers: readonly MarionStatsProvider[]): Ma
         b.provider.tokens.total - a.provider.tokens.total || b.provider.runs - a.provider.runs || a.index - b.index,
     )
     .map(({ provider }) => provider);
+}
+
+export type StatsBucket = "day" | "week" | "month";
+export type StatsChartMode = "activity" | "share";
+export const statsChartModes = ["activity", "share"] as const satisfies readonly StatsChartMode[];
+
+export interface StatsColumn {
+  from: string;
+  to: string;
+  day: MarionStatsDay;
+}
+
+const DAY_COLUMNS_MAX = 62;
+const WEEK_COLUMNS_MAX = 60;
+
+export function statsBucket(days: number): StatsBucket {
+  if (days <= DAY_COLUMNS_MAX) return "day";
+  return days <= WEEK_COLUMNS_MAX * 7 ? "week" : "month";
+}
+
+function bucketStart(date: string, bucket: StatsBucket): string {
+  if (bucket === "day") return date;
+  if (bucket === "month") return `${date.slice(0, 7)}-01`;
+  const day = parseStatsDay(date);
+  day.setUTCDate(day.getUTCDate() - day.getUTCDay());
+  return day.toISOString().slice(0, 10);
+}
+
+function mergeProviders(into: MarionStatsDayProvider[], from: readonly MarionStatsDayProvider[]): void {
+  for (const entry of from) {
+    const found = into.find((candidate) => candidate.provider === entry.provider);
+    if (found) found.tokens += entry.tokens;
+    else into.push({ provider: entry.provider, tokens: entry.tokens });
+  }
+}
+
+export function statsColumns(days: readonly MarionStatsDay[], bucket: StatsBucket): StatsColumn[] {
+  if (bucket === "day") return days.map((day) => ({ from: day.date, to: day.date, day }));
+  const columns: StatsColumn[] = [];
+  for (const day of days) {
+    const start = bucketStart(day.date, bucket);
+    const last = columns.at(-1);
+    if (last && last.day.date === start) {
+      last.to = day.date;
+      last.day.messages += day.messages;
+      last.day.runs += day.runs;
+      last.day.tokens += day.tokens;
+      mergeProviders(last.day.providers, day.providers);
+      continue;
+    }
+    const providers: MarionStatsDayProvider[] = [];
+    mergeProviders(providers, day.providers);
+    columns.push({
+      from: day.date,
+      to: day.date,
+      day: { date: start, messages: day.messages, runs: day.runs, tokens: day.tokens, providers },
+    });
+  }
+  return columns;
+}
+
+function statsProviderTokens(day: MarionStatsDay): number {
+  return day.providers.reduce((sum, entry) => sum + Math.max(0, entry.tokens), 0);
+}
+
+export function statsProviderOrder(days: readonly MarionStatsDay[]): string[] {
+  const totals = new Map<string, number>();
+  for (const day of days)
+    for (const entry of day.providers) totals.set(entry.provider, (totals.get(entry.provider) ?? 0) + entry.tokens);
+  return [...totals.entries()]
+    .filter(([, tokens]) => tokens > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([provider]) => provider);
+}
+
+export interface StatsSharePart {
+  provider: string;
+  tokens: number;
+  share: number;
+}
+
+export function statsShareParts(day: MarionStatsDay, order: readonly string[]): StatsSharePart[] {
+  const total = statsProviderTokens(day);
+  if (total <= 0) return [];
+  const tokensOf = (provider: string) =>
+    day.providers.reduce((sum, entry) => (entry.provider === provider ? sum + Math.max(0, entry.tokens) : sum), 0);
+  return order
+    .map((provider) => ({ provider, tokens: tokensOf(provider) }))
+    .filter((part) => part.tokens > 0)
+    .map((part) => ({ ...part, share: part.tokens / total }));
+}
+
+export function statsSparkPath(values: readonly number[], width = 100, height = 24): { line: string; area: string } {
+  if (!values.some((value) => value > 0)) return { line: "", area: "" };
+  const max = Math.max(1, ...values);
+  const step = values.length > 1 ? width / (values.length - 1) : 0;
+  const points = values.map((value, index) => {
+    const x = values.length > 1 ? index * step : width / 2;
+    const y = height - (Math.max(0, value) / max) * (height - 2) - 1;
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  });
+  const line = `M${points.join(" L")}`;
+  const first = values.length > 1 ? 0 : width / 2;
+  const last = values.length > 1 ? width : width / 2;
+  return { line, area: `${line} L${last},${height} L${first},${height} Z` };
+}
+
+export function statsSharesOf(values: readonly number[], total: number): number[] {
+  const rest = Math.max(0, total - values.reduce((sum, value) => sum + Math.max(0, value), 0));
+  return statsShares([...values, rest]).slice(0, values.length);
+}
+
+const NICE_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] as const;
+
+export function statsNiceMax(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 2;
+  const scale = 10 ** Math.floor(Math.log10(value));
+  const even = (candidate: number) => Number.isInteger(candidate / 2);
+  const step = NICE_STEPS.map((candidate) => candidate * scale).find(
+    (candidate) => candidate >= value && even(candidate),
+  );
+  return step ?? 10 * scale;
+}
+
+const STATS_SERIES: Readonly<Record<string, string>> = {
+  claude: "var(--marion-chart-series-claude)",
+  codex: "var(--marion-chart-series-codex)",
+  grok: "var(--marion-chart-series-grok)",
+  antigravity: "var(--marion-chart-series-extra-4)",
+  ollama: "var(--marion-chart-series-extra-1)",
+  local: "var(--marion-chart-series-extra-2)",
+};
+const STATS_EXTRA_SERIES = "var(--marion-chart-series-extra-3)";
+const STATS_OTHER_SERIES = "var(--marion-chart-series-other)";
+
+export function statsSeriesColors(providers: Iterable<string>): (provider: string) => string {
+  const seen = new Set(providers);
+  const extras = [...seen].filter((provider) => !Object.hasOwn(STATS_SERIES, provider)).sort();
+  const free = [
+    STATS_EXTRA_SERIES,
+    ...Object.entries(STATS_SERIES)
+      .filter(([provider, value]) => !seen.has(provider) && value.includes("extra"))
+      .map(([, value]) => value),
+  ];
+  const colors = new Map(extras.map((provider, index) => [provider, free[index] ?? STATS_OTHER_SERIES]));
+  return (provider) =>
+    (Object.hasOwn(STATS_SERIES, provider) ? STATS_SERIES[provider] : colors.get(provider)) ?? STATS_OTHER_SERIES;
 }

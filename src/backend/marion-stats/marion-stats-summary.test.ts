@@ -58,6 +58,13 @@ describe("stats providers", () => {
     expect(claude?.completionRate).toBe(0.5);
     expect(summary.insights.agentSuccessRate).toBe(0.5);
     expect(summary.providers.map((provider) => provider.provider)).toEqual(["claude", "antigravity", "codex"]);
+    const today = summary.days.at(-1);
+    expect(today?.providers).toEqual([
+      { provider: "antigravity", tokens: 8000 },
+      { provider: "codex", tokens: 1000 },
+      { provider: "claude", tokens: 8000 },
+    ]);
+    expect(summary.days.slice(0, -1).every((day) => day.providers.length === 0)).toBe(true);
   });
 });
 
@@ -104,6 +111,11 @@ describe("stats agent detail", () => {
       activeDays: 1,
     });
     expect(detail.peakHour?.hour).toBe(17);
+    expect(detail.days.at(-1)?.providers).toEqual([
+      { provider: "codex", tokens: 2000 },
+      { provider: "antigravity", tokens: 4000 },
+      { provider: "claude", tokens: 8000 },
+    ]);
   });
 });
 

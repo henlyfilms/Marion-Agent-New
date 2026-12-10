@@ -170,6 +170,13 @@ export function addTokens(to: MarionStatsTokens, input: number, output: number):
   to.total += input + output;
 }
 
+export function addDayProvider(day: MarionStatsDay | undefined, provider: string, tokens: number): void {
+  if (!day || tokens <= 0) return;
+  const entry = day.providers.find((candidate) => candidate.provider === provider);
+  if (entry) entry.tokens += tokens;
+  else if (day.providers.length < MARION_STATS_LIMITS.dayProviders) day.providers.push({ provider, tokens });
+}
+
 export function peak(counts: readonly number[]): number {
   const best = Math.max(...counts);
   return best > 0 ? counts.indexOf(best) : -1;
@@ -222,7 +229,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
   const fromDay = today - length + 1;
   const dayRows = new Map<number, MarionStatsDay>();
   for (let day = fromDay; day <= today; day++)
-    dayRows.set(day, { date: statsDateKey(day), messages: 0, runs: 0, tokens: 0 });
+    dayRows.set(day, { date: statsDateKey(day), messages: 0, runs: 0, tokens: 0, providers: [] });
   const inRange = (day: number) => (range === "all" ? day <= today : day >= fromDay && day <= today);
 
   const agentStats = new Map<string, MarionStatsAgent & { chatKeys: Set<string> }>();
@@ -320,6 +327,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
     provider.runs++;
     provider.chatTurns++;
     addTokens(provider.tokens, entry.input, entry.output);
+    addDayProvider(day, entry.provider, entry.input + entry.output);
     const model = modelFor(entry.provider, entry.model, entry.label);
     model.runs++;
     addTokens(model.tokens, entry.input, entry.output);
@@ -347,6 +355,7 @@ export function computeMarionStats(records: StatsRecords, options: StatsSummaryO
     provider.builderRuns++;
     provider.durationMs += duration;
     addTokens(provider.tokens, run.input, run.output);
+    addDayProvider(day, run.provider, run.input + run.output);
     if (run.status === "completed") {
       provider.completed++;
       totals.completedRuns++;
