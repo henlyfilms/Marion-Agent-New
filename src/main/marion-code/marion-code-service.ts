@@ -12,6 +12,7 @@ const logger = createMarionLogger("marion-code");
 const READY_TIMEOUT_MS = 25_000;
 const READY_POLL_INTERVAL_MS = 120;
 const OUTPUT_TAIL_LIMIT = 2_000;
+const STOP_TIMEOUT_MS = 8_000;
 
 export interface MarionCodeProcessHandle {
   readonly onOutput: (listener: (chunk: string) => void) => void;
@@ -122,6 +123,7 @@ export class MarionCodeService {
   readonly #readinessTimeoutMs: number;
   #status: MarionCodeStatus = { state: "stopped", url: null, error: null };
   #process: MarionCodeProcessHandle | null = null;
+  #processExited: Promise<void> | null = null;
   #startPromise: Promise<MarionCodeStatus> | null = null;
   #disposing = false;
   #generation = 0;
@@ -164,12 +166,18 @@ export class MarionCodeService {
     this.#generation += 1;
     this.#startPromise = null;
     const active = this.#process;
+    const exited = this.#processExited;
     this.#process = null;
+    this.#processExited = null;
     if (active) {
       try {
         active.kill();
       } catch (error) {
         logger.warn("Could not stop Marion Code process cleanly.", toLogValue(error));
+      }
+      if (exited) {
+        const stopped = await Promise.race([exited.then(() => true), delay(STOP_TIMEOUT_MS).then(() => false)]);
+        if (!stopped) logger.warn("Marion Code process did not stop in time.", { timeoutMs: STOP_TIMEOUT_MS });
       }
     }
     if (!this.#disposing) {
@@ -255,14 +263,20 @@ export class MarionCodeService {
     }
 
     this.#process = handle;
+    let markExited: () => void = () => undefined;
+    this.#processExited = new Promise<void>((resolveExit) => {
+      markExited = resolveExit;
+    });
     handle.onOutput((chunk) => {
       outputTail = (outputTail + redactSecrets(chunk)).slice(-OUTPUT_TAIL_LIMIT);
     });
     handle.onExit((code) => {
       exitedEarly = true;
       exitCode = code;
+      markExited();
       if (this.#process === handle) {
         this.#process = null;
+        this.#processExited = null;
       }
       if (generation !== this.#generation || this.#disposing) return;
       if (this.#status.state === "ready") {
@@ -303,6 +317,7 @@ export class MarionCodeService {
     if (this.#process === handle) {
       handle.kill();
       this.#process = null;
+      this.#processExited = null;
     }
     const message = "Marion Code server timed out while starting.";
     logger.warn(message, { port, outputTail: outputTail.trim() });

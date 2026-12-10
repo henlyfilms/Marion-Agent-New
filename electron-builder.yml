@@ -105,6 +105,8 @@ mac:
       to: voice/runtime
     - from: .marion-build/marion-code
       to: marion-code
+    - from: .marion-build/marion-code/node_modules
+      to: marion-code/node_modules
     - from: build/cua-driver/darwin/${arch}
       to: cua-driver/darwin/${arch}
   signIgnore:
