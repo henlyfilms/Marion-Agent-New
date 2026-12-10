@@ -2,7 +2,10 @@ import type { ShortcutCommand } from "@marion/ui/features/settings/keyboard-shor
 import { onSettled } from "solid-js";
 import { matchesShortcut } from "../../keyboard-shortcut-preference";
 
-type WorkspaceShortcutCommand = Extract<ShortcutCommand, "newAgent" | "toggleSidebar" | "showShortcuts" | "handsOff">;
+type WorkspaceShortcutCommand = Extract<
+  ShortcutCommand,
+  "newAgent" | "toggleSidebar" | "showShortcuts" | "handsOff" | "toggleMarionCode"
+>;
 
 export type WorkspaceShortcutActions = Partial<Record<WorkspaceShortcutCommand, () => boolean>>;
 
@@ -11,6 +14,7 @@ const WORKSPACE_SHORTCUT_COMMANDS: readonly WorkspaceShortcutCommand[] = [
   "toggleSidebar",
   "showShortcuts",
   "handsOff",
+  "toggleMarionCode",
 ];
 
 export function insideOverlay(target: EventTarget | null): boolean {

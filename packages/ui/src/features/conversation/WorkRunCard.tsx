@@ -17,6 +17,7 @@ import {
   FolderOpen,
   Monitor,
   Square,
+  SquareTerminal,
   TriangleAlert,
 } from "@marion/ui";
 import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
@@ -41,6 +42,7 @@ export interface WorkRunCardProps {
   showFiveHourPercent?: boolean | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
   onStop?: (() => void) | undefined;
+  onOpenInMarionCode?: ((folder: string | null) => void) | undefined;
 }
 
 type WorkRunProviderName = ConversationWorkRunProvider | "cloud";
@@ -262,27 +264,45 @@ export function WorkRunCard(props: WorkRunCardProps) {
         status={statusText(t, props.run, elapsed(), workRunTimes(props.run, format.date, CLOCK_TIME))}
         statusTitle={timesTitle(t, props.run, workRunTimes(props.run, format.date, FULL_TIME))}
         action={
-          <Show when={running() && !cloud() && props.onStop}>
-            {(stop) => (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                class="work-run-stop"
-                aria-label={t("chat.workRun.stopLabel")}
-                title={t("chat.workRun.stopLabel")}
-                disabled={stopping()}
-                onClick={() => {
-                  setStopping(true);
-                  setTimeout(() => setStopping(false), STOP_RETRY_MS);
-                  stop()();
-                }}
-              >
-                <Square aria-hidden="true" />
-                {t("chat.workRun.stop")}
-              </Button>
-            )}
-          </Show>
+          <>
+            <Show when={props.onOpenInMarionCode}>
+              {(openInMarionCode) => (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  class="work-run-marion-code"
+                  aria-label={t("chat.workCard.openInMarionCodeLabel")}
+                  title={t("chat.workCard.openInMarionCodeLabel")}
+                  onClick={() => openInMarionCode()(props.run.folder)}
+                >
+                  <SquareTerminal aria-hidden="true" />
+                  {t("chat.workCard.openInMarionCode")}
+                </Button>
+              )}
+            </Show>
+            <Show when={running() && !cloud() && props.onStop}>
+              {(stop) => (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  class="work-run-stop"
+                  aria-label={t("chat.workRun.stopLabel")}
+                  title={t("chat.workRun.stopLabel")}
+                  disabled={stopping()}
+                  onClick={() => {
+                    setStopping(true);
+                    setTimeout(() => setStopping(false), STOP_RETRY_MS);
+                    stop()();
+                  }}
+                >
+                  <Square aria-hidden="true" />
+                  {t("chat.workRun.stop")}
+                </Button>
+              )}
+            </Show>
+          </>
         }
       />
       <Show when={activity().length > 0}>

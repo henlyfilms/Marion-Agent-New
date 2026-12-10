@@ -294,6 +294,7 @@ import {
 } from "./linux-computer-decoding";
 import { decodeLocalMemorySnapshot, decodeWorkloadSettings } from "./local-memory-decoding";
 import { decodeMacAccessResult, decodeMacAccessState, decodeMacAutomationResults } from "./mac-automation-decoding";
+import { decodeMarionCodeStatus, decodeOptionalFolderPath } from "./marion-code-decoding";
 import { decodeMarionImportPreview, decodeMarionImportResult } from "./marion-import-decoding";
 import { decodeConnectivityNotice, decodeMarionLifeState, decodeMarionLifeTestResult } from "./marion-life-decoding";
 import {
@@ -798,6 +799,13 @@ const marionApi: MarionDesktopApi = {
     linkTailscale: decodePhoneAccessStatus,
     resetPairing: decodePhoneAccessStatus,
     changed: decodePhoneAccessStatus,
+  }),
+  marionCode: bridgeGroup(IPC_ENDPOINTS.marionCode, {
+    getStatus: decodeMarionCodeStatus,
+    ensureStarted: decodeMarionCodeStatus,
+    restart: decodeMarionCodeStatus,
+    pickFolder: decodeOptionalFolderPath,
+    changed: decodeMarionCodeStatus,
   }),
   webhookRelay: bridgeGroup(IPC_ENDPOINTS.webhookRelay, {
     getStatus: decodeWebhookRelayStatus,

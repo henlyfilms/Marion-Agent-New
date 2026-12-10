@@ -18,6 +18,8 @@ import { useConversation } from "./features/conversation/conversation-context";
 import { WorkspaceConversation } from "./features/conversation/WorkspaceConversation";
 import { useCustomAgentUsagePolling } from "./features/custom-agents/custom-agent-usage-polling";
 import { useHandsOffEntry } from "./features/hands-off/hands-off-entry";
+import { MarionCodeWorkspace } from "./features/marion-code/MarionCodeWorkspace";
+import { useMarionCode } from "./features/marion-code/marion-code-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
 import { useServerScope } from "./features/servers/server-scope";
@@ -55,6 +57,7 @@ export function WorkspaceShell(props: {
   const channels = useChannels();
   const channelOpen = () => channels.state.selectedId !== null;
   const windowPage = useWindowPage();
+  const marionCode = useMarionCode();
   const usage = useUsage();
   useAccountUsagePolling();
   useCustomAgentUsagePolling();
@@ -201,6 +204,11 @@ export function WorkspaceShell(props: {
         settings.openAppSettings(undefined, "keyboard");
         return true;
       },
+      toggleMarionCode: () => {
+        if (platform.landingPreview) return false;
+        marionCode.toggleMarionCode();
+        return true;
+      },
     });
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
   }
@@ -277,6 +285,8 @@ export function WorkspaceShell(props: {
             <WorkspaceFrame
               class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
               compact={layout.leftPanelCompact()}
+              hidden={marionCode.open()}
+              inert={marionCode.open()}
               initialLoading={!serversLoaded() || !scope.connection.synced}
               connection={sharedConnectionNotices()}
               windowPage={windowPage.page()}
@@ -310,8 +320,19 @@ export function WorkspaceShell(props: {
   return (
     <ConnectorsProvider>
       <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
-      <div class={["app-window", { "app-window-simple": simpleMode() }]}>
+      <div
+        class={[
+          "app-window",
+          {
+            "app-window-simple": simpleMode(),
+            "app-window-marion-code-open": !chatWindow && marionCode.open(),
+          },
+        ]}
+      >
         <WorkspaceModes />
+        <Show when={!chatWindow && !platform.landingPreview}>
+          <MarionCodeWorkspace simpleMode={simpleMode()} />
+        </Show>
         <Show when={loadingCover()}>{connectionNotice(true)}</Show>
         <Show when={fullWindowLoading() && !loadingCover() && props.behindSplash?.()}>
           {connectionNotice(true, false)}

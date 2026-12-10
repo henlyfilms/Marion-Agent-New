@@ -237,6 +237,7 @@ export interface AgentThreadViewProps {
   sessionUsage?: ((provider: string, accountId?: string) => WorkRunPlanUsage | null) | undefined;
   traceForTurn?: ((turnId: string | undefined) => AgentStepsTrace) | undefined;
   onStopWorkRun?: ((runId: string) => void) | undefined;
+  onOpenInMarionCode?: ((folder: string | null) => void) | undefined;
   traceAbove?: ((messageId: string) => AgentStepsTrace) | undefined;
   activeSteps?: readonly AgentStep[] | undefined;
   backgroundWorkSince?: number | undefined;
@@ -830,6 +831,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       list={false}
                       trace={props.traceAbove?.(message().id)}
                       facts={props.factsAbove?.(message().id)}
+                      onOpenInMarionCode={
+                        props.onOpenInMarionCode
+                          ? () => props.onOpenInMarionCode?.(props.agent?.workspacePath ?? null)
+                          : undefined
+                      }
                     />
                   )}
                 </Show>
@@ -905,6 +911,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           workRunSession={props.sessionUsage}
                           workRunTrace={message().turnId ? props.traceForTurn?.(message().turnId) : undefined}
                           onStopWorkRun={props.onStopWorkRun}
+                          onOpenInMarionCode={props.onOpenInMarionCode}
                           onOpenLink={props.onOpenLink}
                           onOpenSkill={props.changeMarkerActions?.onOpenSkill}
                           onOpenInstructions={props.changeMarkerActions?.onOpenInstructions}

@@ -38,6 +38,7 @@ import {
   Plus,
   Search,
   Settings,
+  SquareTerminal,
 } from "@marion/ui";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
@@ -70,6 +71,7 @@ import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { useConversation } from "../conversation/conversation-context";
+import { useMarionCode } from "../marion-code/marion-code-context";
 import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
@@ -131,6 +133,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   const layout = useLayout();
   const whatsNew = useWhatsNew();
   const windowPage = useWindowPage();
+  const marionCode = useMarionCode();
   const channels = useChannels();
   const { agentList, activeAgent, openAgentSetup, userHiddenAgents, userPausedAgentIds, mutedAgentIds } = useAgents();
   const { editAgent, setAgentHiddenByUser, setAgentMuted } = useAgentActions();
@@ -1001,6 +1004,21 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             >
               <Layers aria-hidden="true" />
               <span class="simple-nav-pill-label simple-collapse-fade">{t("app.rail.sessions")}</span>
+            </LabelTooltipTrigger>
+          </LabelTooltip>
+
+          <LabelTooltip content={t("app.rail.switchToMarionCode")} placement={props.collapsed() ? "right" : "top"}>
+            <LabelTooltipTrigger
+              as={Button}
+              type="button"
+              variant="ghost"
+              size="sm"
+              class={["simple-nav-pill-btn", { "is-active": marionCode.open() }]}
+              aria-label={t("app.rail.marionCode")}
+              onClick={() => marionCode.toggleMarionCode()}
+            >
+              <SquareTerminal aria-hidden="true" />
+              <span class="simple-nav-pill-label simple-collapse-fade">{t("app.rail.marionCode")}</span>
             </LabelTooltipTrigger>
           </LabelTooltip>
         </div>

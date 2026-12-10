@@ -103,6 +103,8 @@ mac:
         - "*.png"
     - from: .marion-build/voice/runtime
       to: voice/runtime
+    - from: .marion-build/marion-code
+      to: marion-code
     - from: build/cua-driver/darwin/${arch}
       to: cua-driver/darwin/${arch}
   signIgnore:

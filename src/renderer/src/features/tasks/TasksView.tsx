@@ -62,6 +62,7 @@ import { createTurnSteps } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
 import { useTurnTrace } from "../conversation/turn-trace";
 import { agentSessionUsage } from "../conversation/work-run-session";
+import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import type { TaskEvent, TasksSource } from "./tasks-port";
@@ -159,6 +160,7 @@ function toastError(error: unknown, fallback: AppTextKey): void {
 
 export function TasksView(props: TasksViewProps) {
   const remoteChatContent = useRemoteChatContent();
+  const marionCode = useOptionalMarionCode();
   const [state, setState] = createStore<TasksViewState>({
     snapshots: {},
     conversations: {},
@@ -847,6 +849,9 @@ export function TasksView(props: TasksViewProps) {
               sessionUsage={(provider, accountId) => agentSessionUsage(props.accountUsage, provider, accountId)}
               traceAbove={turnTrace.above}
               traceForTurn={turnTrace.forTurn}
+              onOpenInMarionCode={
+                marionCode ? (folder) => marionCode.openMarionCode(folder ?? agent().workspacePath ?? null) : undefined
+              }
               activeSteps={turnSteps.activeSteps()}
               sendShortcut={props.sendShortcut}
             />

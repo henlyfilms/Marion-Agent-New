@@ -23,6 +23,7 @@ export const SHORTCUT_COMMANDS = [
   "toggleSidebar",
   "showShortcuts",
   "handsOff",
+  "toggleMarionCode",
 ] as const;
 
 export type ShortcutCommand = (typeof SHORTCUT_COMMANDS)[number];
@@ -74,6 +75,7 @@ const DEFAULTS: Record<ShortcutCommand, ShortcutDefaults> = {
   toggleSidebar: both("KeyB", { primary: true }),
   showShortcuts: both("Slash", { primary: true }),
   handsOff: both("KeyH", { primary: true, shift: true }),
+  toggleMarionCode: both("KeyM", { primary: true, shift: true }),
 };
 
 export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
@@ -91,6 +93,7 @@ export const SHORTCUT_TITLES: Record<ShortcutCommand, AppTextKey> = {
   toggleSidebar: "settings.shortcuts.command.toggleSidebar",
   showShortcuts: "settings.shortcuts.command.showShortcuts",
   handsOff: "settings.shortcuts.command.handsOff",
+  toggleMarionCode: "settings.shortcuts.command.toggleMarionCode",
 };
 
 export type FixedShortcut = "openSettings" | "stopAllAgents" | "switchServer" | "zoom";

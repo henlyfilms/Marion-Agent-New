@@ -266,6 +266,8 @@ import {
   showMainWindow,
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
+import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
 import { MARION_IMPORT_REPORT_DIRECTORY, MarionImportService } from "./marion-import/marion-import-service";
@@ -512,6 +514,7 @@ const TEARDOWN_ORDER = {
   messaging: 85,
   webhookRelay: 85.4,
   phoneAccess: 85.5,
+  marionCode: 85.55,
   hostEvents: 85.5,
   watchWidgetPush: 85.7,
   watchRelay: 85.75,
@@ -654,6 +657,7 @@ export interface ApplicationServices {
   webhookRelay: WebhookRelayClient;
   webhookRelaySettings: WebhookRelaySettings;
   phoneAccess: PhoneAccess;
+  marionCode: MarionCodeService;
   customProviders: CustomProviderStore;
   customProviderChanges: CustomProviderChanges;
   customAgentChanges: CustomAgentChanges;
@@ -2436,6 +2440,22 @@ export async function createApplicationServices({
     setRendererMirror(null);
     await runCauseEffect(phoneAccess.dispose());
   });
+  const marionCode = new MarionCodeService({
+    dataDir: join(app.getPath("userData"), "marion-code"),
+    serverEntryPath: resolveMarionCodeServerEntry({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      sourceRoot: resolve(__dirname, "../.."),
+    }),
+    spawner: spawnElectronMarionCodeServer,
+    changed: (status) => {
+      for (const window of BrowserWindow.getAllWindows())
+        sendToRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
+    },
+  });
+  teardown.push(TEARDOWN_ORDER.marionCode, "Marion Code", async () => {
+    await runCauseEffect(marionCode.dispose());
+  });
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
     await Effect.runPromise(eventsRuntime.stop());
   });
@@ -3131,6 +3151,7 @@ export async function createApplicationServices({
     webhookRelay,
     webhookRelaySettings,
     phoneAccess,
+    marionCode,
     customProviders,
     customProviderChanges,
     customAgentChanges,
