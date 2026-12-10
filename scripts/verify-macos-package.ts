@@ -80,6 +80,8 @@ await Promise.all([
   access(speechHostPath),
   access(resolve(cuaDriverPath, "cua-driver")),
   access(resolve(cuaDriverPath, "LICENSE.md")),
+  access(resolve(resourcesPath, "marion-code/dist/bin.mjs")),
+  access(resolve(resourcesPath, "marion-code/dist/client/index.html")),
 ]);
 await Promise.all(["win32", "linux"].map((name) => assertAbsent(resolve(resourcesPath, "cua-driver", name))));
 const otherArchitecture = architecture === "arm64" ? "x64" : "arm64";

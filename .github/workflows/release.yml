@@ -64,6 +64,7 @@ jobs:
           set -euo pipefail
           bun run voice:prepare-runtime
           bun run prepare:cua-driver
+          bun run marion-code:stage
           bun run build
           log="$RUNNER_TEMP/electron-builder-mac.log"
           for attempt in 1 2 3; do
