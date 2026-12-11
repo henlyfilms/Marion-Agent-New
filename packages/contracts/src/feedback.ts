@@ -11,7 +11,6 @@ const BUG_REPORT_PROVIDERS = [
   "Grok",
   "OpenCode",
   "Gemini (Antigravity)",
-  "Cursor",
   "Cline",
   "Pi",
   "Muse",

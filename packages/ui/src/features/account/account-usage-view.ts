@@ -113,22 +113,8 @@ function usageRow(
       resetsAtLabel: formatUsageReset(window.resetsAt, text),
     };
   };
-  const cursorTotal = provider === "cursor" ? limit?.tertiary : undefined;
-  const reported = limit
-    ? cursorTotal
-      ? [cursorTotal, ...reportedUsageWindows({ primary: limit.primary, secondary: limit.secondary })]
-      : reportedUsageWindows(limit)
-    : [];
-  const ownWindows = reported.map((window) =>
-    windowRow(
-      window,
-      window === cursorTotal
-        ? text.t("account.usage.window.total")
-        : provider === "cursor" && (cursorTotal || (limit?.primary && limit.secondary))
-          ? text.t(window === limit?.primary ? "account.usage.window.cursorModels" : "account.usage.window.otherModels")
-          : usageWindowLabel(window.windowDurationMins, text),
-    ),
-  );
+  const reported = limit ? reportedUsageWindows(limit) : [];
+  const ownWindows = reported.map((window) => windowRow(window, usageWindowLabel(window.windowDurationMins, text)));
   const groups = limit?.groups ?? [];
   const windows =
     groups.length > 0
@@ -144,14 +130,7 @@ function usageRow(
           });
         })
       : ownWindows;
-  const cursorSpent = ownWindows.filter(
-    (_, index) => cursorTotal && reported[index] !== cursorTotal && (reported[index]?.usedPercent ?? 0) >= 100,
-  );
-  const ringWindows = cursorTotal
-    ? cursorSpent.length
-      ? cursorSpent
-      : ownWindows.filter((_, index) => reported[index] === cursorTotal)
-    : ownWindows.filter((_, index) => reported[index] !== limit?.tertiary);
+  const ringWindows = ownWindows.filter((_, index) => reported[index] !== limit?.tertiary);
   const binding = ringWindows.reduce<AccountUsageWindowRow | null>(
     (lowest, window) => (lowest === null || window.remainingPercent < lowest.remainingPercent ? window : lowest),
     null,

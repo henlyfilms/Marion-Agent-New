@@ -20,7 +20,6 @@ import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
 import {
   CLINE_ACP_FLAVOR,
   COPILOT_ACP_FLAVOR,
-  CURSOR_ACP_FLAVOR,
   customAgentFlavor,
   DEVIN_ACP_FLAVOR,
   HERMES_ACP_FLAVOR,
@@ -59,7 +58,6 @@ import {
   resolveClineCli,
   resolveCodexCli,
   resolveCopilotCli,
-  resolveCursorCli,
   resolveDevinCli,
   resolveGrokCli,
   resolveHermesCli,
@@ -70,7 +68,6 @@ import {
   resolvePiCli,
 } from "./cli";
 import { clineFreeModels } from "./cline-free-models";
-import { checkCursorApiKey, readCursorUsage } from "./cursor-usage";
 import {
   CustomAcpAgentsClient,
   type CustomAgentConfig,
@@ -119,8 +116,6 @@ import {
   confineSpawnTarget,
   copilotHomeDirectory,
   copilotStatePaths,
-  cursorConfinedEnv,
-  cursorStatePaths,
   customAgentStatePaths,
   devinDataDirectory,
   devinStatePaths,
@@ -169,8 +164,6 @@ interface ProviderAccountCodeCommand extends Omit<ProviderCliCommand, "argv"> {
 }
 
 const CLI_LOGIN_TIMEOUT_MS = 10 * 60_000;
-
-const CURSOR_KEY_ACCOUNTS_MIN_VERSION = "2026.10.01";
 
 export interface ProviderHomeAccountSupport {
   readonly homeVariable: string;
@@ -1068,62 +1061,6 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         servesModel: context.servesModel,
       }),
     authState: (account) => ({ kind: "antigravity", email: account?.email ?? null }),
-    validateAccount: () => undefined,
-  },
-  {
-    id: "cursor",
-    signIn: { kind: "acp-authenticate", methodId: "cursor_login", argv: ["acp"], timeoutMs: CLI_LOGIN_TIMEOUT_MS },
-    codeSignIn: {
-      kind: "cli",
-      flow: "link",
-      command: { argv: ["login"], env: () => ({ NO_OPEN_BROWSER: "1" }), timeoutMs: CLI_LOGIN_TIMEOUT_MS },
-    },
-    signOut: { argv: ["logout"], env: () => ({}), timeoutMs: 30_000 },
-    accounts: {
-      keyEnvironment: (key) => ({ CURSOR_API_KEY: key, CURSOR_AUTH_TOKEN: "", AGENT_CLI_CREDENTIAL_STORE: "memory" }),
-      checkKey: checkCursorApiKey,
-      supports: (cli) => cli.version >= CURSOR_KEY_ACCOUNTS_MIN_VERSION,
-    },
-    resolveCli: resolveCursorCli,
-    createClient: (cli, timeout, context, confinement) =>
-      new AcpAgentClient(cli, timeout, {
-        provider: "cursor",
-        flavor: CURSOR_ACP_FLAVOR,
-        argv: ["acp"],
-        env: {},
-        ...(confinement ? { confine: (target) => confineSpawnTarget(target, confinement, cursorStatePaths()) } : {}),
-        extraEnv: () => ({
-          ...context.agentEnvironment?.(),
-          ...(confinement ? cursorConfinedEnv() : {}),
-          ...context.accountEnvironment,
-        }),
-        signInMessage: sourceText("error.provider.cursorSignIn"),
-        ...(context.accountEnvironment
-          ? { savedKeyRefusedMessage: () => sourceText("error.provider.accountKeyRefused", { provider: "Cursor" }) }
-          : {
-              readRateLimits: () =>
-                readCursorUsage().pipe(Effect.mapError((failure) => providerFailure(failure.cause))),
-            }),
-        servesModel: context.servesModel,
-        mcpServers: context.mcpServers,
-        fitImage: context.fitImage,
-        reportMcpDrops: context.reportMcpDrops,
-        mcpToolRuntimes: context.mcpToolRuntimes,
-        mcpEndpoint: context.mcpEndpoint,
-        history: context.history?.("cursor"),
-      }),
-    createProfileClient: (cli, timeout, context) =>
-      new AcpAgentClient(cli, timeout, {
-        provider: "cursor",
-        flavor: CURSOR_ACP_FLAVOR,
-        argv: ["acp"],
-        profileGeneration: true,
-        env: {},
-        ...(context.accountEnvironment ? { extraEnv: () => ({ ...context.accountEnvironment }) } : {}),
-        signInMessage: sourceText("error.provider.cursorSignIn"),
-        servesModel: context.servesModel,
-      }),
-    authState: (account) => ({ kind: "cursor", email: account?.email ?? null }),
     validateAccount: () => undefined,
   },
   {

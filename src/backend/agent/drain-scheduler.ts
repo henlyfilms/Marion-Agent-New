@@ -77,7 +77,6 @@ const PROVIDER_MISSING_KEYS: ReadonlySet<string> = new Set([
   "error.provider.grokMissing",
   "error.provider.opencodeMissing",
   "error.provider.antigravityMissing",
-  "error.provider.cursorMissing",
   "error.provider.clineMissing",
   "error.provider.kimiMissing",
   "error.provider.hermesMissing",

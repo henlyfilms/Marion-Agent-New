@@ -907,13 +907,6 @@
   transform: rotate(180deg);
 }
 
-.provider-model-option-name > .provider-model-option-settings {
-  flex: 0 0 auto;
-  color: var(--marion-text-muted);
-  font-size: var(--marion-text-sm);
-  white-space: nowrap;
-}
-
 .provider-model-check {
   position: absolute;
   top: 50%;

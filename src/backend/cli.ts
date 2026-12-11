@@ -53,10 +53,6 @@ export interface AntigravityCliInfo extends ResolvedCli {
   source?: "system" | "managed";
 }
 
-export interface CursorCliInfo extends ResolvedCli {
-  source?: "system" | "managed";
-}
-
 export interface ClineCliInfo extends ResolvedCli {
   source?: "system" | "managed";
 }
@@ -75,7 +71,6 @@ export type AgentCliInfo =
   | GrokCliInfo
   | OpencodeCliInfo
   | AntigravityCliInfo
-  | CursorCliInfo
   | ClineCliInfo
   | KimiCliInfo
   | HermesCliInfo;
@@ -386,40 +381,6 @@ function parseAntigravityVersion(output: string): string {
   return version;
 }
 
-export const CURSOR_MANIFEST = "cursor-package.json";
-
-export const resolveCursorCli: (input?: {
-  systemCandidates?: string[];
-  bundledExecutable?: string | null | undefined;
-}) => Effect.Effect<CursorCliInfo, ProviderClientOperationError> = Effect.fn("Cli.resolveCursorCli")(
-  function* (
-    input: { systemCandidates?: string[]; bundledExecutable?: string | null | undefined } = {},
-  ): Effect.fn.Return<CursorCliInfo, ProviderClientOperationError> {
-    const candidates = yield* cliCandidates("cursor", input.systemCandidates, input.bundledExecutable ?? null);
-    let found = false;
-    for (const candidate of candidates) {
-      if (!(yield* isExecutable(candidate.executable))) continue;
-      found = true;
-      const attempt = yield* Effect.result(
-        Effect.gen(function* () {
-          const { stdout, launch } = yield* readCliVersion(candidate, "cursor");
-          const version = parseCursorVersion(stdout);
-          return { executable: candidate.executable, version, source: candidate.source, ...launch };
-        }).pipe(Effect.catchDefect((cause) => Effect.fail(providerFailure(cause)))),
-      );
-      if (Result.isSuccess(attempt)) return attempt.success;
-      const error = attempt.failure.cause;
-
-      if (isCliTimeout(error)) throw error;
-    }
-    throw new CodexCliError(
-      found ? sourceText("error.provider.cursorNotStarted") : sourceText("error.provider.cursorMissing"),
-      found ? "invalid" : "missing",
-    );
-  },
-  Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
-);
-
 export const resolveHermesCli: (input?: {
   systemCandidates?: string[];
 }) => Effect.Effect<HermesCliInfo, ProviderClientOperationError> = Effect.fn("Cli.resolveHermesCli")(
@@ -463,26 +424,6 @@ function parseHermesVersion(output: string): string {
   const version = output.match(/^(?:Hermes Agent v)?(\d+\.\d+\.\d+)\b/mu)?.[1];
   if (!version) throw new CodexCliError(sourceText("error.provider.hermesVersionUnreadable"), "invalid");
   return version;
-}
-
-function parseCursorVersion(output: string): string {
-  const version = output.trim();
-  if (!/^\d{4}\.\d{2}\.\d{2}(?:-\d{2}-\d{2}-\d{2})?-[0-9a-f]{7,40}$/u.test(version)) {
-    throw new CodexCliError(sourceText("error.provider.cursorVersionUnreadable"), "invalid");
-  }
-  return version;
-}
-
-export function parseCursorManifestVersion(manifest: string): string {
-  let version: unknown = null;
-  try {
-    const value = JSON.parse(manifest);
-    if (isDynamicRecord(value)) version = value.version;
-  } catch {}
-  if (typeof version !== "string") {
-    throw new CodexCliError(sourceText("error.provider.cursorVersionUnreadable"), "invalid");
-  }
-  return parseCursorVersion(version);
 }
 
 export const resolveClineCli: (input?: {
@@ -957,7 +898,7 @@ export function chooseInstalledFirst<Cli extends AgentCliInfo, E>(
 }
 
 function cliCommandName(provider: AgentProviderId): string {
-  return provider === "cursor" ? "cursor-agent" : provider === "mistral" ? "vibe-acp" : provider;
+  return provider === "mistral" ? "vibe-acp" : provider;
 }
 
 export function configuredCliPath(provider: AgentProviderId): string | null {

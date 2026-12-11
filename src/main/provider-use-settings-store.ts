@@ -1,9 +1,11 @@
 import {
   AGENT_PROVIDERS,
   type AgentProviderId,
+  isAgentProvider,
   MANAGED_RUNTIME_PROVIDERS,
   type ManagedProviderId,
 } from "@marion/contracts/agent-providers";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
@@ -15,6 +17,10 @@ const ProviderUseFile = Schema.Struct({
   installed: Schema.optional(Schema.Array(Schema.String)),
 });
 const decodeProviderUseFile = Schema.decodeUnknownResult(ProviderUseFile);
+
+function withKnownOffProviders(value: DynamicRecord): DynamicRecord {
+  return Array.isArray(value.off) ? { ...value, off: value.off.filter(isAgentProvider) } : value;
+}
 
 function isManagedProviderId(value: string): value is ManagedProviderId {
   return MANAGED_RUNTIME_PROVIDERS.some((provider) => provider === value);
@@ -34,7 +40,7 @@ export class ProviderUseSettingsStore {
   readonly load = Effect.fn("ProviderUseSettings.load")(function* (this: ProviderUseSettingsStore) {
     const result = yield* Effect.result(
       readPreferenceFile(this.#path, (value) => {
-        const decoded = decodeProviderUseFile(value);
+        const decoded = decodeProviderUseFile(isDynamicRecord(value) ? withKnownOffProviders(value) : value);
         return Result.isSuccess(decoded)
           ? {
               off: [...decoded.success.off],

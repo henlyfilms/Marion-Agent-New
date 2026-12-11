@@ -57,6 +57,7 @@ import {
   isAgentAdditionalFolders,
   isAgentBackupModels,
   isAgentModel,
+  isAgentModelChoice,
   isAgentPendingRuntime,
   isAgentSessionSettingOverrides,
   isAgentSessionSettingResets,
@@ -2043,13 +2044,14 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     repaired.push(field);
     return fallback;
   };
-  const provider =
-    value.provider === undefined || isOneOf(AGENT_PROVIDERS, value.provider)
-      ? value.provider
-      : reset("provider", undefined);
-  const model = isAgentModel(value.model)
-    ? value.model
-    : reset("model", provider === undefined ? DEFAULT_AGENT_MODEL : defaultProviderModel(provider));
+  const storedProvider =
+    value.provider === undefined || isOneOf(AGENT_PROVIDERS, value.provider) ? value.provider : null;
+  const knownProvider = storedProvider !== null;
+  const provider = storedProvider === null ? reset("provider", DEFAULT_AGENT_PROVIDER) : storedProvider;
+  const model =
+    knownProvider && isAgentModel(value.model)
+      ? value.model
+      : reset("model", provider === undefined || !knownProvider ? DEFAULT_AGENT_MODEL : defaultProviderModel(provider));
   const access =
     value.access === undefined || isAgentAccess(value.access) ? value.access : reset("access", DEFAULT_AGENT_ACCESS);
   const additionalFolders =
@@ -2100,13 +2102,13 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       ? value.taskLimit
       : reset("taskLimit", undefined);
   const providerAccountId =
-    value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId)
+    value.providerAccountId === undefined || (knownProvider && isProviderAccountId(value.providerAccountId))
       ? value.providerAccountId
       : reset("providerAccountId", undefined);
   const backupModels =
     value.backupModels === undefined || isAgentBackupModels(value.backupModels)
       ? value.backupModels
-      : reset("backupModels", undefined);
+      : reset("backupModels", readableBackupModels(value.backupModels));
   const usageLimitReturn =
     value.usageLimitReturn === undefined || isAgentUsageLimitReturn(value.usageLimitReturn)
       ? value.usageLimitReturn
@@ -2126,7 +2128,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
   const executive =
     value.executive === undefined || isBoolean(value.executive) ? value.executive === true : reset("executive", false);
   const pinnedAccountId =
-    value.pinnedAccountId === undefined || isProviderAccountId(value.pinnedAccountId)
+    value.pinnedAccountId === undefined || (knownProvider && isProviderAccountId(value.pinnedAccountId))
       ? value.pinnedAccountId
       : reset("pinnedAccountId", undefined);
   const hiddenAt =
@@ -2289,6 +2291,12 @@ function migrateLegacyAgent(agent: LegacyStoredAgent): StoredAgent {
     avatarHue: null,
     avatarUrl: null,
   };
+}
+
+function readableBackupModels(value: unknown): AgentBackupModels | undefined {
+  if (!isRecord(value) || !Array.isArray(value.order)) return undefined;
+  const readable = { automatic: value.automatic, order: value.order.filter(isAgentModelChoice) };
+  return isAgentBackupModels(readable) ? readable : undefined;
 }
 
 function readableFolders(value: unknown, repair: () => void): string[] {

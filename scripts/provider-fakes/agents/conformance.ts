@@ -39,11 +39,6 @@ const MISSING_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => Acp
     message: "Internal error",
     data: { details: `session not found: ${sessionId}` },
   }),
-  cursor: (sessionId) => ({
-    code: -32602,
-    message: "Invalid params",
-    data: { message: `Session "${sessionId}" not found` },
-  }),
 };
 
 const hermes = process.env.FAKE_MISSING === "hermes";

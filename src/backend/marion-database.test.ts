@@ -5,6 +5,7 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isAgentProvider } from "@marion/contracts/agent-providers";
 import { sortConversationMessages } from "@marion/contracts/conversation-order";
 import type { AgentProviderId, AgentSummary, ConversationMessage, ConversationSnapshot } from "@marion/contracts/ipc";
 import {
@@ -193,6 +194,7 @@ describe("MarionDatabase", () => {
       { version: 71 },
       { version: 72 },
       { version: 73 },
+      { version: 74 },
     ]);
     database.close();
   });
@@ -1541,6 +1543,7 @@ describe("MarionDatabase", () => {
       { version: 71 },
       { version: 72 },
       { version: 73 },
+      { version: 74 },
     ]);
     expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     migrated.close();
@@ -1569,7 +1572,7 @@ describe("MarionDatabase", () => {
     removeProviderHistorySchema(legacy);
     legacy
       .prepare(
-        "DELETE FROM schema_migrations WHERE version IN (29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73)",
+        "DELETE FROM schema_migrations WHERE version IN (29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74)",
       )
       .run();
     if (failFirst) legacy.exec("CREATE TABLE provider_history_imports_thread (conflict TEXT)");
@@ -1671,7 +1674,7 @@ describe("MarionDatabase", () => {
       ALTER TABLE projection_provider_sessions_v18 RENAME TO projection_provider_sessions;
       CREATE INDEX provider_sessions_thread
         ON projection_provider_sessions(thread_id, provider, state);
-      DELETE FROM schema_migrations WHERE version IN (19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73);
+      DELETE FROM schema_migrations WHERE version IN (19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74);
       PRAGMA foreign_keys = ON;
     `);
     legacy.close();
@@ -1699,7 +1702,7 @@ describe("MarionDatabase", () => {
         .get(),
     ).toMatchObject({ sql: expect.not.stringContaining("CHECK(provider") });
     expect(migrated.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-      version: 73,
+      version: 74,
     });
     migrated.close();
   });
@@ -1717,7 +1720,7 @@ describe("MarionDatabase", () => {
     removeProviderHistorySchema(legacy);
     legacy.exec(`
       DROP TABLE projection_mcp_servers;
-      DELETE FROM schema_migrations WHERE version IN (20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73);
+      DELETE FROM schema_migrations WHERE version IN (20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74);
     `);
     legacy.close();
 
@@ -1741,7 +1744,7 @@ describe("MarionDatabase", () => {
       { name: "Filesystem" },
     ]);
     expect(reopened.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-      version: 73,
+      version: 74,
     });
     reopened.close();
   });
@@ -1784,7 +1787,7 @@ describe("MarionDatabase", () => {
         DROP TABLE projection_messaging_memories;
         DROP TABLE projection_messaging_threads;
         DROP TABLE projection_messaging_connections;
-        DELETE FROM schema_migrations WHERE version IN (25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73);
+        DELETE FROM schema_migrations WHERE version IN (25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74);
       `);
       if (failFirst) legacy.exec("CREATE TABLE messaging_threads_agent (conflict TEXT)");
       legacy.close();
@@ -1808,7 +1811,7 @@ describe("MarionDatabase", () => {
       expect(migrated.listAgents()).toEqual([agent]);
       expect(migrated.readConversation(agent.id, agent.threadId).messages).toEqual(conversation.messages);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -1861,7 +1864,7 @@ describe("MarionDatabase", () => {
          '2026-09-14T10:00:00.000Z', '2026-09-14T10:00:00.000Z'),
         ('mcp-2', 'computer_use_saved', 'stdio', 1, 'other', '[]', '[]', '[]', '', '', '[]', 1,
          '2026-09-14T10:00:00.000Z', '2026-09-14T10:00:00.000Z');
-      DELETE FROM schema_migrations WHERE version IN (21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73);
+      DELETE FROM schema_migrations WHERE version IN (21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74);
     `);
     legacy.close();
 
@@ -1991,6 +1994,7 @@ describe("MarionDatabase", () => {
       { version: 71 },
       { version: 72 },
       { version: 73 },
+      { version: 74 },
     ]);
     migrated.close();
   });
@@ -2122,6 +2126,7 @@ describe("MarionDatabase", () => {
       { version: 71 },
       { version: 72 },
       { version: 73 },
+      { version: 74 },
     ]);
     retried.close();
   });
@@ -2920,7 +2925,7 @@ describe("MarionDatabase", () => {
       expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(migrated.connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(migrated.connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       expect(
         migrated.connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -2965,16 +2970,7 @@ describe("MarionDatabase", () => {
       if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
-      for (const provider of providers) {
-        database.bindProviderSession({
-          threadId,
-          provider,
-          externalSessionId: `${provider}-session`,
-          model: `${provider}-model`,
-          effort: "medium",
-          resumeCursor: `${provider}-cursor`,
-        });
-      }
+      for (const provider of providers) seedProviderSession(database, threadId, provider);
       const linkedSessionId = database.listProviderSessions(threadId).at(-1)?.id;
       if (!linkedSessionId) throw new Error("No provider session was stored.");
       database.connection
@@ -3056,7 +3052,7 @@ describe("MarionDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -3122,16 +3118,7 @@ describe("MarionDatabase", () => {
       if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
-      for (const provider of providers) {
-        database.bindProviderSession({
-          threadId,
-          provider,
-          externalSessionId: `${provider}-session`,
-          model: `${provider}-model`,
-          effort: "medium",
-          resumeCursor: `${provider}-cursor`,
-        });
-      }
+      for (const provider of providers) seedProviderSession(database, threadId, provider);
       const linkedSessionId = database.listProviderSessions(threadId).at(-1)?.id;
       if (!linkedSessionId) throw new Error("No provider session was stored.");
       database.connection
@@ -3213,19 +3200,11 @@ describe("MarionDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
       ).toEqual({ provider_session_id: linkedSessionId });
-      const cursor = migrated.bindProviderSession({
-        threadId,
-        provider: "cursor",
-        externalSessionId: "cursor-session",
-        model: "auto",
-        effort: "medium",
-      });
-      expect(migrated.activeProviderSession(threadId, "cursor")).toEqual(cursor);
       const insert = (id: string, provider: string, externalSessionId: string) =>
         connection
           .prepare(
@@ -3235,16 +3214,19 @@ describe("MarionDatabase", () => {
            VALUES (?, ?, ?, ?, 'model', 'medium', 'inactive', ?, ?, NULL, 0)`,
           )
           .run(id, threadId, provider, externalSessionId, "2026-09-30T10:00:10.000Z", "2026-09-30T10:00:10.000Z");
+      insert("session-cursor", "cursor", "cursor-session");
       expectUnknownProviderRejected(migrated, threadId);
       expect(() => insert("session-duplicate", "cursor", "cursor-session")).toThrow(/UNIQUE constraint failed/u);
       migrated.close();
 
       const reopened = new MarionDatabase(root);
       await runCauseEffect(reopened.initialize());
-      expect(reopened.listProviderSessions(threadId).map((session) => session.provider)).toEqual([
-        ...providers,
-        "cursor",
-      ]);
+      expect(reopened.listProviderSessions(threadId).map((session) => session.provider)).toEqual(providers);
+      expect(
+        reopened.connection
+          .prepare("SELECT provider FROM projection_provider_sessions WHERE id = 'session-cursor'")
+          .get(),
+      ).toEqual({ provider: "cursor" });
       reopened.close();
     },
   );
@@ -3292,16 +3274,7 @@ describe("MarionDatabase", () => {
       if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
-      for (const provider of providers) {
-        database.bindProviderSession({
-          threadId,
-          provider,
-          externalSessionId: `${provider}-session`,
-          model: `${provider}-model`,
-          effort: "medium",
-          resumeCursor: `${provider}-cursor`,
-        });
-      }
+      for (const provider of providers) seedProviderSession(database, threadId, provider);
       const linkedSessionId = database.listProviderSessions(threadId).at(-1)?.id;
       if (!linkedSessionId) throw new Error("No provider session was stored.");
       database.connection
@@ -3383,7 +3356,7 @@ describe("MarionDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -3414,7 +3387,7 @@ describe("MarionDatabase", () => {
       const reopened = new MarionDatabase(root);
       await runCauseEffect(reopened.initialize());
       expect(reopened.listProviderSessions(threadId).map((session) => session.provider)).toEqual([
-        ...providers,
+        ...providers.filter(isAgentProvider),
         "cline",
       ]);
       reopened.close();
@@ -3548,7 +3521,7 @@ describe("MarionDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       const agentRoutines = new AgentRoutineStore(migrated);
       expect(agentRoutines.get(agent.id, agentRoutine.id)?.limitPolicy).toBe("wait");
@@ -3613,16 +3586,7 @@ describe("MarionDatabase", () => {
       if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
-      for (const provider of providers) {
-        database.bindProviderSession({
-          threadId,
-          provider,
-          externalSessionId: `${provider}-session`,
-          model: `${provider}-model`,
-          effort: "medium",
-          resumeCursor: `${provider}-cursor`,
-        });
-      }
+      for (const provider of providers) seedProviderSession(database, threadId, provider);
       const linkedSessionId = database.listProviderSessions(threadId).at(-1)?.id;
       if (!linkedSessionId) throw new Error("No provider session was stored.");
       database.connection
@@ -3708,7 +3672,7 @@ describe("MarionDatabase", () => {
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(connection.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       expect(
         connection.prepare("SELECT provider_session_id FROM projection_turns WHERE turn_id = ?").get("turn-1"),
@@ -3716,7 +3680,9 @@ describe("MarionDatabase", () => {
       expect(
         connection.prepare("SELECT sql FROM sqlite_master WHERE name = 'projection_provider_sessions'").get(),
       ).toMatchObject({ sql: expect.not.stringContaining("CHECK(provider") });
-      expect(migrated.listProviderSessions(threadId).map((session) => session.provider)).toEqual(providers);
+      expect(migrated.listProviderSessions(threadId).map((session) => session.provider)).toEqual(
+        providers.filter(isAgentProvider),
+      );
       expectUnknownProviderRejected(migrated, threadId);
       const insert = (id: string, state: string, externalSessionId: string) =>
         connection
@@ -3741,7 +3707,7 @@ describe("MarionDatabase", () => {
       const reopened = new MarionDatabase(root);
       await runCauseEffect(reopened.initialize());
       expect(reopened.activeProviderSession(threadId, "cline")).toEqual(cline);
-      expect(reopened.listProviderSessions(threadId)).toHaveLength(providers.length + 1);
+      expect(reopened.listProviderSessions(threadId)).toHaveLength(providers.filter(isAgentProvider).length + 1);
       reopened.close();
     },
   );
@@ -3928,7 +3894,7 @@ describe("MarionDatabase", () => {
       expect(migrated.readConversation(agent.id, agent.threadId).messages).toEqual(conversation.messages);
       expect(routineRows(connection)).toEqual(original);
       expect(connection.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-        version: 73,
+        version: 74,
       });
       expect(connection.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
       expect(connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -3994,7 +3960,7 @@ describe("MarionDatabase", () => {
     const database = await createDatabase();
     const userDataPath = database.userDataPath;
     database.connection.exec(
-      "DROP TABLE projection_agent_threads; DELETE FROM schema_migrations WHERE version IN (38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73)",
+      "DROP TABLE projection_agent_threads; DELETE FROM schema_migrations WHERE version IN (38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74)",
     );
     damageProbeTable(database);
 
@@ -4168,6 +4134,39 @@ function testAgent(): AgentSummary {
     avatarHue: null,
     avatarUrl: null,
   };
+}
+
+function seedProviderSession(database: MarionDatabase, threadId: string, provider: string): void {
+  const session = {
+    threadId,
+    externalSessionId: `${provider}-session`,
+    model: `${provider}-model`,
+    effort: "medium",
+    resumeCursor: `${provider}-cursor`,
+  };
+  if (isAgentProvider(provider)) {
+    database.bindProviderSession({ ...session, provider });
+    return;
+  }
+  const now = new Date().toISOString();
+  database.connection
+    .prepare(
+      `INSERT INTO projection_provider_sessions
+       (id, thread_id, provider, external_session_id, model, effort, state,
+        created_at, updated_at, resume_cursor, last_event_sequence)
+       VALUES (?, ?, ?, ?, ?, ?, 'inactive', ?, ?, ?, 0)`,
+    )
+    .run(
+      `legacy-${provider}`,
+      threadId,
+      provider,
+      session.externalSessionId,
+      session.model,
+      session.effort,
+      now,
+      now,
+      session.resumeCursor,
+    );
 }
 
 function expectUnknownProviderRejected(database: MarionDatabase, threadId: string): void {

@@ -97,8 +97,6 @@ queued tab operations, and a stop of a tab that does not load changes nothing.
 
 ### Host settings
 
-Cursor uses a `link` sign-in: the host runs `cursor-agent login` with `NO_OPEN_BROWSER=1`, which
-prints the sign-in page and waits until the page signs the CLI in, so the owner only opens the page.
 Cline uses a device code: the host runs `cline auth -p cline`, which prints the code before its page.
 The parser accepts a link only after its line ends, because a chunk can stop inside one.
 

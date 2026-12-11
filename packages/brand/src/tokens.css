@@ -390,10 +390,6 @@
   --marion-provider-current: var(--marion-provider-antigravity);
 }
 
-[data-provider="cursor"] {
-  --marion-provider-current: var(--marion-text-primary);
-}
-
 [data-provider="cline"] {
   --marion-provider-current: var(--marion-text-primary);
 }

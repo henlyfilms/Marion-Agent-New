@@ -14,7 +14,6 @@ export interface ProcessConfinement {
 export interface ProviderStatePaths {
   readonly writable: readonly string[];
   readonly protected: readonly string[];
-  readonly protectedInProjects?: { readonly folders: readonly string[]; readonly names: readonly string[] };
   readonly writableContents?: readonly string[];
   readonly lockFolders?: readonly string[];
   readonly lockFilesIn?: readonly string[];
@@ -86,44 +85,6 @@ export function antigravityStatePaths(env: NodeJS.ProcessEnv = process.env, home
   };
 }
 
-export function cursorStatePaths(env: NodeJS.ProcessEnv = process.env, home = homedir()): ProviderStatePaths {
-  const xdgConfig = env.XDG_CONFIG_HOME?.trim();
-  const userConfig = env.CURSOR_CONFIG_DIR?.trim() || (xdgConfig ? join(xdgConfig, "cursor") : join(home, ".cursor"));
-  const dataHome = cursorDataHome(env, home);
-  const fixedHome = join(home, ".cursor");
-  const settings = [
-    "cli-config.json",
-    "permissions.json",
-    "acp-config.json",
-    "mcp.json",
-    "hooks.json",
-    "sandbox.json",
-    "argv.json",
-    "extensions",
-    "plugins",
-    "skills",
-    "skills-cursor",
-    "agents",
-    "commands",
-    "rules",
-  ];
-  return {
-    writable: unique([cursorConfinedConfig(home), dataHome, fixedHome, CURSOR_CONFINED_CACHE]),
-    writableContents: keychainLockFiles(),
-    protected: unique([userConfig, dataHome, fixedHome].flatMap((root) => settings.map((name) => join(root, name)))),
-    protectedInProjects: {
-      folders: unique([dataHome, fixedHome].map((root) => join(root, "projects"))),
-      names: [".workspace-trusted", "mcp-approvals.json"],
-    },
-  };
-}
-
-export function cursorDataHome(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
-  return env.CURSOR_DATA_DIR?.trim() || join(home, ".cursor");
-}
-
-const CURSOR_CONFINED_CACHE = join(tmpdir(), "marion-confined-cursor-cache");
-
 let keychainLockFile: string | undefined;
 
 function keychainLockFiles(): string[] {
@@ -136,14 +97,6 @@ function keychainLockFiles(): string[] {
   mkdirSync(dirname(keychainLockFile), { recursive: true, mode: 0o700 });
   closeSync(openSync(keychainLockFile, "a"));
   return [keychainLockFile];
-}
-
-function cursorConfinedConfig(home: string): string {
-  return join(home, ".cursor", "marion-confined");
-}
-
-export function cursorConfinedEnv(home = homedir()): Readonly<Record<string, string>> {
-  return { CURSOR_CONFIG_DIR: cursorConfinedConfig(home), NODE_COMPILE_CACHE: CURSOR_CONFINED_CACHE };
 }
 
 export function clineStatePaths(env: NodeJS.ProcessEnv = process.env, home = homedir()): ProviderStatePaths {
@@ -483,7 +436,6 @@ export function confineSpawnTarget(
         seatbeltProfile(
           writable,
           protectedPaths,
-          state.protectedInProjects,
           state.writableContents ?? [],
           state.lockFolders ?? [],
           state.lockFilesIn ?? [],
@@ -508,7 +460,6 @@ function unavailable(tool: string): string {
 function seatbeltProfile(
   writable: readonly string[],
   protectedPaths: readonly string[],
-  inProjects: ProviderStatePaths["protectedInProjects"],
   contents: readonly string[],
   lockFolders: readonly string[],
   lockFilesIn: readonly string[],
@@ -525,17 +476,9 @@ function seatbeltProfile(
     `(regex ${sbplString(`^${regexText(folder)}/(.+/)?\\.[A-Za-z0-9_-]+\\.lock$`)})`,
     `(regex ${sbplString(`^${regexText(folder)}/(.+/)?\\.leases(/[^/]+)?$`)})`,
   ]);
-  const names = inProjects?.names.map(regexText).join("|");
-  const denied = [
-    ...unique(protectedPaths.flatMap(realPaths)).map(
-      (path) => `(literal ${sbplString(path)}) (subpath ${sbplString(path)})`,
-    ),
-    ...(names
-      ? unique(inProjects?.folders.flatMap(realPaths) ?? []).map(
-          (folder) => `(regex ${sbplString(`^${regexText(folder)}/(.+/)?(${names})(/|$)`)})`,
-        )
-      : []),
-  ];
+  const denied = unique(protectedPaths.flatMap(realPaths)).map(
+    (path) => `(literal ${sbplString(path)}) (subpath ${sbplString(path)})`,
+  );
   return [
     "(version 1)",
     "(allow default)",

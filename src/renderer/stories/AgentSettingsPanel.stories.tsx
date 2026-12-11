@@ -112,7 +112,7 @@ export const SteersWhileWorking: Story = { args: { agent: { ...STORY_AGENT, busy
 export const SteerUnsupportedProvider: Story = {
   args: {
     defaultBusyMessageMode: "steer",
-    runtimeSettings: { provider: "cursor", model: STORY_AGENT.model, reasoningEffort: STORY_AGENT.reasoningEffort },
+    runtimeSettings: { provider: "cline", model: STORY_AGENT.model, reasoningEffort: STORY_AGENT.reasoningEffort },
   },
 };
 export const RemoteAgent: Story = {

@@ -31,3 +31,5 @@
   time on the main thread, so a large database no longer freezes the app at startup.
 - App builds now package Marion Code with the exact library versions the project lockfile installs, and
   local builds always rebuild Marion Code first, so a build never ships an old copy.
+- Cursor is no longer a provider. Agents that used Cursor now use Codex GPT-6.2 Sol at Medium effort
+  and follow your default model. Your past Cursor chats stay readable.

@@ -5,7 +5,6 @@ import { Effect } from "effect";
 import type { AgentRuntimeLock } from "../../scripts/agent-runtime-lock";
 import {
   codexTag,
-  cursorPackageUrl,
   kimiAssetName,
   OPENCODE_CLI_PACKAGE,
   providerRuntimeDescriptor,
@@ -25,8 +24,6 @@ export interface LatestReleaseContext {
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_METADATA_BYTES = 4 * 1024 * 1024;
 const VERSION = /^\d+\.\d+\.\d+$/u;
-const CURSOR_DATE = /^\d{4}\.\d{2}\.\d{2}$/u;
-const CURSOR_BUILD = /^\d{4}\.\d{2}\.\d{2}(?:-\d{2}-\d{2}-\d{2})?-[0-9a-f]{7,40}$/u;
 const HEADERS = { "User-Agent": "Marion-Agent-runtime-installer" };
 
 export type BlockedVersions = ReadonlyMap<ManagedProviderId, ReadonlySet<string>>;
@@ -292,40 +289,6 @@ const LATEST_RELEASES: Record<
       providerRuntimeDescriptor("antigravity").spec(target, lock),
       "",
     ),
-  cursor: Effect.fn("ProviderRelease.cursor")(function* ({
-    target,
-    lock,
-    fetch,
-  }: LatestReleaseContext): Effect.fn.Return<RuntimeSpec, ProviderRuntimeFailure> {
-    const pinned = providerRuntimeDescriptor("cursor").spec(target, lock);
-    const agent = yield* fetchJsonEffect(fetch, lock.cursor.registry);
-    const date = isString(agent.version) && CURSOR_DATE.test(agent.version) ? agent.version : null;
-    const binary = isDynamicRecord(agent.distribution) ? agent.distribution.binary : null;
-    const entry = isDynamicRecord(binary) ? binary[ACP_REGISTRY_TARGETS[target]] : null;
-    const artifact = lock.cursor.artifacts[target];
-    const url = isDynamicRecord(entry) && isString(entry.archive) ? entry.archive : null;
-    const prefix = `${lock.cursor.distribution}/`;
-    const version = url?.startsWith(prefix) ? url.slice(prefix.length).split("/")[0] : undefined;
-    const command =
-      target === "win32-x64" ? `./dist-package\\${artifact.executable}` : `./dist-package/${artifact.executable}`;
-    if (
-      !(date && version && CURSOR_BUILD.test(version) && version.startsWith(`${date}-`)) ||
-      url !== cursorPackageUrl(lock.cursor.distribution, version, artifact) ||
-      !isDynamicRecord(entry) ||
-      entry.cmd !== command
-    ) {
-      return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.cursorReleaseShape")) });
-    }
-    return {
-      ...pinned,
-      version,
-      packageVersion: version,
-      source: "latest",
-      url,
-      archiveDigest: null,
-      downloadBytes: yield* downloadSizeEffect(fetch, url),
-    };
-  }),
   cline: Effect.fn("ProviderRuntime.cline.latest")(function* ({
     target,
     lock,

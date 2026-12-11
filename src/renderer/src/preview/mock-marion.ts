@@ -1832,25 +1832,19 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
             verificationUrl: "https://claude.com/cai/oauth/authorize?code=true",
             expiresAt: Date.now() + 10 * 60_000,
           }
-        : provider === "cursor"
+        : provider === "hermes"
           ? {
-              kind: "link",
-              verificationUrl: "https://cursor.com/loginDeepControl?mode=login&redirectTarget=cli",
+              kind: "code",
+              userCode: "NOUS-1234",
+              verificationUrl: "https://portal.nousresearch.com",
               expiresAt: Date.now() + 10 * 60_000,
             }
-          : provider === "hermes"
-            ? {
-                kind: "code",
-                userCode: "NOUS-1234",
-                verificationUrl: "https://portal.nousresearch.com",
-                expiresAt: Date.now() + 10 * 60_000,
-              }
-            : {
-                kind: "code",
-                userCode: "KTQ4-B62MX",
-                verificationUrl: "https://auth.openai.com/codex/device",
-                expiresAt: Date.now() + 10 * 60_000,
-              },
+          : {
+              kind: "code",
+              userCode: "KTQ4-B62MX",
+              verificationUrl: "https://auth.openai.com/codex/device",
+              expiresAt: Date.now() + 10 * 60_000,
+            },
     cancelProviderCodeLogin: async () => clone(agentStatus),
     cancelProviderSignIn: async () => clone(agentStatus),
     setProviderApiKey: async ({ provider, key }) => {

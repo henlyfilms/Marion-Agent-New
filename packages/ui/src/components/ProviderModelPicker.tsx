@@ -23,7 +23,6 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   isCustomProviderHarness,
-  isReasoningEffort,
   modelLabelOrId,
   PICKER_PROVIDERS,
   providerDisplayName,
@@ -237,7 +236,6 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const modelOption = (provider: string, id: string) =>
     findModelOption(props.modelOptions, props.agentStatus?.providers, provider, id);
   const selectedModel = createMemo(() => modelOption(props.provider, props.value));
-  const selectedFixed = createMemo(() => fixedModelSettings(selectedModel()));
   const activeProvider = (): RailId =>
     props.provider === "acp" || isCustomEndpointModel(props.provider, props.value, customIds())
       ? CUSTOM_RAIL
@@ -561,9 +559,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const triggerEffort = () => {
     const effort = props.reasoningEffort;
     if (props.foreignProvider !== undefined || selectedHasVariants()) return;
-    const fixed = selectedFixed();
-    if (fixed?.effort) return reasoningLabel(fixed.effort, t);
-    if (fixed || !showsReasoningEffort() || !effort) return;
+    if (!showsReasoningEffort() || !effort) return;
     const model = selectedModel();
     if (!model?.supportedReasoningEfforts.includes(effort) || model.reasoningEffortConfigurable === false) return;
     return reasoningLabel(effort, t);
@@ -584,7 +580,6 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const triggerSpeed = (): Speed => {
     if (props.foreignProvider !== undefined) return "standard";
-    if (selectedFixed()?.fast === true) return "fast";
     return props.onFastModeChange ? speed() : "standard";
   };
   const triggerSpeedName = () => {
@@ -884,10 +879,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                       renderItem={(item) => {
                         const model = item.rawValue;
                         const isSelected = () => selectedKey() === pickerModelKey(model);
-                        const settings = () =>
-                          fixedModelSettingsText(fixedModelSettings(modelOption(model.provider, model.id)), t);
-                        const label = () =>
-                          [displayModelName(model.name, model.id), settings()].filter(Boolean).join(", ");
+                        const label = () => displayModelName(model.name, model.id);
                         return (
                           <Listbox.Item
                             as="button"
@@ -910,9 +902,6 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                                 {(family) => <ProviderLogo provider={family()} class="provider-model-option-mark" />}
                               </Show>
                               <span>{displayModelName(model.name, model.id)}</span>
-                              <Show when={settings()}>
-                                {(text) => <span class="provider-model-option-settings">{text()}</span>}
-                              </Show>
                               <Show when={model.free}>
                                 <small>{t("provider.model.free")}</small>
                               </Show>
@@ -962,13 +951,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                     const variants = effortModel()?.variants ?? [];
                     if (variants.length) return variants;
                     const option = effortOption();
-                    if (
-                      !showsReasoningEffort() ||
-                      !option ||
-                      option.reasoningEffortConfigurable === false ||
-                      fixedModelSettings(option)
-                    )
-                      return [];
+                    if (!showsReasoningEffort() || !option || option.reasoningEffortConfigurable === false) return [];
                     const limit = effortLimit();
                     const locked = limit ? CLAUDE_EFFORT_LEVELS.slice(CLAUDE_EFFORT_LEVELS.indexOf(limit) + 1) : [];
                     return [
@@ -1320,19 +1303,6 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                         </Select>
                       </div>
                     </Show>
-                    <Show when={ownsSelection() && effortOptions().length === 0 && selectedFixed()?.effort}>
-                      {(effort) => (
-                        <div class="provider-model-effort">
-                          <span>{t("provider.picker.effort")}</span>
-                          <span>
-                            {t("provider.picker.effortFixed", {
-                              effort: reasoningLabel(effort(), t),
-                              provider: railLabel(provider),
-                            })}
-                          </span>
-                        </div>
-                      )}
-                    </Show>
                     <Show when={ownsSelection() && selectedModel()?.fastServiceTier && props.onFastModeChange}>
                       <div class="provider-model-effort">
                         <span>{t("provider.picker.speed")}</span>
@@ -1429,38 +1399,6 @@ function providerStatusLabel(state: AgentProviderStatus["state"], t: AppTranslat
 
 function displayModelName(name: string | undefined, fallback: string): string {
   return name?.replace(/^[\s:–—-]+/, "") || modelLabelOrId(fallback);
-}
-
-interface FixedModelSettings {
-  context: string | null;
-  effort: AgentReasoningEffort | null;
-  fast: boolean;
-}
-
-function fixedModelSettings(model: ClientAgentModelOption | undefined): FixedModelSettings | null {
-  if (model?.provider !== "cursor") return null;
-  const params = /\[([^\]]*)\]$/u.exec(model.id)?.[1];
-  if (!params) return null;
-  const settings: FixedModelSettings = { context: null, effort: null, fast: false };
-  for (const pair of params.split(",")) {
-    const [key, value = ""] = pair.split("=");
-    if (key === "context" && /^\d+(?:\.\d+)?[km]$/iu.test(value)) settings.context = value;
-    else if ((key === "reasoning" || key === "effort" || key === "reasoning_effort") && isReasoningEffort(value))
-      settings.effort = value;
-    else if (key === "fast") settings.fast = value === "true";
-  }
-  return settings;
-}
-
-function fixedModelSettingsText(settings: FixedModelSettings | null, t: AppTranslate): string {
-  if (!settings) return "";
-  return [
-    settings.context,
-    settings.effort && reasoningLabel(settings.effort, t),
-    settings.fast && t("provider.picker.fast"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 type Speed = "standard" | "fast" | "ultrafast";

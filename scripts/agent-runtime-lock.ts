@@ -96,17 +96,6 @@ const grokArtifactSchema = z.object({
   platformDirectory: z.enum(["linux", "mac", "win"]),
 });
 
-const cursorArtifactSchema = z.object({
-  platformDirectory: z.enum(["darwin", "linux", "windows"]),
-  architecture: z.enum(["arm64", "x64"]),
-  asset: z.enum(["agent-cli-package.tar.gz", "agent-cli-package.zip"]),
-  assetSha256: sha256Schema,
-  downloadBytes: z.number().int().positive(),
-  installedBytes: z.number().int().positive(),
-  executable: z.enum(["cursor-agent", "cursor-agent.cmd"]),
-  files: z.record(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u), sha256Schema),
-});
-
 const clineArtifactSchema = z.object({
   package: z.string().regex(/^@cline\/cli-(?:darwin-arm64|darwin-x64|linux-x64|linux-arm64|windows-x64)$/u),
   asset: z.string().regex(/^cli-(?:darwin-arm64|darwin-x64|linux-x64|linux-arm64|windows-x64)-\d+\.\d+\.\d+\.tgz$/u),
@@ -208,20 +197,6 @@ const agentRuntimeLockSchema = z.object({
     }),
   }),
   antigravity: nativeProviderLockSchema,
-  cursor: z.object({
-    registry: z.literal("https://raw.githubusercontent.com/agentclientprotocol/registry/main/cursor/agent.json"),
-    distribution: z.literal("https://downloads.cursor.com/lab"),
-    version: z.string().regex(/^\d{4}\.\d{2}\.\d{2}-[0-9a-f]{7,40}$/u),
-    license: z.literal("Proprietary"),
-    licenseUrl: z.literal("https://cursor.com/terms-of-service"),
-    artifacts: z.object({
-      "darwin-arm64": cursorArtifactSchema,
-      "darwin-x64": cursorArtifactSchema,
-      "linux-x64": cursorArtifactSchema,
-      "linux-arm64": cursorArtifactSchema,
-      "win32-x64": cursorArtifactSchema,
-    }),
-  }),
   pi: nativeProviderLockSchema,
   muse: nativeProviderLockSchema,
   devin: nativeProviderLockSchema,
