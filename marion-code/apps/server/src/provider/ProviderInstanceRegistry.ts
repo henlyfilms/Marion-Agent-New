@@ -311,7 +311,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
         accentColor: entry.accentColor,
         reason:
           entry.driver === "grok"
-            ? "The legacy Grok Build ACP integration was retired. You can read existing threads and start new work with Grok Build."
+            ? "The legacy Grok Build ACP integration was retired. You can still read existing threads."
             : `Driver '${entry.driver}' is not registered in this build.`,
       }),
     };

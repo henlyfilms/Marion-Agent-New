@@ -26,11 +26,6 @@ export const PROVIDER_PRESENTATION = {
     color: "color-mix(in oklab, var(--contrast-foreground) 72%, var(--background))",
     driverKind: ProviderDriverKind.make("grok"),
   },
-  cursor: {
-    label: PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make("cursor")] ?? "Grok Build",
-    color: "#8b8b8b",
-    driverKind: ProviderDriverKind.make("cursor"),
-  },
   opencode: {
     label: "OpenCode",
     color: "#5b9bbd",

@@ -231,7 +231,7 @@ export class AgentToolsListError extends Schema.TaggedError<AgentToolsListError>
 
 /** Where an agent's own config names a server. */
 export const AgentMcpServerSource = Schema.Struct({
-  /** The agent, as the user knows it: "Claude", "Codex", "Grok Build". */
+  /** The agent, as the user knows it: "Claude", "Codex", "Kiro". */
   agent: Schema.String,
   /** The provider driver that runs that agent, for its icon. */
   driver: ProviderDriverKind,

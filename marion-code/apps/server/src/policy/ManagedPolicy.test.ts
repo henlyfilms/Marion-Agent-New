@@ -385,8 +385,8 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         },
       });
       assert.equal(
-        disallowedDriverReason(policy.summary, ProviderDriverKind.make("cursor")),
-        "Example Corp's policy does not allow the Grok Build provider.",
+        disallowedDriverReason(policy.summary, ProviderDriverKind.make("kiro")),
+        "Example Corp's policy does not allow the Kiro provider.",
       );
       assert.isUndefined(disallowedDriverReason(policy.summary, ProviderDriverKind.make("codex")));
     }),

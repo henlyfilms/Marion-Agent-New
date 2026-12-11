@@ -17,7 +17,6 @@ export const UsageProviderKind = Schema.Literals([
   "claude",
   "codex",
   "grok",
-  "cursor",
   "opencode",
   "antigravity",
   "pi",

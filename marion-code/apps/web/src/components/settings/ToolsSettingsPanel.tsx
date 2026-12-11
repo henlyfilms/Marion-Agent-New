@@ -802,8 +802,8 @@ function AgentMcpServerRows({
       title={gt`Found in your agents`}
       description={
         <T>
-          Servers from your agents' own configs. Adding one copies it to Marion Code without changing
-          their files.
+          Servers from your agents' own configs. Adding one copies it to Marion Code without
+          changing their files.
         </T>
       }
       headerAction={filter}
@@ -858,9 +858,7 @@ function AgentMcpServerRows({
     return section(
       <SettingsRow
         title={<T>No MCP servers found</T>}
-        description={
-          <T>None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.</T>
-        }
+        description={<T>None of Claude, Codex, Kiro, Antigravity or fx names one in its config.</T>}
       />,
     );
   }

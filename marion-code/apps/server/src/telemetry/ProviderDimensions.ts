@@ -45,7 +45,6 @@ const MANIFEST_LABELS: ReadonlyMap<string, string> = new Map(
 const VENDOR_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "codex",
   "claudeAgent",
-  "cursor",
   "grok",
   "antigravity",
   "kiro",

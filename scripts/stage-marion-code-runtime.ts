@@ -12,7 +12,6 @@ const STAGE_DIST = join(STAGE_ROOT, "dist");
 const FALLBACK_PNPM_SPEC = "pnpm@12.21.0";
 
 const RUNTIME_EXTERNAL_PREFIXES = [
-  "@cursor/sdk",
   "playwright-core",
   "node-pty",
   "ffi-rs",
@@ -33,18 +32,6 @@ const RUNTIME_EXTERNAL_PREFIXES = [
   "node-addon-api",
   "bufferutil",
   "utf-8-validate",
-] as const;
-
-const CURSOR_RUNTIME_DEPENDENCIES = [
-  "@bufbuild/protobuf",
-  "@connectrpc/connect",
-  "@connectrpc/connect-node",
-  "@connectrpc/connect-web",
-  "@statsig/js-client",
-  "@statsig/client-core",
-  "zod",
-  "undici",
-  "@fastify/busboy",
 ] as const;
 
 const StringMap = Schema.Record(Schema.String, Schema.String);
@@ -80,10 +67,7 @@ const decodeWorkspaceManifest = Schema.decodeUnknownSync(WorkspaceManifestSchema
 const decodePackageManifest = Schema.decodeUnknownSync(PackageManifestSchema);
 
 function isRuntimeExternalDependency(id: string): boolean {
-  return (
-    RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix)) ||
-    CURSOR_RUNTIME_DEPENDENCIES.some((name) => id === name || id.startsWith(`${name}/`))
-  );
+  return RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix));
 }
 
 function resolveCatalogDependencies(
