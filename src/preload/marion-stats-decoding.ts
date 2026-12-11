@@ -13,6 +13,7 @@ import {
   type MarionStatsAgentRole,
   type MarionStatsAvatar,
   type MarionStatsDay,
+  type MarionStatsDayProvider,
   type MarionStatsFolder,
   type MarionStatsImportCounts,
   type MarionStatsImportResult,
@@ -83,6 +84,11 @@ function decodeTokens(value: unknown): MarionStatsTokens {
   return { input: amount(row.input), output: amount(row.output), total: amount(row.total) };
 }
 
+function decodeDayProvider(value: unknown): MarionStatsDayProvider {
+  const row = record(value);
+  return { provider: text(row.provider), tokens: amount(row.tokens) };
+}
+
 function decodeDay(value: unknown): MarionStatsDay {
   const row = record(value);
   return {
@@ -90,6 +96,7 @@ function decodeDay(value: unknown): MarionStatsDay {
     messages: amount(row.messages),
     runs: amount(row.runs),
     tokens: amount(row.tokens),
+    providers: list(row.providers, MARION_STATS_LIMITS.dayProviders, decodeDayProvider),
   };
 }
 

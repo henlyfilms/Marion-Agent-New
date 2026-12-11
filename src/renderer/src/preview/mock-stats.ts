@@ -90,6 +90,19 @@ const PROVIDER_SHARES = [
   { provider: "local", share: 0.06, rate: null },
 ] as const;
 
+function dayProviders(day: MockDay): MarionStatsDay["providers"] {
+  if (day.tokens === 0) return [];
+  const drift = Math.sin(day.offset / 5) * 0.14;
+  const weights = PROVIDER_SHARES.map((entry, index) =>
+    Math.max(0, entry.share + (index === 0 ? drift : index === 1 ? -drift * 0.7 : -drift * 0.15)),
+  );
+  const total = weights.reduce((sum, weight) => sum + weight, 0) || 1;
+  return PROVIDER_SHARES.map((entry, index) => ({
+    provider: entry.provider,
+    tokens: Math.round((day.tokens * (weights[index] ?? 0)) / total),
+  })).filter((entry) => entry.tokens > 0);
+}
+
 export function mockStatsSummary(input: MarionStatsInput, agents: readonly MockStatsAgent[]): MarionStatsSummary {
   const now = Date.now();
   const today = Math.floor(now / DAY_MS);
@@ -107,6 +120,7 @@ export function mockStatsSummary(input: MarionStatsInput, agents: readonly MockS
     messages: day.messages,
     runs: day.runs,
     tokens: day.tokens,
+    providers: dayProviders(day),
   }));
   const local = agents.slice(0, 5);
   const localShare = 1 - IMPORTED_AGENTS.reduce((total, agent) => total + agent.share, 0);
@@ -388,6 +402,9 @@ function mockAgentDetail(input: MarionStatsAgentInput, agents: readonly MockStat
     messages: Math.round(day.messages * share),
     runs: Math.round(day.runs * share + day.messages * share * 0.9),
     tokens: Math.round(day.tokens * share),
+    providers: day.providers
+      .map((entry) => ({ provider: entry.provider, tokens: Math.round(entry.tokens * share) }))
+      .filter((entry) => entry.tokens > 0),
   }));
   const weekdayCounts = summary.insights.weekdayCounts.map((count) => Math.round(count * share));
   const hourCounts = summary.insights.hourCounts.map((count) => Math.round(count * share));

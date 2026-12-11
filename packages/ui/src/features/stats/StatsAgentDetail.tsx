@@ -1,29 +1,36 @@
-import { ProviderLogo, resolveModelFamilyLogo } from "@marion/brand";
-import {
-  isAgentProvider,
-  type MarionStatsAgent,
-  type MarionStatsAgentDetail,
-  type MarionStatsAgentModel,
-  type MarionStatsAgentProvider,
-  type MarionStatsRole,
-} from "@marion/contracts/ipc";
+import type { MarionStatsAgent, MarionStatsAgentDetail, MarionStatsRole } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { ArrowLeft, Button, Code, Cpu, ErrorReference, IconButton, ListChecks, MessageCircle } from "@marion/ui";
-import type { JSX } from "@solidjs/web";
-import { createMemo, For, Match, onSettled, Show, Switch } from "solid-js";
+import { ArrowLeft, Button, Code, ErrorReference, IconButton, ListChecks, MessageCircle } from "@marion/ui";
+import { createMemo, Match, onSettled, Show, Switch } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
-import { UsageProviderMark } from "../usage/UsageProviderMark";
-import { usageSeriesColor } from "../usage/usage-format";
-import { StatsAvatar, StatsBarChart, StatsHeatmap, statsProviderName } from "./StatsDashboard";
 import {
+  StatsAvatar,
+  StatsChartCard,
+  StatsDots,
+  StatsFigure,
+  StatsModelIdMark,
+  StatsOverview,
+  StatsProviderMark,
+  StatsRatio,
+  StatsRhythmCard,
+  type StatsShareRow,
+  StatsShareTable,
+  StatsSpark,
+  StatsTabbedCard,
+  statsModelId,
+  statsProviderName,
+} from "./StatsDashboard";
+import {
+  statsBucket,
+  statsColumns,
   statsCount,
   statsDuration,
-  statsHour,
   statsProviderShown,
+  statsSeriesColors,
   statsShares,
+  statsSharesOf,
   statsTokens,
-  statsWeekday,
 } from "./stats-view";
 
 export interface StatsAgentDetailProps {
@@ -52,6 +59,10 @@ const ROLE_ACCENTS = {
 
 const MOMENT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 
+function isRole(value: string): value is MarionStatsRole {
+  return Object.hasOwn(ROLE_LABELS, value);
+}
+
 function RoleMark(props: { role: MarionStatsRole }) {
   return (
     <Switch>
@@ -68,61 +79,73 @@ function RoleMark(props: { role: MarionStatsRole }) {
   );
 }
 
-function Figure(props: { label: string; value: string; detail?: string | undefined }) {
-  return (
-    <div class="stats-insight">
-      <span>{props.label}</span>
-      <strong>{props.value}</strong>
-      <Show when={props.detail}>{(detail) => <small>{detail()}</small>}</Show>
-    </div>
-  );
-}
-
-function ShareRow(props: {
-  accent: string;
-  mark: JSX.Element;
-  name: string;
-  detail: string;
-  share: number;
-  fill: number;
-}) {
-  const { format } = useText();
-  return (
-    <li class="stats-provider" style={{ "--stats-accent": props.accent }}>
-      <span class="stats-provider-mark" aria-hidden="true">
-        {props.mark}
-      </span>
-      <span class="stats-provider-main">
-        <span class="stats-provider-top">
-          <strong>{props.name}</strong>
-          <span>{props.detail}</span>
-        </span>
-        <span class="stats-meter" aria-hidden="true">
-          <span style={{ "--stats-fill": String(props.fill) }} />
-        </span>
-      </span>
-      <span class="stats-provider-rate">{format.percent(props.share / 100)}</span>
-    </li>
-  );
-}
-
 export function StatsAgentDetail(props: StatsAgentDetailProps) {
   const text = useText();
   const { t, format } = text;
   const name = () => props.live?.name ?? props.agent.name;
-  const tokens = (value: number) => t("stats.tokens", { amount: statsTokens(value, text) });
-  const providers = createMemo<MarionStatsAgentProvider[]>(() =>
+  const tokens = (value: number) => statsTokens(value, text);
+  const local = () => t("stats.providers.local");
+  const providers = createMemo(() =>
     (props.detail?.providers ?? []).filter((provider) =>
       statsProviderShown(provider.provider, provider.tokens.total, provider.turns),
     ),
   );
   const providerShares = createMemo(() => statsShares(providers().map((provider) => provider.tokens.total)));
-  const maxProvider = createMemo(() => Math.max(1, ...providers().map((provider) => provider.tokens.total)));
-  const roleShares = createMemo(() => statsShares((props.detail?.roles ?? []).map((role) => role.turns)));
-  const maxRole = createMemo(() => Math.max(1, ...(props.detail?.roles ?? []).map((role) => role.turns)));
-  const models = createMemo<MarionStatsAgentModel[]>(() => (props.detail?.models ?? []).slice(0, 8));
-  const modelShares = createMemo(() => statsShares(models().map((model) => model.tokens.total)));
-  const maxModel = createMemo(() => Math.max(1, ...models().map((model) => model.tokens.total)));
+  const roles = createMemo(() => props.detail?.roles ?? []);
+  const roleShares = createMemo(() => statsShares(roles().map((role) => role.turns)));
+  const models = createMemo(() => (props.detail?.models ?? []).slice(0, 8));
+  const modelShares = createMemo(() =>
+    statsSharesOf(
+      models().map((model) => model.tokens.total),
+      providers().reduce((sum, provider) => sum + provider.tokens.total, 0),
+    ),
+  );
+  const color = createMemo(() =>
+    statsSeriesColors([
+      ...providers().map((provider) => provider.provider),
+      ...(props.detail?.days ?? []).flatMap((day) => day.providers.map((entry) => entry.provider)),
+    ]),
+  );
+  const roleRows = createMemo<StatsShareRow[]>(() =>
+    roles().map((role, index) => ({
+      key: role.role,
+      accent: ROLE_ACCENTS[role.role],
+      mark: role.role,
+      name: t(ROLE_LABELS[role.role]),
+      cells: [tokens(role.tokens.total), statsDuration(role.durationMs, text)],
+      value: role.turns,
+      valueText: format.number(role.turns),
+      share: roleShares()[index] ?? 0,
+    })),
+  );
+  const modelRows = createMemo<StatsShareRow[]>(() =>
+    models().map((model, index) => ({
+      key: statsModelId(model.provider, model.model),
+      accent: color()(model.provider),
+      mark: statsModelId(model.provider, model.model),
+      name: model.label || model.model || t("stats.models.unknown"),
+      cells: [format.number(model.turns)],
+      value: model.tokens.total,
+      valueText: tokens(model.tokens.total),
+      share: modelShares()[index] ?? 0,
+    })),
+  );
+  const providerRows = createMemo<StatsShareRow[]>(() =>
+    providers().map((provider, index) => ({
+      key: provider.provider,
+      accent: color()(provider.provider),
+      mark: provider.provider,
+      name: statsProviderName(provider.provider, local()),
+      cells: [format.number(provider.turns)],
+      value: provider.tokens.total,
+      valueText: tokens(provider.tokens.total),
+      share: providerShares()[index] ?? 0,
+    })),
+  );
+  const sparkColumns = createMemo(() => {
+    const days = props.detail?.days ?? [];
+    return statsColumns(days, statsBucket(days.length));
+  });
   let panel: HTMLElement | undefined;
   onSettled(() => {
     panel?.focus({ preventScroll: true });
@@ -174,21 +197,25 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
       <Show when={props.detail}>
         {(detail) => (
           <div class="stats-agent-detail-body" data-refreshing={props.phase === "loading" ? "" : undefined}>
-            <div class="stats-insights stats-agent-detail-figures">
-              <Figure
+            <StatsOverview label={t("stats.overview.label")}>
+              <StatsFigure
                 label={t("stats.agent.turns")}
                 value={format.number(detail().turns)}
                 detail={t("stats.agent.turnsDetail", { messages: format.number(detail().userMessages) })}
-              />
-              <Figure
+              >
+                <StatsSpark values={sparkColumns().map((column) => column.day.runs)} />
+              </StatsFigure>
+              <StatsFigure
                 label={t("stats.agent.tokens")}
-                value={statsTokens(detail().tokens.total, text)}
+                value={tokens(detail().tokens.total)}
                 detail={t("stats.kpi.tokensDetail", {
-                  input: statsTokens(detail().tokens.input, text),
-                  output: statsTokens(detail().tokens.output, text),
+                  input: tokens(detail().tokens.input),
+                  output: tokens(detail().tokens.output),
                 })}
-              />
-              <Figure
+              >
+                <StatsSpark values={sparkColumns().map((column) => column.day.tokens)} />
+              </StatsFigure>
+              <StatsFigure
                 label={t("stats.agent.completion")}
                 value={
                   detail().completionRate === null ? t("stats.none") : format.percent(detail().completionRate ?? 0)
@@ -199,110 +226,112 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
                         completed: format.number(detail().completed),
                         finished: format.number(detail().finished),
                       })
-                    : undefined
+                    : t("stats.highlights.successNone")
                 }
-              />
-              <Figure
+              >
+                <StatsRatio value={detail().completionRate} />
+              </StatsFigure>
+              <StatsFigure
                 label={t("stats.agent.activeDays")}
                 value={format.number(detail().activeDays)}
                 detail={t("stats.agent.activeDaysDetail", {
                   best: statsCount("stats.count.days", detail().longestStreak, text),
                 })}
-              />
-            </div>
+              >
+                <StatsDots days={detail().days} active={(day) => day.messages + day.runs > 0} />
+              </StatsFigure>
+            </StatsOverview>
 
-            <section class="stats-card" aria-label={t("stats.agent.roles.title")}>
+            <StatsChartCard
+              title={t("stats.agent.daily")}
+              days={detail().days}
+              range={detail().range}
+              color={color()}
+              order={1}
+            />
+
+            <section
+              class="stats-card stats-rise"
+              style={{ "--stats-order": "2" }}
+              aria-label={t("stats.agent.roles.title")}
+            >
               <header class="stats-card-head">
-                <h2>{t("stats.agent.roles.title")}</h2>
-                <span>{t("stats.agent.roles.detail")}</span>
+                <span class="stats-card-title">
+                  <h2>{t("stats.agent.roles.title")}</h2>
+                  <span>{t("stats.agent.roles.detail")}</span>
+                </span>
               </header>
-              <ul class="stats-providers">
-                <For each={detail().roles} keyed={(role) => role.role}>
-                  {(role, index) => (
-                    <ShareRow
-                      accent={ROLE_ACCENTS[role().role]}
-                      mark={<RoleMark role={role().role} />}
-                      name={t(ROLE_LABELS[role().role])}
-                      detail={t("stats.agent.roleRow", {
-                        turns: statsCount("stats.count.turnsAll", role().turns, text),
-                        tokens: tokens(role().tokens.total),
-                        time: statsDuration(role().durationMs, text),
-                      })}
-                      share={roleShares()[index()] ?? 0}
-                      fill={role().turns / maxRole()}
-                    />
-                  )}
-                </For>
-              </ul>
+              <StatsShareTable
+                label={t("stats.agent.roles.title")}
+                head={t("stats.table.role")}
+                columns={[t("stats.table.tokens"), t("stats.table.time")]}
+                valueHead={t("stats.table.turns")}
+                empty={t("stats.providers.empty")}
+                rows={roleRows()}
+                renderMark={(id) => (isRole(id) ? <RoleMark role={id} /> : null)}
+              />
             </section>
 
-            <div class="stats-split">
-              <section class="stats-card" aria-label={t("stats.agent.providers.title")}>
-                <header class="stats-card-head">
-                  <h2>{t("stats.agent.providers.title")}</h2>
-                  <span>{t("stats.agent.providers.detail")}</span>
-                </header>
-                <Show
-                  when={providers().length > 0}
-                  fallback={<p class="stats-card-empty">{t("stats.providers.empty")}</p>}
-                >
-                  <ul class="stats-providers">
-                    <For each={providers()} keyed={(provider) => provider.provider}>
-                      {(provider, index) => (
-                        <ShareRow
-                          accent={usageSeriesColor(provider().provider)}
-                          mark={
-                            <Show when={isAgentProvider(provider().provider)} fallback={<Cpu />}>
-                              <UsageProviderMark provider={provider().provider} />
-                            </Show>
-                          }
-                          name={statsProviderName(provider().provider, t("stats.providers.local"))}
-                          detail={t("stats.agent.providerRow", {
-                            turns: statsCount("stats.count.turnsAll", provider().turns, text),
-                            tokens: tokens(provider().tokens.total),
-                          })}
-                          share={providerShares()[index()] ?? 0}
-                          fill={provider().tokens.total / maxProvider()}
-                        />
-                      )}
-                    </For>
-                  </ul>
-                </Show>
-                <Show when={models().length > 0}>
-                  <h3 class="stats-folders-title">
-                    <Cpu aria-hidden="true" />
-                    {t("stats.agent.models.title")}
-                  </h3>
-                  <ul class="stats-providers">
-                    <For each={models()} keyed={(model) => JSON.stringify([model.provider, model.model])}>
-                      {(model, index) => (
-                        <ShareRow
-                          accent={usageSeriesColor(model().provider)}
-                          mark={
-                            <Show when={resolveModelFamilyLogo(model().model, model().provider)} fallback={<Cpu />}>
-                              {(family) => <ProviderLogo provider={family()} />}
-                            </Show>
-                          }
-                          name={model().label || model().model || t("stats.models.unknown")}
-                          detail={t("stats.agent.providerRow", {
-                            turns: statsCount("stats.count.turnsAll", model().turns, text),
-                            tokens: tokens(model().tokens.total),
-                          })}
-                          share={modelShares()[index()] ?? 0}
-                          fill={model().tokens.total / maxModel()}
-                        />
-                      )}
-                    </For>
-                  </ul>
-                </Show>
-              </section>
+            <StatsTabbedCard
+              title={t("stats.providers.title")}
+              detail={t("stats.agent.providers.detail")}
+              tabsLabel={t("stats.providers.tabs")}
+              order={3}
+              tabs={[
+                { value: "providers", label: t("stats.providers.tab.providers") },
+                ...(models().length > 0 ? [{ value: "models", label: t("stats.providers.tab.models") }] : []),
+              ]}
+            >
+              {(tab) => (
+                <div class="stats-range-view" data-tab={tab()}>
+                  <Switch>
+                    <Match when={tab() === "models"}>
+                      <StatsShareTable
+                        label={t("stats.providers.tab.models")}
+                        head={t("stats.table.model")}
+                        columns={[t("stats.table.turns")]}
+                        valueHead={t("stats.table.tokens")}
+                        empty={t("stats.providers.empty")}
+                        rows={modelRows()}
+                        renderMark={(id) => <StatsModelIdMark id={id} />}
+                      />
+                    </Match>
+                    <Match when={true}>
+                      <StatsShareTable
+                        label={t("stats.providers.tab.providers")}
+                        head={t("stats.table.provider")}
+                        columns={[t("stats.table.turns")]}
+                        valueHead={t("stats.table.tokens")}
+                        empty={t("stats.providers.empty")}
+                        rows={providerRows()}
+                        renderMark={(id) => <StatsProviderMark provider={id} />}
+                      />
+                    </Match>
+                  </Switch>
+                </div>
+              )}
+            </StatsTabbedCard>
 
-              <section class="stats-card" aria-label={t("stats.agent.moments.title")}>
+            <div class="stats-split">
+              <StatsRhythmCard
+                weekdayCounts={detail().weekdayCounts}
+                hourCounts={detail().hourCounts}
+                busiest={detail().busiestWeekday}
+                peak={detail().peakHour}
+                order={4}
+              />
+              <section
+                class="stats-card stats-rise"
+                style={{ "--stats-order": "5" }}
+                aria-label={t("stats.agent.moments.title")}
+              >
                 <header class="stats-card-head">
-                  <h2>{t("stats.agent.moments.title")}</h2>
+                  <span class="stats-card-title">
+                    <h2>{t("stats.agent.moments.title")}</h2>
+                  </span>
                 </header>
-                <div class="stats-insights">
-                  <Figure
+                <div class="stats-moments">
+                  <StatsFigure
                     label={t("stats.agent.first")}
                     value={
                       detail().firstActiveAt === null
@@ -310,48 +339,17 @@ export function StatsAgentDetail(props: StatsAgentDetailProps) {
                         : format.date(detail().firstActiveAt ?? 0, MOMENT)
                     }
                   />
-                  <Figure
+                  <StatsFigure
                     label={t("stats.agent.last")}
                     value={
                       detail().lastActiveAt === null ? t("stats.none") : format.date(detail().lastActiveAt ?? 0, MOMENT)
                     }
                   />
-                  <Figure
-                    label={t("stats.agent.busiestDay")}
-                    value={
-                      detail().busiestWeekday ? statsWeekday(detail().busiestWeekday?.day ?? 0, text) : t("stats.none")
-                    }
-                    detail={
-                      detail().busiestWeekday
-                        ? statsCount("stats.count.actions", detail().busiestWeekday?.count ?? 0, text)
-                        : undefined
-                    }
-                  />
-                  <Figure
-                    label={t("stats.agent.peakHour")}
-                    value={detail().peakHour ? statsHour(detail().peakHour?.hour ?? 0, text) : t("stats.none")}
-                    detail={
-                      detail().peakHour
-                        ? statsCount("stats.count.actions", detail().peakHour?.count ?? 0, text)
-                        : undefined
-                    }
-                  />
-                  <Figure label={t("stats.agent.time")} value={statsDuration(detail().durationMs, text)} />
-                  <Figure label={t("stats.agent.skills")} value={format.number(detail().skillLoads)} />
+                  <StatsFigure label={t("stats.agent.time")} value={statsDuration(detail().durationMs, text)} />
+                  <StatsFigure label={t("stats.agent.skills")} value={format.number(detail().skillLoads)} />
                 </div>
               </section>
             </div>
-
-            <section class="stats-card" aria-label={t("stats.agent.daily")}>
-              <header class="stats-card-head">
-                <h2>{t("stats.agent.daily")}</h2>
-              </header>
-              <div class="stats-range-view" data-range={detail().range}>
-                <Show when={detail().range === "all"} fallback={<StatsBarChart days={detail().days} />}>
-                  <StatsHeatmap days={detail().days} />
-                </Show>
-              </div>
-            </section>
           </div>
         )}
       </Show>

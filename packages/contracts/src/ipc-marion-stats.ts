@@ -9,6 +9,7 @@ export const MARION_STATS_LIMITS = {
   days: 10 * 366,
   models: 8,
   folders: 5,
+  dayProviders: 32,
   name: 200,
   path: 4096,
   timeZone: 100,
@@ -25,11 +26,17 @@ export interface MarionStatsTokens {
   total: number;
 }
 
+export interface MarionStatsDayProvider {
+  provider: string;
+  tokens: number;
+}
+
 export interface MarionStatsDay {
   date: string;
   messages: number;
   runs: number;
   tokens: number;
+  providers: MarionStatsDayProvider[];
 }
 
 export interface MarionStatsAvatar {

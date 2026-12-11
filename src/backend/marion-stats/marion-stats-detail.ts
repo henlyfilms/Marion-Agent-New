@@ -15,6 +15,7 @@ import {
   type MarionStatsWrappedRow,
 } from "@marion/contracts/ipc";
 import {
+  addDayProvider,
   addTokens,
   LIVE_RUN_STATUSES,
   noTokens,
@@ -146,7 +147,7 @@ export function computeMarionAgentDetail(
   const fromDay = today - length + 1;
   const days = new Map<number, MarionStatsDay>();
   for (let day = fromDay; day <= today; day++)
-    days.set(day, { date: statsDateKey(day), messages: 0, runs: 0, tokens: 0 });
+    days.set(day, { date: statsDateKey(day), messages: 0, runs: 0, tokens: 0, providers: [] });
 
   const roles = new Map<MarionStatsRole, MarionStatsUse>(MARION_STATS_ROLES.map((role) => [role, noUse()]));
   const providers = new Map<string, MarionStatsAgentProvider>();
@@ -185,6 +186,7 @@ export function computeMarionAgentDetail(
       day.messages += fact.sent;
       day.runs += fact.turns;
       day.tokens += fact.input + fact.output;
+      addDayProvider(day, fact.provider, fact.input + fact.output);
     }
     if (active(fact)) {
       activeDays.add(when.day);
