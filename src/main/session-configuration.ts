@@ -18,6 +18,7 @@ import { inlineContentDisposition } from "./content-disposition";
 import { buildContentSecurityPolicy } from "./content-security-policy";
 import { filePreviewPages } from "./file-preview-pages";
 import { fileResponse } from "./file-response";
+import { embeddedMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { canCheckRendererPermission, canRequestRendererPermission } from "./renderer-permissions";
 import type { TeamStore } from "./team-store";
 import { isTrustedRendererUrl } from "./trusted-renderer";
@@ -40,17 +41,25 @@ export function configureContentSecurityPolicy(): void {
 }
 
 export function configureRendererPermissions(): void {
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
-    canCheckRendererPermission(permission, requestingOrigin, details),
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) =>
+    canCheckRendererPermission(permission, requestingOrigin, details, undefined, {
+      topLevelUrl: webContents?.getURL(),
+      marionCodeOrigin: embeddedMarionCodeOrigin(),
+    }),
   );
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const mediaTypes = ("mediaTypes" in details ? details.mediaTypes : undefined) ?? [];
     callback(
-      canRequestRendererPermission(permission, {
-        requestingUrl: details.requestingUrl,
-        isMainFrame: details.isMainFrame,
-        mediaTypes,
-      }),
+      canRequestRendererPermission(
+        permission,
+        {
+          requestingUrl: details.requestingUrl,
+          isMainFrame: details.isMainFrame,
+          mediaTypes,
+        },
+        undefined,
+        { topLevelUrl: webContents.getURL(), marionCodeOrigin: embeddedMarionCodeOrigin() },
+      ),
     );
   });
 }

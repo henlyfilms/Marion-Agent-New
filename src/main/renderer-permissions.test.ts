@@ -71,4 +71,62 @@ describe("renderer permissions", () => {
       ),
     ).toBe(false);
   });
+
+  describe("the embedded Marion Code frame", () => {
+    const marionCodeOrigin = "http://127.0.0.1:63911";
+    const embedded = { topLevelUrl: `${developmentUrl}/`, marionCodeOrigin };
+    const frame = (mediaTypes?: string[]) => ({
+      requestingUrl: `${marionCodeOrigin}/draft/1`,
+      isMainFrame: false,
+      ...(mediaTypes ? { mediaTypes } : {}),
+    });
+
+    it("allows clipboard writes and the microphone for the running server inside the trusted window", () => {
+      expect(canRequestRendererPermission("clipboard-sanitized-write", frame(), developmentUrl, embedded)).toBe(true);
+      expect(canRequestRendererPermission("media", frame(["audio"]), developmentUrl, embedded)).toBe(true);
+      expect(
+        canCheckRendererPermission("clipboard-sanitized-write", marionCodeOrigin, {}, developmentUrl, embedded),
+      ).toBe(true);
+      expect(
+        canCheckRendererPermission("media", marionCodeOrigin, { mediaType: "audio" }, developmentUrl, embedded),
+      ).toBe(true);
+    });
+
+    it("refuses the camera, location, clipboard reads and other permissions", () => {
+      expect(canRequestRendererPermission("media", frame(["audio", "video"]), developmentUrl, embedded)).toBe(false);
+      expect(canRequestRendererPermission("geolocation", frame(), developmentUrl, embedded)).toBe(false);
+      expect(canRequestRendererPermission("notifications", frame(), developmentUrl, embedded)).toBe(false);
+      expect(canCheckRendererPermission("clipboard-read", marionCodeOrigin, {}, developmentUrl, embedded)).toBe(false);
+      expect(
+        canCheckRendererPermission("media", marionCodeOrigin, { mediaType: "video" }, developmentUrl, embedded),
+      ).toBe(false);
+    });
+
+    it("refuses another local port, a stopped server and an untrusted top-level page", () => {
+      const otherPort = { ...frame(), requestingUrl: "http://127.0.0.1:8080/" };
+      expect(canRequestRendererPermission("clipboard-sanitized-write", otherPort, developmentUrl, embedded)).toBe(
+        false,
+      );
+      expect(
+        canRequestRendererPermission("clipboard-sanitized-write", frame(), developmentUrl, {
+          ...embedded,
+          marionCodeOrigin: null,
+        }),
+      ).toBe(false);
+      expect(
+        canRequestRendererPermission("clipboard-sanitized-write", frame(), developmentUrl, {
+          ...embedded,
+          topLevelUrl: "https://example.com/",
+        }),
+      ).toBe(false);
+      expect(
+        canRequestRendererPermission(
+          "clipboard-sanitized-write",
+          { ...frame(), isMainFrame: true },
+          developmentUrl,
+          embedded,
+        ),
+      ).toBe(false);
+    });
+  });
 });
