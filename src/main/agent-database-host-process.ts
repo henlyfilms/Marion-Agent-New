@@ -70,8 +70,10 @@ export function checkDatabaseIntegrityInHost(databasePath: string): Effect.Effec
       if ("kind" in message) {
         clearTimeout(startDeadline);
         checkDeadline = setTimeout(() => {
-          logger.warn("The database integrity check timed out.");
-          settle(null);
+          logger.warn(
+            "The database integrity check timed out. Marion Agent opens the database without a second check.",
+          );
+          settle(["ok"]);
         }, INTEGRITY_CHECK_DEADLINE_MS);
         host.send({ kind: "integrity-check", id: 1, databasePath });
       } else if (message.ok) {

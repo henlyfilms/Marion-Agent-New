@@ -200,6 +200,21 @@ function pruneForeignNodePtyPrebuilds(stageRoot: string, platformKey: string): v
   }
 }
 
+const InstalledManifestSchema = Schema.Struct({ version: Schema.String });
+const decodeInstalledManifest = Schema.decodeUnknownSync(InstalledManifestSchema);
+
+function installedVersion(name: string): string | null {
+  for (const base of [join(MARION_CODE_ROOT, "apps", "server"), MARION_CODE_ROOT]) {
+    const manifest = join(base, "node_modules", name, "package.json");
+    if (existsSync(manifest)) return decodeInstalledManifest(JSON.parse(readFileSync(manifest, "utf8"))).version;
+  }
+  return null;
+}
+
+function pinToInstalledVersions(dependencies: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(dependencies).map(([name, spec]) => [name, installedVersion(name) ?? spec]));
+}
+
 function main(): void {
   const rebuild = process.argv.includes("--rebuild");
   const rootManifest = decodePackageManifest(JSON.parse(readFileSync(join(MARION_CODE_ROOT, "package.json"), "utf8")));
@@ -220,10 +235,10 @@ function main(): void {
 
   const catalog = workspace.catalog ?? {};
   const resolvedServerDeps = resolveCatalogDependencies(serverManifest.dependencies ?? {}, catalog);
-  const externalDeps = Object.fromEntries(
-    Object.entries(resolvedServerDeps).filter(([name]) => isRuntimeExternalDependency(name)),
+  const externalDeps = pinToInstalledVersions(
+    Object.fromEntries(Object.entries(resolvedServerDeps).filter(([name]) => isRuntimeExternalDependency(name))),
   );
-  const fffNodeVersion = resolvedServerDeps["@ff-labs/fff-node"];
+  const fffNodeVersion = externalDeps["@ff-labs/fff-node"] ?? resolvedServerDeps["@ff-labs/fff-node"];
   const dependencies: Record<string, string> = {
     ...externalDeps,
     ...(fffNodeVersion ? resolveFffNativeDependencies(process.platform, process.arch, fffNodeVersion) : {}),

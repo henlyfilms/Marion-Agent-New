@@ -10,9 +10,12 @@ import {
   phoneResourceUrl,
 } from "@marion/contracts/phone-wire";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { PhoneReply } from "../trusted-ipc";
 import { phonePairingPage } from "./phone-pages";
+
+const logger = createMarionLogger("phone-server");
 
 export const PHONE_SESSION_COOKIE = "marion_phone";
 const PHONE_BRIDGE_FILE = "phone-bridge.js";
@@ -198,7 +201,9 @@ export class PhoneServer {
   async start(port: number): Promise<number> {
     if (this.#server && this.#port !== null) return this.#port;
     const socketServer = new WebSocketServer({ noServer: true, maxPayload: SOCKET_MAX_PAYLOAD });
-    socketServer.on("error", () => undefined);
+    socketServer.on("error", (error) =>
+      logger.warn("The phone connection server reported an error.", toLogValue(error)),
+    );
     const server = createServer((request, response) => {
       void this.#route(request, response).catch(() => {
         if (!response.headersSent) response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });

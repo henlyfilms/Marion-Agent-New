@@ -27,3 +27,7 @@
   its private address.
 - While Marion Code is open in Simple mode, the hidden chat no longer takes typing or keyboard focus.
 - Work cards for cloud runs no longer show the "Code" button, because their folder is not on this Mac.
+- When the database check after an unclean exit takes too long, Marion Agent no longer runs it a second
+  time on the main thread, so a large database no longer freezes the app at startup.
+- App builds now package Marion Code with the exact library versions the project lockfile installs, and
+  local builds always rebuild Marion Code first, so a build never ships an old copy.
