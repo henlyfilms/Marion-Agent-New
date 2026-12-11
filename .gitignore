@@ -34,8 +34,7 @@ storybook-static/
 Shared/
 !apps/mobile/src/shared/
 !apps/mobile/src/shared/**
-!marion-code/packages/shared/
-!marion-code/packages/shared/**
+!marion-code/**/shared/
 index-*.css
 .marion-browser-test/
 .marion-build/
