@@ -3729,6 +3729,9 @@ const withClaudeAppContext = (
   appContext: ClaudeAppContext,
   reservation: Effect.Success<ReturnType<typeof reserveClaudePdfBudget>>,
 ): SDKUserMessage => {
+  if (message.message.role !== "user") {
+    return message;
+  }
   const content = message.message.content;
   if (appContext.length === 0 || (typeof content === "string" && content.startsWith("/"))) {
     return message;
@@ -5132,7 +5135,11 @@ function claudeToolResultBlocksFromAssistantMessage(
 function claudeToolResultBlocksFromUserMessage(
   message: SDKMessage,
 ): ReadonlyArray<ClaudeToolResultContentBlock> {
-  if (message.type !== "user" || typeof message.message.content === "string") {
+  if (
+    message.type !== "user" ||
+    message.message.role !== "user" ||
+    typeof message.message.content === "string"
+  ) {
     return [];
   }
   return message.message.content.filter(isClaudeUserToolResultContentBlock);
