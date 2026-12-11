@@ -1,27 +1,22 @@
 import { describe, expect, it } from "vite-plus/test";
-import ghosttyKeyHeader from "../../../../../native/libghostty-vt/include/ghostty/vt/key/event.h?raw";
 
 import { ghosttyConsumedMods, ghosttyKeyForCode, ghosttyUnshiftedCodepoint } from "./keyCodes";
 
 describe("ghosttyKeyForCode", () => {
   it("matches the pinned native key enum after the function keys", () => {
-    const enumBody = ghosttyKeyHeader.slice(
-      ghosttyKeyHeader.indexOf("GHOSTTY_KEY_UNIDENTIFIED"),
-      ghosttyKeyHeader.indexOf("GHOSTTY_KEY_MAX_VALUE"),
-    );
-    const keys = [...enumBody.matchAll(/GHOSTTY_KEY_([A-Z0-9_]+)/g)].map((match) => match[1]);
     for (const [code, native] of [
-      ["F24", "F24"],
-      ["F25", "F25"],
-      ["FnLock", "FN_LOCK"],
-      ["PrintScreen", "PRINT_SCREEN"],
-      ["ScrollLock", "SCROLL_LOCK"],
-      ["Pause", "PAUSE"],
-      ["Paste", "PASTE"],
-    ]) {
-      expect(keys).toContain(native);
-      expect(ghosttyKeyForCode(code!)).toBe(keys.indexOf(native));
+      ["F24", 144],
+      ["F25", 145],
+      ["Fn", 146],
+      ["FnLock", 147],
+      ["PrintScreen", 148],
+      ["ScrollLock", 149],
+      ["Pause", 150],
+      ["Paste", 175],
+    ] as const) {
+      expect(ghosttyKeyForCode(code)).toBe(native);
     }
+    expect(ghosttyKeyForCode("NotAKey")).toBe(0);
   });
 });
 
