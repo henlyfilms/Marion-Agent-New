@@ -2,8 +2,10 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
-import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { MarionCodeStatus } from "@marion/contracts/ipc";
+import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactSecrets, toLogValue } from "@marion/logging";
 import { Effect } from "effect";
 
@@ -11,13 +13,14 @@ const logger = createMarionLogger("marion-code");
 
 const READY_TIMEOUT_MS = 25_000;
 const READY_POLL_INTERVAL_MS = 120;
-const OUTPUT_TAIL_LIMIT = 2_000;
+const OUTPUT_TAIL_LIMIT = 16_000;
 const STOP_TIMEOUT_MS = 8_000;
 
 export interface MarionCodeProcessHandle {
   readonly onOutput: (listener: (chunk: string) => void) => void;
   readonly onExit: (listener: (code: number | null) => void) => void;
   readonly kill: () => void;
+  readonly forceKill: () => void;
 }
 
 export type MarionCodeSpawner = (
@@ -34,6 +37,8 @@ export interface MarionCodeServiceOptions {
   readonly changed?: ((status: MarionCodeStatus) => void) | undefined;
   readonly readinessTimeoutMs?: number | undefined;
   readonly launchPath?: (() => Promise<string | null>) | undefined;
+  readonly workingDirectory?: string | undefined;
+  readonly stopTimeoutMs?: number | undefined;
 }
 
 export function resolveMarionCodeServerEntry(options: {
@@ -75,6 +80,9 @@ function spawnNodeMarionCodeServer(
         child.kill("SIGTERM");
       }
     },
+    forceKill: () => {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    },
   };
 }
 
@@ -106,6 +114,24 @@ export function withoutLegacyMarionCodeVariables(environment: NodeJS.ProcessEnv)
   );
 }
 
+const ERROR_TEXT = /((?:Uncaught )?(?:[A-Z][\w$]*)?Error(?: \[[A-Z_]+\])?: \S.*)$/;
+const FAILURE_LEVEL = /\b(?:ERROR|FATAL)\b/;
+const STACK_LINE =
+  /^(?:at |- |\^|\{|\}|\[|\]|'|Require stack:|Node\.js v|code: |requireStack: |throw |node:internal\/)/;
+
+export function describeStartupFailure(output: string): string {
+  const lines = output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const errorText = (line: string | undefined) => (line ? (ERROR_TEXT.exec(line)?.[1] ?? null) : null);
+  const loggedFailure = errorText(lines.findLast((line) => FAILURE_LEVEL.test(line) && ERROR_TEXT.test(line)));
+  if (loggedFailure) return loggedFailure;
+  const anyError = errorText(lines.findLast((line) => ERROR_TEXT.test(line)));
+  if (anyError) return anyError;
+  return lines.findLast((line) => !STACK_LINE.test(line)) ?? "";
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
 }
@@ -130,7 +156,7 @@ async function probeServerReady(baseUrl: string): Promise<boolean> {
       method: "GET",
       signal: controller.signal,
     });
-    return response.status >= 200 && response.status < 500;
+    return response.ok;
   } catch {
     return false;
   } finally {
@@ -142,9 +168,11 @@ export class MarionCodeService {
   readonly #options: MarionCodeServiceOptions;
   readonly #spawner: MarionCodeSpawner;
   readonly #readinessTimeoutMs: number;
+  readonly #stopTimeoutMs: number;
   #status: MarionCodeStatus = { state: "stopped", url: null, error: null };
   #process: MarionCodeProcessHandle | null = null;
   #pendingExit: Promise<void> | null = null;
+  #pendingHandle: MarionCodeProcessHandle | null = null;
   #startPromise: Promise<MarionCodeStatus> | null = null;
   #disposing = false;
   #generation = 0;
@@ -153,6 +181,7 @@ export class MarionCodeService {
     this.#options = options;
     this.#spawner = options.spawner ?? spawnNodeMarionCodeServer;
     this.#readinessTimeoutMs = options.readinessTimeoutMs ?? READY_TIMEOUT_MS;
+    this.#stopTimeoutMs = options.stopTimeoutMs ?? STOP_TIMEOUT_MS;
   }
 
   status(): Effect.Effect<MarionCodeStatus> {
@@ -196,8 +225,16 @@ export class MarionCodeService {
   async #waitForPreviousExit(): Promise<void> {
     const pending = this.#pendingExit;
     if (!pending) return;
-    const stopped = await waitWithTimeout(pending, STOP_TIMEOUT_MS);
-    if (!stopped) logger.warn("Marion Code process did not stop in time.", { timeoutMs: STOP_TIMEOUT_MS });
+    if (await waitWithTimeout(pending, this.#stopTimeoutMs)) return;
+    logger.warn("Marion Code process did not stop in time. Forcing it to stop.", { timeoutMs: this.#stopTimeoutMs });
+    try {
+      this.#pendingHandle?.forceKill();
+    } catch (error) {
+      logger.warn("Could not force the Marion Code process to stop.", toLogValue(error));
+    }
+    if (!(await waitWithTimeout(pending, this.#stopTimeoutMs))) {
+      logger.warn("Marion Code process is still running after a forced stop.", { timeoutMs: this.#stopTimeoutMs });
+    }
   }
 
   async #stopInternal(): Promise<void> {
@@ -240,25 +277,11 @@ export class MarionCodeService {
     const generation = ++this.#generation;
     const entryPath = this.#options.serverEntryPath;
     if (!existsSync(entryPath)) {
-      const message = "Marion Code server bundle is not built yet. Run bun run marion-code:build.";
-      logger.warn(message, { entryPath });
-      return this.#setStatus({ state: "error", url: null, error: message });
+      logger.warn("Marion Code server bundle is missing.", { entryPath });
+      return this.#setStatus({ state: "error", url: null, error: sourceText("error.app.marionCodeMissing") });
     }
 
     this.#setStatus({ state: "starting", url: null, error: null });
-
-    let port: number;
-    try {
-      port = await allocateLoopbackPort();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not allocate a local port for Marion Code.";
-      logger.warn("Failed to allocate Marion Code port.", toLogValue(error));
-      return this.#setStatus({ state: "error", url: null, error: message });
-    }
-
-    if (generation !== this.#generation || this.#disposing) {
-      return { ...this.#status };
-    }
 
     const launchPath = await this.#resolveLaunchPath();
     if (generation !== this.#generation || this.#disposing) {
@@ -266,6 +289,17 @@ export class MarionCodeService {
     }
 
     await this.#waitForPreviousExit();
+    if (generation !== this.#generation || this.#disposing) {
+      return { ...this.#status };
+    }
+
+    let port: number;
+    try {
+      port = await allocateLoopbackPort();
+    } catch (error) {
+      logger.warn("Failed to allocate Marion Code port.", toLogValue(error));
+      return this.#setStatus({ state: "error", url: null, error: sourceText("error.app.marionCodeNoPort") });
+    }
     if (generation !== this.#generation || this.#disposing) {
       return { ...this.#status };
     }
@@ -298,17 +332,17 @@ export class MarionCodeService {
     let outputTail = "";
     let exitedEarly = false;
     let exitCode: number | null = null;
-    const cwd = resolve(dirname(entryPath), "..");
+    const cwd = this.#options.workingDirectory ?? homedir();
     let handle: MarionCodeProcessHandle;
     try {
       handle = this.#spawner(entryPath, args, env, cwd);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not launch Marion Code server.";
       logger.warn("Failed to spawn Marion Code server.", toLogValue(error));
-      return this.#setStatus({ state: "error", url: null, error: message });
+      return this.#setStatus({ state: "error", url: null, error: sourceText("error.app.marionCodeLaunchFailed") });
     }
 
     this.#process = handle;
+    this.#pendingHandle = handle;
     let markExited: () => void = () => undefined;
     const exited = new Promise<void>((resolveExit) => {
       markExited = resolveExit;
@@ -323,6 +357,7 @@ export class MarionCodeService {
       markExited();
       if (this.#pendingExit === exited) {
         this.#pendingExit = null;
+        this.#pendingHandle = null;
       }
       if (this.#process === handle) {
         this.#process = null;
@@ -331,8 +366,8 @@ export class MarionCodeService {
       if (this.#status.state === "ready") {
         const message =
           code === 0
-            ? "Marion Code server stopped."
-            : `Marion Code server exited unexpectedly (code ${String(code ?? "unknown")}).`;
+            ? sourceText("error.app.marionCodeStopped")
+            : sourceText("error.app.marionCodeCrashed", { code: String(code ?? "?") });
         logger.warn("Marion Code server exited.", { code });
         this.#setStatus({ state: "error", url: null, error: message });
       }
@@ -345,10 +380,11 @@ export class MarionCodeService {
         return { ...this.#status };
       }
       if (exitedEarly) {
-        const detail = outputTail.trim().split("\n").at(-1) ?? "";
+        const detail = describeStartupFailure(outputTail);
+        const code = String(exitCode ?? "?");
         const message = detail
-          ? `Marion Code server exited before becoming ready (code ${String(exitCode ?? "unknown")}): ${detail}`
-          : `Marion Code server exited before becoming ready (code ${String(exitCode ?? "unknown")}).`;
+          ? sourceText("error.app.marionCodeExitedDuringStart", { code, detail })
+          : sourceText("error.app.marionCodeExitedDuringStartNoDetail", { code });
         logger.warn("Marion Code server exited during startup.", { exitCode, outputTail: outputTail.trim() });
         return this.#setStatus({ state: "error", url: null, error: message });
       }
@@ -356,6 +392,7 @@ export class MarionCodeService {
         if (generation !== this.#generation || this.#disposing) {
           return { ...this.#status };
         }
+        if (exitedEarly) continue;
         const embeddedUrl = `${baseUrl}/?embedded=marion-agent#token=${token}`;
         logger.info("Marion Code server is ready.", { port });
         return this.#setStatus({ state: "ready", url: embeddedUrl, error: null });
@@ -367,8 +404,7 @@ export class MarionCodeService {
       handle.kill();
       this.#process = null;
     }
-    const message = "Marion Code server timed out while starting.";
-    logger.warn(message, { port, outputTail: outputTail.trim() });
-    return this.#setStatus({ state: "error", url: null, error: message });
+    logger.warn("Marion Code server timed out while starting.", { port, outputTail: outputTail.trim() });
+    return this.#setStatus({ state: "error", url: null, error: sourceText("error.app.marionCodeTimedOut") });
   }
 }

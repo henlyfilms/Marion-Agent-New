@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  describeStartupFailure,
   type MarionCodeProcessHandle,
   MarionCodeService,
   type MarionCodeSpawner,
@@ -15,9 +16,47 @@ interface FakeServer {
   readonly id: number;
   alive: boolean;
   spawnedWhileOtherAlive: boolean;
+  forceKilled?: boolean;
 }
 
-function fakeSpawner(options: { readonly ready: boolean; readonly exitDelayMs: number }) {
+function crashingSpawner(output: string, code: number): MarionCodeSpawner {
+  return () => {
+    let outputListener: (chunk: string) => void = () => undefined;
+    let exitListener: (code: number | null) => void = () => undefined;
+    setTimeout(() => {
+      outputListener(output);
+      exitListener(code);
+    }, 20);
+    return {
+      onOutput: (listener) => {
+        outputListener = listener;
+      },
+      onExit: (listener) => {
+        exitListener = listener;
+      },
+      kill: () => undefined,
+      forceKill: () => undefined,
+    };
+  };
+}
+
+const MISSING_PACKAGE_CRASH = [
+  "[23:21:30.664] INFO (#184):",
+  "  InterruptError: All fibers interrupted without error",
+  "      at CodexDriver.create (file:///app/dist/runtimeLayer.mjs:19:9642)",
+  "[23:21:30.692] ERROR (#2): Error: Cannot find module 'undici'",
+  "Require stack:",
+  "- /app/dist/outboundHttp-CBZg_zqp.mjs",
+  "    at Module._resolveFilename (node:internal/modules/cjs/loader:1571:15)",
+  "    at loadUndici (file:///app/dist/outboundHttp-CBZg_zqp.mjs:3:154)",
+  "",
+].join("\n");
+
+function fakeSpawner(options: {
+  readonly ready: boolean;
+  readonly exitDelayMs: number;
+  readonly ignoresTerminate?: boolean;
+}) {
   const servers: FakeServer[] = [];
   const environments: NodeJS.ProcessEnv[] = [];
   const spawner: MarionCodeSpawner = (_entry, args, env): MarionCodeProcessHandle => {
@@ -36,19 +75,26 @@ function fakeSpawner(options: { readonly ready: boolean; readonly exitDelayMs: n
     }
     const exitListeners: Array<(code: number | null) => void> = [];
     let killed = false;
+    const stop = (code: number | null) => {
+      if (killed) return;
+      killed = true;
+      setTimeout(() => {
+        http?.close();
+        server.alive = false;
+        for (const listener of exitListeners) listener(code);
+      }, options.exitDelayMs);
+    };
     return {
       onOutput: () => undefined,
       onExit: (listener) => {
         exitListeners.push(listener);
       },
       kill: () => {
-        if (killed) return;
-        killed = true;
-        setTimeout(() => {
-          http?.close();
-          server.alive = false;
-          for (const listener of exitListeners) listener(0);
-        }, options.exitDelayMs);
+        if (!options.ignoresTerminate) stop(0);
+      },
+      forceKill: () => {
+        server.forceKilled = true;
+        stop(null);
       },
     };
   };
@@ -122,6 +168,71 @@ describe("MarionCodeService", () => {
     expect(env.MARION_CODE_NO_BROWSER).toBe("true");
     expect(env.MARION_CODE_DEV_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
     expect(Object.keys(env).filter((name) => /^T3(?:CODE)?_/.test(name))).toEqual([]);
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("reports the error line, not the last stack frame, when the server exits during startup", async () => {
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: crashingSpawner(MISSING_PACKAGE_CRASH, 1),
+    });
+    const status = await Effect.runPromise(service.ensureStarted());
+    expect(status.state).toBe("error");
+    expect(status.error).toBe("Marion Code stopped while it started (code 1): Error: Cannot find module 'undici'");
+  });
+
+  it("finds the error in uncaught Node output and falls back to the last plain line", () => {
+    expect(
+      describeStartupFailure(
+        [
+          "node:internal/modules/esm/resolve:1",
+          "  throw err;",
+          "  ^",
+          "",
+          "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'zod' imported from /app/dist/bin.mjs",
+          "    at packageResolve (node:internal/modules/esm/resolve:1:1)",
+          "{",
+          "  code: 'ERR_MODULE_NOT_FOUND'",
+          "}",
+          "",
+          "Node.js v24.22.3",
+        ].join("\n"),
+      ),
+    ).toBe("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'zod' imported from /app/dist/bin.mjs");
+    expect(describeStartupFailure("Listening failed: port in use\n")).toBe("Listening failed: port in use");
+    expect(describeStartupFailure("")).toBe("");
+  });
+
+  it("forces a server that ignores the stop request to exit before a restart", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 10, ignoresTerminate: true });
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      stopTimeoutMs: 100,
+    });
+    expect((await Effect.runPromise(service.ensureStarted())).state).toBe("ready");
+    expect((await Effect.runPromise(service.restart())).state).toBe("ready");
+    expect(fake.servers[0]?.forceKilled).toBe(true);
+    expect(fake.servers[1]?.spawnedWhileOtherAlive).toBe(false);
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("starts the server in the given working folder, not in the app bundle", async () => {
+    const folders: string[] = [];
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 0 });
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      workingDirectory: dir,
+      spawner: (entryPath, args, env, cwd) => {
+        folders.push(cwd);
+        return fake.spawner(entryPath, args, env, cwd);
+      },
+    });
+    await Effect.runPromise(service.ensureStarted());
+    expect(folders).toEqual([dir]);
     await Effect.runPromise(service.dispose());
   });
 

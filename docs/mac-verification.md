@@ -449,6 +449,9 @@ restarts and is replaced. These checks stay for the owner's Mac:
       `~/Library/Application Support/Marion Agent Next/marion-code`, and leaves no orphan server
       process after quitting Marion Agent.
 - [ ] Open the installed app from the Dock. Marion Code starts, and Codex and Claude show as set up.
+- [ ] Run `bun scripts/marion-code-e2e.ts "--runtime-root=dist/mac-arm64/Marion Agent.app/Contents/Resources/marion-code"`
+      after a package build. It starts the packaged server with Electron's Node from a copy outside
+      the repository, so a package that the app needs but the build left out makes it fail.
 - [ ] In Marion Code, click Restart on an error card. The server restarts without an "already
       running" error.
 - [ ] In Simple mode, open and close Marion Code. No black bar stays at the top of the window, and

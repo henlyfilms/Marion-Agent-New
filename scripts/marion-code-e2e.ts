@@ -1,11 +1,73 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { Effect } from "effect";
-import { MarionCodeService, resolveMarionCodeServerEntry } from "../src/main/marion-code/marion-code-service";
+import {
+  MarionCodeService,
+  type MarionCodeSpawner,
+  resolveMarionCodeServerEntry,
+} from "../src/main/marion-code/marion-code-service";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const REPORT_PATH = join(ROOT, ".marion-build", "marion-code-e2e-report.json");
+const STAGED_FLAG = "--staged";
+const RUNTIME_ROOT_PREFIX = "--runtime-root=";
+const staged = process.argv.includes(STAGED_FLAG) || process.argv.some((arg) => arg.startsWith(RUNTIME_ROOT_PREFIX));
+const REPORT_PATH = join(
+  ROOT,
+  ".marion-build",
+  staged ? "marion-code-staged-e2e-report.json" : "marion-code-e2e-report.json",
+);
+
+function requestedRuntimeRoot(): string {
+  const argument = process.argv.find((arg) => arg.startsWith(RUNTIME_ROOT_PREFIX));
+  return argument ? resolve(argument.slice(RUNTIME_ROOT_PREFIX.length)) : join(ROOT, ".marion-build", "marion-code");
+}
+
+function electronBinary(): string {
+  const path = createRequire(import.meta.url)("electron");
+  if (typeof path !== "string" || !existsSync(path)) throw new Error("The Electron binary is not installed.");
+  return path;
+}
+
+function copyRuntimeOutsideRepository(runtimeRoot: string, scratch: string): string {
+  if (!existsSync(join(runtimeRoot, "dist", "bin.mjs"))) {
+    throw new Error(`No staged Marion Code runtime at ${runtimeRoot}. Run bun run marion-code:stage.`);
+  }
+  const target = join(scratch, "marion-code");
+  const copy = spawnSync(
+    "cp",
+    process.platform === "darwin" ? ["-cR", runtimeRoot, target] : ["-R", runtimeRoot, target],
+  );
+  if (copy.status !== 0) throw new Error(`Could not copy the staged runtime: ${copy.stderr.toString()}`);
+  const outside = relative(realpathSync(ROOT), realpathSync(target));
+  if (!outside.startsWith("..")) throw new Error("The staged runtime copy must be outside the repository.");
+  return join(target, "dist", "bin.mjs");
+}
+
+const spawnWithElectronNode: MarionCodeSpawner = (entryPath, args, env, cwd) => {
+  const child: ChildProcess = spawn(electronBinary(), [entryPath, ...args], {
+    cwd,
+    env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return {
+    onOutput: (listener) => {
+      child.stdout?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
+      child.stderr?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
+    },
+    onExit: (listener) => {
+      child.once("exit", (code) => listener(code));
+    },
+    kill: () => {
+      if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
+    },
+    forceKill: () => {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    },
+  };
+};
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -20,17 +82,22 @@ function readAuthenticated(payload: unknown): boolean | undefined {
 }
 
 async function run(): Promise<void> {
-  const dataDir = mkdtempSync(join(tmpdir(), "marion-code-e2e-"));
-  const serverEntryPath = resolveMarionCodeServerEntry({
-    isPackaged: false,
-    resourcesPath: join(ROOT, ".marion-build"),
-    sourceRoot: ROOT,
-  });
+  const scratch = mkdtempSync(join(tmpdir(), "marion-code-e2e-"));
+  const dataDir = join(scratch, "data");
+  mkdirSync(dataDir);
+  const serverEntryPath = staged
+    ? copyRuntimeOutsideRepository(requestedRuntimeRoot(), scratch)
+    : resolveMarionCodeServerEntry({
+        isPackaged: false,
+        resourcesPath: join(ROOT, ".marion-build"),
+        sourceRoot: ROOT,
+      });
 
   const observedStates: string[] = [];
   const service = new MarionCodeService({
     dataDir,
     serverEntryPath,
+    ...(staged ? { spawner: spawnWithElectronNode } : {}),
     changed: (status) => {
       observedStates.push(status.state);
     },
@@ -101,6 +168,7 @@ async function run(): Promise<void> {
 
     const report = {
       ok: true,
+      runtime: staged ? "staged runtime under Electron's Node, outside the repository" : "source build",
       coldStartMs,
       restartMs,
       observedStates,
@@ -116,7 +184,7 @@ async function run(): Promise<void> {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } finally {
     await Effect.runPromise(service.dispose());
-    rmSync(dataDir, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
   }
 }
 

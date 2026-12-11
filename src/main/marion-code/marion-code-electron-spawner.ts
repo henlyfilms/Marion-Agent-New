@@ -24,5 +24,8 @@ export const spawnElectronMarionCodeServer: MarionCodeSpawner = (
     kill: () => {
       child.kill();
     },
+    forceKill: () => {
+      if (child.pid !== undefined) process.kill(child.pid, "SIGKILL");
+    },
   };
 };

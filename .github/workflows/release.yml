@@ -65,6 +65,7 @@ jobs:
           bun run voice:prepare-runtime
           bun run prepare:cua-driver
           bun run marion-code:stage
+          bun run test:marion-code:staged
           bun run build
           log="$RUNNER_TEMP/electron-builder-mac.log"
           for attempt in 1 2 3; do
@@ -92,6 +93,7 @@ jobs:
           grep -F "version: $VERSION" dist/latest-mac.yml
           bun run verify:update-artifacts macos
           bun run verify:package
+          bun scripts/marion-code-e2e.ts "--runtime-root=$app/Contents/Resources/marion-code"
 
       - name: Test an in-app update install
         if: github.event_name == 'pull_request'

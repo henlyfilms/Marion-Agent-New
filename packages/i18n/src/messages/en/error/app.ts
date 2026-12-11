@@ -9,4 +9,13 @@ export const messages = defineMessages("error.app", {
   "error.app.secretStorageUnavailable": "System secret storage is unavailable.",
   "error.app.windowBlockedBySecuritySoftware":
     "Security software on this computer probably stopped the Marion Agent window. In your security software, for example Kaspersky, add Marion Agent.exe as a trusted application. Then start Marion Agent again.",
+  "error.app.marionCodeMissing":
+    "Marion Code is missing from this copy of Marion Agent. Install the latest Marion Agent update.",
+  "error.app.marionCodeNoPort": "Marion Code could not get a local port. Restart Marion Code.",
+  "error.app.marionCodeLaunchFailed": "Marion Code could not open. Restart Marion Code.",
+  "error.app.marionCodeExitedDuringStart": "Marion Code stopped while it started (code {code}): {detail}",
+  "error.app.marionCodeExitedDuringStartNoDetail": "Marion Code stopped while it started (code {code}).",
+  "error.app.marionCodeStopped": "Marion Code stopped. Restart Marion Code to continue.",
+  "error.app.marionCodeCrashed": "Marion Code stopped unexpectedly (code {code}). Restart Marion Code to continue.",
+  "error.app.marionCodeTimedOut": "Marion Code took too long to start. Restart Marion Code.",
 });
