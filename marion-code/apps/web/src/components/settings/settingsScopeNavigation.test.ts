@@ -69,6 +69,8 @@ function createSettingsRouter(initialEntry = "/settings/general") {
       legacyProject,
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    isServer: false,
+    origin: "http://localhost",
   });
 }
 
