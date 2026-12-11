@@ -33,3 +33,4 @@
   local builds always rebuild Marion Code first, so a build never ships an old copy.
 - Cursor is no longer a provider. Agents that used Cursor now use Codex GPT-6.2 Sol at Medium effort
   and follow your default model. Your past Cursor chats stay readable.
+- Cursor is no longer a provider in Marion Code. The packaged app no longer includes the Cursor SDK.
