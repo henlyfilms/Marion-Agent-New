@@ -1190,6 +1190,17 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const handoff = yield* HandoffGit.HandoffGit;
+        const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-handoff-home-" });
+        yield* fileSystem.writeFileString(path.join(home, "gitconfig"), "");
+        const env = process.env;
+        const previousGlobal = env.GIT_CONFIG_GLOBAL;
+        env.GIT_CONFIG_GLOBAL = path.join(home, "gitconfig");
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (previousGlobal === undefined) delete env.GIT_CONFIG_GLOBAL;
+            else env.GIT_CONFIG_GLOBAL = previousGlobal;
+          }),
+        );
         const { laptop, box, outDir, root } = yield* repos;
         const pointer = (digit: string) =>
           `version https://git-lfs.github.com/spec/v1\noid sha256:${digit.repeat(64)}\nsize 123\n`;

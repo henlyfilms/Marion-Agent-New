@@ -618,6 +618,7 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       const b = yield* serveBox(seen, linkSession);
       const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "full-access");
+      yield* b.settings.updateSettings({ defaultRuntimeMode: "full-access" });
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
       const codex = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
       const launch = (caller: string, args: Record<string, unknown> = {}) =>
