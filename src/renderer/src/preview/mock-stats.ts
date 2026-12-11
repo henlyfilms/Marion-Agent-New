@@ -372,10 +372,7 @@ function splitTokens(total: number, share: number) {
   return { input, output: part - input, total: part };
 }
 
-export function mockAgentDetail(
-  input: MarionStatsAgentInput,
-  agents: readonly MockStatsAgent[],
-): MarionStatsAgentDetail {
+function mockAgentDetail(input: MarionStatsAgentInput, agents: readonly MockStatsAgent[]): MarionStatsAgentDetail {
   const summary = mockStatsSummary(input, agents);
   const row = summary.agents.find((agent) => agent.key === input.key);
   const index = Math.max(
@@ -446,7 +443,7 @@ export function mockAgentDetail(
   };
 }
 
-export function mockWrapped(input: MarionStatsWrappedInput, agents: readonly MockStatsAgent[]): MarionStatsWrapped {
+function mockWrapped(input: MarionStatsWrappedInput, agents: readonly MockStatsAgent[]): MarionStatsWrapped {
   const summary = mockStatsSummary({ range: "all", timeZone: input.timeZone }, agents);
   const days = summary.days.filter((day) => day.date >= input.from && day.date <= input.to);
   const local = summary.agents.filter((agent) => !agent.imported);

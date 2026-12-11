@@ -5,7 +5,7 @@ export interface SidebarActivitySource {
   at: string | null | undefined;
 }
 
-export function sidebarChatActivity(at: string | null | undefined): number {
+function sidebarChatActivity(at: string | null | undefined): number {
   const time = at ? Date.parse(at) : Number.NaN;
   return Number.isNaN(time) ? 0 : time;
 }

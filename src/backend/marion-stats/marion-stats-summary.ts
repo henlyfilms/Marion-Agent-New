@@ -25,7 +25,7 @@ export interface StatsIdentity {
   imported: boolean;
 }
 
-export type StatsTurnRole = "chat" | "reporter";
+type StatsTurnRole = "chat" | "reporter";
 
 export interface StatsMessage {
   agent: string;
@@ -52,7 +52,7 @@ export interface StatsUsage {
   durationMs: number | null;
 }
 
-export interface StatsSkillLoad {
+interface StatsSkillLoad {
   agent: string;
   at: number;
   provider: string;

@@ -54,7 +54,7 @@ function kindLabel(t: AppTranslate, kind: ToolKind, count: number): string {
 
 const VISIBLE_BLOCKS = 8;
 
-export function workRunActivityBlocks(activity: readonly ConversationWorkRunActivity[]): WorkRunActivityBlock[] {
+function workRunActivityBlocks(activity: readonly ConversationWorkRunActivity[]): WorkRunActivityBlock[] {
   const blocks: WorkRunActivityBlock[] = [];
   for (const entry of activity) {
     if (entry.kind === "note") {
@@ -68,7 +68,7 @@ export function workRunActivityBlocks(activity: readonly ConversationWorkRunActi
   return blocks;
 }
 
-export function workRunToolsSummary(entries: readonly ConversationWorkRunActivity[], t: AppTranslate): string {
+function workRunToolsSummary(entries: readonly ConversationWorkRunActivity[], t: AppTranslate): string {
   const counts = new Map<ToolKind, number>();
   for (const entry of entries) if (entry.kind !== "note") counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1);
   return KIND_ORDER.flatMap((kind) => {

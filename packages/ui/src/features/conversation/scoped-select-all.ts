@@ -4,13 +4,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
-export function isSelectAllShortcut(event: KeyboardEvent): boolean {
+function isSelectAllShortcut(event: KeyboardEvent): boolean {
   return (
     (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.key === "a" || event.key === "A")
   );
 }
 
-export function selectContentsOf(element: Element): void {
+function selectContentsOf(element: Element): void {
   const selection = element.ownerDocument.getSelection();
   if (!selection) return;
   const range = element.ownerDocument.createRange();

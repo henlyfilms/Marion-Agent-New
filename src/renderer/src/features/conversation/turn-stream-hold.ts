@@ -2,7 +2,7 @@ import type { AgentMessage } from "@marion/ui/data";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 
 const STALE_STREAM_MS = 3_000;
-export const QUIET_STREAM_RELEASE_MS = 6_000;
+const QUIET_STREAM_RELEASE_MS = 6_000;
 
 export function heldWhileWritten(message: AgentMessage): boolean {
   return (
@@ -44,7 +44,7 @@ export function createTurnStreamHold(
     !quiet.released(message);
 }
 
-export function createQuietStreamRelease(now: () => number = Date.now) {
+function createQuietStreamRelease(now: () => number = Date.now) {
   const [tick, setTick] = createSignal(0);
   const seen = new Map<string, { length: number; at: number }>();
   let timer: ReturnType<typeof setTimeout> | undefined;

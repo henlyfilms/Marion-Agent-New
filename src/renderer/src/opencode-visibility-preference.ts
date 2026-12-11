@@ -8,7 +8,7 @@ const NONE: readonly AgentProviderId[] = [];
 
 let unsavedPreference: boolean | undefined;
 
-export function readShowOpenCode(): boolean {
+function readShowOpenCode(): boolean {
   if (unsavedPreference !== undefined) return unsavedPreference;
   try {
     return window.localStorage.getItem(SHOW_OPENCODE_STORAGE_KEY) === "true";
