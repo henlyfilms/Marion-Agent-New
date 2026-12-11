@@ -484,10 +484,11 @@ it.live("a load that cannot find a helper counts it among the files it imports",
         NodeFS.writeFileSync(NodePath.join(helpers, "value.ts"), 'export const value = "ready";\\n');
         const found = new Set();
         const loaded = yield* loadDefinitions(file, 2, found);
+        const folder = NodeFS.realpathSync(NodePath.dirname(file));
         return [
           failed._tag,
-          [...missing].map((path) => NodePath.relative(NodePath.dirname(file), path)),
-          [...found].map((path) => NodePath.relative(NodePath.dirname(file), path)),
+          [...missing].map((path) => NodePath.relative(folder, path)),
+          [...found].map((path) => NodePath.relative(folder, path)),
           loaded.length,
         ];
       });
