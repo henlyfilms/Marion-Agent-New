@@ -1,5 +1,6 @@
 import type { MarionCodeStatus } from "@marion/contracts/ipc";
 import { createStore, onCleanup, untrack } from "solid-js";
+import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { marionCodePort } from "./marion-code-port";
 
@@ -26,30 +27,36 @@ const context = createSimpleContext({
       workspaceSeq: 0,
     });
 
+    const platform = usePlatform();
+    const available =
+      platform.chatWindow === null &&
+      !platform.landingPreview &&
+      document.documentElement.dataset.marionPhone === undefined;
     const port = marionCodePort();
     let disposed = false;
 
-    const unsubscribe = port.onChanged((next) => {
-      if (disposed) return;
-      setState((draft) => {
-        draft.status = next;
+    if (available) {
+      const unsubscribe = port.onChanged((next) => {
+        if (disposed) return;
+        setState((draft) => {
+          draft.status = next;
+        });
       });
-    });
+      onCleanup(unsubscribe);
+      void port
+        .getStatus()
+        .then((initial) => {
+          if (disposed) return;
+          setState((draft) => {
+            draft.status = initial;
+          });
+        })
+        .catch(() => undefined);
+    }
 
     onCleanup(() => {
       disposed = true;
-      unsubscribe();
     });
-
-    void port
-      .getStatus()
-      .then((initial) => {
-        if (disposed) return;
-        setState((draft) => {
-          draft.status = initial;
-        });
-      })
-      .catch(() => undefined);
 
     async function ensureStarted(): Promise<void> {
       try {
@@ -68,6 +75,7 @@ const context = createSimpleContext({
     }
 
     function openMarionCode(folder?: string | null): void {
+      if (!available) return;
       const normalizedFolder = folder?.trim() || null;
       setState((draft) => {
         draft.open = true;
@@ -128,6 +136,7 @@ const context = createSimpleContext({
     }
 
     return {
+      available,
       open: () => state.open,
       everOpened: () => state.everOpened,
       status: () => state.status,
@@ -148,7 +157,8 @@ export const useMarionCode = context.use;
 
 export function useOptionalMarionCode() {
   try {
-    return context.use();
+    const marionCode = context.use();
+    return marionCode.available ? marionCode : null;
   } catch {
     return null;
   }

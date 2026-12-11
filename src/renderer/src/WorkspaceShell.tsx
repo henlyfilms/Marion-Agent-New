@@ -205,7 +205,7 @@ export function WorkspaceShell(props: {
         return true;
       },
       toggleMarionCode: () => {
-        if (platform.landingPreview) return false;
+        if (!marionCode.available) return false;
         marionCode.toggleMarionCode();
         return true;
       },
@@ -304,6 +304,7 @@ export function WorkspaceShell(props: {
         }
       >
         <SimpleWorkspaceShell
+          hiddenBehindMarionCode={marionCode.open()}
           account={props.account}
           windowPage={windowPage.page()}
           initialLoading={!serversLoaded() || !scope.connection.synced}
@@ -330,7 +331,7 @@ export function WorkspaceShell(props: {
         ]}
       >
         <WorkspaceModes />
-        <Show when={!chatWindow && !platform.landingPreview}>
+        <Show when={marionCode.available}>
           <MarionCodeWorkspace simpleMode={simpleMode()} />
         </Show>
         <Show when={loadingCover()}>{connectionNotice(true)}</Show>

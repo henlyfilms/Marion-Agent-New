@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 
-const MAIN_SEND_CALLEES = ["sendToRenderer"];
+const MAIN_SEND_CALLEES = ["sendToRenderer", "sendToDesktopRenderer"];
 const PRELOAD_INVOKE_CALLEES = ["ipcRenderer.invoke", "invokeAgentForServer"];
 const PRELOAD_SUBSCRIBE_CALLEES = ["ipcRenderer.on", "ipcRenderer.once", "listen"];
 const PRELOAD_UNSUBSCRIBE_CALLEES = ["ipcRenderer.removeListener", "ipcRenderer.off"];
@@ -16,7 +16,7 @@ const PRELOAD_GROUP_CALLEES = ["bridgeGroup"];
 const requestChannels = channelsOfKind("request");
 const eventChannels = channelsOfKind("event");
 
-const CHANNEL_AFTER_RECIPIENT = ["sendToRenderer", "invokeAgentForServer"];
+const CHANNEL_AFTER_RECIPIENT = ["sendToRenderer", "sendToDesktopRenderer", "invokeAgentForServer"];
 
 const CHANNEL_ARGUMENT_POSITION: ReadonlyMap<string, number> = new Map(
   [

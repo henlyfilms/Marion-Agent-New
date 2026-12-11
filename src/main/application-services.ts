@@ -341,7 +341,7 @@ import {
 } from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
-import { sendToRenderer, setRendererMirror } from "./renderer-ipc";
+import { sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
 import { RequestedUpdate } from "./requested-update";
 import { ResourceMonitor } from "./resource-monitor";
 import { StatementTimings } from "./resource-summary";
@@ -2452,7 +2452,7 @@ export async function createApplicationServices({
     launchPath: () => Effect.runPromise(agentLaunchPath()),
     changed: (status) => {
       for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
+        sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
     },
   });
   teardown.push(TEARDOWN_ORDER.marionCode, "Marion Code", async () => {

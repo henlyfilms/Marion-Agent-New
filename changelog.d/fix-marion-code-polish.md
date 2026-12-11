@@ -22,3 +22,8 @@
   half of the chat area and pushed the chat to the side.
 - Agents now always ask before a `find` command deletes files outside their workspace, also when it
   uses `--`, combined flags such as `-Lx`, or `-exec /bin/rm`, `-execdir unlink` or `-ok rm`.
+- Marion Code opens only in the main Mac window. Chat windows and the phone no longer show its button,
+  so a chat window can no longer lock itself, and the phone can no longer start Marion Code or receive
+  its private address.
+- While Marion Code is open in Simple mode, the hidden chat no longer takes typing or keyboard focus.
+- Work cards for cloud runs no longer show the "Code" button, because their folder is not on this Mac.

@@ -104,7 +104,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       hidden={props.hidden}
       current={current()}
       marionCodeOpen={marionCode.open()}
-      onToggleMarionCode={platform.landingPreview ? undefined : () => marionCode.toggleMarionCode()}
+      onToggleMarionCode={marionCode.available ? () => marionCode.toggleMarionCode() : undefined}
       pinned={layout.railPinned()}
       onPinChange={layout.setRailPinned}
       usageRows={usageRows()}
