@@ -1,0 +1,139 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  type MarionCodeProcessHandle,
+  MarionCodeService,
+  type MarionCodeSpawner,
+  withoutLegacyMarionCodeVariables,
+} from "./marion-code-service";
+
+interface FakeServer {
+  readonly id: number;
+  alive: boolean;
+  spawnedWhileOtherAlive: boolean;
+}
+
+function fakeSpawner(options: { readonly ready: boolean; readonly exitDelayMs: number }) {
+  const servers: FakeServer[] = [];
+  const environments: NodeJS.ProcessEnv[] = [];
+  const spawner: MarionCodeSpawner = (_entry, args, env): MarionCodeProcessHandle => {
+    environments.push(env);
+    const server: FakeServer = {
+      id: servers.length + 1,
+      alive: true,
+      spawnedWhileOtherAlive: servers.some((other) => other.alive),
+    };
+    servers.push(server);
+    const port = Number(args[args.indexOf("--port") + 1]);
+    let http: Server | null = null;
+    if (options.ready) {
+      http = createServer((_request, response) => response.end("ok"));
+      http.listen(port, "127.0.0.1");
+    }
+    const exitListeners: Array<(code: number | null) => void> = [];
+    let killed = false;
+    return {
+      onOutput: () => undefined,
+      onExit: (listener) => {
+        exitListeners.push(listener);
+      },
+      kill: () => {
+        if (killed) return;
+        killed = true;
+        setTimeout(() => {
+          http?.close();
+          server.alive = false;
+          for (const listener of exitListeners) listener(0);
+        }, options.exitDelayMs);
+      },
+    };
+  };
+  return { spawner, servers, environments };
+}
+
+describe("MarionCodeService", () => {
+  let dir: string;
+  let entry: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "marion-code-service-"));
+    entry = join(dir, "bin.mjs");
+    writeFileSync(entry, "");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("waits for the old server to exit before a restart starts a new one", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 150 });
+    const service = new MarionCodeService({ dataDir: dir, serverEntryPath: entry, spawner: fake.spawner });
+    expect((await Effect.runPromise(service.ensureStarted())).state).toBe("ready");
+    expect((await Effect.runPromise(service.restart())).state).toBe("ready");
+    expect(fake.servers).toHaveLength(2);
+    expect(fake.servers[1]?.spawnedWhileOtherAlive).toBe(false);
+    await Effect.runPromise(service.dispose());
+    expect(fake.servers.every((server) => !server.alive)).toBe(true);
+  });
+
+  it("waits for a timed-out server to exit before the next start", async () => {
+    const fake = fakeSpawner({ ready: false, exitDelayMs: 150 });
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      readinessTimeoutMs: 200,
+    });
+    expect((await Effect.runPromise(service.ensureStarted())).state).toBe("error");
+    expect(fake.servers[0]?.alive).toBe(true);
+    expect((await Effect.runPromise(service.ensureStarted())).state).toBe("error");
+    expect(fake.servers[1]?.spawnedWhileOtherAlive).toBe(false);
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("leaves one live server when a restart and an open overlap", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 150 });
+    const service = new MarionCodeService({ dataDir: dir, serverEntryPath: entry, spawner: fake.spawner });
+    await Effect.runPromise(service.ensureStarted());
+    const results = await Promise.all([
+      Effect.runPromise(service.restart()),
+      Effect.runPromise(service.ensureStarted()),
+      Effect.runPromise(service.restart()),
+    ]);
+    const status = await Effect.runPromise(service.status());
+    expect(status.state).toBe("ready");
+    expect(results.at(-1)?.state).toBe("ready");
+    expect(fake.servers.filter((server) => server.alive)).toHaveLength(1);
+    expect(fake.servers.every((server) => !server.spawnedWhileOtherAlive)).toBe(true);
+    await Effect.runPromise(service.dispose());
+    expect(fake.servers.every((server) => !server.alive)).toBe(true);
+  });
+
+  it("starts the server with Marion Code variables, no legacy variables and no telemetry", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 0 });
+    const service = new MarionCodeService({ dataDir: dir, serverEntryPath: entry, spawner: fake.spawner });
+    await Effect.runPromise(service.ensureStarted());
+    const env = fake.environments[0] ?? {};
+    expect(env.MARION_CODE_TELEMETRY_ENABLED).toBe("false");
+    expect(env.MARION_CODE_NO_BROWSER).toBe("true");
+    expect(env.MARION_CODE_DEV_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
+    expect(Object.keys(env).filter((name) => /^T3(?:CODE)?_/.test(name))).toEqual([]);
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("removes inherited legacy variables", () => {
+    expect(
+      withoutLegacyMarionCodeVariables({
+        T3CODE_HOME: "/legacy",
+        T3_CODE_PORT: "1",
+        T3_MCP_URL: "http://legacy",
+        MARION_CODE_HOME: "/current",
+        PATH: "/bin",
+      }),
+    ).toEqual({ MARION_CODE_HOME: "/current", PATH: "/bin" });
+  });
+});

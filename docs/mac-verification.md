@@ -448,4 +448,11 @@ restarts and is replaced. These checks stay for the owner's Mac:
       `utilityProcess.fork` with `runAsNode: false`, stores data under
       `~/Library/Application Support/Marion Agent Next/marion-code`, and leaves no orphan server
       process after quitting Marion Agent.
+- [ ] Open the installed app from the Dock. Marion Code starts, and Codex and Claude show as set up.
+- [ ] In Marion Code, click Restart on an error card. The server restarts without an "already
+      running" error.
+- [ ] In Simple mode, open and close Marion Code. No black bar stays at the top of the window, and
+      the Back button does not cover the window buttons or Marion Code controls.
+- [ ] In Simple mode, collapse and expand the sidebar, then open the side panel. The message box
+      fills the chat column each time.
 

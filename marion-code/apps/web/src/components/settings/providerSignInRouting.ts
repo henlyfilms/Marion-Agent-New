@@ -1,6 +1,6 @@
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { isLoopbackHost } from "@t3tools/shared/preview";
+import type { PreparedConnection } from "@marion-code/client-runtime/connection";
+import type { EnvironmentId } from "@marion-code/contracts";
+import { isLoopbackHost } from "@marion-code/shared/preview";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { environmentPresentations } from "../../state/presentation";

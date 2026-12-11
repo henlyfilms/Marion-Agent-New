@@ -106,7 +106,6 @@ const LOGO_PROVIDERS = [
   "grok",
   "opencode",
   "antigravity",
-  "cursor",
   "cline",
 ] as const satisfies readonly ProviderLogoVariant[];
 

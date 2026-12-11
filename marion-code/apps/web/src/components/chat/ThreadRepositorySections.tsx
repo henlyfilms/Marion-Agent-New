@@ -7,19 +7,19 @@ import {
   threadRepositorySections,
   type ThreadRepositorySection,
   type ThreadRepositorySections as RepositorySections,
-} from "@t3tools/client-runtime/state/thread-repositories";
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+} from "@marion-code/client-runtime/state/thread-repositories";
+import { formatDiffCount } from "@marion-code/client-runtime/diff-count";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@marion-code/client-runtime/state/runtime";
 import type {
   EnvironmentId,
   ProjectId,
   ScopedThreadRef,
   TaskFolder,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   ChevronDownIcon,

@@ -62,7 +62,7 @@ async function run(): Promise<void> {
     assert(xFrame === null, `Expected X-Frame-Options omitted in embedded mode, got: ${xFrame}`);
     const html = await indexResponse.text();
     assert(html.includes("<title>Marion Code</title>"), "Expected Marion Code document title.");
-    assert(!html.includes("T3 Code"), "Found un-rebranded T3 Code string in index.html.");
+    assert(!/\bT3\b/.test(html), "Found un-rebranded T3 string in index.html.");
 
     const sessionBefore = await fetch(`${origin}/api/auth/session`);
     assert(sessionBefore.ok, `Expected 200 from /api/auth/session, got ${sessionBefore.status}`);

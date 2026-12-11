@@ -63,7 +63,6 @@ import {
   cliPathEnvironment,
   cliSpawnTarget,
 } from "./../cli";
-import { readCursorUsage } from "./../cursor-usage";
 import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
 import { DISK_RESTORE_WAIT_MS, diskRestoring, providerCheckTimeoutMs } from "../disk-restore";
 import { causeHelpers } from "../effect-boundary";
@@ -226,7 +225,6 @@ const SPAWN_ENVIRONMENT_PROVIDERS: readonly AgentProvider[] = [
   "grok",
   "opencode",
   "antigravity",
-  "cursor",
   "cline",
   "kimi",
   "devin",
@@ -1058,8 +1056,6 @@ export class ProviderRuntime implements ProviderPort {
                 deadline,
               ),
             );
-          } else if (provider === "cursor") {
-            usage = normalizeAccountUsage(yield* readCursorUsage().pipe(toProviderOperationFailed, deadline));
           } else if (provider === "kimi") {
             const cli = this.#cli.get(provider);
             if (!cli) return null;
@@ -4027,7 +4023,6 @@ export class ProviderRuntime implements ProviderPort {
       }
       if (
         isUsageLimitDiagnostic(message) &&
-        client.provider !== "cursor" &&
         client.provider !== "kimi" &&
         agentProviderDescriptor(client.provider).reportsUsage
       ) {

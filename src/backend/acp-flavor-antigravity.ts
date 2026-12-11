@@ -408,7 +408,7 @@ function antigravitySessionFiles(argv: readonly string[], sessionId: string): st
   ];
 }
 
-export const ANTIGRAVITY_DISABLED_TOOLS = [
+const ANTIGRAVITY_DISABLED_TOOLS = [
   "schedule",
   "run_workflow",
   "invoke_subagent",

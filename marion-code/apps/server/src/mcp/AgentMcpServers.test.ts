@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { ProviderDriverKind } from "@marion-code/contracts";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -101,10 +101,9 @@ it.effect("lists a server several agents share once, with each file", () =>
       path.join(home, ".claude.json"),
       JSON.stringify({ mcpServers: { notes, old: { type: "sse", url: "https://old.example" } } }),
     );
-    yield* fs.makeDirectory(path.join(home, ".cursor"));
-    // Cursor allows comments.
+    yield* fs.makeDirectory(path.join(home, ".kiro", "settings"), { recursive: true });
     yield* fs.writeFileString(
-      path.join(home, ".cursor", "mcp.json"),
+      path.join(home, ".kiro", "settings", "mcp.json"),
       `{ // mine\n "mcpServers": ${JSON.stringify({ notes })} }`,
     );
     const agentServers = yield* AgentMcpServers.AgentMcpServers;
@@ -125,9 +124,9 @@ it.effect("lists a server several agents share once, with each file", () =>
               file: "~/.claude.json",
             },
             {
-              agent: "Grok Build",
-              driver: ProviderDriverKind.make("cursor"),
-              file: "~/.cursor/mcp.json",
+              agent: "Kiro",
+              driver: ProviderDriverKind.make("kiro"),
+              file: "~/.kiro/settings/mcp.json",
             },
           ],
         },

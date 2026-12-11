@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { AGENT_PROVIDERS, type AgentProviderId } from "@marion/contracts/agent-providers";
+import { AGENT_PROVIDERS, type AgentProviderId, isAgentProvider } from "@marion/contracts/agent-providers";
 import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   isProviderAccountPoolStrategy,
@@ -9,6 +9,7 @@ import {
   PROVIDER_ACCOUNT_LABEL_MAX_LENGTH,
   type ProviderAccountPoolStrategy,
 } from "@marion/contracts/ipc";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { Effect, Schema, Semaphore } from "effect";
 import { writeJsonFileAtomically } from "../atomic-json-file";
@@ -56,6 +57,14 @@ const ProviderAccountsFile = Schema.Struct({
 type ProviderAccountsFile = typeof ProviderAccountsFile.Type;
 const decodeProviderAccountsFile = Schema.decodeUnknownSync(ProviderAccountsFile);
 
+function withKnownProviderAccounts(value: DynamicRecord): DynamicRecord {
+  if (!Array.isArray(value.accounts)) return value;
+  return {
+    ...value,
+    accounts: value.accounts.filter((account) => !isDynamicRecord(account) || isAgentProvider(account.provider)),
+  };
+}
+
 export class ProviderAccountStoreFailed extends Schema.TaggedError<ProviderAccountStoreFailed>()(
   "ProviderAccountStoreFailed",
   { cause: Schema.Defect() },
@@ -86,7 +95,8 @@ export class ProviderAccountStore {
     );
     if (text === null) return;
     try {
-      this.#file = decodeProviderAccountsFile(JSON.parse(text));
+      const stored = JSON.parse(text);
+      this.#file = decodeProviderAccountsFile(isDynamicRecord(stored) ? withKnownProviderAccounts(stored) : stored);
     } catch {
       this.#readOnly = true;
     }

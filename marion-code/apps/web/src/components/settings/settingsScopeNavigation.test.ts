@@ -1,4 +1,4 @@
-import { EnvironmentId, ProviderInstanceId, ScheduledTaskId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId, ScheduledTaskId } from "@marion-code/contracts";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -15,7 +15,7 @@ import { validateScheduledTasksSearch } from "./scheduledTasksSettings.logic";
 const checkoutSearch = {
   project: "repository:t3code",
   machine: "remote-server",
-  checkout: "remote-server:/home/user/T3 Code",
+  checkout: "remote-server:/home/user/Marion Code",
 };
 
 function createSettingsRouter(initialEntry = "/settings/general") {
@@ -69,6 +69,8 @@ function createSettingsRouter(initialEntry = "/settings/general") {
       legacyProject,
     ]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
+    isServer: false,
+    origin: "http://localhost",
   });
 }
 
@@ -114,7 +116,6 @@ describe("settings scope navigation", () => {
       });
       expect(router.state.location.pathname).toBe(to);
       expect(router.state.location.search).toEqual(regroupedCheckout);
-      expect(router.state.redirect).toBeUndefined();
 
       await router.navigate({
         from: "/settings",

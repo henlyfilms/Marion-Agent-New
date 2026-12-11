@@ -11,7 +11,6 @@ function snapshot(availableVersion?: string | number | null) {
       grok: runtime,
       opencode: runtime,
       antigravity: runtime,
-      cursor: runtime,
       cline: runtime,
       kimi: runtime,
       pi: runtime,

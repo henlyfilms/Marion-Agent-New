@@ -82,6 +82,9 @@ await Promise.all([
   access(resolve(cuaDriverPath, "LICENSE.md")),
   access(resolve(resourcesPath, "marion-code/dist/bin.mjs")),
   access(resolve(resourcesPath, "marion-code/dist/client/index.html")),
+  access(resolve(resourcesPath, "marion-code/node_modules/@ff-labs/fff-node/package.json")),
+  access(resolve(resourcesPath, "marion-code/node_modules/node-pty/package.json")),
+  access(resolve(resourcesPath, "marion-code/node_modules/commander/package.json")),
 ]);
 await Promise.all(["win32", "linux"].map((name) => assertAbsent(resolve(resourcesPath, "cua-driver", name))));
 const otherArchitecture = architecture === "arm64" ? "x64" : "arm64";

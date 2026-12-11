@@ -12,7 +12,6 @@ import { sourceText } from "@marion/i18n/source";
 import { type CauseCode, classifyFailure } from "@marion/user-errors/failure-cause";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { PLAN_APPROVE, PLAN_STOP, PLAN_UNANSWERED, planApprovalQuestion } from "./agent/plan-approval";
-import { enableCursorMcpServers } from "./cursor-mcp-disabled";
 import { grokMediaItem, grokMediaKind, grokMediaToolKind } from "./grok-media";
 import { grokMcpServerName } from "./mcp-provider-shapes";
 import { isRecord, type ThreadItem } from "./protocol";
@@ -104,8 +103,6 @@ export interface AcpFlavor {
   configConflict?(error: unknown): boolean;
   staleSession?(error: unknown): boolean;
   keepModelsOnRefreshFailure?: true;
-  noModelsAfterRetry?(): string;
-  processWideModel?: true;
   setsConfigOnlyOnChange?: true;
   modelSetUnsaved?(error: RequestError): boolean;
   modelNotOffered?(error: RequestError): boolean;
@@ -162,7 +159,6 @@ export interface AcpFlavor {
   openToolStallMs?: number;
   subagentTools?: readonly string[];
   mcpServersPerDirectory?: true;
-  mcpServersLoadWithSession?: true;
   mcpConnectLimitMs?: number;
   mcpListLimit?: { ms: number; since: string };
   relayStdioMcpServers?: true | "unconfined";
@@ -170,18 +166,13 @@ export interface AcpFlavor {
   mcpServerName?(name: string): string;
   ownMcpServerNames?(cwd: string, argv: readonly string[]): readonly string[];
   mcpServerLimit?: number;
-  enableMcpServers?(cwd: string, names: readonly string[]): void;
   mcpToolCallLimitMs?: number;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   contextCompaction?: "handoff";
   compactsItself?: true;
   reopenKeepsPrompts?: true;
-  noiseChunk?: RegExp;
-  signInLostChunk?: RegExp;
-  signInUnusable?(error: RequestError): string | null;
   planUsedUpChunk?: RegExp;
-  connectionLostChunk?: RegExp;
   approvedEditSweep?: RegExp;
   mcpCallInputNamesServer?: true;
   bridgeToolsWithoutCard?: true;
@@ -442,34 +433,6 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   failureCause: hermesFailureCause,
   failureReport: HERMES_FAILURE_SUMMARY,
   catalogAsMcpTools: true,
-};
-
-const CURSOR_STREAM_FAILURE = /\bRetriableError: \[(?:canceled|aborted|unavailable|deadline_exceeded)\] /u;
-
-function cursorTurnFailure(error: unknown, detail: string): string {
-  return CURSOR_STREAM_FAILURE.test(errorText(error))
-    ? sourceText("error.provider.acpServerLost", { provider: agentProviderName("cursor") })
-    : detail;
-}
-
-export const CURSOR_ACP_FLAVOR: AcpFlavor = {
-  sessionNotFound: (error, sessionId) =>
-    error.code === -32602 ? isRecord(error.data) && error.data.message === `Session "${sessionId}" not found` : null,
-  noiseChunk: /^\s*Error: (?:[\w$]+: )?WritableIterable is closed\s*$/u,
-  signInLostChunk:
-    /^\n\n(?:Please sign in to continue|Error: \[unauthenticated\] Backend rejected authentication\.[^\n]*)$/u,
-  signInUnusable: (error) =>
-    error.code === -32603 && isRecord(error.data) && error.data.message === "Failed to initialize session services"
-      ? sourceText("error.provider.cursorSignInUnusable")
-      : null,
-  noModelsAfterRetry: () => sourceText("error.provider.cursorNoModels"),
-  planUsedUpChunk: /^(?:\n\nUpgrade your plan to continue|\s*Add a payment method to continue\.?\s*)$/u,
-  connectionLostChunk: /^\s*Error: RetriableError: \[(?:canceled|aborted|unavailable|deadline_exceeded)\] [^\n]*\s*$/u,
-  turnFailure: cursorTurnFailure,
-  failureCause: (error) => (CURSOR_STREAM_FAILURE.test(errorText(error)) ? "network" : null),
-  processWideModel: true,
-  mcpServersLoadWithSession: true,
-  enableMcpServers: enableCursorMcpServers,
 };
 
 const KIMI_CODE_TOOL_CALL_TURN = /^\d+:/u;

@@ -61,7 +61,6 @@ const everyProviderSignedInAgentStatus: AgentStatus = {
       "claude",
       "grok",
       "antigravity",
-      "cursor",
       "cline",
       "kimi",
       "pi",

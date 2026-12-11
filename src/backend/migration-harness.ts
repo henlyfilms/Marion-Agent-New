@@ -123,6 +123,37 @@ const ROW_VALUES: Record<string, { readonly count: number; readonly values: (row
     values: (row) => (row === 0 ? { activity_type: "conversation.mailbox-reconciled", last_event_sequence: 1 } : {}),
   },
   projection_provider_sessions: { count: 2, values: (row) => (row === 0 ? { state: "active" } : {}) },
+  projection_agents: {
+    count: 2,
+    values: (row) =>
+      row === 0
+        ? {
+            model: "composer-2",
+            agent_json: JSON.stringify({
+              id: "agent_id-0",
+              provider: "cursor",
+              model: "composer-2",
+              reasoningEffort: "high",
+              providerAccountId: "a0123456789abcdef",
+              backupModels: {
+                automatic: true,
+                order: [
+                  { provider: "cursor", model: "auto" },
+                  { provider: "claude", model: "claude-opus-5-5" },
+                ],
+              },
+            }),
+          }
+        : {
+            agent_json: JSON.stringify({
+              id: "agent_id-1",
+              provider: "claude",
+              model: "claude-opus-5-5",
+              reasoningEffort: "medium",
+              pendingRuntime: { provider: "cursor", model: "auto", reasoningEffort: "medium" },
+            }),
+          },
+  },
   projection_mcp_servers: { count: 2, values: (row) => (row === 0 ? { name: "Computer_Use" } : {}) },
   browser_proxies: {
     count: 2,
@@ -417,6 +448,49 @@ function deleteOrphanReceipts(tables: TableRows): void {
   receipts.rows = receipts.rows.filter((row) => commands.has(row.command_id));
 }
 
+function cursorFreeAgent(agent: DynamicRecord): DynamicRecord {
+  const usesCursor = (value: unknown) => isDynamicRecord(value) && value.provider === "cursor";
+  const moved = agent.provider === "cursor";
+  const dropped = [
+    ...(moved ? ["providerAccountId", "pinnedAccountId"] : []),
+    ...["pendingRuntime", "usageLimitReturn"].filter((key) => usesCursor(agent[key])),
+  ];
+  const backups = agent.backupModels;
+  const order =
+    isDynamicRecord(backups) && Array.isArray(backups.order) && backups.order.some(usesCursor)
+      ? backups.order.filter((choice) => !usesCursor(choice))
+      : null;
+  return {
+    ...Object.fromEntries(Object.entries(agent).filter(([key]) => !dropped.includes(key))),
+    ...(moved
+      ? {
+          provider: "codex",
+          model: "gpt-6.2-sol",
+          reasoningEffort: "medium",
+          followsDefaultModel: true,
+          followsDefaultEffort: true,
+        }
+      : {}),
+    ...(order === null || !isDynamicRecord(backups) ? {} : { backupModels: { ...backups, order } }),
+  };
+}
+
+function moveAgentsOffCursor(tables: TableRows, { appliedAt }: RowChangeContext): void {
+  for (const row of tables.get("projection_agents")?.rows ?? []) {
+    const agent = JSON.parse(String(row.agent_json));
+    if (!isDynamicRecord(agent)) continue;
+    const next = cursorFreeAgent(agent);
+    const json = JSON.stringify(next);
+    if (json === row.agent_json) continue;
+    row.agent_json = json;
+    row.model = isString(next.model) ? next.model : null;
+  }
+  for (const row of tables.get("projection_provider_sessions")?.rows ?? []) {
+    if (row.provider === "cursor" && row.state === "active")
+      Object.assign(row, { state: "inactive", updated_at: appliedAt });
+  }
+}
+
 const ROW_CHANGES: Record<number, RowChange> = {
   8: (tables, { unchecked }) => {
     for (const table of [
@@ -531,6 +605,7 @@ const ROW_CHANGES: Record<number, RowChange> = {
         })),
     });
   },
+  74: moveAgentsOffCursor,
 };
 
 export interface ExpectedRows {

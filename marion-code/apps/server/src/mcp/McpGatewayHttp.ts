@@ -1,8 +1,8 @@
 // /mcp/up/<name>: a verbatim relay to the upstream a session was routed to (McpGateway).
-// Only the bytes pass through, never T3's schemas, so foreign payloads and SSE reach the agent
-// as the upstream sent them. The session's T3 bearer stops here; the upstream's own token is
+// Only the bytes pass through, never Marion Code's schemas, so foreign payloads and SSE reach the agent
+// as the upstream sent them. The session's Marion Code bearer stops here; the upstream's own token is
 // added here and goes nowhere else.
-import { mcpServerVariableRecord, type ThreadId } from "@t3tools/contracts";
+import { mcpServerVariableRecord, type ThreadId } from "@marion-code/contracts";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -212,7 +212,7 @@ const makeHandler = Effect.gen(function* () {
     };
 
     // A handshake that fails is the provider's startup failure, which its adapter shows with a
-    // Sign in card (asking the gateway); a later call fails mid-turn, where only T3 can ask.
+    // Sign in card (asking the gateway); a later call fails mid-turn, where only Marion Code can ask.
     const handshake = body === undefined || isHandshake(body);
     const signInRequired = Effect.sync(() => route.setSignInRequired(true)).pipe(
       Effect.andThen(handshake ? Effect.void : notices.announce(scope.thread.threadId, name)),

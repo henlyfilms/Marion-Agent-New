@@ -4,18 +4,17 @@ import {
   type ServerProvider,
   type ServerProviderUsageLimits,
   type UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import {
   collectLimitAccounts,
   collectLimitPools,
   collectProviderUsageLimits,
-  displayLimitWindows,
   hubRoutes,
   instanceHubs,
   sortUsageWindows,
   type LimitPoolWindow,
-} from "@t3tools/shared/usageLimits";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+} from "@marion-code/shared/usageLimits";
+import { limitsNotice } from "@marion-code/shared/usageLimitsCopy";
 
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
@@ -115,7 +114,7 @@ function hubPool(
     ],
   ]);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  return pools.length > 0 ? { kind: "pool", windows: pools.flatMap(displayLimitWindows) } : null;
+  return pools.length > 0 ? { kind: "pool", windows: pools.flatMap((pool) => pool.windows) } : null;
 }
 
 export function poolSources(window: LimitPoolWindow) {

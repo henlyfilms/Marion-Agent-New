@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import { ProviderSessionId, ThreadId } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Deferred from "effect/Deferred";
@@ -19,11 +19,11 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import { ProviderEventLoggers } from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
+import * as HostProcess from "@marion-code/shared/HostProcess";
+import { AgentScope } from "@marion-code/shared/AgentScope";
+import { ProviderEventLoggers } from "@marion-code/provider-core/server/ProviderEventLoggers";
+import { makeProviderFailure } from "@marion-code/provider-core/server/failure";
+import { signalProcessGroup } from "@marion-code/provider-core/server/processGroup";
 import * as PortScanner from "../../preview/PortScanner.ts";
 import {
   ClaudeAgentSdkQueryRunner,
@@ -80,7 +80,7 @@ it.effect("forks a session stored under the instance's own CLAUDE_CONFIG_DIR", (
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const configDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-claude-fork-config-",
+        prefix: "mc-claude-fork-config-",
       });
       const projectDir = yield* writeClaudeSession(configDir);
       const hostConfigDir = (yield* HostProcess.Environment).CLAUDE_CONFIG_DIR;
@@ -135,7 +135,7 @@ const resumedMcpQueryInput = {
     tools: [],
     permissionMode: "default",
     mcpServers: {
-      "t3-code": {
+      "marion-code": {
         type: "http",
         url: "http://localhost:3773/mcp",
         headers: { Authorization: "Bearer test-mcp-credential" },
@@ -148,7 +148,7 @@ it.effect("resumes a session whose history exceeds the status-probe output limit
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const configDir = yield* fileSystem.makeTempDirectoryScoped({
-      prefix: "t3-claude-large-history-",
+      prefix: "mc-claude-large-history-",
     });
     yield* writeClaudeSession(configDir, [
       sessionEntry("aaaaaaaa-0000-4000-8000-000000000001", null, {
@@ -186,7 +186,7 @@ it.effect("reopens a stalled MCP registration before delivering the resumed prom
       return new Promise<ClaudeSdk.McpSetServersResult>(() => {});
     });
     const secondRegistration = vi.fn(async () => ({
-      added: ["t3-code"],
+      added: ["marion-code"],
       removed: [],
       errors: {},
     }));
@@ -284,7 +284,7 @@ it.effect.each([["times out a CLI that never boots", "5 minutes", false]] as con
           setMcpServers: async () => {
             waiting.resolve();
             await booted.promise;
-            return { added: ["t3-code"], removed: [], errors: {} };
+            return { added: ["marion-code"], removed: [], errors: {} };
           },
           close: vi.fn(),
           [Symbol.asyncDispose]: async () => {},
@@ -319,7 +319,7 @@ it.effect.each([["times out a CLI that never boots", "5 minutes", false]] as con
 );
 
 function fakeClaudeCli(script: string): string {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-claude-cli-"));
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mc-claude-cli-"));
   const cli = NodePath.join(dir, "claude");
   NodeFS.writeFileSync(cli, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
   return cli;
@@ -340,6 +340,20 @@ const openFakeCli = (cli: string) =>
       },
     });
   });
+
+const processEnvironmentReadable =
+  process.platform === "linux" ||
+  (() => {
+    try {
+      return NodeChildProcess.execFileSync(
+        "sh",
+        ["-c", 'sleep 2 & pid=$!; sleep 0.2; ps -E -ww -o command= -p "$pid"; kill "$pid"'],
+        { encoding: "utf8", env: { ...process.env, MARION_CODE_PS_ENVIRONMENT_PROBE: "1" } },
+      ).includes("MARION_CODE_PS_ENVIRONMENT_PROBE=1");
+    } catch {
+      return false;
+    }
+  })();
 
 describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI process", () => {
   // The leftover child holds a FIFO open; its death produces EOF without polling.
@@ -376,7 +390,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
               Layer.succeed(AgentScope, {
                 ...AgentScope.defaultValue(),
                 wrap: ({ command, args }) =>
-                  Effect.succeed({ command, args, unit: "t3code-claude-test.scope" }),
+                  Effect.succeed({ command, args, unit: "marion-code-claude-test.scope" }),
                 stop: (unit) => Deferred.succeed(stopped, unit).pipe(Effect.asVoid),
               }),
             ),
@@ -386,7 +400,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       yield* Effect.promise(() => leftoverStarted);
       yield* session.close;
       yield* Effect.promise(() => leftoverStopped);
-      assert.strictEqual(yield* Deferred.await(stopped), "t3code-claude-test.scope");
+      assert.strictEqual(yield* Deferred.await(stopped), "marion-code-claude-test.scope");
     }),
   );
 
@@ -425,35 +439,39 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
 
   // A Bash call's shell leads its own group and exits at once, so its `nohup … &` job is
   // re-parented, in the dead shell's group, before a poll records it.
-  it.effect("stops a job the CLI detached before a poll saw it when the session closes", () =>
-    Effect.gen(function* () {
-      const cli = fakeClaudeCli(
-        [
-          'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
-          "cat > /dev/null",
-        ].join("\n"),
-      );
-      const dir = NodePath.dirname(cli);
-      NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          try {
-            process.kill(Number(NodeFS.readFileSync(NodePath.join(dir, "leftover.pid"), "utf8")));
-          } catch {}
-          NodeFS.rmSync(dir, { recursive: true, force: true });
-        }),
-      );
-      const alive = NodeFS.createReadStream(NodePath.join(dir, "alive"));
-      const leftoverStarted = new Promise<void>((resolve) => alive.once("open", () => resolve()));
-      const leftoverStopped = new Promise<void>((resolve) => alive.once("close", () => resolve()));
-      alive.resume();
+  it.effect.skipIf(!processEnvironmentReadable)(
+    "stops a job the CLI detached before a poll saw it when the session closes",
+    () =>
+      Effect.gen(function* () {
+        const cli = fakeClaudeCli(
+          [
+            'dir=$(dirname "$0")',
+            `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+            "cat > /dev/null",
+          ].join("\n"),
+        );
+        const dir = NodePath.dirname(cli);
+        NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "alive")]);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            try {
+              process.kill(Number(NodeFS.readFileSync(NodePath.join(dir, "leftover.pid"), "utf8")));
+            } catch {}
+            NodeFS.rmSync(dir, { recursive: true, force: true });
+          }),
+        );
+        const alive = NodeFS.createReadStream(NodePath.join(dir, "alive"));
+        const leftoverStarted = new Promise<void>((resolve) => alive.once("open", () => resolve()));
+        const leftoverStopped = new Promise<void>((resolve) =>
+          alive.once("close", () => resolve()),
+        );
+        alive.resume();
 
-      const session = yield* openFakeCli(cli).pipe(Effect.provide(realQueryRunner));
-      yield* Effect.promise(() => leftoverStarted);
-      yield* session.close;
-      yield* Effect.promise(() => leftoverStopped);
-    }),
+        const session = yield* openFakeCli(cli).pipe(Effect.provide(realQueryRunner));
+        yield* Effect.promise(() => leftoverStarted);
+        yield* session.close;
+        yield* Effect.promise(() => leftoverStopped);
+      }),
   );
 
   const processRow = (pid: number, ppid: number, startedSecond: number) => ({

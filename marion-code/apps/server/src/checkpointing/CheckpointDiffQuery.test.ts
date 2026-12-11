@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it, vi } from "@effect/vitest";
-import { CheckpointRef, CheckpointScopeId, RunId, ThreadId } from "@t3tools/contracts";
+import { CheckpointRef, CheckpointScopeId, RunId, ThreadId } from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -215,7 +215,7 @@ it.effect("shares the turn and full-thread diff budget across real Git batches",
     const path = yield* Path.Path;
     const process = yield* VcsProcess.VcsProcess;
     const store = yield* CheckpointStore.CheckpointStore;
-    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-diff-aggregate-" });
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "mc-diff-aggregate-" });
     const git = (args: ReadonlyArray<string>, env?: NodeJS.ProcessEnv) =>
       process.run({
         operation: "CheckpointDiffQuery.test.git",

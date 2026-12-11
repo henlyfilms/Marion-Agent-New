@@ -22,7 +22,7 @@ const NOT_COVERED = ["codex", "claude", "pi", "inception", "deepseek", "openrout
 
 interface DriverCase {
   provider: AgentProviderId;
-  missing: "protocol" | "opencode" | "antigravity" | "cursor" | "cline" | "kimi" | "devin" | "hermes" | "mistral";
+  missing: "protocol" | "opencode" | "antigravity" | "cline" | "kimi" | "devin" | "hermes" | "mistral";
   modelSet?: "kimi" | "mistral";
   noSignIn?: string;
 }
@@ -30,7 +30,6 @@ interface DriverCase {
 const DRIVERS: readonly DriverCase[] = [
   { provider: "opencode", missing: "opencode" },
   { provider: "antigravity", missing: "antigravity" },
-  { provider: "cursor", missing: "cursor" },
   { provider: "cline", missing: "cline" },
   { provider: "kimi", missing: "kimi", modelSet: "kimi" },
   { provider: "devin", missing: "devin" },

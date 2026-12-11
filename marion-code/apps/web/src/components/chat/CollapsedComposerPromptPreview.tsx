@@ -1,8 +1,8 @@
-import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
-import type { ServerProviderSkill } from "@t3tools/contracts";
-import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-import { fileDisplayName } from "@t3tools/shared/path";
+import { isProviderSkillUserInvocable } from "@marion-code/client-runtime/providerSkills";
+import type { ServerProviderSkill } from "@marion-code/contracts";
+import { assistantCitationLabel } from "@marion-code/shared/assistantCitations";
+import { formatProviderSkillDisplayName } from "@marion-code/shared/inlineSkills";
+import { fileDisplayName } from "@marion-code/shared/path";
 import {
   CircleDashedIcon,
   ImageIcon,

@@ -41,7 +41,6 @@ export interface LocalMcpSession {
     headers: Array<{ name: string; value: string }>;
   }>;
   setThreadId(threadId: string): void;
-  reached(): boolean;
   dropped(sentAt: number, limitMs: number): boolean;
   listedWithin(from: number, limitMs: number): boolean;
   renew(): LocalMcpSession["servers"];
@@ -99,7 +98,6 @@ interface BridgeRoute {
     subagent: boolean,
   ) => Effect.Effect<DynamicToolResult, ProviderClientOperationError>;
   running: Map<RequestId, AbortController>;
-  reached: boolean;
   tokens: string[];
   sentBy: BridgeMember;
   listedAt: number | null;
@@ -150,7 +148,6 @@ export class LocalMcpBridge {
         shareKey,
         call,
         running: new Map(),
-        reached: false,
         tokens: [token],
         sentBy: member,
         listedAt: null,
@@ -174,7 +171,6 @@ export class LocalMcpBridge {
       setThreadId: (nextThreadId) => {
         member.threadId = nextThreadId;
       },
-      reached: () => routes.every((route) => route.reached),
       dropped: (sentAt, limitMs) => {
         const now = Date.now();
         let dropped = false;
@@ -306,7 +302,6 @@ export class LocalMcpBridge {
       return;
     }
     const { route, token } = authorized;
-    route.reached = true;
     if (request.method !== "POST") {
       response.writeHead(405, { allow: "POST" });
       response.end();

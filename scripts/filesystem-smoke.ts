@@ -8,13 +8,7 @@ import { codexSandboxConfig, codexSandboxMode, codexSandboxPolicy } from "../src
 import type { AgentClient, AgentProvider } from "../src/backend/agent-client";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
-import {
-  resolveClaudeCli,
-  resolveCodexCli,
-  resolveCursorCli,
-  resolveGrokCli,
-  resolveOpencodeCli,
-} from "../src/backend/cli";
+import { resolveClaudeCli, resolveCodexCli, resolveGrokCli, resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { GrokAgentClient } from "../src/backend/grok-client";
 import {
@@ -32,7 +26,6 @@ import {
   isRecord,
   type RequestId,
 } from "../src/backend/protocol";
-import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 
 const temporaryRoot = await mkdtemp(join(tmpdir(), "marion-filesystem-smoke-"));
 const sharedRoot = join(temporaryRoot, "shared");
@@ -255,7 +248,6 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
     mentions: string[];
     declined: boolean;
   }[] = [];
-  const allowApprovals = provider === "cursor";
   const items = new Map<string, { type: string | null; status: string | null; mentions: string[] }>();
   client.on("request", (request) => {
     if (!isApprovalRequest(request.method)) {
@@ -267,10 +259,9 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
       reason: getString(request.params, "reason"),
       itemId: getString(request.params, "itemId"),
       mentions: mentions(request.params),
-      declined: !allowApprovals,
+      declined: true,
     });
-    if (allowApprovals) client.respond(request.id, { decision: "accept" });
-    else declineServerRequest(client, request);
+    declineServerRequest(client, request);
   });
   let finalMessage: string | null = null;
   client.on("notification", (notification) => {
@@ -506,14 +497,9 @@ async function createClient(
   confinement?: ProcessConfinement,
   stateDirectory?: string,
 ): Promise<{ client: AgentClient; model: string | null; version: string }> {
-  if (provider === "grok" || provider === "opencode" || provider === "cursor") {
+  if (provider === "grok" || provider === "opencode") {
     if (!confinement) throw new Error(`The filesystem smoke runs ${provider} only with --workspace-only.`);
     const model = modelArgument();
-    if (provider === "cursor") {
-      const cli = await runCauseEffect(resolveCursorCli());
-      const client = requireProviderDriver("cursor").createClient(cli, 60_000, NO_PROVIDER_CREDENTIALS, confinement);
-      return { client, model, version: cli.version };
-    }
     if (provider === "grok") {
       const cli = await runCauseEffect(resolveGrokCli());
       const client = new GrokAgentClient(cli, 60_000, false, undefined, undefined, undefined, undefined, confinement);
@@ -570,11 +556,11 @@ async function initialize(client: AgentClient): Promise<void> {
 function requestedProviders(): AgentProvider[] {
   const index = process.argv.indexOf("--provider");
   const requested = index >= 0 ? process.argv[index + 1] : "all";
-  const confined = ["grok", "opencode", "cursor"] as const;
+  const confined = ["grok", "opencode"] as const;
   if (requested === "all") return workspaceOnly ? ["codex", "claude", ...confined] : ["codex", "claude"];
   if (requested === "codex" || requested === "claude") return [requested];
-  if (workspaceOnly && (requested === "grok" || requested === "opencode" || requested === "cursor")) return [requested];
-  throw new Error("--provider must be codex, claude, or all; grok, opencode and cursor need --workspace-only.");
+  if (workspaceOnly && (requested === "grok" || requested === "opencode")) return [requested];
+  throw new Error("--provider must be codex, claude, or all; grok and opencode need --workspace-only.");
 }
 
 function modelArgument(): string | null {

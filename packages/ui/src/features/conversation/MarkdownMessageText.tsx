@@ -93,10 +93,7 @@ function spacedFileLinkStart(source: string): number | undefined {
   return index < 0 ? undefined : index;
 }
 
-export function spacedFileLinkAt(
-  source: string,
-  previous?: Token,
-): { raw: string; text: string; href: string } | undefined {
+function spacedFileLinkAt(source: string, previous?: Token): { raw: string; text: string; href: string } | undefined {
   const match = SPACED_FILE_LINK.exec(source);
   const text = match?.[1];
   const href = match?.[2]?.trim();

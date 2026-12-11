@@ -14,7 +14,7 @@ The computer that runs Marion Agent keeps every grant. A sign-in uses one of the
 | Kind | Example | On this computer |
 | --- | --- | --- |
 | Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to Marion Agent. |
-| Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into Marion Agent. |
+| Pasted code | Claude on Linux (`cli` / `paste`) | The page shows a code, and the user pastes it into Marion Agent. |
 | CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. |
 | Deep link | Slack, Discord (`marion://slack-workspace`, `marion://discord-guild`), MCP fallback (`marion://mcp-auth`) | A hosted page ends in an `marion://` link, which reaches only the computer that opened it. |
 | Terminal | Pi | Marion Agent opens the CLI in a terminal on the host ([`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts)). |

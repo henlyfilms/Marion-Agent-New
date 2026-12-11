@@ -31,7 +31,7 @@ export interface ImportedStatsRows {
   importedAt: string | null;
 }
 
-export type LocalStatsTurnRole = "chat" | "reporter";
+type LocalStatsTurnRole = "chat" | "reporter";
 
 interface LocalStatsMessage {
   agentId: string;

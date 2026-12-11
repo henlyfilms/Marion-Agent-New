@@ -71,7 +71,7 @@ SolidJS, provider, Cloudflare, and application code.
   recovery. They do not create a second copy of messages already saved by the live turn.
 - `ConversationRuntime` keeps active work and a bounded recent cache. Released full-history APIs
   build their responses from SQLite for each request. They do not set the working cache.
-- `~/.codex`, `~/.claude`, `~/.grok`, `~/.gemini`, `~/.cursor`, `~/.cline`, `~/.kimi`, `~/.pi`, `~/.devin`, `~/.copilot`, `~/.vibe`, and the OpenCode,
+- `~/.codex`, `~/.claude`, `~/.grok`, `~/.gemini`, `~/.cline`, `~/.kimi`, `~/.pi`, `~/.devin`, `~/.copilot`, `~/.vibe`, and the OpenCode,
   Muse and Devin XDG folders are provider-owned login and resume state. They are not Marion Agent
   conversation storage.
 - `marion-approval-automation-v3.json` holds which agents have Full access: the `autoApprove` half

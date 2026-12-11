@@ -1,5 +1,5 @@
 import { sha1 } from "@noble/hashes/legacy";
-import { parseUrl } from "@t3tools/shared/url";
+import { parseUrl } from "@marion-code/shared/url";
 import type JSZip from "jszip";
 import {
   archivePath,
@@ -783,7 +783,7 @@ export async function openEpub(archive: JSZip) {
             // imports is emitted in several blocks, and each bare `@layer{}` would be a separate layer.
             ...(layer === undefined
               ? []
-              : [`@layer ${layer || `--t3-epub-anonymous-${anonymousLayers++}`}`]),
+              : [`@layer ${layer || `--mc-epub-anonymous-${anonymousLayers++}`}`]),
           ]);
           stylePaths.delete(target);
         }

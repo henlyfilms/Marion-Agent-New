@@ -1,4 +1,4 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef } from "@marion-code/client-runtime/environment";
 import {
   AuthSourceControlWriteScope,
   EnvironmentId,
@@ -8,13 +8,13 @@ import {
   type ScopedThreadRef,
   type ThreadPullRequestLink,
   type VcsRef,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
-const SCRATCH_ROOT = "/home/user/.t3/scratch";
+const SCRATCH_ROOT = "/home/user/.marion-code/scratch";
 
 const state = vi.hoisted(() => ({
   workspaceRoot: "",
@@ -26,8 +26,8 @@ const state = vi.hoisted(() => ({
   refsAtom: null as unknown,
 }));
 
-// The read of t3.json is a cache: a re-read is the only way to see what is on disk now.
-const t3File = vi.hoisted(() => ({
+// The read of marion-code.json is a cache: a re-read is the only way to see what is on disk now.
+const marionCodeFile = vi.hoisted(() => ({
   disk: "",
   cached: "",
   listeners: new Set<() => void>(),
@@ -41,17 +41,17 @@ vi.mock(import("~/components/files/projectFilesQueryState"), async (importOrigin
     useProjectFileQuery: ((_environmentId: unknown, _cwd: string, relativePath: string | null) => {
       const contents = useSyncExternalStore(
         (listener) => {
-          t3File.listeners.add(listener);
-          return () => t3File.listeners.delete(listener);
+          marionCodeFile.listeners.add(listener);
+          return () => marionCodeFile.listeners.delete(listener);
         },
-        () => t3File.cached,
+        () => marionCodeFile.cached,
       );
       const refresh = () => {
-        t3File.cached = t3File.disk;
-        for (const listener of t3File.listeners) listener();
+        marionCodeFile.cached = marionCodeFile.disk;
+        for (const listener of marionCodeFile.listeners) listener();
       };
       const data =
-        relativePath === "t3.json" && contents !== ""
+        relativePath === "marion-code.json" && contents !== ""
           ? { relativePath, contents, byteLength: contents.length, truncated: false }
           : null;
       return {
@@ -121,7 +121,7 @@ vi.mock(import("~/state/session"), async (importOriginal) => {
         policy: "remote-reachable",
         bootstrapMethods: ["one-time-token"],
         sessionMethods: ["bearer-access-token"],
-        sessionCookieName: "t3_session",
+        sessionCookieName: "mc_session",
       },
     } as const satisfies AuthSessionState),
   );
@@ -339,7 +339,7 @@ function Panel({
 }
 
 it("updates the draft base branch instead of checking out a previous worktree when forceNewWorktree is set", async () => {
-  const worktreePath = "/work/repo/.t3/worktrees/prev";
+  const worktreePath = "/work/repo/.marion-code/worktrees/prev";
   const draftId = DraftId.make("multi-model-draft");
   using fixture = setup({
     workspaceRoot: "/work/repo",

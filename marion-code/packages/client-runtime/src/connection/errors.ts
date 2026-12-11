@@ -2,8 +2,8 @@ import type {
   ClientConnectionMethod,
   EnvironmentAuthInvalidError,
   EnvironmentId,
-} from "@t3tools/contracts";
-import type { RelayProtectedError } from "@t3tools/contracts/relay";
+} from "@marion-code/contracts";
+import type { RelayProtectedError } from "@marion-code/contracts/relay";
 import type { ManagedRelayClientError } from "../relay/managedRelay.ts";
 import { msg } from "gt-i18n";
 import { dpopFailureText, relayProtectedErrorText } from "../relay/errorPresentation.ts";

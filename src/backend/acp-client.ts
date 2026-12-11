@@ -249,7 +249,6 @@ interface AcpTurn {
   showedPlanOrCompaction: boolean;
   interruptedAnswer: string | null;
   providerError: string | null;
-  signInLost: boolean;
   failureCause: CauseCode | null;
   accountLink: string | null;
   accountVerification: boolean;
@@ -653,7 +652,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       provider: options.provider,
       requestTimeoutMs,
       discoveryCwd: options.discoveryCwd,
-      processWideModel: options.flavor.processWideModel === true,
       setsConfigOnlyOnChange: options.flavor.setsConfigOnlyOnChange === true,
       modelSetUnsaved: options.flavor.modelSetUnsaved,
       modelNotOffered: options.flavor.modelNotOffered,
@@ -1492,19 +1490,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           (this.options.authenticate?.(connection, initialization) ?? Effect.void).pipe(startTimeout),
         ),
       );
-      let discovered = yield* Effect.result(this.#discoverModels(timeoutMs));
-      if (Result.isFailure(discovered) && this.#signInUnusable(discovered.failure.cause))
-        discovered = yield* Effect.result(this.#discoverModels(timeoutMs));
-      const noModelsAfterRetry = this.#flavor.noModelsAfterRetry;
-      if (noModelsAfterRetry && Result.isSuccess(discovered) && discovered.success.length === 0)
-        discovered = yield* Effect.result(this.#discoverModels(timeoutMs));
-      this.#models = providerResult(discovered);
+      this.#models = providerResult(yield* Effect.result(this.#discoverModels(timeoutMs)));
       if (this.#models.length === 0 && this.options.noModelsWhenSignedOut) {
         this.#signedIn = false;
         return;
       }
       if (this.#models.length === 0 && !this.options.allowNoModels) {
-        throw new Error(noModelsAfterRetry?.() ?? sourceText("error.provider.acpNoModels"));
+        throw new Error(sourceText("error.provider.acpNoModels"));
       }
       if (yield* this.options.savedSignInCheck?.refusedAtStart() ?? Effect.succeed(false)) {
         this.#models = [];
@@ -1525,21 +1517,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         this.#signedIn = false;
         return;
       }
-      const unusable = this.#signInUnusable(error);
-      if (unusable) {
-        logger.warn("An ACP agent could not use its sign-in.", {
-          provider: this.provider,
-          message: this.#redact(failureText(error)),
-        });
-        return yield* providerFailure(new ProviderSignInError({ message: unusable }));
-      }
       return yield* providerFailure(this.#withFailureDetail(error));
     }
   });
-
-  #signInUnusable(error: unknown): string | null {
-    return error instanceof RequestError ? (this.#flavor.signInUnusable?.(error) ?? null) : null;
-  }
 
   #startTimeout(timeoutMs: number) {
     return Effect.timeoutOrElse({
@@ -1973,20 +1953,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
             let mcpServers = [...given, ...mcp.servers];
-            const enableMcpServers = this.#flavor.enableMcpServers;
-            if (enableMcpServers) {
-              const names = mcp.servers.map((server) => server.name);
-              yield* Effect.try({ try: () => enableMcpServers(cwd, names), catch: String }).pipe(
-                Effect.catch((error) =>
-                  Effect.sync(() =>
-                    this.emit(
-                      "diagnostic",
-                      this.#redact(`Marion Agent could not turn on its ${this.#label} MCP servers: ${error}`),
-                    ),
-                  ),
-                ),
-              );
-            }
             const sentAt = Date.now();
             if (resume && requestedThreadId) {
               const restoreMethod = this.#supportsSessionResume ? "resume" : "load";
@@ -2048,8 +2014,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               if (Result.isFailure(retried) || mcpDropped)
                 this.emit("diagnostic", `${this.#label} still did not load Marion Agent's tools.`);
             }
-            if (this.#flavor.mcpServersLoadWithSession && !mcp.reached())
-              throw new Error(sourceText("error.provider.acpMcpNotLoaded", { provider: this.#label }));
             mcp.setThreadId(id);
             const kept = resume && this.#flavor.reopenKeepsPrompts ? this.#threads.released(id) : undefined;
             const thread: AcpThread = {
@@ -2682,7 +2646,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       showedPlanOrCompaction: false,
       interruptedAnswer: null,
       providerError: null,
-      signInLost: false,
       failureCause: null,
       accountLink: null,
       accountVerification: false,
@@ -2965,8 +2928,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         status,
         status === "failed" ? (turn.providerError ?? response.stopReason) : null,
       );
-      if (turn.signInLost)
-        yield* this.#endAgentProcess(sourceText("error.provider.acpSignInLost", { provider: this.#label }));
     } catch (error) {
       if (turn.stallCancel !== null && !turn.stopped) return;
       const transport = thread.transport;
@@ -3622,24 +3583,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (id) thread.shownIds.add(id);
     }
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
-      if (this.#flavor.noiseChunk?.test(update.content.text)) return;
-      if (this.#flavor.signInLostChunk?.test(update.content.text)) {
-        turn.receivedOutput = true;
-        turn.signInLost = true;
-        turn.failureCause = "authentication";
-        turn.providerError = sourceText("error.provider.acpSignInLost", { provider: this.#label });
-        return;
-      }
       if (this.#flavor.planUsedUpChunk?.test(update.content.text)) {
         turn.receivedOutput = true;
         turn.failureCause = "usage_limit";
         turn.providerError = sourceText("error.provider.acpPlanUsedUp", { provider: this.#label });
-        return;
-      }
-      if (this.#flavor.connectionLostChunk?.test(update.content.text)) {
-        turn.receivedOutput = true;
-        turn.failureCause = "network";
-        turn.providerError = sourceText("error.provider.acpServerLost", { provider: this.#label });
         return;
       }
       const quota = this.#flavor.sdkHarness?.quota(update.content.text) ?? null;

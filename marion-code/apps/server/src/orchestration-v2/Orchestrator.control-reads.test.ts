@@ -20,7 +20,7 @@ import {
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -45,7 +45,8 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { canCountVmSteps, fullScans, vmSteps } from "./testkit/SqliteReadCost.ts";
+import type * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 
 declare module "node:sqlite" {
   interface StatementSync {
@@ -2147,14 +2148,8 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
     const reads = statements.filter(
       ([query]) => /^\s*(SELECT|WITH)\b/.test(query) && !query.includes("COUNT(*)"),
     );
-    const readSteps = () =>
-      reads.reduce((steps, [query, params]) => {
-        const statement = copy.prepare(query);
-        statement.all(...(params as ReadonlyArray<NodeSqlite.SQLInputValue>));
-        return steps + statement.stat("vmStep");
-      }, 0);
-    const shortSteps = readSteps();
-    assert.isAbove(shortSteps, 0);
+    const shortSteps = canCountVmSteps ? vmSteps(copy, reads) : 0;
+    assert.isTrue(!canCountVmSteps || shortSteps > 0);
     const addHistory = (table: string, key: string, renamed: ReadonlyArray<string> = []) => {
       const name = `orchestration_v2_projection_${table}`;
       const columns = copy
@@ -2187,7 +2182,27 @@ it.effect("starts, finishes and follows up a task without reading the parent's h
     addHistory("run_attempts", "attempt_id", ["run_id"]);
     addHistory("messages", "message_id");
     addHistory("provider_turns", "provider_turn_id", ["run_attempt_id"]);
-    assert.isAtMost(readSteps(), shortSteps * 1.1);
+    if (canCountVmSteps) {
+      assert.isAtMost(vmSteps(copy, reads), shortSteps * 1.1);
+    } else {
+      assert.deepEqual(
+        fullScans(
+          copy,
+          reads,
+          [
+            "nodes",
+            "turn_items",
+            "subagents",
+            "context_transfers",
+            "runs",
+            "run_attempts",
+            "messages",
+            "provider_turns",
+          ].map((table) => `orchestration_v2_projection_${table}`),
+        ),
+        [],
+      );
+    }
   }).pipe(Effect.provide(layerTest)),
 );
 
@@ -2793,7 +2808,7 @@ it.effect(
           type: "thread.metadata.update",
           commandId,
           threadId,
-          worktreePath: "/repo-worktrees/t3-bind-active",
+          worktreePath: "/repo-worktrees/mc-bind-active",
         })
         .pipe(Effect.result);
 
@@ -2854,13 +2869,13 @@ it.effect("a message waits for the worktree a launch is still preparing", () =>
       type: "thread.metadata.update",
       commandId: CommandId.make("send-before-bind:workspace"),
       threadId,
-      worktreePath: "/repo-worktrees/t3-send-before-bind",
+      worktreePath: "/repo-worktrees/mc-send-before-bind",
     });
     yield* release;
     yield* Fiber.join(sent);
 
     const projection = yield* projections.getThreadProjection(threadId);
-    assert.equal(projection.thread.worktreePath, "/repo-worktrees/t3-send-before-bind");
+    assert.equal(projection.thread.worktreePath, "/repo-worktrees/mc-send-before-bind");
     assert.lengthOf(projection.runs, 1);
   }).pipe(Effect.provide(Layer.mergeAll(layerTest, WorktreeSetupTracker.layer))),
 );

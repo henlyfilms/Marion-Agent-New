@@ -1,7 +1,7 @@
 import * as NodeV8 from "node:v8";
 import * as NodeVM from "node:vm";
 
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@marion-code/contracts";
 import { assert, it, describe } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Deferred from "effect/Deferred";
@@ -25,15 +25,15 @@ import type {
   VcsStatusRemoteResult,
   VcsStatusResult,
   VcsStatusStreamEvent,
-} from "@t3tools/contracts";
-import { GitCommandError, GitManagerError } from "@t3tools/contracts";
-import { applyGitStatusStreamEvent } from "@t3tools/shared/git";
+} from "@marion-code/contracts";
+import { GitCommandError, GitManagerError } from "@marion-code/contracts";
+import { applyGitStatusStreamEvent } from "@marion-code/shared/git";
 
 import * as VcsAutomaticFetchInterval from "./VcsAutomaticFetchInterval.ts";
 import * as VcsStatusBroadcaster from "./VcsStatusBroadcaster.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { symlinksSupported } from "@marion-code/shared/testing/symlinks";
 
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 
@@ -778,10 +778,10 @@ describe("VcsStatusBroadcaster", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const realDir = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3-vcs-auto-pull-real-",
+          prefix: "mc-vcs-auto-pull-real-",
         });
         const linkParent = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3-vcs-auto-pull-link-",
+          prefix: "mc-vcs-auto-pull-link-",
         });
         configuredWorkspaceRoot = path.join(linkParent, "repo-link");
         yield* fileSystem.symlink(realDir, configuredWorkspaceRoot);
@@ -1005,7 +1005,7 @@ describe("VcsStatusBroadcaster", () => {
       remoteInvalidationCalls: 0,
       beforeRemoteStatus: Effect.flatMap(References.TracerSpanAnnotations, (annotations) =>
         Effect.sync(() => {
-          routineReads.push(annotations["t3.trace.routine"] === true);
+          routineReads.push(annotations["mc.trace.routine"] === true);
         }),
       ),
     };
@@ -1733,7 +1733,7 @@ NodeV8.setFlagsFromString("--expose-gc");
 const collectGarbage = NodeVM.runInNewContext("gc") as () => void;
 // WeakRefs created in a job keep their targets alive until it ends.
 const eventLoopTurn = Effect.promise(
-  // oxlint-disable-next-line t3code/no-real-time-wait-in-tests -- a zero-delay macrotask boundary that ends the job holding the WeakRef targets, not a wait for time
+  // oxlint-disable-next-line marion-code/no-real-time-wait-in-tests -- a zero-delay macrotask boundary that ends the job holding the WeakRef targets, not a wait for time
   () => new Promise<void>((resolve) => setImmediate(resolve)),
 );
 

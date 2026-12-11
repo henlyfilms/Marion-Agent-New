@@ -9,7 +9,6 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 const DESCRIPTION_KEYS: Partial<Record<AgentProviderId, AppTextKey>> = {
   opencode: "onboarding.provider.freeModels",
   antigravity: "onboarding.provider.googlePlan",
-  cursor: "onboarding.provider.cursorPlan",
   cline: "onboarding.provider.clineAccount",
   kimi: "onboarding.provider.kimiAccount",
   devin: "onboarding.provider.devinAccount",

@@ -23,12 +23,12 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import {
   expandAssistantCitationsForProvider,
   serializeAssistantCitation,
-} from "@t3tools/shared/assistantCitations";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+} from "@marion-code/shared/assistantCitations";
+import { projectComposerContextForProvider } from "@marion-code/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -52,8 +52,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { checkpointWorkspace } from "@marion-code/provider-testing/replayWorkspace";
+import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");
@@ -2830,7 +2830,7 @@ it.effect("refuses a limited caller's answer to a turn started above its limit",
   }),
 );
 
-// A manager relayed a user's answer with t3_thread_send while the worker's turn waited on
+// A manager relayed a user's answer with mc_thread_send while the worker's turn waited on
 // AskUserQuestion; the send reported steered and the worker stayed blocked.
 it.effect("refuses an agent's steer into a turn blocked on a live question", () =>
   Effect.gen(function* () {
@@ -2883,7 +2883,7 @@ it.effect("refuses an agent's steer into a turn blocked on a live question", () 
       const refused = yield* orchestrator.dispatch(send("relay", "mcp")).pipe(Effect.flip);
       assert.ok(refused._tag === "OrchestratorSteerBlockedByQuestionError");
       assert.deepEqual(refused.requestIds, [requestId]);
-      assert.include(refused.message, "t3_pending_request");
+      assert.include(refused.message, "mc_pending_request");
       yield* worker.drain();
       assert.deepEqual(steered, []);
       assert.isFalse(
@@ -3374,7 +3374,7 @@ it.effect.each(["auto", "deferred", "promote-edited"] as const)(
           const text = `${"x".repeat(80_000)}${citation}`;
           // Context excerpts are not part of the limit, matching the web composer's check.
           const largeContextText =
-            "Read [one](t3-context://v1/terminal/one) and [two](t3-context://v1/terminal/two)";
+            "Read [one](mc-context://v1/terminal/one) and [two](mc-context://v1/terminal/two)";
           const context = {
             version: 1 as const,
             records: (["one", "two"] as const).map((id) => ({
@@ -4124,7 +4124,7 @@ it.effect.each(["steer", "queue"] as const)("follows a %s send to completion", (
       assert.equal(fresh._tag, "ThreadManagementNoSteerableRunError");
       yield* worker.drain();
       assert.deepEqual(steered, [
-        `[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\n${input.text}`,
+        `[Marion Code: this message came through Marion Code's tools, not from the user typing in this chat.]\n\n${input.text}`,
       ]);
       assert.lengthOf(started, 1);
     }).pipe(

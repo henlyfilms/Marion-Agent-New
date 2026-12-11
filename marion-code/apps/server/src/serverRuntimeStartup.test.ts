@@ -8,9 +8,9 @@ import {
   CommandId,
   EnvironmentId,
   type ServerLifecycleStreamEvent,
-} from "@t3tools/contracts";
-import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
-import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
+} from "@marion-code/contracts";
+import { DEFAULT_SIGNAL_EXPORT } from "@marion-code/shared/observability";
+import * as OtelEnvironment from "@marion-code/shared/otelEnvironment";
 import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 import * as Effect from "effect/Effect";

@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off processEnvInEffect:off - fixtures need real paths, the process resource list and the live environment.
+import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -12,13 +13,13 @@ import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 
 import * as SpawnWorker from "./SpawnWorker.ts";
 
 const envChdir = vi.hoisted(() => ({ supported: true }));
-vi.mock("@t3tools/shared/envTrampoline", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@t3tools/shared/envTrampoline")>()),
+vi.mock("@marion-code/shared/envTrampoline", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@marion-code/shared/envTrampoline")>()),
   supportsEnvChdir: () => Promise.resolve(envChdir.supported),
 }));
 
@@ -33,7 +34,7 @@ describe("SpawnWorker", () => {
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const literal = "quote' \" $HOME; * & %PATH%";
-      const cwd = NodeOS.tmpdir();
+      const cwd = NodeFS.realpathSync(NodeOS.tmpdir());
       const script = `
         const fs = require('node:fs');
         const input = fs.readFileSync(0, 'utf8');
@@ -99,7 +100,7 @@ describe("SpawnWorker", () => {
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const missing = yield* spawner
-        .spawn(ChildProcess.make("t3-missing-command-25245"))
+        .spawn(ChildProcess.make("mc-missing-command-25245"))
         .pipe(Effect.result);
       expect(Result.isFailure(missing)).toBe(true);
       if (Result.isFailure(missing)) expect(missing.failure.reason._tag).toBe("NotFound");

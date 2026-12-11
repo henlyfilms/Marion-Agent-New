@@ -1818,7 +1818,6 @@ export class TurnLifecycle {
           error?.codexErrorInfo === "usageLimitExceeded" ||
           (isUsageLimitDiagnostic(message) &&
             ((source.provider !== "antigravity" &&
-              source.provider !== "cursor" &&
               source.provider !== "opencode" &&
               source.provider !== "kimi" &&
               agentProviderDescriptor(source.provider).reportsUsage) ||

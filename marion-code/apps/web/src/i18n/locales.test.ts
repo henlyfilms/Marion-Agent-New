@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { resolveWebLocaleSelection } from "./locales";
+
+vi.mock("../../gt.config.json", async (importOriginal) => {
+  const original = await importOriginal<{ default: object }>();
+  return { default: { ...original.default, locales: ["de", "fr"] } };
+});
 
 describe("resolveWebLocaleSelection", () => {
   it.each([

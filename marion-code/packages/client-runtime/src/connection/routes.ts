@@ -3,8 +3,8 @@ import {
   isPrivateNetworkHost,
   isSharedAddressSpaceHost,
   isTailnetHost,
-} from "@t3tools/shared/hostClassification";
-import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts";
+} from "@marion-code/shared/hostClassification";
+import type { DesktopSshEnvironmentTarget } from "@marion-code/contracts";
 import * as Option from "effect/Option";
 
 import {
@@ -246,13 +246,13 @@ function routeAddressKey(route: ConnectionRoute): string | null {
   }
 }
 
-const T3_CONNECT_NAME = "Marion Connect";
+const MARION_CONNECT_NAME = "Marion Connect";
 
 /** @public */
 export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mFallback): string {
   switch (connectionRouteKind(route)) {
     case "relay":
-      return T3_CONNECT_NAME;
+      return MARION_CONNECT_NAME;
     case "loopback":
       return resolve(msg("This device"));
     case "lan":
@@ -313,8 +313,8 @@ export function mergeLearnedRoutes(input: {
   const authorization =
     active._tag === "RelayConnectionTarget" ||
     (activeProfile?._tag === "BearerConnectionProfile" &&
-      activeProfile.authorization === "t3-connect")
-      ? ("t3-connect" as const)
+      activeProfile.authorization === "marion-connect")
+      ? ("marion-connect" as const)
       : undefined;
   const sharedCredential =
     authorization === undefined && active._tag === "BearerConnectionTarget"
@@ -431,7 +431,7 @@ export function sendsTokenInClear(
   tailscale?: boolean,
 ): boolean {
   const profile = Option.getOrNull(route.profile);
-  if (profile?._tag !== "BearerConnectionProfile" || profile.authorization === "t3-connect") {
+  if (profile?._tag !== "BearerConnectionProfile" || profile.authorization === "marion-connect") {
     return false;
   }
   if ((tailscale ?? profile.network === "tailscale") || !profile.httpBaseUrl.startsWith("http:")) {
@@ -503,7 +503,7 @@ export function isRelayLearnedRoute(route: ConnectionRoute): boolean {
   return (
     profile?._tag === "BearerConnectionProfile" &&
     profile.learned === true &&
-    profile.authorization === "t3-connect"
+    profile.authorization === "marion-connect"
   );
 }
 
@@ -517,7 +517,7 @@ export function signsInThroughConnect(route: ConnectionRoute | undefined): boole
 
 export function isPairedOverConnect(route: ConnectionRoute): boolean {
   const profile = Option.getOrNull(route.profile);
-  return profile?._tag === "BearerConnectionProfile" && profile.pairedOver === "t3-connect";
+  return profile?._tag === "BearerConnectionProfile" && profile.pairedOver === "marion-connect";
 }
 
 /**

@@ -265,7 +265,7 @@ export function WorkRunCard(props: WorkRunCardProps) {
         statusTitle={timesTitle(t, props.run, workRunTimes(props.run, format.date, FULL_TIME))}
         action={
           <>
-            <Show when={props.onOpenInMarionCode}>
+            <Show when={!cloud() && props.onOpenInMarionCode}>
               {(openInMarionCode) => (
                 <Button
                   type="button"

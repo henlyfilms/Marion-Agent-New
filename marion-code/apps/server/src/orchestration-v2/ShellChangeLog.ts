@@ -1,4 +1,4 @@
-import type { ApplicationStoredEvent, ThreadId } from "@t3tools/contracts";
+import type { ApplicationStoredEvent, ThreadId } from "@marion-code/contracts";
 
 import {
   isSubagentTranscriptEvent,

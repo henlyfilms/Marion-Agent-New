@@ -65,7 +65,7 @@ export interface NetServiceShape {
 }
 
 export class NetService extends Context.Service<NetService, NetServiceShape>()(
-  "@t3tools/shared/Net/NetService",
+  "@marion-code/shared/Net/NetService",
 ) {}
 
 /** @public */

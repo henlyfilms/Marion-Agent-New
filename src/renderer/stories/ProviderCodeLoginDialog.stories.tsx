@@ -81,10 +81,10 @@ export const PasteRefused: Story = {
 
 export const Link: Story = {
   args: {
-    providerName: "Cursor",
+    providerName: "Claude",
     state: {
       phase: "link",
-      verificationUrl: "https://cursor.com/loginDeepControl?mode=login&redirectTarget=cli",
+      verificationUrl: "https://claude.ai/oauth/authorize?code=true&client_id=example&state=example",
       expiresAt: Date.now() + 10 * 60_000,
     },
   },

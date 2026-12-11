@@ -1,5 +1,5 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { scopeThreadRef } from "@marion-code/client-runtime/environment";
+import { EnvironmentId, ThreadId } from "@marion-code/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { linkedThreadSurface } from "../linkedThreadSurface";

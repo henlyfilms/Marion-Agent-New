@@ -38,6 +38,18 @@ export function sendToRenderer<Payload>(
   ...args: EventArgs<NoInfer<Payload>>
 ): boolean {
   rendererMirror?.(window, endpoint.channel, args);
+  return deliver(window, endpoint.channel, args);
+}
+
+export function sendToDesktopRenderer<Payload>(
+  window: RendererIpcWindow | null | undefined,
+  endpoint: EventEndpoint<string, Payload>,
+  ...args: EventArgs<NoInfer<Payload>>
+): boolean {
+  return deliver(window, endpoint.channel, args);
+}
+
+function deliver(window: RendererIpcWindow | null | undefined, channel: string, args: readonly unknown[]): boolean {
   if (!window || window.isDestroyed()) return false;
 
   try {
@@ -45,8 +57,8 @@ export function sendToRenderer<Payload>(
     if (contents.isDestroyed() || contents.isLoadingMainFrame()) return false;
     const frame = contents.mainFrame;
     if (frame.isDestroyed() || frame.detached) return false;
-    contents.send(endpoint.channel, ...args);
-    perfIpcSend(contents, endpoint.channel, args);
+    contents.send(channel, ...args);
+    perfIpcSend(contents, channel, args);
     return true;
   } catch (error) {
     if (isUnavailableRendererError(error)) return false;

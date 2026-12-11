@@ -14,15 +14,14 @@ import {
   resolveProviderInstanceEnabled,
   type RuntimeMode,
   type ServerSettings,
-} from "@t3tools/contracts";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { cursorClient } from "@t3tools/provider-cursor/client";
-import { fxClient } from "@t3tools/provider-fx/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
-import { piClient } from "@t3tools/provider-pi/client";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+} from "@marion-code/contracts";
+import { acpRegistryClient } from "@marion-code/provider-acp-registry/client";
+import { fxClient } from "@marion-code/provider-fx/client";
+import { kiroClient } from "@marion-code/provider-kiro/client";
+import { museClient } from "@marion-code/provider-muse/client";
+import { openCodeClient } from "@marion-code/provider-opencode/client";
+import { piClient } from "@marion-code/provider-pi/client";
+import type { ProviderClientDefinition } from "@marion-code/provider-core/client";
 
 interface KnownDriver {
   readonly label: string;
@@ -41,8 +40,9 @@ const known = (
     { label, configFields: new Set(Object.keys(settingsSchema.fields)), hasDefaultInstance },
   ] as const;
 
+export const RETIRED_DRIVERS: ReadonlySet<string> = new Set(["grok", "cursor"]);
+
 const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
-  cursorClient,
   fxClient,
   kiroClient,
   museClient,
@@ -52,7 +52,7 @@ const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
 ];
 
 /**
- * Fields that make an instance launch without the settings a pin sets: managed Codex runs T3's own
+ * Fields that make an instance launch without the settings a pin sets: managed Codex runs Marion Code's own
  * runtime against OpenAI, and a server URL points OpenCode at a server it does not start. A policy
  * that owns a pin owns these too, holding each at the value given here, which clients still send
  * when they add an instance.
@@ -152,7 +152,7 @@ export const disallowedDriverReason = (
  * server they are ignored under any policy, which can lock launch arguments in more than one way;
  * from an instance's own variables they are ignored when the policy locks launch arguments.
  */
-const LAUNCH_OVERRIDE_VARIABLES = ["T3CODE_CODEX_LAUNCH_ARGS"] as const;
+const LAUNCH_OVERRIDE_VARIABLES = ["MARION_CODE_CODEX_LAUNCH_ARGS"] as const;
 
 /** The environment provider drivers launch from under the policy clients were told about. */
 export const providerHostEnvironment = (
@@ -309,14 +309,14 @@ export function makeManagedProviders(
   // Windows reads a variable name without regard to case, so there a lock covers every spelling.
   const variableKey = (name: string) => (platform === "win32" ? name.toUpperCase() : name);
   for (const driver of limits.allowedDrivers ?? []) {
-    if (driver !== "grok" && !KNOWN_DRIVERS.has(driver)) {
+    if (!RETIRED_DRIVERS.has(driver) && !KNOWN_DRIVERS.has(driver)) {
       return { _tag: "Invalid", reason: `"${driver}" in allowedDrivers is not a known provider` };
     }
   }
   const pins = new Map<ProviderDriverKind, ManagedProviderInstance>();
   for (const [rawDriver, pin] of Object.entries(limits.instances ?? {})) {
-    // A policy from before the ACP driver was retired must still enforce its allowlist.
-    if (rawDriver === "grok") continue;
+    // A policy from before a driver was retired must still enforce its allowlist.
+    if (RETIRED_DRIVERS.has(rawDriver)) continue;
     const driver = ProviderDriverKind.make(rawDriver);
     const known = KNOWN_DRIVERS.get(driver);
     if (known === undefined) {

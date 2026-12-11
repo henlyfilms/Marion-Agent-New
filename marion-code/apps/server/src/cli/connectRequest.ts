@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { hostRequestCode } from "@t3tools/shared/hostRequest";
-import * as RelayClient from "@t3tools/shared/relayClient";
+import { hostRequestCode } from "@marion-code/shared/hostRequest";
+import * as RelayClient from "@marion-code/shared/relayClient";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,7 +31,7 @@ const jsonFlag = Flag.Boolean("json").pipe(
 export const hostRequestFlags = {
   for: Flag.String("for").pipe(
     Flag.withDescription(
-      "Ask to add this machine to the T3 account with this verified email. Someone signed in to that account approves it from another device. This machine never receives the account's sign-in.",
+      "Ask to add this machine to the Marion Code account with this verified email. Someone signed in to that account approves it from another device. This machine never receives the account's sign-in.",
     ),
     Flag.optional,
   ),
@@ -112,7 +112,8 @@ export const requestHostEnrollment = Effect.fn("cli.connect.request_host")(funct
     () => Effect.succeed(true),
     () => Effect.void,
   );
-  if (Option.isNone(installed)) return yield* fail("Could not install the T3 relay client.");
+  if (Option.isNone(installed))
+    return yield* fail("Could not install the Marion Code relay client.");
 
   const record = yield* HostEnrollment.createHostRequest({
     relayUrl: yield* relayUrlConfig,
@@ -131,7 +132,7 @@ export const requestHostEnrollment = Effect.fn("cli.connect.request_host")(funct
     flags.json
       ? toJson(record, { service })
       : [
-          `Asked to add this machine to the T3 account for ${record.maskedAddress}.`,
+          `Asked to add this machine to the Marion Code account for ${record.maskedAddress}.`,
           "",
           `  Verification code  ${codeOf(record)}`,
           `  Expires            ${record.expiresAt}`,

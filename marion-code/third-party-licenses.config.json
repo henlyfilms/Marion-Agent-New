@@ -142,8 +142,13 @@
       "bundles": ["android", "assets", "ios", "mobile", "web"],
       "license": "MIT",
       "name": "libghostty-vt",
-      "noticeFile": "native/libghostty-vt/LICENSE",
-      "sourceUrl": "https://github.com/ghostty-org/ghostty"
+      "sourceUrl": "https://github.com/ghostty-org/ghostty",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors"]
+        }
+      ]
     },
     {
       "bundles": ["assets", "web"],

@@ -36,8 +36,8 @@ import {
   type ReviewDiffPreviewInput,
   type ServerConfig as ServerConfigType,
   type ServerLifecycleStreamEvent,
-} from "@t3tools/contracts";
-import { MAX_SOCKET_ACK_WINDOW } from "@t3tools/shared/socketFrameParts";
+} from "@marion-code/contracts";
+import { MAX_SOCKET_ACK_WINDOW } from "@marion-code/shared/socketFrameParts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -99,8 +99,8 @@ const CLIENT_WIRE_CEILINGS = {
   "pr-unrelated-refresh-refetches": 0,
 } as const;
 
-const CLIENT_WIRE_REPORT_PATH_ENV = "T3CODE_CLIENT_WIRE_BENCHMARK_REPORT_PATH";
-const CLIENT_WIRE_RESULT_PATH_ENV = "T3CODE_CLIENT_WIRE_BENCHMARK_RESULT_PATH";
+const CLIENT_WIRE_REPORT_PATH_ENV = "MARION_CODE_CLIENT_WIRE_BENCHMARK_REPORT_PATH";
+const CLIENT_WIRE_RESULT_PATH_ENV = "MARION_CODE_CLIENT_WIRE_BENCHMARK_RESULT_PATH";
 
 const ENV_ID = EnvironmentId.make("environment-wire-efficiency");
 const PROJECT_ID = ProjectId.make("project-wire-efficiency");
@@ -144,7 +144,7 @@ const BASE_SERVER_CONFIG: ServerConfigType = {
     policy: "loopback-browser",
     bootstrapMethods: ["one-time-token"],
     sessionMethods: ["browser-session-cookie", "bearer-access-token"],
-    sessionCookieName: "t3_session",
+    sessionCookieName: "mc_session",
   },
   cwd: "/workspace/wire-efficiency",
   keybindingsConfigPath: "/workspace/wire-efficiency/keybindings.json",

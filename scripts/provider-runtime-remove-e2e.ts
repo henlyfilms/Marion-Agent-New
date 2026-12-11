@@ -11,7 +11,7 @@ import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/provider-runtime-remove-e2e");
 const DAY_MS = 24 * 60 * 60 * 1000;
-const OFF: ManagedProviderId = "cursor";
+const OFF: ManagedProviderId = "kimi";
 const ON: ManagedProviderId = "opencode";
 const SIBLING: ManagedProviderId = "cline";
 const TURNED_OFF: ManagedProviderId = "grok";

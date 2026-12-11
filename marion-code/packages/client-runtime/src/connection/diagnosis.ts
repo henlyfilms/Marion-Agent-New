@@ -1,8 +1,8 @@
 import {
-  t3ConnectTroubleshootingUrl,
-  type T3ConnectTroubleshootingSection,
-} from "@t3tools/contracts";
-import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
+  marionConnectTroubleshootingUrl,
+  type MarionConnectTroubleshootingSection,
+} from "@marion-code/contracts";
+import type { RelayEnvironmentStatusResponse } from "@marion-code/contracts/relay";
 import * as DateTime from "effect/DateTime";
 
 import type {
@@ -187,7 +187,9 @@ function steps(
   );
   switch (located.cause) {
     case "offline":
-      return [resolve(msg("Connect this device to the internet. Marion Code reconnects on its own."))];
+      return [
+        resolve(msg("Connect this device to the internet. Marion Code reconnects on its own.")),
+      ];
     case "session_pending":
       return [
         resolve(msg("Wait a moment. Marion Code retries on its own.")),
@@ -240,7 +242,9 @@ function steps(
     case "missing_credential":
       return [
         relayPath
-          ? resolve(msg("Retry. If it keeps failing, sign out of Marion Connect and sign in again."))
+          ? resolve(
+              msg("Retry. If it keeps failing, sign out of Marion Connect and sign in again."),
+            )
           : resolve(
               msg`Check whether a reverse proxy in front of ${{ host }} is stripping the Authorization header, or pair this device again with a new pairing link from ${{ host }}.`,
             ),
@@ -248,7 +252,9 @@ function steps(
     case "dpop_proof_rejected":
       return [
         relayPath
-          ? resolve(msg("Retry. If it keeps failing, sign out of Marion Connect and sign in again."))
+          ? resolve(
+              msg("Retry. If it keeps failing, sign out of Marion Connect and sign in again."),
+            )
           : resolve(
               msg`Retry. If it keeps failing, check any proxy between this device and ${{ host }}, or pair this device again.`,
             ),
@@ -256,7 +262,9 @@ function steps(
     case "not_linked":
       return [
         resolve(
-          msg("Check that this device is signed in to the same Marion Connect account as the host."),
+          msg(
+            "Check that this device is signed in to the same Marion Connect account as the host.",
+          ),
         ),
         resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn Marion Connect on.`),
       ];
@@ -347,7 +355,7 @@ function steps(
 function helpSection(
   located: Located,
   failure: ConnectionAttemptError | null,
-): T3ConnectTroubleshootingSection {
+): MarionConnectTroubleshootingSection {
   switch (located.cause) {
     case "offline":
       return "this-device-cant-reach-t3-connect";
@@ -402,7 +410,7 @@ function helpSection(
   }
 }
 
-const T3_CONNECT_NAME = "Marion Connect";
+const MARION_CONNECT_NAME = "Marion Connect";
 
 const HOP_ORDER = {
   relay: ["device", "relay", "tunnel", "server"],
@@ -414,7 +422,7 @@ function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
     case "device":
       return resolve(msg("This device"));
     case "relay":
-      return T3_CONNECT_NAME;
+      return MARION_CONNECT_NAME;
     case "tunnel":
       return resolve(msg`${{ host }} tunnel`);
     case "server":
@@ -489,7 +497,7 @@ export function presentConnectionDiagnosis(
     facts,
     moreInfoUrl:
       relayPath || located.cause === "session_pending"
-        ? t3ConnectTroubleshootingUrl(helpSection(located, failure))
+        ? marionConnectTroubleshootingUrl(helpSection(located, failure))
         : null,
   };
 }

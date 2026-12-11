@@ -185,7 +185,6 @@ describe("mcpSecretValues", () => {
       const local = {
         servers: [],
         setThreadId: () => {},
-        reached: () => false,
         dropped: () => false,
         listedWithin: () => false,
         renew: () => [],

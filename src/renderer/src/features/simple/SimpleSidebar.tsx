@@ -1007,20 +1007,22 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             </LabelTooltipTrigger>
           </LabelTooltip>
 
-          <LabelTooltip content={t("app.rail.switchToMarionCode")} placement={props.collapsed() ? "right" : "top"}>
-            <LabelTooltipTrigger
-              as={Button}
-              type="button"
-              variant="ghost"
-              size="sm"
-              class={["simple-nav-pill-btn", { "is-active": marionCode.open() }]}
-              aria-label={t("app.rail.marionCode")}
-              onClick={() => marionCode.toggleMarionCode()}
-            >
-              <SquareTerminal aria-hidden="true" />
-              <span class="simple-nav-pill-label simple-collapse-fade">{t("app.rail.marionCode")}</span>
-            </LabelTooltipTrigger>
-          </LabelTooltip>
+          <Show when={marionCode.available}>
+            <LabelTooltip content={t("app.rail.switchToMarionCode")} placement={props.collapsed() ? "right" : "top"}>
+              <LabelTooltipTrigger
+                as={Button}
+                type="button"
+                variant="ghost"
+                size="sm"
+                class={["simple-nav-pill-btn", "simple-nav-pill-wide", { "is-active": marionCode.open() }]}
+                aria-label={t("app.rail.marionCode")}
+                onClick={() => marionCode.toggleMarionCode()}
+              >
+                <SquareTerminal aria-hidden="true" />
+                <span class="simple-nav-pill-label simple-collapse-fade">{t("app.rail.marionCode")}</span>
+              </LabelTooltipTrigger>
+            </LabelTooltip>
+          </Show>
         </div>
       </div>
 

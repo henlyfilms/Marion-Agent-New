@@ -63,7 +63,7 @@ catalog:
   micromark-extension-directive: 4.0.0
   micromark-util-character: 2.1.1
   micromark-util-decode-string: 2.0.1
-  micromark-util-types: 2.0.2
+  micromark-util-types: 2.0.3
   rehype-raw: 7.0.0
   rehype-sanitize: 6.0.0
   remark-breaks: 4.0.0
@@ -79,7 +79,6 @@ overrides:
   micromark-extension-llm-math: 3.1.0
   micromark: 4.0.2
   mdast-util-to-hast: 13.2.1
-  "@cursor/sdk": 1.5.5
   "@ff-labs/fff-node": 0.11.0
   "@legendapp/list": 3.9.0
   "@pierre/diffs": 1.7.0-beta.4
@@ -147,7 +146,6 @@ patchedDependencies:
   node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch
   "@muse-code/sdk@1.4.6": patches/@muse-code__sdk@1.4.6.patch
   "@effect/platform-node-shared@4.2.0": patches/@effect__platform-node-shared@4.2.0.patch
-  "@cursor/sdk@1.5.5": patches/@cursor__sdk@1.5.5.patch
   effect@4.2.0: patches/effect@4.2.0.patch
   "@vitest/browser@5.1.2": patches/@vitest__browser@5.1.2.patch
   "@opencode-ai/sdk@1.15.13": patches/@opencode-ai__sdk@1.15.13.patch
@@ -166,9 +164,6 @@ permissions:
   "@tanstack/router-plugin":
     skills: false
 
-publicHoistPattern:
-  - "@cursor/sdk-*"
-
 minimumReleaseAgeExclude:
   - "@legendapp/list@3.9.0"
   - "@effect/tsgo-darwin-arm64@0.67.1"
@@ -182,12 +177,6 @@ minimumReleaseAgeExclude:
   - "@anthropic-ai/claude-agent-sdk@0.3.321"
   - "@pierre/diffs@1.7.0-beta.4"
   - "@pierre/highlights@0.5.0"
-  - "@cursor/sdk-darwin-arm64@1.5.5"
-  - "@cursor/sdk-darwin-x64@1.5.5"
-  - "@cursor/sdk-linux-arm64@1.5.5"
-  - "@cursor/sdk-linux-x64@1.5.5"
-  - "@cursor/sdk-win32-x64@1.5.5"
-  - "@cursor/sdk@1.5.5"
   - "@effect/atom-react@4.2.0"
   - "@effect/graphql-generator@4.2.0"
   - "@effect/openapi-generator@4.2.0"

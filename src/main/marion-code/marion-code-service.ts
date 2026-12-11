@@ -12,6 +12,7 @@ const logger = createMarionLogger("marion-code");
 const READY_TIMEOUT_MS = 25_000;
 const READY_POLL_INTERVAL_MS = 120;
 const OUTPUT_TAIL_LIMIT = 2_000;
+const STOP_TIMEOUT_MS = 8_000;
 
 export interface MarionCodeProcessHandle {
   readonly onOutput: (listener: (chunk: string) => void) => void;
@@ -32,6 +33,7 @@ export interface MarionCodeServiceOptions {
   readonly spawner?: MarionCodeSpawner | undefined;
   readonly changed?: ((status: MarionCodeStatus) => void) | undefined;
   readonly readinessTimeoutMs?: number | undefined;
+  readonly launchPath?: (() => Promise<string | null>) | undefined;
 }
 
 export function resolveMarionCodeServerEntry(options: {
@@ -96,8 +98,28 @@ function allocateLoopbackPort(): Promise<number> {
   });
 }
 
+const LEGACY_VARIABLE_PREFIXES = ["T3CODE_", "T3_CODE_", "T3_"] as const;
+
+export function withoutLegacyMarionCodeVariables(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(environment).filter(([name]) => !LEGACY_VARIABLE_PREFIXES.some((prefix) => name.startsWith(prefix))),
+  );
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
+}
+
+async function waitWithTimeout(promise: Promise<void>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<false>((resolveTimeout) => {
+    timer = setTimeout(() => resolveTimeout(false), ms);
+  });
+  try {
+    return await Promise.race([promise.then(() => true as const), timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function probeServerReady(baseUrl: string): Promise<boolean> {
@@ -122,6 +144,7 @@ export class MarionCodeService {
   readonly #readinessTimeoutMs: number;
   #status: MarionCodeStatus = { state: "stopped", url: null, error: null };
   #process: MarionCodeProcessHandle | null = null;
+  #pendingExit: Promise<void> | null = null;
   #startPromise: Promise<MarionCodeStatus> | null = null;
   #disposing = false;
   #generation = 0;
@@ -160,11 +183,31 @@ export class MarionCodeService {
     return { ...next };
   }
 
+  async #resolveLaunchPath(): Promise<string | null> {
+    if (!this.#options.launchPath) return null;
+    try {
+      return await this.#options.launchPath();
+    } catch (error) {
+      logger.warn("Could not read the login shell PATH for Marion Code.", toLogValue(error));
+      return null;
+    }
+  }
+
+  async #waitForPreviousExit(): Promise<void> {
+    const pending = this.#pendingExit;
+    if (!pending) return;
+    const stopped = await waitWithTimeout(pending, STOP_TIMEOUT_MS);
+    if (!stopped) logger.warn("Marion Code process did not stop in time.", { timeoutMs: STOP_TIMEOUT_MS });
+  }
+
   async #stopInternal(): Promise<void> {
     this.#generation += 1;
     this.#startPromise = null;
     const active = this.#process;
     this.#process = null;
+    if (!this.#disposing) {
+      this.#setStatus({ state: "stopped", url: null, error: null });
+    }
     if (active) {
       try {
         active.kill();
@@ -172,9 +215,7 @@ export class MarionCodeService {
         logger.warn("Could not stop Marion Code process cleanly.", toLogValue(error));
       }
     }
-    if (!this.#disposing) {
-      this.#setStatus({ state: "stopped", url: null, error: null });
-    }
+    await this.#waitForPreviousExit();
   }
 
   async #ensureStartedInternal(): Promise<MarionCodeStatus> {
@@ -219,6 +260,16 @@ export class MarionCodeService {
       return { ...this.#status };
     }
 
+    const launchPath = await this.#resolveLaunchPath();
+    if (generation !== this.#generation || this.#disposing) {
+      return { ...this.#status };
+    }
+
+    await this.#waitForPreviousExit();
+    if (generation !== this.#generation || this.#disposing) {
+      return { ...this.#status };
+    }
+
     const token = randomBytes(32).toString("hex");
     const args = [
       "--mode",
@@ -232,13 +283,16 @@ export class MarionCodeService {
       "--no-browser",
     ];
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
+      ...withoutLegacyMarionCodeVariables(process.env),
+      ...(launchPath ? { PATH: launchPath } : {}),
       MARION_CODE_EMBEDDED: "1",
-      T3CODE_DEV_AUTH_TOKEN: token,
-      T3CODE_NO_BROWSER: "true",
-      T3CODE_OTLP_TRACES_URL: "",
-      T3CODE_OTLP_METRICS_URL: "",
-      T3CODE_OTLP_LOGS_URL: "",
+      MARION_CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
+      MARION_CODE_DEV_AUTH_TOKEN: token,
+      MARION_CODE_NO_BROWSER: "true",
+      MARION_CODE_OTLP_TRACES_URL: "",
+      MARION_CODE_OTLP_METRICS_URL: "",
+      MARION_CODE_OTLP_LOGS_URL: "",
+      MARION_CODE_TELEMETRY_ENABLED: "false",
     };
 
     let outputTail = "";
@@ -255,12 +309,21 @@ export class MarionCodeService {
     }
 
     this.#process = handle;
+    let markExited: () => void = () => undefined;
+    const exited = new Promise<void>((resolveExit) => {
+      markExited = resolveExit;
+    });
+    this.#pendingExit = exited;
     handle.onOutput((chunk) => {
       outputTail = (outputTail + redactSecrets(chunk)).slice(-OUTPUT_TAIL_LIMIT);
     });
     handle.onExit((code) => {
       exitedEarly = true;
       exitCode = code;
+      markExited();
+      if (this.#pendingExit === exited) {
+        this.#pendingExit = null;
+      }
       if (this.#process === handle) {
         this.#process = null;
       }

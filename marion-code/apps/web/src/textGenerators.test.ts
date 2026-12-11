@@ -1,4 +1,4 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@marion-code/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { nextTextGeneratorId } from "./textGenerators";
@@ -22,7 +22,7 @@ describe("nextTextGeneratorId", () => {
 
     expect(nextTextGeneratorId("openai", settings, providers)).toBe("openai-4");
     // A driver's default instance id is taken even before it has a snapshot or config.
-    expect(nextTextGeneratorId("cursor", settings, [])).toBe("cursor-2");
+    expect(nextTextGeneratorId("kiro", settings, [])).toBe("kiro-2");
     expect(nextTextGeneratorId("openrouter", settings, providers)).toBe("openrouter");
   });
 });

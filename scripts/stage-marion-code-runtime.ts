@@ -12,7 +12,6 @@ const STAGE_DIST = join(STAGE_ROOT, "dist");
 const FALLBACK_PNPM_SPEC = "pnpm@12.21.0";
 
 const RUNTIME_EXTERNAL_PREFIXES = [
-  "@cursor/sdk",
   "playwright-core",
   "node-pty",
   "ffi-rs",
@@ -33,18 +32,6 @@ const RUNTIME_EXTERNAL_PREFIXES = [
   "node-addon-api",
   "bufferutil",
   "utf-8-validate",
-] as const;
-
-const CURSOR_RUNTIME_DEPENDENCIES = [
-  "@bufbuild/protobuf",
-  "@connectrpc/connect",
-  "@connectrpc/connect-node",
-  "@connectrpc/connect-web",
-  "@statsig/js-client",
-  "@statsig/client-core",
-  "zod",
-  "undici",
-  "@fastify/busboy",
 ] as const;
 
 const StringMap = Schema.Record(Schema.String, Schema.String);
@@ -80,10 +67,7 @@ const decodeWorkspaceManifest = Schema.decodeUnknownSync(WorkspaceManifestSchema
 const decodePackageManifest = Schema.decodeUnknownSync(PackageManifestSchema);
 
 function isRuntimeExternalDependency(id: string): boolean {
-  return (
-    RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix)) ||
-    CURSOR_RUNTIME_DEPENDENCIES.some((name) => id === name || id.startsWith(`${name}/`))
-  );
+  return RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix));
 }
 
 function resolveCatalogDependencies(
@@ -200,6 +184,21 @@ function pruneForeignNodePtyPrebuilds(stageRoot: string, platformKey: string): v
   }
 }
 
+const InstalledManifestSchema = Schema.Struct({ version: Schema.String });
+const decodeInstalledManifest = Schema.decodeUnknownSync(InstalledManifestSchema);
+
+function installedVersion(name: string): string | null {
+  for (const base of [join(MARION_CODE_ROOT, "apps", "server"), MARION_CODE_ROOT]) {
+    const manifest = join(base, "node_modules", name, "package.json");
+    if (existsSync(manifest)) return decodeInstalledManifest(JSON.parse(readFileSync(manifest, "utf8"))).version;
+  }
+  return null;
+}
+
+function pinToInstalledVersions(dependencies: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(dependencies).map(([name, spec]) => [name, installedVersion(name) ?? spec]));
+}
+
 function main(): void {
   const rebuild = process.argv.includes("--rebuild");
   const rootManifest = decodePackageManifest(JSON.parse(readFileSync(join(MARION_CODE_ROOT, "package.json"), "utf8")));
@@ -220,10 +219,10 @@ function main(): void {
 
   const catalog = workspace.catalog ?? {};
   const resolvedServerDeps = resolveCatalogDependencies(serverManifest.dependencies ?? {}, catalog);
-  const externalDeps = Object.fromEntries(
-    Object.entries(resolvedServerDeps).filter(([name]) => isRuntimeExternalDependency(name)),
+  const externalDeps = pinToInstalledVersions(
+    Object.fromEntries(Object.entries(resolvedServerDeps).filter(([name]) => isRuntimeExternalDependency(name))),
   );
-  const fffNodeVersion = resolvedServerDeps["@ff-labs/fff-node"];
+  const fffNodeVersion = externalDeps["@ff-labs/fff-node"] ?? resolvedServerDeps["@ff-labs/fff-node"];
   const dependencies: Record<string, string> = {
     ...externalDeps,
     ...(fffNodeVersion ? resolveFffNativeDependencies(process.platform, process.arch, fffNodeVersion) : {}),

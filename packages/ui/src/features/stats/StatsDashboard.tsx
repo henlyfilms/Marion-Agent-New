@@ -625,7 +625,7 @@ export function StatsModelIdMark(props: { id: string }) {
   return <StatsModelMark provider={parts()[0] ?? ""} model={parts().slice(1).join("\n")} />;
 }
 
-export function StatsModelMark(props: { model: string; provider: string }) {
+function StatsModelMark(props: { model: string; provider: string }) {
   return (
     <Show when={resolveModelFamilyLogo(props.model, props.provider)} fallback={<Cpu />}>
       {(family) => <ProviderLogo provider={family()} />}

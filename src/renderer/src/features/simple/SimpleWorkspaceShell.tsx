@@ -19,6 +19,7 @@ export type SimpleWorkspaceShellProps = ParentProps<{
   connection?: JSX.Element;
   initialLoading?: boolean;
   after?: JSX.Element;
+  hiddenBehindMarionCode?: boolean;
 }>;
 
 const SIMPLE_SIDEBAR_MIN_WIDTH = 280;
@@ -101,6 +102,8 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
         platform.setAppFrameElement(element);
       }}
       data-ui-mode="simple"
+      inert={props.hiddenBehindMarionCode}
+      aria-hidden={props.hiddenBehindMarionCode ? "true" : undefined}
       data-window-page={props.windowPage}
       data-window-page-kind={windowPageKind(props.windowPage)}
       class={[

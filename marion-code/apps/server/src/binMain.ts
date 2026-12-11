@@ -12,7 +12,6 @@ export async function runCliCommand() {
     return;
   }
   // Install the socket guards before importing code that can open outbound connections.
-  // Fast paths such as the Cursor SDK worker never reach runCli, so they need these here too.
   const { extendConnectionAttemptTimeout, ignoreMacosTypeOfServiceEinval } =
     await import("./outboundHttp.ts");
   ignoreMacosTypeOfServiceEinval();
@@ -53,12 +52,6 @@ export async function runCliCommand() {
     if (mode !== "discover" && mode !== "model") throw new Error("Unknown speech worker mode.");
     const { runNativeSpeechWorker } = await import("./speech/native.ts");
     await runNativeSpeechWorker(mode, process.argv[4]);
-  } else if (command === "__cursor-sdk-worker") {
-    const [NodeServices, { runCursorSdkWorker }] = await Promise.all([
-      import("@effect/platform-node/NodeServices"),
-      import("@t3tools/provider-cursor/server/worker"),
-    ]);
-    await runCursorSdkWorker(NodeServices.layer);
   } else {
     enableCliCompileCache();
     // Windows desktop launches without stdin; attach before reading, except on fast paths using pipes.
@@ -66,7 +59,7 @@ export async function runCliCommand() {
     attachConsoleStdin();
     const importStart = performance.now();
     const { runCli } = await import("./binCli.ts");
-    if (process.env.T3CODE_STARTUP_PROFILE_DIR) {
+    if (process.env.MARION_CODE_STARTUP_PROFILE_DIR) {
       performance.measure("server.import.binCli", { start: importStart });
     }
     runCli();

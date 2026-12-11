@@ -524,14 +524,42 @@ function argvReason(argv: readonly string[], context: OwnerApprovalContext, dept
   if (name === "osascript") return appleScriptReason(args.join(" "));
   if (MAIL_COMMANDS.has(name)) return "external-send";
   if (DELETE_COMMANDS.has(name)) return deletesOutside(positional(args), context) ? "deletion" : null;
-  if (name === "find" && args.some((arg) => arg === "-delete" || arg === "rm")) {
-    const roots = findSearchRoots(args);
-    return deletesOutside(roots.length > 0 ? roots : ["."], context) ? "deletion" : null;
+  if (name === "find") {
+    const exec = findExecReason(args, context, depth);
+    if (exec !== null && exec !== "delete-matches") return exec;
+    if (exec === "delete-matches" || args.includes("-delete")) {
+      const roots = findSearchRoots(args);
+      return deletesOutside(roots.length > 0 ? roots : ["."], context) ? "deletion" : null;
+    }
   }
   return null;
 }
 
-const FIND_LEADING_FLAGS = new Set(["-H", "-L", "-P", "-E", "-X", "-d", "-s", "-x"]);
+const FIND_EXEC_FLAGS: ReadonlySet<string> = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
+
+function findExecReason(
+  args: readonly string[],
+  context: OwnerApprovalContext,
+  depth: number,
+): OwnerApprovalReason | "delete-matches" | null {
+  for (let index = 0; index < args.length; index += 1) {
+    if (!FIND_EXEC_FLAGS.has(args[index] ?? "")) continue;
+    const end = args.findIndex((arg, at) => at > index && (arg === ";" || arg === "+"));
+    const command = args.slice(index + 1, end < 0 ? undefined : end);
+    const [head] = command;
+    if (head === undefined) continue;
+    if (DELETE_COMMANDS.has(commandName(head))) return "delete-matches";
+    const reason = argvReason(
+      command.filter((arg) => arg !== "{}"),
+      context,
+      depth + 1,
+    );
+    if (reason !== null) return reason;
+  }
+  return null;
+}
+
+const FIND_LEADING_FLAGS = /^-[HLPEXdsx]+$/u;
 
 function findSearchRoots(args: readonly string[]): string[] {
   const roots: string[] = [];
@@ -549,10 +577,11 @@ function findSearchRoots(args: readonly string[]): string[] {
       index += 1;
       continue;
     }
-    if (FIND_LEADING_FLAGS.has(arg)) {
+    if (FIND_LEADING_FLAGS.test(arg)) {
       index += 1;
       continue;
     }
+    if (arg === "--") index += 1;
     break;
   }
   while (index < args.length) {

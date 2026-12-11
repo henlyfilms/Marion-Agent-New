@@ -29,13 +29,13 @@ import {
   isRelayLearnedRoute,
   pendingRouteOrder,
   signsInThroughConnect,
-} from "@t3tools/client-runtime/connection";
+} from "@marion-code/client-runtime/connection";
 import { GripVerticalIcon, PlusIcon, XIcon } from "lucide-react";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@marion-code/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@marion-code/client-runtime/state/runtime";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -268,8 +268,8 @@ function SortableRouteRow({
           }
           label={
             <T>
-              Pair this address so it keeps working without Marion Connect. The host lists this device
-              under Sharing & access.
+              Pair this address so it keeps working without Marion Connect. The host lists this
+              device under Sharing & access.
             </T>
           }
         >

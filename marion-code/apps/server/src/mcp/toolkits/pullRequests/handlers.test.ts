@@ -17,7 +17,7 @@ import {
   type ThreadPullRequestLink,
   type RuntimeMode,
   SourceControlProviderKind,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -29,7 +29,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { McpSchema, type Tool } from "effect/ai";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@marion-code/provider-core/server/McpProviderSessions";
 
 import * as GitManager from "../../../git/GitManager.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
@@ -81,7 +81,7 @@ function makeProject(
     provider: SourceControlProviderKind.make("github"),
     displayName: "T3Tools/T3Code",
     owner: "T3Tools",
-    name: "T3Code",
+    name: "MarionCode",
   },
 ): OrchestrationProjectShell {
   return {
@@ -1116,7 +1116,7 @@ describe("source control tools", () => {
   it.effect("opens a PR from a project folder that is a repository without a remote", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pr-root-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "mc-pr-root-" });
       yield* fs.makeDirectory(`${root}/.git`);
       const opened: Array<string> = [];
       const harness = yield* makeHarness({
@@ -1395,7 +1395,7 @@ describe("source control tools", () => {
 
     describe("in a thread whose adapter shows the request to the person", () => {
       const UNCONFIRMED =
-        "T3 Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
+        "Marion Code has no approval from the person for this repository's push hooks. Nothing was pushed and no PR was opened. Call again to ask.";
       const question = (branch = "tools") =>
         `Push ${branch} and run this repository's hook file .husky/pre-push (contents digest-1)?`;
       /** The thread's requests, kept for an adapter that passes on what the person answered. */

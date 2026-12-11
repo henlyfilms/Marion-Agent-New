@@ -211,5 +211,22 @@ describe("requiresOwnerApproval for tool names", () => {
     expect(requiresOwnerApproval("shell", { command: "find -H /outside -exec rm -rf {} +" }, context)).toBe("deletion");
     expect(requiresOwnerApproval("shell", { command: "find -f /outside -delete" }, context)).toBe("deletion");
     expect(requiresOwnerApproval("shell", { command: "find -L . -name '*.tmp' -delete" }, context)).toBeNull();
+    for (const command of [
+      "find -- /Users/henly/Documents -delete",
+      "find -Lx /Users/henly/Documents -delete",
+      "find -sL /Users/henly -delete",
+      "find /Users/henly -exec /bin/rm {} +",
+      "find /outside -execdir unlink {} \\;",
+      "find /outside -ok rm {} \\;",
+    ]) {
+      expect(requiresOwnerApproval("shell", { command }, context), command).toBe("deletion");
+    }
+    expect(requiresOwnerApproval("shell", { command: "find . -name '*.tmp' -exec /bin/rm {} +" }, context)).toBeNull();
+    expect(
+      requiresOwnerApproval("shell", { command: "find . -name '*.ts' -exec grep -l rm {} +" }, context),
+    ).toBeNull();
+    expect(requiresOwnerApproval("shell", { command: "find . -exec sh -c 'rm -rf /Users/henly/x' \\;" }, context)).toBe(
+      "deletion",
+    );
   });
 });

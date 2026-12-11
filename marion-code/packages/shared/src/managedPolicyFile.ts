@@ -2,7 +2,7 @@ import {
   ManagedPolicyClient,
   ManagedPolicyDocument,
   SERVER_EXIT_CODE_MANAGED_POLICY,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -32,17 +32,29 @@ export class ManagedPolicyFileError extends Schema.TaggedError<ManagedPolicyFile
   }
 }
 
-/** The system path an administrator deploys the policy to on `platform`. */
-export function managedPolicyPath(platform: NodeJS.Platform): string {
+/** The path an older install read the policy from; it is still read when no new policy exists. */
+export function legacyManagedPolicyPath(platform: NodeJS.Platform): string {
   switch (platform) {
     case "darwin":
       return "/Library/Application Support/T3Code/policy.json";
     case "win32":
-      // Not ProgramData, where a user can create the folder first and own it; and not
-      // %ProgramFiles%, which a user can point somewhere they write.
       return "C:\\Program Files\\T3Code\\policy.json";
     default:
       return "/etc/t3code/policy.json";
+  }
+}
+
+/** The system path an administrator deploys the policy to on `platform`. */
+export function managedPolicyPath(platform: NodeJS.Platform): string {
+  switch (platform) {
+    case "darwin":
+      return "/Library/Application Support/MarionCode/policy.json";
+    case "win32":
+      // Not ProgramData, where a user can create the folder first and own it; and not
+      // %ProgramFiles%, which a user can point somewhere they write.
+      return "C:\\Program Files\\MarionCode\\policy.json";
+    default:
+      return "/etc/marion-code/policy.json";
   }
 }
 
@@ -95,9 +107,18 @@ export const readManagedPolicyFile = Effect.fn("readManagedPolicyFile")(function
 });
 
 /** Where a configuration profile's managed preferences land on macOS. */
-export const MACOS_MANAGED_PREFERENCES_PATH =
-  "/Library/Managed Preferences/com.t3tools.t3code.plist";
-const WINDOWS_POLICY_SUBKEY = "SOFTWARE\\Policies\\T3Tools\\T3Code";
+export const MANAGED_POLICY_DOMAIN = "app.marion.code";
+const LEGACY_MANAGED_POLICY_DOMAIN = "com.t3tools.t3code";
+export const MACOS_MANAGED_PREFERENCES_PATH = `/Library/Managed Preferences/${MANAGED_POLICY_DOMAIN}.plist`;
+const LEGACY_MACOS_MANAGED_PREFERENCES_PATH = `/Library/Managed Preferences/${LEGACY_MANAGED_POLICY_DOMAIN}.plist`;
+const WINDOWS_POLICY_SUBKEY = "SOFTWARE\\Policies\\Marion\\MarionCode";
+const LEGACY_WINDOWS_POLICY_SUBKEY = "SOFTWARE\\Policies\\T3Tools\\T3Code";
+
+interface PolicyLocations {
+  readonly file: string;
+  readonly preferences: string;
+  readonly subkey: string;
+}
 /**
  * The registry key Group Policy and Intune write to on Windows. It holds either the Group Policy
  * template's values, one per control, or a `Policy` string with the whole policy as JSON.
@@ -174,7 +195,7 @@ export class WindowsRegistry extends Context.Service<
       subkey: string,
     ) => Effect.Effect<RegistryKey | undefined, WindowsRegistryError>;
   }
->()("@t3tools/shared/managedPolicyFile/WindowsRegistry") {}
+>()("@marion-code/shared/managedPolicyFile/WindowsRegistry") {}
 
 // (HKEY)(LONG)0x80000002, sign-extended to 64 bits.
 const HKEY_LOCAL_MACHINE = -0x7ffffffen;
@@ -215,14 +236,14 @@ export const layerWindowsRegistry = (loadFfi: () => Promise<typeof import("ffi-r
               throw new Error(`no registry access on ${architecture}`);
             }
             const { DataType, load, open } = await loadFfi();
-            open({ library: "t3-advapi32", path: "advapi32.dll" });
+            open({ library: "mc-advapi32", path: "advapi32.dll" });
             const call = (
               funcName: string,
               paramsType: Array<(typeof DataType)[keyof typeof DataType]>,
               paramsValue: Array<unknown>,
             ): number =>
               load({
-                library: "t3-advapi32",
+                library: "mc-advapi32",
                 funcName,
                 retType: DataType.I32,
                 paramsType,
@@ -496,9 +517,11 @@ function unwrapForced(json: string): unknown {
 const readPlatformPolicy = Effect.fnUntraced(function* (
   platform: NodeJS.Platform,
   knownDrivers: ReadonlyArray<string>,
+  locations: PolicyLocations,
 ) {
+  const policySubkey = locations.subkey;
   if (platform === "darwin") {
-    const path = MACOS_MANAGED_PREFERENCES_PATH;
+    const path = locations.preferences;
     const exists = yield* (yield* FileSystem.FileSystem)
       .exists(path)
       .pipe(
@@ -520,7 +543,7 @@ const readPlatformPolicy = Effect.fnUntraced(function* (
     return { source: path, document: yield* decodeDocument(path, unwrapForced(converted.stdout)) };
   }
   if (platform === "win32") {
-    const path = WINDOWS_POLICY_KEY;
+    const path = `HKLM\\${policySubkey}`;
     const registry = yield* WindowsRegistry;
     const readKey = (subkey: string) =>
       registry.readMachineKey(subkey).pipe(
@@ -537,7 +560,7 @@ const readPlatformPolicy = Effect.fnUntraced(function* (
         ),
       );
     const refuse = (reason: string) => new ManagedPolicyFileError({ path, reason });
-    const root = yield* readKey(WINDOWS_POLICY_SUBKEY);
+    const root = yield* readKey(policySubkey);
     if (root === undefined) return undefined;
     const json = root.values.find((value) => value.name.toLowerCase() === "policy");
     if (json !== undefined) {
@@ -545,7 +568,7 @@ const readPlatformPolicy = Effect.fnUntraced(function* (
       let templateSettings = root.values.length > 1;
       for (const subkey of root.subkeys) {
         if (templateSettings) break;
-        const child = yield* readKey(`${WINDOWS_POLICY_SUBKEY}\\${subkey}`);
+        const child = yield* readKey(`${policySubkey}\\${subkey}`);
         templateSettings =
           child !== undefined && (child.values.length > 0 || child.subkeys.length > 0);
       }
@@ -564,7 +587,7 @@ const readPlatformPolicy = Effect.fnUntraced(function* (
         (name) => name.toLowerCase() === subkey.toLowerCase(),
       );
       if (list === undefined) return yield* refuse(`${subkey} is not a Marion Code policy key`);
-      const checkboxes = yield* readKey(`${WINDOWS_POLICY_SUBKEY}\\${subkey}`);
+      const checkboxes = yield* readKey(`${policySubkey}\\${subkey}`);
       if (checkboxes === undefined) continue;
       if (checkboxes.subkeys.length > 0) {
         return yield* refuse(`${subkey}\\${checkboxes.subkeys[0]} is not a Marion Code policy key`);
@@ -589,9 +612,27 @@ export const readManagedPolicy = Effect.fn("readManagedPolicy")(function* (
   platform: NodeJS.Platform,
   knownDrivers: ReadonlyArray<string> = [],
 ) {
-  const filePath = managedPolicyPath(platform);
+  const current = yield* readPolicyAt(platform, knownDrivers, {
+    file: managedPolicyPath(platform),
+    preferences: MACOS_MANAGED_PREFERENCES_PATH,
+    subkey: WINDOWS_POLICY_SUBKEY,
+  });
+  if (current !== undefined) return current;
+  return yield* readPolicyAt(platform, knownDrivers, {
+    file: legacyManagedPolicyPath(platform),
+    preferences: LEGACY_MACOS_MANAGED_PREFERENCES_PATH,
+    subkey: LEGACY_WINDOWS_POLICY_SUBKEY,
+  });
+});
+
+const readPolicyAt = Effect.fnUntraced(function* (
+  platform: NodeJS.Platform,
+  knownDrivers: ReadonlyArray<string>,
+  locations: PolicyLocations,
+) {
+  const filePath = locations.file;
   const [platformPolicy, file] = yield* Effect.all([
-    readPlatformPolicy(platform, knownDrivers),
+    readPlatformPolicy(platform, knownDrivers, locations),
     readManagedPolicyFile(filePath),
   ]);
   if (platformPolicy !== undefined && file !== undefined) {

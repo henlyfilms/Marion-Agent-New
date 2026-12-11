@@ -2,15 +2,15 @@ import type {
   OrchestrationThreadSearchMatch,
   OrchestrationV2SearchThreadResult,
   ScopedThreadRef,
-} from "@t3tools/contracts";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+} from "@marion-code/contracts";
+import { parseScopedThreadKey, scopedThreadKey } from "@marion-code/client-runtime/environment";
 import {
   findMessagePhrase,
   findSearchTokenRanges,
   isMessageWordAt,
   isMessageWordStartAt,
   messageSearchTokens,
-} from "@t3tools/shared/paletteSearch";
+} from "@marion-code/shared/paletteSearch";
 import { create } from "zustand";
 import type { ThemeAppearance } from "~/themePalette";
 import { rightPanelHostRef } from "../../rightPanelStore";

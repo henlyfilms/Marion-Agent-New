@@ -2,6 +2,7 @@ import {
   type AgentModelId,
   type AgentProviderId,
   type AppSetupState,
+  DEFAULT_MODEL_DEFAULTS,
   isAgentModel,
   isAgentProvider,
   type SaveSetupInput,
@@ -26,11 +27,13 @@ export function readSetupState(path: string): Effect.Effect<AppSetupState, Prefe
       !isDynamicRecord(parsed) ||
       !isNumber(parsed.version) ||
       parsed.version !== 2 ||
-      !isAgentProvider(parsed.preferredProvider) ||
+      !isString(parsed.preferredProvider) ||
       !isString(parsed.completedAt)
     ) {
       return { ...EMPTY_SETUP };
     }
+    if (!isAgentProvider(parsed.preferredProvider))
+      return { completed: true, preferredProvider: DEFAULT_MODEL_DEFAULTS.provider, preferredModel: null };
     return {
       completed: true,
       preferredProvider: parsed.preferredProvider,

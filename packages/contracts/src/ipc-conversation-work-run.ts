@@ -22,17 +22,7 @@ export interface ConversationWorkRunStep {
   detail: string;
 }
 
-export const WORK_RUN_ACTIVITY_KINDS = [
-  "note",
-  "command",
-  "read",
-  "edit",
-  "search",
-  "web",
-  "agent",
-  "plan",
-  "other",
-] as const;
+const WORK_RUN_ACTIVITY_KINDS = ["note", "command", "read", "edit", "search", "web", "agent", "plan", "other"] as const;
 export type ConversationWorkRunActivityKind = (typeof WORK_RUN_ACTIVITY_KINDS)[number];
 
 const WORK_RUN_ACTIVITY_STATUSES = ["running", "done", "failed", "stopped"] as const;

@@ -8,17 +8,16 @@ A skill follows the [Agent Skills specification](https://agentskills.io/specific
 
 | Folder | Written by | Read by |
 | --- | --- | --- |
-| `<workspace>/.agents/skills/` | Marion Agent, the user, the agent | Codex, Grok, OpenCode, Gemini, Cursor, Cline, Pi, Muse, custom agents |
-| `<workspace>/.claude/skills/` | Marion Agent, the user, the agent | Claude Code, OpenCode, Cursor |
+| `<workspace>/.agents/skills/` | Marion Agent, the user, the agent | Codex, Grok, OpenCode, Gemini, Cline, Pi, Muse, custom agents |
+| `<workspace>/.claude/skills/` | Marion Agent, the user, the agent | Claude Code, OpenCode |
 | `<workspace>/.opencode/skills/` | the user, the agent | OpenCode |
 | `<workspace>/.gemini/skills/` | the user, the agent | Gemini |
-| `<workspace>/.cursor/skills/` | the user, the agent | Cursor |
 | `<workspace>/.cline/skills/`, `<workspace>/.clinerules/skills/` | the user, the agent | Cline |
-| `~/.agents/skills/` | the user | Codex, Grok, OpenCode, Cursor, Cline, Pi; Claude through Marion Agent (see below) |
-| `~/.claude/skills/` | the user | Claude Code, OpenCode, Grok, Cursor |
+| `~/.agents/skills/` | the user | Codex, Grok, OpenCode, Cline, Pi; Claude through Marion Agent (see below) |
+| `~/.claude/skills/` | the user | Claude Code, OpenCode, Grok |
 | `~/.codex/skills/`, `~/.config/opencode/skills/` | the user | Codex, OpenCode |
 
-A confined agent (Grok, OpenCode, Gemini, Cursor, Cline, Pi, Muse or a custom agent, not in Full access) cannot write the workspace
+A confined agent (Grok, OpenCode, Gemini, Cline, Pi, Muse or a custom agent, not in Full access) cannot write the workspace
 skill folders: `src/backend/process-confinement.ts` protects them as project settings.
 
 Marion Agent writes each skill that it installs to both `.agents/skills/<slug>` and
@@ -67,7 +66,7 @@ shows the skills that loaded and tries again after a reconnect.
 
 MCP servers do not use folders. `projection_mcp_servers` in SQLite is the source of truth for the
 whole computer. No shared MCP file format exists: Claude Code reads `.mcp.json` and
-`~/.claude.json`, Codex reads `config.toml`, OpenCode reads `opencode.json`, and Cursor, Cline and
+`~/.claude.json`, Codex reads `config.toml`, OpenCode reads `opencode.json`, and Cline and
 Gemini CLI read their own folders. Marion Agent writes none of these files. It gives the servers to each
 provider when the session starts. Claude starts with `strictMcpConfig`, so it ignores `.mcp.json`
 and its user settings (see `plans/003-mcp-works-on-a-clean-machine.md`). The panel masks header and

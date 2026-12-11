@@ -19,12 +19,10 @@ import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
 import type { AgentRuntimeLock } from "../../scripts/agent-runtime-lock";
 import {
-  CURSOR_MANIFEST,
   parseBunVersion,
   parseClaudeVersion,
   parseClineVersion,
   parseCodexVersion,
-  parseCursorManifestVersion,
   parseGrokVersion,
   parseKimiVersion,
   parseOpencodeVersion,
@@ -78,16 +76,6 @@ export interface ProviderRuntimeDescriptor {
 }
 
 const CODEX_ARCHIVE_ROOTS = ["bin", "codex-package.json", "codex-path", "codex-resources"];
-
-const CURSOR_ARCHIVE_ROOT = "dist-package";
-
-export function cursorPackageUrl(
-  distribution: string,
-  version: string,
-  artifact: AgentRuntimeLock["cursor"]["artifacts"][RuntimeTarget],
-): string {
-  return `${distribution}/${version}/${artifact.platformDirectory}/${artifact.architecture}/${artifact.asset}`;
-}
 
 function clineTag(version: string): string {
   return `cli-v${version}`;
@@ -515,67 +503,6 @@ const PROVIDER_RUNTIME_DESCRIPTORS: Record<ManagedRuntimeId, ProviderRuntimeDesc
     parseVersion: parseGrokVersion,
   },
   antigravity: nativeProviderRuntime("antigravity"),
-  cursor: {
-    runtime: "cursor",
-    spec: (target, lock) => {
-      const artifact = lock.cursor.artifacts[target];
-      return {
-        runtime: "cursor",
-        target,
-        version: lock.cursor.version,
-        packageVersion: lock.cursor.version,
-        source: "lock",
-        url: cursorPackageUrl(lock.cursor.distribution, lock.cursor.version, artifact),
-        archiveDigest: { algorithm: "sha256", hex: artifact.assetSha256 },
-        downloadBytes: artifact.downloadBytes,
-        installedBytes: artifact.installedBytes,
-        executableName: artifact.executable,
-      };
-    },
-    stage: Effect.fn("ProviderRuntime.cursor.stage")(function* ({
-      spec,
-      downloadedPath,
-      staging,
-      lock,
-    }: ProviderStageContext): Effect.fn.Return<void, ProviderRuntimeFailure> {
-      const message = sourceText("error.provider.cursorArchivePath");
-      if (spec.target === "win32-x64") {
-        yield* extractZipTree(downloadedPath, staging, CURSOR_ARCHIVE_ROOT, message);
-      } else {
-        yield* assertSafeArchive(downloadedPath, [CURSOR_ARCHIVE_ROOT], message);
-        yield* extractArchive(downloadedPath, staging);
-      }
-      yield* rejectNonRegularFiles(staging);
-      yield* runtimeIO(() => rename(join(staging, CURSOR_ARCHIVE_ROOT), join(staging, "bin")));
-      yield* runtimeIO(() => access(join(staging, "bin", spec.executableName)));
-      yield* runtimeIO(() =>
-        writeFile(
-          join(staging, CURSOR_MANIFEST),
-          layoutManifest({
-            version: spec.version,
-            target: spec.target,
-            executable: `bin/${spec.executableName}`,
-            licenseUrl: lock.cursor.licenseUrl,
-          }),
-        ),
-      );
-    }),
-    verify: Effect.fn("ProviderRuntime.cursor.verify")(function* (
-      root: string,
-      spec: RuntimeSpec,
-      lock: AgentRuntimeLock,
-    ): Effect.fn.Return<void, ProviderRuntimeFailure> {
-      const files = Object.entries(lock.cursor.artifacts[spec.target].files);
-      const hashes = yield* Effect.forEach(files, ([name]) => sha256File(join(root, "bin", name)), {
-        concurrency: "unbounded",
-      }).pipe(Effect.mapError(({ cause }) => new ProviderRuntimeFailure({ cause })));
-      if (files.some(([, sha256], index) => hashes[index] !== sha256)) {
-        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.cursorChecksum")) });
-      }
-    }),
-    versionFile: CURSOR_MANIFEST,
-    parseVersion: parseCursorManifestVersion,
-  },
   cline: {
     runtime: "cline",
     spec: (target, lock) => {

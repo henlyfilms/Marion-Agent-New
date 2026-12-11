@@ -5,7 +5,7 @@ import { cachedTestInclude, cachedTestTasks } from "./scripts/lib/cached-tests.t
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
 
 const TEST_EXCLUDE = [
-  "**/.t3/**",
+  "**/.marion-code/**",
   "**/node_modules/**",
   "**/dist/**",
   "**/.{idea,git,cache,output,temp}/**",
@@ -29,7 +29,7 @@ export default defineConfig({
   run: {
     cache: { scripts: false },
     tasks: {
-      ...cachedTestTasks(process.env.T3_CACHED_TESTS),
+      ...cachedTestTasks(process.env.MARION_CODE_CACHED_TESTS),
     },
   },
   resolve: {
@@ -39,7 +39,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    env: { VP_REMOTE_CACHE: "off", VP_REMOTE_CACHE_URL: "", T3_CACHED_TEST_INCLUDE: "" },
+    env: { VP_REMOTE_CACHE: "off", VP_REMOTE_CACHE_URL: "", MARION_CODE_CACHED_TEST_INCLUDE: "" },
     ...(cachedInclude ? { include: cachedInclude } : {}),
     exclude: TEST_EXCLUDE,
     hookTimeout: 60_000,

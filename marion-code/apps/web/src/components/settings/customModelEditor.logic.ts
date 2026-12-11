@@ -2,8 +2,8 @@ import {
   type ModelCapabilities,
   ProviderDriverKind,
   type ProviderOptionDescriptor,
-} from "@t3tools/contracts";
-import { type CustomModelDefinition, createModelCapabilities } from "@t3tools/shared/model";
+} from "@marion-code/contracts";
+import { type CustomModelDefinition, createModelCapabilities } from "@marion-code/shared/model";
 import { mFallback, msg, type M, type Msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -79,16 +79,6 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
         { id: "xhigh", label: msg({ context: "reasoning level" })`Extra High` },
         { id: "max", label: msg({ context: "reasoning level" })`Max` },
       ],
-    },
-    { id: "fastMode", label: msg({ context: "model option name" })`Fast Mode`, type: "boolean" },
-    { id: "thinking", label: msg({ context: "model option name" })`Thinking`, type: "boolean" },
-  ],
-  [ProviderDriverKind.make("cursor")]: [
-    {
-      id: "reasoning",
-      label: msg({ context: "model option name" })`Reasoning`,
-      type: "select",
-      choices: EFFORT_CHOICES,
     },
     { id: "fastMode", label: msg({ context: "model option name" })`Fast Mode`, type: "boolean" },
     { id: "thinking", label: msg({ context: "model option name" })`Thinking`, type: "boolean" },

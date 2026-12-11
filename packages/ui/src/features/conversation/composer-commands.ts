@@ -1,6 +1,6 @@
 import type { Puzzle } from "@marion/ui";
 
-export type ComposerCommandGroup = "chat" | "agent" | "tools";
+type ComposerCommandGroup = "chat" | "agent" | "tools";
 
 export interface ComposerCommandChoice {
   id: string;
@@ -46,7 +46,7 @@ function commandNames(command: ComposerCommand): string[] {
   return [command.name, ...(command.aliases ?? [])].map((name) => name.toLocaleLowerCase());
 }
 
-export function commandMatchRank(command: ComposerCommand, query: string): number | null {
+function commandMatchRank(command: ComposerCommand, query: string): number | null {
   if (!query) return 0;
   const names = commandNames(command);
   if (names.includes(query)) return 0;

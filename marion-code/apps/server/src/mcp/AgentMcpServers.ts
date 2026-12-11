@@ -1,14 +1,14 @@
 /**
  * Reads the MCP servers agents load from their own config files, so Settings → Tools can offer
- * to add them to T3's list. Read-only: T3 never writes a provider's config.
+ * to add them to Marion Code's list. Read-only: Marion Code never writes a provider's config.
  */
 import {
   ProviderDriverKind,
   type AgentMcpServer,
   type AgentMcpServerSource,
   McpServerTransport,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@marion-code/contracts";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -63,7 +63,7 @@ function found(
   return Option.isSome(decoded) ? { name, transport: decoded.value, ...rest } : undefined;
 }
 
-// The `mcpServers` shape Claude, Cursor (Grok Build), Kiro, Antigravity and fx share.
+// The `mcpServers` shape Claude, Kiro, Antigravity and fx share.
 const JSON_ENTRY_KEYS = new Set([
   "type",
   "command",
@@ -169,7 +169,7 @@ export function parseCodexToml(text: string): ReadonlyArray<FoundMcpServer> {
       disabled: entry.enabled === false,
     };
     // Names Codex passes through from its own environment, skipping unset ones: an empty default
-    // keeps T3 from leaving the whole server out over one.
+    // keeps Marion Code from leaving the whole server out over one.
     const passedThrough = (Array.isArray(entry.env_vars) ? entry.env_vars : []).flatMap(
       (variable) =>
         typeof variable === "string" ? [{ name: variable, value: `\${${variable}:-}` }] : [],
@@ -230,12 +230,6 @@ const configFiles = Effect.gen(function* () {
       parse: parseCodexToml,
     },
     {
-      agent: "Grok Build",
-      driver: ProviderDriverKind.make("cursor"),
-      path: path.join(dir("CURSOR_CONFIG_DIR", ".cursor"), "mcp.json"),
-      parse: parseMcpServersJson,
-    },
-    {
       agent: "Kiro",
       driver: ProviderDriverKind.make("kiro"),
       path: path.join(home, ".kiro", "settings", "mcp.json"),
@@ -256,7 +250,7 @@ const configFiles = Effect.gen(function* () {
   ] satisfies ReadonlyArray<ConfigFile>;
 });
 
-/** Two files name the same server when everything T3 would save matches. */
+/** Two files name the same server when everything Marion Code would save matches. */
 function sameServerKey({ name, transport, unsupported }: Omit<FoundMcpServer, "disabled">) {
   if (transport === undefined) return [name, unsupported].join("\n");
   const values = transport.type === "stdio" ? transport.env : transport.headers;
@@ -281,7 +275,7 @@ export class AgentMcpServers extends Context.Service<
      */
     readonly list: Effect.Effect<{ readonly servers: ReadonlyArray<AgentMcpServer> }>;
   }
->()("t3/mcp/AgentMcpServers") {}
+>()("marion-code/mcp/AgentMcpServers") {}
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -334,7 +328,7 @@ const listFrom = Effect.fn("AgentMcpServers.listFrom")(function* (
         merged.set(key, { server: { ...server, sources, dropped }, sources, dropped });
       } else {
         existing.sources.push(source);
-        // Every file's settings T3 leaves out are named, not just the first's.
+        // Every file's settings Marion Code leaves out are named, not just the first's.
         for (const setting of server.dropped) {
           if (!existing.dropped.includes(setting)) existing.dropped.push(setting);
         }

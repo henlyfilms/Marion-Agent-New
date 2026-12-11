@@ -77,7 +77,7 @@ function blankFact(agent: string, at: number, provider: string, model: string, r
   };
 }
 
-export function marionStatsFacts(records: StatsRecords, now: number): StatsFact[] {
+function marionStatsFacts(records: StatsRecords, now: number): StatsFact[] {
   const facts: StatsFact[] = [];
   for (const message of records.messages) {
     const fact = blankFact(message.agent, message.at, message.provider, message.model, message.role);

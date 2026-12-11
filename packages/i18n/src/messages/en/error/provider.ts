@@ -7,8 +7,6 @@ export const messages = defineMessages("error.provider", {
     "Marion Agent could not register Computer Use in the Codex configuration. Check that your Codex config.toml is valid and writable, then restart Marion Agent. You can turn off Computer Use in the teammate settings to continue without it.",
   "error.provider.codexUnresponsive": "Codex stopped answering, so Marion Agent ended its process.",
   "error.provider.acpUnresponsive": "{provider} did not answer in time, so Marion Agent ended its process.",
-  "error.provider.acpSignInLost":
-    "{provider} lost its sign-in, so Marion Agent ended its process. Send your message again.",
   "error.provider.acpRefusedUntilRestart":
     "{provider} refused a message, so Marion Agent ended its process. Send your message again.",
   "error.provider.acpServerLost": "{provider} lost its connection. Send your message again.",
@@ -16,8 +14,6 @@ export const messages = defineMessages("error.provider", {
   "error.provider.acpSettingsTimedOut": "{provider} did not answer in time. Try again in a moment.",
   "error.provider.acpPlanUsedUp":
     "{provider} says that your plan is used up. Choose another model, or upgrade your {provider} plan.",
-  "error.provider.acpMcpNotLoaded":
-    "{provider} did not load Marion Agent's tools, so this agent cannot use them or reach its teammates. A {provider} team policy can block local MCP servers. Ask your team admin to allow them, then try again.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ran this message without Marion Agent's tools, so the agent could not reach its teammates, use the browser or attach files. Try again.",
   "error.provider.acpOwnMcpServerFailed":
@@ -359,17 +355,6 @@ export const messages = defineMessages("error.provider", {
     "Grok cannot connect to its service. Check your internet connection, then send the message again.",
   "error.provider.antigravityRemoteWindowsSignIn":
     "On a Windows host, Gemini opens the Google page on the host itself. Connect Gemini on the host computer.",
-  "error.provider.cursorArchivePath": "The Cursor archive has an unexpected file.",
-  "error.provider.cursorChecksum": "Cursor runtime checksum mismatch.",
-  "error.provider.cursorReleaseShape": "The Cursor release has an unexpected shape.",
-  "error.provider.cursorMissing": "Cursor is not downloaded. Download it in Marion Agent to continue.",
-  "error.provider.cursorNotStarted": "The Cursor agent was found, but its version cannot be read.",
-  "error.provider.cursorVersionUnreadable": "Unable to read the Cursor agent version.",
-  "error.provider.cursorSignIn": "Sign in with Cursor or set CURSOR_API_KEY to use Cursor.",
-  "error.provider.cursorSignInUnusable":
-    "Cursor could not connect to its server with your sign-in. Check your internet connection, then sign in to Cursor again.",
-  "error.provider.cursorNoModels":
-    "Cursor did not send its list of models. Select Connect to sign in to Cursor again. If this message stays, check that your Cursor plan includes models.",
   "error.provider.clineArchivePath": "The Cline archive has an unexpected path.",
   "error.provider.clinePackageMismatch": "The Cline package does not match the runtime catalog.",
   "error.provider.clineChecksum": "Cline runtime checksum mismatch.",

@@ -23,12 +23,6 @@ const usageRows = accountUsageProviderRows({
       primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: nowSeconds + 2 * 3_600 },
       secondary: { usedPercent: 15, windowDurationMins: 10_080, resetsAt: nowSeconds + 4 * 86_400 },
     },
-    {
-      id: "cursor",
-      primary: { usedPercent: 37, windowDurationMins: 43_200, resetsAt: nowSeconds + 18 * 86_400 },
-      secondary: { usedPercent: 82, windowDurationMins: 43_200, resetsAt: nowSeconds + 18 * 86_400 },
-      tertiary: { usedPercent: 60, windowDurationMins: 43_200, resetsAt: nowSeconds + 18 * 86_400 },
-    },
   ],
 });
 
@@ -40,7 +34,7 @@ const sharedQuotaRows = accountUsageProviderRows({
       secondary: { usedPercent: 64, windowDurationMins: 10_080, resetsAt: nowSeconds + 3 * 86_400 },
     },
     {
-      id: "cursor",
+      id: "kimi",
       primary: { usedPercent: 64, windowDurationMins: 43_200, resetsAt: nowSeconds + 18 * 86_400 },
       secondary: null,
       sharedQuotaWith: "grok",
@@ -78,7 +72,6 @@ const manyAccountRows = accountUsageProviderRows(
       { id: "claude", accountId: "a3a2b3c4d5e6f7083", primary: window5h(35), secondary: windowWeek(20) },
       { id: "claude", accountId: "a4a2b3c4d5e6f7084", primary: window5h(52), secondary: windowWeek(97) },
       { id: "grok", primary: null, secondary: windowWeek(22) },
-      { id: "cursor", primary: windowWeek(37), secondary: windowWeek(82) },
       { id: "antigravity", primary: window5h(15), secondary: windowWeek(30) },
       { id: "kimi", primary: window5h(44), secondary: windowWeek(18) },
     ],

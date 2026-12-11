@@ -5,7 +5,7 @@ import {
   type SessionGrantInput,
   type UsageAccessRequest,
   type UsageSummary,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import { mFallback, msg } from "gt-i18n";
@@ -81,8 +81,6 @@ export function usageAccessReadsLabel(driver: string, resolve: M = mFallback): s
       return resolve(msg("Session history and sign-in"));
     case "opencode":
       return resolve(msg("Usage database and Go key"));
-    case "cursor":
-      return resolve(msg("Account usage from Cursor"));
     default:
       return resolve(msg("Session history"));
   }

@@ -8,7 +8,7 @@ import {
   ServerSettings,
   ServerSettingsPatch,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
@@ -68,12 +68,6 @@ describe("fallbackTextGenerationModelSelection", () => {
       (instanceId) => instanceId === configured,
     );
     expect(fallback).toEqual({ instanceId: configured, model: "claude-haiku-5-5" });
-  });
-  // Cursor retired Composer 2; its runs now fail with "Composer 2 is retired".
-  it("uses Composer 2.5 when only Cursor is enabled", () => {
-    expect(
-      fallbackTextGenerationModelSelection({}, (instanceId) => instanceId === "cursor"),
-    ).toEqual({ instanceId: "cursor", model: "composer-2.5" });
   });
 });
 

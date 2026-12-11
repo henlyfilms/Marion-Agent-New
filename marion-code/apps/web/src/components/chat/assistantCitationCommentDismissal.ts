@@ -1,10 +1,13 @@
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+  type AssistantCitation,
+} from "@marion-code/contracts";
 import {
   collectAssistantCitations,
   formatAssistantCitationHref,
   serializeAssistantCitation,
   withAssistantCitationComment,
-} from "@t3tools/shared/assistantCitations";
+} from "@marion-code/shared/assistantCitations";
 
 type AssistantCitationCommentDismissal =
   | { kind: "commit"; comment: string }

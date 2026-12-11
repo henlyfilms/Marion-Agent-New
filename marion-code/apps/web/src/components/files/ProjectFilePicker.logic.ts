@@ -1,5 +1,5 @@
-import type { ProjectEntry } from "@t3tools/contracts";
-import { normalizeSearchQuery, PATH_QUERY_PREFIX_PATTERN } from "@t3tools/shared/searchRanking";
+import type { ProjectEntry } from "@marion-code/contracts";
+import { normalizeSearchQuery, PATH_QUERY_PREFIX_PATTERN } from "@marion-code/shared/searchRanking";
 
 export const PROJECT_FILE_PICKER_RESULT_LIMIT = 200;
 

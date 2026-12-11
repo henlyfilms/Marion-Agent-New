@@ -279,7 +279,6 @@ export function isMissingProviderSessionError(error: unknown, provider: AgentPro
     (provider !== "grok" &&
       provider !== "opencode" &&
       provider !== "antigravity" &&
-      provider !== "cursor" &&
       provider !== "cline" &&
       provider !== "kimi" &&
       provider !== "devin" &&

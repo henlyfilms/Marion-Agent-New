@@ -8,7 +8,7 @@ import {
   type EnvironmentId,
   type McpGatewayServer,
   type McpServerConfig,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
@@ -50,7 +50,7 @@ import {
   formatAgentSourcesDetail,
   gatewayOffImpact,
   groupMcpServers,
-  isAgentMcpServerInT3,
+  isAgentMcpServerInMarionCode,
   mcpServerNote,
   sortAgentMcpServers,
   type McpServerGroup,
@@ -69,7 +69,7 @@ const SUBGRID_ROW =
 
 /**
  * Settings → Tools: the environment's own MCP servers, which every agent there gets, the sign-ins
- * T3 holds for them, and the servers agents load from their own configs, ready to add.
+ * Marion Code holds for them, and the servers agents load from their own configs, ready to add.
  */
 export function ToolsSettingsPanel() {
   const gt = useGT();
@@ -463,7 +463,7 @@ function McpGatewayServerRow({
 
   const group = classifyMcpServerGroup(server);
   const offersSignIn = server.signIn === "signed-out" && server.unavailable === undefined;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the sign-in a save asked for starts once the environment reports the new server's status
+  // oxlint-disable-next-line marion-code/no-unreasoned-state-sync -- the sign-in a save asked for starts once the environment reports the new server's status
   useEffect(() => {
     if (!signInNext) return;
     onSignInNextHandled();
@@ -802,8 +802,8 @@ function AgentMcpServerRows({
       title={gt`Found in your agents`}
       description={
         <T>
-          Servers from your agents' own configs. Adding one copies it to Marion Code without changing
-          their files.
+          Servers from your agents' own configs. Adding one copies it to Marion Code without
+          changing their files.
         </T>
       }
       headerAction={filter}
@@ -858,9 +858,7 @@ function AgentMcpServerRows({
     return section(
       <SettingsRow
         title={<T>No MCP servers found</T>}
-        description={
-          <T>None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.</T>
-        }
+        description={<T>None of Claude, Codex, Kiro, Antigravity or fx names one in its config.</T>}
       />,
     );
   }
@@ -916,7 +914,7 @@ function AgentMcpServerRows({
           <span />
         </div>
         {servers.map((server, index) => {
-          const added = isAgentMcpServerInT3(server, configs);
+          const added = isAgentMcpServerInMarionCode(server, configs);
           const unsupported = server.transport === undefined;
           const quiet = added || unsupported;
           const compactSources = formatAgentSourcesCompact(server.sources);

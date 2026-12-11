@@ -399,17 +399,15 @@ adds its rule there, not in the catalog.
 The runtime manager offers the latest upstream release of each provider CLI. It checks at startup,
 every hour, and when the user selects `Check for updates` (`provider-runtime-releases.ts`): GitHub
 `releases/latest` for Codex, Pi, Kimi, GitHub Copilot, Mistral and Gemini (`google-antigravity/antigravity-cli`), the npm `latest` tag for Claude, OpenCode and Cline, `x.ai/cli/stable`
-for Grok, the `muse-stable` channel for Muse, Cognition's `cli/current` manifest for Devin, and the ACP registry entry `cursor` for Cursor. The version in `native-runtime.lock.json` is what a first install uses before a check has
+for Grok, the `muse-stable` channel for Muse, and Cognition's `cli/current` manifest for Devin. The version in `native-runtime.lock.json` is what a first install uses before a check has
 answered, and Bun, which is a tool runtime and not a provider, stays on it. When the last check
 found no release for a provider that is not installed, `Download` and `Retry` look it up again,
 with the blocklist, for up to 10 seconds, before they use the pinned version. A vendor can remove an old build, as
 Cognition did for Devin CLI 3000.11.234 (#13549), so the pin alone can be a dead link.
 
 Every upstream download is checked against its source's own hash: the GitHub asset `digest` for
-Codex, Pi, Kimi, GitHub Copilot, Mistral and Gemini, the manifest `checksum` for Muse, the manifest `sha256` for Devin, and npm `dist.integrity` for Claude, OpenCode and Cline. x.ai and the ACP registry publish no hash,
-so a Grok or Cursor release is trusted on TLS alone. A Cursor release must use
-the pinned `downloads.cursor.com/lab` path for its target, with a build that starts with the
-registry date, and keep the pinned command. An upstream install writes `marion-install.json` with the SHA-256 of each
+Codex, Pi, Kimi, GitHub Copilot, Mistral and Gemini, the manifest `checksum` for Muse, the manifest `sha256` for Devin, and npm `dist.integrity` for Claude, OpenCode and Cline. x.ai publishes no hash,
+so a Grok release is trusted on TLS alone. An upstream install writes `marion-install.json` with the SHA-256 of each
 file it installed, and every start verifies that record and the binary's `--version` before the
 install is used. The newest version in the store that verifies is the one that runs.
 
@@ -441,7 +439,7 @@ CLI resolution prefers an explicit `MARION_*_PATH`, then the installed managed c
 automatically discovered system CLI. When the managed copy wins, `resolveInstalledFirst` in
 `src/backend/cli.ts` also resolves with no managed copy, at the same time, and a system CLI of the same or a newer
 version runs instead: the user's CLI on `PATH` replaces a copy that is not newer. A version that
-cannot be compared, such as two Cursor builds of one date, keeps the managed copy. Antigravity has
+cannot be compared keeps the managed copy. Antigravity has
 no `PATH` discovery, so it always runs the managed copy. Updates never run the system CLI's updater. An explicit path
 suppresses managed update offers. Startup uses the same selection and reads the executable's version.
 On macOS and Linux, discovery looks in the folders of the login-shell `PATH` (`loginSearchPath` in
@@ -1137,81 +1135,6 @@ the `providers-v1` routes omit it. Gemini signs in through a browser on the host
 `provider-host-sign-in-v1` routes let an owner or admin start that sign-in and see the page through
 the live view.
 
-### Cursor
-
-The Cursor provider (id `cursor`) starts the Cursor CLI with `cursor-agent acp`. Cursor's terms do
-not allow redistribution, so the runtime manager downloads the archive on the user's computer.
-`extractZipTree` in `src/main/provider-runtime-archive.ts` extracts the Windows zip and accepts only
-entries in its `dist-package` folder; staging renames that folder to `bin`. The CLI's `--version`
-is not usable on Windows, where the launcher is a `.cmd` file, so staging writes
-`cursor-package.json` and `verifyInstalledRuntime` reads the version from it. A lock install also
-checks the SHA-256 of each file in `files`. `resolveCursorCli` looks for `cursor-agent` on `PATH`,
-never `cursor`, which starts the Cursor editor.
-
-Sign in is an ACP `authenticate` call with `cursor_login`, in a separate process, as for Gemini.
-`CURSOR_API_KEY` in the environment also signs the CLI in. A confined Cursor process gets
-`CURSOR_CONFIG_DIR=~/.cursor/marion-confined` (`cursorConfinedEnv`): the CLI writes
-`cli-config.json` when a session starts and fails when it cannot, and that file also holds the
-user's permissions. `cursorStatePaths` lets it write `~/.cursor` and protects the user's settings,
-hooks, rules, MCP and permission files there and in the CLI config folder, and the
-`.workspace-trusted` and `mcp-approvals.json` files in each folder in `projects`. Migration 24 adds
-`cursor` to `projection_provider_sessions`.
-
-The CLI holds one sign-in for each computer user: `auth.json` in a fixed folder, or the login
-Keychain on macOS, and `CURSOR_CONFIG_DIR` moves only its settings. So a Cursor account after the
-first is not a home folder but one Cursor API key (`ProviderKeyAccountSupport` in
-`provider-drivers.ts`, `accountSignIn: "key"` in the descriptor). `ProviderCredentialStore` keeps
-the key encrypted under `cursor:<account id>`. `ProviderAccounts.connectKey` first asks Cursor
-whether it accepts the key (`checkCursorApiKey`, the CLI's own `POST /auth/exchange_user_api_key`),
-because the CLI answers a refused key and a failed connection with the same internal error. A
-process of the account gets `CURSOR_API_KEY`, an empty `CURSOR_AUTH_TOKEN` and
-`AGENT_CLI_CREDENTIAL_STORE=memory`. With the memory store the CLI (checked on 2026.10.01) does not
-read the sign-in of the computer user and does not replace it with the tokens of the key; without
-it, the key's tokens overwrite that sign-in. The variable is not in Cursor's documentation. So a CLI
-before 2026.10.01 offers no account after the first (`supports` of the driver). A key account has no
-browser sign-in, no CLI sign-out and no usage reading, and it is not in an account pool.
-
-The CLI reports no usage over ACP. The driver's `readRateLimits` (`src/backend/cursor-usage.ts`)
-sends the request that the CLI sends itself, `aiserver.v1.DashboardService/GetCurrentPeriodUsage` as
-Connect JSON to `https://api2.cursor.sh` or `CURSOR_API_ENDPOINT`, with the CLI's access token. The
-token comes from where the CLI keeps it: on macOS the login Keychain item `cursor-access-token`
-(account `cursor-user`), read with `/usr/bin/security` because the CLI writes it with that tool,
-then `~/.cursor/auth.json`; on Linux `$XDG_CONFIG_HOME/cursor/auth.json` or
-`~/.config/cursor/auth.json`; on Windows `%APPDATA%\Cursor\auth.json`. A Linux CLI from 2026.11.22
-with a desktop keyring keeps its sign-in in the Secret Service (service `cursor-credentials`,
-account `cursor-user`) and leaves only `{"storedIn":"os-secret-store"}` in `auth.json`. With that
-marker the reader runs `secret-tool search`, not `lookup`, so a locked keyring gives no reading and
-no unlock prompt at each poll. It keeps a token until the CLI rewrites `auth.json`, which the CLI
-does after each keyring write, and a read with no token (locked keyring, no session bus, no
-`secret-tool`) for 30 minutes. A Windows CLI from 2026.11.22 leaves the same marker and keeps its
-sign-in in `auth.dpapi` next to `auth.json`: `{"version":1,"dpapi":"<base64>"}`, encrypted with
-DPAPI for the current user. With that marker the reader decrypts the blob with
-`ProtectedData.Unprotect` in the system Windows PowerShell, as the CLI does, and sends the blob on
-standard input. It keeps the result by the modification time of `auth.dpapi`, with the same 30
-minute reuse for a read with no token. The CLI uses the Windows Credential Manager only when
-`CURSOR_CLI_WINDOWS_CREDENTIAL_MANAGER=1`; the reader does not read it. Cursor does not document
-this API. `autoPercentUsed` (Cursor's own models) fills the primary window and `apiPercentUsed` (all
-other models) the secondary one, both for the billing cycle; the dock names them by slot for a
-`cursor` row, because both windows have the same length. The total of that split plan
-(`totalPercentUsed`), which the Cursor CLI shows first as "Included", goes to `tertiary`: the dock
-lists it first as "Total", and the rail ring shows it, or a window that is used up, because the
-models of that window then stop. A plan with only `totalPercentUsed` fills the primary window. The
-reader also sends `GetPlanInfo`: on a merged plan (`isMerged`), such as an X subscription, the
-included usage covers Grok and Composer only, so `totalPercentUsed` alone fills the primary window
-and the dock shows no other models window, as the Cursor app does. The Cursor app keeps the split
-for a merged Enterprise team plan; the reader cannot see the membership type, so it does not. Its
-hover card lists the Cursor reading too, and the ring draws the reading with the least left. A
-failed `GetPlanInfo` keeps the split. No token, a 401 or 403, or no percentage gives no reading. The
-dock poll calls `readCursorUsage` directly, as it does for OpenCode, so it does not start the CLI
-for a reading. `scripts/cursor-usage-e2e.ts` covers it.
-
-The host hides Cursor agents, models, status, and sign-in state from peers on those versions, and
-the `providers-v1` to `providers-v3` routes omit it. A route that reads an agent ID from the body
-answers 404 for a hidden agent (`requireVisibleBodyAgent`). A peer cannot create an agent, or add
-one from a template, the marketplace or an import, when the host would start it on a hidden provider
-(`newAgentProvider`). A custom endpoint saved with the id `cursor` before the provider existed stays
-visible.
-
 ### Cline
 
 The Cline provider (id `cline`) starts the Cline CLI with `cline --acp`. The runtime manager
@@ -1235,8 +1158,8 @@ skills, hooks and plugins in `~/.cline` and `~/Documents/Cline` stay read-only. 
 session with the ACP error `-32002`, which `AcpAgentClient` reads as a missing session. Migration 26
 adds `cline` to `projection_provider_sessions`.
 
-The host hides Cline agents, models, status, and sign-in state from peers on those versions, as for
-Cursor.
+The host hides Cline agents, models, status, and sign-in state from peers on versions that do not
+know Cline, and the `providers-v1` to `providers-v3` routes omit it.
 
 ### Devin
 
@@ -1779,10 +1702,10 @@ CLI. The code is a credential: it goes to the CLI's stdin only, and no reply or 
 ### Disconnect the own sign-in
 
 Settings > Providers shows **Disconnect** in the ⋯ menu of the connected own sign-in of Claude,
-Codex, Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini (issue #3487). Claude and Codex
+Codex, Grok, Muse, Devin, GitHub Copilot, Mistral and Gemini (issue #3487). Claude and Codex
 have an `accounts.signOut` command (`claude auth logout`, `codex logout`), which also signs out an
-account folder before its removal. Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini
-have a driver `signOut` (`grok logout`, `muse logout`, `cursor-agent logout`, `devin auth logout`,
+account folder before its removal. Grok, Muse, Devin, GitHub Copilot, Mistral and Gemini
+have a driver `signOut` (`grok logout`, `muse logout`, `devin auth logout`,
 the ACP `logout` method of `copilot --acp` and of `antigravity acp`, and the `_auth/signOut`
 extension method of `vibe-acp`) for the own sign-in only. Gemini's `logout` deletes the token file
 of the default Gemini home, as a Reconnect does; it does not revoke the token at Google. A Gemini

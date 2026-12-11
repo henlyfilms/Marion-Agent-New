@@ -1,4 +1,5 @@
-import { AGENT_PROVIDERS } from "@marion/contracts/agent-providers";
+import { AGENT_PROVIDERS, isAgentProvider } from "@marion/contracts/agent-providers";
+import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { writeJsonFileAtomically } from "../atomic-json-file";
@@ -20,7 +21,17 @@ const StoredCheckpoints = Schema.Struct({
   limits: Schema.Array(UsageLimitCheckpoint),
 });
 
-const format = { current: 1, releases: { 1: Schema.decodeUnknownSync(StoredCheckpoints) } };
+const decodeStoredCheckpoints = Schema.decodeUnknownSync(StoredCheckpoints);
+
+function withKnownProviders(file: DynamicRecord): DynamicRecord {
+  if (!Array.isArray(file.limits)) return file;
+  return { ...file, limits: file.limits.filter((limit) => !isDynamicRecord(limit) || isAgentProvider(limit.provider)) };
+}
+
+const format = {
+  current: 1,
+  releases: { 1: (file: DynamicRecord) => decodeStoredCheckpoints(withKnownProviders(file)) },
+};
 
 export class UsageLimitCheckpoints {
   readonly #path: string;

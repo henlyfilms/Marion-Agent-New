@@ -49,7 +49,6 @@ export const lazyProviders: AgentProviderStatus[] = [
     }),
   ),
   { id: "antigravity", state: "not-installed", version: null, message: null },
-  { id: "cursor", state: "not-installed", version: null, message: null },
   { id: "cline", state: "not-installed", version: null, message: null },
   { id: "kimi", state: "not-installed", version: null, message: null },
 ];
@@ -60,7 +59,6 @@ const initialRuntimeStatuses = (): Record<ManagedProviderId, ProviderRuntimeStat
   claude: { phase: "not-downloaded", progress: null, message: null, version: null },
   grok: { phase: "not-downloaded", progress: null, message: null, version: null },
   antigravity: { phase: "not-downloaded", progress: null, message: null, version: null },
-  cursor: { phase: "not-downloaded", progress: null, message: null, version: null },
   cline: { phase: "not-downloaded", progress: null, message: null, version: null },
   kimi: { phase: "not-downloaded", progress: null, message: null, version: null },
   pi: { phase: "not-downloaded", progress: null, message: null, version: null },
@@ -74,11 +72,7 @@ const initialRuntimeStatuses = (): Record<ManagedProviderId, ProviderRuntimeStat
 const downloadedAgentStatus: AgentStatus = {
   ...lazyProviderAgentStatus,
   providers: lazyProviders.map((provider) =>
-    provider.id === "opencode" ||
-    provider.id === "antigravity" ||
-    provider.id === "cursor" ||
-    provider.id === "cline" ||
-    provider.id === "kimi"
+    provider.id === "opencode" || provider.id === "antigravity" || provider.id === "cline" || provider.id === "kimi"
       ? provider
       : { ...provider, state: "sign-in-required" },
   ),

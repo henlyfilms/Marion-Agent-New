@@ -3,7 +3,7 @@ import type {
   ContextMenuItem,
   ContextMenuSource,
   LocalApi,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import { msg } from "gt-react";
 
 import { isWebUrl } from "./browser/webUrl";
@@ -27,7 +27,7 @@ export function createLocalApi(): LocalApi {
           return window.desktopBridge.pickFolder(options);
         }
         if (isMarionAgentEmbedded()) {
-          return requestMarionAgentPickFolder(options?.initialPath);
+          return requestMarionAgentPickFolder(options?.initialPath ?? undefined);
         }
         return null;
       },

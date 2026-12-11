@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
+import type { EnvironmentId } from "@marion-code/contracts";
+import { splitFilePathPosition } from "@marion-code/shared/fileLinks";
 import { msg } from "gt-react";
 
 import { m } from "../../i18n/messages";

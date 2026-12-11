@@ -29,7 +29,13 @@ import {
 } from "@tiptap/core";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import { canJoin, findWrapping } from "@tiptap/pm/transform";
-import { BulletList, ListItem, OrderedList } from "@tiptap/extension-list";
+import {
+  BulletList,
+  bulletListInputRegex,
+  ListItem,
+  OrderedList,
+  orderedListInputRegex,
+} from "@tiptap/extension-list";
 import { Strike, inputRegex as strikeInputRegex } from "@tiptap/extension-strike";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
@@ -52,7 +58,7 @@ import {
   type RichTextMark,
 } from "~/composer-rich-text";
 import { collectInlineContextIds } from "~/lib/composerContextReferences";
-import { composerMathRanges } from "@t3tools/shared/composerInlineTokens";
+import { composerMathRanges } from "@marion-code/shared/composerInlineTokens";
 import { markdownMathRanges } from "~/markdown/wordsHast";
 
 export type SkillMeta = { label: string; description: string | null };
@@ -734,11 +740,14 @@ function listNormalizationPlugin(isComposing: () => boolean) {
         // Keep `- ` and unfinished task markers literal while the user is entering the gesture.
         if (
           active &&
-          (prefix.kind === "task"
+          ((prefix.kind === "task"
             ? !prefix.contentSpace
             : prefix.kind === "bullet" &&
               prefix.marker === "-" &&
-              (!content || /^\[(?:[ xX]\]?)?$/.test(content)))
+              (!content || /^\[(?:[ xX]\]?)?$/.test(content))) ||
+            (state.selection.empty &&
+              state.selection.from === pos + 1 + markerLength &&
+              (bulletListInputRegex.test(text) || orderedListInputRegex.test(text))))
         ) {
           pending.add(pos);
           continue;

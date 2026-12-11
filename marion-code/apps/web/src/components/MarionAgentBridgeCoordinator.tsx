@@ -29,6 +29,7 @@ export function MarionAgentBridgeCoordinator() {
     await openLocalWorkspace.open({
       version: 1,
       requestId,
+      type: "open-workspace",
       platform: detectHostPlatform(),
       workspaceRoot,
     });

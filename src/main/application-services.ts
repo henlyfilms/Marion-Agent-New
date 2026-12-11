@@ -74,6 +74,7 @@ import { AgentThreadStore } from "../backend/agent-threads/agent-thread-store";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
+import { agentLaunchPath } from "../backend/cli";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
 import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
@@ -340,7 +341,7 @@ import {
 } from "./release-ready-notifier";
 import { RemoteChatContentPreferenceStore } from "./remote-chat-content-preference-store";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
-import { sendToRenderer, setRendererMirror } from "./renderer-ipc";
+import { sendToDesktopRenderer, sendToRenderer, setRendererMirror } from "./renderer-ipc";
 import { RequestedUpdate } from "./requested-update";
 import { ResourceMonitor } from "./resource-monitor";
 import { StatementTimings } from "./resource-summary";
@@ -2448,9 +2449,10 @@ export async function createApplicationServices({
       sourceRoot: resolve(__dirname, "../.."),
     }),
     spawner: spawnElectronMarionCodeServer,
+    launchPath: () => Effect.runPromise(agentLaunchPath()),
     changed: (status) => {
       for (const window of BrowserWindow.getAllWindows())
-        sendToRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
+        sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
     },
   });
   teardown.push(TEARDOWN_ORDER.marionCode, "Marion Code", async () => {

@@ -730,7 +730,6 @@ const SIGN_OUT_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   "codex",
   "grok",
   "muse",
-  "cursor",
   "devin",
   "copilot",
   "mistral",
@@ -766,15 +765,7 @@ function disconnectDescription(
     .join(" ");
 }
 
-const ACCOUNT_KEY_TEXT: Partial<Record<AgentProviderId, KeyDialogText>> = {
-  cursor: {
-    name: "Cursor",
-    title: "provider.cursorKey.title",
-    description: "provider.cursorKey.description",
-    descriptionHost: "provider.cursorKey.descriptionHost",
-    label: "provider.cursorKey.label",
-  },
-};
+const ACCOUNT_KEY_TEXT: Partial<Record<AgentProviderId, KeyDialogText>> = {};
 
 function AccountsSection(props: SectionProps) {
   const { t, format, errorMessage, sourceText } = useText();

@@ -3,7 +3,7 @@ import type { BrowserWindow } from "electron";
 import { dialog } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { MarionCodeService } from "../marion-code/marion-code-service";
-import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { eventHandler, eventPayloadHandler, type IpcGroupHandlers } from "./define-ipc-group";
 import { isObject } from "./validation";
 
 export interface MarionCodeIpcDependencies {
@@ -26,10 +26,10 @@ export function marionCodeIpcHandlers({
 }: MarionCodeIpcDependencies): Pick<IpcGroupHandlers, "marionCode"> {
   return {
     marionCode: {
-      getStatus: handler(() => runCauseEffect(marionCode.status())),
-      ensureStarted: handler(() => runCauseEffect(marionCode.ensureStarted())),
-      restart: handler(() => runCauseEffect(marionCode.restart())),
-      pickFolder: payloadHandler(parsePickFolderInput, async (input) => {
+      getStatus: eventHandler((_event) => runCauseEffect(marionCode.status())),
+      ensureStarted: eventHandler((_event) => runCauseEffect(marionCode.ensureStarted())),
+      restart: eventHandler((_event) => runCauseEffect(marionCode.restart())),
+      pickFolder: eventPayloadHandler(parsePickFolderInput, async (_event, input) => {
         const parent = getMainWindow();
         const options = {
           properties: ["openDirectory" as const],

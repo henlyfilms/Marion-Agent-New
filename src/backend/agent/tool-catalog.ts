@@ -63,7 +63,6 @@ const OWN_WEB_SEARCH_PROVIDERS: ReadonlySet<AgentProviderId> = new Set([
   "grok",
   "opencode",
   "antigravity",
-  "cursor",
   "cline",
   "muse",
   "hermes",

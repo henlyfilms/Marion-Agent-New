@@ -216,7 +216,7 @@ export const CustomProviderReady: Story = {
 
 const switchOptions: ProviderPickerOption[] = [
   ...options,
-  { id: "cursor", name: "Cursor", state: "error", checkError: "The model list could not be read." },
+  { id: "cline", name: "Cline", state: "error", checkError: "The model list could not be read." },
   { id: "opencode", name: "OpenCode", state: "available", email: null },
 ];
 
@@ -250,11 +250,11 @@ function ProviderSwitchStory(props: {
 }
 
 export const ProvidersOff: Story = {
-  render: () => <ProviderSwitchStory off={["cursor", "opencode"]} />,
+  render: () => <ProviderSwitchStory off={["cline", "opencode"]} />,
 };
 
 export const ProviderInUse: Story = {
-  render: () => <ProviderSwitchStory off={["cursor"]} usedBy={{ codex: ["Ada"], claude: ["Rex", "Mila"] }} />,
+  render: () => <ProviderSwitchStory off={["cline"]} usedBy={{ codex: ["Ada"], claude: ["Rex", "Mila"] }} />,
 };
 
 export const ProviderSwitchPending: Story = {

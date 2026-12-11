@@ -4,7 +4,7 @@ import {
   type UsageResolution,
   type UsageSource,
   type UsageSummaryInput,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 
 import { sourceIdentity } from "./usageMerge.ts";
 
@@ -57,7 +57,6 @@ export function usageSourceMessages(
     if (
       source.status !== "partial" &&
       source.status !== "failed" &&
-      source.fingerprint.provider !== "cursor" &&
       !(source.status === "missing" && source.malformedRecords > 0)
     ) {
       continue;

@@ -61,7 +61,6 @@ export interface AcpConfigurationOptions {
   provider: AgentProvider;
   requestTimeoutMs: number;
   discoveryCwd?: (() => string) | undefined;
-  processWideModel?: boolean;
   setsConfigOnlyOnChange?: boolean;
   modelSetUnsaved?: ((error: RequestError) => boolean) | undefined;
   modelNotOffered?: ((error: RequestError) => boolean) | undefined;
@@ -86,10 +85,6 @@ function isEffortOption(option: SessionConfigOption, categories: readonly string
 }
 
 export class AcpConfiguration {
-  #processModel: { connection: ClientSideConnection; value: string } | null = null;
-  #modelSetsInFlight = 0;
-  #modelSetsOverlapped = false;
-  #modelSetTimedOut: ClientSideConnection | null = null;
   readonly #unconfirmedSets = new WeakMap<AcpConfigurationState, Set<string>>();
   readonly #modelConfigMissing = new WeakSet<ClientSideConnection>();
   #probe: { connection: ClientSideConnection; sessionId: string } | null = null;
@@ -246,8 +241,7 @@ export class AcpConfiguration {
     );
     const grouped = groupedModelOption(probe) !== null;
     const listed = availableModels(probe).length > 0 && !grouped;
-    const withoutEfforts =
-      !!option && listed && !this.options.processWideModel && listsModelsWithoutEfforts(probe, option);
+    const withoutEfforts = !!option && listed && listsModelsWithoutEfforts(probe, option);
     if (!option || (listed && !withoutEfforts)) return yield* providerSync(() => models);
     const opening = grouped ? (listedCurrentModel(probe) ?? option.currentValue) : option.currentValue;
     const sweepEnd = Math.min(Date.now() + MODEL_REASONING_PROBE_BUDGET_MS, deadline - MODEL_REASONING_CLEANUP_MS);
@@ -257,7 +251,6 @@ export class AcpConfiguration {
     let selected = opening;
     if (this.#answeredEfforts?.connection !== connection) this.#answeredEfforts = { connection, models: new Map() };
     const answeredEfforts = this.#answeredEfforts.models;
-    this.#processModel = null;
     for (const model of models) {
       const response = yield* this.#requestBeforeEffect(
         () => connection.setSessionConfigOption({ sessionId: probe.sessionId, configId: option.id, value: model.id }),
@@ -288,7 +281,6 @@ export class AcpConfiguration {
         "session/set_config_option",
       );
     }
-    this.#processModel = null;
     logger.info("An agent reported the reasoning efforts of its models.", {
       provider: this.options.provider,
       models: models.length,
@@ -415,19 +407,6 @@ export class AcpConfiguration {
         thread.configOptions = response.configOptions;
       }
       const connection = yield* providerSync(() => this.#connection(thread));
-      const processWide = category === "model" && this.options.processWideModel === true;
-      if (processWide) {
-        if (this.#processModel?.connection === connection && this.#processModel.value === selected) {
-          thread.currentModelId = selected;
-          thread.configOptions = thread.configOptions.map((entry) =>
-            entry === option ? { ...option, currentValue: selected } : entry,
-          );
-          continue;
-        }
-        this.#processModel = null;
-        if (this.#modelSetsInFlight > 0) this.#modelSetsOverlapped = true;
-        this.#modelSetsInFlight += 1;
-      }
       const request = this.#setConfigOption(thread, option.id, selected, () =>
         connection.setSessionConfigOption({
           sessionId: thread.id,
@@ -441,33 +420,7 @@ export class AcpConfiguration {
             : Effect.fail(failure),
         ),
       );
-      const response = processWide
-        ? yield* request.pipe(
-            Effect.tap(() =>
-              Effect.sync(() => {
-                if (!this.#modelSetsOverlapped && this.#modelSetTimedOut !== connection) {
-                  this.#processModel = { connection, value: selected };
-                }
-              }),
-            ),
-            Effect.tapError((error) =>
-              Effect.sync(() => {
-                if (error.cause instanceof TimeoutError) this.#modelSetTimedOut = connection;
-              }),
-            ),
-            Effect.onInterrupt(() =>
-              Effect.sync(() => {
-                this.#modelSetTimedOut = connection;
-              }),
-            ),
-            Effect.ensuring(
-              Effect.sync(() => {
-                this.#modelSetsInFlight -= 1;
-                if (this.#modelSetsInFlight === 0) this.#modelSetsOverlapped = false;
-              }),
-            ),
-          )
-        : yield* this.#confirmingSet(thread, option.id, request);
+      const response = yield* this.#confirmingSet(thread, option.id, request);
       thread.configOptions = response.configOptions;
       if (notListed && !listsValue(response.configOptions, option.id, selected))
         return yield* this.#modelNotOffered(value, models);
@@ -511,7 +464,6 @@ export class AcpConfiguration {
   }
 
   #setModel(thread: AcpConfigurationState, value: string): Effect.Effect<void, ProviderClientOperationError> {
-    this.#processModel = null;
     return this.#timed("session/set_model", () =>
       this.#connection(thread).request("session/set_model", {
         sessionId: thread.id,

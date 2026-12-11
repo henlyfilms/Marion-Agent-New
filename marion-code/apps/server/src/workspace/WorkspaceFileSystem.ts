@@ -2,18 +2,20 @@
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 
-import type {
-  FilesystemEntryMetadata,
-  FilesystemGetMetadataInput,
-  FilesystemGetMetadataResult,
-  ProjectReadFileInput,
-  ProjectReadFileResult,
-  ProjectWriteFileInput,
-  ProjectWriteFileResult,
-} from "@t3tools/contracts";
-import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isNetworkPath } from "@t3tools/shared/path";
+import {
+  LEGACY_PROJECT_FILE_NAME,
+  MARION_CODE_PROJECT_FILE_NAME,
+  type FilesystemEntryMetadata,
+  type FilesystemGetMetadataInput,
+  type FilesystemGetMetadataResult,
+  type ProjectReadFileInput,
+  type ProjectReadFileResult,
+  type ProjectWriteFileInput,
+  type ProjectWriteFileResult,
+} from "@marion-code/contracts";
+import { expandHomePath } from "@marion-code/provider-core/server/pathExpansion";
+import * as HostProcess from "@marion-code/shared/HostProcess";
+import { isNetworkPath } from "@marion-code/shared/path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -143,7 +145,7 @@ export class WorkspaceFileSystem extends Context.Service<
       | KnownWorkspaces.UnknownWorkspaceError
     >;
   }
->()("t3/workspace/WorkspaceFileSystem") {}
+>()("marion-code/workspace/WorkspaceFileSystem") {}
 
 const UTF8_BOM = "\uFEFF";
 
@@ -393,8 +395,8 @@ export const make = Effect.gen(function* () {
     };
   });
 
-  const readFile: WorkspaceFileSystem["Service"]["readFile"] = Effect.fn(
-    "WorkspaceFileSystem.readFile",
+  const readFileAt: WorkspaceFileSystem["Service"]["readFile"] = Effect.fn(
+    "WorkspaceFileSystem.readFileAt",
   )(function* (input) {
     const target = yield* resolveReadTarget(input);
     const absentResult = {
@@ -519,6 +521,17 @@ export const make = Effect.gen(function* () {
                 }),
             }),
     );
+  });
+
+  const readFile: WorkspaceFileSystem["Service"]["readFile"] = Effect.fn(
+    "WorkspaceFileSystem.readFile",
+  )(function* (input) {
+    const result = yield* readFileAt(input);
+    if (result.exists !== false || input.relativePath !== MARION_CODE_PROJECT_FILE_NAME) {
+      return result;
+    }
+    const legacy = yield* readFileAt({ ...input, relativePath: LEGACY_PROJECT_FILE_NAME });
+    return legacy.exists === false ? result : { ...legacy, relativePath: result.relativePath };
   });
 
   // Resolve existing ancestors and reject dangling links so creation cannot follow symlinks outside root.

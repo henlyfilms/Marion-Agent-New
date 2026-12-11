@@ -25,7 +25,7 @@ export const CODER_EFFORTS = [
 ] as const satisfies readonly AgentReasoningEffort[];
 export type CoderEffort = (typeof CODER_EFFORTS)[number];
 
-export const CODER_PROVIDER_EFFORTS: Readonly<Record<CoderProvider, readonly CoderEffort[]>> = {
+const CODER_PROVIDER_EFFORTS: Readonly<Record<CoderProvider, readonly CoderEffort[]>> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["minimal", "low", "medium", "high", "xhigh"],
   gemini: ["low", "medium", "high"],
@@ -135,7 +135,7 @@ export interface CoderRoute {
   effort: CoderEffort;
 }
 
-export function coderFallbackRoute(provider: CoderProvider, defaults: CoderDefaults = CODER_DEFAULTS): CoderRoute {
+function coderFallbackRoute(provider: CoderProvider, defaults: CoderDefaults = CODER_DEFAULTS): CoderRoute {
   const step = QUOTA_FALLBACK_CHAIN.find((entry) => entry.provider === CODER_MODEL_DEFAULT_PROVIDER[provider]);
   return {
     model: step?.model ?? defaults[provider].model,

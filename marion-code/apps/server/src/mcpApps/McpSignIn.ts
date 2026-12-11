@@ -18,8 +18,8 @@ import {
   type ProviderMcpSignInStartResult,
   type ServerSettingsError,
   type ThreadId,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@marion-code/contracts";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -49,7 +49,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 /**
  * Signs an agent's MCP server in through the session that reported it needs
  * one. Agents keep the credential themselves, so this never starts a session.
- * With the Labs MCP gateway, T3 signs a server it can relay in itself and keeps the token.
+ * With the Labs MCP gateway, Marion Code signs a server it can relay in itself and keeps the token.
  */
 export class McpSignIn extends Context.Service<
   McpSignIn,
@@ -64,14 +64,14 @@ export class McpSignIn extends Context.Service<
     readonly gatewayServers: Effect.Effect<McpGatewayServers, ServerSettingsError>;
     /** Each server's icon, without the status checks `gatewayServers` makes. */
     readonly serverIcons: Effect.Effect<McpServerIconsResult, ServerSettingsError>;
-    /** T3's own sign-in to one of the environment's servers, outside any thread. */
+    /** Marion Code's own sign-in to one of the environment's servers, outside any thread. */
     readonly gatewaySignInStart: (
       input: McpGatewayServerInput,
     ) => Effect.Effect<McpGatewaySignInStartResult, ProviderMcpSignInError>;
     readonly gatewaySignInComplete: (
       input: McpGatewaySignInCompleteInput,
     ) => Effect.Effect<ProviderMcpSignInCompleteResult, ProviderMcpSignInError>;
-    /** Forgets T3's sign-in; agents routed to the server are asked to sign in again. */
+    /** Forgets Marion Code's sign-in; agents routed to the server are asked to sign in again. */
     readonly gatewaySignOut: (
       input: McpGatewayServerInput,
     ) => Effect.Effect<void, ProviderMcpSignInError>;
@@ -91,7 +91,7 @@ export class McpSignIn extends Context.Service<
       readonly config: McpServerConfig | null;
     }) => Effect.Effect<ServerSettingsValue, ServerSettingsError | ProviderMcpSignInError>;
   }
->()("t3/mcpApps/McpSignIn") {}
+>()("marion-code/mcpApps/McpSignIn") {}
 
 /** How long a server may take to say whether it takes a sign-in before the page shows none. */
 const GATEWAY_STATUS_WAIT = "10 seconds";
@@ -111,7 +111,7 @@ const make = Effect.gen(function* () {
   const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
   /**
-   * Servers with `${NAME}` references expanded as agents' sessions expand them, so T3 signs in to
+   * Servers with `${NAME}` references expanded as agents' sessions expand them, so Marion Code signs in to
    * the address agents reach. One whose variable isn't set keeps its references.
    */
   const expanded = Effect.fn("McpSignIn.expanded")(function* (
@@ -167,7 +167,7 @@ const make = Effect.gen(function* () {
     `${input.threadId}\u0000${input.providerThreadId}\u0000${input.server}`;
 
   /**
-   * The server, when T3 signs it in itself for the gateway rather than the agent: Labs on now,
+   * The server, when Marion Code signs it in itself for the gateway rather than the agent: Labs on now,
    * and the card's provider thread on the provider instance the gateway routed for.
    */
   const gatewayTarget = Effect.fn("McpSignIn.gatewayTarget")(function* (
@@ -257,7 +257,7 @@ const make = Effect.gen(function* () {
         throughRunOrdinal: 0,
         keepIf: unfinished,
         reason: "manual_shutdown",
-        detail: `Signed in to ${input.server}; reopening through T3's MCP gateway.`,
+        detail: `Signed in to ${input.server}; reopening through Marion Code's MCP gateway.`,
       });
       if (!released) {
         yield* Effect.logInfo("mcp-sign-in.reopen-deferred", {
@@ -322,11 +322,11 @@ const make = Effect.gen(function* () {
           owners.set(key, { owner: "t3" });
           return { authorizationUrl: started.success.authorizationUrl, signedInAt: null };
         }
-        // T3 refused where the server sends its sign-in: nothing else may sign it in either.
+        // Marion Code refused where the server sends its sign-in: nothing else may sign it in either.
         if (started.failure.untrusted === true) {
           return yield* fail(input.server, started.failure.detail);
         }
-        // T3 can't sign this one in; the agent's own sign-in still can, and then the server
+        // Marion Code can't sign this one in; the agent's own sign-in still can, and then the server
         // stays the agent's rather than the gateway's.
         const native = yield* resolve(input).pipe(Effect.option);
         if (Option.isNone(native)) return yield* fail(input.server, started.failure.detail);
@@ -350,7 +350,7 @@ const make = Effect.gen(function* () {
   );
 
   /**
-   * After T3 signs a server in: a server already routed takes the new grant on its next request,
+   * After Marion Code signs a server in: a server already routed takes the new grant on its next request,
    * but a provider that failed it at startup has to connect it again, in the same session. One the
    * agent still holds natively needs its session reopened through the gateway.
    */
@@ -403,7 +403,7 @@ const make = Effect.gen(function* () {
         if (owners.get(key) === attempt) owners.delete(key);
       };
       if (attempt?.owner === "t3") {
-        // Labs, the provider instance and the server must all still route through T3.
+        // Labs, the provider instance and the server must all still route through Marion Code.
         const target = yield* gatewayTarget(input);
         if (target === undefined) {
           forget();
@@ -527,7 +527,7 @@ const make = Effect.gen(function* () {
       (server) =>
         Effect.gen(function* () {
           const unavailable = unavailableReason(enabled, switchedOn, server);
-          // A grant T3 holds is a sign-in, through any outage, and it must stay possible to sign
+          // A grant Marion Code holds is a sign-in, through any outage, and it must stay possible to sign
           // out of. Only without one is the server asked: a status check may refresh a held
           // grant, and a timeout cutting that short could lose a rotated token.
           const holds =
@@ -571,7 +571,7 @@ const make = Effect.gen(function* () {
     return { enabled, servers: listed };
   }).pipe(Effect.withSpan("McpSignIn.gatewayServers"));
 
-  /** A server T3 may sign in to for the gateway right now. */
+  /** A server Marion Code may sign in to for the gateway right now. */
   const gatewayServer = Effect.fn("McpSignIn.gatewayServer")(function* (name: string) {
     const { enabled, servers, switchedOn } = yield* serversFor(name);
     const server = servers.find((candidate) => candidate.name === name);
@@ -661,12 +661,12 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Before an agent saves a server at an address it doesn't have yet: a grant T3 holds there is
+   * Before an agent saves a server at an address it doesn't have yet: a grant Marion Code holds there is
    * left over, such as from a removal whose sign-out failed. It goes first, so a failure stops the
    * save rather than letting the server come back already signed in.
    */
   /**
-   * Whether a project's own server of this name sits at this address and can use T3's grant
+   * Whether a project's own server of this name sits at this address and can use Marion Code's grant
    * there. Both sides are compared expanded: `${MCP_URL}` and the address it names are one server.
    */
   const projectUses = Effect.fn("McpSignIn.projectUses")(function* (

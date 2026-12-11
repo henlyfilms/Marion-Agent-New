@@ -51,7 +51,6 @@ const providerRuntimeStatuses: ProviderRuntimeSnapshot["providers"] = {
   grok: { phase: "downloading", progress: 72, message: null, version: null },
   opencode: { phase: "downloading", progress: 96, message: null, version: null },
   antigravity: { phase: "downloading", progress: 12, message: null, version: null },
-  cursor: { phase: "not-downloaded", progress: null, message: null, version: null },
   cline: { phase: "not-downloaded", progress: null, message: null, version: null },
   kimi: { phase: "not-downloaded", progress: null, message: null, version: null },
   pi: { phase: "not-downloaded", progress: null, message: null, version: null },
@@ -227,7 +226,6 @@ const providerUpdateRuntimeStatuses: ProviderRuntimeSnapshot["providers"] = {
   grok: { phase: "ready", progress: 100, message: null, version: "1.0.5" },
   opencode: { phase: "ready", progress: 100, message: null, version: "1.18.30" },
   antigravity: { phase: "ready", progress: 100, message: null, version: "1.2.1" },
-  cursor: { phase: "ready", progress: 100, message: null, version: "2026.09.28-64d2043" },
   cline: { phase: "ready", progress: 100, message: null, version: "3.0.68" },
   kimi: { phase: "ready", progress: 100, message: null, version: "1.52.0" },
   pi: { phase: "ready", progress: 100, message: null, version: "3.0.68" },
@@ -610,7 +608,7 @@ export const ProvidersOff: Story = {
   render: () => (
     <ServerProvidersStory
       providerUpdate
-      offProviders={["cursor", "antigravity", "cline"]}
+      offProviders={["antigravity", "cline"]}
       providerUsers={{ codex: ["Ada"], claude: ["Rex", "Mila"] }}
     />
   ),

@@ -3,7 +3,7 @@ import {
   ProviderInstanceId,
   type RepositoryIdentity,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -88,23 +88,6 @@ describe("parseNewThreadLink", () => {
           url: "https://dev.azure.com/org/project/_git/web.git",
         },
       ],
-      ...(
-        [
-          "https://cursor.com/codebase/acme/app",
-          "https://cursor.com/codebase/acme/app/tree/main",
-          "https://cursor.com/codebase/acme/app/pull/42",
-        ] as const
-      ).map(
-        (page) =>
-          [
-            page,
-            {
-              host: "origin.cursor.com",
-              path: "acme/app",
-              url: "https://origin.cursor.com/acme/app",
-            },
-          ] as const,
-      ),
       [
         "https://gitlab.com/group/sub/project",
         {
