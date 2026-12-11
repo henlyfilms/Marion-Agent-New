@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type MarionCodeProcessHandle, MarionCodeService, type MarionCodeSpawner } from "./marion-code-service";
+import {
+  type MarionCodeProcessHandle,
+  MarionCodeService,
+  type MarionCodeSpawner,
+  withoutLegacyMarionCodeVariables,
+} from "./marion-code-service";
 
 interface FakeServer {
   readonly id: number;
@@ -14,7 +19,9 @@ interface FakeServer {
 
 function fakeSpawner(options: { readonly ready: boolean; readonly exitDelayMs: number }) {
   const servers: FakeServer[] = [];
-  const spawner: MarionCodeSpawner = (_entry, args): MarionCodeProcessHandle => {
+  const environments: NodeJS.ProcessEnv[] = [];
+  const spawner: MarionCodeSpawner = (_entry, args, env): MarionCodeProcessHandle => {
+    environments.push(env);
     const server: FakeServer = {
       id: servers.length + 1,
       alive: true,
@@ -45,7 +52,7 @@ function fakeSpawner(options: { readonly ready: boolean; readonly exitDelayMs: n
       },
     };
   };
-  return { spawner, servers };
+  return { spawner, servers, environments };
 }
 
 describe("MarionCodeService", () => {
@@ -104,5 +111,29 @@ describe("MarionCodeService", () => {
     expect(fake.servers.every((server) => !server.spawnedWhileOtherAlive)).toBe(true);
     await Effect.runPromise(service.dispose());
     expect(fake.servers.every((server) => !server.alive)).toBe(true);
+  });
+
+  it("starts the server with Marion Code variables, no legacy variables and no telemetry", async () => {
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 0 });
+    const service = new MarionCodeService({ dataDir: dir, serverEntryPath: entry, spawner: fake.spawner });
+    await Effect.runPromise(service.ensureStarted());
+    const env = fake.environments[0] ?? {};
+    expect(env.MARION_CODE_TELEMETRY_ENABLED).toBe("false");
+    expect(env.MARION_CODE_NO_BROWSER).toBe("true");
+    expect(env.MARION_CODE_DEV_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
+    expect(Object.keys(env).filter((name) => /^T3(?:CODE)?_/.test(name))).toEqual([]);
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("removes inherited legacy variables", () => {
+    expect(
+      withoutLegacyMarionCodeVariables({
+        T3CODE_HOME: "/legacy",
+        T3_CODE_PORT: "1",
+        T3_MCP_URL: "http://legacy",
+        MARION_CODE_HOME: "/current",
+        PATH: "/bin",
+      }),
+    ).toEqual({ MARION_CODE_HOME: "/current", PATH: "/bin" });
   });
 });

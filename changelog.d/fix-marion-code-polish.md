@@ -34,3 +34,6 @@
 - Cursor is no longer a provider. Agents that used Cursor now use Codex GPT-6.2 Sol at Medium effort
   and follow your default model. Your past Cursor chats stay readable.
 - Cursor is no longer a provider in Marion Code. The packaged app no longer includes the Cursor SDK.
+- Marion Code now uses the Marion name everywhere, also in its settings, files and tool names. Your
+  saved drafts, settings, project files (`t3.json`) and sign-ins keep working. Marion Code no longer
+  sends usage data to T3.

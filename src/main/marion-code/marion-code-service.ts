@@ -98,6 +98,14 @@ function allocateLoopbackPort(): Promise<number> {
   });
 }
 
+const LEGACY_VARIABLE_PREFIXES = ["T3CODE_", "T3_CODE_", "T3_"] as const;
+
+export function withoutLegacyMarionCodeVariables(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(environment).filter(([name]) => !LEGACY_VARIABLE_PREFIXES.some((prefix) => name.startsWith(prefix))),
+  );
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
 }
@@ -275,15 +283,16 @@ export class MarionCodeService {
       "--no-browser",
     ];
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
+      ...withoutLegacyMarionCodeVariables(process.env),
       ...(launchPath ? { PATH: launchPath } : {}),
       MARION_CODE_EMBEDDED: "1",
-      T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
-      T3CODE_DEV_AUTH_TOKEN: token,
-      T3CODE_NO_BROWSER: "true",
-      T3CODE_OTLP_TRACES_URL: "",
-      T3CODE_OTLP_METRICS_URL: "",
-      T3CODE_OTLP_LOGS_URL: "",
+      MARION_CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
+      MARION_CODE_DEV_AUTH_TOKEN: token,
+      MARION_CODE_NO_BROWSER: "true",
+      MARION_CODE_OTLP_TRACES_URL: "",
+      MARION_CODE_OTLP_METRICS_URL: "",
+      MARION_CODE_OTLP_LOGS_URL: "",
+      MARION_CODE_TELEMETRY_ENABLED: "false",
     };
 
     let outputTail = "";
