@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm --filter @t3tools/web build && pnpm --filter t3 run build:server",
-    "build:web": "pnpm --filter @t3tools/web build",
-    "build:server": "pnpm --filter t3 run build:server",
-    "dev:server": "pnpm --filter t3 dev",
-    "dev:web": "pnpm --filter @t3tools/web dev",
+    "build": "pnpm --filter @marion-code/web build && pnpm --filter marion-code run build:server",
+    "build:web": "pnpm --filter @marion-code/web build",
+    "build:server": "pnpm --filter marion-code run build:server",
+    "dev:server": "pnpm --filter marion-code dev",
+    "dev:web": "pnpm --filter @marion-code/web dev",
     "typecheck": "pnpm -r --workspace-concurrency=4 typecheck",
-    "test": "pnpm --filter t3 test && pnpm --filter @t3tools/web test"
+    "test": "pnpm --filter marion-code test && pnpm --filter @marion-code/web test"
   },
   "devDependencies": {
     "@effect/tsgo": "0.67.1",

@@ -5,6 +5,7 @@ import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";
 
 import { isEntrypoint } from "./entrypoint.ts";
+import { adoptLegacyEnvironment } from "./legacyEnvironment.ts";
 
 // Loads the CLI outside the launcher's module graph. Packaged builds embed it as a raw asset.
 async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
@@ -52,12 +53,13 @@ if (
     runtimeMain: import.meta.main,
   })
 ) {
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- The bootstrap runs before the CLI runtime.
+  adoptLegacyEnvironment(process.env);
+  // oxlint-disable-next-line marion-code/no-global-process-runtime -- The bootstrap runs before the CLI runtime.
   if (process.platform === "linux") {
     // Write /proc/self/comm instead of setting process.title so /proc/self/cmdline and
     // `ps -ww -o args=` keep the full command line for SSH tunnel checks and monitors.
     try {
-      NodeFS.writeFileSync("/proc/self/comm", "t3");
+      NodeFS.writeFileSync("/proc/self/comm", "marion-code");
     } catch {}
   }
 

@@ -7,7 +7,7 @@ import {
   OrchestrationV2ProviderSessionJson,
   StorageCleanupReportEntry,
   trimAsciiWhitespace,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -20,11 +20,11 @@ import type {
   StorageCleanupReport,
   TaskFolder,
   ThreadId,
-} from "@t3tools/contracts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
-import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
-import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
+} from "@marion-code/contracts";
+import { writeFileStringAtomically } from "@marion-code/shared/atomicWrite";
+import { resolveWorktreeCleanup } from "@marion-code/shared/projectSettings";
+import { resolveWorktreeMarionCodeHome } from "@marion-code/shared/devHome";
+import { makeDrainableWorker } from "@marion-code/shared/DrainableWorker";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Layer from "effect/Layer";
@@ -67,9 +67,9 @@ import { isNonRepositoryGitStderr } from "./vcs/GitVcsDriverCore.ts";
 import { isLinkedWorktree, removeLinkedWorktree } from "./vcs/worktreeRemoval.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import { isNetworkPath, isWslSharePath } from "@t3tools/shared/path";
+import * as HostProcess from "@marion-code/shared/HostProcess";
+import * as NodeSqliteClient from "@marion-code/shared/nodeSqliteClient";
+import { isNetworkPath, isWslSharePath } from "@marion-code/shared/path";
 
 const decodeCleanupThread = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJson),
@@ -308,7 +308,7 @@ export function storageCleanupPullRequestMerged(
     readonly defaultBranch: string;
     readonly headSha: string;
     readonly integrated: boolean;
-    /** T3 checked this pull request out onto the branch, under a fork-safe name. */
+    /** Marion Code checked this pull request out onto the branch, under a fork-safe name. */
     readonly checkedOut?: boolean;
   },
 ): boolean {
@@ -329,7 +329,7 @@ export class StorageCleanup extends Context.Service<
     readonly reports: Stream.Stream<StorageCleanupReport | null>;
     readonly drain: Effect.Effect<void>;
   }
->()("t3/storageCleanup") {}
+>()("marion-code/storageCleanup") {}
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -1298,7 +1298,7 @@ const make = Effect.gen(function* () {
     // A git worktree's dev home is seeded from real data, so its threads and any
     // copied settings can point at the developer's real worktrees.
     const isWorktreeDevHome =
-      (yield* resolveWorktreeT3Home(config.baseDir)) === path.resolve(config.baseDir);
+      (yield* resolveWorktreeMarionCodeHome(config.baseDir)) === path.resolve(config.baseDir);
     for (const directory of isWorktreeDevHome
       ? [config.worktreesDir]
       : managedWorktreesDirectories(
@@ -2219,7 +2219,7 @@ const make = Effect.gen(function* () {
   ) {
     if (days === null || !(yield* fs.exists(root))) return removed;
     const deletedThreadLogs = rotatedLogs ? yield* deletedThreadProviderLogs(root) : new Set();
-    // A symlinked parent (a linked T3 home) is fine; a symlinked folder is not.
+    // A symlinked parent (a linked Marion Code home) is fine; a symlinked folder is not.
     const realRoot = yield* fs.realPath(root);
     const realParent = yield* fs.realPath(path.dirname(root));
     if (realRoot !== path.join(realParent, path.basename(root))) return removed;
@@ -2292,7 +2292,7 @@ const make = Effect.gen(function* () {
     const targets = new Map<string, Set<string>>();
     for (const row of rows) {
       // Derive ownership from tombstones, never from absence in this database:
-      // another T3 home can own refs in the same Git repository.
+      // another Marion Code home can own refs in the same Git repository.
       const prefixes = [`refs/t3/checkpoints/${Base64Url.encode(row.threadId)}/turn/`];
       if (row.scopeId !== null) {
         prefixes.push(

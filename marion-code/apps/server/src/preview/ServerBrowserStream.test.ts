@@ -10,7 +10,7 @@ import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
   PreviewStreamHostSetup,
   type AuthEnvironmentScope,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -349,7 +349,7 @@ it.effect.each([
 it.effect("serves a tab's download only to an authorized session", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const path = `${yield* fs.makeTempDirectoryScoped({ prefix: "t3-download-" })}/file`;
+    const path = `${yield* fs.makeTempDirectoryScoped({ prefix: "mc-download-" })}/file`;
     yield* fs.writeFileString(path, "report contents");
     const requests: Array<unknown> = [];
     const browser = ServerBrowser.ServerBrowser.of({
@@ -493,7 +493,7 @@ it.effect.each([
   {
     error: new PreviewBrowserHost.PreviewBrowserLibrariesError({
       setupCommand:
-        "sudo /home/a-long-username/.local/share/t3code/bin/t3 browser setup --base-dir /home/a-long-username/.t3",
+        "sudo /home/a-long-username/.local/share/marion-code/bin/t3 browser setup --base-dir /home/a-long-username/.marion-code",
       libraries: ["libnss3.so"],
     }),
     need: "libraries",

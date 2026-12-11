@@ -4,10 +4,10 @@ import {
   connectReachabilityHelpUrl,
   type EnvironmentConnectReachability,
   formatConnectReachable,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
-import { readTailscaleExitNode, type TailscaleExitNode } from "@t3tools/tailscale";
+} from "@marion-code/contracts";
+import * as HostProcess from "@marion-code/shared/HostProcess";
+import { SpawnExecutableResolution } from "@marion-code/shared/shell";
+import { readTailscaleExitNode, type TailscaleExitNode } from "@marion-code/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -133,7 +133,7 @@ export function classifyReachability(
   if (status === 502) {
     return fail(
       "origin_unreachable",
-      "The tunnel is up, but it cannot reach the T3 server on this machine.",
+      "The tunnel is up, but it cannot reach the Marion Code server on this machine.",
       "Restart Marion Code so the tunnel uses the port the server listens on.",
     );
   }
@@ -262,7 +262,7 @@ export class ConnectReachability extends Context.Service<
       tunnel: CheckedTunnel,
     ) => Effect.Effect<Option.Option<EnvironmentConnectReachability>>;
   }
->()("t3/cloud/ConnectReachability") {}
+>()("marion-code/cloud/ConnectReachability") {}
 
 const make = Effect.gen(function* () {
   const runtime = yield* ManagedEndpointRuntime.CloudManagedEndpointRuntime;

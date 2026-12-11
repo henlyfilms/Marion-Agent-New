@@ -5,11 +5,11 @@ import {
   ThreadId,
   type DiscoveredLocalServer,
   type PreviewStopLocalServerInput,
-} from "@t3tools/contracts";
-import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
-import { isLoopbackHost, LSOF_LOCAL_HOST_TOKENS } from "@t3tools/shared/preview";
+} from "@marion-code/contracts";
+import { signalProcessGroup } from "@marion-code/provider-core/server/processGroup";
+import * as HostProcess from "@marion-code/shared/HostProcess";
+import { windowsSystem32Path } from "@marion-code/shared/windowsSystem";
+import { isLoopbackHost, LSOF_LOCAL_HOST_TOKENS } from "@marion-code/shared/preview";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -77,13 +77,14 @@ export class PortDiscovery extends Context.Service<
      */
     readonly hasAgentServerForThreads: (threadIds: ReadonlySet<ThreadId>) => Effect.Effect<boolean>;
   }
->()("t3/preview/PortScanner/PortDiscovery") {}
+>()("marion-code/preview/PortScanner/PortDiscovery") {}
 
 /**
  * Agents launch with this set to their thread, and every job they start inherits it, so a
  * server stays attributed after its launching shell exits or the agent settles.
  */
-export const AGENT_THREAD_ENV = "T3CODE_THREAD_ID";
+export const AGENT_THREAD_ENV = "MARION_CODE_THREAD_ID";
+const LEGACY_AGENT_THREAD_ENV = "T3CODE_THREAD_ID";
 
 export interface AgentCommandStopWatcher {
   /** The variable the CLI sets on each command it starts, naming that command. */
@@ -94,7 +95,7 @@ export interface AgentCommandStopWatcher {
 }
 
 /** `0` turns off listener discovery; configured preview URLs are still probed. */
-const PORT_DISCOVERY_ENV = "T3CODE_PORT_DISCOVERY";
+const PORT_DISCOVERY_ENV = "MARION_CODE_PORT_DISCOVERY";
 
 const POLL_INTERVAL = Duration.seconds(3);
 const LSOF_TIMEOUT_MS = 5_000;
@@ -378,19 +379,25 @@ const lsofProcessIds = (raw: string): ReadonlyArray<number> => {
   return [...pids];
 };
 
-const AGENT_THREAD_ASSIGNMENT = new RegExp(`(?:^|\\s)${AGENT_THREAD_ENV}=(\\S+)`);
+const AGENT_THREAD_ASSIGNMENT = new RegExp(
+  `(?:^|\\s)(?:${AGENT_THREAD_ENV}|${LEGACY_AGENT_THREAD_ENV})=(\\S+)`,
+);
 
 /** A browser an agent's tool drives listens only for DevTools, which is not a page to preview. */
 const DEVTOOLS_PORT_ARGUMENT = /(?:^|[\s\0])--remote-debugging-port=/;
 
 /** Reads `/proc/<pid>/environ`, whose entries are NUL-separated. */
 const parseProcEnvironThread = (raw: string): ThreadId | null => {
-  const prefix = `${AGENT_THREAD_ENV}=`;
-  const value = raw
-    .split("\0")
-    .find((entry) => entry.startsWith(prefix))
-    ?.slice(prefix.length)
-    .trim();
+  const entries = raw.split("\0");
+  const value = [AGENT_THREAD_ENV, LEGACY_AGENT_THREAD_ENV]
+    .map((name) => {
+      const prefix = `${name}=`;
+      return entries
+        .find((entry) => entry.startsWith(prefix))
+        ?.slice(prefix.length)
+        .trim();
+    })
+    .find((candidate) => candidate !== undefined && candidate.length > 0);
   return value ? ThreadId.make(value) : null;
 };
 

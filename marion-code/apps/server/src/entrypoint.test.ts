@@ -5,16 +5,16 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import { describe, expect, it } from "vite-plus/test";
 
 import { isEntrypoint } from "./entrypoint.ts";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { symlinksSupported } from "@marion-code/shared/testing/symlinks";
 
 const binPath = NodeURL.fileURLToPath(new URL("./bin.ts", import.meta.url));
 const isLinux = HostProcess.Platform.defaultValue() === "linux";
 
-const makeTempDir = () => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-entrypoint-test-"));
+const makeTempDir = () => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mc-entrypoint-test-"));
 
 describe("isEntrypoint", () => {
   it("matches the entrypoint path when the runtime has no import.meta.main", () => {
@@ -63,7 +63,7 @@ describe("isEntrypoint", () => {
           'import * as NodeFS from "node:fs";',
           'process.on("exit", () => {',
           "  NodeFS.writeFileSync(",
-          "    process.env.T3_ENTRYPOINT_PROBE_OUT,",
+          "    process.env.MARION_CODE_ENTRYPOINT_PROBE_OUT,",
           "    JSON.stringify({",
           '      comm: NodeFS.readFileSync(`/proc/${process.pid}/comm`, "utf8").trim(),',
           '      cmdline: NodeFS.readFileSync(`/proc/${process.pid}/cmdline`, "utf8")',
@@ -83,7 +83,7 @@ describe("isEntrypoint", () => {
           encoding: "utf8",
           env: {
             ...process.env,
-            T3_ENTRYPOINT_PROBE_OUT: outputPath,
+            MARION_CODE_ENTRYPOINT_PROBE_OUT: outputPath,
           },
         },
       );

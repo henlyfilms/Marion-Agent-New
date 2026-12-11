@@ -4,7 +4,7 @@ import {
   type ServerProvider,
   type ServerProviderUsageLimits,
   type UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import {
   collectLimitAccounts,
   collectLimitPools,
@@ -13,8 +13,8 @@ import {
   instanceHubs,
   sortUsageWindows,
   type LimitPoolWindow,
-} from "@t3tools/shared/usageLimits";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+} from "@marion-code/shared/usageLimits";
+import { limitsNotice } from "@marion-code/shared/usageLimitsCopy";
 
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }

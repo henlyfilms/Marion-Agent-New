@@ -4,15 +4,15 @@ import {
   CodexSettings,
   isProviderDriverKind,
   ProviderDriverKind,
-} from "@t3tools/contracts";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider-core/client";
-import { modelShortName } from "@t3tools/provider-core/modelShortName";
-import { fxClient } from "@t3tools/provider-fx/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
-import { piClient } from "@t3tools/provider-pi/client";
+} from "@marion-code/contracts";
+import { acpRegistryClient } from "@marion-code/provider-acp-registry/client";
+import { makeProviderClientRegistry, type ProviderIcon } from "@marion-code/provider-core/client";
+import { modelShortName } from "@marion-code/provider-core/modelShortName";
+import { fxClient } from "@marion-code/provider-fx/client";
+import { kiroClient } from "@marion-code/provider-kiro/client";
+import { museClient } from "@marion-code/provider-muse/client";
+import { openCodeClient } from "@marion-code/provider-opencode/client";
+import { piClient } from "@marion-code/provider-pi/client";
 
 // OpenRouter's Ink and Cloud glyphs from https://openrouter.ai/brand.
 export const openRouterIcon: ProviderIcon = {

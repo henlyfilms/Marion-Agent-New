@@ -4,7 +4,7 @@ import {
   type AuthEnvironmentScope,
   type DpopFailureReason,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -51,7 +51,7 @@ const layerClientPresentation = Layer.succeed(
   ClientCapabilities.ClientPresentation,
   ClientCapabilities.ClientPresentation.of({
     metadata: {
-      label: "T3 Code Test",
+      label: "Marion Code Test",
       deviceType: "desktop",
       os: "Test OS",
     },
@@ -158,7 +158,7 @@ function layerPairingHttp(
             policy: "remote-reachable",
             bootstrapMethods: ["one-time-token"],
             sessionMethods: ["bearer-access-token"],
-            sessionCookieName: "t3_session",
+            sessionCookieName: "mc_session",
           },
           scopes: sessionScopes,
           sessionMethod: "bearer-access-token",
@@ -291,7 +291,7 @@ describe("connection onboarding", () => {
       const tokenParams = new URLSearchParams(tokenBody);
       expect(tokenParams.get("subject_token")).toBe("pairing-token");
       expect(tokenParams.has("scope")).toBe(false);
-      expect(tokenParams.get("client_label")).toBe("T3 Code Test");
+      expect(tokenParams.get("client_label")).toBe("Marion Code Test");
       expect(tokenParams.get("client_device_type")).toBe("desktop");
       expect(tokenParams.get("client_os")).toBe("Test OS");
     }),
@@ -676,7 +676,7 @@ describe("connection onboarding", () => {
   );
 });
 
-describe("pairing directly over T3 Connect", () => {
+describe("pairing directly over Marion Connect", () => {
   const RELAY = new RelayConnectionTarget({
     environmentId: PAIRED_ENVIRONMENT_ID,
     label: "Paired environment",
@@ -696,11 +696,11 @@ describe("pairing directly over T3 Connect", () => {
         httpBaseUrl: "http://192.168.1.10:3773/",
         wsBaseUrl: "ws://192.168.1.10:3773/",
         learned: true,
-        authorization: "t3-connect",
+        authorization: "marion-connect",
       }),
     ),
   };
-  // Paired by hand, so its session is not T3 Connect's to hand out.
+  // Paired by hand, so its session is not Marion Connect's to hand out.
   const MANUAL = {
     target: new BearerConnectionTarget({
       environmentId: PAIRED_ENVIRONMENT_ID,
@@ -736,7 +736,7 @@ describe("pairing directly over T3 Connect", () => {
     /** The environment the found address answers as. */
     readonly answersAs?: string;
     readonly sessionKeyPairing?: boolean;
-    /** The route the live session uses; T3 Connect unless set. */
+    /** The route the live session uses; Marion Connect unless set. */
     readonly activeTarget?: ConnectionTarget;
   }) =>
     Effect.gen(function* () {
@@ -871,7 +871,7 @@ describe("pairing directly over T3 Connect", () => {
       expect(registered).toHaveLength(1);
       expect(registered[0]).toMatchObject({
         credential: { _tag: "DpopConnectionCredential", accessToken: "direct-token" },
-        profile: { httpBaseUrl: "http://192.168.1.10:3773/", pairedOver: "t3-connect" },
+        profile: { httpBaseUrl: "http://192.168.1.10:3773/", pairedOver: "marion-connect" },
       });
       const saved = registered[0];
       assert(saved?._tag === "BearerConnectionRegistration");
@@ -897,7 +897,7 @@ describe("pairing directly over T3 Connect", () => {
     }),
   );
 
-  it.effect("mints nothing over a session T3 Connect did not issue", () =>
+  it.effect("mints nothing over a session Marion Connect did not issue", () =>
     Effect.gen(function* () {
       const calls: Array<{ readonly url: string; readonly body: unknown }> = [];
       const registered: Array<ConnectionRegistration> = [];

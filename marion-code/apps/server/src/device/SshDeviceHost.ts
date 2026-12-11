@@ -4,11 +4,11 @@ import {
   DeviceToolVersions,
   deviceToolInstallMessage,
   type SshDeviceHostConfig,
-} from "@t3tools/contracts";
-import { runSshCommand, baseSshArgs, resolveSshCommand } from "@t3tools/ssh/command";
-import { SshCommandError } from "@t3tools/ssh/errors";
-import * as NetService from "@t3tools/shared/Net";
-import { waitForHttpReady } from "@t3tools/shared/httpReadiness";
+} from "@marion-code/contracts";
+import { runSshCommand, baseSshArgs, resolveSshCommand } from "@marion-code/ssh/command";
+import { SshCommandError } from "@marion-code/ssh/errors";
+import * as NetService from "@marion-code/shared/Net";
+import { waitForHttpReady } from "@marion-code/shared/httpReadiness";
 import * as Digest from "effect/crypto/Digest";
 import * as Exit from "effect/Exit";
 import * as Effect from "effect/Effect";
@@ -30,7 +30,7 @@ import { makeDeviceHubOperations } from "./DeviceHubOperations.ts";
 import { quoteRemoteArg, remoteDeviceEnvironment, remoteDeviceScript } from "./sshDeviceScript.ts";
 
 const UNHEALTHY_PROBE_LIMIT = 3;
-const FORWARDS_HELD = "t3-device-forwards-held";
+const FORWARDS_HELD = "mc-device-forwards-held";
 
 /** The host bootstrap failed on a host identified as Windows. */
 export class SshWindowsHostError extends Schema.TaggedError<SshWindowsHostError>()(
@@ -306,7 +306,7 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
         preHostArgs: identityArgs(config),
         // Match the hub cwd so relative executables and PATH entries resolve identically.
         remoteCommandArgs: commandArgs(
-          `cd "$HOME/.t3/device/hosts/${owner}" && exec ${[command, ...args].map(quoteRemoteArg).join(" ")}`,
+          `cd "$HOME/.marion-code/device/hosts/${owner}" && exec ${[command, ...args].map(quoteRemoteArg).join(" ")}`,
         ),
         keepErrorOutputTail: true,
         ...(options?.stdin === undefined ? {} : { stdin: options.stdin }),

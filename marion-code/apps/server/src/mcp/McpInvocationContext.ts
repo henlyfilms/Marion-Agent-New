@@ -10,13 +10,13 @@ import {
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
-import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
+import type { McpToolExposureMode } from "@marion-code/provider-core/server/mcpSession";
+import { formatThreadLink, hostedThreadLink } from "@marion-code/shared/threadLinks";
 
 const ALL_MCP_CAPABILITIES = [
   "preview",
@@ -46,7 +46,7 @@ export interface McpClientCaller {
    * session as `linkOrigin`, and it changes only that work (`linkOrigin.ts`).
    */
   readonly linked?: boolean | undefined;
-  /** When a peer link's session ends unless it is used again, answered as `T3-Link-Expires-At`. */
+  /** When a peer link's session ends unless it is used again, answered as `Marion Code-Link-Expires-At`. */
   readonly linkExpiresAt?: DateTime.Utc | undefined;
   /**
    * Narrower modes the client asked for on this request (`T3-Mode-Limit`):
@@ -68,10 +68,10 @@ export interface McpClientCaller {
 export const MODE_LIMIT_HEADER = "t3-mode-limit";
 
 /**
- * `T3-Link-Expires-At: <ISO time>` answers a peer link's request with when its
+ * `Marion Code-Link-Expires-At: <ISO time>` answers a peer link's request with when its
  * session now ends. Using a link renews it, so the linking side keeps this.
  */
-export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
+export const LINK_EXPIRES_AT_HEADER = "mc-link-expires-at";
 
 /**
  * `T3-Sender-Thread: <environmentId>/<threadId>/<title>`, each URI-encoded: the
@@ -81,11 +81,11 @@ export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
 export const SENDER_THREAD_HEADER = "t3-sender-thread";
 
 /**
- * `T3-Link-Label: <URI-encoded name>`: a linked environment's current name. The
+ * `Marion Code-Link-Label: <URI-encoded name>`: a linked environment's current name. The
  * session keeps the name it had when it paired, so a rename reaches here this way.
  * Read only from a linked client.
  */
-export const LINK_LABEL_HEADER = "t3-link-label";
+export const LINK_LABEL_HEADER = "mc-link-label";
 
 export interface ClientModes {
   readonly runtimeMode: RuntimeMode;
@@ -176,14 +176,14 @@ export interface McpInvocationScope {
    * see the URL they were configured with, so links they must fetch carry it. Unset in-process.
    */
   readonly origin?: string | undefined;
-  /** False when the calling thread's project is on no forge T3 reads; `/mcp` reads it per request. */
+  /** False when the calling thread's project is on no forge Marion Code reads; `/mcp` reads it per request. */
   readonly forge?: boolean;
-  /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
+  /** Set from `mc-tool-exposure` when an ACP client defers optional Marion Code MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
 
 /**
- * Marion Code renders `t3-thread://` links as thread chips. Other MCP clients cannot open them, so
+ * Marion Code renders `mc-thread://` links as thread chips. Other MCP clients cannot open them, so
  * they get the hosted link Copy thread copies, which opens the thread in either app or a browser.
  * A known `title` labels the chip for clients that cannot load this environment's threads.
  */
@@ -202,14 +202,14 @@ export const threadLinkFor = (
 export class McpInvocationContext extends Context.Service<
   McpInvocationContext,
   McpInvocationScope
->()("t3/mcp/McpInvocationContext") {}
+>()("marion-code/mcp/McpInvocationContext") {}
 
 export const pendingUploadOwner = (scope: McpInvocationScope): string =>
   scope.thread?.threadId ?? scope.requestNamespace;
 
 /**
  * `McpSchema.EnabledWhen` for tools a delegated child must not see or call.
- * EnabledWhen only receives the MCP client profile, so read the T3 caller from the request fiber.
+ * EnabledWhen only receives the MCP client profile, so read the Marion Code caller from the request fiber.
  */
 export const hiddenFromSubagents = (): boolean => {
   const fiber = Fiber.getCurrent();
@@ -338,7 +338,7 @@ export const requireThreadMcpCapability = <const C extends "preview" | "device">
 const threadCallerRequired = (operation: string) =>
   new OrchestratorMcpFailure({
     code: "thread_credential_required",
-    message: `${operation} acts as the calling T3 thread, so it needs an agent running inside Marion Code. This MCP client signed in from outside a thread.`,
+    message: `${operation} acts as the calling Marion Code thread, so it needs an agent running inside Marion Code. This MCP client signed in from outside a thread.`,
   });
 
 export type McpThreadInvocationScope = McpInvocationScope & { readonly thread: McpThreadCaller };

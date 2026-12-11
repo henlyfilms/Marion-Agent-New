@@ -1,10 +1,10 @@
-import type { ComposerContextId, ComposerContextKind } from "@t3tools/contracts";
+import type { ComposerContextId, ComposerContextKind } from "@marion-code/contracts";
 import {
   collectComposerContextReferences,
   formatComposerContextReference,
   isInsideMarkdownCode,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
+} from "@marion-code/shared/composerContextReferences";
 
 export interface ComposerContextReference {
   kind: ComposerContextKind;

@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@marion-code/contracts";
 import { useEnvironment } from "../../state/environments";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 

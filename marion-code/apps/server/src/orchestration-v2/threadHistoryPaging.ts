@@ -6,14 +6,14 @@ import {
   type OrchestrationV2TurnItem,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import {
   findTerminalTurnFoldAssistantIndex,
   selectRetainedTurnFoldAssistantIds,
   selectTurnFoldSteerAnswerIds,
   turnItemFoldReplyEntry,
   type TurnFoldReplyEntry,
-} from "@t3tools/shared/turnFoldReplies";
+} from "@marion-code/shared/turnFoldReplies";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 

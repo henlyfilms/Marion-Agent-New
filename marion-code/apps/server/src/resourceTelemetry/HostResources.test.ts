@@ -1,8 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
 import type * as NodeOS from "node:os";
-import * as AgentScope from "@t3tools/shared/AgentScope";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as AgentScope from "@marion-code/shared/AgentScope";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -220,7 +220,7 @@ describe("HostResources.layer", () => {
           Layer.provide(
             Layer.succeed(AgentScope.AgentScope, {
               ...AgentScope.AgentScope.defaultValue(),
-              controlGroups: Effect.succeed({ slice: "/t3-agents.slice", scopes: [] }),
+              controlGroups: Effect.succeed({ slice: "/mc-agents.slice", scopes: [] }),
             }),
           ),
         ),
@@ -239,43 +239,50 @@ describe("HostResources.layer", () => {
     }).pipe(Effect.provide(linuxHost(unlimitedCgroup))),
   );
 
-  it.effect("reports deduplicated local storage disks sorted with symlinked T3 storage first", () =>
-    Effect.gen(function* () {
-      setup();
-      const config = yield* Config.ServerConfig;
-      const workDisk = { bavail: 750 * 1024 * 1024, blocks: 1500 * 1024 * 1024, bsize: 1024 };
-      host.disksByPath = {
-        "/": { bavail: 20 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 1024 },
-        "/work": workDisk,
-        [config.baseDir]: workDisk,
-        "/run/media/theo/Backup": {
-          bavail: 1000 * 1024 * 1024,
-          blocks: 2000 * 1024 * 1024,
-          bsize: 1024,
-        },
-      };
-      host.realPaths = {
-        [config.baseDir]: "/work/.t3",
-        [config.worktreesDir]: "/work/.t3/worktrees",
-      };
-      const mountInfo = [
-        "34 48 0:30 / /run rw,nosuid,nodev - tmpfs tmpfs rw",
-        "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
-        "54 48 259:2 / /boot rw,relatime - ext4 /dev/nvme0n1p2 rw",
-        "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/vg-work rw",
-        "410 48 259:3 / /run/media/theo/Backup rw,noatime - exfat /dev/nvme1n1p1 rw",
-      ].join("\n");
+  it.effect(
+    "reports deduplicated local storage disks sorted with symlinked Marion Code storage first",
+    () =>
+      Effect.gen(function* () {
+        setup();
+        const config = yield* Config.ServerConfig;
+        const workDisk = { bavail: 750 * 1024 * 1024, blocks: 1500 * 1024 * 1024, bsize: 1024 };
+        host.disksByPath = {
+          "/": { bavail: 20 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 1024 },
+          "/work": workDisk,
+          [config.baseDir]: workDisk,
+          "/run/media/theo/Backup": {
+            bavail: 1000 * 1024 * 1024,
+            blocks: 2000 * 1024 * 1024,
+            bsize: 1024,
+          },
+        };
+        host.realPaths = {
+          [config.baseDir]: "/work/.marion-code",
+          [config.worktreesDir]: "/work/.marion-code/worktrees",
+        };
+        const mountInfo = [
+          "34 48 0:30 / /run rw,nosuid,nodev - tmpfs tmpfs rw",
+          "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
+          "54 48 259:2 / /boot rw,relatime - ext4 /dev/nvme0n1p2 rw",
+          "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/vg-work rw",
+          "410 48 259:3 / /run/media/theo/Backup rw,noatime - exfat /dev/nvme1n1p1 rw",
+        ].join("\n");
 
-      const snapshot = yield* read.pipe(
-        Effect.provide(linuxHost({ ...unlimitedCgroup, "/proc/self/mountinfo": [mountInfo] })),
-      );
+        const snapshot = yield* read.pipe(
+          Effect.provide(linuxHost({ ...unlimitedCgroup, "/proc/self/mountinfo": [mountInfo] })),
+        );
 
-      expect(snapshot.disks).toEqual([
-        { mount: "/work", freeBytes: 750 * GiB, totalBytes: 1500 * GiB, isT3Storage: true },
-        { mount: "/run/media/theo/Backup", freeBytes: 1000 * GiB, totalBytes: 2000 * GiB },
-        { mount: "/", freeBytes: 20 * GiB, totalBytes: 100 * GiB },
-      ]);
-    }).pipe(Effect.provide(layerConfig)),
+        expect(snapshot.disks).toEqual([
+          {
+            mount: "/work",
+            freeBytes: 750 * GiB,
+            totalBytes: 1500 * GiB,
+            isMarionCodeStorage: true,
+          },
+          { mount: "/run/media/theo/Backup", freeBytes: 1000 * GiB, totalBytes: 2000 * GiB },
+          { mount: "/", freeBytes: 20 * GiB, totalBytes: 100 * GiB },
+        ]);
+      }).pipe(Effect.provide(layerConfig)),
   );
 
   it.effect("bounds total in-flight native FS probes when realpath and statfs stall", () =>
@@ -289,7 +296,7 @@ describe("HostResources.layer", () => {
       yield* TestClock.adjust("3 seconds");
       const snapshot = yield* Fiber.join(first);
       expect(snapshot.cpuCount).toBe(8);
-      // Primary T3 paths (2) + optional discovery (1) stay strictly below libuv's 4-worker default.
+      // Primary Marion Code paths (2) + optional discovery (1) stay strictly below libuv's 4-worker default.
       expect(host.statfsCalls).toBe(3);
       expect(host.realpathCalls + host.statfsCalls).toBeLessThanOrEqual(3);
       yield* TestClock.adjust("6 seconds");
@@ -309,49 +316,51 @@ describe("HostResources.layer", () => {
     ),
   );
 
-  it.effect("keeps T3 pressure readable while discovery mounts are pending or stalled", () =>
-    Effect.gen(function* () {
-      setup();
-      host.worktreesDisk = { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 };
-      host.deferredStatfs.set("/", () => {});
-      host.hungStatfsPaths = new Set(["/mnt/stalled-1", "/mnt/stalled-2"]);
-      const rootStarted = yield* Deferred.make<void>();
-      const stalledStarted = yield* Deferred.make<void>();
-      host.onStatfsStart = (path) => {
-        if (path === "/") Deferred.doneUnsafe(rootStarted, Exit.void);
-        if (path === "/mnt/stalled-1") Deferred.doneUnsafe(stalledStarted, Exit.void);
-      };
-      const hostResources = yield* HostResources.HostResources;
-      const sampleFiber = yield* Effect.forkChild(hostResources.read);
-      yield* TestClock.adjust("200 millis");
-      yield* Deferred.await(rootStarted);
-      // Even while discovery is actively probing `/`, primary slots stay reserved for `readPressure`.
-      const overlappingPressure = yield* hostResources.readPressure;
-      expect(overlappingPressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
-      host.deferredStatfs.get("/")?.();
-      yield* Deferred.await(stalledStarted);
-      yield* TestClock.adjust("2 seconds");
-      const snapshot = yield* Fiber.join(sampleFiber);
-      expect(snapshot.diskFreeBytes).toBe(2 * GiB);
-      expect(snapshot.disks).toEqual([
-        { mount: "/", freeBytes: 256 * GiB, totalBytes: 512 * GiB, isT3Storage: true },
-      ]);
-      const pressure = yield* hostResources.readPressure;
-      expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
-    }).pipe(
-      Effect.provide(
-        linuxHost({
-          ...unlimitedCgroup,
-          "/proc/self/mountinfo": [
-            [
-              "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
-              "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
-              "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
-            ].join("\n"),
-          ],
-        }),
+  it.effect(
+    "keeps Marion Code pressure readable while discovery mounts are pending or stalled",
+    () =>
+      Effect.gen(function* () {
+        setup();
+        host.worktreesDisk = { bavail: 4 * 1024 * 1024, blocks: 2048 * 1024 * 1024, bsize: 512 };
+        host.deferredStatfs.set("/", () => {});
+        host.hungStatfsPaths = new Set(["/mnt/stalled-1", "/mnt/stalled-2"]);
+        const rootStarted = yield* Deferred.make<void>();
+        const stalledStarted = yield* Deferred.make<void>();
+        host.onStatfsStart = (path) => {
+          if (path === "/") Deferred.doneUnsafe(rootStarted, Exit.void);
+          if (path === "/mnt/stalled-1") Deferred.doneUnsafe(stalledStarted, Exit.void);
+        };
+        const hostResources = yield* HostResources.HostResources;
+        const sampleFiber = yield* Effect.forkChild(hostResources.read);
+        yield* TestClock.adjust("200 millis");
+        yield* Deferred.await(rootStarted);
+        // Even while discovery is actively probing `/`, primary slots stay reserved for `readPressure`.
+        const overlappingPressure = yield* hostResources.readPressure;
+        expect(overlappingPressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
+        host.deferredStatfs.get("/")?.();
+        yield* Deferred.await(stalledStarted);
+        yield* TestClock.adjust("2 seconds");
+        const snapshot = yield* Fiber.join(sampleFiber);
+        expect(snapshot.diskFreeBytes).toBe(2 * GiB);
+        expect(snapshot.disks).toEqual([
+          { mount: "/", freeBytes: 256 * GiB, totalBytes: 512 * GiB, isMarionCodeStorage: true },
+        ]);
+        const pressure = yield* hostResources.readPressure;
+        expect(pressure).toMatchObject({ disk: "severe", diskFreeBytes: 2 * GiB });
+      }).pipe(
+        Effect.provide(
+          linuxHost({
+            ...unlimitedCgroup,
+            "/proc/self/mountinfo": [
+              [
+                "48 1 252:0 / / rw,relatime - ext4 /dev/mapper/vg-root rw",
+                "50 48 259:1 / /mnt/stalled-1 rw,relatime - ext4 /dev/nvme1n1p1 rw",
+                "51 48 259:2 / /mnt/stalled-2 rw,relatime - ext4 /dev/nvme2n1p1 rw",
+              ].join("\n"),
+            ],
+          }),
+        ),
       ),
-    ),
   );
 
   it.effect("bounds total optional disk probing to one shared deadline across slow mounts", () =>
@@ -450,7 +459,7 @@ describe("host mount parsers", () => {
       "60 48 7:0 / /snap/core/1 ro,nodev - squashfs /dev/loop0 ro",
       "62 48 8:16 / /mnt/readonly ro,relatime - ext4 /dev/sdb1 ro",
       "67 48 252:4 / /work rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
-      "395 48 252:4 /.t3 /home/theo/.t3 rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
+      "395 48 252:4 /.marion-code /home/theo/.marion-code rw,noatime - xfs /dev/mapper/ubuntu--vg-work rw",
       "410 48 0:45 / /run/media/theo/My\\040Drive rw,relatime - exfat /dev/sdc1 rw",
       "420 48 0:51 /@ /mnt/btrfs rw,relatime - btrfs /dev/nvme1n1p1 rw",
       "421 48 0:52 /@home /mnt/btrfs/home rw,relatime - btrfs /dev/nvme1n1p1 rw",
@@ -460,13 +469,16 @@ describe("host mount parsers", () => {
     ].join("\n");
 
     expect(
-      HostResources.parseLinuxMounts(mountInfo, ["/home/theo/.t3", "/home/theo/.t3/worktrees"]),
+      HostResources.parseLinuxMounts(mountInfo, [
+        "/home/theo/.marion-code",
+        "/home/theo/.marion-code/worktrees",
+      ]),
     ).toEqual([
-      { mount: "/", isT3Storage: false },
-      { mount: "/work", isT3Storage: true },
-      { mount: "/run/media/theo/My Drive", isT3Storage: false },
-      { mount: "/mnt/btrfs", isT3Storage: false },
-      { mount: "/mnt/c", isT3Storage: false },
+      { mount: "/", isMarionCodeStorage: false },
+      { mount: "/work", isMarionCodeStorage: true },
+      { mount: "/run/media/theo/My Drive", isMarionCodeStorage: false },
+      { mount: "/mnt/btrfs", isMarionCodeStorage: false },
+      { mount: "/mnt/c", isMarionCodeStorage: false },
     ]);
   });
 
@@ -483,12 +495,12 @@ describe("host mount parsers", () => {
 
     expect(
       HostResources.parseDarwinMounts(mountOutput, [
-        "/System/Volumes/Data/Users/theo/.t3",
+        "/System/Volumes/Data/Users/theo/.marion-code",
         "/Volumes/Samsung T7/worktrees",
       ]),
     ).toEqual([
-      { mount: "/", isT3Storage: true },
-      { mount: "/Volumes/Samsung T7", label: "Samsung T7", isT3Storage: true },
+      { mount: "/", isMarionCodeStorage: true },
+      { mount: "/Volumes/Samsung T7", label: "Samsung T7", isMarionCodeStorage: true },
     ]);
   });
 });
@@ -585,13 +597,13 @@ describe("pressure levels", () => {
     expect(HostResources.nextPressureLevels(levels(previous), sample)).toEqual(levels(expected));
   });
 
-  it("does not say memory is slowing agents while only a job outside T3 stalls at its own limit", () => {
+  it("does not say memory is slowing agents while only a job outside Marion Code stalls at its own limit", () => {
     // Host-wide `full` tracks one cgroup throttled at its own limit while the agents never wait.
     const sample = { ...quiet, memorySome: 35, memoryFull: 33, agentsMemoryFull: 0 };
     expect(HostResources.nextPressureLevels(levels({}), sample).memory).not.toBe("severe");
   });
 
-  it("does not call the CPU overloaded while only a job outside T3 waits on its own cpu.max", () => {
+  it("does not call the CPU overloaded while only a job outside Marion Code waits on its own cpu.max", () => {
     // Host CPU PSI counts tasks held back by one cgroup's quota while most cores sit idle.
     const capped = { ...quiet, cpuSome: 59.5, cpuIdle: 0.78 };
     expect(HostResources.nextPressureLevels(levels({}), capped).cpu).toBe("none");
@@ -600,7 +612,7 @@ describe("pressure levels", () => {
 });
 
 describe("HostResources pressure on Linux", () => {
-  const scope = "/agents/owned/t3code-claude-0123abcd.scope";
+  const scope = "/agents/owned/marion-code-claude-0123abcd.scope";
   const pressured = (overrides: Record<string, ReadonlyArray<string>>) =>
     linuxHost({
       "/proc/pressure/memory": ["some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n"],

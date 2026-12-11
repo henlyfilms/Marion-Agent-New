@@ -12,13 +12,40 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (() => {
+        const ADOPTED_KEY = "marion-code:legacy-storage-adopted:v1";
+        const RENAMES = [
+          ["t3code:", "marion-code:"],
+          ["t3code.", "marion-code."],
+          ["t3.", "mc."],
+        ];
+        try {
+          const storage = window.localStorage;
+          if (storage.getItem(ADOPTED_KEY) !== null) return;
+          const keys = [];
+          for (let index = 0; index < storage.length; index += 1) {
+            const key = storage.key(index);
+            if (key !== null) keys.push(key);
+          }
+          for (const key of keys) {
+            const rename = RENAMES.find(([legacy]) => key.startsWith(legacy));
+            if (rename === undefined) continue;
+            const renamed = rename[1] + key.slice(rename[0].length);
+            const value = storage.getItem(key);
+            if (value !== null && storage.getItem(renamed) === null) {
+              storage.setItem(renamed, value);
+            }
+          }
+          storage.setItem(ADOPTED_KEY, "1");
+        } catch {}
+      })();
+      (() => {
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#000000";
-        const CUSTOM_THEMES_STORAGE_KEY = "t3code:themes:v1";
-        const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
-        const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "t3code:theme-follow-system";
-        const THEME_APPEARANCE_MODE_STORAGE_KEY = "t3code:theme-appearance-mode";
-        const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
+        const CUSTOM_THEMES_STORAGE_KEY = "marion-code:themes:v1";
+        const ENVIRONMENT_THEMES_STORAGE_KEY = "marion-code:environment-themes:v1";
+        const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "marion-code:theme-follow-system";
+        const THEME_APPEARANCE_MODE_STORAGE_KEY = "marion-code:theme-appearance-mode";
+        const THEME_HALVES_STORAGE_KEY = "marion-code:theme-halves:v1";
         const SPLASH_COLORS = {
           light: {
             background: "#ffffff",
@@ -52,7 +79,7 @@
         // Keep this small boot-time copy in sync with the built-in palettes so
         // the selected theme is visible before the app has mounted.
         const BUILT_IN_THEME_PALETTES = {
-          "t3-chat": {
+          "marion-chat": {
             light: {
               background: "oklch(0.982446 0.010114 325.653)",
               foreground: "oklch(0.325698 0.116116 325.037)",
@@ -133,11 +160,12 @@
           "system",
           "light",
           "dark",
-          "t3-chat",
+          "marion-chat",
           "grove",
           "ocean",
           "ember",
           "iris",
+          "t3-chat",
           "t3-chat-dark",
           "t3-grove",
           "t3-ocean",
@@ -219,10 +247,11 @@
         };
 
         try {
-          const storedTheme = window.localStorage.getItem("t3code:theme");
+          const storedTheme = window.localStorage.getItem("marion-code:theme");
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const LEGACY_THEME_IDS = {
-            "t3-chat-dark": "t3-chat",
+            "t3-chat-dark": "marion-chat",
+            "t3-chat": "marion-chat",
             "t3-grove": "grove",
             "t3-ocean": "ocean",
             "t3-ember": "ember",
@@ -698,8 +727,22 @@
           <div
             id="boot-shell-logo"
             aria-label="Marion Code"
-            style="display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:14px;background:#2f6fed;color:#ffffff;font-weight:700;font-size:26px;letter-spacing:-0.04em;"
-          >M</div>
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              width: 56px;
+              height: 56px;
+              border-radius: 14px;
+              background: #2f6fed;
+              color: #ffffff;
+              font-weight: 700;
+              font-size: 26px;
+              letter-spacing: -0.04em;
+            "
+          >
+            M
+          </div>
           <p id="boot-shell-progress" role="status" aria-live="polite"></p>
         </div>
       </div>

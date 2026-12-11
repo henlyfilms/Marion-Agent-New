@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/source-control-definitions",
+  "name": "@marion-code/source-control-definitions",
   "private": true,
   "type": "module",
   "exports": {
@@ -12,13 +12,13 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@t3tools/source-control-azure-devops": "workspace:*",
-    "@t3tools/source-control-bitbucket": "workspace:*",
-    "@t3tools/source-control-core": "workspace:*",
-    "@t3tools/source-control-forgejo": "workspace:*",
-    "@t3tools/source-control-gitcafe": "workspace:*",
-    "@t3tools/source-control-github": "workspace:*",
-    "@t3tools/source-control-gitlab": "workspace:*",
-    "@t3tools/source-control-tanstack-source": "workspace:*"
+    "@marion-code/source-control-azure-devops": "workspace:*",
+    "@marion-code/source-control-bitbucket": "workspace:*",
+    "@marion-code/source-control-core": "workspace:*",
+    "@marion-code/source-control-forgejo": "workspace:*",
+    "@marion-code/source-control-gitcafe": "workspace:*",
+    "@marion-code/source-control-github": "workspace:*",
+    "@marion-code/source-control-gitlab": "workspace:*",
+    "@marion-code/source-control-tanstack-source": "workspace:*"
   }
 }

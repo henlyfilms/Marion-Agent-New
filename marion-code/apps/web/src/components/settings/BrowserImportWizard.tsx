@@ -1,7 +1,7 @@
 import { PermissionChecklist, PermissionContinueButton } from "../permissions/PermissionChecklist";
 import { usePermissionStatus } from "../permissions/usePermissionStatus";
-import { browserImportFailureMessage } from "@t3tools/client-runtime/contract-labels";
-import type { BROWSER_IMPORT_FAILURE_COPY, BrowserImportSource } from "@t3tools/contracts";
+import { browserImportFailureMessage } from "@marion-code/client-runtime/contract-labels";
+import type { BROWSER_IMPORT_FAILURE_COPY, BrowserImportSource } from "@marion-code/contracts";
 import { ArrowDownIcon, ArrowRightIcon, CheckIcon, HardDriveIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
@@ -290,9 +290,9 @@ function FullDiskAccessStep({
         </DialogTitle>
         <DialogDescription>
           <T>
-            To import cookies from <Var>{source.name}</Var>, Marion Code needs Full Disk Access. Turn it
-            on in System Settings, then come back to finish the import. You can revoke it again once
-            the import is done.
+            To import cookies from <Var>{source.name}</Var>, Marion Code needs Full Disk Access.
+            Turn it on in System Settings, then come back to finish the import. You can revoke it
+            again once the import is done.
           </T>
         </DialogDescription>
       </DialogHeader>

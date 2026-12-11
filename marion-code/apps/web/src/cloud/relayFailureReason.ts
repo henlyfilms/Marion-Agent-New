@@ -1,4 +1,4 @@
-import { ManagedRelay, relayRequestFailureDetail } from "@t3tools/client-runtime/relay";
+import { ManagedRelay, relayRequestFailureDetail } from "@marion-code/client-runtime/relay";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 
@@ -12,7 +12,8 @@ export function relayFailureReason(cause: unknown): string | null {
   for (let current = cause, depth = 0; current instanceof Error && depth < 4; depth += 1) {
     if (isRequestTimeout(current)) return m(msg("Marion Connect timed out. Try again."));
     if (isRequestFailed(current)) {
-      if (current.transportFailed) return m(msg("Could not reach Marion Connect. Check your network."));
+      if (current.transportFailed)
+        return m(msg("Could not reach Marion Connect. Check your network."));
       if (current.relayError) {
         return current.relayError._tag === "RelayInternalError"
           ? m(msg("Marion Connect is unavailable. Try again."))

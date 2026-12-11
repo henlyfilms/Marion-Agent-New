@@ -16,7 +16,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -109,7 +109,7 @@ const git = (cwd: string, args: ReadonlyArray<string>) =>
 const makeRepos = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-thread-handoff-" });
+  const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "mc-thread-handoff-" });
   const origin = path.join(root, "origin.git");
   const seed = path.join(root, "seed");
   yield* fileSystem.makeDirectory(seed);
@@ -313,7 +313,7 @@ const makeLaptop = (
       Layer.provideMerge(
         ServerSecretStore.layer.pipe(
           Layer.provideMerge(
-            ServerConfig.layerTest(process.cwd(), { prefix: "t3-handoff-laptop-" }),
+            ServerConfig.layerTest(process.cwd(), { prefix: "mc-handoff-laptop-" }),
           ),
         ),
       ),
@@ -332,7 +332,7 @@ const makeLaptop = (
                 call: (scope, tool, environmentId, input) =>
                   peer.call(scope, tool, environmentId, input).pipe(
                     Effect.tap(() =>
-                      tool.name === "t3_thread_import"
+                      tool.name === "mc_thread_import"
                         ? Ref.getAndUpdate(lostImportReplies, (count) =>
                             Math.max(0, count - 1),
                           ).pipe(
@@ -793,7 +793,7 @@ it.live("a thread outside git does not arrive without its files", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-thread-handoff-" });
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "mc-thread-handoff-" });
       const laptopFolder = path.join(root, "laptop-scratch");
       const boxFolder = path.join(root, "box-scratch");
       yield* fileSystem.makeDirectory(laptopFolder);
@@ -1625,7 +1625,7 @@ it.live("an agent's accepted move that then fails does not read as accepted", ()
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-thread-handoff-" });
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "mc-thread-handoff-" });
       // A folder with no commit: the move is refused only once it departs.
       const laptopFolder = path.join(root, "laptop-scratch");
       const boxFolder = path.join(root, "box-scratch");

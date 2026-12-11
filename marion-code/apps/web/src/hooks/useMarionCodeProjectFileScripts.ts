@@ -1,27 +1,32 @@
 import {
-  T3_PROJECT_FILE_NAME,
+  MARION_CODE_PROJECT_FILE_NAME,
   type EnvironmentId,
-  type T3ProjectFile,
-  type T3ProjectFileScript,
-} from "@t3tools/contracts";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+  type MarionCodeProjectFile,
+  type MarionCodeProjectFileScript,
+} from "@marion-code/contracts";
+import { parseMarionCodeProjectFile } from "@marion-code/shared/marionCodeProjectFile";
 
 import { useProjectFileQuery } from "~/components/files/projectFilesQueryState";
 
-const NO_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
+const NO_SCRIPTS: ReadonlyArray<MarionCodeProjectFileScript> = [];
 
-export interface T3ProjectFileState {
+export interface MarionCodeProjectFileState {
   status: "loading" | "missing" | "invalid" | "valid";
-  file: T3ProjectFile | null;
-  scripts: ReadonlyArray<T3ProjectFileScript>;
+  file: MarionCodeProjectFile | null;
+  scripts: ReadonlyArray<MarionCodeProjectFileScript>;
   refresh: () => void;
 }
 
-export function useT3ProjectFileState(
+export function useMarionCodeProjectFileState(
   environmentId: EnvironmentId,
   cwd: string | null,
-): T3ProjectFileState {
-  const query = useProjectFileQuery(environmentId, cwd ?? "", T3_PROJECT_FILE_NAME, cwd !== null);
+): MarionCodeProjectFileState {
+  const query = useProjectFileQuery(
+    environmentId,
+    cwd ?? "",
+    MARION_CODE_PROJECT_FILE_NAME,
+    cwd !== null,
+  );
   const contents = query.data && !query.data.truncated ? query.data.contents : null;
   const isPending = query.isPending;
   const refresh = query.refresh;
@@ -33,7 +38,7 @@ export function useT3ProjectFileState(
       refresh,
     } as const;
   }
-  const file = parseT3ProjectFile(contents);
+  const file = parseMarionCodeProjectFile(contents);
   if (file === null) {
     return { status: "invalid", file: null, scripts: NO_SCRIPTS, refresh } as const;
   }

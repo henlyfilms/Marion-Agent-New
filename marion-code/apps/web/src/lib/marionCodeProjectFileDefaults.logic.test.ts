@@ -1,4 +1,4 @@
-import { EnvironmentId, type ProjectReadFileResult } from "@t3tools/contracts";
+import { EnvironmentId, type ProjectReadFileResult } from "@marion-code/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
@@ -24,34 +24,42 @@ vi.mock("~/state/projects", async () => {
 });
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { peekT3ProjectFile, readT3ProjectFile } from "./t3ProjectFileDefaults";
+import {
+  peekMarionCodeProjectFile,
+  readMarionCodeProjectFile,
+} from "./marionCodeProjectFileDefaults";
 
 const environmentId = EnvironmentId.make("environment-1");
 
-function t3Json(contents: string): ProjectReadFileResult {
-  return { relativePath: "t3.json", contents, byteLength: contents.length, truncated: false };
+function marionCodeJson(contents: string): ProjectReadFileResult {
+  return {
+    relativePath: "marion-code.json",
+    contents,
+    byteLength: contents.length,
+    truncated: false,
+  };
 }
 
-describe("peekT3ProjectFile", () => {
+describe("peekMarionCodeProjectFile", () => {
   it.each([
     [
       "after a read",
-      AsyncResult.success(t3Json('{"defaultThreadEnvMode":"local"}')),
+      AsyncResult.success(marionCodeJson('{"defaultThreadEnvMode":"local"}')),
       { defaultThreadEnvMode: "local" },
     ],
     [
       "while a refresh is in flight",
-      AsyncResult.waiting(AsyncResult.success(t3Json('{"defaultThreadEnvMode":"local"}'))),
+      AsyncResult.waiting(AsyncResult.success(marionCodeJson('{"defaultThreadEnvMode":"local"}'))),
       undefined,
     ],
   ])("returns the cached file %s", async (_, result, expected) => {
     appAtomRegistry.set((await projectFile).query, result);
-    expect(peekT3ProjectFile(environmentId, "/repo")).toEqual(expected);
+    expect(peekMarionCodeProjectFile(environmentId, "/repo")).toEqual(expected);
   });
 });
 
-describe("readT3ProjectFile", () => {
-  const cached = t3Json('{"defaultThreadEnvMode":"worktree"}');
+describe("readMarionCodeProjectFile", () => {
+  const cached = marionCodeJson('{"defaultThreadEnvMode":"worktree"}');
 
   it.each([
     [
@@ -69,7 +77,7 @@ describe("readT3ProjectFile", () => {
   ])("%s", async (_, settled, expected) => {
     const { query } = await projectFile;
     appAtomRegistry.set(query, AsyncResult.waiting(AsyncResult.success(cached)));
-    const read = readT3ProjectFile(environmentId, "/repo");
+    const read = readMarionCodeProjectFile(environmentId, "/repo");
     appAtomRegistry.set(query, settled);
     await expect(read).resolves.toEqual(expected);
   });

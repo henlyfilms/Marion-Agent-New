@@ -1,11 +1,11 @@
-export type T3McpToolLogo = "t3-code";
+export type MarionCodeMcpToolLogo = "marion-code";
 
-export interface T3McpToolPresentation {
+export interface MarionCodeMcpToolPresentation {
   readonly displayName: string;
-  readonly logo: T3McpToolLogo;
+  readonly logo: MarionCodeMcpToolLogo;
 }
 
-export type T3McpToolSummaryAction =
+export type MarionCodeMcpToolSummaryAction =
   | "capabilities"
   | "delegate"
   | "task-status"
@@ -94,30 +94,43 @@ export type T3McpToolSummaryAction =
   | "html-render"
   | "send-to-user";
 
-export interface T3McpToolDefinition {
+export interface MarionCodeMcpToolDefinition {
   readonly displayName: string;
   readonly labels: readonly [action: string, running: string, completed: string, detail: string];
-  readonly icon: "t3-code" | "browser" | "device" | "pull-request";
-  readonly summaryAction: T3McpToolSummaryAction;
+  readonly icon: "marion-code" | "browser" | "device" | "pull-request";
+  readonly summaryAction: MarionCodeMcpToolSummaryAction;
 }
 
 function tool(
-  labels: T3McpToolDefinition["labels"],
-  summaryAction: T3McpToolSummaryAction,
-  icon: T3McpToolDefinition["icon"] = "t3-code",
+  labels: MarionCodeMcpToolDefinition["labels"],
+  summaryAction: MarionCodeMcpToolSummaryAction,
+  icon: MarionCodeMcpToolDefinition["icon"] = "marion-code",
   displayName = `${labels[0]} ${labels[3]}`,
-): T3McpToolDefinition {
+): MarionCodeMcpToolDefinition {
   return { displayName, labels, icon, summaryAction };
 }
 
-// Codex registers "t3-code-direct" for T3 tools kept out of Code Mode.
-const T3_MCP_SERVER_ALIASES = new Set([
+// Codex registers "marion-code-direct" for Marion Code tools kept out of Code Mode.
+const MARION_CODE_MCP_SERVER_ALIASES = new Set([
+  "marion-code",
+  "marion_code",
+  "marion-code-direct",
+  "marion_code_direct",
   "t3-code",
   "t3_code",
   "t3code",
   "t3-code-direct",
   "t3_code_direct",
 ]);
+
+const LEGACY_TOOL_PREFIX = "t3_";
+const TOOL_PREFIX = "mc_";
+
+export function canonicalMarionCodeToolName(name: string): string {
+  return name.startsWith(LEGACY_TOOL_PREFIX)
+    ? `${TOOL_PREFIX}${name.slice(LEGACY_TOOL_PREFIX.length)}`
+    : name;
+}
 
 // `server: null` removes the server, so that call reads as a removal.
 const MCP_SERVER_REMOVE = tool(
@@ -131,7 +144,7 @@ const PULL_REQUEST_SEARCH = tool(
   "pull-request",
 );
 
-const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
+const MARION_CODE_MCP_TOOLS: Readonly<Record<string, MarionCodeMcpToolDefinition>> = {
   link_pull_request: tool(
     ["Link", "Linking", "Linked", "a pull request"],
     "link-pr",
@@ -242,29 +255,29 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     "schedule-delete",
   ),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
-  create_threads: tool(["Create", "Creating", "Created", "T3 threads"], "thread-create"),
-  t3_thread_start: tool(["Start", "Starting", "Started", "a T3 thread"], "thread-create"),
-  t3_thread_list: tool(["List", "Listing", "Listed", "T3 threads"], "thread-list"),
-  t3_thread_read: tool(["Read", "Reading", "Read", "a T3 thread"], "thread-read"),
-  t3_thread_send: tool(["Send", "Sending", "Sent", "to a T3 thread"], "thread-send"),
-  t3_thread_wait: tool(["Wait", "Waiting", "Waited", "for a T3 thread"], "thread-wait"),
-  t3_workflow_stop: tool(
+  create_threads: tool(["Create", "Creating", "Created", "Marion Code threads"], "thread-create"),
+  mc_thread_start: tool(["Start", "Starting", "Started", "a Marion Code thread"], "thread-create"),
+  mc_thread_list: tool(["List", "Listing", "Listed", "Marion Code threads"], "thread-list"),
+  mc_thread_read: tool(["Read", "Reading", "Read", "a Marion Code thread"], "thread-read"),
+  mc_thread_send: tool(["Send", "Sending", "Sent", "to a Marion Code thread"], "thread-send"),
+  mc_thread_wait: tool(["Wait", "Waiting", "Waited", "for a Marion Code thread"], "thread-wait"),
+  mc_workflow_stop: tool(
     ["Stop", "Stopping", "Requested a stop for", "a workflow"],
     "workflow-stop",
   ),
-  t3_background_wait: tool(
+  mc_background_wait: tool(
     ["Update", "Updating", "Updated", "background waits"],
     "background-wait",
   ),
-  t3_thread_interrupt: tool(
-    ["Interrupt", "Interrupting", "Requested an interrupt of", "a T3 thread"],
+  mc_thread_interrupt: tool(
+    ["Interrupt", "Interrupting", "Requested an interrupt of", "a Marion Code thread"],
     "thread-interrupt",
   ),
-  t3_worktree_handoff: tool(
+  mc_worktree_handoff: tool(
     ["Hand off", "Handing off", "Handed off", "thread to a git worktree"],
     "worktree-handoff",
   ),
-  t3_worktree_status: tool(["Get", "Getting", "Got", "thread worktree status"], "worktree-status"),
+  mc_worktree_status: tool(["Get", "Getting", "Got", "thread worktree status"], "worktree-status"),
   preview_status: tool(["Get", "Getting", "Got", "preview browser status"], "browser", "browser"),
   preview_open: tool(
     ["Open", "Opening", "Opened", "a page in the preview browser"],
@@ -370,111 +383,116 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Run", "Running", "Requested a run of", "a scheduled task"],
     "schedule-run",
   ),
-  t3_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
-  t3_pending_request: tool(
+  mc_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
+  mc_pending_request: tool(
     ["Handle", "Handling", "Handled", "pending questions"],
     "question-respond",
   ),
-  t3_workflow: tool(["Use", "Using", "Used", "workflow runs"], "thread-send"),
-  t3_submit_output: tool(["Submit", "Submitting", "Submitted", "the result"], "thread-send"),
-  t3_queue_list: tool(["List", "Listing", "Listed", "queued messages"], "queue-list"),
-  t3_queue_read: tool(["Read", "Reading", "Read", "a queued message"], "queue-read"),
-  t3_queue_edit: tool(["Edit", "Editing", "Edited", "a queued message"], "queue-edit"),
-  t3_queue_cancel: tool(
+  mc_workflow: tool(["Use", "Using", "Used", "workflow runs"], "thread-send"),
+  mc_submit_output: tool(["Submit", "Submitting", "Submitted", "the result"], "thread-send"),
+  mc_queue_list: tool(["List", "Listing", "Listed", "queued messages"], "queue-list"),
+  mc_queue_read: tool(["Read", "Reading", "Read", "a queued message"], "queue-read"),
+  mc_queue_edit: tool(["Edit", "Editing", "Edited", "a queued message"], "queue-edit"),
+  mc_queue_cancel: tool(
     ["Cancel", "Canceling", "Requested cancellation of", "a queued run"],
     "queue-cancel",
   ),
-  t3_queue_reorder: tool(["Reorder", "Reordering", "Reordered", "a queued run"], "queue-reorder"),
-  t3_queue_promote_to_steer: tool(
+  mc_queue_reorder: tool(["Reorder", "Reordering", "Reordered", "a queued run"], "queue-reorder"),
+  mc_queue_promote_to_steer: tool(
     ["Steer with", "Steering with", "Requested steering with", "a queued message"],
     "queue-steer",
   ),
-  t3_pending_request_list: tool(
+  mc_pending_request_list: tool(
     ["List", "Listing", "Listed", "pending questions"],
     "question-list",
   ),
-  t3_pending_request_read: tool(["Read", "Reading", "Read", "pending questions"], "question-read"),
-  t3_pending_request_respond: tool(
+  mc_pending_request_read: tool(["Read", "Reading", "Read", "pending questions"], "question-read"),
+  mc_pending_request_respond: tool(
     ["Answer", "Answering", "Answered", "pending questions"],
     "question-respond",
   ),
-  t3_thread_configuration: tool(
+  mc_thread_configuration: tool(
     ["Read", "Reading", "Read", "thread configuration"],
     "thread-configuration",
   ),
-  t3_thread_configure: tool(["Use", "Using", "Used", "thread model settings"], "thread-configure"),
-  t3_thread_transfer: tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
-  t3_thread_fork: tool(["Fork", "Forking", "Requested a fork of", "this thread"], "thread-fork"),
-  t3_thread_merge_back: tool(
+  mc_thread_configure: tool(["Use", "Using", "Used", "thread model settings"], "thread-configure"),
+  mc_thread_transfer: tool(["Use", "Using", "Used", "thread transfers"], "thread-fork"),
+  mc_thread_fork: tool(["Fork", "Forking", "Requested a fork of", "this thread"], "thread-fork"),
+  mc_thread_merge_back: tool(
     ["Merge", "Merging", "Requested a merge of", "thread context"],
     "thread-merge",
   ),
-  t3_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
-  t3_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
-  t3_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
-  t3_thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),
-  t3_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
-  t3_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
-  t3_preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
-  t3_environment_read: tool(
+  mc_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
+  mc_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
+  mc_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
+  mc_thread_update: tool(
+    ["Update", "Updating", "Updated", "Marion Code thread metadata"],
+    "thread-update",
+  ),
+  mc_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
+  mc_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
+  mc_preview_close: tool(["Close", "Closing", "Closed", "a preview tab"], "browser", "browser"),
+  mc_environment_read: tool(
     ["Read", "Reading", "Read", "environment preferences"],
     "environment-read",
   ),
-  t3_thread_handoff: tool(
+  mc_thread_handoff: tool(
     ["Ask", "Asking", "Asked", "to move this thread to another environment"],
     "thread-update",
   ),
-  t3_environment_links: tool(
+  mc_environment_links: tool(
     ["List", "Listing", "Listed", "linked environments"],
     "environment-links",
   ),
-  t3_environment_link: tool(
+  mc_environment_link: tool(
     ["Ask to link", "Asking to link", "Asked to link", "an environment"],
     "environment-link",
   ),
-  t3_environment_unlink: tool(
+  mc_environment_unlink: tool(
     ["Forget", "Forgetting", "Forgot", "a linked environment"],
     "environment-unlink",
   ),
-  t3_environment_preferences_update: tool(
+  mc_environment_preferences_update: tool(
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
   ),
-  t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
-  t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
-  t3_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
-  t3_mcp_server_update: tool(
+  mc_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
+  mc_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  mc_mcp_servers_read: tool(["List", "Listing", "Listed", "MCP servers"], "mcp-server-list"),
+  mc_mcp_server_update: tool(
     ["Set up", "Setting up", "Set up", "an MCP server"],
     "mcp-server-update",
   ),
-  t3_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
-  t3_thread_import: tool(
+  mc_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
+  mc_thread_import: tool(
     ["Import", "Importing", "Imported", "a thread from another environment"],
     "thread-create",
   ),
-  t3_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
-  t3_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
-  t3_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
-  t3_project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
-  t3_project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
-  t3_project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
-  t3_attachment_prepare_upload: tool(
+  mc_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
+  mc_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
+  mc_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),
+  mc_project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
+  mc_project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
+  mc_project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
+  mc_attachment_prepare_upload: tool(
     ["Prepare", "Preparing", "Prepared", "an attachment upload"],
     "attachment-prepare",
   ),
-  t3_attachment_discard: tool(
+  mc_attachment_discard: tool(
     ["Discard", "Discarding", "Discarded", "a pending attachment"],
     "attachment-discard",
   ),
-  t3_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
+  mc_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
 };
 
-export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));
+export const MARION_CODE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
+  Object.keys(MARION_CODE_MCP_TOOLS),
+);
 
-function normalizeT3McpToolLabel(value: string): string {
+function normalizeMarionCodeMcpToolLabel(value: string): string {
   return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
 }
 
@@ -484,52 +502,63 @@ const toolNameCache = new Map<string, string | null>();
 const TOOL_NAME_CACHE_LIMIT = 10_000;
 const TOOL_NAME_CACHE_MAX_KEY_LENGTH = 256;
 
-function resolveT3McpToolName(value: string): string | null {
-  if (value.length > TOOL_NAME_CACHE_MAX_KEY_LENGTH) return parseT3McpToolName(value);
+function resolveMarionCodeMcpToolName(value: string): string | null {
+  if (value.length > TOOL_NAME_CACHE_MAX_KEY_LENGTH) return parseMarionCodeMcpToolName(value);
   const cached = toolNameCache.get(value);
   if (cached !== undefined) return cached;
-  const name = parseT3McpToolName(value);
+  const name = parseMarionCodeMcpToolName(value);
   if (toolNameCache.size >= TOOL_NAME_CACHE_LIMIT) toolNameCache.clear();
   toolNameCache.set(value, name);
   return name;
 }
 
 // ACP tool prefixes vary; match loosely but require a known display-name entry.
-function parseT3McpToolName(value: string): string | null {
-  const label = normalizeT3McpToolLabel(value);
+function parseMarionCodeMcpToolName(value: string): string | null {
+  const label = normalizeMarionCodeMcpToolLabel(value);
   const mcpMatch = /^mcp__(?<server>.+?)__(?<tool>.+)$/i.exec(label);
   if (mcpMatch?.groups) {
     const { server, tool } = mcpMatch.groups;
     return server !== undefined &&
       tool !== undefined &&
-      T3_MCP_SERVER_ALIASES.has(server.toLowerCase())
-      ? tool
+      MARION_CODE_MCP_SERVER_ALIASES.has(server.toLowerCase())
+      ? canonicalMarionCodeToolName(tool)
       : null;
   }
 
   const namespaceMatch =
-    /^(?<server>t3[-_]code[-_]direct|t3-code|t3_code|t3code)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
+    /^(?<server>(?:marion|t3)[-_]code[-_]direct|marion-code|marion_code|t3-code|t3_code|t3code)(?:[.:/]|\s*·\s*)(?<tool>.+)$/i.exec(
       label,
     );
   if (namespaceMatch?.groups) {
-    return namespaceMatch.groups.tool ?? null;
+    const tool = namespaceMatch.groups.tool;
+    return tool === undefined ? null : canonicalMarionCodeToolName(tool);
   }
 
-  const prefixed = /^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(label);
-  const candidate = prefixed?.groups?.tool ?? label;
-  if (Object.hasOwn(T3_MCP_TOOLS, candidate)) return candidate;
+  const prefixed = /^(?:mcp[-_]{1,2})?(?:marion|t3)[-_ ]?code(?:__|[-_.:/ ])(?<tool>.+)$/i.exec(
+    label,
+  );
+  const candidate = canonicalMarionCodeToolName(prefixed?.groups?.tool ?? label);
+  if (Object.hasOwn(MARION_CODE_MCP_TOOLS, candidate)) return candidate;
   // OpenCode 2 thread prefixes can contain underscores; choose the longest known tool-name suffix.
-  if (!/^t3-code-/i.test(label)) return null;
+  if (!/^(?:marion|t3)-code-/i.test(label)) return null;
   let longest: string | null = null;
-  for (const tool of Object.keys(T3_MCP_TOOLS)) {
-    if (label.endsWith(`_${tool}`) && tool.length > (longest?.length ?? 0)) longest = tool;
+  for (const tool of Object.keys(MARION_CODE_MCP_TOOLS)) {
+    const legacy = tool.startsWith(TOOL_PREFIX)
+      ? `${LEGACY_TOOL_PREFIX}${tool.slice(TOOL_PREFIX.length)}`
+      : tool;
+    if (
+      (label.endsWith(`_${tool}`) || label.endsWith(`_${legacy}`)) &&
+      tool.length > (longest?.length ?? 0)
+    ) {
+      longest = tool;
+    }
   }
   return longest;
 }
 
-export function resolveT3McpToolId(toolName: string | null | undefined): string | null {
-  const name = toolName == null ? null : resolveT3McpToolName(toolName);
-  return name !== null && Object.hasOwn(T3_MCP_TOOLS, name) ? name : null;
+export function resolveMarionCodeMcpToolId(toolName: string | null | undefined): string | null {
+  const name = toolName == null ? null : resolveMarionCodeMcpToolName(toolName);
+  return name !== null && Object.hasOwn(MARION_CODE_MCP_TOOLS, name) ? name : null;
 }
 
 type SummaryInput = Readonly<Record<string, unknown>>;
@@ -540,59 +569,59 @@ const asSummaryInput = (input: unknown): SummaryInput | undefined =>
 /** Action tools present each call as the single-purpose tool its action replaced. */
 const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefined>> = {
   preview_act: (action) => `preview_${action}`,
-  t3_queue: (action) => `t3_queue_${action}`,
-  t3_pending_request: (action) => `t3_pending_request_${action}`,
-  t3_thread_transfer: (action) =>
-    ({ fork: "t3_thread_fork", merge_back: "t3_thread_merge_back", status: "t3_thread_transfers" })[
+  mc_queue: (action) => `mc_queue_${action}`,
+  mc_pending_request: (action) => `mc_pending_request_${action}`,
+  mc_thread_transfer: (action) =>
+    ({ fork: "mc_thread_fork", merge_back: "mc_thread_merge_back", status: "mc_thread_transfers" })[
       action
     ],
 };
 
 /** Pass the call's input so an action tool resolves to the labels and summary of its action. */
-export function resolveT3McpToolDefinition(
+export function resolveMarionCodeMcpToolDefinition(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolDefinition | null {
-  const name = toolName == null ? null : resolveT3McpToolName(toolName);
-  if (name === null || !Object.hasOwn(T3_MCP_TOOLS, name)) return null;
+): MarionCodeMcpToolDefinition | null {
+  const name = toolName == null ? null : resolveMarionCodeMcpToolName(toolName);
+  if (name === null || !Object.hasOwn(MARION_CODE_MCP_TOOLS, name)) return null;
   const fields = asSummaryInput(input);
   if (name === "pull_request_list") {
     const query = fields?.query ?? asSummaryInput(fields?.args)?.query;
     if (typeof query === "string" && query.trim() !== "") return PULL_REQUEST_SEARCH;
   }
-  if (name === "t3_mcp_server_update" && fields?.server === null) return MCP_SERVER_REMOVE;
+  if (name === "mc_mcp_server_update" && fields?.server === null) return MCP_SERVER_REMOVE;
   const action = fields?.action;
   const actionTool = typeof action === "string" ? ACTION_TOOLS[name]?.(action) : undefined;
-  return actionTool !== undefined && Object.hasOwn(T3_MCP_TOOLS, actionTool)
-    ? T3_MCP_TOOLS[actionTool]!
-    : T3_MCP_TOOLS[name]!;
+  return actionTool !== undefined && Object.hasOwn(MARION_CODE_MCP_TOOLS, actionTool)
+    ? MARION_CODE_MCP_TOOLS[actionTool]!
+    : MARION_CODE_MCP_TOOLS[name]!;
 }
 
 /** Tools whose summary depends on which fields a call sets. */
 const ACTION_SUMMARIES: Readonly<
-  Record<string, (input: SummaryInput) => T3McpToolSummaryAction | undefined>
+  Record<string, (input: SummaryInput) => MarionCodeMcpToolSummaryAction | undefined>
 > = {
-  t3_thread_configure: ({ modelSelection }) =>
+  mc_thread_configure: ({ modelSelection }) =>
     modelSelection === undefined ? "thread-configuration" : "thread-configure",
   schedule_task: ({ scheduledTaskId }) =>
     scheduledTaskId === undefined ? "schedule-create" : "schedule-update",
 };
 
-export function resolveT3McpSummaryAction(
+export function resolveMarionCodeMcpSummaryAction(
   toolName: string | null | undefined,
   input: unknown,
-): T3McpToolSummaryAction | null {
-  const definition = resolveT3McpToolDefinition(toolName, input);
+): MarionCodeMcpToolSummaryAction | null {
+  const definition = resolveMarionCodeMcpToolDefinition(toolName, input);
   if (definition === null) return null;
-  const summarize = ACTION_SUMMARIES[resolveT3McpToolName(toolName!) ?? ""];
+  const summarize = ACTION_SUMMARIES[resolveMarionCodeMcpToolName(toolName!) ?? ""];
   const fields = asSummaryInput(input);
   return (fields && summarize?.(fields)) ?? definition.summaryAction;
 }
 
-export function resolveT3McpToolPresentation(
+export function resolveMarionCodeMcpToolPresentation(
   toolName: string | null | undefined,
   input?: unknown,
-): T3McpToolPresentation | null {
-  const definition = resolveT3McpToolDefinition(toolName, input);
-  return definition === null ? null : { displayName: definition.displayName, logo: "t3-code" };
+): MarionCodeMcpToolPresentation | null {
+  const definition = resolveMarionCodeMcpToolDefinition(toolName, input);
+  return definition === null ? null : { displayName: definition.displayName, logo: "marion-code" };
 }

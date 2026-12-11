@@ -14,14 +14,14 @@ import {
   resolveProviderInstanceEnabled,
   type RuntimeMode,
   type ServerSettings,
-} from "@t3tools/contracts";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { fxClient } from "@t3tools/provider-fx/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
-import { piClient } from "@t3tools/provider-pi/client";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
+} from "@marion-code/contracts";
+import { acpRegistryClient } from "@marion-code/provider-acp-registry/client";
+import { fxClient } from "@marion-code/provider-fx/client";
+import { kiroClient } from "@marion-code/provider-kiro/client";
+import { museClient } from "@marion-code/provider-muse/client";
+import { openCodeClient } from "@marion-code/provider-opencode/client";
+import { piClient } from "@marion-code/provider-pi/client";
+import type { ProviderClientDefinition } from "@marion-code/provider-core/client";
 
 interface KnownDriver {
   readonly label: string;
@@ -52,7 +52,7 @@ const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
 ];
 
 /**
- * Fields that make an instance launch without the settings a pin sets: managed Codex runs T3's own
+ * Fields that make an instance launch without the settings a pin sets: managed Codex runs Marion Code's own
  * runtime against OpenAI, and a server URL points OpenCode at a server it does not start. A policy
  * that owns a pin owns these too, holding each at the value given here, which clients still send
  * when they add an instance.
@@ -152,7 +152,7 @@ export const disallowedDriverReason = (
  * server they are ignored under any policy, which can lock launch arguments in more than one way;
  * from an instance's own variables they are ignored when the policy locks launch arguments.
  */
-const LAUNCH_OVERRIDE_VARIABLES = ["T3CODE_CODEX_LAUNCH_ARGS"] as const;
+const LAUNCH_OVERRIDE_VARIABLES = ["MARION_CODE_CODEX_LAUNCH_ARGS"] as const;
 
 /** The environment provider drivers launch from under the policy clients were told about. */
 export const providerHostEnvironment = (

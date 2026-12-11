@@ -8,9 +8,9 @@ import {
   type ThreadLinkedPullRequest,
   type ThreadId,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
-import { canonicalRepositoryPath } from "@t3tools/shared/git";
-import { resolveSelectableModel, type SelectableModelOption } from "@t3tools/shared/model";
+} from "@marion-code/contracts";
+import { canonicalRepositoryPath } from "@marion-code/shared/git";
+import { resolveSelectableModel, type SelectableModelOption } from "@marion-code/shared/model";
 import type { AsyncResult } from "effect/reactivity";
 import type {
   NewThreadLink,
@@ -18,11 +18,11 @@ import type {
   PromptLinkRepository,
   PromptLinkResult,
   PromptLinkSourceControl,
-} from "@t3tools/shared/promptLinks";
+} from "@marion-code/shared/promptLinks";
 import {
   type PromptLinkFormatOptions,
   parseNewThreadLink as parseNewThreadLinkWith,
-} from "@t3tools/shared/promptLinksCopy";
+} from "@marion-code/shared/promptLinksCopy";
 import { mFallback, type M } from "gt-i18n";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import {

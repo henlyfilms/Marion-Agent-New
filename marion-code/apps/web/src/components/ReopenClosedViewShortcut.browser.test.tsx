@@ -1,6 +1,6 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import type { ResolvedKeybindingsConfig, ScopedThreadRef } from "@t3tools/contracts";
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { EnvironmentId } from "@marion-code/contracts";
+import type { ResolvedKeybindingsConfig, ScopedThreadRef } from "@marion-code/contracts";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@marion-code/shared/keybindings";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -226,9 +226,9 @@ describe("root reopen shortcut", () => {
 
   it("reopens a closed pull request tab from another route with saved list preferences and no foreign search params", async () => {
     setup();
-    window.localStorage.removeItem("t3.pullRequests.preferences");
+    window.localStorage.removeItem("mc.pullRequests.preferences");
     using _cleanup = {
-      [Symbol.dispose]: () => window.localStorage.removeItem("t3.pullRequests.preferences"),
+      [Symbol.dispose]: () => window.localStorage.removeItem("mc.pullRequests.preferences"),
     };
     writePullRequestListPreferences({ involvement: "reviewing", state: "merged" });
     useClosedViewStore.getState().remember({

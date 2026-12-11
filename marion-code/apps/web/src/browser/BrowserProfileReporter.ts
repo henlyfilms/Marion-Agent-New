@@ -1,6 +1,6 @@
-import { type AtomCommandResult, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { AuthPreviewOperateScope, type EnvironmentId } from "@t3tools/contracts";
-import type { ClientSettings } from "@t3tools/contracts/settings";
+import { type AtomCommandResult, runAtomCommand } from "@marion-code/client-runtime/state/runtime";
+import { AuthPreviewOperateScope, type EnvironmentId } from "@marion-code/contracts";
+import type { ClientSettings } from "@marion-code/contracts/settings";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "~/connection/catalog";

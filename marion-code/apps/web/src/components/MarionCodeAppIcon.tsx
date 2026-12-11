@@ -1,4 +1,4 @@
-export function T3AppIcon(props: { readonly className?: string }) {
+export function MarionCodeAppIcon(props: { readonly className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"

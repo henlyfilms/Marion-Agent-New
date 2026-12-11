@@ -1,10 +1,10 @@
 import { msg, select, part, type Msg } from "gt-i18n";
 
 /**
- * Whole sentences for each T3 MCP tool row, keyed by the tool's labels from
- * `@t3tools/shared/t3McpToolPresentation`.
+ * Whole sentences for each Marion Code MCP tool row, keyed by the tool's labels from
+ * `@marion-code/shared/marionCodeMcpToolPresentation`.
  */
-export interface T3ToolSentence {
+export interface MarionCodeToolSentence {
   readonly detail: (values: { status: string }) => string | Msg;
   readonly changeRequest?: (values: {
     status: string;
@@ -13,11 +13,16 @@ export interface T3ToolSentence {
   }) => string | Msg;
 }
 
-export function t3ToolSentence(labels: ReadonlyArray<string>): T3ToolSentence | undefined {
-  return T3_TOOL_SENTENCES.get(labels.join("\n"));
+export function marionCodeToolSentence(
+  labels: ReadonlyArray<string>,
+): MarionCodeToolSentence | undefined {
+  return MARION_CODE_TOOL_SENTENCES.get(labels.join("\n"));
 }
 
-const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T3ToolSentence>([
+const MARION_CODE_TOOL_SENTENCES: ReadonlyMap<string, MarionCodeToolSentence> = new Map<
+  string,
+  MarionCodeToolSentence
+>([
   [
     "Link\nLinking\nLinked\na pull request",
     {
@@ -598,103 +603,103 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Create\nCreating\nCreated\nT3 threads",
+    "Create\nCreating\nCreated\nMarionCode threads",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Creating T3 threads",
-            completed: "Created T3 threads",
-            failed: "Failed to create T3 threads",
-            declined: "Declined to create T3 threads",
-            stopped: "Stopped creating T3 threads",
-            other: "Creating T3 threads",
+            inProgress: "Creating Marion Code threads",
+            completed: "Created Marion Code threads",
+            failed: "Failed to create Marion Code threads",
+            declined: "Declined to create Marion Code threads",
+            stopped: "Stopped creating Marion Code threads",
+            other: "Creating Marion Code threads",
           },
         )}`,
     },
   ],
   [
-    "Start\nStarting\nStarted\na T3 thread",
+    "Start\nStarting\nStarted\na Marion Code thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Starting a T3 thread",
-            completed: "Started a T3 thread",
-            failed: "Failed to start a T3 thread",
-            declined: "Declined to start a T3 thread",
-            stopped: "Stopped starting a T3 thread",
-            other: "Starting a T3 thread",
+            inProgress: "Starting a Marion Code thread",
+            completed: "Started a Marion Code thread",
+            failed: "Failed to start a Marion Code thread",
+            declined: "Declined to start a Marion Code thread",
+            stopped: "Stopped starting a Marion Code thread",
+            other: "Starting a Marion Code thread",
           },
         )}`,
     },
   ],
   [
-    "List\nListing\nListed\nT3 threads",
+    "List\nListing\nListed\nMarionCode threads",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Listing T3 threads",
-            completed: "Listed T3 threads",
-            failed: "Failed to list T3 threads",
-            declined: "Declined to list T3 threads",
-            stopped: "Stopped listing T3 threads",
-            other: "Listing T3 threads",
+            inProgress: "Listing Marion Code threads",
+            completed: "Listed Marion Code threads",
+            failed: "Failed to list Marion Code threads",
+            declined: "Declined to list Marion Code threads",
+            stopped: "Stopped listing Marion Code threads",
+            other: "Listing Marion Code threads",
           },
         )}`,
     },
   ],
   [
-    "Read\nReading\nRead\na T3 thread",
+    "Read\nReading\nRead\na Marion Code thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Reading a T3 thread",
-            completed: "Read a T3 thread",
-            failed: "Failed to read a T3 thread",
-            declined: "Declined to read a T3 thread",
-            stopped: "Stopped reading a T3 thread",
-            other: "Reading a T3 thread",
+            inProgress: "Reading a Marion Code thread",
+            completed: "Read a Marion Code thread",
+            failed: "Failed to read a Marion Code thread",
+            declined: "Declined to read a Marion Code thread",
+            stopped: "Stopped reading a Marion Code thread",
+            other: "Reading a Marion Code thread",
           },
         )}`,
     },
   ],
   [
-    "Send\nSending\nSent\nto a T3 thread",
+    "Send\nSending\nSent\nto a Marion Code thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Sending to a T3 thread",
-            completed: "Sent to a T3 thread",
-            failed: "Failed to send to a T3 thread",
-            declined: "Declined to send to a T3 thread",
-            stopped: "Stopped sending to a T3 thread",
-            other: "Sending to a T3 thread",
+            inProgress: "Sending to a Marion Code thread",
+            completed: "Sent to a Marion Code thread",
+            failed: "Failed to send to a Marion Code thread",
+            declined: "Declined to send to a Marion Code thread",
+            stopped: "Stopped sending to a Marion Code thread",
+            other: "Sending to a Marion Code thread",
           },
         )}`,
     },
   ],
   [
-    "Wait\nWaiting\nWaited\nfor a T3 thread",
+    "Wait\nWaiting\nWaited\nfor a Marion Code thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Waiting for a T3 thread",
-            completed: "Waited for a T3 thread",
-            failed: "Failed to wait for a T3 thread",
-            declined: "Declined to wait for a T3 thread",
-            stopped: "Stopped waiting for a T3 thread",
-            other: "Waiting for a T3 thread",
+            inProgress: "Waiting for a Marion Code thread",
+            completed: "Waited for a Marion Code thread",
+            failed: "Failed to wait for a Marion Code thread",
+            declined: "Declined to wait for a Marion Code thread",
+            stopped: "Stopped waiting for a Marion Code thread",
+            other: "Waiting for a Marion Code thread",
           },
         )}`,
     },
@@ -734,18 +739,18 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Interrupt\nInterrupting\nRequested an interrupt of\na T3 thread",
+    "Interrupt\nInterrupting\nRequested an interrupt of\na Marion Code thread",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Interrupting a T3 thread",
-            completed: "Requested an interrupt of a T3 thread",
-            failed: "Failed to interrupt a T3 thread",
-            declined: "Declined to interrupt a T3 thread",
-            stopped: "Stopped interrupting a T3 thread",
-            other: "Interrupting a T3 thread",
+            inProgress: "Interrupting a Marion Code thread",
+            completed: "Requested an interrupt of a Marion Code thread",
+            failed: "Failed to interrupt a Marion Code thread",
+            declined: "Declined to interrupt a Marion Code thread",
+            stopped: "Stopped interrupting a Marion Code thread",
+            other: "Interrupting a Marion Code thread",
           },
         )}`,
     },
@@ -1533,18 +1538,18 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
-    "Update\nUpdating\nUpdated\nT3 thread metadata",
+    "Update\nUpdating\nUpdated\nMarionCode thread metadata",
     {
       detail: ({ status }: { status: string }) =>
         msg`${select(
           { status },
           {
-            inProgress: "Updating T3 thread metadata",
-            completed: "Updated T3 thread metadata",
-            failed: "Failed to update T3 thread metadata",
-            declined: "Declined to update T3 thread metadata",
-            stopped: "Stopped updating T3 thread metadata",
-            other: "Updating T3 thread metadata",
+            inProgress: "Updating Marion Code thread metadata",
+            completed: "Updated Marion Code thread metadata",
+            failed: "Failed to update Marion Code thread metadata",
+            declined: "Declined to update Marion Code thread metadata",
+            stopped: "Stopped updating Marion Code thread metadata",
+            other: "Updating Marion Code thread metadata",
           },
         )}`,
     },

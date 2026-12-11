@@ -20,7 +20,7 @@ import {
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@marion-code/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -46,7 +46,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import { canCountVmSteps, fullScans, vmSteps } from "./testkit/SqliteReadCost.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 
 declare module "node:sqlite" {
   interface StatementSync {
@@ -2808,7 +2808,7 @@ it.effect(
           type: "thread.metadata.update",
           commandId,
           threadId,
-          worktreePath: "/repo-worktrees/t3-bind-active",
+          worktreePath: "/repo-worktrees/mc-bind-active",
         })
         .pipe(Effect.result);
 
@@ -2869,13 +2869,13 @@ it.effect("a message waits for the worktree a launch is still preparing", () =>
       type: "thread.metadata.update",
       commandId: CommandId.make("send-before-bind:workspace"),
       threadId,
-      worktreePath: "/repo-worktrees/t3-send-before-bind",
+      worktreePath: "/repo-worktrees/mc-send-before-bind",
     });
     yield* release;
     yield* Fiber.join(sent);
 
     const projection = yield* projections.getThreadProjection(threadId);
-    assert.equal(projection.thread.worktreePath, "/repo-worktrees/t3-send-before-bind");
+    assert.equal(projection.thread.worktreePath, "/repo-worktrees/mc-send-before-bind");
     assert.lengthOf(projection.runs, 1);
   }).pipe(Effect.provide(Layer.mergeAll(layerTest, WorktreeSetupTracker.layer))),
 );

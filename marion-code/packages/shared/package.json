@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/shared",
+  "name": "@marion-code/shared",
   "private": true,
   "type": "module",
   "exports": {
@@ -236,9 +236,9 @@
       "types": "./src/projectSettings.ts",
       "import": "./src/projectSettings.ts"
     },
-    "./t3ProjectFile": {
-      "types": "./src/t3ProjectFile.ts",
-      "import": "./src/t3ProjectFile.ts"
+    "./marionCodeProjectFile": {
+      "types": "./src/marionCodeProjectFile.ts",
+      "import": "./src/marionCodeProjectFile.ts"
     },
     "./orchestrationTiming": {
       "types": "./src/orchestrationTiming.ts",
@@ -516,13 +516,13 @@
       "types": "./src/orchestrationV2Timeline.ts",
       "import": "./src/orchestrationV2Timeline.ts"
     },
-    "./t3McpToolPresentation": {
-      "types": "./src/t3McpToolPresentation.ts",
-      "import": "./src/t3McpToolPresentation.ts"
+    "./marionCodeMcpToolPresentation": {
+      "types": "./src/marionCodeMcpToolPresentation.ts",
+      "import": "./src/marionCodeMcpToolPresentation.ts"
     },
-    "./t3McpToolPresentationCopy": {
-      "types": "./src/t3McpToolPresentationCopy.ts",
-      "import": "./src/t3McpToolPresentationCopy.ts"
+    "./marionCodeMcpToolPresentationCopy": {
+      "types": "./src/marionCodeMcpToolPresentationCopy.ts",
+      "import": "./src/marionCodeMcpToolPresentationCopy.ts"
     },
     "./Array": {
       "types": "./src/Array.ts",
@@ -754,9 +754,9 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
+    "@marion-code/contracts": "workspace:*",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
-    "@t3tools/contracts": "workspace:*",
     "effect": "catalog:",
     "ffi-rs": "1.3.2",
     "get-east-asian-width": "^1.6.0",

@@ -1,5 +1,5 @@
-import type { ScheduledTaskWebhookEndpoint } from "@t3tools/contracts";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import type { ScheduledTaskWebhookEndpoint } from "@marion-code/contracts";
+import { isLocalLoopbackHost } from "@marion-code/shared/hostClassification";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -29,7 +29,9 @@ export function webhookAddress(
     address: url.href,
     copyable: true,
     note: isLocalLoopbackHost(url.hostname)
-      ? resolve(msg("Only this computer can call this address. Link Marion Connect for a public URL."))
+      ? resolve(
+          msg("Only this computer can call this address. Link Marion Connect for a public URL."),
+        )
       : resolve(
           msg(
             "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy. Link Marion Connect for a public URL.",
