@@ -27,7 +27,7 @@ export function createLocalApi(): LocalApi {
           return window.desktopBridge.pickFolder(options);
         }
         if (isMarionAgentEmbedded()) {
-          return requestMarionAgentPickFolder(options?.initialPath);
+          return requestMarionAgentPickFolder(options?.initialPath ?? undefined);
         }
         return null;
       },
