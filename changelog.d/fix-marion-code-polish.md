@@ -20,3 +20,5 @@
   the side panel.
 - In Simple mode, the "Memory is high" notice is a thin bar above the chat again. Before, it took
   half of the chat area and pushed the chat to the side.
+- Agents now always ask before a `find` command deletes files outside their workspace, also when it
+  uses `--`, combined flags such as `-Lx`, or `-exec /bin/rm`, `-execdir unlink` or `-ok rm`.
