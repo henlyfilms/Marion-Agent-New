@@ -386,7 +386,10 @@ function splitTokens(total: number, share: number) {
   return { input, output: part - input, total: part };
 }
 
-function mockAgentDetail(input: MarionStatsAgentInput, agents: readonly MockStatsAgent[]): MarionStatsAgentDetail {
+export function mockAgentDetail(
+  input: MarionStatsAgentInput,
+  agents: readonly MockStatsAgent[],
+): MarionStatsAgentDetail {
   const summary = mockStatsSummary(input, agents);
   const row = summary.agents.find((agent) => agent.key === input.key);
   const index = Math.max(
