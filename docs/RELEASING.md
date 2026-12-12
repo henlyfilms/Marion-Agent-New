@@ -22,9 +22,11 @@ minor or major line. A newer push cancels a run that has not published yet. To p
 the Release workflow in the Actions tab and select Run workflow.
 
 A pull request that changes the workflow, `electron-builder.yml`, the signing hook, the
-entitlements, the update service or the install test also runs a real in-app update install
-(`scripts/mac-update-install-e2e.ts`): a copy of the app checks a local feed, downloads a newer ZIP,
-restarts, and must be replaced by it. It publishes nothing.
+entitlements, the update service, the install test, the package check or the Marion Code runtime
+staging runs the same build and checks as a release (`paths` of `pull_request` in the workflow).
+It also runs a real in-app update install (`scripts/mac-update-install-e2e.ts`): a copy of the app
+checks a local feed, downloads a newer ZIP, restarts, and must be replaced by it. It publishes
+nothing.
 
 If a release is bad, merge a fix. Do not replace the files of a published version.
 

@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -6,7 +6,7 @@ import { join, relative, resolve } from "node:path";
 import { Effect } from "effect";
 import {
   MarionCodeService,
-  type MarionCodeSpawner,
+  nodeMarionCodeSpawner,
   resolveMarionCodeServerEntry,
 } from "../src/main/marion-code/marion-code-service";
 
@@ -46,29 +46,6 @@ function copyRuntimeOutsideRepository(runtimeRoot: string, scratch: string): str
   return join(target, "dist", "bin.mjs");
 }
 
-const spawnWithElectronNode: MarionCodeSpawner = (entryPath, args, env, cwd) => {
-  const child: ChildProcess = spawn(electronBinary(), [entryPath, ...args], {
-    cwd,
-    env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return {
-    onOutput: (listener) => {
-      child.stdout?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
-      child.stderr?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
-    },
-    onExit: (listener) => {
-      child.once("exit", (code) => listener(code));
-    },
-    kill: () => {
-      if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
-    },
-    forceKill: () => {
-      if (child.exitCode === null) child.kill("SIGKILL");
-    },
-  };
-};
-
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
     throw new Error(message);
@@ -97,7 +74,7 @@ async function run(): Promise<void> {
   const service = new MarionCodeService({
     dataDir,
     serverEntryPath,
-    ...(staged ? { spawner: spawnWithElectronNode } : {}),
+    ...(staged ? { spawner: nodeMarionCodeSpawner(electronBinary(), { ELECTRON_RUN_AS_NODE: "1" }) } : {}),
     changed: (status) => {
       observedStates.push(status.state);
     },

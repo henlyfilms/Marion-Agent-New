@@ -55,34 +55,28 @@ export function resolveMarionCodeServerEntry(options: {
   return primary;
 }
 
-function spawnNodeMarionCodeServer(
-  entryPath: string,
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-  cwd: string,
-): MarionCodeProcessHandle {
-  const runtimeBinary = "bun" in process.versions ? "node" : process.execPath;
-  const child: ChildProcess = spawn(runtimeBinary, [entryPath, ...args], {
-    cwd,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  return {
-    onOutput: (listener) => {
-      child.stdout?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
-      child.stderr?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
-    },
-    onExit: (listener) => {
-      child.once("exit", (code) => listener(code));
-    },
-    kill: () => {
-      if (child.exitCode === null && !child.killed) {
-        child.kill("SIGTERM");
-      }
-    },
-    forceKill: () => {
-      if (child.exitCode === null) child.kill("SIGKILL");
-    },
+export function nodeMarionCodeSpawner(runtimeBinary: string, extraEnv: NodeJS.ProcessEnv = {}): MarionCodeSpawner {
+  return (entryPath, args, env, cwd) => {
+    const child: ChildProcess = spawn(runtimeBinary, [entryPath, ...args], {
+      cwd,
+      env: { ...env, ...extraEnv },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return {
+      onOutput: (listener) => {
+        child.stdout?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
+        child.stderr?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
+      },
+      onExit: (listener) => {
+        child.once("exit", (code) => listener(code));
+      },
+      kill: () => {
+        if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
+      },
+      forceKill: () => {
+        if (child.exitCode === null) child.kill("SIGKILL");
+      },
+    };
   };
 }
 
@@ -171,15 +165,14 @@ export class MarionCodeService {
   readonly #stopTimeoutMs: number;
   #status: MarionCodeStatus = { state: "stopped", url: null, error: null };
   #process: MarionCodeProcessHandle | null = null;
-  #pendingExit: Promise<void> | null = null;
-  #pendingHandle: MarionCodeProcessHandle | null = null;
+  #exiting: { readonly handle: MarionCodeProcessHandle; readonly exited: Promise<void> } | null = null;
   #startPromise: Promise<MarionCodeStatus> | null = null;
   #disposing = false;
   #generation = 0;
 
   constructor(options: MarionCodeServiceOptions) {
     this.#options = options;
-    this.#spawner = options.spawner ?? spawnNodeMarionCodeServer;
+    this.#spawner = options.spawner ?? nodeMarionCodeSpawner("bun" in process.versions ? "node" : process.execPath);
     this.#readinessTimeoutMs = options.readinessTimeoutMs ?? READY_TIMEOUT_MS;
     this.#stopTimeoutMs = options.stopTimeoutMs ?? STOP_TIMEOUT_MS;
   }
@@ -223,16 +216,16 @@ export class MarionCodeService {
   }
 
   async #waitForPreviousExit(): Promise<void> {
-    const pending = this.#pendingExit;
+    const pending = this.#exiting;
     if (!pending) return;
-    if (await waitWithTimeout(pending, this.#stopTimeoutMs)) return;
+    if (await waitWithTimeout(pending.exited, this.#stopTimeoutMs)) return;
     logger.warn("Marion Code process did not stop in time. Forcing it to stop.", { timeoutMs: this.#stopTimeoutMs });
     try {
-      this.#pendingHandle?.forceKill();
+      pending.handle.forceKill();
     } catch (error) {
       logger.warn("Could not force the Marion Code process to stop.", toLogValue(error));
     }
-    if (!(await waitWithTimeout(pending, this.#stopTimeoutMs))) {
+    if (!(await waitWithTimeout(pending.exited, this.#stopTimeoutMs))) {
       logger.warn("Marion Code process is still running after a forced stop.", { timeoutMs: this.#stopTimeoutMs });
     }
   }
@@ -342,12 +335,14 @@ export class MarionCodeService {
     }
 
     this.#process = handle;
-    this.#pendingHandle = handle;
     let markExited: () => void = () => undefined;
-    const exited = new Promise<void>((resolveExit) => {
-      markExited = resolveExit;
-    });
-    this.#pendingExit = exited;
+    const exiting = {
+      handle,
+      exited: new Promise<void>((resolveExit) => {
+        markExited = resolveExit;
+      }),
+    };
+    this.#exiting = exiting;
     handle.onOutput((chunk) => {
       outputTail = (outputTail + redactSecrets(chunk)).slice(-OUTPUT_TAIL_LIMIT);
     });
@@ -355,10 +350,7 @@ export class MarionCodeService {
       exitedEarly = true;
       exitCode = code;
       markExited();
-      if (this.#pendingExit === exited) {
-        this.#pendingExit = null;
-        this.#pendingHandle = null;
-      }
+      if (this.#exiting === exiting) this.#exiting = null;
       if (this.#process === handle) {
         this.#process = null;
       }

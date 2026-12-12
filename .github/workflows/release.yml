@@ -7,12 +7,24 @@ on:
       - "**/*.md"
       - "docs/**"
       - "changelog.d/**"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "electron-builder.yml"
+      - "build/mac-update-signature.mjs"
+      - "build/entitlements.mac*.plist"
+      - "src/main/*update*.ts"
+      - "scripts/mac-update-install-e2e.ts"
+      - "scripts/stage-marion-code-runtime.ts"
+      - "scripts/marion-code-runtime-imports.ts"
+      - "scripts/marion-code-e2e.ts"
+      - "scripts/verify-macos-package.ts"
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: release-main
+  group: release-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
   cancel-in-progress: true
 
 jobs:
