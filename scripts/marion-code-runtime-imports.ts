@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { join } from "node:path";
 
-const DOUBLE_QUOTED_SPECIFIER = String.raw`"([^"'./][^"']*)"`;
+const DOUBLE_QUOTED_SPECIFIER = `"([^"'./][^"']*)"`;
 const QUOTED_SPECIFIER = String.raw`["'\`]([^"'\`./][^"'\`]*)["'\`]`;
 const PACKAGE_SPECIFIER = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(\/[\w.@/-]*)?$/i;
 const SKIPPED_DIRECTORIES = new Set(["client", "node_modules"]);
