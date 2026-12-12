@@ -7,12 +7,24 @@ on:
       - "**/*.md"
       - "docs/**"
       - "changelog.d/**"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "electron-builder.yml"
+      - "build/mac-update-signature.mjs"
+      - "build/entitlements.mac*.plist"
+      - "src/main/*update*.ts"
+      - "scripts/mac-update-install-e2e.ts"
+      - "scripts/stage-marion-code-runtime.ts"
+      - "scripts/marion-code-runtime-imports.ts"
+      - "scripts/marion-code-e2e.ts"
+      - "scripts/verify-macos-package.ts"
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: release-main
+  group: release-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
   cancel-in-progress: true
 
 jobs:
@@ -65,6 +77,7 @@ jobs:
           bun run voice:prepare-runtime
           bun run prepare:cua-driver
           bun run marion-code:stage
+          bun run test:marion-code:staged
           bun run build
           log="$RUNNER_TEMP/electron-builder-mac.log"
           for attempt in 1 2 3; do
@@ -92,6 +105,7 @@ jobs:
           grep -F "version: $VERSION" dist/latest-mac.yml
           bun run verify:update-artifacts macos
           bun run verify:package
+          bun scripts/marion-code-e2e.ts "--runtime-root=$app/Contents/Resources/marion-code"
 
       - name: Test an in-app update install
         if: github.event_name == 'pull_request'

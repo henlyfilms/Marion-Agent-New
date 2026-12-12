@@ -162,15 +162,28 @@ export function installMarionAgentHostBridge(): void {
       },
       true,
     );
+    const openInBrowser = (href: string): boolean => {
+      if (!href.startsWith("https://") && !href.startsWith("http://")) return false;
+      if (href.startsWith(window.location.origin)) return false;
+      postToMarionAgentHost({ type: "marion-code:open-external", url: href });
+      return true;
+    };
+    const openWindow = window.open.bind(window);
+    window.open = (url?: string | URL, target?: string, features?: string) => {
+      if (url !== undefined && url !== "") {
+        try {
+          if (openInBrowser(new URL(String(url), window.location.href).href)) return null;
+        } catch {
+          return null;
+        }
+      }
+      return openWindow(url, target, features);
+    };
     document.addEventListener("click", (event: MouseEvent) => {
       if (event.defaultPrevented || !(event.target instanceof Element)) return;
       const anchor = event.target.closest('a[target="_blank"][href]');
       if (!(anchor instanceof HTMLAnchorElement)) return;
-      const href = anchor.href;
-      if (!href.startsWith("https://") && !href.startsWith("http://")) return;
-      if (href.startsWith(window.location.origin)) return;
-      event.preventDefault();
-      postToMarionAgentHost({ type: "marion-code:open-external", url: href });
+      if (openInBrowser(anchor.href)) event.preventDefault();
     });
   }
 }

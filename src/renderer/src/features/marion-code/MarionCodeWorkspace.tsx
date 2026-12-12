@@ -9,6 +9,8 @@ import { useMarionCode } from "./marion-code-context";
 
 type HostAppearance = "light" | "soft" | "dark";
 
+const FRAME_READY_TIMEOUT_MS = 30_000;
+
 function readHostAppearance(): HostAppearance {
   if (typeof document === "undefined") return "dark";
   if (document.documentElement.dataset.marionColorScheme !== "light") return "dark";
@@ -79,7 +81,9 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   const marionCode = useMarionCode();
   const platform = usePlatform();
   const [iframeElement, setIframeElement] = createSignal<HTMLIFrameElement>();
-  const [frameReady, setFrameReady] = createSignal(false);
+  const [frameReadyCount, setFrameReadyCount] = createSignal(0);
+  const [frameStalled, setFrameStalled] = createSignal(false);
+  const frameReady = () => frameReadyCount() > 0;
   const [appearance, setAppearance] = createSignal<HostAppearance>(readHostAppearance());
 
   const expectedOrigin = createMemo(() => parseLoopbackOrigin(marionCode.status().url));
@@ -105,12 +109,22 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   createEffect(
     () => marionCode.status().url,
     () => {
-      setFrameReady(false);
+      setFrameReadyCount(0);
+      setFrameStalled(false);
     },
   );
 
   createEffect(
-    () => [frameReady(), appearance(), expectedOrigin()] as const,
+    () => [marionCode.status().state, frameReady(), iframeElement(), marionCode.status().url] as const,
+    ([state, ready, frame]) => {
+      if (state !== "ready" || ready || !frame) return;
+      const timer = setTimeout(() => setFrameStalled(true), FRAME_READY_TIMEOUT_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+
+  createEffect(
+    () => [frameReadyCount(), appearance(), expectedOrigin()] as const,
     ([ready, nextAppearance, origin]) => {
       if (!ready || !origin) return;
       postToFrame({ type: "marion-code:set-theme", appearance: nextAppearance });
@@ -118,7 +132,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   );
 
   createEffect(
-    () => [frameReady(), currentShortcut("toggleMarionCode"), expectedOrigin()] as const,
+    () => [frameReadyCount(), currentShortcut("toggleMarionCode"), expectedOrigin()] as const,
     ([ready, chord, origin]) => {
       if (!ready || !origin) return;
       postToFrame({
@@ -139,7 +153,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   );
 
   createEffect(
-    () => [marionCode.open(), frameReady(), expectedOrigin()] as const,
+    () => [marionCode.open(), frameReadyCount(), expectedOrigin()] as const,
     ([open, ready, origin]) => {
       if (!open || !ready || !origin) return;
       postToFrame({ type: "marion-code:focus" });
@@ -156,7 +170,8 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
 
       switch (message.type) {
         case "marion-code:ready": {
-          setFrameReady(true);
+          setFrameStalled(false);
+          setFrameReadyCount((count) => count + 1);
           return;
         }
         case "marion-code:toggle-host": {
@@ -236,17 +251,21 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
                 data-ready={frameReady() ? "true" : "false"}
                 src={url()}
                 title={t("app.marionCode.title")}
-                allow="clipboard-read; clipboard-write"
+                allow="clipboard-read; clipboard-write; microphone"
               />
             )}
           </Show>
 
-          <Show when={marionCode.status().state === "error"}>
+          <Show when={marionCode.status().state === "error" || (frameStalled() && !frameReady())}>
             <div class="marion-code-status" role="alert">
               <div class="marion-code-status-card">
                 <CircleAlert class="marion-code-status-icon marion-code-status-icon-error" aria-hidden="true" />
                 <h2 class="marion-code-status-title">{t("app.marionCode.errorTitle")}</h2>
-                <p class="marion-code-status-body">{marionCode.status().error ?? t("app.marionCode.errorFallback")}</p>
+                <p class="marion-code-status-body">
+                  {marionCode.status().state === "error"
+                    ? (marionCode.status().error ?? t("app.marionCode.errorFallback"))
+                    : t("app.marionCode.frameStalled")}
+                </p>
                 <div class="marion-code-status-actions">
                   <Button type="button" variant="default" size="sm" onClick={() => void marionCode.restartMarionCode()}>
                     <RefreshCw aria-hidden="true" />
@@ -264,6 +283,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
           <Show
             when={
               marionCode.status().state !== "error" &&
+              !frameStalled() &&
               (marionCode.status().state === "starting" ||
                 marionCode.status().state === "stopped" ||
                 (marionCode.status().state === "ready" && !frameReady()))

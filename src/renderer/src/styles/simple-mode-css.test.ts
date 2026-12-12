@@ -42,7 +42,9 @@ describe("Simple mode stylesheet", () => {
     expect(pill).toContain("color-mix(in srgb, var(--marion-bg-sidebar) 80%, transparent)");
     expect(pill).toContain("backdrop-filter: blur(16px) saturate(1.4)");
     expect(rule(".simple-bot-list")).toContain("padding-bottom: var(--simple-float-room)");
-    expect(rule(".simple-sidebar")).toContain("--simple-float-room: 110px");
+    expect(rule(".simple-sidebar")).toContain("--simple-float-room: 64px");
+    expect(rule(".simple-sidebar.has-marion-code")).toContain("--simple-float-room: 110px");
+    expect(rule(".simple-sidebar.is-collapsed.has-marion-code")).toContain("--simple-float-room: 154px");
     expect(rule(".simple-nav-pill-btn.simple-nav-pill-wide")).toContain("grid-column: 1 / -1");
   });
 

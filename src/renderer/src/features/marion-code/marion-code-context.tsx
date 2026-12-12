@@ -65,11 +65,10 @@ const context = createSimpleContext({
         setState((draft) => {
           draft.status = next;
         });
-      } catch (error) {
+      } catch {
         if (disposed) return;
-        const message = error instanceof Error ? error.message : String(error);
         setState((draft) => {
-          draft.status = { state: "error", url: null, error: message };
+          draft.status = { state: "error", url: null, error: null };
         });
       }
     }
@@ -116,11 +115,10 @@ const context = createSimpleContext({
         setState((draft) => {
           draft.status = next;
         });
-      } catch (error) {
+      } catch {
         if (disposed) return;
-        const message = error instanceof Error ? error.message : String(error);
         setState((draft) => {
-          draft.status = { state: "error", url: null, error: message };
+          draft.status = { state: "error", url: null, error: null };
         });
       }
     }

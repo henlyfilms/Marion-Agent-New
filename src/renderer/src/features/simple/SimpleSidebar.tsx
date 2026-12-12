@@ -758,7 +758,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   };
 
   return (
-    <aside class={["simple-sidebar", { "is-collapsed": props.collapsed() }]} aria-label={t("app.rail.agents")}>
+    <aside
+      class={["simple-sidebar", { "is-collapsed": props.collapsed(), "has-marion-code": marionCode.available }]}
+      aria-label={t("app.rail.agents")}
+    >
       <div class="simple-sidebar-titlebar">
         <LabelTooltip content={collapseLabel()} placement="right">
           <LabelTooltipTrigger

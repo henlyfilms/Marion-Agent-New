@@ -481,6 +481,8 @@ export interface DeletingAgentSnapshot {
 
 const DELETING_AGENT_MESSAGES = 400;
 
+const AGENT_SERVICE_LISTENER_LIMIT = 32;
+
 interface AgentServiceEvents {
   agentDeleting: [snapshot: DeletingAgentSnapshot];
   failure: [failure: FailureSignal];
@@ -723,6 +725,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   constructor(options: AgentServiceOptions) {
     super();
+    this.setMaxListeners(AGENT_SERVICE_LISTENER_LIMIT);
     this.#mcpAgentAccess = options.mcpAgentAccess;
     this.#usageReportWorkerPath = options.usageReportWorkerPath ?? null;
     this.#hiddenModels = options.hiddenModels;

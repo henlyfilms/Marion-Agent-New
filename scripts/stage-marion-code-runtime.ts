@@ -3,6 +3,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rm
 import { join, resolve } from "node:path";
 import { Schema } from "effect";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { findRuntimeLoadedPackages } from "./marion-code-runtime-imports";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const MARION_CODE_ROOT = join(ROOT, "marion-code");
@@ -195,6 +196,25 @@ function installedVersion(name: string): string | null {
   return null;
 }
 
+function selectRuntimeLoadedDependencies(
+  serverDependencies: Readonly<Record<string, string>>,
+  runtimeLoaded: ReadonlyMap<string, readonly string[]>,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(serverDependencies).filter(([name]) => runtimeLoaded.has(name)));
+}
+
+function assertRuntimePackagesResolve(runtimeLoaded: ReadonlyMap<string, readonly string[]>): void {
+  const missing = [...runtimeLoaded]
+    .filter(([name]) => installedVersion(name) !== null)
+    .filter(([name]) => !existsSync(join(STAGE_ROOT, "node_modules", name, "package.json")))
+    .map(([name, files]) => `${name} (loaded by ${files.slice(0, 3).join(", ")})`);
+  if (missing.length > 0) {
+    throw new Error(
+      `The Marion Code runtime is missing packages that its server loads at run time: ${missing.join("; ")}.`,
+    );
+  }
+}
+
 function pinToInstalledVersions(dependencies: Readonly<Record<string, string>>): Record<string, string> {
   return Object.fromEntries(Object.entries(dependencies).map(([name, spec]) => [name, installedVersion(name) ?? spec]));
 }
@@ -219,9 +239,11 @@ function main(): void {
 
   const catalog = workspace.catalog ?? {};
   const resolvedServerDeps = resolveCatalogDependencies(serverManifest.dependencies ?? {}, catalog);
-  const externalDeps = pinToInstalledVersions(
-    Object.fromEntries(Object.entries(resolvedServerDeps).filter(([name]) => isRuntimeExternalDependency(name))),
-  );
+  const runtimeLoaded = findRuntimeLoadedPackages(SERVER_DIST);
+  const externalDeps = pinToInstalledVersions({
+    ...Object.fromEntries(Object.entries(resolvedServerDeps).filter(([name]) => isRuntimeExternalDependency(name))),
+    ...selectRuntimeLoadedDependencies(resolvedServerDeps, runtimeLoaded),
+  });
   const fffNodeVersion = externalDeps["@ff-labs/fff-node"] ?? resolvedServerDeps["@ff-labs/fff-node"];
   const dependencies: Record<string, string> = {
     ...externalDeps,
@@ -288,6 +310,7 @@ function main(): void {
   rmSync(STAGE_DIST, { recursive: true, force: true });
   cpSync(SERVER_DIST, STAGE_DIST, { recursive: true });
   stripSourceMaps(STAGE_DIST);
+  assertRuntimePackagesResolve(runtimeLoaded);
 
   writeFileSync(
     join(STAGE_ROOT, "package.json"),

@@ -267,7 +267,9 @@ import {
   showMainWindow,
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
+import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
@@ -2451,6 +2453,12 @@ export async function createApplicationServices({
     spawner: spawnElectronMarionCodeServer,
     launchPath: () => Effect.runPromise(agentLaunchPath()),
     changed: (status) => {
+      rememberMarionCodeOrigin(status);
+      if (status.state === "ready" && status.url !== null) {
+        void removeStaleMarionCodeCookies(session.defaultSession, status.url).catch((error: unknown) =>
+          logger.warn("Could not remove old Marion Code sign-in cookies.", toLogValue(error)),
+        );
+      }
       for (const window of BrowserWindow.getAllWindows())
         sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
     },

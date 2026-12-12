@@ -8,6 +8,7 @@ import { CONVERSATION_MIN_WIDTH } from "../../layout-constants";
 import { usePlatform } from "../../platform";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
+import { useOptionalMarionCode } from "../marion-code/marion-code-context";
 import { useWindowPage, type WindowPage, windowPageKind } from "../window/window-page-context";
 import { SimpleSidebar } from "./SimpleSidebar";
 import { createExitGhost, createSimpleAgentSwap } from "./simple-motion";
@@ -54,6 +55,13 @@ export function SimpleWorkspaceShell(props: SimpleWorkspaceShellProps) {
   }
 
   const pageOpen = () => windowPageKind(props.windowPage) !== "agents";
+  const marionCode = useOptionalMarionCode();
+  createEffect(
+    () => windowPageKind(props.windowPage),
+    (kind) => {
+      if (kind !== "agents") marionCode?.closeMarionCode();
+    },
+  );
   const settingsOpen = () => windowPageKind(props.windowPage) === "settings";
   const fullPageOpen = () => pageOpen() && !settingsOpen();
   const mobileDetailShown = () => mobileChatOpen() || pageOpen();

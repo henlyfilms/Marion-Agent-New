@@ -56,6 +56,7 @@ export const messages = defineMessages("app", {
   "app.marionCode.startingDetail": "Starting the local Marion Code workspace.",
   "app.marionCode.errorTitle": "Marion Code could not start",
   "app.marionCode.errorFallback": "Restart Marion Code to try again.",
+  "app.marionCode.frameStalled": "Marion Code did not finish loading. Restart Marion Code to try again.",
   "app.marionCode.restart": "Restart Marion Code",
   "app.marionCode.backToAgent": "Back to Marion Agent",
   "app.rail.schedule": "Schedule",
