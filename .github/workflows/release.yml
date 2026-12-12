@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/release.yml"
+      - ".github/actions/setup-bun/**"
       - "electron-builder.yml"
       - "build/mac-update-signature.mjs"
       - "build/entitlements.mac*.plist"
@@ -23,12 +24,13 @@ on:
     inputs:
       attempt:
         description: Build attempt
-        default: "1"
+        type: number
+        default: 1
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  group: release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -112,11 +114,11 @@ jobs:
           bun scripts/marion-code-e2e.ts "--runtime-root=$app/Contents/Resources/marion-code"
 
       - name: Test an in-app update install
-        if: github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main'
         run: bun run test:mac-update-install
 
       - name: Test an update from the previous release in /Applications
-        if: github.event_name == 'pull_request'
+        if: github.ref != 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,7 +132,7 @@ jobs:
           bun scripts/mac-update-install-e2e.ts "--from-release=$previous"
 
       - name: Upload the update install report
-        if: always() && github.event_name == 'pull_request'
+        if: always() && github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mac-update-install-report
@@ -138,7 +140,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload the release files
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-macos
@@ -153,7 +155,7 @@ jobs:
   publish:
     name: Publish the release
     needs: macos
-    if: github.event_name != 'pull_request'
+    if: always() && needs.macos.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -187,23 +189,35 @@ jobs:
   retry:
     name: Start again when no runner was free
     needs: macos
-    if: always() && needs.macos.result == 'cancelled' && github.event_name != 'pull_request'
+    if: always() && needs.macos.result == 'cancelled' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
-      ATTEMPT: ${{ inputs.attempt || '1' }}
+      ATTEMPT: ${{ inputs.attempt || 1 }}
     steps:
       - name: Start the release again
         shell: bash
         run: |
           set -euo pipefail
-          steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
-            --jq '[.jobs[] | select(.name == "Build the macOS app") | .steps | length] | add // 0')
-          if (( steps > 0 )); then
-            echo "The build started and was stopped. Nothing to start again."
+          if [[ ! "$ATTEMPT" =~ ^[1-9][0-9]?$ ]]; then
+            echo "::error::The attempt must be a number from 1 to 99, not '$ATTEMPT'."
+            exit 1
+          fi
+          build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '[.jobs[] | select(.name == "Build the macOS app") | .id] | first // empty')
+          if [[ -z "$build" ]]; then
+            echo "::error::The build job of this run was not found."
+            exit 1
+          fi
+          dropped=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$build/annotations" \
+            --jq '[.[] | select(.message | contains("was not acquired by Runner"))] | length')
+          if (( dropped == 0 )); then
+            echo "The build was stopped for a reason other than a missing runner. Nothing to start again."
             exit 0
           fi
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
