@@ -21,6 +21,13 @@ more than the newest release. Run `bun run release:minor` or `release:major` onl
 minor or major line. A newer push cancels a run that has not published yet. To publish again, open
 the Release workflow in the Actions tab and select Run workflow.
 
+The build uses the `macos-latest` runner. In December 2026 the `macos-15` arm64 pool often had no
+free runner: jobs waited 5 minutes or more, and GitHub dropped some after 15 minutes ("The job was
+not acquired by Runner"), while `macos-latest` started in seconds. When GitHub drops the build
+before it starts, the `retry` job starts the workflow again on the same commit, up to 3 attempts.
+It does not start again when the build ran, when a newer commit is on `main`, or when another
+release run for the commit is active.
+
 A pull request that changes the workflow, `electron-builder.yml`, the signing hook, the
 entitlements, the update service, the install test, the package check or the Marion Code runtime
 staging runs the same build and checks as a release (`paths` of `pull_request` in the workflow).

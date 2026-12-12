@@ -20,6 +20,10 @@ on:
       - "scripts/marion-code-e2e.ts"
       - "scripts/verify-macos-package.ts"
   workflow_dispatch:
+    inputs:
+      attempt:
+        description: Build attempt
+        default: "1"
 
 permissions: {}
 
@@ -30,7 +34,7 @@ concurrency:
 jobs:
   macos:
     name: Build the macOS app
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 60
     permissions:
       contents: read
@@ -179,3 +183,43 @@ jobs:
             --draft
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           echo "Published [Marion Agent v$VERSION](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION). Select Check for updates in the app." >> "$GITHUB_STEP_SUMMARY"
+
+  retry:
+    name: Start again when no runner was free
+    needs: macos
+    if: always() && needs.macos.result == 'cancelled' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ATTEMPT: ${{ inputs.attempt || '1' }}
+    steps:
+      - name: Start the release again
+        shell: bash
+        run: |
+          set -euo pipefail
+          steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '[.jobs[] | select(.name == "Build the macOS app") | .steps | length] | add // 0')
+          if (( steps > 0 )); then
+            echo "The build started and was stopped. Nothing to start again."
+            exit 0
+          fi
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit on main has its own release run."
+            exit 0
+          fi
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --commit "$GITHUB_SHA" --json databaseId,status \
+            --jq "[.[] | select(.status != \"completed\" and .databaseId != $GITHUB_RUN_ID)] | length")
+          if (( active > 0 )); then
+            echo "Another release run for this commit is active."
+            exit 0
+          fi
+          if (( ATTEMPT >= 3 )); then
+            echo "::error::No macOS runner was free in $ATTEMPT attempts. Run the Release workflow again later."
+            exit 1
+          fi
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f "attempt=$((ATTEMPT + 1))"
+          echo "::warning::No macOS runner was free. Started attempt $((ATTEMPT + 1))."
