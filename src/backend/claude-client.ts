@@ -320,6 +320,7 @@ const MARION_CLAUDE_CLIENT = {
   CLAUDE_CODE_ENTRYPOINT: "marion",
   CLAUDE_CODE_SILENT_TURN_REMINDER: "0",
 };
+const CLAUDE_BASH_MAX_TIMEOUT_MS = String(3 * 60 * 60_000);
 const CLAUDE_TERMINAL_CHANNEL_TOOLS: readonly string[] = ["mcp__marion__channel_result", "mcp__marion__channel_reply"];
 const CLAUDE_TERMINAL_NO_UPDATE_TOOL = `mcp__marion__${ROUTINE_NO_UPDATE_TOOL}`;
 
@@ -345,6 +346,7 @@ function withClaudeClientLabels(environment: NodeJS.ProcessEnv): NodeJS.ProcessE
   return {
     ...environment,
     ...MARION_CLAUDE_CLIENT,
+    BASH_MAX_TIMEOUT_MS: environment.BASH_MAX_TIMEOUT_MS ?? CLAUDE_BASH_MAX_TIMEOUT_MS,
     ...(environment.ANTHROPIC_API_KEY ? { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" } : {}),
   };
 }
@@ -475,7 +477,7 @@ const CLAUDE_CACHE_TTL_MS = { short: 5 * 60_000, long: 60 * 60_000 } as const;
 
 const CLAUDE_TURN_STALL_MS = 15 * 60_000;
 
-const CLAUDE_TOOL_STALL_MS = 60 * 60_000;
+const CLAUDE_TOOL_STALL_MS = 3 * 60 * 60_000;
 
 const CLAUDE_STALL_CHECK_MS = 60_000;
 

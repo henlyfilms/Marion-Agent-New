@@ -1,5 +1,6 @@
 export interface KeepAwakeOptions {
   enabled: () => boolean;
+  agentsWorking: () => boolean;
   onBatteryToo: () => boolean;
   onBattery: () => boolean;
   start: () => number;
@@ -16,7 +17,9 @@ export class KeepAwake {
   }
 
   sync(): void {
-    const hold = this.#options.enabled() && (this.#options.onBatteryToo() || !this.#options.onBattery());
+    const hold =
+      this.#options.agentsWorking() ||
+      (this.#options.enabled() && (this.#options.onBatteryToo() || !this.#options.onBattery()));
     if (hold && this.#blocker === null) {
       this.#blocker = this.#options.start();
       this.#options.log("Keeping this computer awake.");

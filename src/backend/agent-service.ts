@@ -2162,6 +2162,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         taskForThread: (threadId) => this.#tasks.taskForThread(threadId),
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        ownerStoppedTurn: (agentId, turnId) => this.#stoppedTurns.get(agentId) === turnId,
         taskBackgroundLost: (taskId) =>
           Effect.runFork(
             this.#tasks.releaseAfterLostWork(taskId).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),

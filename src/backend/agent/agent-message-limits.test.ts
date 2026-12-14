@@ -61,4 +61,26 @@ describe("AgentMessageLimits", () => {
       ]),
     ).toBe(6);
   });
+  it("keeps a lead at the hop of its own request when results come back", () => {
+    const limits = new AgentMessageLimits();
+    let trigger = { messageId: "m-owner", fromAgent: false };
+    for (let round = 0; round < 12; round += 1) {
+      const hop = limits.nextHop([trigger]);
+      expect(hop).toBe(1);
+      expect(limits.check("lead", ["worker"], hop)).toBeNull();
+      limits.record("lead", ["worker"], `request-${round}`, hop);
+      limits.record("worker", ["lead"], `result-${round}`, limits.resultHop(`request-${round}`));
+      trigger = { messageId: `result-${round}`, fromAgent: true };
+    }
+  });
+
+  it("still counts a chain that forwards work from agent to agent", () => {
+    const limits = new AgentMessageLimits();
+    limits.record("a", ["b"], "forward-1", 1);
+    limits.record("b", ["c"], "forward-2", limits.nextHop([{ messageId: "forward-1", fromAgent: true }]));
+    limits.record("c", ["b"], "result-2", limits.resultHop("forward-2"));
+    expect(limits.nextHop([{ messageId: "result-2", fromAgent: true }])).toBe(2);
+    limits.record("b", ["a"], "result-1", limits.resultHop("forward-1"));
+    expect(limits.nextHop([{ messageId: "result-1", fromAgent: true }])).toBe(1);
+  });
 });

@@ -35,6 +35,10 @@ export class AgentMessageLimits {
     return hop + 1;
   }
 
+  resultHop(requestMessageId: string): number {
+    return Math.max(0, (this.#hops.get(requestMessageId) ?? 1) - 1);
+  }
+
   check(senderAgentId: string, recipientAgentIds: readonly string[], hop: number): AgentMessageBlock | null {
     if (recipientAgentIds.includes(senderAgentId)) return { reason: "self" };
     if (hop > AGENT_MESSAGE_HOP_LIMIT) return { reason: "hops", hops: AGENT_MESSAGE_HOP_LIMIT };

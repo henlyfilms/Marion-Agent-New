@@ -3348,8 +3348,6 @@ export class MarionToolRouter {
           fromAgent: delivery.sender.kind === "agent",
         })),
       );
-      const blocked = this.#messageLimits.check(senderAgentId, recipientValues, hop);
-      if (blocked) return marionToolFailure(agentMessageBlockText(blocked, known));
       const messagingReturn = turnDeliveries
         .map(({ delivery }) => this.#mailbox.messagingOrigin(delivery.id))
         .find((origin) => origin !== null);
@@ -3387,6 +3385,16 @@ export class MarionToolRouter {
               ({ delivery }) => delivery.sender.kind === "agent" && delivery.sender.agentId === recipientValues[0],
             )
             .map(({ delivery }) => delivery.messageId);
+      const answersRecipient =
+        expectsReply === false &&
+        recipientValues.length === 1 &&
+        answeredRequestIds.length > 0 &&
+        answeredRequestIds.every((requestId) => this.#mailbox.requestSenderAgentId(requestId) === recipientValues[0]);
+      const sentHop = answersRecipient
+        ? Math.max(...answeredRequestIds.map((requestId) => this.#messageLimits.resultHop(requestId)))
+        : hop;
+      const blocked = this.#messageLimits.check(senderAgentId, recipientValues, sentHop);
+      if (blocked) return marionToolFailure(agentMessageBlockText(blocked, known));
       const threadRequestIds = replyTo
         ? answeredRequestIds
         : answeredRequestIds.filter(
@@ -3416,7 +3424,7 @@ export class MarionToolRouter {
           idempotencyKey: toolCallIdempotencyKey(params),
         })
         .pipe(toToolOperationFailed);
-      this.#messageLimits.record(senderAgentId, recipientValues, receipt.messageId, hop);
+      this.#messageLimits.record(senderAgentId, recipientValues, receipt.messageId, sentHop);
       const deliveries = yield* Effect.forEach(
         receipt.deliveries,
         (delivery) =>

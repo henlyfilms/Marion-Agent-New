@@ -160,6 +160,7 @@ const ACP_PROMPT_MEDIA_BASE64_BYTES = 24 * 1024 * 1024;
 const ACP_PROMPT_IMAGE_FIT_BYTES = 1024 * 1024;
 
 const ACP_TURN_STALL_MS = 5 * 60_000;
+const ACP_SYSTEM_SLEEP_CREDIT_MS = 60_000;
 
 const ACP_MODEL_RETRY_GRACE = 1.2;
 
@@ -3927,7 +3928,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (this.#flavor.promptOpenForBackgroundTasks) {
         const silentFor = Date.now() - Math.max(turn.lastActivityAt, answeredAt);
         if (silentFor < limit) {
-          yield* Effect.sleep(limit - silentFor);
+          yield* this.#sleepCreditingSystemSleep(turn, limit - silentFor);
           continue;
         }
         if (yield* this.#endIfUnresponsive(thread)) return;
@@ -3938,7 +3939,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const silentFor = Date.now() - turn.lastActivityAt;
       const silenceLimit = this.#silenceLimit(turn, limit);
       if (silentFor < silenceLimit) {
-        yield* Effect.sleep(Math.min(silenceLimit - silentFor, limit));
+        yield* this.#sleepCreditingSystemSleep(turn, Math.min(silenceLimit - silentFor, limit));
         continue;
       }
       this.emit("diagnostic", `${this.#label} sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
@@ -3956,6 +3957,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         }),
       );
     }
+  });
+
+  readonly #sleepCreditingSystemSleep = Effect.fn("AcpAgentClient.sleepCreditingSystemSleep")(function* (
+    turn: AcpTurn,
+    ms: number,
+  ) {
+    const before = Date.now();
+    yield* Effect.sleep(ms);
+    const asleep = Date.now() - before - ms;
+    if (asleep > ACP_SYSTEM_SLEEP_CREDIT_MS) turn.lastActivityAt = Math.min(Date.now(), turn.lastActivityAt + asleep);
   });
 
   #silenceLimit(turn: AcpTurn, limit: number): number {

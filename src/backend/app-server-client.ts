@@ -67,7 +67,7 @@ const SUBAGENT_OWNER_TOOLS: ReadonlySet<unknown> = new Set(["spawnAgent", "resum
 const CODEX_STOP_GRACE_MS = 10_000;
 const ABANDONED_PROCESS_BACKGROUND_HOLD_MS = 10 * 60_000;
 const CODEX_TURN_STALL_MS = 15 * 60_000;
-const CODEX_TOOL_STALL_MS = 60 * 60_000;
+const CODEX_TOOL_STALL_MS = 3 * 60 * 60_000;
 const CODEX_STALL_CHECK_MS = 60_000;
 const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reasoning", "userMessage", "plan"]);
 

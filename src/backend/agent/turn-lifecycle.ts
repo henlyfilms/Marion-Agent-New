@@ -294,6 +294,7 @@ export interface TurnHooks {
   taskForThread(threadId: string): string | null;
   isRoutineThread(threadId: string): boolean;
   taskOpen(taskId: string): boolean;
+  ownerStoppedTurn(agentId: string, turnId: string): boolean;
   taskBackgroundLost(taskId: string): void;
   taskReporting(taskId: string): boolean;
   taskFailed(taskId: string, message: string): void;
@@ -2806,7 +2807,9 @@ export class TurnLifecycle {
             !refused &&
             !limited &&
             (tokenRefused || (failureCause !== undefined && TEMPORARY_REQUEST_CAUSES.has(failureCause)));
-          for (const { delivery } of deliveries) yield* this.#answerFailedRequest(agentId, delivery.id, temporary);
+          const stoppedWithoutOwner = terminal === "interrupted" && !this.#hooks.ownerStoppedTurn(agentId, turnId);
+          for (const { delivery } of deliveries)
+            yield* this.#answerFailedRequest(agentId, delivery.id, temporary, stoppedWithoutOwner);
           yield* this.#relayTaskResults(
             agentId,
             turnId,
@@ -3326,13 +3329,18 @@ export class TurnLifecycle {
     );
   });
 
-  #answerFailedRequest(agentId: string, deliveryId: string, temporary: boolean): Effect.Effect<void> {
+  #answerFailedRequest(
+    agentId: string,
+    deliveryId: string,
+    temporary: boolean,
+    stoppedWithoutOwner = false,
+  ): Effect.Effect<void> {
     return this.#mailbox
       .answerFailedRequest(
         deliveryId,
         (taskId) => this.#hooks.taskOpen(taskId),
         (id) => this.#store.has(id),
-        false,
+        stoppedWithoutOwner,
         temporary,
       )
       .pipe(
@@ -3473,7 +3481,7 @@ export class TurnLifecycle {
       agentId,
       [recipientAgentId],
       receipt.messageId,
-      this.#messageLimits.nextHop([{ messageId, fromAgent: true }]),
+      this.#messageLimits.resultHop(messageId),
     );
     const senderSnapshot = this.#conversation.snapshotToUpdate(agentId);
     if (senderSnapshot) {

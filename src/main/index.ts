@@ -439,6 +439,7 @@ let deepLinkReceiverReady = false;
 
 const MAIN_WINDOW_STATE_FILE = "marion-main-window-state-v1.json";
 const OUTAGE_CHECK_MS = 10_000;
+const AGENT_WORK_AWAKE_CHECK_MS = 30_000;
 
 {
   const quitAfterSignal = () => {
@@ -1418,8 +1419,10 @@ if (!hasSingleInstanceLock) {
         powerMonitor.off("suspend", outageSuspended);
         powerMonitor.off("resume", outageResumed);
       });
+      let agentsWorking = false;
       const keepAwake = new KeepAwake({
         enabled: () => appBehavior.keepAwake,
+        agentsWorking: () => agentsWorking,
         onBatteryToo: () => appBehavior.keepAwakeOnBattery,
         onBattery: () => powerMonitor.isOnBatteryPower(),
         start: () => powerSaveBlocker.start("prevent-app-suspension"),
@@ -1427,11 +1430,23 @@ if (!hasSingleInstanceLock) {
         log: (message) => logger.info(message),
       });
       const syncKeepAwake = () => keepAwake.sync();
+      const refreshAgentsWorking = () => {
+        const working = service.hasActiveWork().length > 0;
+        if (working === agentsWorking) return;
+        agentsWorking = working;
+        syncKeepAwake();
+      };
+      const agentWorkChecks = setInterval(refreshAgentsWorking, AGENT_WORK_AWAKE_CHECK_MS);
+      agentWorkChecks.unref?.();
+      service.on("event", (event) => {
+        if (event.type === "turn-started" || event.type === "turn-completed") refreshAgentsWorking();
+      });
       syncKeepAwake();
       const unsubscribeKeepAwake = appBehavior.subscribe(syncKeepAwake);
       powerMonitor.on("on-ac", syncKeepAwake);
       powerMonitor.on("on-battery", syncKeepAwake);
       teardown.push(0, "keep awake", () => {
+        clearInterval(agentWorkChecks);
         unsubscribeKeepAwake();
         powerMonitor.off("on-ac", syncKeepAwake);
         powerMonitor.off("on-battery", syncKeepAwake);

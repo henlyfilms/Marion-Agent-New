@@ -7,6 +7,7 @@ const GEMINI_MODEL = argument("gemini-model") ?? "gemini-4-neon";
 const GEMINI_EFFORT = argument("gemini-effort") ?? "high";
 const CLAUDE_MODEL = argument("claude-model") ?? "claude-opus-5-5";
 const ORCHESTRATOR_MODEL = argument("orchestrator-model") ?? CLAUDE_MODEL;
+const ROUNDS = Number(argument("rounds") ?? 5);
 const run = crypto.randomUUID().slice(0, 6);
 
 interface Observation {
@@ -18,6 +19,7 @@ interface Observation {
 interface Report {
   run: string;
   models: { orchestrator: string; claude: string; gemini: string };
+  rounds: number;
   agents: Record<string, { id: string; provider: string; model: string }>;
   observations: Observation[];
   workerReplies: Record<string, string>;
@@ -31,6 +33,7 @@ interface Report {
 const report: Report = {
   run,
   models: { orchestrator: ORCHESTRATOR_MODEL, claude: CLAUDE_MODEL, gemini: GEMINI_MODEL },
+  rounds: ROUNDS,
   agents: {},
   observations: [],
   workerReplies: {},
@@ -104,16 +107,17 @@ try {
   assert.equal(gem.provider, "antigravity");
   assert.equal(gem.model, GEMINI_MODEL);
 
-  const scoutTask = `Read-only task. Do not edit files. Count the entries in your current working directory with a shell or file tool, then reply with exactly one line: SCOUT-OK ${run} entries=<count> sum=<sum of the integers 1 to 20>.`;
-  const gemTask = `Read-only task. Do not edit files. List your current working directory with a tool, then reply with exactly one line: GEM-OK ${run} entries=<count> product=<12 times 12>.`;
+  const scoutTask = `Read-only task. Do not edit files. Count the entries in your current working directory with a shell or file tool, then reply with exactly one line: SCOUT-OK ${run} round=K entries=<count> sum=<sum of the integers 1 to 20>.`;
+  const gemTask = `Read-only task. Do not edit files. List your current working directory with a tool, then reply with exactly one line: GEM-OK ${run} round=K entries=<count> product=<12 times 12>.`;
   const prompt = [
-    `This is an automated orchestration smoke test, run ${run}.`,
-    `Step 1: In ONE turn, call the marion send_message tool twice, back to back, with expectsReply true:`,
-    `- to agent id ${scout.id} with this exact text: ${scoutTask}`,
-    `- to agent id ${gem.id} with this exact text: ${gemTask}`,
-    "Do not do the tasks yourself. Do not wait in a loop: Marion Agent delivers each reply to you as a new message.",
-    `Step 2: When you have BOTH replies, answer with exactly one line: ORCH-DONE ${run} scout=<the SCOUT-OK line> gem=<the GEM-OK line>.`,
-    "Until both replies arrive, end each turn with a one-line status.",
+    `This is an automated orchestration smoke test, run ${run}. Do ${ROUNDS} rounds, numbered 1 to ${ROUNDS}.`,
+    "Round K: in ONE turn, call the marion send_message tool twice, back to back, with expectsReply true. Replace K in each text with the round number:",
+    `- to agent id ${scout.id} with this text: ${scoutTask}`,
+    `- to agent id ${gem.id} with this text: ${gemTask}`,
+    "Then end your turn with a one-line status. Do not do the tasks yourself. Do not wait in a loop: Marion Agent delivers each reply to you as a new message.",
+    "When you have BOTH replies of round K, start round K+1 in that turn.",
+    `After both replies of round ${ROUNDS}, answer with exactly one line: ORCH-DONE ${run} rounds=${ROUNDS} scout=<the last SCOUT-OK line> gem=<the last GEM-OK line>.`,
+    "If a send_message call is refused, answer with one line that starts with REFUSED and quotes the refusal.",
   ].join("\n");
 
   const settleBy = Date.now() + TURN_MS;
@@ -155,7 +159,10 @@ try {
         if (!active && window.start !== null && window.end === null) window.end = Date.now();
       }
     }
-    const final = assistantText(await messages(orchestrator.id), `ORCH-DONE ${run}`);
+    const leadMessages = await messages(orchestrator.id);
+    const refused = assistantText(leadMessages, "REFUSED");
+    if (refused) throw new Error(`The lead reports a refusal: ${refused}`);
+    const final = assistantText(leadMessages, `ORCH-DONE ${run}`);
     if (final && !busy((await queue(orchestrator.id)).deliveries)) {
       report.orchestratorFinal = final;
       break;
@@ -164,8 +171,8 @@ try {
     await page.waitForTimeout(1_000);
   }
 
-  report.workerReplies.claude = assistantText(await messages(scout.id), `SCOUT-OK ${run}`) ?? "";
-  report.workerReplies.gemini = assistantText(await messages(gem.id), `GEM-OK ${run}`) ?? "";
+  report.workerReplies.claude = assistantText(await messages(scout.id), `SCOUT-OK ${run} round=${ROUNDS}`) ?? "";
+  report.workerReplies.gemini = assistantText(await messages(gem.id), `GEM-OK ${run} round=${ROUNDS}`) ?? "";
   const scoutWindow = running.get(scout.id);
   const gemWindow = running.get(gem.id);
   if (scoutWindow?.start && gemWindow?.start) {
@@ -177,8 +184,22 @@ try {
   const agentsNow = await page.evaluate(() => window.marion.agent.listAgents());
   report.codexUsed = agentsNow.some((agent) => created.includes(agent.id) && agent.provider === "codex");
 
-  assert.match(report.workerReplies.claude, /SCOUT-OK \S+ entries=\d+ sum=210/u, "The Claude worker answers.");
-  assert.match(report.workerReplies.gemini, /GEM-OK \S+ entries=\d+ product=144/u, "The Gemini worker answers.");
+  const orchestratorText = (await messages(orchestrator.id))
+    .filter((message) => message.author !== "user")
+    .map((message) => message.text)
+    .join("\n");
+  assert.ok(!/REFUSED|went between agents/u.test(orchestratorText), "No send_message call is refused.");
+  assert.match(report.orchestratorFinal ?? "", new RegExp(`rounds=${ROUNDS}`, "u"), "The lead finishes every round.");
+  assert.match(
+    report.workerReplies.claude,
+    new RegExp(`SCOUT-OK \\S+ round=${ROUNDS} entries=\\d+ sum=210`, "u"),
+    "The Claude worker answers the last round.",
+  );
+  assert.match(
+    report.workerReplies.gemini,
+    new RegExp(`GEM-OK \\S+ round=${ROUNDS} entries=\\d+ product=144`, "u"),
+    "The Gemini worker answers the last round.",
+  );
   assert.match(report.orchestratorFinal ?? "", /sum=210/u, "The orchestrator has the Claude result.");
   assert.match(report.orchestratorFinal ?? "", /product=144/u, "The orchestrator has the Gemini result.");
   assert.equal(report.codexUsed, false, "No agent moved to Codex.");
