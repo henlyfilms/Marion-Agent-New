@@ -199,11 +199,18 @@ const RESET_DELAY_PART = new RegExp(String.raw`(\d+(?:\.\d+)?)\s*(${RESET_DELAY_
 const RESET_DELAY_UNIT_MS: Record<string, number> = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 };
 
 const GOOGLE_DURATION = String.raw`((?:\d+(?:\.\d+)?[hms])+)(?![\w.])`;
-const GOOGLE_QUOTA_RESET_DELAY = new RegExp(String.raw`\bquotaResetDelay:${GOOGLE_DURATION}`, "u");
-const GOOGLE_RETRY_DELAY = new RegExp(String.raw`\bretryDelay:${GOOGLE_DURATION}`, "u");
-const GOOGLE_RESET_STAMP = /\bquotaResetTimeStamp:(\d{4}-\d\d-\d\dT[^\s\]]+)/u;
+const GOOGLE_FIELD_SEPARATOR = String.raw`"?\s*:\s*"?`;
+const GOOGLE_QUOTA_RESET_DELAY = new RegExp(
+  String.raw`\bquotaResetDelay${GOOGLE_FIELD_SEPARATOR}${GOOGLE_DURATION}`,
+  "u",
+);
+const GOOGLE_RETRY_DELAY = new RegExp(String.raw`\bretryDelay${GOOGLE_FIELD_SEPARATOR}${GOOGLE_DURATION}`, "u");
+const GOOGLE_RESET_STAMP = new RegExp(
+  String.raw`\bquotaResetTimeStamp${GOOGLE_FIELD_SEPARATOR}(\d{4}-\d\d-\d\dT[^\s\]"]+)`,
+  "u",
+);
 
-const GOOGLE_QUOTA_REASON = /\breason:\s*QUOTA_EXHAUSTED\b/u;
+const GOOGLE_QUOTA_REASON = new RegExp(String.raw`\breason${GOOGLE_FIELD_SEPARATOR}QUOTA_EXHAUSTED\b`, "u");
 
 export function isAntigravityPlanLimit(message: string): boolean {
   return GOOGLE_QUOTA_REASON.test(message) || /\bYou have reached your current quota for this period\b/iu.test(message);
