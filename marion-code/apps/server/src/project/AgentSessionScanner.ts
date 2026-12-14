@@ -251,8 +251,33 @@ export class AgentSessionScanner extends Context.Service<
       workspaceRoot: string,
       completedSources?: ReadonlyArray<AgentSessionImportSource>,
     ) => Stream.Stream<AgentSessionRecentThread, AgentSessionScanError>;
+    readonly readSession: (input: ObservedSessionLookup) => Effect.Effect<ObservedSessionRead>;
   }
 >()("marion-code/project/AgentSessionScanner") {}
+
+export type ObservedSessionSource = Extract<AgentSessionSource, "claudeAgent" | "codex">;
+
+export interface ObservedSessionLookup {
+  readonly source: ObservedSessionSource;
+  readonly providerSessionId: string;
+  readonly cwd: string;
+  readonly knownVersion?: string | undefined;
+}
+
+export type ObservedSessionRead =
+  | { readonly _tag: "Missing" }
+  | { readonly _tag: "Unchanged" }
+  | {
+      readonly _tag: "Read";
+      readonly version: string;
+      readonly thread: AgentSessionThread;
+      readonly source: AgentSessionImportSource;
+    };
+
+const observedSessionMissing: ObservedSessionRead = { _tag: "Missing" };
+
+const MAX_OBSERVED_CODEX_DAY_DIRECTORIES = 400;
+const MAX_OBSERVED_SESSION_PATHS = 256;
 
 type AgentSessionSource = AgentSessionProjectCandidate["sources"][number];
 
@@ -2539,7 +2564,160 @@ export const make = Effect.gen(function* () {
     completedSources = [],
   ) => Stream.unwrap(prepareRecentThreads(workspaceRoot, completedSources));
 
-  return AgentSessionScanner.of({ scan, recentThreads });
+  const defaultSourceHome = Effect.fn("AgentSessionScanner.defaultSourceHome")(function* (
+    source: ObservedSessionSource,
+  ) {
+    const settings = yield* serverSettings.getSettings.pipe(Effect.option);
+    const instance = Option.isSome(settings)
+      ? settings.value.providerInstances[ProviderInstanceId.make(source)]
+      : undefined;
+    const environmentHome = (name: "CLAUDE_CONFIG_DIR" | "CODEX_HOME") => {
+      const configured = instance?.environment?.findLast((variable) => variable.name === name)?.value;
+      return typeof configured === "string" ? configured : hostEnvironment[name];
+    };
+    if (source === "claudeAgent") {
+      const config = decodeClaudeSettings(instance?.config ?? {});
+      if (Option.isNone(config)) return Option.none<string>();
+      return Option.some(
+        resolveClaudeConfigDir(config.value.homePath, environmentHome("CLAUDE_CONFIG_DIR")),
+      );
+    }
+    const config = decodeCodexSettings(instance?.config ?? {});
+    if (Option.isNone(config)) return Option.none<string>();
+    const codexHome = environmentHome("CODEX_HOME");
+    const codexSettings =
+      config.value.homePath.trim().length === 0 &&
+      config.value.shadowHomePath.trim().length === 0 &&
+      codexHome?.trim()
+        ? { ...config.value, homePath: codexHome }
+        : config.value;
+    const layout = yield* resolveCodexHomeLayout(codexSettings).pipe(
+      Effect.provideService(Path.Path, path),
+    );
+    return Option.some(layout.sharedHomePath);
+  });
+
+  const observedSessionPaths = new Map<string, string>();
+  const isTranscriptFile = (filePath: string) =>
+    statOption(filePath).pipe(
+      Effect.map((stats) => Option.isSome(stats) && stats.value.type === "File"),
+    );
+  const findClaudeSession = Effect.fn("AgentSessionScanner.findClaudeSession")(function* (
+    homePath: string,
+    providerSessionId: string,
+    cwd: string,
+  ) {
+    const projectsDir = path.join(homePath, "projects");
+    const fileName = `${providerSessionId}.jsonl`;
+    const expected = path.join(projectsDir, cwd.replace(/[^A-Za-z0-9]/g, "-"), fileName);
+    if (yield* isTranscriptFile(expected)) return Option.some(expected);
+    for (const directory of yield* listDirectory(projectsDir)) {
+      const candidate = path.join(projectsDir, directory, fileName);
+      if (yield* isTranscriptFile(candidate)) return Option.some(candidate);
+    }
+    return Option.none<string>();
+  });
+  const findCodexSession = Effect.fn("AgentSessionScanner.findCodexSession")(function* (
+    homePath: string,
+    providerSessionId: string,
+  ) {
+    const sessionsDir = path.join(homePath, "sessions");
+    let daysRemaining = MAX_OBSERVED_CODEX_DAY_DIRECTORIES;
+    const newestFirst = (directory: string) =>
+      listDirectory(directory).pipe(Effect.map((entries) => entries.toSorted().toReversed()));
+    for (const year of yield* newestFirst(sessionsDir)) {
+      for (const month of yield* newestFirst(path.join(sessionsDir, year))) {
+        for (const day of yield* newestFirst(path.join(sessionsDir, year, month))) {
+          if (daysRemaining <= 0) return Option.none<string>();
+          daysRemaining -= 1;
+          const directory = path.join(sessionsDir, year, month, day);
+          const entry = (yield* listDirectory(directory)).find((name) => {
+            const match = name.startsWith("rollout-") ? CODEX_ROLLOUT_ID_PATTERN.exec(name) : null;
+            return (match?.[2] ?? match?.[1])?.toLowerCase() === providerSessionId.toLowerCase();
+          });
+          if (entry !== undefined) return Option.some(path.join(directory, entry));
+        }
+      }
+    }
+    return Option.none<string>();
+  });
+  const locateObservedSession = Effect.fn("AgentSessionScanner.locateObservedSession")(function* (
+    input: ObservedSessionLookup,
+    homePath: string,
+  ) {
+    const key = `${input.source}\0${homePath}\0${input.providerSessionId}`;
+    const known = observedSessionPaths.get(key);
+    if (known !== undefined && (yield* isTranscriptFile(known))) return Option.some(known);
+    observedSessionPaths.delete(key);
+    const found =
+      input.source === "claudeAgent"
+        ? yield* findClaudeSession(homePath, input.providerSessionId, input.cwd)
+        : yield* findCodexSession(homePath, input.providerSessionId);
+    if (Option.isSome(found)) {
+      if (observedSessionPaths.size >= MAX_OBSERVED_SESSION_PATHS) {
+        const oldest = observedSessionPaths.keys().next();
+        if (oldest.done !== true) observedSessionPaths.delete(oldest.value);
+      }
+      observedSessionPaths.set(key, found.value);
+    }
+    return found;
+  });
+
+  const readSession: AgentSessionScanner["Service"]["readSession"] = (input) =>
+    Effect.gen(function* () {
+      const homePath = yield* defaultSourceHome(input.source);
+      if (Option.isNone(homePath)) return observedSessionMissing;
+      const filePath = yield* locateObservedSession(input, homePath.value);
+      if (Option.isNone(filePath)) return observedSessionMissing;
+      const stats = yield* statOption(filePath.value);
+      if (Option.isNone(stats) || stats.value.type !== "File") return observedSessionMissing;
+      const identity = transcriptIdentity(filePath.value, stats.value);
+      const version = `${identity.filePath}\0${identity.size}\0${identity.mtimeMs ?? ""}`;
+      if (version === input.knownVersion) return { _tag: "Unchanged" } as const;
+      if (identity.size > MAX_IMPORTED_TRANSCRIPT_BYTES) return observedSessionMissing;
+      const snapshot = yield* readTranscript(filePath.value, identity, input.source, {
+        bytesRemaining: MAX_IMPORT_BYTES,
+      });
+      if (snapshot === null) return observedSessionMissing;
+      const providerInstanceId = ProviderInstanceId.make(input.source);
+      const parsed = parseAgentSessionRecords(
+        {
+          source: input.source,
+          providerInstanceId,
+          fallbackSessionId: path.basename(
+            filePath.value,
+            isCompressedTranscript(filePath.value) ? COMPRESSED_TRANSCRIPT_SUFFIX : ".jsonl",
+          ),
+          lastActiveAtMs: identity.mtimeMs ?? DateTime.toEpochMillis(yield* DateTime.now),
+        },
+        snapshot.records,
+        snapshot.claudeFields,
+        snapshot.droppedMessageCount,
+      );
+      if (parsed === null || parsed === "empty") return observedSessionMissing;
+      return {
+        _tag: "Read",
+        version,
+        thread: parsed,
+        source: {
+          ...identity,
+          provider: input.source,
+          providerInstanceId,
+          providerSessionId: parsed.providerSessionId,
+        },
+      } as const;
+    }).pipe(
+      importReadLock.withPermits(1),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not read an observed agent session", {
+          provider: input.source,
+          cause,
+        }).pipe(Effect.as(observedSessionMissing)),
+      ),
+      Effect.withSpan("AgentSessionScanner.readSession"),
+    );
+
+  return AgentSessionScanner.of({ scan, recentThreads, readSession });
 });
 
 export const layer = Layer.effect(AgentSessionScanner, make).pipe(

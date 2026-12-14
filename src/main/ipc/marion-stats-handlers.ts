@@ -54,6 +54,7 @@ export function marionStatsIpcHandlers({
       ),
       wrapped: payloadHandler(parseMarionStatsWrappedInput, (input) => runCauseEffect(marionStats.wrapped(input))),
       memory: handler(() => localMemory.snapshot()),
+      runDespiteMemory: handler(() => runCauseEffect(localMemory.runDespiteHighMemory())),
       workloadSettings: handler(() => workloadSettings.get()),
       setWorkloadSettings: payloadHandler(parseWorkloadSettingsInput, (settings) =>
         runCauseEffect(workloadSettings.set(settings)),

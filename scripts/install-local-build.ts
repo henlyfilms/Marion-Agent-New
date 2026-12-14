@@ -1,0 +1,106 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, renameSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
+
+const logger = createMarionLogger("install-local-build");
+
+const APP_ID = "app.marion.agent.next";
+const APP_NAME = "Marion Agent.app";
+const INSTALLED_APP = join("/Applications", APP_NAME);
+const BUILT_APP = join("dist", "mac-arm64", APP_NAME);
+const QUIT_WAIT_MS = 20_000;
+const QUIT_POLL_MS = 250;
+
+function run(command: string, args: readonly string[]): void {
+  logger.info(`$ ${command} ${args.join(" ")}`);
+  const result = spawnSync(command, args, { stdio: "inherit" });
+  if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed with exit code ${result.status}.`);
+}
+
+function output(command: string, args: readonly string[]): string {
+  const result = spawnSync(command, args, { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+function parseVersion(value: string): [number, number, number] | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value.trim());
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+}
+
+function compare(a: [number, number, number], b: [number, number, number]): number {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+function packageVersion(source: ReturnType<typeof JSON.parse>): string {
+  return isDynamicRecord(source) && typeof source.version === "string" ? source.version : "";
+}
+
+function nextVersion(): string {
+  const base = parseVersion(packageVersion(JSON.parse(readFileSync("package.json", "utf8"))));
+  if (!base) throw new Error("package.json has no valid version.");
+  const installed = existsSync(INSTALLED_APP)
+    ? parseVersion(
+        output("/usr/libexec/PlistBuddy", [
+          "-c",
+          "Print CFBundleShortVersionString",
+          join(INSTALLED_APP, "Contents", "Info.plist"),
+        ]),
+      )
+    : null;
+  if (!installed || compare(installed, base) < 0) return base.join(".");
+  return [installed[0], installed[1], installed[2] + 1].join(".");
+}
+
+function appRunning(): boolean {
+  return output("osascript", ["-e", `application id "${APP_ID}" is running`]) === "true";
+}
+
+async function quitInstalledApp(): Promise<void> {
+  if (!appRunning()) return;
+  logger.info("Quitting Marion Agent.");
+  spawnSync("osascript", ["-e", `tell application id "${APP_ID}" to quit`]);
+  const deadline = Date.now() + QUIT_WAIT_MS;
+  while (appRunning()) {
+    if (Date.now() > deadline) throw new Error("Marion Agent did not quit. Quit it and run the command again.");
+    await new Promise((resolve) => setTimeout(resolve, QUIT_POLL_MS));
+  }
+}
+
+if (process.platform !== "darwin" || process.arch !== "arm64") {
+  throw new Error("The local build installs the Apple silicon macOS app only.");
+}
+
+const version = nextVersion();
+const skipBuild = process.argv.includes("--install-only");
+logger.info(`Building Marion Agent ${version} on this Mac.`);
+if (!skipBuild) {
+  run("bun", ["run", "voice:prepare-runtime"]);
+  run("bun", ["run", "prepare:cua-driver"]);
+  run("bun", ["run", "marion-code:stage", "--rebuild"]);
+  run("bun", ["run", "test:marion-code:staged"]);
+  run("bun", ["run", "build"]);
+  run("bun", [
+    "x",
+    "electron-builder",
+    "--dir",
+    "--mac",
+    "--arm64",
+    "--publish",
+    "never",
+    `-c.extraMetadata.version=${version}`,
+  ]);
+}
+if (!existsSync(BUILT_APP)) throw new Error(`${BUILT_APP} is missing. Run the command without --install-only.`);
+
+await quitInstalledApp();
+if (existsSync(INSTALLED_APP)) {
+  const trashed = join(homedir(), ".Trash", `Marion Agent ${Date.now()}.app`);
+  renameSync(INSTALLED_APP, trashed);
+  logger.info(`Moved the old app to the Trash: ${trashed}`);
+}
+run("ditto", [BUILT_APP, INSTALLED_APP]);
+run("open", [INSTALLED_APP]);
+logger.info(`Installed Marion Agent ${version} in /Applications and opened it.`);

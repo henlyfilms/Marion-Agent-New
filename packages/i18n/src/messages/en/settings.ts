@@ -147,6 +147,10 @@ export const messages = defineMessages("settings", {
   "settings.signInPrompt.allow": "Open Browser to Sign In",
   "settings.signInPrompt.skip": "Not Now",
   "settings.fullAccess.title": "Full access",
+  "settings.memoryPause.title": "Pause work when memory is high",
+  "settings.memoryPause.description":
+    "When on, new agent work waits while macOS memory pressure is very high or a local model fills memory. Turn off to always run.",
+  "settings.memoryPause.saveFailed": "Could not save the memory setting. Try again.",
   "settings.fullAccess.description":
     "Agents and routines do what you ask without approval cards. They get full access to this Mac, and Claude Code, Codex and Gemini run without permission prompts. Payments and card fills still ask you. You can stop any run.",
   "settings.fullAccess.indicator": "Full access",

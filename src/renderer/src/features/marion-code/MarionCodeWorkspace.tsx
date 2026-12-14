@@ -1,7 +1,8 @@
+import { AppLogo } from "@marion/brand";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
-import { ArrowLeft, Button, CircleAlert, LoaderCircle, RefreshCw, SquareTerminal } from "@marion/ui";
+import { ArrowLeft, Button, CircleAlert, LoaderCircle, RefreshCw } from "@marion/ui";
 import { useText } from "@marion/ui/text";
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { appPort } from "../../app-port";
 import { currentShortcut } from "../../keyboard-shortcut-preference";
 import { usePlatform } from "../../platform";
@@ -25,6 +26,17 @@ function parseLoopbackOrigin(rawUrl: string | null): string | null {
     return parsed.origin;
   } catch {
     return null;
+  }
+}
+
+function embeddedFrameUrl(rawUrl: string, appearance: HostAppearance): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.set("embedded", "marion-agent");
+    parsed.searchParams.set("appearance", appearance);
+    return parsed.toString();
+  } catch {
+    return rawUrl;
   }
 }
 
@@ -210,10 +222,14 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     onCleanup(() => window.removeEventListener("message", onMessage));
   }
 
-  const readyUrl = () => {
+  const readyUrl = createMemo(() => {
     const status = marionCode.status();
-    return status.state === "ready" ? status.url : null;
-  };
+    if (status.state !== "ready" || !status.url) return null;
+    return embeddedFrameUrl(
+      status.url,
+      untrack(() => appearance()),
+    );
+  });
 
   return (
     <Show when={marionCode.everOpened()}>
@@ -238,7 +254,8 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
             class="marion-code-return-button"
             onClick={marionCode.closeMarionCode}
           >
-            <ArrowLeft aria-hidden="true" />
+            <ArrowLeft class="marion-code-return-arrow" aria-hidden="true" />
+            <AppLogo variant="production" class="marion-code-return-logo" />
             <span>{t("app.marionCode.backToAgent")}</span>
           </Button>
         </header>
@@ -280,24 +297,9 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
             </div>
           </Show>
 
-          <Show
-            when={
-              marionCode.status().state !== "error" &&
-              !frameStalled() &&
-              (marionCode.status().state === "starting" ||
-                marionCode.status().state === "stopped" ||
-                (marionCode.status().state === "ready" && !frameReady()))
-            }
-          >
-            <div class="marion-code-status" aria-live="polite">
-              <div class="marion-code-status-card">
-                <div class="marion-code-status-badge">
-                  <SquareTerminal class="marion-code-status-icon" aria-hidden="true" />
-                  <LoaderCircle class="marion-code-spinner" aria-hidden="true" />
-                </div>
-                <h2 class="marion-code-status-title">{t("app.marionCode.starting")}</h2>
-                <p class="marion-code-status-body">{t("app.marionCode.startingDetail")}</p>
-              </div>
+          <Show when={marionCode.open() && marionCode.status().state !== "error" && !frameStalled() && !frameReady()}>
+            <div class="marion-code-status marion-code-status-quiet" aria-busy="true">
+              <LoaderCircle class="marion-code-spinner" aria-label={t("app.marionCode.title")} />
             </div>
           </Show>
         </div>

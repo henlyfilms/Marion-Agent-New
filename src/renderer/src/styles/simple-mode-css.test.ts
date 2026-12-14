@@ -31,21 +31,18 @@ describe("Simple mode stylesheet", () => {
     expect(rule(".simple-collapse-fade")).toContain("var(--marion-duration-label-fade)");
   });
 
-  it("floats a transparent Tasks and Sessions bar over the agent list", () => {
+  it("floats one Tasks, Sessions and Code switch over the agent list", () => {
     const nav = rule(".simple-sidebar-nav-row");
     expect(nav).toContain("position: absolute");
-    expect(nav).toContain("inset: auto 0 0 0");
-    expect(nav).toContain("background: transparent");
-    expect(nav).toContain("pointer-events: none");
-    const pill = rule(".simple-nav-pill-btn");
-    expect(pill).toContain("pointer-events: auto");
-    expect(pill).toContain("color-mix(in srgb, var(--marion-bg-sidebar) 80%, transparent)");
-    expect(pill).toContain("backdrop-filter: blur(16px) saturate(1.4)");
+    expect(nav).toContain("grid-auto-flow: column");
+    expect(rule(".simple-nav-glider")).toContain(
+      "transform var(--marion-duration-toast-enter) var(--marion-ease-spring)",
+    );
+    expect(rule('.simple-sidebar-nav-row[data-active="code"] .simple-nav-glider')).toContain("translateX(200%)");
     expect(rule(".simple-bot-list")).toContain("padding-bottom: var(--simple-float-room)");
     expect(rule(".simple-sidebar")).toContain("--simple-float-room: 64px");
-    expect(rule(".simple-sidebar.has-marion-code")).toContain("--simple-float-room: 110px");
-    expect(rule(".simple-sidebar.is-collapsed.has-marion-code")).toContain("--simple-float-room: 154px");
-    expect(rule(".simple-nav-pill-btn.simple-nav-pill-wide")).toContain("grid-column: 1 / -1");
+    expect(rule(".simple-sidebar.has-marion-code")).toContain("--simple-float-room: 64px");
+    expect(rule(".simple-sidebar.is-collapsed.has-marion-code")).toContain("--simple-float-room: 132px");
   });
 
   it("sizes the chat column to the chat area, not the window", () => {

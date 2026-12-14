@@ -42,6 +42,7 @@ import { type ThreadItem, threadBusy } from "@marion/ui/features/conversation/th
 import { type TextValue, useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, flush, onSettled, Show, untrack } from "solid-js";
+import { closeTabSmoothly } from "../../components/close-tab-smoothly";
 import { createTabRow } from "../../components/createTabRow";
 import { useBrowserPageCover } from "../browser/browser-page-cover";
 import { ThreadStatusText, ThreadTabIcon, threadAttention } from "./threads/ThreadStatusMark";
@@ -564,7 +565,7 @@ function SidePanelTabRow(
     if (event.key !== "Delete" && event.key !== "Backspace") return;
     event.preventDefault();
     const index = tabValues().indexOf(value);
-    flush(close);
+    closeTabSmoothly(tabList, value, close);
     const values = tabValues();
     const next = values[Math.min(index, values.length - 1)];
     if (next) tabList?.querySelector<HTMLElement>(`[data-key="${CSS.escape(next)}"]`)?.focus();
@@ -608,7 +609,7 @@ function SidePanelTabRow(
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   const closeWithPointer = (value: string, close: () => void) => {
     tabRow.freeze(value);
-    close();
+    closeTabSmoothly(tabList, value, close);
   };
   const entries = (): TabEntry[] => [
     ...props.panes.flatMap((pane): TabEntry[] =>
@@ -1115,6 +1116,22 @@ function SidePanelTabRow(
             }}
           </For>
         </Tabs.List>
+        <Show when={!combined() && showAdd()}>
+          <div class="side-panel-add no-drag">
+            <DropdownMenu.Root placement="bottom-start" gutter={4} onOpenChange={coverForAdd.setOpen}>
+              <DropdownMenu.Trigger
+                class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                aria-label={t("conversation.sidePanel.add")}
+                title={t("conversation.sidePanel.add")}
+              >
+                <Plus aria-hidden="true" />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content ref={coverForAdd.ref}>{addItems(labelOf)}</DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </div>
+        </Show>
         <div ref={actions} class="side-panel-actions no-drag">
           <Show when={row.hidden.length > 0}>
             <DropdownMenu.Root modal={false} placement="bottom-end" gutter={4} onOpenChange={coverForHidden.setOpen}>
@@ -1180,20 +1197,6 @@ function SidePanelTabRow(
                     </DropdownMenu.Item>
                   </Show>
                 </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          </Show>
-          <Show when={!combined() && showAdd()}>
-            <DropdownMenu.Root placement="bottom-end" gutter={4} onOpenChange={coverForAdd.setOpen}>
-              <DropdownMenu.Trigger
-                class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-                aria-label={t("conversation.sidePanel.add")}
-                title={t("conversation.sidePanel.add")}
-              >
-                <Plus aria-hidden="true" />
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content ref={coverForAdd.ref}>{addItems(labelOf)}</DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
           </Show>

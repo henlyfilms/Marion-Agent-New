@@ -1,5 +1,5 @@
 import type { LocalMemorySnapshot } from "@marion/contracts/ipc";
-import { CirclePause, MemoryStick } from "@marion/ui";
+import { Button, CirclePause, MemoryStick, Send } from "@marion/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 
@@ -7,7 +7,11 @@ export function localMemoryStripShown(memory: LocalMemorySnapshot | null): boole
   return memory !== null && (memory.paused || memory.models.length > 0);
 }
 
-export function LocalMemoryStrip(props: { memory: LocalMemorySnapshot }) {
+export function LocalMemoryStrip(props: {
+  memory: LocalMemorySnapshot;
+  onRunAnyway?: (() => void) | undefined;
+  runningAnyway?: boolean | undefined;
+}) {
   const { t, format } = useText();
   const modelBytes = () => props.memory.models.reduce((total, model) => total + model.sizeBytes, 0);
   const modelText = () => {
@@ -46,6 +50,21 @@ export function LocalMemoryStrip(props: { memory: LocalMemorySnapshot }) {
             </span>
             {t("stats.memory.strip.used", { percent: format.number(Math.round(percent())) })}
           </span>
+        )}
+      </Show>
+      <Show when={props.memory.paused && props.onRunAnyway}>
+        {(run) => (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            class="local-memory-strip-run"
+            disabled={props.runningAnyway === true}
+            onClick={() => run()()}
+          >
+            <Send aria-hidden="true" />
+            <span>{t("stats.memory.strip.runAnyway")}</span>
+          </Button>
         )}
       </Show>
     </section>

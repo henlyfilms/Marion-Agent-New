@@ -367,6 +367,7 @@
     "verify:package": "bun scripts/verify-macos-package.ts",
     "package:verify": "bun run package && bun run verify:package",
     "verify:update-artifacts": "bun scripts/verify-update-artifacts.ts",
+    "ship:local": "bun scripts/install-local-build.ts",
     "dist:mac": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run marion-code:stage --rebuild && bun run test:marion-code:staged && bun run build && electron-builder --mac",
     "dev": "bun scripts/dev-services.ts app",
     "dev:bench": "tsx scripts/dev-automation/bench.ts",

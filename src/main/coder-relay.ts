@@ -24,6 +24,7 @@ import { classifyClaudeCliFailure, classifyClaudeSpawnError, claudeCliFailureTex
 import { type CoderProcessRunner, coderCommand, jsonLine, parseCoderOutput } from "./coder-cli";
 import { CoderFolderTurns } from "./coder-folder-turns";
 import { type CoderRecoveryEntry, type CoderRecoveryState, decodeCoderRecovery } from "./coder-recovery";
+import { coderSessionWatcher } from "./coder-session-id";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
@@ -69,6 +70,20 @@ function isCoderSessionId(value: string): boolean {
   return /^[a-z0-9][a-z0-9_-]{0,255}$/iu.test(value);
 }
 
+export interface ObservedCoderSession {
+  runId: string;
+  agentId: string;
+  provider: "claude" | "codex";
+  sessionId: string;
+  folder: string;
+  prompt: string;
+}
+
+export interface CoderSessionObserver {
+  started: (session: ObservedCoderSession) => void;
+  finished: (runId: string) => void;
+}
+
 export interface CoderRelayOptions {
   path: string;
   stateDirectory: string;
@@ -77,6 +92,7 @@ export interface CoderRelayOptions {
   environment?: () => Record<string, string>;
   finished?: (run: CoderRunStart, report: CoderRunReport, startedAt: number) => void;
   builderSkillsDirectory?: string | undefined;
+  sessions?: CoderSessionObserver | undefined;
 }
 
 interface ActiveRun {
@@ -99,6 +115,7 @@ export class CoderRelay implements CoderHost {
   readonly #fullAccess: () => boolean;
   readonly #builderSkillsDirectory: string | undefined;
   readonly #environment: () => Record<string, string>;
+  readonly #sessionObserver: CoderSessionObserver | undefined;
   readonly #runs = new Map<string, ActiveRun>();
   readonly #sessions = new Map<string, string>();
   readonly #folderTurns = new CoderFolderTurns();
@@ -126,6 +143,7 @@ export class CoderRelay implements CoderHost {
     this.#fullAccess = options.fullAccess ?? (() => false);
     this.#builderSkillsDirectory = options.builderSkillsDirectory;
     this.#environment = options.environment ?? (() => ({}));
+    this.#sessionObserver = options.sessions;
   }
 
   load(): Effect.Effect<void, PreferenceFileFailure> {
@@ -334,6 +352,14 @@ export class CoderRelay implements CoderHost {
         return (skillsDirectory ? readBuilderSkills(skillsDirectory) : Effect.succeed([])).pipe(
           Effect.flatMap((builderSkills) => {
             const live = progress ? liveCoderProgress(run, progress) : undefined;
+            const watch = this.#watchSession(run);
+            const onStdout =
+              live || watch
+                ? (chunk: string) => {
+                    live?.onStdout(chunk);
+                    watch?.(chunk);
+                  }
+                : undefined;
             return this.#runner
               .run(
                 coderCommand({
@@ -347,7 +373,7 @@ export class CoderRelay implements CoderHost {
                 }),
                 run.folder,
                 controller.signal,
-                live?.onStdout,
+                onStdout,
               )
               .pipe(Effect.ensuring(Effect.sync(() => live?.stop())));
           }),
@@ -453,12 +479,29 @@ export class CoderRelay implements CoderHost {
       Effect.ensuring(
         Effect.sync(() => {
           this.#runs.delete(runId);
+          this.#sessionObserver?.finished(runId);
           terminal?.();
         }),
       ),
     );
     Effect.runFork(work);
   });
+
+  #watchSession(run: CoderRunStart): ((chunk: string) => void) | undefined {
+    const observer = this.#sessionObserver;
+    const provider = run.provider;
+    if (!observer || (provider !== "claude" && provider !== "codex")) return undefined;
+    return coderSessionWatcher(provider, (sessionId) =>
+      observer.started({
+        runId: run.runId,
+        agentId: run.agentId,
+        provider,
+        sessionId,
+        folder: run.folder,
+        prompt: run.prompt,
+      }),
+    );
+  }
 
   #saveSession(key: string, session: string): Effect.Effect<void> {
     this.#sessions.set(key, session);

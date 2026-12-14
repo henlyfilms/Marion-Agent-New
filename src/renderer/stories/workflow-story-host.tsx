@@ -9,7 +9,7 @@ import {
 } from "@marion/contracts/ipc";
 import { accountUsageProviderRows } from "@marion/ui/features/account/account-usage-view";
 import { Sidebar } from "@marion/ui/features/sidebar/Sidebar";
-import { HelpMenu } from "@marion/ui/features/updates/HelpMenu";
+import { ChangelogButton } from "@marion/ui/features/updates/ChangelogButton";
 import { PageRail, type PageRailPage } from "@marion/ui/features/window/PageRail";
 import { WorkflowCanvas } from "@marion/ui/features/workflows/WorkflowCanvas";
 import {
@@ -201,7 +201,7 @@ function WorkflowAppWindow(props: { children: JSX.Element }) {
         onUsage={() => setPage("usage")}
         onMarketplace={fn()}
         onSettings={() => setPage("settings")}
-        help={<HelpMenu news={[]} triggerClass="window-rail-button" onOpenWhatsNew={fn()} />}
+        help={<ChangelogButton triggerClass="window-rail-button" onOpenChangelog={fn()} />}
       />
       <div
         class="app-frame app-frame-edge app-frame-platform-darwin"

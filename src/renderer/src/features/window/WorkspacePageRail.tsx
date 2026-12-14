@@ -1,7 +1,6 @@
 import { isUpdateActivePhase } from "@marion/contracts/ipc";
 import { PageRail, type PageRailPage } from "@marion/ui/features/window/PageRail";
 import { useText } from "@marion/ui/text";
-import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
 import { usePlatform } from "../../platform";
@@ -22,7 +21,7 @@ import { usePlanLimitRows } from "../usage/plan-limit-rows";
 import { useUsage } from "../usage/usage-context";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { desktopMediaCredits } from "../workflows/workflows-port";
-import { RailHelpMenu } from "./RailHelpMenu";
+import { RailChangelogButton } from "./RailChangelogButton";
 import { ThemeToggleButton } from "./ThemeToggleButton";
 import { useWindowPage } from "./window-page-context";
 
@@ -156,9 +155,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       )}
       settingsNotice={updateNotice()}
       logo={logo()}
-      help={
-        <RailHelpMenu version={whatsNew.state.version} onOpenWhatsNew={whatsNew.reopen} onOpenUrl={appPort().openUrl} />
-      }
+      help={<RailChangelogButton onOpenChangelog={whatsNew.reopen} />}
       theme={<ThemeToggleButton class="window-rail-button" tooltipPlacement="right" />}
     />
   );

@@ -1,0 +1,139 @@
+:root[data-marion-agent="dark"]:not([data-marion-agent=""]) {
+  --ma-canvas: #1a1a1a;
+  --ma-sidebar: #1a1a1a;
+  --ma-surface: #212121;
+  --ma-surface-raised: #242424;
+  --ma-control-active: #2a2a2a;
+  --ma-border: rgb(255 255 255 / 6%);
+  --ma-border-strong: rgb(255 255 255 / 9%);
+  --ma-hover: rgb(255 255 255 / 6%);
+  --ma-pressed: rgb(255 255 255 / 9%);
+  --ma-text: #ffffff;
+  --ma-text-secondary: #dcdcdc;
+  --ma-text-muted: #979797;
+  --ma-text-dim: #6a6a6a;
+  --ma-accent: #6ea1ff;
+  --ma-accent-hover: #8bb4ff;
+  --ma-accent-soft: rgb(110 161 255 / 16%);
+  --ma-on-accent: #0b1730;
+  --ma-message: #262626;
+  --app-scrollbar-thumb: rgb(255 255 255 / 18%);
+  --app-scrollbar-thumb-hover: rgb(255 255 255 / 28%);
+}
+
+:root[data-marion-agent="light"]:not([data-marion-agent=""]) {
+  --ma-canvas: #f5f5f6;
+  --ma-sidebar: #f5f5f6;
+  --ma-surface: #ffffff;
+  --ma-surface-raised: #fcfcfc;
+  --ma-control-active: #e8e8eb;
+  --ma-border: rgb(20 20 20 / 7%);
+  --ma-border-strong: rgb(20 20 20 / 10%);
+  --ma-hover: rgb(20 20 20 / 5%);
+  --ma-pressed: rgb(20 20 20 / 8%);
+  --ma-text: #141414;
+  --ma-text-secondary: #3a3a3c;
+  --ma-text-muted: #6b6b70;
+  --ma-text-dim: #8e8e93;
+  --ma-accent: #2f6fed;
+  --ma-accent-hover: #245fd6;
+  --ma-accent-soft: rgb(47 111 237 / 12%);
+  --ma-on-accent: #ffffff;
+  --ma-message: #e8e8eb;
+}
+
+:root[data-marion-agent="soft"]:not([data-marion-agent=""]) {
+  --ma-canvas: #efede9;
+  --ma-sidebar: #efede9;
+  --ma-surface: #f7f6f3;
+  --ma-surface-raised: #f9f8f5;
+  --ma-control-active: #e4e1dc;
+  --ma-border: rgb(60 50 40 / 8%);
+  --ma-border-strong: rgb(60 50 40 / 12%);
+  --ma-hover: rgb(60 50 40 / 5%);
+  --ma-pressed: rgb(60 50 40 / 8%);
+  --ma-text: #2e2b27;
+  --ma-text-secondary: #4a4640;
+  --ma-text-muted: #6f6a63;
+  --ma-text-dim: #948e86;
+  --ma-accent: #2f6fed;
+  --ma-accent-hover: #245fd6;
+  --ma-accent-soft: rgb(47 111 237 / 12%);
+  --ma-on-accent: #ffffff;
+  --ma-message: #e4e1dc;
+}
+
+:root[data-marion-agent]:not([data-marion-agent=""]),
+:root[data-marion-agent]:not([data-marion-agent=""]) [data-app-sidebar] {
+  --radius: 0.625rem;
+  --background: var(--ma-canvas);
+  --app-chrome-background: var(--ma-canvas);
+  --toolbar-background: var(--ma-canvas);
+  --toolbar-foreground: var(--ma-text);
+  --toolbar-border: var(--ma-border);
+  --toolbar-control: transparent;
+  --toolbar-control-foreground: var(--ma-text);
+  --toolbar-control-hover: var(--ma-hover);
+  --surface-raised: var(--ma-surface);
+  --foreground: var(--ma-text);
+  --card: var(--ma-surface);
+  --card-foreground: var(--ma-text);
+  --popover: var(--ma-surface);
+  --popover-foreground: var(--ma-text);
+  --primary: var(--ma-accent);
+  --primary-foreground: var(--ma-on-accent);
+  --secondary: var(--ma-surface);
+  --secondary-foreground: var(--ma-text-secondary);
+  --muted: var(--ma-surface);
+  --muted-foreground: var(--ma-text-muted);
+  --placeholder: var(--ma-text-muted);
+  --secondary-label: var(--ma-text-muted);
+  --icon-muted: var(--ma-text-muted);
+  --accent: var(--ma-hover);
+  --accent-foreground: var(--ma-text);
+  --message-surface: var(--ma-message);
+  --message-foreground: var(--ma-text);
+  --message-action: var(--ma-accent);
+  --message-action-foreground: var(--ma-on-accent);
+  --message-action-hover: var(--ma-accent-hover);
+  --border: var(--ma-border);
+  --input: var(--ma-border-strong);
+  --ring: var(--ma-accent);
+  --update: var(--ma-accent);
+  --update-foreground: var(--ma-accent);
+  --sidebar: var(--ma-sidebar);
+  --sidebar-foreground: var(--ma-text);
+  --sidebar-muted-foreground: var(--ma-text-muted);
+  --sidebar-control-surface: var(--ma-surface);
+  --sidebar-row-hover: var(--ma-hover);
+  --sidebar-row-active: var(--ma-pressed);
+  --sidebar-row-selected: var(--ma-hover);
+  --sidebar-border: var(--ma-border);
+  --sidebar-stage-fade: var(--ma-sidebar);
+  --code-background: var(--ma-surface);
+  --code-foreground: var(--ma-text);
+  --terminal-background: var(--ma-canvas);
+  --terminal-foreground: var(--ma-text);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", sans-serif;
+  --surface-grain: none;
+}
+
+:root[data-marion-agent]:not([data-marion-agent=""]) [data-slot="composer-shell"] {
+  --chat-composer-glass-surface: var(--ma-surface);
+  --chat-composer-outline: var(--ma-border-strong);
+  --chat-composer-highlight: transparent;
+}
+
+:root[data-marion-agent-embedded],
+:root[data-marion-agent-embedded] * {
+  -webkit-app-region: initial !important;
+}
+
+:root[data-marion-agent]:not([data-marion-agent=""]) body {
+  background-color: var(--ma-canvas);
+  color: var(--ma-text);
+}
+
+:root[data-marion-agent]:not([data-marion-agent=""]) ::selection {
+  background-color: var(--ma-accent-soft);
+}

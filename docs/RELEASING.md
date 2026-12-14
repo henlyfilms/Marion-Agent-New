@@ -8,20 +8,23 @@ store.
 
 ## Ship a version
 
-Merge to `main`. That is all. No version bump, no secrets and no terminal.
+For now, build on the Mac. GitHub does not build a release when a change reaches `main`.
 
-On each push to `main` that changes more than Markdown, `docs/` or `changelog.d/`, the Release
-workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner, checks it
-(`verify:update-artifacts`, `verify:package`), and publishes the release `vX.Y.Z` with the DMG, the
-ZIP, their `.blockmap` files and `latest-mac.yml`. It takes about 5 minutes. Then select Check for
-updates in the app.
+```bash
+bun run ship:local
+```
 
-The workflow picks the version: the `package.json` version if no release has it yet, else one patch
-more than the newest release. Run `bun run release:minor` or `release:major` only to start a new
-minor or major line. A newer push cancels a run that has not started to publish. A publish that has
-started always finishes, so no half-made draft release stays. To publish again, open the Release
-workflow in the Actions tab and select Run workflow on `main`. A run on another branch builds and
-tests the app like a pull request and publishes nothing.
+The command builds the Apple silicon app (`electron-builder --dir`), quits Marion Agent, moves the
+old `/Applications/Marion Agent.app` to the Trash, copies the new app in, and opens it. The version
+is one patch more than the installed app, or the `package.json` version if that is higher. Use
+`bun run ship:local --install-only` to install the last build again without a new build.
+
+A local build does not publish an update feed, so the in-app Check for updates finds nothing new.
+When other people use the app, build on GitHub again: open the Release workflow in the Actions tab
+and select Run workflow on `main`. It picks the version: the `package.json` version if no release
+has it yet, else one patch more than the newest release. A publish that has started always
+finishes, so no half-made draft release stays. Run `bun run release:minor` or `release:major` only
+to start a new minor or major line.
 
 The build uses the `macos-latest` runner. In December 2026 the `macos-15` arm64 pool often had no
 free runner: jobs waited 5 minutes or more, and GitHub dropped some after 15 minutes ("The job was
@@ -30,11 +33,7 @@ that message, the `retry` job starts the workflow again on the same commit, up t
 does not start again when the build stopped for a different reason (for example, you cancelled the
 run), when a newer commit is on `main`, or when another release run for the commit is active.
 
-A pull request that changes the workflow, the Bun setup action, `electron-builder.yml`, the signing
-hook, the entitlements, the update service, the install test, the package check or the Marion Code
-runtime staging runs the same build and checks as a release (`paths` of `pull_request` in the
-workflow).
-It also runs a real in-app update install (`scripts/mac-update-install-e2e.ts`): a copy of the app
+A manual run of the workflow also runs a real in-app update install (`scripts/mac-update-install-e2e.ts`): a copy of the app
 checks a local feed, downloads a newer ZIP, restarts, and must be replaced by it. It publishes
 nothing.
 

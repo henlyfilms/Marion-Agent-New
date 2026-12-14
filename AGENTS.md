@@ -195,9 +195,9 @@ them in What's New.
 ## Pull requests
 
 - Open a PR only when the owner asks.
-- Each merge to `main` ships: the Release workflow publishes the next patch version, and the app
-  offers it as an update ([docs/RELEASING.md](docs/RELEASING.md)). Do not bump the version for a
-  patch.
+- A merge to `main` does not ship. The owner installs builds on the Mac with `bun run ship:local`;
+  the GitHub Release workflow runs only by hand ([docs/RELEASING.md](docs/RELEASING.md)). Do not bump
+  the version for a patch.
 - Report the focused checks that ran and what stays unverified on the Mac.
 - A PR that adds `biome-ignore`, `@ts-expect-error` or `@ts-ignore`, widens a boundary to `any` or
   `unknown`, or uses an assertion to bypass a checker needs a named reason.

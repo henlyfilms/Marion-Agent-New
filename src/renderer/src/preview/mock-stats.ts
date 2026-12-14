@@ -290,8 +290,9 @@ export function mockLocalMemory(
 ): LocalMemorySnapshot {
   const usedBytes = Math.round((MOCK_TOTAL_BYTES * usedPercent) / 100);
   const pressure = options.pressure ?? (usedPercent >= 90 ? "critical" : usedPercent >= 80 ? "warning" : "normal");
-  const paused = options.paused ?? ramCeilingPaused(false, { usedPercent, pressure }, settings);
   const models = options.models ?? true;
+  const paused =
+    options.paused ?? ramCeilingPaused(false, { usedPercent, pressure, localModelsLoaded: models }, settings);
   return {
     totalBytes: MOCK_TOTAL_BYTES,
     availableBytes: MOCK_TOTAL_BYTES - usedBytes,
@@ -315,7 +316,7 @@ export function mockLocalMemory(
 
 function mockMemorySource(): Pick<
   MarionDesktopApi["marionStats"],
-  "memory" | "workloadSettings" | "setWorkloadSettings" | "onMemoryChanged"
+  "memory" | "workloadSettings" | "setWorkloadSettings" | "runDespiteMemory" | "onMemoryChanged"
 > {
   let settings = DEFAULT_WORKLOAD_SETTINGS;
   let step = 0;
@@ -325,7 +326,7 @@ function mockMemorySource(): Pick<
   const read = () => {
     const usedPercent = Math.round((61 + Math.sin(step / 3) * 4) * 10) / 10;
     const pressure = usedPercent >= 90 ? "critical" : usedPercent >= 80 ? "warning" : "normal";
-    paused = ramCeilingPaused(paused, { usedPercent, pressure }, settings);
+    paused = ramCeilingPaused(paused, { usedPercent, pressure, localModelsLoaded: true }, settings);
     return mockLocalMemory(usedPercent, settings, { paused, pressure });
   };
   const publish = () => {
@@ -334,6 +335,10 @@ function mockMemorySource(): Pick<
   };
   return {
     memory: async () => read(),
+    runDespiteMemory: async () => {
+      paused = false;
+      return mockLocalMemory(61, settings, { paused: false });
+    },
     workloadSettings: async () => settings,
     setWorkloadSettings: async (next) => {
       settings = parseWorkloadSettings(next);

@@ -375,7 +375,7 @@
     "./features/tasks/TaskPanel": "./src/features/tasks/TaskPanel.tsx",
     "./features/tasks/TasksPage": "./src/features/tasks/TasksPage.tsx",
     "./features/team/TeamPersonAvatar": "./src/features/team/TeamPersonAvatar.tsx",
-    "./features/updates/HelpMenu": "./src/features/updates/HelpMenu.tsx",
+    "./features/updates/ChangelogButton": "./src/features/updates/ChangelogButton.tsx",
     "./features/updates/restart-reasons": "./src/features/updates/restart-reasons.ts",
     "./features/updates/UpdateRequiredScreen": "./src/features/updates/UpdateRequiredScreen.tsx",
     "./features/updates/update-status": "./src/features/updates/update-status.ts",

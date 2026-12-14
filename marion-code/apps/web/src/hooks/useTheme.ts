@@ -25,6 +25,7 @@ import {
   type ThemeHalves,
   type ThemePreferenceMode,
 } from "../themePalette";
+import { marionAgentColorMode, readMarionAgentAppearance } from "../lib/marionAgentAppearance";
 
 type Theme = ThemePreference;
 type ThemeSnapshot = {
@@ -326,14 +327,14 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
   if (suppressTransitions) {
     document.documentElement.classList.add("no-transitions");
   }
-  const resolvedAppearance = resolveThemeAppearance(
-    theme,
-    systemDark,
-    followSystem,
-    appearanceMode,
-    themeHalves,
+  const marionAgentAppearance = readMarionAgentAppearance();
+  const resolvedAppearance = marionAgentAppearance
+    ? marionAgentColorMode(marionAgentAppearance)
+    : resolveThemeAppearance(theme, systemDark, followSystem, appearanceMode, themeHalves);
+  applyThemePalette(
+    marionAgentAppearance ? "system" : resolveThemeHalf(theme, themeHalves, resolvedAppearance),
+    resolvedAppearance,
   );
-  applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedAppearance), resolvedAppearance);
   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
   lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
   syncBrowserChromeTheme();
@@ -406,13 +407,10 @@ function getSnapshot(): ThemeSnapshot {
   const systemDark = followSystem ? getSystemDark() : false;
   const themeHalves = readStoredThemeHalves();
 
-  const resolvedTheme = resolveThemeAppearance(
-    theme,
-    systemDark,
-    followSystem,
-    appearanceMode,
-    themeHalves,
-  );
+  const marionAgentAppearance = readMarionAgentAppearance();
+  const resolvedTheme = marionAgentAppearance
+    ? marionAgentColorMode(marionAgentAppearance)
+    : resolveThemeAppearance(theme, systemDark, followSystem, appearanceMode, themeHalves);
   if (
     lastSnapshot &&
     lastSnapshot.theme === theme &&

@@ -1,7 +1,17 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useOpenLocalWorkspace } from "../hooks/useOpenLocalWorkspace";
+import {
+  updateClientSettings,
+  useClientSettings,
+  useClientSettingsHydrated,
+} from "../hooks/useSettings";
 import { useTheme } from "../hooks/useTheme";
+import { applyMarionAgentAppearance } from "../lib/marionAgentAppearance";
+import {
+  claimEmbeddedPanelMotionDefault,
+  EMBEDDED_PANEL_ANIMATION_DURATION_MS,
+} from "../lib/marionAgentPanelMotion";
 import {
   installMarionAgentHostBridge,
   isMarionAgentEmbedded,
@@ -19,10 +29,14 @@ function detectHostPlatform(): "darwin" | "linux" | "win32" {
 
 export function MarionAgentBridgeCoordinator() {
   const openLocalWorkspace = useOpenLocalWorkspace();
-  const { setAppearanceMode } = useTheme();
+  const { refreshTheme } = useTheme();
   const queueRef = useRef(Promise.resolve());
   const readySignaledRef = useRef(false);
   const requestSeqRef = useRef(0);
+  const clientSettingsHydrated = useClientSettingsHydrated();
+  const panelAnimationDurationMs = useClientSettings(
+    (settings) => settings.panelAnimationDurationMs,
+  );
 
   const openWorkspace = useEffectEvent(async (workspaceRoot: string) => {
     const requestId = `marion-agent-${++requestSeqRef.current}`;
@@ -36,7 +50,8 @@ export function MarionAgentBridgeCoordinator() {
   });
 
   const applyTheme = useEffectEvent((appearance: "light" | "soft" | "dark") => {
-    setAppearanceMode(appearance === "dark" ? "dark" : "light");
+    applyMarionAgentAppearance(appearance);
+    refreshTheme();
   });
 
   useEffect(() => {
@@ -48,6 +63,16 @@ export function MarionAgentBridgeCoordinator() {
       unsubscribeTheme();
     };
   }, []);
+
+  const applyEmbeddedPanelMotionDefault = useEffectEvent(() => {
+    if (!claimEmbeddedPanelMotionDefault(panelAnimationDurationMs, window.localStorage)) return;
+    void updateClientSettings({ panelAnimationDurationMs: EMBEDDED_PANEL_ANIMATION_DURATION_MS });
+  });
+
+  useEffect(() => {
+    if (!clientSettingsHydrated || !isMarionAgentEmbedded()) return;
+    applyEmbeddedPanelMotionDefault();
+  }, [clientSettingsHydrated]);
 
   useEffect(() => {
     if (!openLocalWorkspace.ready) return;

@@ -84,20 +84,20 @@ export function resumePercentFor(ceilingPercent: number): number {
 export interface RamReading {
   usedPercent: number | null;
   pressure: MemoryPressureLevel | null;
+  localModelsLoaded: boolean;
 }
 
-function pressureHigh(pressure: MemoryPressureLevel | null): boolean {
-  return pressure === "warning" || pressure === "critical";
+function pressureHigh(reading: RamReading): boolean {
+  if (reading.pressure === "critical") return true;
+  return reading.localModelsLoaded && reading.pressure === "warning";
 }
 
 export function ramCeilingPaused(paused: boolean, reading: RamReading, settings: WorkloadSettings): boolean {
-  const pressure = settings.pauseOnPressure ? reading.pressure : null;
-  if (!paused)
-    return (
-      (reading.usedPercent !== null && reading.usedPercent >= settings.ramCeilingPercent) || pressureHigh(pressure)
-    );
-  const usedRecovered = reading.usedPercent === null || reading.usedPercent <= settings.ramResumePercent;
-  return !(usedRecovered && !pressureHigh(pressure));
+  if (!settings.pauseOnPressure) return false;
+  const usedPercent = reading.localModelsLoaded ? reading.usedPercent : null;
+  if (!paused) return (usedPercent !== null && usedPercent >= settings.ramCeilingPercent) || pressureHigh(reading);
+  const usedRecovered = usedPercent === null || usedPercent <= settings.ramResumePercent;
+  return !(usedRecovered && !pressureHigh(reading));
 }
 
 export function usedMemoryPercent(totalBytes: number | null, availableBytes: number | null): number | null {

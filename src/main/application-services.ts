@@ -271,6 +271,7 @@ import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies"
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
+import { MarionCodeSessionMirror, observedSessionTitle } from "./marion-code/marion-code-session-mirror";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
 import { MARION_IMPORT_REPORT_DIRECTORY, MarionImportService } from "./marion-import/marion-import-service";
@@ -1612,8 +1613,18 @@ export async function createApplicationServices({
     cipher: secretCipher,
   });
   await runCauseEffect(marionLifeKey.load());
+  let marionCodeForSessions: MarionCodeService | null = null;
+  const marionCodeSessions = new MarionCodeSessionMirror({
+    connection: () => marionCodeForSessions?.connection() ?? Effect.succeed(null),
+    title: (session) =>
+      observedSessionTitle(
+        service.listAgents().find((candidate) => candidate.id === session.agentId)?.name ?? null,
+        session.prompt,
+      ),
+  });
   const coderRelay = new CoderRelay({
     path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
+    sessions: marionCodeSessions,
     stateDirectory: join(app.getPath("userData"), "provider-state"),
     runner: spawnCoderProcess,
     fullAccess: () => fullAccess.enabled(),
@@ -2454,6 +2465,7 @@ export async function createApplicationServices({
     launchPath: () => Effect.runPromise(agentLaunchPath()),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
+      if (status.state === "ready") marionCodeSessions.ready();
       if (status.state === "ready" && status.url !== null) {
         void removeStaleMarionCodeCookies(session.defaultSession, status.url).catch((error: unknown) =>
           logger.warn("Could not remove old Marion Code sign-in cookies.", toLogValue(error)),
@@ -2463,7 +2475,9 @@ export async function createApplicationServices({
         sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
     },
   });
+  marionCodeForSessions = marionCode;
   teardown.push(TEARDOWN_ORDER.marionCode, "Marion Code", async () => {
+    marionCodeSessions.dispose();
     await runCauseEffect(marionCode.dispose());
   });
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {

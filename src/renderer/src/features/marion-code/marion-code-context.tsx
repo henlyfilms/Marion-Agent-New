@@ -10,6 +10,8 @@ const INITIAL_STATUS: MarionCodeStatus = {
   error: null,
 };
 
+const PREWARM_DELAY_MS = 2_500;
+
 const context = createSimpleContext({
   name: "MarionCodeProvider",
   init: () => {
@@ -57,6 +59,18 @@ const context = createSimpleContext({
     onCleanup(() => {
       disposed = true;
     });
+
+    if (available) {
+      const prewarm = setTimeout(() => {
+        if (disposed) return;
+        setState((draft) => {
+          draft.everOpened = true;
+        });
+        const current = untrack(() => state.status.state);
+        if (current === "stopped") void ensureStarted();
+      }, PREWARM_DELAY_MS);
+      onCleanup(() => clearTimeout(prewarm));
+    }
 
     async function ensureStarted(): Promise<void> {
       try {

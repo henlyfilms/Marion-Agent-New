@@ -61,7 +61,6 @@ import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
-import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { useNavigation } from "../../navigation";
 import { useTurns } from "../../turns";
@@ -76,7 +75,7 @@ import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { collectWaitingOnYou, formatWaitingBadgeCount } from "../tasks/waiting-on-you";
 import { useWhatsNew } from "../updates/whats-new-context";
-import { RailHelpMenu } from "../window/RailHelpMenu";
+import { RailChangelogButton } from "../window/RailChangelogButton";
 import { ThemeToggleButton } from "../window/ThemeToggleButton";
 import { useWindowPage } from "../window/window-page-context";
 import { SimpleCreateMenu } from "./SimpleCreateMenu";
@@ -154,6 +153,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
   } = useSidebar();
   const { agentStates, agentMoods } = createAgentActivity();
   const agentTasks = useAgentTasks();
+  const navActive = (): "tasks" | "sessions" | "code" | null => {
+    if (marionCode.open()) return "code";
+    const page = windowPage.page();
+    if (page === "tasks" || page === "sessions") return page;
+    return null;
+  };
   const { approvals, pendingPrompts } = useTurns();
   const hideAllowed = () => activeServer() !== undefined;
   const [pendingMove, setPendingMove] = createSignal<{
@@ -784,12 +789,10 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             <span class="simple-sidebar-brand">{t("app.simple.brand")}</span>
           </span>
           <div class="simple-sidebar-controls">
-            <RailHelpMenu
-              version={whatsNew.state.version}
-              onOpenWhatsNew={whatsNew.reopen}
-              onOpenUrl={appPort().openUrl}
-              triggerClass={`${buttonVariants({ variant: "ghost", size: "icon-sm" })} simple-sidebar-icon-btn simple-sidebar-help-btn no-drag`}
-              placement="bottom-end"
+            <RailChangelogButton
+              onOpenChangelog={whatsNew.reopen}
+              size="icon-sm"
+              triggerClass="simple-sidebar-icon-btn simple-sidebar-help-btn no-drag"
               tooltipPlacement="bottom"
             />
             <DropdownMenu.Root placement="bottom-end" gutter={4}>
@@ -968,15 +971,22 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
           </Show>
         </div>
 
-        <div class="simple-sidebar-nav-row">
+        <nav
+          class="simple-sidebar-nav-row"
+          aria-label={t("app.simple.viewSwitch")}
+          data-active={navActive() ?? "none"}
+          style={{ "--simple-nav-count": String(marionCode.available ? 3 : 2) }}
+        >
+          <span class="simple-nav-glider" aria-hidden="true" />
           <LabelTooltip content={t("app.simple.tasks")} placement={props.collapsed() ? "right" : "top"}>
             <LabelTooltipTrigger
               as={Button}
               type="button"
               variant="ghost"
               size="sm"
-              class={["simple-nav-pill-btn", { "is-active": windowPage.page() === "tasks" }]}
+              class={["simple-nav-pill-btn", { "is-active": navActive() === "tasks" }]}
               aria-label={t("app.simple.tasks")}
+              aria-pressed={navActive() === "tasks"}
               onClick={(event: MouseEvent) => {
                 const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
                 windowPage.openTasks(target);
@@ -997,8 +1007,9 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
               type="button"
               variant="ghost"
               size="sm"
-              class={["simple-nav-pill-btn", { "is-active": windowPage.page() === "sessions" }]}
+              class={["simple-nav-pill-btn", { "is-active": navActive() === "sessions" }]}
               aria-label={t("app.rail.sessions")}
+              aria-pressed={navActive() === "sessions"}
               onClick={(event: MouseEvent) => {
                 const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
                 windowPage.openSessions(target);
@@ -1017,16 +1028,17 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                class={["simple-nav-pill-btn", "simple-nav-pill-wide", { "is-active": marionCode.open() }]}
+                class={["simple-nav-pill-btn", { "is-active": navActive() === "code" }]}
                 aria-label={t("app.rail.marionCode")}
+                aria-pressed={navActive() === "code"}
                 onClick={() => marionCode.toggleMarionCode()}
               >
                 <SquareTerminal aria-hidden="true" />
-                <span class="simple-nav-pill-label simple-collapse-fade">{t("app.rail.marionCode")}</span>
+                <span class="simple-nav-pill-label simple-collapse-fade">{t("app.simple.code")}</span>
               </LabelTooltipTrigger>
             </LabelTooltip>
           </Show>
-        </div>
+        </nav>
       </div>
 
       <div class="simple-sidebar-footer">

@@ -3,15 +3,19 @@
   transition:
     opacity var(--page-fade-dur) var(--page-fade-ease),
     transform var(--page-slide-dur) var(--page-slide-ease),
-    filter var(--page-slide-dur) var(--page-slide-ease);
+    visibility 0ms linear 0ms;
 }
 
 .app-window-marion-code-open > .app-frame,
 .app-window-marion-code-open > .simple-shell {
   opacity: 0;
+  visibility: hidden;
   transform: translateX(calc(var(--page-slide-distance) * -1));
-  filter: blur(var(--page-blur));
   pointer-events: none;
+  transition:
+    opacity var(--page-fade-dur) var(--page-fade-ease),
+    transform var(--page-slide-dur) var(--page-slide-ease),
+    visibility 0ms linear var(--page-fade-dur);
 }
 
 .marion-code-surface {
@@ -29,13 +33,10 @@
   visibility: hidden;
   pointer-events: none;
   transform: translateX(var(--page-slide-distance));
-  filter: blur(var(--page-blur));
   transition:
     opacity var(--page-fade-dur) var(--page-fade-ease),
     transform var(--page-slide-dur) var(--page-slide-ease),
-    filter var(--page-slide-dur) var(--page-slide-ease),
     visibility 0ms linear var(--page-fade-dur);
-  will-change: opacity, transform, filter;
 }
 
 .marion-code-surface-simple {
@@ -47,12 +48,10 @@
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transform: translateX(0);
-  filter: blur(0);
+  transform: none;
   transition:
     opacity var(--page-fade-dur) var(--page-fade-ease),
     transform var(--page-slide-dur) var(--page-slide-ease),
-    filter var(--page-slide-dur) var(--page-slide-ease),
     visibility 0ms linear 0ms;
 }
 
@@ -74,15 +73,11 @@
   border: 0;
   background: var(--marion-bg-canvas);
   opacity: 0;
-  filter: blur(var(--page-blur));
-  transition:
-    opacity var(--page-fade-dur) var(--page-fade-ease),
-    filter var(--page-slide-dur) var(--page-slide-ease);
+  transition: opacity var(--page-fade-dur) var(--page-fade-ease);
 }
 
 .marion-code-frame[data-ready="true"] {
   opacity: 1;
-  filter: blur(0);
 }
 
 .marion-code-status {
@@ -107,18 +102,6 @@
   text-align: center;
 }
 
-.marion-code-status-badge {
-  position: relative;
-  display: flex;
-  width: var(--marion-control-lg);
-  height: var(--marion-control-lg);
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--marion-radius-lg);
-  background: var(--marion-bg-control);
-  color: var(--marion-accent);
-}
-
 .marion-code-status-icon {
   width: var(--marion-icon-lg);
   height: var(--marion-icon-lg);
@@ -128,14 +111,18 @@
   color: var(--marion-danger);
 }
 
+.marion-code-status-quiet {
+  pointer-events: none;
+}
+
 .marion-code-spinner {
-  position: absolute;
-  inset-inline-end: calc(-1 * var(--marion-space-1));
-  bottom: calc(-1 * var(--marion-space-1));
-  width: var(--marion-icon-sm);
-  height: var(--marion-icon-sm);
-  color: var(--marion-accent);
-  animation: marion-code-spin 900ms linear infinite;
+  width: var(--marion-icon-md);
+  height: var(--marion-icon-md);
+  color: var(--marion-text-dim);
+  opacity: 0;
+  animation:
+    marion-code-spin 900ms linear infinite,
+    marion-code-spinner-in var(--marion-duration-normal) var(--marion-ease-out) 700ms forwards;
 }
 
 .marion-code-status-title {
@@ -162,28 +149,62 @@
 }
 
 .marion-code-topbar {
-  display: none;
+  display: flex;
   flex: 0 0 auto;
   align-items: center;
-  padding: var(--marion-space-2) var(--marion-space-2) var(--marion-space-1);
+  min-height: 44px;
+  padding: var(--marion-space-1) var(--marion-space-2);
+  user-select: none;
   -webkit-app-region: drag;
 }
 
 @media not (display-mode: fullscreen) {
-  .marion-code-surface-darwin .marion-code-topbar {
+  .marion-code-surface-simple.marion-code-surface-darwin .marion-code-topbar {
     min-height: calc(var(--window-buttons-bottom) + var(--marion-space-2));
-    padding-block-start: 0;
+    padding-block: 0;
     padding-inline-start: calc(var(--window-buttons-end) + var(--marion-space-2));
   }
 }
 
-.marion-code-surface-simple .marion-code-topbar {
-  display: flex;
+.marion-code-return-button {
+  gap: var(--marion-space-1-5);
+  border-color: var(--marion-border);
+  background: var(--marion-bg-surface);
+  color: var(--marion-text-secondary);
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--marion-duration-fast) var(--marion-ease-out),
+    border-color var(--marion-duration-fast) var(--marion-ease-out),
+    color var(--marion-duration-fast) var(--marion-ease-out),
+    opacity var(--marion-duration-press) var(--marion-ease-out);
 }
 
-.marion-code-return-button {
-  background: var(--marion-bg-surface);
-  -webkit-app-region: no-drag;
+.marion-code-return-button:hover,
+.marion-code-return-button:focus-visible {
+  border-color: var(--marion-border-strong);
+  background: var(--marion-bg-control-hover);
+  color: var(--marion-text-primary);
+}
+
+.marion-code-return-button:active {
+  opacity: 0.86;
+}
+
+.marion-code-return-arrow {
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+  transition: transform var(--marion-duration-normal) var(--marion-ease-out);
+}
+
+.marion-code-return-button:hover .marion-code-return-arrow {
+  transform: translateX(-2px);
+}
+
+.marion-code-return-logo {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
 }
 
 @media (max-width: 720px) {
@@ -191,9 +212,11 @@
     grid-column: 1 / -1;
     padding: var(--window-edge);
   }
+}
 
-  .marion-code-topbar {
-    display: flex;
+@keyframes marion-code-spinner-in {
+  to {
+    opacity: 1;
   }
 }
 

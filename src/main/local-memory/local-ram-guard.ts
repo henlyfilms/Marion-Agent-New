@@ -34,6 +34,7 @@ export class LocalRamGuard implements HostMemory {
   #timer: ReturnType<typeof setInterval> | null = null;
   #pending: Deferred.Deferred<LocalMemorySnapshot> | null = null;
   #snapshot: LocalMemorySnapshot;
+  #overridden = false;
 
   constructor(options: LocalRamGuardOptions) {
     this.#options = options;
@@ -96,6 +97,13 @@ export class LocalRamGuard implements HostMemory {
     return { ...this.#snapshot, models: [...this.#snapshot.models] };
   }
 
+  runDespiteHighMemory(): Effect.Effect<LocalMemorySnapshot> {
+    return Effect.suspend(() => {
+      this.#overridden = true;
+      return this.tick();
+    });
+  }
+
   tick(): Effect.Effect<LocalMemorySnapshot> {
     return Effect.suspend(() => {
       if (this.#pending) return Deferred.await(this.#pending);
@@ -121,8 +129,14 @@ export class LocalRamGuard implements HostMemory {
     const totalBytes = memory?.totalBytes ?? null;
     const availableBytes = memory?.availableBytes ?? null;
     const usedPercent = usedMemoryPercent(totalBytes, availableBytes);
-    const wasPaused = this.#snapshot.paused;
-    const paused = ramCeilingPaused(wasPaused, { usedPercent, pressure }, settings);
+    const wasPaused = this.#snapshot.paused || this.#overridden;
+    const held = ramCeilingPaused(
+      wasPaused,
+      { usedPercent, pressure, localModelsLoaded: (models?.length ?? 0) > 0 },
+      settings,
+    );
+    if (!held) this.#overridden = false;
+    const paused = held && !this.#overridden;
     const checkedAt = new Date(this.#now()).toISOString();
     this.#snapshot = {
       totalBytes,

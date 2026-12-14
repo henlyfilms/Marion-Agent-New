@@ -12,8 +12,12 @@ import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
 import { installMarionAgentHostBridge } from "./lib/marionAgentHostBridge";
+import { installResizeGuard } from "./lib/resizeGuard";
+import { warmRouteChunks } from "./lib/warmRouteChunks";
 
 installMarionAgentHostBridge();
+const stopResizeGuard = installResizeGuard();
+import.meta.hot?.dispose(stopResizeGuard);
 
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
@@ -59,6 +63,7 @@ export const startup = Promise.all([
         )}
       </React.StrictMode>,
     );
+    warmRouteChunks(router);
   })
   .catch((error: unknown) => {
     if (chunkLoadState.reloadScheduled) return;

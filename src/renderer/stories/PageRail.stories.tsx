@@ -1,5 +1,5 @@
 import { accountUsageProviderRows } from "@marion/ui/features/account/account-usage-view";
-import { HelpMenu } from "@marion/ui/features/updates/HelpMenu";
+import { ChangelogButton } from "@marion/ui/features/updates/ChangelogButton";
 import {
   type CustomAgentUsageRailRow,
   type MediaCreditsRailRow,
@@ -183,7 +183,7 @@ function RailPreview(props: {
           onSettings={() => setCurrent("settings")}
           settingsNotice={props.updateReady ? t("account.update.ready") : undefined}
           logo={props.logo}
-          help={<HelpMenu news={[]} triggerClass="window-rail-button" onOpenWhatsNew={fn()} />}
+          help={<ChangelogButton triggerClass="window-rail-button" onOpenChangelog={fn()} />}
         />
       </div>
     </div>

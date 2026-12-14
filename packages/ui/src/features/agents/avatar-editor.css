@@ -9,7 +9,7 @@
   overscroll-behavior: contain;
   border: 1px solid var(--ui-menu-edge);
   border-radius: var(--marion-radius-lg);
-  background: var(--ui-popover-frost-bg);
+  background: var(--marion-bg-surface);
   box-shadow:
     0 22px 60px var(--marion-bg-overlay),
     0 3px 12px var(--marion-shadow-popover-ambient),
@@ -23,11 +23,11 @@
 @keyframes avatar-editor-in {
   from {
     opacity: 0;
-    transform: translateY(-5px) scale(0.97);
+    transform: translateY(-5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 

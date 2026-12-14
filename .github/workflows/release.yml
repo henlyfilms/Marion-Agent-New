@@ -1,25 +1,6 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "changelog.d/**"
-  pull_request:
-    paths:
-      - ".github/workflows/release.yml"
-      - ".github/actions/setup-bun/**"
-      - "electron-builder.yml"
-      - "build/mac-update-signature.mjs"
-      - "build/entitlements.mac*.plist"
-      - "src/main/*update*.ts"
-      - "scripts/mac-update-install-e2e.ts"
-      - "scripts/stage-marion-code-runtime.ts"
-      - "scripts/marion-code-runtime-imports.ts"
-      - "scripts/marion-code-e2e.ts"
-      - "scripts/verify-macos-package.ts"
   workflow_dispatch:
     inputs:
       attempt:

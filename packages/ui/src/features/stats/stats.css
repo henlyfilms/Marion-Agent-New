@@ -1158,6 +1158,8 @@
   background: var(--marion-bg-canvas);
   font-size: var(--marion-text-sm);
   font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-app-region: drag;
   animation: local-memory-strip-enter var(--marion-duration-overlay) var(--marion-ease-out) both;
 }
 .local-memory-strip[data-paused] {
@@ -1241,4 +1243,15 @@
   .local-memory-strip {
     animation: none;
   }
+}
+
+.local-memory-strip-run {
+  flex: 0 0 auto;
+  gap: var(--marion-space-1);
+  -webkit-app-region: no-drag;
+}
+
+.local-memory-strip-run svg {
+  width: var(--marion-icon-xs);
+  height: var(--marion-icon-xs);
 }

@@ -36,7 +36,7 @@
 
 .side-panel-tabs {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--marion-space-1);
   min-width: 0;
@@ -44,9 +44,27 @@
   direction: ltr;
 }
 
+.side-panel-add {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--marion-text-muted);
+}
+
+.side-panel-add > .ui-button {
+  width: var(--marion-control-sm);
+  height: var(--marion-control-sm);
+}
+
+.side-panel-add svg {
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
+}
+
 .side-panel-actions {
   display: flex;
   flex: none;
+  margin-inline-start: auto;
   align-items: center;
   gap: var(--marion-space-1);
   color: var(--marion-text-muted);

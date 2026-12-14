@@ -188,16 +188,15 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium tracking-tight">
-      <MarionCodeWordmark aria-label="Marion" className="size-4 shrink-0" />
-      <span className="truncate font-semibold">Marion</span>
+    <span className="inline-flex min-w-0 items-center gap-2">
+      <MarionCodeWordmark aria-hidden className="size-[18px] shrink-0" />
       <span
         className={cn(
-          "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
-          onBackdrop ? "text-white/70" : "text-muted-foreground",
+          "truncate text-[15px] leading-5 font-semibold tracking-[-0.01em]",
+          onBackdrop ? "text-white" : "text-foreground",
         )}
       >
-        {"Code"}
+        {"Marion Code"}
       </span>
     </span>
   );

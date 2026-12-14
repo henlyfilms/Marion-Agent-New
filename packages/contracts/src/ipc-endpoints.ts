@@ -908,6 +908,7 @@ export const IPC_ENDPOINTS = {
     memory: request<undefined, LocalMemorySnapshot>()("marion-stats:memory"),
     workloadSettings: request<undefined, WorkloadSettings>()("marion-stats:workload-settings"),
     setWorkloadSettings: request<WorkloadSettings, WorkloadSettings>()("marion-stats:set-workload-settings"),
+    runDespiteMemory: request<undefined, LocalMemorySnapshot>()("marion-stats:run-despite-memory"),
     memoryChanged: event<LocalMemorySnapshot>()("marion-stats:memory-changed"),
   },
   screenshots: {

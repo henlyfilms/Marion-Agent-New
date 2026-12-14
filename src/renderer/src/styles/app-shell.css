@@ -548,6 +548,14 @@
   box-shadow: inset 0 0 0 1px var(--marion-border-strong);
 }
 
+html.window-resizing {
+  --panel-resize-duration: 0ms;
+}
+
+html.window-resizing :is(.simple-sidebar, .marion-code-surface, .side-panel, .app-frame, .simple-main-content) {
+  transition: none;
+}
+
 html.panel-resizing {
   --panel-resize-duration: 0ms;
 
@@ -2286,14 +2294,22 @@ textarea {
   row-gap: var(--marion-space-0-5);
 }
 
+.agent-row-title:has(> .agent-row-name):has(.agent-role-badge) > .agent-row-name {
+  flex: 1 0 100%;
+}
+
 .agent-row-title:has(> .agent-row-name) > .agent-role-badge {
-  height: auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .agent-row-title:has(> .agent-row-name) > .agent-role-badge > span {
-  white-space: normal;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agent-row-access {

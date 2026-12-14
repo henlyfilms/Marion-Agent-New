@@ -847,6 +847,7 @@ const marionApi: MarionDesktopApi = {
     memory: decodeLocalMemorySnapshot,
     workloadSettings: decodeWorkloadSettings,
     setWorkloadSettings: decodeWorkloadSettings,
+    runDespiteMemory: decodeLocalMemorySnapshot,
     memoryChanged: decodeLocalMemorySnapshot,
   }),
   screenshots: bridgeGroup(IPC_ENDPOINTS.screenshots, {

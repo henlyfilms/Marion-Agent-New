@@ -23,6 +23,11 @@ export interface MarionCodeProcessHandle {
   readonly forceKill: () => void;
 }
 
+export interface MarionCodeConnection {
+  readonly baseUrl: string;
+  readonly token: string;
+}
+
 export type MarionCodeSpawner = (
   entryPath: string,
   args: readonly string[],
@@ -164,6 +169,7 @@ export class MarionCodeService {
   readonly #readinessTimeoutMs: number;
   readonly #stopTimeoutMs: number;
   #status: MarionCodeStatus = { state: "stopped", url: null, error: null };
+  #connection: MarionCodeConnection | null = null;
   #process: MarionCodeProcessHandle | null = null;
   #exiting: { readonly handle: MarionCodeProcessHandle; readonly exited: Promise<void> } | null = null;
   #startPromise: Promise<MarionCodeStatus> | null = null;
@@ -179,6 +185,10 @@ export class MarionCodeService {
 
   status(): Effect.Effect<MarionCodeStatus> {
     return Effect.sync(() => ({ ...this.#status }));
+  }
+
+  connection(): Effect.Effect<MarionCodeConnection | null> {
+    return Effect.sync(() => (this.#status.state === "ready" && this.#process !== null ? this.#connection : null));
   }
 
   ensureStarted(): Effect.Effect<MarionCodeStatus> {
@@ -199,8 +209,9 @@ export class MarionCodeService {
     });
   }
 
-  #setStatus(next: MarionCodeStatus): MarionCodeStatus {
+  #setStatus(next: MarionCodeStatus, connection: MarionCodeConnection | null = null): MarionCodeStatus {
     this.#status = next;
+    this.#connection = next.state === "ready" ? connection : null;
     this.#options.changed?.({ ...next });
     return { ...next };
   }
@@ -387,7 +398,7 @@ export class MarionCodeService {
         if (exitedEarly) continue;
         const embeddedUrl = `${baseUrl}/?embedded=marion-agent#token=${token}`;
         logger.info("Marion Code server is ready.", { port });
-        return this.#setStatus({ state: "ready", url: embeddedUrl, error: null });
+        return this.#setStatus({ state: "ready", url: embeddedUrl, error: null }, { baseUrl, token });
       }
       await delay(READY_POLL_INTERVAL_MS);
     }

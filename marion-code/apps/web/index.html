@@ -39,6 +39,47 @@
         } catch {}
       })();
       (() => {
+        const MARION_AGENT_APPEARANCES = ["light", "soft", "dark"];
+        const MARION_AGENT_APPEARANCE_KEY = "marion-code:marion-agent-appearance";
+        let embedded = false;
+        let requested = null;
+        try {
+          embedded = window.self !== window.top;
+        } catch {
+          embedded = true;
+        }
+        try {
+          const params = new URLSearchParams(window.location.search);
+          if (params.get("embedded") === "marion-agent") embedded = true;
+          requested = params.get("appearance");
+        } catch {}
+        if (!embedded) return;
+        let appearance = MARION_AGENT_APPEARANCES.includes(requested) ? requested : null;
+        try {
+          if (appearance !== null) {
+            window.localStorage.setItem(MARION_AGENT_APPEARANCE_KEY, appearance);
+          } else {
+            const stored = window.localStorage.getItem(MARION_AGENT_APPEARANCE_KEY);
+            if (MARION_AGENT_APPEARANCES.includes(stored)) appearance = stored;
+          }
+        } catch {}
+        if (appearance === null) {
+          let prefersDark = true;
+          try {
+            prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          } catch {}
+          appearance = prefersDark ? "dark" : "light";
+        }
+        try {
+          window.localStorage.setItem(
+            "marion-code:theme-appearance-mode",
+            appearance === "dark" ? "dark" : "light",
+          );
+        } catch {}
+        document.documentElement.dataset.marionAgentEmbedded = "true";
+        document.documentElement.dataset.marionAgent = appearance;
+      })();
+      (() => {
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#000000";
         const CUSTOM_THEMES_STORAGE_KEY = "marion-code:themes:v1";
@@ -420,6 +461,19 @@
           setThemeColor(fallbackColor);
         }
       })();
+      (() => {
+        const root = document.documentElement;
+        const appearance = root.dataset.marionAgent;
+        const canvas = { light: "#f5f5f6", soft: "#efede9", dark: "#1a1a1a" }[appearance];
+        if (canvas === undefined) return;
+        delete root.dataset.themeId;
+        delete root.dataset.themeSelected;
+        root.classList.toggle("dark", appearance === "dark");
+        root.style.backgroundColor = canvas;
+        for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+          meta.setAttribute("content", canvas);
+        }
+      })();
     </script>
     <style>
       html,
@@ -456,6 +510,24 @@
       html[data-theme-selected="true"] #boot-shell {
         background: var(--boot-background);
         color: var(--boot-foreground);
+      }
+
+      html[data-marion-agent="dark"] body,
+      html[data-marion-agent="dark"] #boot-shell {
+        background: #1a1a1a;
+        color: #ffffff;
+      }
+
+      html[data-marion-agent="light"] body,
+      html[data-marion-agent="light"] #boot-shell {
+        background: #f5f5f6;
+        color: #141414;
+      }
+
+      html[data-marion-agent="soft"] body,
+      html[data-marion-agent="soft"] #boot-shell {
+        background: #efede9;
+        color: #2e2b27;
       }
 
       #boot-shell-card {
