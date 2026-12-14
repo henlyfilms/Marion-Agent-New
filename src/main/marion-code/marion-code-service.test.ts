@@ -1,4 +1,13 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -168,6 +177,49 @@ describe("MarionCodeService", () => {
     expect(env.MARION_CODE_NO_BROWSER).toBe("true");
     expect(env.MARION_CODE_DEV_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
     expect(Object.keys(env).filter((name) => /^T3(?:CODE)?_/.test(name))).toEqual([]);
+    expect(env.MARION_CODE_ANTIGRAVITY_SIGN_IN_HOME).toBeUndefined();
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("gives the server the Marion Agent provider runtimes and the Gemini folder", async () => {
+    const runtimes = join(dir, "runtimes");
+    mkdirSync(runtimes);
+    const antigravity = join(runtimes, "antigravity");
+    writeFileSync(antigravity, "");
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 0 });
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      launchPath: async () => "/usr/bin:/bin",
+      providerExecutable: (runtime) => (runtime === "antigravity" ? antigravity : join(runtimes, "opencode")),
+      geminiHome: "/home/owner/.gemini",
+    });
+    await Effect.runPromise(service.ensureStarted());
+    const env = fake.environments[0] ?? {};
+    const commands = join(dir, "provider-bin");
+    expect(env.PATH).toBe(`/usr/bin:/bin:${commands}`);
+    expect(readlinkSync(join(commands, "agy"))).toBe(antigravity);
+    expect(existsSync(join(commands, "opencode"))).toBe(false);
+    expect(env.MARION_CODE_ANTIGRAVITY_SIGN_IN_HOME).toBe("/home/owner/.gemini");
+    await Effect.runPromise(service.dispose());
+  });
+
+  it("removes an old runtime link and adds no folder to PATH when no runtime is installed", async () => {
+    const commands = join(dir, "provider-bin");
+    mkdirSync(commands);
+    symlinkSync(join(dir, "gone"), join(commands, "opencode"));
+    const fake = fakeSpawner({ ready: true, exitDelayMs: 0 });
+    const service = new MarionCodeService({
+      dataDir: dir,
+      serverEntryPath: entry,
+      spawner: fake.spawner,
+      launchPath: async () => "/usr/bin:/bin",
+      providerExecutable: () => null,
+    });
+    await Effect.runPromise(service.ensureStarted());
+    expect(fake.environments[0]?.PATH).toBe("/usr/bin:/bin");
+    expect(readdirSync(commands)).toEqual([]);
     await Effect.runPromise(service.dispose());
   });
 

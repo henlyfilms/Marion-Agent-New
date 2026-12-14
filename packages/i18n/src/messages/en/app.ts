@@ -58,7 +58,7 @@ export const messages = defineMessages("app", {
   "app.marionCode.restart": "Restart Marion Code",
   "app.marionCode.backToAgent": "Back to Marion Agent",
   "app.rail.schedule": "Schedule",
-  "app.rail.tasks": "Threads",
+  "app.rail.tasks": "Tasks",
   "app.rail.tasksWaiting": "Threads ({count} waiting on you)",
   "app.rail.sessions": "Sessions",
   "app.rail.workflows": "Workflows",

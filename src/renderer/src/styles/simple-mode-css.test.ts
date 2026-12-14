@@ -68,7 +68,9 @@ describe("Simple mode stylesheet", () => {
     expect(rule(".simple-settings-backdrop[data-closing] .simple-settings-modal")).toContain(
       "simple-modal-exit var(--marion-duration-dismiss) var(--marion-ease-dismiss)",
     );
-    expect(rule(".simple-page-view[data-closing]")).toContain("simple-page-exit");
+    const pageExit = rule(".simple-main-content > .simple-page-view[data-closing]");
+    expect(pageExit).toContain("simple-page-exit");
+    expect(pageExit).toContain("position: absolute");
     expect(uiModeCss).toMatch(
       /@keyframes simple-modal-exit \{\s*to \{\s*opacity: 0;\s*transform: translateY\(12px\) scale\(0\.97\);/,
     );

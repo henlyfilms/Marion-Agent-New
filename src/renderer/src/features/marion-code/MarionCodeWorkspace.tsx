@@ -247,17 +247,19 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
         aria-label={t("app.marionCode.title")}
       >
         <header class="marion-code-topbar">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            class="marion-code-return-button"
-            onClick={marionCode.closeMarionCode}
-          >
-            <ArrowLeft class="marion-code-return-arrow" aria-hidden="true" />
-            <AppLogo variant="production" class="marion-code-return-logo" />
-            <span>{t("app.marionCode.backToAgent")}</span>
-          </Button>
+          <Show when={!frameReady()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="marion-code-return-button"
+              onClick={marionCode.closeMarionCode}
+            >
+              <ArrowLeft class="marion-code-return-arrow" aria-hidden="true" />
+              <AppLogo variant="production" class="marion-code-return-logo" />
+              <span>{t("app.marionCode.backToAgent")}</span>
+            </Button>
+          </Show>
         </header>
         <div class="marion-code-card">
           <Show when={readyUrl()}>

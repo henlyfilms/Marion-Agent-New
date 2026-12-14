@@ -20,15 +20,16 @@ const DESKTOP: ReleaseTarget = {
   changelog: "CHANGELOG.md",
   fragmentDir: FRAGMENT_DIR,
   versionFiles: ["package.json"],
-  next: "commit package.json, CHANGELOG.md and changelog.d; the Release workflow publishes the version when it reaches main (docs/RELEASING.md)",
+  next: "commit package.json, CHANGELOG.md, changelog.d and the What's New file (docs/RELEASING.md)",
 };
 
 const VERSION_FIELD = /("version"\s*:\s*")([^"]*)(")/;
 
 const args = process.argv.slice(2);
 const increment = args.find((arg) => !arg.startsWith("--"));
-if (!isOneOf(["major", "minor", "patch"] as const, increment)) {
-  throw new Error("Usage: bun scripts/prepare-release.ts <major|minor|patch>");
+const exactVersion = args.find((arg) => arg.startsWith("--version="))?.slice("--version=".length);
+if (exactVersion === undefined && !isOneOf(["major", "minor", "patch"] as const, increment)) {
+  throw new Error("Usage: bun scripts/prepare-release.ts <major|minor|patch> | --version=<x.y.z>");
 }
 const target = DESKTOP;
 
@@ -39,7 +40,10 @@ if (versions.some((version) => version !== currentVersion)) {
   throw new Error(`${target.versionFiles.join(" and ")} must have the same version.`);
 }
 const changelog = await readFile(target.changelog, "utf8");
-const nextVersion = bumpVersion(currentVersion, increment);
+const nextVersion =
+  exactVersion === undefined
+    ? bumpVersion(currentVersion, isOneOf(["major", "minor", "patch"] as const, increment) ? increment : "patch")
+    : checkedExactVersion(currentVersion, exactVersion);
 const releaseHeading = `## [${nextVersion}] - ${new Date().toISOString().slice(0, 10)}`;
 if (changelog.includes(`## [${nextVersion}]`)) {
   throw new Error(`${target.changelog} already contains ${nextVersion}`);
@@ -101,6 +105,16 @@ function withVersion(source: string, path: string, version: string): string {
   const next = source.replace(VERSION_FIELD, `$1${version}$3`);
   if (fileVersion(next, path) !== version) throw new Error(`Could not set the version in ${path}.`);
   return next;
+}
+
+function checkedExactVersion(current: string, version: string): string {
+  const parse = (value: string) => /^(\d+)\.(\d+)\.(\d+)$/.exec(value)?.slice(1).map(Number);
+  const next = parse(version);
+  const now = parse(current);
+  if (!next || !now) throw new Error(`Version is not semver: ${version}`);
+  const order = (next[0] ?? 0) - (now[0] ?? 0) || (next[1] ?? 0) - (now[1] ?? 0) || (next[2] ?? 0) - (now[2] ?? 0);
+  if (order <= 0) throw new Error(`Version ${version} must be higher than ${current}.`);
+  return version;
 }
 
 function bumpVersion(version: string, selectedIncrement: Increment): string {

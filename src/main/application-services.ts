@@ -59,6 +59,7 @@ import {
   shell,
   systemPreferences,
 } from "electron";
+import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
@@ -2463,6 +2464,8 @@ export async function createApplicationServices({
     }),
     spawner: spawnElectronMarionCodeServer,
     launchPath: () => Effect.runPromise(agentLaunchPath()),
+    providerExecutable: (runtime) => providerRuntimes.executablePath(runtime),
+    geminiHome: antigravityGeminiHome(process.env),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
       if (status.state === "ready") marionCodeSessions.ready();

@@ -127,6 +127,28 @@ const seedDevReplayInstance = Effect.fn("ProviderInstanceRegistryHydration.seedD
   },
 );
 
+const EMBEDDED_DEFAULT_ON_DRIVERS = ["antigravity", "opencode"].map((driver) =>
+  ProviderDriverKind.make(driver),
+);
+
+export const seedEmbeddedProviderInstances = Effect.fn(
+  "ProviderInstanceRegistryHydration.seedEmbeddedProviderInstances",
+)(function* () {
+  const environment = yield* HostProcess.Environment;
+  if (environment.MARION_CODE_EMBEDDED !== "1") return;
+  const serverSettings = yield* Settings.ServerSettingsService;
+  const configured = (yield* serverSettings.getSettings).providerInstances;
+  for (const driver of EMBEDDED_DEFAULT_ON_DRIVERS) {
+    const instanceId = defaultInstanceIdForDriver(driver);
+    if (Object.hasOwn(configured, instanceId)) continue;
+    yield* serverSettings.updateProviderInstance({
+      operation: "upsert",
+      instanceId,
+      instance: { driver, enabled: true },
+    });
+  }
+});
+
 // A label is display-only, so only kind and config can change what a vault returns.
 const vaultConfigs = (settings: ServerSettings) =>
   Object.entries(settings.secretProviders).map(([id, { kind, config }]) => [id, kind, config]);
@@ -181,6 +203,11 @@ export const layer: Layer.Layer<
     const serverSettings = yield* Settings.ServerSettingsService;
     yield* seedDevReplayInstance().pipe(
       Effect.catchCause((cause) => Effect.logWarning("Dev replay agent unavailable", cause)),
+    );
+    yield* seedEmbeddedProviderInstances().pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not turn on the Marion Agent providers", cause),
+      ),
     );
     // Subscribe before the seed read so saves during registry construction are queued.
     const settingsChanges = yield* serverSettings.subscribeChanges;

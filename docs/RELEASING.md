@@ -257,3 +257,9 @@ The What's New dialog uses edited excerpts of `CHANGELOG.md` in
 `src/renderer/src/features/updates/whats-new-releases.json`. Before a release, add its version, date
 and selected notes there. Put required upgrade steps in `notices`, and the rest in `added`, `changed`
 and `fixed`. The app bundles this text; it reads no network for it.
+
+`bun run ship:local` keeps both files current. Before it builds, it moves the `changelog.d` notes
+into a `CHANGELOG.md` section for the new version and adds that section to What's New with
+`scripts/sync-whats-new.ts`. It stops when there are no notes for the version. A What's New entry
+that is already there for the version stays; edit it by hand to keep only the notes that matter.
+After the install, commit `package.json`, `CHANGELOG.md`, `changelog.d` and the What's New file.

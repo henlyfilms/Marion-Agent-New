@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { mkdir, rm, symlink } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { MarionCodeStatus } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactSecrets, toLogValue } from "@marion/logging";
@@ -28,6 +29,13 @@ export interface MarionCodeConnection {
   readonly token: string;
 }
 
+export type MarionCodeProviderRuntime = "antigravity" | "opencode";
+
+const PROVIDER_COMMANDS: Readonly<Record<string, MarionCodeProviderRuntime>> = {
+  agy: "antigravity",
+  opencode: "opencode",
+};
+
 export type MarionCodeSpawner = (
   entryPath: string,
   args: readonly string[],
@@ -44,6 +52,26 @@ export interface MarionCodeServiceOptions {
   readonly launchPath?: (() => Promise<string | null>) | undefined;
   readonly workingDirectory?: string | undefined;
   readonly stopTimeoutMs?: number | undefined;
+  readonly providerExecutable?: ((runtime: MarionCodeProviderRuntime) => string | null) | undefined;
+  readonly geminiHome?: string | undefined;
+}
+
+export async function linkMarionCodeProviderCommands(
+  directory: string,
+  executable: (runtime: MarionCodeProviderRuntime) => string | null,
+): Promise<string | null> {
+  if (process.platform === "win32") return null;
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  let linked = false;
+  for (const [command, runtime] of Object.entries(PROVIDER_COMMANDS)) {
+    const link = join(directory, command);
+    await rm(link, { force: true });
+    const target = executable(runtime);
+    if (!target || !existsSync(target)) continue;
+    await symlink(target, link);
+    linked = true;
+  }
+  return linked ? directory : null;
 }
 
 export function resolveMarionCodeServerEntry(options: {
@@ -226,6 +254,17 @@ export class MarionCodeService {
     }
   }
 
+  async #providerCommandDirectory(): Promise<string | null> {
+    const executable = this.#options.providerExecutable;
+    if (!executable) return null;
+    try {
+      return await linkMarionCodeProviderCommands(join(this.#options.dataDir, "provider-bin"), executable);
+    } catch (error) {
+      logger.warn("Could not link the Marion Agent provider runtimes for Marion Code.", toLogValue(error));
+      return null;
+    }
+  }
+
   async #waitForPreviousExit(): Promise<void> {
     const pending = this.#exiting;
     if (!pending) return;
@@ -288,6 +327,7 @@ export class MarionCodeService {
     this.#setStatus({ state: "starting", url: null, error: null });
 
     const launchPath = await this.#resolveLaunchPath();
+    const providerCommands = await this.#providerCommandDirectory();
     if (generation !== this.#generation || this.#disposing) {
       return { ...this.#status };
     }
@@ -320,9 +360,12 @@ export class MarionCodeService {
       this.#options.dataDir,
       "--no-browser",
     ];
+    const basePath = launchPath ?? process.env.PATH;
+    const path = [basePath, providerCommands].filter((entry) => entry).join(delimiter);
     const env: NodeJS.ProcessEnv = {
       ...withoutLegacyMarionCodeVariables(process.env),
-      ...(launchPath ? { PATH: launchPath } : {}),
+      ...(path ? { PATH: path } : {}),
+      ...(this.#options.geminiHome ? { MARION_CODE_ANTIGRAVITY_SIGN_IN_HOME: this.#options.geminiHome } : {}),
       MARION_CODE_EMBEDDED: "1",
       MARION_CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       MARION_CODE_DEV_AUTH_TOKEN: token,

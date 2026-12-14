@@ -189,8 +189,9 @@ Read the instruction file for each directory you change.
 | [src/preload/AGENTS.md](src/preload/AGENTS.md) | Preload bridge and payload decoding |
 | [packages/ui/AGENTS.md](packages/ui/AGENTS.md) | Shared SolidJS controls and feature components |
 
-Write release notes in a new `changelog.d/<branch>.md` file, not in `CHANGELOG.md`. The app shows
-them in What's New.
+Write release notes in a new `changelog.d/<branch>.md` file, not in `CHANGELOG.md`, for every change
+the owner can see. `bun run ship:local` moves them into `CHANGELOG.md` and What's New and stops
+when they are missing (docs/RELEASING.md#whats-new).
 
 ## Pull requests
 

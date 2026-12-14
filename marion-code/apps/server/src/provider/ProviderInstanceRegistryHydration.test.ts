@@ -8,6 +8,7 @@ import {
   type ServerSettings,
 } from "@marion-code/contracts";
 import { it as effectIt } from "@effect/vitest";
+import * as HostProcess from "@marion-code/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -17,6 +18,7 @@ import { ServerSettingsService } from "../serverSettings.ts";
 import {
   deriveProviderInstanceConfigMap,
   layerSettingsWatcher,
+  seedEmbeddedProviderInstances,
 } from "./ProviderInstanceRegistryHydration.ts";
 import { ProviderInstanceRegistryMutator } from "./ProviderInstanceRegistryMutator.ts";
 
@@ -107,5 +109,60 @@ describe("layerSettingsWatcher", () => {
         yield* change(yield* settings.updateSettings({ secretProviders: provider("Renamed") }));
         expect(reloads()).toBe(1);
       }).pipe(Effect.scoped, Effect.provide(ServerSettingsService.layerTest())),
+  );
+});
+
+describe("seedEmbeddedProviderInstances", () => {
+  const antigravity = ProviderInstanceId.make("antigravity");
+  const opencode = ProviderInstanceId.make("opencode");
+
+  effectIt.effect("turns Antigravity and OpenCode on inside Marion Agent", () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettingsService;
+      yield* seedEmbeddedProviderInstances();
+      const instances = (yield* settings.getSettings).providerInstances;
+      expect(instances[antigravity]).toEqual({
+        driver: ProviderDriverKind.make("antigravity"),
+        enabled: true,
+      });
+      expect(instances[opencode]).toEqual({
+        driver: ProviderDriverKind.make("opencode"),
+        enabled: true,
+      });
+    }).pipe(
+      Effect.provideService(HostProcess.Environment, { MARION_CODE_EMBEDDED: "1" }),
+      Effect.provide(ServerSettingsService.layerTest()),
+    ),
+  );
+
+  effectIt.effect("keeps a provider the user turned off", () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettingsService;
+      yield* settings.updateProviderInstance({
+        operation: "upsert",
+        instanceId: opencode,
+        instance: { driver: ProviderDriverKind.make("opencode"), enabled: false },
+      });
+      yield* seedEmbeddedProviderInstances();
+      const instances = (yield* settings.getSettings).providerInstances;
+      expect(instances[opencode]?.enabled).toBe(false);
+      expect(instances[antigravity]?.enabled).toBe(true);
+    }).pipe(
+      Effect.provideService(HostProcess.Environment, { MARION_CODE_EMBEDDED: "1" }),
+      Effect.provide(ServerSettingsService.layerTest()),
+    ),
+  );
+
+  effectIt.effect("changes nothing outside Marion Agent", () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettingsService;
+      yield* seedEmbeddedProviderInstances();
+      const instances = (yield* settings.getSettings).providerInstances;
+      expect(instances[antigravity]).toBeUndefined();
+      expect(instances[opencode]).toBeUndefined();
+    }).pipe(
+      Effect.provideService(HostProcess.Environment, {}),
+      Effect.provide(ServerSettingsService.layerTest()),
+    ),
   );
 });

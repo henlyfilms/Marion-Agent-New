@@ -242,5 +242,5 @@ export const messages = defineMessages("conversation", {
   "conversation.tasks.state.running": "Working",
   "conversation.tasks.state.waitingApproval": "Waiting for your approval",
   "conversation.tasks.state.waitingAnswer": "Waits for you",
-  "conversation.tasks.title": "Threads",
+  "conversation.tasks.title": "Tasks",
 });

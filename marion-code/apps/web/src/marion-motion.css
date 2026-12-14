@@ -290,3 +290,85 @@
     animation: none;
   }
 }
+
+.settings-nav-slider [data-settings-section] {
+  position: relative;
+  z-index: 1;
+}
+
+.settings-nav-slider [data-settings-section][data-active="true"] {
+  background-color: transparent;
+}
+
+.settings-nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--control-radius);
+  background-color: var(--sidebar-row-selected);
+  box-shadow: inset 0 0 0 1px var(--ma-border-strong, transparent);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+
+.settings-nav-indicator[data-visible="true"] {
+  opacity: 1;
+}
+
+.settings-nav-indicator[data-animate="true"] {
+  transition:
+    transform 320ms var(--mc-ease-ios),
+    opacity var(--mc-dur-control) var(--mc-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-nav-indicator[data-animate="true"] {
+    transition: none;
+  }
+}
+
+@keyframes mc-skeleton-reveal {
+  0%,
+  65% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+[data-slot="skeleton"] {
+  animation: mc-skeleton-reveal 340ms linear both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="skeleton"] {
+    animation:
+      mc-skeleton-reveal 340ms linear both,
+      skeleton 2.4s 340ms infinite;
+  }
+}
+
+@keyframes mc-page-enter {
+  from {
+    opacity: 0.001;
+    translate: 0 6px;
+  }
+}
+
+:is([data-workspace-area="issues"], [data-workspace-area="pull-requests"]) {
+  animation: mc-page-enter var(--mc-dur-panel) var(--mc-ease-ios) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-workspace-area="issues"], [data-workspace-area="pull-requests"]) {
+    animation: none;
+  }
+}
+
+.dialog-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

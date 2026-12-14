@@ -52,6 +52,10 @@ import {
 } from "../../textGeneration/AntigravityTextGeneration.ts";
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
+import {
+  ANTIGRAVITY_HOST_SIGN_IN_HOME_ENV,
+  importHostAntigravitySignIn,
+} from "../antigravityHostSignIn.ts";
 import { isLauncherExecutable } from "../localBinaryProbe.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
 import * as AntigravityUsage from "./AntigravityUsage.ts";
@@ -1160,6 +1164,33 @@ export const AntigravityDriver: ProviderDriver<
           }),
       ),
     );
+    const importedHostSignIn = yield* importHostAntigravitySignIn({
+      hostGeminiHome: processEnvironment[ANTIGRAVITY_HOST_SIGN_IN_HOME_ENV],
+      profileDirectory,
+      authMethod: auth.authMethod,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    if (importedHostSignIn) {
+      yield* authFlow
+        .withProcess(
+          Effect.void,
+          Effect.gen(function* () {
+            const runtime = yield* makeDisposableRuntime({});
+            const started = yield* runtime.start();
+            yield* publishCatalog(started, runtime);
+          }).pipe(Effect.scoped),
+        )
+        .pipe(
+          Effect.scoped,
+          Effect.timeout("3 minutes"),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not check the Marion Agent sign-in for Antigravity.", cause),
+          ),
+          Effect.forkIn(driverScope),
+        );
+    }
     // The alias requests the model the picker shows as the default. The manifest default covers a
     // snapshot that has no default yet.
     const defaultModel = Effect.all([provider.snapshot.getSnapshot, currentCatalog]).pipe(

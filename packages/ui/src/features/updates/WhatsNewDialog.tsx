@@ -148,7 +148,10 @@ function WhatsNewBody(props: {
   const { t } = useText();
   const sections = createMemo((): readonly WhatsNewSection[] => {
     if (props.releases.length <= 1) return [{ release: null, ...summarizeWhatsNew(props.releases) }];
-    return props.releases.map((release) => ({ release, ...summarizeWhatsNew([release]) }));
+    return props.releases.map((release, index) => ({
+      release: index === 0 ? null : release,
+      ...summarizeWhatsNew([release]),
+    }));
   });
   const empty = () => sections().every((section) => section.notices.length === 0 && section.groups.length === 0);
   const fades = createScrollFades();

@@ -11,6 +11,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { useClosedViewStore } from "./closedViewStore";
 import { m } from "./i18n/messages";
 import { resolveStorage } from "./lib/storage";
+import { isMarionAgentEmbedded } from "./lib/marionAgentHostBridge";
 import type { LinkedThreadTarget } from "@marion-code/client-runtime/linked-thread";
 import { sourceControlClients } from "@marion-code/client-runtime/source-control-clients";
 import {
@@ -330,7 +331,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
 };
 
 const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
-  inlineOpen: true,
+  inlineOpen: !isMarionAgentEmbedded(),
   popoverOpen: false,
 };
 

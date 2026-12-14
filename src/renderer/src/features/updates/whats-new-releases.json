@@ -1,5 +1,44 @@
 [
   {
+    "version": "0.81.24",
+    "date": "2026-12-13",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Marion Code is built in. Select Code in the Simple sidebar or the Marion Code button in the rail to switch to it, and select Back to Marion Agent in its sidebar to come back.",
+          "Sessions that your bots run show in Marion Code while they run.",
+          "Gemini and local Ollama models can work in Marion Code next to Claude and Codex.",
+          "Simple mode has the same side panel tabs as Advanced mode, plus a Linux computer tab with a live view and a Builder models tab for default models and effort.",
+          "Click an agent on the Stats page to see its own providers, models and usage.",
+          "A light and dark mode button next to your name, a Hidden folder for hidden bots, and a + menu for a new bot, channel or folder.",
+          "When memory is high, the memory strip has a Send anyway button, and Settings › General has a switch to never pause work for memory."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Marion Code uses the same colors and theme as Marion Agent, opens at once and no longer shows T3 Code links or apps.",
+          "Tasks, Sessions and Code are one switch on one line in Simple mode.",
+          "The light bulb is now a Changelog gift button that opens the full changelog.",
+          "Marion Code Settings has a sliding selection outline, and Pull requests and Issues fade in smoothly.",
+          "What's New now gets the notes of every version you install."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Closing the Marion Code sidebar no longer opens the thread details panel.",
+          "The Tasks page opens without a glitchy blur.",
+          "Memory pauses new work only when memory pressure is very high, not during normal use of cloud bots.",
+          "You can drag the window by the memory strip, and a right-click no longer opens the inspector.",
+          "Side panel tabs, the Simple and Advanced switch and the sidebar resize move smoothly without jumps."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.81.13",
     "date": "2026-12-03",
     "notices": [

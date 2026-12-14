@@ -176,7 +176,7 @@ export const MCP_APPS: readonly McpApp[] = [
       msg(
         "Add marion-code under mcp_servers in ~/.hermes/config.yaml, with the URL and auth: oauth.",
       ),
-      msg("Run hermes mcp login t3code."),
+      msg("Run hermes mcp login marion-code."),
     ],
     note: msg("On a remote host, paste the final URL back when asked."),
     docs: "https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp",

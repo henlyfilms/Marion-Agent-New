@@ -1,6 +1,7 @@
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 
 import { AndroidIcon, AppleIcon } from "../Icons";
+import { isMarionAgentEmbedded } from "../../lib/marionAgentHostBridge";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { QRCodeSvg } from "../ui/qr-code";
@@ -26,6 +27,7 @@ export function MobileAppSettingsRow() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
+  if (isMarionAgentEmbedded()) return null;
   return (
     <SettingsRow
       {...searchableSetting("mobile-app")}

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -73,10 +73,23 @@ if (process.platform !== "darwin" || process.arch !== "arm64") {
   throw new Error("The local build installs the Apple silicon macOS app only.");
 }
 
+function prepareReleaseNotes(version: string): void {
+  const waiting = readdirSync("changelog.d").some((name) => name.endsWith(".md") && name !== "README.md");
+  const hasSection = () => readFileSync("CHANGELOG.md", "utf8").includes(`## [${version}]`);
+  if (waiting && !hasSection()) run("bun", ["scripts/prepare-release.ts", `--version=${version}`]);
+  if (!hasSection()) {
+    throw new Error(
+      `Write the release notes for ${version} in changelog.d/ first. See docs/RELEASING.md#release-notes.`,
+    );
+  }
+  run("bun", ["scripts/sync-whats-new.ts", `--version=${version}`]);
+}
+
 const version = nextVersion();
 const skipBuild = process.argv.includes("--install-only");
 logger.info(`Building Marion Agent ${version} on this Mac.`);
 if (!skipBuild) {
+  prepareReleaseNotes(version);
   run("bun", ["run", "voice:prepare-runtime"]);
   run("bun", ["run", "prepare:cua-driver"]);
   run("bun", ["run", "marion-code:stage", "--rebuild"]);
@@ -104,3 +117,4 @@ if (existsSync(INSTALLED_APP)) {
 run("ditto", [BUILT_APP, INSTALLED_APP]);
 run("open", [INSTALLED_APP]);
 logger.info(`Installed Marion Agent ${version} in /Applications and opened it.`);
+if (!skipBuild) logger.info("Commit package.json, CHANGELOG.md, changelog.d and the What's New file.");

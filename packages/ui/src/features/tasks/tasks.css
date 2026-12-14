@@ -353,13 +353,14 @@ html.panel-resizing .tasks-page-side {
   color: var(--marion-accent-text);
   font-family: "Bradley Hand", "Noteworthy", "Segoe Print", cursive;
   font-size: var(--tasks-page-empty-hand-size);
-  clip-path: inset(-0.4em 100% -0.4em -0.2em);
-  animation: tasks-page-empty-write 640ms linear 500ms forwards;
+  animation: tasks-page-empty-write var(--marion-duration-overlay) var(--marion-ease-out) var(--marion-duration-fast)
+    both;
 }
 
 @keyframes tasks-page-empty-write {
-  to {
-    clip-path: inset(-0.4em -0.2em -0.4em -0.2em);
+  from {
+    opacity: 0;
+    translate: 0 4px;
   }
 }
 
@@ -419,7 +420,6 @@ html.panel-resizing .tasks-page-side {
   transition:
     transform 760ms var(--marion-ease-out),
     opacity 600ms var(--marion-ease-out),
-    filter 600ms var(--marion-ease-out),
     translate 600ms var(--marion-ease-out);
   animation: tasks-page-empty-arrive 620ms var(--marion-ease-out) both;
 }
@@ -427,15 +427,12 @@ html.panel-resizing .tasks-page-side {
 @keyframes tasks-page-empty-arrive {
   from {
     opacity: 0;
-    filter: blur(4px);
-    translate: 0 10px;
-    scale: 0.97;
+    translate: 0 8px;
   }
 }
 
 .tasks-page-empty-row[data-age="3"] {
   opacity: 0;
-  filter: blur(3px);
   translate: 0 -8px;
 }
 
@@ -462,7 +459,6 @@ html.panel-resizing .tasks-page-side {
   }
 
   .tasks-page-empty-word {
-    clip-path: none;
     animation: none;
   }
 

@@ -68,6 +68,7 @@ import {
   useHasSecretProvidersEnvironment,
 } from "./useAvailableSettingsSearchItems";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
+import { SettingsNavIndicator } from "./SettingsNavIndicator";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 
 const SnapShotIcon = createLucideIcon("snap-shot", [
@@ -146,6 +147,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const currentHash = useLocation({ select: (location) => location.hash });
   const activePath = SETTINGS_DETAIL_PAGE_PARENTS[pathname] ?? pathname;
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const settingsNavRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   // Below md the nav is an icon rail; searching expands it over the page.
   const [compactSearchOpen, setCompactSearchOpen] = useState(false);
@@ -414,7 +416,12 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                     </SidebarMenuItem>
                   </SidebarMenu>
                 )}
-                <div onKeyDown={handleSettingsSectionKeyDown} className="flex flex-col gap-4">
+                <div
+                  ref={settingsNavRef}
+                  onKeyDown={handleSettingsSectionKeyDown}
+                  className="settings-nav-slider relative flex flex-col gap-4"
+                >
+                  <SettingsNavIndicator containerRef={settingsNavRef} activePath={activePath} />
                   {navGroups.map((group, index) => (
                     <div
                       key={group.heading}

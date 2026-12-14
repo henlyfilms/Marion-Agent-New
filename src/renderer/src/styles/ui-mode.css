@@ -1526,7 +1526,9 @@
   pointer-events: none;
 }
 
-.simple-page-view[data-closing] {
+.simple-main-content > .simple-page-view[data-closing] {
+  position: absolute;
+  inset: 0;
   animation: simple-page-exit var(--marion-duration-dismiss) var(--marion-ease-dismiss) both;
 }
 
