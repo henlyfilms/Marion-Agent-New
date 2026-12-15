@@ -26,6 +26,10 @@
     "./server/AcpRegistryRuntimeCoordinator": {
       "types": "./src/server/AcpRegistryRuntimeCoordinator.ts",
       "import": "./src/server/AcpRegistryRuntimeCoordinator.ts"
+    },
+    "./server/opencodeAcp": {
+      "types": "./src/server/opencodeAcp.ts",
+      "import": "./src/server/opencodeAcp.ts"
     }
   },
   "scripts": {

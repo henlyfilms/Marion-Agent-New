@@ -191,6 +191,20 @@ export const VcsRemoveWorktreeInput = Schema.Struct({
 });
 export type VcsRemoveWorktreeInput = typeof VcsRemoveWorktreeInput.Type;
 
+export const VcsMergeWorktreeInput = Schema.Struct({
+  cwd: NonBlankString,
+  path: NonBlankString,
+  baseRefName: GitRefName,
+});
+export type VcsMergeWorktreeInput = typeof VcsMergeWorktreeInput.Type;
+
+export const VcsDiscardWorktreeInput = Schema.Struct({
+  cwd: NonBlankString,
+  path: NonBlankString,
+  discardChanges: Schema.optional(Schema.Boolean),
+});
+export type VcsDiscardWorktreeInput = typeof VcsDiscardWorktreeInput.Type;
+
 export const VcsCreateRefInput = Schema.Struct({
   cwd: NonBlankString,
   refName: GitRefName,
@@ -328,6 +342,26 @@ export const VcsCreateWorktreeResult = Schema.Struct({
 });
 export type VcsCreateWorktreeResult = typeof VcsCreateWorktreeResult.Type;
 
+export const VcsMergeWorktreeOutcome = Schema.Literals([
+  "merged",
+  "fast_forward",
+  "already_merged",
+]);
+export type VcsMergeWorktreeOutcome = typeof VcsMergeWorktreeOutcome.Type;
+
+export const VcsMergeWorktreeResult = Schema.Struct({
+  baseRefName: GitRefName,
+  mergedRefName: GitRefName,
+  commitSha: TrimmedNonEmptyStringSchema,
+  outcome: VcsMergeWorktreeOutcome,
+});
+export type VcsMergeWorktreeResult = typeof VcsMergeWorktreeResult.Type;
+
+export const VcsDiscardWorktreeResult = Schema.Struct({
+  deletedRefName: Schema.NullOr(GitRefName),
+});
+export type VcsDiscardWorktreeResult = typeof VcsDiscardWorktreeResult.Type;
+
 export const GitResolvePullRequestResult = Schema.Struct({
   pullRequest: GitResolvedPullRequest,
 });
@@ -419,6 +453,35 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
   override get message(): string {
     const reason = this.reason === undefined ? "" : ` (${this.reason})`;
     return `Git command failed in ${this.operation} (${this.cwd}): ${this.detail}${reason}`;
+  }
+}
+
+export const VcsWorktreeLifecycleFailureReason = Schema.Literals([
+  "merge_conflict",
+  "base_dirty",
+  "base_missing",
+  "same_branch",
+  "worktree_dirty",
+  "worktree_detached",
+  "not_a_worktree",
+]);
+export type VcsWorktreeLifecycleFailureReason = typeof VcsWorktreeLifecycleFailureReason.Type;
+
+export class VcsWorktreeLifecycleError extends Schema.TaggedError<VcsWorktreeLifecycleError>()(
+  "VcsWorktreeLifecycleError",
+  {
+    operation: Schema.String,
+    reason: VcsWorktreeLifecycleFailureReason,
+    cwd: Schema.String,
+    refName: Schema.optional(Schema.String),
+    baseRefName: Schema.optional(Schema.String),
+    files: Schema.Array(Schema.String),
+    fileCount: NonNegativeInt,
+    detail: Schema.String,
+  },
+) {
+  override get message(): string {
+    return this.detail;
   }
 }
 

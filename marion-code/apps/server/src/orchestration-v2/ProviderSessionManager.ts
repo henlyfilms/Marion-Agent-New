@@ -92,6 +92,7 @@ import {
 } from "@marion-code/provider-core/server/subagentProjection";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ThreadHostLaunchOptions from "./ThreadHostLaunchOptions.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -565,6 +566,32 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
+      const hostLaunchOptions = yield* Effect.serviceOption(
+        ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
+      );
+      const withHostMcpServers = Effect.fn("ProviderSessionManagerV2.withHostMcpServers")(
+        function* (
+          threadId: ThreadId,
+          providerInstanceId: ProviderInstanceId,
+          tools: McpProviderSessionTools,
+        ) {
+          if (Option.isNone(hostLaunchOptions)) return tools;
+          const options = yield* hostLaunchOptions.value.get(threadId);
+          if (options?.mcpServers === undefined) return tools;
+          const adapter = yield* registry.get(providerInstanceId).pipe(Effect.option);
+          if (Option.isNone(adapter)) return tools;
+          const host = ThreadHostLaunchOptions.hostMcpServers(
+            ThreadHostLaunchOptions.hostLaunchOptionsForDriver(adapter.value.driver, options),
+          );
+          if (host.length === 0) return tools;
+          const hostNames = new Set(host.map((server) => server.name));
+          const servers = [
+            ...tools.servers.filter((server) => !hostNames.has(server.name)),
+            ...host,
+          ].toSorted((left, right) => left.name.localeCompare(right.name));
+          return agentTools(servers, tools.disabledSkills);
+        },
+      );
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -764,8 +791,20 @@ export const layerWithOptions = (
                 const {
                   browser: browserToolsAvailable,
                   device: deviceToolsAvailable,
-                  tools,
+                  tools: settingsTools,
                 } = yield* agentAccessSettings(threadId);
+                const tools = yield* withHostMcpServers(
+                  threadId,
+                  providerInstanceId,
+                  settingsTools,
+                ).pipe(
+                  Effect.catch((cause) =>
+                    Effect.logWarning(
+                      "Could not read the thread's host MCP servers; the session starts without them.",
+                      { threadId, cause },
+                    ).pipe(Effect.as(settingsTools)),
+                  ),
+                );
                 const capabilities = new Set<
                   import("../mcp/McpInvocationContext.ts").McpCapability
                 >(["orchestration", "worktree", "pull-requests", "issues"]);

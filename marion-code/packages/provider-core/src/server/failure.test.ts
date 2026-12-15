@@ -284,3 +284,94 @@ it.effect("keys terminal failure items by provider turn across retries and fallb
     assert.equal(firstAttempt.ordinal, 101);
   }).pipe(Effect.provide(IdAllocator.layer)),
 );
+
+it("keeps the provider's own error text as a redacted detail beside a curated message", () => {
+  const failure = makeProviderFailure({
+    cause: {
+      _tag: "ProviderAdapterTurnStartError",
+      cause: {
+        _tag: "AcpProcessExitedError",
+        code: 1,
+        stderr: "fatal: model gateway refused api_key=key-secret\nBearer bearer-secret",
+      },
+    },
+    class: "provider_error",
+  });
+
+  assert.include(failure.message, "provider process exited with code 1");
+  assert.include(failure.detail ?? "", "model gateway refused");
+  assert.notInclude(failure.detail ?? "", "key-secret");
+  assert.notInclude(failure.detail ?? "", "bearer-secret");
+  assert.equal(failure.kind, "other");
+});
+
+it("keeps cause text out of the detail when the caller chose the message", () => {
+  const failure = makeProviderFailure({
+    cause: { _tag: "GitCommandError", detail: "fatal: private git diagnostic" },
+    message: "The thread's worktree is missing.",
+    class: "provider_error",
+  });
+
+  assert.isUndefined(failure.detail);
+});
+
+it("bounds the provider error detail", () => {
+  const failure = makeProviderFailure({
+    message: "Provider failed.",
+    detail: "x".repeat(10_000),
+    class: "provider_error",
+  });
+  assert.isAtMost(failure.detail?.length ?? 0, 2_000);
+});
+
+it("omits the detail when it repeats the message", () => {
+  const failure = makeProviderFailure({ message: "Model not found.", detail: "Model not found." });
+  assert.isUndefined(failure.detail);
+});
+
+it("sorts failures into usage limit, sign-in, missing CLI and other", () => {
+  assert.equal(
+    makeProviderFailure({ class: "usage_limit", message: "Limit reached." }).kind,
+    "usage_limit",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", message: "You have hit your usage limit." })
+      .kind,
+    "usage_limit",
+  );
+  assert.equal(
+    makeProviderFailure({
+      class: "provider_error",
+      cause: { _tag: "AcpRequestError", code: -32000, errorMessage: "Authentication required" },
+    }).kind,
+    "auth",
+  );
+  assert.equal(
+    makeProviderFailure({
+      class: "provider_error",
+      code: "-32000",
+      message: "Missing Authentication header",
+    }).kind,
+    "auth",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", message: "Invalid API key · Please run /login" })
+      .kind,
+    "auth",
+  );
+  assert.equal(
+    makeProviderFailure({
+      class: "transport_error",
+      cause: {
+        _tag: "AcpSpawnError",
+        command: "opencode",
+        cause: { code: "ENOENT", syscall: "spawn opencode", message: "spawn opencode ENOENT" },
+      },
+    }).kind,
+    "missing_cli",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", message: "The model returned no answer." }).kind,
+    "other",
+  );
+});

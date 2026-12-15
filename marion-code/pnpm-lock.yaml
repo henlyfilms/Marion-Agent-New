@@ -388,6 +388,9 @@ importers:
       '@marion-code/provider-muse':
         specifier: workspace:*
         version: link:../../packages/provider-muse
+      '@marion-code/provider-ollama':
+        specifier: workspace:*
+        version: link:../../packages/provider-ollama
       '@marion-code/provider-opencode':
         specifier: workspace:*
         version: link:../../packages/provider-opencode
@@ -891,6 +894,9 @@ importers:
       '@marion-code/provider-muse':
         specifier: workspace:*
         version: link:../provider-muse
+      '@marion-code/provider-ollama':
+        specifier: workspace:*
+        version: link:../provider-ollama
       '@marion-code/provider-opencode':
         specifier: workspace:*
         version: link:../provider-opencode
@@ -1250,6 +1256,46 @@ importers:
       effect:
         specifier: 4.2.0
         version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))(redis@6.4.0(@opentelemetry/api@1.10.0))
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.64.1)(typescript@6.0.3)(yaml@2.9.1)
+      '@marion-code/provider-testing':
+        specifier: workspace:*
+        version: link:../provider-testing
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      vite-plus:
+        specifier: 1.9.0
+        version: 1.9.0(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.64.1)(typescript@6.0.3)(yaml@2.9.1)
+
+  packages/provider-ollama:
+    dependencies:
+      '@marion-code/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@marion-code/provider-acp':
+        specifier: workspace:*
+        version: link:../provider-acp
+      '@marion-code/provider-acp-registry':
+        specifier: workspace:*
+        version: link:../provider-acp-registry
+      '@marion-code/provider-core':
+        specifier: workspace:*
+        version: link:../provider-core
+      '@marion-code/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
+      effect-acp:
+        specifier: workspace:*
+        version: link:../effect-acp
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.0

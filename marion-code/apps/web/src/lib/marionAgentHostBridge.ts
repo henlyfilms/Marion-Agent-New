@@ -2,6 +2,11 @@ export type MarionAgentHostIncomingMessage =
   | { readonly type: "marion-code:set-theme"; readonly appearance: "light" | "soft" | "dark" }
   | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
   | {
+      readonly type: "marion-code:open-thread";
+      readonly workspaceRoot: string;
+      readonly threadId: string;
+    }
+  | {
       readonly type: "marion-code:pick-folder-result";
       readonly requestId: string;
       readonly path: string | null;
@@ -27,13 +32,26 @@ export type MarionAgentHostOutgoingMessage =
     }
   | { readonly type: "marion-code:open-external"; readonly url: string };
 
+export type MarionAgentOpenRequest =
+  | { readonly kind: "workspace"; readonly workspaceRoot: string }
+  | { readonly kind: "thread"; readonly workspaceRoot: string; readonly threadId: string };
+
+export const MARION_AGENT_HOST_ORIGIN_PARAM = "hostOrigin";
+
+const MAX_WORKSPACE_ROOT_LENGTH = 4096;
+const MAX_THREAD_ID_LENGTH = 512;
+const MARION_AGENT_APP_ORIGIN = "marion-app://app";
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 const pendingFolderPicks = new Map<string, (path: string | null) => void>();
-const workspaceListeners = new Set<(workspaceRoot: string) => void>();
+const openRequestListeners = new Set<(request: MarionAgentOpenRequest) => void>();
 const themeListeners = new Set<(appearance: "light" | "soft" | "dark") => void>();
-const queuedWorkspaces: string[] = [];
+const queuedOpenRequests: MarionAgentOpenRequest[] = [];
 let bridgeInstalled = false;
 let pickSequence = 0;
 let toggleShortcut: ToggleShortcut | null = null;
+let resolvedHostOrigin: string | null | undefined;
+let unknownHostOriginReported = false;
 
 function defaultToggleShortcut(): ToggleShortcut {
   const mac = typeof navigator !== "undefined" && navigator.platform.toLowerCase().includes("mac");
@@ -82,60 +100,168 @@ export function isMarionAgentEmbedded(): boolean {
   }
 }
 
-export function postToMarionAgentHost(message: MarionAgentHostOutgoingMessage): void {
-  if (typeof window === "undefined" || window.parent === window) return;
-  window.parent.postMessage(message, "*");
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function boundedText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length === 0 || trimmed.length > maxLength ? null : trimmed;
+}
+
+export function isAllowedMarionAgentHostOrigin(origin: string): boolean {
+  if (origin === MARION_AGENT_APP_ORIGIN) return true;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === "http:" &&
+    LOOPBACK_HOSTNAMES.has(parsed.hostname) &&
+    parsed.origin === origin
+  );
+}
+
+export function resolveMarionAgentHostOrigin(input: {
+  readonly ancestorOrigins: ArrayLike<string> | undefined;
+  readonly search: string;
+}): string | null {
+  const declared = new URLSearchParams(input.search).get(MARION_AGENT_HOST_ORIGIN_PARAM);
+  const parent = input.ancestorOrigins === undefined ? undefined : input.ancestorOrigins[0];
+  if (input.ancestorOrigins !== undefined && parent === undefined) return null;
+  if (parent !== undefined && declared !== null && declared !== parent) return null;
+  const origin = parent ?? declared;
+  return origin !== null && isAllowedMarionAgentHostOrigin(origin) ? origin : null;
+}
+
+export function parseMarionAgentHostMessage(data: unknown): MarionAgentHostIncomingMessage | null {
+  if (!isRecord(data) || typeof data.type !== "string") return null;
+  switch (data.type) {
+    case "marion-code:set-theme": {
+      const appearance = data.appearance;
+      if (appearance !== "light" && appearance !== "soft" && appearance !== "dark") return null;
+      return { type: "marion-code:set-theme", appearance };
+    }
+    case "marion-code:open-workspace": {
+      const workspaceRoot = boundedText(data.workspaceRoot, MAX_WORKSPACE_ROOT_LENGTH);
+      return workspaceRoot === null ? null : { type: "marion-code:open-workspace", workspaceRoot };
+    }
+    case "marion-code:open-thread": {
+      const workspaceRoot = boundedText(data.workspaceRoot, MAX_WORKSPACE_ROOT_LENGTH);
+      const threadId = boundedText(data.threadId, MAX_THREAD_ID_LENGTH);
+      if (workspaceRoot === null || threadId === null) return null;
+      return { type: "marion-code:open-thread", workspaceRoot, threadId };
+    }
+    case "marion-code:pick-folder-result": {
+      if (typeof data.requestId !== "string" || data.requestId.length === 0) return null;
+      const path = data.path;
+      return {
+        type: "marion-code:pick-folder-result",
+        requestId: data.requestId,
+        path: typeof path === "string" && path.length > 0 ? path : null,
+      };
+    }
+    case "marion-code:focus":
+      return { type: "marion-code:focus" };
+    case "marion-code:set-toggle-shortcut": {
+      const shortcut = parseToggleShortcut(data.shortcut);
+      return shortcut === null ? null : { type: "marion-code:set-toggle-shortcut", shortcut };
+    }
+    default:
+      return null;
+  }
+}
+
+export function parseMarionAgentStartupOpenRequest(search: string): MarionAgentOpenRequest | null {
+  const params = new URLSearchParams(search);
+  const workspaceRoot = boundedText(params.get("openWorkspace"), MAX_WORKSPACE_ROOT_LENGTH);
+  if (workspaceRoot === null) return null;
+  const rawThreadId = params.get("openThread");
+  if (rawThreadId === null) return { kind: "workspace", workspaceRoot };
+  const threadId = boundedText(rawThreadId, MAX_THREAD_ID_LENGTH);
+  return threadId === null
+    ? { kind: "workspace", workspaceRoot }
+    : { kind: "thread", workspaceRoot, threadId };
+}
+
+function marionAgentHostOrigin(): string | null {
+  if (resolvedHostOrigin !== undefined) return resolvedHostOrigin;
+  if (typeof window === "undefined" || window.parent === window) return null;
+  const ancestorOrigins: ArrayLike<string> | undefined = window.location.ancestorOrigins;
+  resolvedHostOrigin = resolveMarionAgentHostOrigin({
+    ancestorOrigins,
+    search: window.location.search,
+  });
+  return resolvedHostOrigin;
+}
+
+export function postToMarionAgentHost(message: MarionAgentHostOutgoingMessage): boolean {
+  if (typeof window === "undefined" || window.parent === window) return false;
+  const origin = marionAgentHostOrigin();
+  if (origin === null) {
+    if (!unknownHostOriginReported) {
+      unknownHostOriginReported = true;
+      console.warn(
+        "[marion-agent-bridge] The host origin is unknown. Messages to the host are not sent.",
+        { type: message.type },
+      );
+    }
+    return false;
+  }
+  window.parent.postMessage(message, origin);
+  return true;
+}
+
+function deliverOpenRequest(request: MarionAgentOpenRequest): void {
+  if (openRequestListeners.size === 0) {
+    queuedOpenRequests.push(request);
+    return;
+  }
+  for (const listener of openRequestListeners) {
+    listener(request);
+  }
 }
 
 export function installMarionAgentHostBridge(): void {
   if (bridgeInstalled || typeof window === "undefined") return;
   bridgeInstalled = true;
 
-  try {
-    const initialWorkspace = new URLSearchParams(window.location.search)
-      .get("openWorkspace")
-      ?.trim();
-    if (initialWorkspace) {
-      queuedWorkspaces.push(initialWorkspace);
-    }
-  } catch {}
+  const startupRequest = parseMarionAgentStartupOpenRequest(window.location.search);
+  if (startupRequest !== null) queuedOpenRequests.push(startupRequest);
 
   window.addEventListener("message", (event: MessageEvent) => {
-    if (event.source !== window.parent) return;
-    if (!isRecord(event.data) || typeof event.data.type !== "string") return;
+    if (event.source !== window.parent || window.parent === window) return;
+    const hostOrigin = marionAgentHostOrigin();
+    if (hostOrigin === null || event.origin !== hostOrigin) return;
+    const message = parseMarionAgentHostMessage(event.data);
+    if (message === null) return;
 
-    switch (event.data.type) {
+    switch (message.type) {
       case "marion-code:pick-folder-result": {
-        const requestId = event.data.requestId;
-        const path = event.data.path;
-        if (typeof requestId !== "string") return;
-        const resolver = pendingFolderPicks.get(requestId);
+        const resolver = pendingFolderPicks.get(message.requestId);
         if (!resolver) return;
-        pendingFolderPicks.delete(requestId);
-        resolver(typeof path === "string" && path.length > 0 ? path : null);
+        pendingFolderPicks.delete(message.requestId);
+        resolver(message.path);
         return;
       }
       case "marion-code:open-workspace": {
-        const workspaceRoot = event.data.workspaceRoot;
-        if (typeof workspaceRoot !== "string" || workspaceRoot.trim().length === 0) return;
-        if (workspaceListeners.size === 0) {
-          queuedWorkspaces.push(workspaceRoot.trim());
-          return;
-        }
-        for (const listener of workspaceListeners) {
-          listener(workspaceRoot.trim());
-        }
+        deliverOpenRequest({ kind: "workspace", workspaceRoot: message.workspaceRoot });
+        return;
+      }
+      case "marion-code:open-thread": {
+        deliverOpenRequest({
+          kind: "thread",
+          workspaceRoot: message.workspaceRoot,
+          threadId: message.threadId,
+        });
         return;
       }
       case "marion-code:set-theme": {
-        const appearance = event.data.appearance;
-        if (appearance !== "light" && appearance !== "soft" && appearance !== "dark") return;
         for (const listener of themeListeners) {
-          listener(appearance);
+          listener(message.appearance);
         }
         return;
       }
@@ -144,8 +270,7 @@ export function installMarionAgentHostBridge(): void {
         return;
       }
       case "marion-code:set-toggle-shortcut": {
-        const shortcut = parseToggleShortcut(event.data.shortcut);
-        if (shortcut) toggleShortcut = shortcut;
+        toggleShortcut = message.shortcut;
         return;
       }
     }
@@ -165,8 +290,7 @@ export function installMarionAgentHostBridge(): void {
     const openInBrowser = (href: string): boolean => {
       if (!href.startsWith("https://") && !href.startsWith("http://")) return false;
       if (href.startsWith(window.location.origin)) return false;
-      postToMarionAgentHost({ type: "marion-code:open-external", url: href });
-      return true;
+      return postToMarionAgentHost({ type: "marion-code:open-external", url: href });
     };
     const openWindow = window.open.bind(window);
     window.open = (url?: string | URL, target?: string, features?: string) => {
@@ -188,17 +312,17 @@ export function installMarionAgentHostBridge(): void {
   }
 }
 
-export function subscribeMarionAgentWorkspaceOpen(
-  listener: (workspaceRoot: string) => void,
+export function subscribeMarionAgentOpenRequests(
+  listener: (request: MarionAgentOpenRequest) => void,
 ): () => void {
   installMarionAgentHostBridge();
-  workspaceListeners.add(listener);
-  while (queuedWorkspaces.length > 0) {
-    const next = queuedWorkspaces.shift();
+  openRequestListeners.add(listener);
+  while (queuedOpenRequests.length > 0) {
+    const next = queuedOpenRequests.shift();
     if (next) listener(next);
   }
   return () => {
-    workspaceListeners.delete(listener);
+    openRequestListeners.delete(listener);
   };
 }
 
@@ -225,16 +349,20 @@ export function requestMarionAgentPickFolder(initialPath?: string): Promise<stri
       window.clearTimeout(timer);
       resolve(picked);
     });
-    postToMarionAgentHost({
+    const posted = postToMarionAgentHost({
       type: "marion-code:pick-folder",
       requestId,
       ...(initialPath ? { initialPath } : {}),
     });
+    if (!posted) {
+      window.clearTimeout(timer);
+      pendingFolderPicks.delete(requestId);
+      resolve(null);
+    }
   });
 }
 
 export function requestMarionAgentOpenExternal(url: string): boolean {
   if (!isMarionAgentEmbedded()) return false;
-  postToMarionAgentHost({ type: "marion-code:open-external", url });
-  return true;
+  return postToMarionAgentHost({ type: "marion-code:open-external", url });
 }

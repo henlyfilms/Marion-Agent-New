@@ -127,7 +127,7 @@ const seedDevReplayInstance = Effect.fn("ProviderInstanceRegistryHydration.seedD
   },
 );
 
-const EMBEDDED_DEFAULT_ON_DRIVERS = ["antigravity", "opencode"].map((driver) =>
+const EMBEDDED_DEFAULT_ON_DRIVERS = ["antigravity", "opencode", "ollama"].map((driver) =>
   ProviderDriverKind.make(driver),
 );
 

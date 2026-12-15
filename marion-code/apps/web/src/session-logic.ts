@@ -9,6 +9,7 @@ import {
   type OrchestrationV2Checkpoint,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2PlanArtifact,
+  type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2TurnItem,
@@ -337,6 +338,10 @@ function projectedWorkEntryTone(item: OrchestrationV2TurnItem): WorkLogEntry["to
   }
 }
 
+function providerFailureText(failure: OrchestrationV2ProviderFailure): string {
+  return failure.detail === undefined ? failure.message : `${failure.message}\n\n${failure.detail}`;
+}
+
 function providerErrorPresentation(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "error" }>,
   resolve: MessageResolver = m,
@@ -347,7 +352,7 @@ function providerErrorPresentation(
         item.failure.class === "usage_limit"
           ? resolve(msg("Usage limit reached"))
           : item.title?.trim() || resolve(msg("Provider error")),
-      detail: item.failure.message,
+      detail: providerFailureText(item.failure),
     };
   }
   const progress =
@@ -399,7 +404,7 @@ function providerErrorPresentation(
       : "";
   return {
     label,
-    detail: `${item.failure.message}${retryDelay}`,
+    detail: `${providerFailureText(item.failure)}${retryDelay}`,
   };
 }
 

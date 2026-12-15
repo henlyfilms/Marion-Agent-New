@@ -4,6 +4,7 @@ import { msg, T, useGT, useMessages, Var, select } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
+import { WorktreeLifecycleActions } from "./WorktreeLifecycleActions";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
@@ -2251,24 +2252,52 @@ export default function ThreadGitActionsControl({
     isSelectingWorktreeBase,
   ]);
 
+  const worktreeThread =
+    activeThreadRef !== null &&
+    activeServerThread !== null &&
+    activeServerThread.worktreePath !== null &&
+    activeServerThread.worktreePath === gitCwd &&
+    gitStatus?.isRepo === true &&
+    view.showActions !== false &&
+    view.compact !== true
+      ? { ref: activeThreadRef, thread: activeServerThread, path: activeServerThread.worktreePath }
+      : null;
+
   return (
-    <GitActionsControl
-      {...view}
-      target={gitCwd === null ? null : { key: gitCwd, cwd: gitCwd, name }}
-      threadRef={activeThreadRef}
-      owner={{
-        ...(activeServerThread ? { threadId: activeServerThread.id } : {}),
-        ...(activeDraftThread ? { projectId: activeDraftThread.projectId } : {}),
-      }}
-      branchFollower={{
-        canFollow: () =>
-          isLocalDraftThread ||
-          (activeEnvironmentId !== null &&
-            readEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope)),
-        follow: (branch) => persistThreadBranchSync(branch, true),
-      }}
-      quietUntilWork={draftId !== undefined || activeServerThreadShell?.latestRun === null}
-      changesBaseRef={changesBaseRef}
-    />
+    <>
+      <GitActionsControl
+        {...view}
+        target={gitCwd === null ? null : { key: gitCwd, cwd: gitCwd, name }}
+        threadRef={activeThreadRef}
+        owner={{
+          ...(activeServerThread ? { threadId: activeServerThread.id } : {}),
+          ...(activeDraftThread ? { projectId: activeDraftThread.projectId } : {}),
+        }}
+        branchFollower={{
+          canFollow: () =>
+            isLocalDraftThread ||
+            (activeEnvironmentId !== null &&
+              readEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope)),
+          follow: (branch) => persistThreadBranchSync(branch, true),
+        }}
+        quietUntilWork={draftId !== undefined || activeServerThreadShell?.latestRun === null}
+        changesBaseRef={changesBaseRef}
+      />
+      {worktreeThread === null ? null : (
+        <WorktreeLifecycleActions
+          threadRef={worktreeThread.ref}
+          projectId={worktreeThread.thread.projectId}
+          worktreePath={worktreeThread.path}
+          hasLiveSession={
+            activeServerThreadShell != null && activeServerThreadShell.runtime !== null
+          }
+          threadWorking={activeServerThreadShell?.runtime?.activeRunId != null}
+          refName={gitStatus?.refName ?? null}
+          baseRefName={changesBaseRef ?? gitStatus?.branchChanges?.baseRef ?? null}
+          hasWorkingTreeChanges={gitStatus?.hasWorkingTreeChanges === true}
+          busy={isGitActionRunning}
+        />
+      )}
+    </>
   );
 }

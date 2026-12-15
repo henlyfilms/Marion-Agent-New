@@ -122,6 +122,7 @@ export interface AuthenticatedSession {
   readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
   readonly proofKeyThumbprint?: string;
   readonly expiresAt?: DateTime.DateTime;
+  readonly trustedHost?: true;
 }
 
 const serverAuthInternalErrorContext = {
@@ -963,10 +964,23 @@ export const make = Effect.gen(function* () {
             }),
           );
         }
-        return Effect.succeed(session);
+        return Effect.succeed(
+          isTrustedHostRequest(request, credential)
+            ? { ...session, trustedHost: true as const }
+            : session,
+        );
       }),
     );
   };
+
+  const isTrustedHostRequest = (
+    request: HttpServerRequest.HttpServerRequest,
+    credential: { readonly token: string; readonly source: string },
+  ) =>
+    credential.source === "bearer" &&
+    request.headers.origin === undefined &&
+    devAuth !== undefined &&
+    devAuth.matches(credential.token);
 
   const getSessionState: EnvironmentAuth["Service"]["getSessionState"] = (request) =>
     authenticateRequest(request).pipe(

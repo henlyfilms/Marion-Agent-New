@@ -52,19 +52,29 @@ function withEarlierSegmentUsage(
 /** Per-model totals from the SDK's `modelUsage`, which grows for the life of one CLI process. */
 export type ClaudeModelLedger = ReadonlyMap<
   string,
-  { readonly input: number; readonly output: number }
+  { readonly input: number; readonly output: number; readonly costUsd?: number }
 >;
 
 export interface ClaudeLedgerUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
+  readonly costUsd?: number;
+}
+
+const roundUsd = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
+
+function finiteNonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 /** Unknown when absent or empty: a process that did model work never reports an empty ledger. */
 export function claudeModelLedger(modelUsage: unknown): ClaudeModelLedger | undefined {
   if (typeof modelUsage !== "object" || modelUsage === null) return undefined;
   if (Object.keys(modelUsage).length === 0) return undefined;
-  const ledger = new Map<string, { readonly input: number; readonly output: number }>();
+  const ledger = new Map<
+    string,
+    { readonly input: number; readonly output: number; readonly costUsd?: number }
+  >();
   for (const [model, entry] of Object.entries(modelUsage as Record<string, unknown>)) {
     const fields = (entry ?? {}) as Record<string, unknown>;
     const input = finiteNonNegativeInteger(fields.inputTokens);
@@ -72,7 +82,12 @@ export function claudeModelLedger(modelUsage: unknown): ClaudeModelLedger | unde
     if (input === undefined || output === undefined) return undefined;
     const cacheRead = finiteNonNegativeInteger(fields.cacheReadInputTokens) ?? 0;
     const cacheWrite = finiteNonNegativeInteger(fields.cacheCreationInputTokens) ?? 0;
-    ledger.set(model, { input: input + cacheRead + cacheWrite, output });
+    const costUsd = finiteNonNegativeNumber(fields.costUSD);
+    ledger.set(model, {
+      input: input + cacheRead + cacheWrite,
+      output,
+      ...(costUsd === undefined ? {} : { costUsd }),
+    });
   }
   return ledger;
 }
@@ -114,6 +129,7 @@ export function claudeLedgerDelta(
   if (previous === undefined || current === undefined) return undefined;
   let inputTokens = 0;
   let outputTokens = 0;
+  let costUsd: number | undefined = 0;
   for (const [model, before] of previous) {
     const after = current.get(model);
     if (after === undefined || after.input < before.input || after.output < before.output) {
@@ -124,8 +140,20 @@ export function claudeLedgerDelta(
     const before = previous.get(model);
     inputTokens += after.input - (before?.input ?? 0);
     outputTokens += after.output - (before?.output ?? 0);
+    const costBefore = before === undefined ? 0 : before.costUsd;
+    costUsd =
+      costUsd === undefined ||
+      after.costUsd === undefined ||
+      costBefore === undefined ||
+      after.costUsd < costBefore
+        ? undefined
+        : costUsd + after.costUsd - costBefore;
   }
-  return { inputTokens, outputTokens };
+  return {
+    inputTokens,
+    outputTokens,
+    ...(costUsd === undefined ? {} : { costUsd: roundUsd(costUsd) }),
+  };
 }
 
 export function addClaudeLedgerUsage(
@@ -137,6 +165,9 @@ export function addClaudeLedgerUsage(
     : {
         inputTokens: left.inputTokens + right.inputTokens,
         outputTokens: left.outputTokens + right.outputTokens,
+        ...(left.costUsd === undefined || right.costUsd === undefined
+          ? {}
+          : { costUsd: roundUsd(left.costUsd + right.costUsd) }),
       };
 }
 
@@ -167,6 +198,7 @@ export function normalizeClaudeTurnTokenUsage(
     ...(typeof result?.local_command === "string" && result.local_command.length > 0
       ? { localCommand: true }
       : {}),
+    ...(observed.ledger?.costUsd === undefined ? {} : { costUsd: observed.ledger.costUsd }),
   };
   const finalUsage = result?.usage as Record<string, unknown> | undefined;
   const usage = withEarlierSegmentUsage(finalUsage ?? {}, earlierSegmentUsage);

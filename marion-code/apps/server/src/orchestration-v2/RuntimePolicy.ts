@@ -18,6 +18,8 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
+import * as ThreadHostLaunchOptions from "./ThreadHostLaunchOptions.ts";
+import { hostLaunchOptionsForDriver } from "./ThreadHostLaunchOptions.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
 export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyResolveError>()(
@@ -141,6 +143,9 @@ export const layerFromProjectStore: Layer.Layer<
     const projects = yield* ProjectStore.ProjectStoreV2;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+    const hostLaunchOptions = yield* Effect.serviceOption(
+      ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
+    );
     // The same ceiling the orchestrator enforces, fixed for the server's life.
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
@@ -190,12 +195,43 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
+        const hostOptions =
+          Option.isNone(hostLaunchOptions) || instance === undefined
+            ? undefined
+            : hostLaunchOptionsForDriver(
+                instance.driverKind,
+                yield* hostLaunchOptions.value.get(input.thread.id).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new RuntimePolicyResolveError({
+                        projectId: input.thread.projectId,
+                        providerInstanceId: input.modelSelection.instanceId,
+                        cause,
+                      }),
+                  ),
+                ),
+              );
+        const hostDirectories = hostOptions?.additionalDirectories ?? [];
+        const threadWorkspace =
+          workspace === undefined || workspace.folders.length === 0
+            ? hostDirectories.length === 0
+              ? undefined
+              : { folders: [], extraRoots: [...new Set(hostDirectories)] }
+            : hostDirectories.length === 0
+              ? workspace
+              : {
+                  ...workspace,
+                  extraRoots: [...new Set([...workspace.extraRoots, ...hostDirectories])],
+                };
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
-          ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
+          ...(threadWorkspace === undefined ? {} : { workspace: threadWorkspace }),
+          ...(hostOptions?.compactionWindowTokens === undefined
+            ? {}
+            : { compactionWindowTokens: hostOptions.compactionWindowTokens }),
         });
       }),
     });

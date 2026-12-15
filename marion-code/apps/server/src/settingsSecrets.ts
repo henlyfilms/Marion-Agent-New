@@ -19,6 +19,7 @@ import * as Predicate from "effect/Predicate";
 import { acpRegistryClient } from "@marion-code/provider-acp-registry/client";
 import { kiroClient } from "@marion-code/provider-kiro/client";
 import { museClient } from "@marion-code/provider-muse/client";
+import { ollamaClient } from "@marion-code/provider-ollama/client";
 import { openCodeClient } from "@marion-code/provider-opencode/client";
 import { piClient } from "@marion-code/provider-pi/client";
 import {
@@ -34,7 +35,7 @@ const providerSecretFields = new Map([
   ["codex", secretSettingsFields(CodexSettings)],
   ["claudeAgent", secretSettingsFields(ClaudeSettings)],
   ["antigravity", secretSettingsFields(AntigravitySettings)],
-  ...[kiroClient, museClient, openCodeClient, piClient, acpRegistryClient].map(
+  ...[kiroClient, museClient, ollamaClient, openCodeClient, piClient, acpRegistryClient].map(
     (definition) =>
       [definition.driverKind, secretSettingsFields(definition.settingsSchema)] as const,
   ),

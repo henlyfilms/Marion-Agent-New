@@ -805,6 +805,7 @@
     "@marion-code/provider-fx": "workspace:*",
     "@marion-code/provider-kiro": "workspace:*",
     "@marion-code/provider-muse": "workspace:*",
+    "@marion-code/provider-ollama": "workspace:*",
     "@marion-code/provider-opencode": "workspace:*",
     "@marion-code/provider-pi": "workspace:*",
     "@marion-code/secret-provider-definitions": "workspace:*",

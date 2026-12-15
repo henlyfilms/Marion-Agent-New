@@ -234,6 +234,7 @@ function turnFailure(
       makeProviderFailure({
         class: "usage_limit",
         message: "You have reached your Antigravity quota for this period.",
+        detail: text,
         code: apiError?.[3] ?? "QUOTA_EXHAUSTED",
         retryable: true,
         resetAt: resetAtFrom(text, now) ?? null,
@@ -269,6 +270,7 @@ function turnFailure(
       makeProviderFailure({
         class: "provider_error",
         message: "Antigravity stopped this turn because of an error.",
+        detail: text,
       }),
     );
   }

@@ -11,6 +11,7 @@ import { modelShortName } from "@marion-code/provider-core/modelShortName";
 import { fxClient } from "@marion-code/provider-fx/client";
 import { kiroClient } from "@marion-code/provider-kiro/client";
 import { museClient } from "@marion-code/provider-muse/client";
+import { ollamaClient } from "@marion-code/provider-ollama/client";
 import { openCodeClient } from "@marion-code/provider-opencode/client";
 import { piClient } from "@marion-code/provider-pi/client";
 
@@ -72,6 +73,7 @@ export const providerClients = makeProviderClientRegistry([
   },
   kiroClient,
   museClient,
+  ollamaClient,
   piClient,
   acpRegistryClient,
 ]);

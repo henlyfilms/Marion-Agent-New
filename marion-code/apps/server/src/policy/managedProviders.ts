@@ -19,6 +19,7 @@ import { acpRegistryClient } from "@marion-code/provider-acp-registry/client";
 import { fxClient } from "@marion-code/provider-fx/client";
 import { kiroClient } from "@marion-code/provider-kiro/client";
 import { museClient } from "@marion-code/provider-muse/client";
+import { ollamaClient } from "@marion-code/provider-ollama/client";
 import { openCodeClient } from "@marion-code/provider-opencode/client";
 import { piClient } from "@marion-code/provider-pi/client";
 import type { ProviderClientDefinition } from "@marion-code/provider-core/client";
@@ -46,6 +47,7 @@ const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
   fxClient,
   kiroClient,
   museClient,
+  ollamaClient,
   openCodeClient,
   piClient,
   acpRegistryClient,

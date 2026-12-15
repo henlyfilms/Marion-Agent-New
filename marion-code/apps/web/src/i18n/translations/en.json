@@ -7288,24 +7288,6 @@
   "665d27df5960e6b2": "Waiting for your computer…",
   "c65de112b48a66ed": "Add pairing link",
   "bc8ab792af1d656f": "Run on your computer:",
-  "0ba14e4e920cfa00": "Or download the desktop app",
-  "0e79b7a6508a6286": "Then",
-  "363b9991fa23d36b": [
-    "Skip the install if you already have ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3"
-    },
-    ". If",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3"
-    },
-    " is not found after installing, add the folder the installer names to your PATH."
-  ],
   "ba27e7c4e7a7e907": "Unable to open keybindings file",
   "36c667ef3056f8c7": "Unknown error opening file.",
   "72a2da9567734e5e": [
@@ -8370,6 +8352,85 @@
     ". They run on this environment's machine with your permissions, outside any agent sandbox. You are asked again whenever their text changes."
   ],
   "46807acd02a4ff72": "Approve and continue",
+  "62177de963a08ebf": [["files"], " and ", ["count"], " more"],
+  "8f7e9694f73260ff": [
+    "The merge has conflicts in: ",
+    ["files"],
+    ". The merge was stopped and ",
+    ["base"],
+    " did not change."
+  ],
+  "bf8054a6a525c1a3": [
+    ["base"],
+    " has changes that are not committed: ",
+    ["files"],
+    ". Commit or discard them, then merge again."
+  ],
+  "0126ecf09c38c6fb": ["The base branch ", ["base"], " is not a local branch of this repository."],
+  "81182b62e8c18bd3": "This worktree is on the base branch. There is nothing to merge.",
+  "b58649528b9c6923": ["The worktree has changes that are not committed: ", ["files"], "."],
+  "492954972551fb3e": "This worktree is not on a branch. Create a branch, then try again.",
+  "515d6342cf77986f": "This folder is not a worktree of the project.",
+  "908a40f30bd57246": [["base"], " already contains ", ["branch"], "."],
+  "6b0cda8050e28662": [["branch"], " is now in ", ["base"], "."],
+  "6ca5732c7d617f06": "This worktree is not on a branch.",
+  "e7a8810acf7f66f4": "The base branch is not known yet.",
+  "9105e9b914e39801": "This worktree is on the base branch.",
+  "92be430de0453c58": "Commit the changes in this worktree first.",
+  "5398d6c4125bfd5a": "Could not merge the worktree",
+  "0446614fefccb013": "Nothing to merge",
+  "3694b61f1f88407a": "Worktree merged",
+  "8814cc8a4983eea7": "Could not discard the worktree",
+  "efc45e23808d01e9": [
+    "Other threads use this worktree: ",
+    ["count"],
+    ". Delete them or move them to a different folder, then try again."
+  ],
+  "5f97a12e1285f98d": "Could not stop the thread before the discard",
+  "873ad8891d30f7be": "The worktree is discarded, but a thread could not move to the project folder",
+  "66981026fc84a68f": "Worktree discarded",
+  "8c6ee1a6173ebcb5": [["name"], " is removed. The thread is in the project folder."],
+  "ae325774a3dba2d5": [
+    ["name"],
+    " is removed and the branch ",
+    ["branch"],
+    " is deleted. The thread is in the project folder."
+  ],
+  "f4eefc897d4c73ee": "Wait until the thread stops working.",
+  "0fbc2167be3452a0": ["Merge ", ["branch"], " into ", ["base"], "?"],
+  "27ac1a0deb89dd9c": "Discard the changes that are not committed?",
+  "f4c342648888a178": "Discard this worktree?",
+  "d227e987844b621c": "The merge goes into the local base branch. If there is a conflict, the merge stops and the base branch does not change. The worktree and its branch stay.",
+  "59c5ffecaaf50cf4": [
+    "These files have changes that are not committed: ",
+    ["files"],
+    ". If you continue, the changes are lost."
+  ],
+  "e53748475b92a749": [
+    "This removes the folder ",
+    ["name"],
+    ". The thread moves to the project folder. You cannot undo this."
+  ],
+  "f3e92c51a2b8c717": [
+    "This removes the folder ",
+    ["name"],
+    " and deletes the branch ",
+    ["branch"],
+    ". Commits that are not merged are lost. The thread moves to the project folder. You cannot undo this."
+  ],
+  "a5b0abb48fec10b8": "Merging...",
+  "65f202fadb06450e": "Merge into base branch",
+  "2773b804e4a0004c": [
+    "Merge into ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "976c3d27d06947c2": "Discarding...",
+  "f87438fa063fb14b": "Discard worktree",
+  "6b76aed521a09798": "Merge",
+  "bc466e06f649da3c": "Discard changes and worktree",
   "720e66619feea1db": ["Repositories in the new worktree: ", ["selection"]],
   "2dbf8e827eb27536": "Filter repositories",
   "d87b38032676a512": "Choose the repositories this thread works on",
@@ -12910,7 +12971,7 @@
   "32d4f2bfe10b233d": "Paste the URL, and choose Streamable HTTP and OAuth.",
   "5788fa069068d1f3": "Select Sign in for it under Settings → MCP.",
   "5a6a35324e65d953": "Add marion-code under mcp_servers in ~/.hermes/config.yaml, with the URL and auth: oauth.",
-  "42134b796d771b20": "Run hermes mcp login t3code.",
+  "e73ebd731748f117": "Run hermes mcp login marion-code.",
   "6ab787ab74ebe25a": "On a remote host, paste the final URL back when asked.",
   "e6f1128f8a926ccc": "Add a remote MCP server with OAuth.",
   "40c30cb1f107e528": ["Copy URL and open ", ["app"]],
@@ -13162,26 +13223,7 @@
   ],
   "e91952ce5869d80c": "now",
   "216ab7514aea1d61": "Start without an agent",
-  "38fe4857d83ca04f": [
-    "Marion Code collects pseudonymous product usage data to improve the app. To opt out, see the",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "privacy policy"
-    },
-    "."
-  ],
-  "b33f35083757b42c": [
-    "See the",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "privacy policy"
-    },
-    "."
-  ],
+  "a19e8864a63d96b4": "Marion Code collects pseudonymous product usage data to improve the app.",
   "f77d000c0710f066": "Turn on",
   "867aad9fa51d58df": "Set up all",
   "d45aa3e45e1f98e3": [
@@ -15929,7 +15971,7 @@
   "5247ed94e26abd56": "Reset branch naming to default",
   "9a835a956650e76e": "Worktree branch naming",
   "74676ac4a7cd9524": "Branch prefix",
-  "19d337d9daa26d6c": "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
+  "41ec8ef615304ce6": "For example, mc or mc/ produces mc/add-search. Leave empty for no prefix.",
   "d6f4fc131b68cf58": "Reset branch prefix to default",
   "b61b6fd318d4cd4c": "No prefix",
   "ea59a37d51ad7dd7": "Branch naming instructions",
@@ -17731,19 +17773,13 @@
   "111dbc8f88feacff": "No languages match.",
   "003aa9115365f752": "Sort by",
   "736406a96ddadcd8": "Downloaded only",
-  "2186a67183d5e68b": [
+  "21855a1c72f40640": [
     "We do not recommend managing multiple ",
     {
       "i": 1,
       "v": "v"
     },
-    " accounts in Marion Code.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "More info"
-    }
+    " accounts in Marion Code."
   ],
   "777fe57366e5409c": "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Marion Code is open.",
   "8f3543ce0f2efc8f": "Notifications need a supported browser over HTTPS, or the desktop app. Sound only is still available.",
@@ -18203,6 +18239,10 @@
   "49c842ce00271970": "Path to the Kiro CLI binary.",
   "8c50f508a32ef536": "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
   "55c5e772a15a272b": "Path to the OpenCode binary.",
+  "2d0bda7be06c9f08": "Ollama address",
+  "1b05dd158bdac5e6": "Leave blank to use Ollama on this computer.",
+  "595cf5f11738293e": "Agent binary path",
+  "90c40f8845c73306": "Path to the OpenCode binary that runs the agent for Ollama models.",
   "edfcb37523cc650a": "Leave blank to let Marion Code spawn the server when needed.",
   "85ed7d87f9d82e97": "Stored separately on the host.",
   "05100e67460b0231": "Path to the Pi coding agent binary.",
@@ -19321,8 +19361,6 @@
   ],
   "f21837892a7c1322": "See your agents, import projects, and set up your phone.",
   "4caaafb5bd6e5556": "Legal",
-  "39018d29febcd01c": "How we handle your data, including the pseudonymous product usage data Marion Code collects.",
-  "839480a750be0623": ["How we handle your data. ", ["telemetryOff"]],
   "0b64ba318af14f69": "Notices for dependencies, assets, and optional tools used by Marion Code.",
   "e39a57514be028e9": "Review",
   "7c0512387c3a42ea": "Stable",
@@ -19351,7 +19389,6 @@
   "126a28a1ad4b2d57": "Connect an environment to choose its text generation model.",
   "5fe5a45199fa9c07": "No text generation providers available.",
   "99ceba64591c9257": "View diagnostics",
-  "66647e8c8123a51f": "View policy",
   "6d59e1e516e53d17": "View licenses",
   "717fd012104018c8": "Archived",
   "d797fbfe831c7e34": "Open all environments",
@@ -21215,11 +21252,9 @@
   "9fd00997254ee3c0": "phone tablet iPhone iPad iOS Android App Store Google Play QR",
   "85f5f7c3376675f8": "Welcome page",
   "52cc0414cbdbfbcf": "onboarding setup first run getting started agents import projects",
-  "c3bdc69d53bbc007": "Privacy policy",
-  "0c46d104588a93ed": "telemetry analytics usage data tracking legal opt out",
   "4a235d1b7925d25e": "OTel OTLP telemetry export endpoints logs traces metrics Grafana",
   "ed563ada609c0b4a": "logs traces processes resource history failures spans cpu memory",
-  "6d39b0ef101b8992": "report bug problem t3 team send feedback agents tools automatic when i ask",
+  "14d1ed588251b618": "report bug problem team send feedback agents tools automatic when i ask",
   "5201b8c26ff58c79": "keyboard shortcuts hotkeys commands bindings json",
   "fd99201d73f2bd1d": "window capture screenshot",
   "e3a45cb8f4591ace": "Include app text",
@@ -21358,6 +21393,7 @@
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
   "cb12164de4d2acc0": "Marion Code home",
+  "7d9b8978b09e6581": "Back to Marion Agent",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22410,7 +22446,7 @@
     }
   ],
   "7934a79b6cf5cf3e": "Back to the list",
-  "783e616cb0476c17": [
+  "8d0d31a11ee3bc1f": [
     "A workflow ties agents, code, schedules and questions to you into one run that survives restarts. Write one under",
     " ",
     {
@@ -22418,13 +22454,7 @@
       "i": 1,
       "c": "Definitions"
     },
-    ", or ask an agent to.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Read the guide"
-    }
+    ", or ask an agent to."
   ],
   "4af0894e3bf41cce": "Loading the run…",
   "5d8d278ff828102d": "All workflows",

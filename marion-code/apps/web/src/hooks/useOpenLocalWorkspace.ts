@@ -3,28 +3,70 @@ import {
   findProjectByPath,
   inferProjectTitleFromPath,
 } from "@marion-code/client-runtime/state/projects";
+import { scopeThreadRef } from "@marion-code/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
-import type { DesktopAppActivationRequest } from "@marion-code/contracts";
+import type {
+  DesktopAppActivationRequest,
+  ScopedProjectRef,
+  ScopedThreadRef,
+  ThreadId,
+} from "@marion-code/contracts";
+import { useRouter } from "@tanstack/react-router";
+import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import { handleDesktopAppActivationRequest } from "../desktopAppActivation";
 import { m } from "../i18n/messages";
 import { newProjectId } from "../lib/utils";
-import { readProjects, waitForProject } from "../state/entities";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import {
+  readProjects,
+  readThreadShell,
+  waitForProject,
+  waitForThreadShell,
+} from "../state/entities";
 import { useEnvironment } from "../state/environments";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
+import { environmentThreadStateAtom } from "../state/threads";
+import { waitForAtomValue } from "../state/waitForAtomValue";
+import { buildThreadRouteParams } from "../threadRoutes";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { reportProjectFailure } from "./useProjectGroupUpdate";
 import { useNewThreadHandler } from "./useHandleNewThread";
+import { openExistingThreadInProject, type ThreadAvailability } from "./openExistingThread";
+
+const THREAD_LOOKUP_TIMEOUT_MS = 8_000;
+
+async function lookupThread(threadRef: ScopedThreadRef): Promise<ThreadAvailability | null> {
+  let found: ThreadAvailability | null = null;
+  await waitForAtomValue({
+    registry: appAtomRegistry,
+    atom: environmentThreadStateAtom(threadRef.environmentId, threadRef.threadId),
+    predicate: (result) => {
+      if (!AsyncResult.isSuccess(result)) return AsyncResult.isFailure(result);
+      const thread = Option.getOrNull(result.value.data)?.thread ?? null;
+      if (thread !== null) {
+        found = thread;
+        return true;
+      }
+      return result.value.status === "deleted" || Option.isSome(result.value.error);
+    },
+    timeoutMs: THREAD_LOOKUP_TIMEOUT_MS,
+  });
+  return found;
+}
 
 /**
  * Opens a folder on this computer as a project in this computer's environment: an
  * existing project opens (and unarchives), a new one is added. Used by `t3 <dir>`
  * activations and folders dropped on the sidebar. `ready` is false until that
  * environment's projects have loaded, so a known folder is not added twice.
+ * `openExistingThread` opens the same project and then one thread of it. A thread the client
+ * does not know yet shows the project's draft while it waits for the thread to appear.
  */
 export function useOpenLocalWorkspace() {
   const localEnvironment = useEnvironment(useAtomValue(localEnvironmentIdAtom));
@@ -33,13 +75,34 @@ export function useOpenLocalWorkspace() {
     label: "project unarchive",
   });
   const openThread = useNewThreadHandler();
+  const router = useRouter();
   const shellHasSnapshot = useEnvironmentShellHasSnapshot(localEnvironment?.environmentId ?? null);
   const ready =
     localEnvironment?.connection.phase === "connected" &&
     localEnvironment.serverConfig !== null &&
     shellHasSnapshot;
 
-  const open = (request: DesktopAppActivationRequest) =>
+  const openProjectDraft = (projectRef: ScopedProjectRef) => {
+    const project = readProjects().find(
+      (candidate) =>
+        candidate.environmentId === projectRef.environmentId &&
+        candidate.id === projectRef.projectId,
+    );
+    if (project?.archivedAt != null) {
+      void updateProject({
+        environmentId: projectRef.environmentId,
+        input: { projectId: projectRef.projectId, archived: false },
+      }).then((result) => reportProjectFailure(m(msg("Failed to unarchive project")), result));
+    }
+    return openThread(projectRef);
+  };
+
+  const openWith = (
+    request: DesktopAppActivationRequest,
+    openProjectThread: (
+      projectRef: ScopedProjectRef,
+    ) => Promise<{ readonly threadId: ThreadId } | null>,
+  ) =>
     handleDesktopAppActivationRequest(request, {
       getTarget: () => {
         if (
@@ -81,22 +144,27 @@ export function useOpenLocalWorkspace() {
       waitForProject: async (projectRef) => {
         await waitForProject(projectRef);
       },
-      openThread: (projectRef) => {
-        const project = readProjects().find(
-          (candidate) =>
-            candidate.environmentId === projectRef.environmentId &&
-            candidate.id === projectRef.projectId,
-        );
-        // Opening an archived project's folder again brings the project back.
-        if (project?.archivedAt != null) {
-          void updateProject({
-            environmentId: projectRef.environmentId,
-            input: { projectId: projectRef.projectId, archived: false },
-          }).then((result) => reportProjectFailure(m(msg("Failed to unarchive project")), result));
-        }
-        return openThread(projectRef);
-      },
+      openThread: openProjectThread,
     });
 
-  return { ready, open };
+  const open = (request: DesktopAppActivationRequest) => openWith(request, openProjectDraft);
+
+  const openExistingThread = (request: DesktopAppActivationRequest, threadId: ThreadId) =>
+    openWith(request, (projectRef) =>
+      openExistingThreadInProject(projectRef, scopeThreadRef(projectRef.environmentId, threadId), {
+        readShell: readThreadShell,
+        lookupThread,
+        waitForShell: async (threadRef, timeoutMs) =>
+          (await waitForThreadShell(threadRef, timeoutMs)) ? readThreadShell(threadRef) : null,
+        navigateToThread: async (threadRef) => {
+          await router.navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(threadRef),
+          });
+        },
+        openProjectDraft,
+      }),
+    );
+
+  return { ready, open, openExistingThread };
 }

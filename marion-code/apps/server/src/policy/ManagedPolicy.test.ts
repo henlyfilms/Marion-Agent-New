@@ -426,3 +426,84 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
       }),
   );
 });
+
+it.layer(NodeServices.layer)("ManagedPolicy host default runtime mode", (it) => {
+  it("reads only the two modes the host can ask for", () => {
+    assert.equal(ManagedPolicy.parseHostDefaultRuntimeMode("full-access"), "full-access");
+    assert.equal(ManagedPolicy.parseHostDefaultRuntimeMode(" auto "), "auto");
+    assert.isUndefined(ManagedPolicy.parseHostDefaultRuntimeMode("approval-required"));
+    assert.isUndefined(ManagedPolicy.parseHostDefaultRuntimeMode("auto-accept-edits"));
+    assert.isUndefined(ManagedPolicy.parseHostDefaultRuntimeMode("FULL-ACCESS"));
+    assert.isUndefined(ManagedPolicy.parseHostDefaultRuntimeMode(""));
+    assert.isUndefined(ManagedPolicy.parseHostDefaultRuntimeMode(undefined));
+  });
+
+  it.effect("replaces the built-in default without a policy and reports no policy", () =>
+    Effect.gen(function* () {
+      const policy = yield* ManagedPolicy.fromDocument(
+        "/test/policy.json",
+        undefined,
+        "full-access",
+      );
+      assert.equal(policy.settings.defaults.defaultRuntimeMode, "full-access");
+      assert.isUndefined(policy.summary);
+      assert.isUndefined(policy.document);
+      assert.deepEqual(policy.settings.lockedPaths, []);
+
+      const unset = yield* ManagedPolicy.fromDocument("/test/policy.json", undefined);
+      assert.equal(
+        unset.settings.defaults.defaultRuntimeMode,
+        DEFAULT_SERVER_SETTINGS.defaultRuntimeMode,
+      );
+    }),
+  );
+
+  it.effect("stays under the policy ceiling", () =>
+    Effect.gen(function* () {
+      const policy = yield* ManagedPolicy.fromDocument(
+        "/test/policy.json",
+        {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          limits: { maxRuntimeMode: "auto-accept-edits" },
+        },
+        "full-access",
+      );
+      assert.equal(policy.settings.defaults.defaultRuntimeMode, "auto-accept-edits");
+    }),
+  );
+
+  it.effect("yields to a policy that manages the default runtime mode", () =>
+    Effect.gen(function* () {
+      const policy = yield* ManagedPolicy.fromDocument(
+        "/test/policy.json",
+        {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          settings: { defaultRuntimeMode: { value: "approval-required", locked: true } },
+        },
+        "full-access",
+      );
+      assert.equal(
+        policy.settings.defaults.defaultRuntimeMode,
+        DEFAULT_SERVER_SETTINGS.defaultRuntimeMode,
+      );
+      assert.equal(
+        policy.settings.applyLocks(policy.settings.defaults).defaultRuntimeMode,
+        "approval-required",
+      );
+      assert.deepEqual(policy.settings.lockedPaths, ["defaultRuntimeMode"]);
+
+      const defaulted = yield* ManagedPolicy.fromDocument(
+        "/test/policy.json",
+        {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          settings: { defaultRuntimeMode: { value: "approval-required", locked: false } },
+        },
+        "full-access",
+      );
+      assert.equal(defaulted.settings.defaults.defaultRuntimeMode, "approval-required");
+    }),
+  );
+});

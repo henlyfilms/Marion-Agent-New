@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 
 import {
   GitManagerError,
@@ -12,6 +13,11 @@ import {
   type VcsCreateRefResult,
   type VcsCreateWorktreeInput,
   type VcsCreateWorktreeResult,
+  type VcsDiscardWorktreeInput,
+  type VcsDiscardWorktreeResult,
+  type VcsMergeWorktreeInput,
+  type VcsMergeWorktreeResult,
+  type VcsWorktreeLifecycleError,
   type VcsListRefsInput,
   type VcsListRefsResult,
   type GitManagerServiceError,
@@ -35,6 +41,7 @@ import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withGitCheckoutLease } from "../workspace/workspaceLease.ts";
+import * as WorktreeLifecycle from "./worktreeLifecycle.ts";
 
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
@@ -143,6 +150,14 @@ export class GitWorkflowService extends Context.Service<
     readonly removeWorktree: (
       input: VcsRemoveWorktreeInput,
     ) => Effect.Effect<void, GitCommandError>;
+    readonly mergeWorktree: (
+      input: VcsMergeWorktreeInput,
+      options?: WorktreeLifecycle.MergeWorktreeOptions,
+    ) => Effect.Effect<VcsMergeWorktreeResult, GitCommandError | VcsWorktreeLifecycleError>;
+    readonly discardWorktree: (
+      input: VcsDiscardWorktreeInput,
+      options?: WorktreeLifecycle.DiscardWorktreeOptions,
+    ) => Effect.Effect<VcsDiscardWorktreeResult, GitCommandError | VcsWorktreeLifecycleError>;
     readonly pruneWorktrees: (input: {
       readonly cwd: string;
     }) => Effect.Effect<void, GitCommandError>;
@@ -209,6 +224,15 @@ export const make = Effect.gen(function* () {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const gitManager = yield* GitManager.GitManager;
   const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const provideLifecycleServices = <A, E>(
+    effect: Effect.Effect<A, E, GitVcsDriver.GitVcsDriver | FileSystem.FileSystem | Path.Path>,
+  ) =>
+    effect.pipe(
+      Effect.provideService(GitVcsDriver.GitVcsDriver, git),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
 
   // Nested projects and path aliases must share the checkout's branch-mutation lease.
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
@@ -554,6 +578,16 @@ export const make = Effect.gen(function* () {
     ),
     // A bare project has no work tree to resolve; the driver checks the worktree belongs to `cwd`.
     removeWorktree: git.removeWorktree,
+    mergeWorktree: Effect.fn("GitWorkflowService.mergeWorktree")(function (input, options) {
+      return ensureGitCommand("GitWorkflowService.mergeWorktree", input.cwd).pipe(
+        Effect.andThen(provideLifecycleServices(WorktreeLifecycle.mergeWorktree(input, options))),
+      );
+    }),
+    discardWorktree: Effect.fn("GitWorkflowService.discardWorktree")(function (input, options) {
+      return ensureGitCommand("GitWorkflowService.discardWorktree", input.cwd).pipe(
+        Effect.andThen(provideLifecycleServices(WorktreeLifecycle.discardWorktree(input, options))),
+      );
+    }),
     pruneWorktrees: Effect.fn("GitWorkflowService.pruneWorktrees")(function (input) {
       return ensureGitCommand("GitWorkflowService.pruneWorktrees", input.cwd).pipe(
         Effect.andThen(git.pruneWorktrees(input)),

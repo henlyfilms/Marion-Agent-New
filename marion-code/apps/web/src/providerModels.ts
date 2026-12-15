@@ -20,6 +20,7 @@ const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "antigravity",
   "pi",
   "acpRegistry",
+  "ollama",
 ]);
 
 // These drivers discover models at runtime, so a refresh can briefly omit a model the user chose.
@@ -33,7 +34,7 @@ export function isRuntimeModelDefaultAlias(
   model: string | null | undefined,
 ): boolean {
   return (
-    (provider === "antigravity" || provider === "acpRegistry") &&
+    (provider === "antigravity" || provider === "acpRegistry" || provider === "ollama") &&
     model === DEFAULT_MODEL_BY_PROVIDER[provider]
   );
 }

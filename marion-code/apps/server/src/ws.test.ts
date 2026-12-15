@@ -3283,6 +3283,12 @@ it.effect(
               ),
             removeWorktree: (input) => Effect.sync(() => seen.push(input.projectCommands)),
           }),
+          Layer.mock(GitWorkflowService.GitWorkflowService)({
+            discardWorktree: (input, options) =>
+              (options?.remove?.(input.path) ?? Effect.void).pipe(
+                Effect.as({ deletedRefName: null }),
+              ),
+          }),
           Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
             refreshStatus: () => Effect.die("unused"),
           }),
@@ -3332,18 +3338,28 @@ it.effect(
           headers: Headers.empty,
         });
         assert.equal(yield* Queue.take(exits), "Success");
+        yield* server.write(0, {
+          _tag: "Request",
+          id: RpcMessage.RequestId("discard"),
+          tag: WS_METHODS.vcsDiscardWorktree,
+          payload: { cwd: "/repo", path: "/repo-worktrees/feature" },
+          headers: Headers.empty,
+        });
+        assert.equal(yield* Queue.take(exits), "Success");
         return seen;
       }, Effect.scoped);
 
       assert.deepEqual(yield* requested([AuthSourceControlWriteScope]), [
         "request-not-permitted",
         "request-not-permitted",
+        "request-not-permitted",
       ]);
       assert.deepEqual(
         yield* requested([AuthSourceControlWriteScope, AuthOrchestrationOperateScope]),
-        ["permitted", "permitted"],
+        ["permitted", "permitted", "permitted"],
       );
       assert.deepEqual(yield* requested([AuthSourceControlWriteScope, AuthTerminalOperateScope]), [
+        "permitted",
         "permitted",
         "permitted",
       ]);

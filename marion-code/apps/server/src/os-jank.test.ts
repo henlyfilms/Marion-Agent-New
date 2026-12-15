@@ -38,6 +38,35 @@ effectIt.effect("hydrates PATH when the desktop handoff is absent", () =>
   ),
 );
 
+effectIt.effect("keeps the host's provider commands ahead of the login shell's", () =>
+  Effect.acquireUseRelease(
+    Effect.sync(() =>
+      vi
+        .spyOn(NodeChildProcess, "execFileSync")
+        .mockReturnValue(
+          "__MARION_CODE_ENV_PATH_START__\n/usr/local/bin:/data/provider-bin\n__MARION_CODE_ENV_PATH_END__\n",
+        ),
+    ),
+    () =>
+      Effect.gen(function* () {
+        const env: NodeJS.ProcessEnv = {
+          SHELL: "/bin/zsh",
+          PATH: "/data/provider-bin:/usr/bin",
+          MARION_CODE_PROVIDER_COMMANDS_DIRECTORY: "/data/provider-bin",
+        };
+
+        yield* fixPath().pipe(
+          Effect.provideService(HostProcess.Platform, "darwin"),
+          Effect.provideService(HostProcess.Environment, env),
+          Effect.provide(NodeServices.layer),
+        );
+
+        assert.equal(env.PATH, "/data/provider-bin:/usr/local/bin:/usr/bin");
+      }),
+    (probe) => Effect.sync(() => probe.mockRestore()),
+  ),
+);
+
 // The inherited PATH already holds the absolute fallback dirs, so each case only
 // depends on whether the fixture HOME has ~/.local/bin, not on this host.
 effectIt.effect("falls back to existing CLI dirs when probes return no PATH", () =>

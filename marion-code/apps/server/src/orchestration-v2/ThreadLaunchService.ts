@@ -14,7 +14,9 @@ import {
   type OrchestrationV2LinkOrigin,
   type OrchestrationV2ProviderThreadNativeMetadata,
   type OrchestrationV2ThreadProjection,
-  type ProviderDriverKind,
+  ProviderDriverKind,
+  type OrchestrationV2ThreadHostLaunchOptions,
+  type OrchestrationV2ThreadHostLaunchOptionsOutcome,
   type ProviderInteractionMode,
   type ThreadGroup,
   type ThreadToolOverrides,
@@ -52,6 +54,7 @@ import {
 } from "@marion-code/shared/git";
 
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
+import * as ThreadHostLaunchOptions from "./ThreadHostLaunchOptions.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import type * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { parseGitCloneProgressLine } from "../project/gitCloneProgress.ts";
@@ -115,6 +118,7 @@ export interface ThreadLaunchInput {
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
   readonly toolOverrides?: ThreadToolOverrides;
+  readonly hostOptions?: OrchestrationV2ThreadHostLaunchOptions;
   /** The group a new thread starts in. */
   readonly group?: ThreadGroup;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
@@ -158,6 +162,7 @@ export interface ThreadLaunchResult {
   /** The launch's last write (the initial message, else the thread claim) was accepted before this call. */
   readonly resumed: boolean;
   readonly sequence?: number;
+  readonly hostOptions?: OrchestrationV2ThreadHostLaunchOptionsOutcome;
 }
 
 export class ThreadLaunchError extends Schema.TaggedError<ThreadLaunchError>()(
@@ -174,6 +179,7 @@ export class ThreadLaunchError extends Schema.TaggedError<ThreadLaunchError>()(
       "dispatch-message",
       "release-run",
       "fail-run",
+      "store-host-options",
     ]),
     commandId: CommandId,
     projectId: ProjectId,
@@ -328,6 +334,9 @@ const make = Effect.gen(function* () {
   const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const hostLaunchOptions = yield* Effect.serviceOption(
+    ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore,
+  );
   const textGeneration = yield* TextGeneration.TextGeneration;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
@@ -357,6 +366,38 @@ const make = Effect.gen(function* () {
         ...(threadId === undefined ? {} : { threadId }),
         cause,
       });
+
+  const storeHostOptions = Effect.fn("ThreadLaunchService.storeHostOptions")(function* (
+    input: ThreadLaunchInput,
+    threadId: ThreadId,
+    options: OrchestrationV2ThreadHostLaunchOptions,
+  ) {
+    if (Option.isNone(hostLaunchOptions)) {
+      return yield* mapError(
+        input,
+        "store-host-options",
+        threadId,
+      )("This server cannot keep host launch options.");
+    }
+    const settings = yield* serverSettings.getSettings.pipe(
+      Effect.mapError(mapError(input, "store-host-options", threadId)),
+    );
+    const driver =
+      settings.providerInstances[input.modelSelection.instanceId]?.driver ??
+      ProviderDriverKind.make(input.modelSelection.instanceId);
+    const outcome = ThreadHostLaunchOptions.planHostLaunchOptions(driver, options);
+    yield* hostLaunchOptions.value
+      .set(threadId, options)
+      .pipe(Effect.mapError(mapError(input, "store-host-options", threadId)));
+    if (outcome.notApplied.length > 0) {
+      yield* Effect.logInfo("The thread's provider does not use some host launch options.", {
+        threadId,
+        driver,
+        notApplied: outcome.notApplied.map((entry) => entry.option),
+      });
+    }
+    return outcome;
+  });
 
   // The administrator's limit, fixed for the server's life as it is where turns start.
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
@@ -1563,6 +1604,11 @@ const make = Effect.gen(function* () {
           yield* validateReusableThread(input, candidateThreadId);
         }
 
+        const hostOptionsOutcome =
+          input.hostOptions === undefined
+            ? undefined
+            : yield* storeHostOptions(input, candidateThreadId, input.hostOptions);
+
         const workspaceStrategy: ThreadLaunchWorkspaceStrategy =
           input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
             ? Option.match(
@@ -1828,6 +1874,7 @@ const make = Effect.gen(function* () {
               ? Option.isSome(launchReceipt) || claimed.replayed === true
               : messageWasAlreadyAccepted,
           ...(messageSequence === undefined ? {} : { sequence: messageSequence }),
+          ...(hostOptionsOutcome === undefined ? {} : { hostOptions: hostOptionsOutcome }),
         };
       });
     },

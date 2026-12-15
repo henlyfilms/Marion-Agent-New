@@ -1,4 +1,9 @@
-import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@marion-code/contracts";
+import {
+  missingWorkspaceMessage,
+  ProviderDriverKind,
+  ProviderSetupError,
+  WORKSPACE_MISSING_ERROR_CODE,
+} from "@marion-code/contracts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@marion-code/shared/model";
 import { projectComposerContextForProvider } from "@marion-code/shared/composerContextReferences";
@@ -50,6 +55,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { hostDisabledDriverMessage } from "../policy/hostDriverSwitches.ts";
 import {
   makeRestoreMissingWorktree,
   ThreadWorktreeRestore,
@@ -438,6 +444,7 @@ export const layer: Layer.Layer<
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
     const restoreMissingWorktree = yield* makeRestoreMissingWorktree;
     const worktreeRestore = yield* ThreadWorktreeRestore;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
@@ -1062,6 +1069,32 @@ export const layer: Layer.Layer<
                     : "idle",
               updatedAt: now,
             },
+          });
+          return;
+        }
+      }
+      const hostDisabled =
+        serverSettings.hostDisabledDrivers === undefined
+          ? []
+          : yield* serverSettings.hostDisabledDrivers;
+      if (hostDisabled.length > 0) {
+        const settings = yield* serverSettings.getSettings.pipe(Effect.option);
+        const driver = Option.isSome(settings)
+          ? (settings.value.providerInstances[run.providerInstanceId]?.driver ??
+            ProviderDriverKind.make(run.providerInstanceId))
+          : ProviderDriverKind.make(run.providerInstanceId);
+        if (hostDisabled.includes(driver)) {
+          const message = hostDisabledDriverMessage(driver);
+          yield* settleStartFailure({
+            signal: "provider-host-disabled",
+            title: "Provider is off",
+            error: new ProviderSetupError({
+              instanceId: run.providerInstanceId,
+              operation: "ProviderTurnStartService.hostSwitch",
+              detail: message,
+            }),
+            message,
+            code: "provider_host_disabled",
           });
           return;
         }

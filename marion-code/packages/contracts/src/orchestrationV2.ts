@@ -53,7 +53,7 @@ import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
 import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
-import { ThreadToolOverrides } from "./agentTools.ts";
+import { McpServerConfig, McpServerName, ThreadToolOverrides } from "./agentTools.ts";
 import {
   OrchestrationSearchThreadsInput,
   OrchestrationSearchThreadsResult,
@@ -1898,6 +1898,19 @@ const OrchestrationV2ProviderFailureMessage = TrimmedNonEmptyString.check(
 );
 const OrchestrationV2ProviderFailureCode = TrimmedNonEmptyString.check(Schema.isMaxLength(128));
 
+export const OrchestrationV2ProviderFailureKind = Schema.Literals([
+  "usage_limit",
+  "auth",
+  "missing_cli",
+  "other",
+]);
+export type OrchestrationV2ProviderFailureKind = typeof OrchestrationV2ProviderFailureKind.Type;
+
+export const MAX_PROVIDER_FAILURE_DETAIL_LENGTH = 2_000;
+const OrchestrationV2ProviderFailureDetail = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(MAX_PROVIDER_FAILURE_DETAIL_LENGTH),
+);
+
 export const GoogleAccountVerificationUrl = TrimmedNonEmptyString.check(
   Schema.isMaxLength(4_096),
   Schema.isPattern(
@@ -1913,6 +1926,8 @@ export const OrchestrationV2ProviderFailure = Schema.Struct({
   retryable: Schema.NullOr(Schema.Boolean),
   resetAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   verificationUrl: Schema.optionalKey(GoogleAccountVerificationUrl),
+  kind: Schema.optionalKey(OrchestrationV2ProviderFailureKind),
+  detail: Schema.optionalKey(OrchestrationV2ProviderFailureDetail),
 });
 export type OrchestrationV2ProviderFailure = typeof OrchestrationV2ProviderFailure.Type;
 
@@ -4643,6 +4658,59 @@ export const OrchestrationV2ArchivedShellSnapshot = withCompactShellWire(
 );
 export type OrchestrationV2ArchivedShellSnapshot = typeof OrchestrationV2ArchivedShellSnapshot.Type;
 
+export const THREAD_HOST_ADDITIONAL_DIRECTORIES_MAX = 16;
+export const THREAD_HOST_MCP_SERVERS_MAX = 32;
+export const THREAD_HOST_COMPACTION_WINDOW_MIN_TOKENS = 10_000;
+export const THREAD_HOST_COMPACTION_WINDOW_MAX_TOKENS = 2_000_000;
+
+const ThreadHostAbsolutePath = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(4_096),
+  Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/])/u),
+);
+
+export const OrchestrationV2ThreadHostLaunchOptions = Schema.Struct({
+  mcpServers: Schema.optionalKey(
+    Schema.Record(McpServerName, McpServerConfig).check(
+      Schema.isMaxProperties(THREAD_HOST_MCP_SERVERS_MAX),
+    ),
+  ),
+  additionalDirectories: Schema.optionalKey(
+    Schema.Array(ThreadHostAbsolutePath).check(
+      Schema.isMaxLength(THREAD_HOST_ADDITIONAL_DIRECTORIES_MAX),
+    ),
+  ),
+  compactionWindowTokens: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isBetween({
+        minimum: THREAD_HOST_COMPACTION_WINDOW_MIN_TOKENS,
+        maximum: THREAD_HOST_COMPACTION_WINDOW_MAX_TOKENS,
+      }),
+    ),
+  ),
+});
+export type OrchestrationV2ThreadHostLaunchOptions =
+  typeof OrchestrationV2ThreadHostLaunchOptions.Type;
+
+export const OrchestrationV2ThreadHostLaunchOptionName = Schema.Literals([
+  "mcpServers",
+  "additionalDirectories",
+  "compactionWindowTokens",
+]);
+export type OrchestrationV2ThreadHostLaunchOptionName =
+  typeof OrchestrationV2ThreadHostLaunchOptionName.Type;
+
+export const OrchestrationV2ThreadHostLaunchOptionsOutcome = Schema.Struct({
+  applied: Schema.Array(OrchestrationV2ThreadHostLaunchOptionName),
+  notApplied: Schema.Array(
+    Schema.Struct({
+      option: OrchestrationV2ThreadHostLaunchOptionName,
+      reason: Schema.String,
+    }),
+  ),
+});
+export type OrchestrationV2ThreadHostLaunchOptionsOutcome =
+  typeof OrchestrationV2ThreadHostLaunchOptionsOutcome.Type;
+
 export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   commandId: CommandId,
   creationSource: Schema.optional(OrchestrationV2CreationSource),
@@ -4665,6 +4733,7 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
       attachments: Schema.Array(ChatAttachment),
     }),
   ),
+  hostOptions: Schema.optionalKey(OrchestrationV2ThreadHostLaunchOptions),
 });
 export type OrchestrationV2ThreadLaunchInput = typeof OrchestrationV2ThreadLaunchInput.Type;
 
@@ -4674,6 +4743,7 @@ export const OrchestrationV2ThreadLaunchResult = Schema.Struct({
   resumed: Schema.Boolean,
   /** The initial message's commit sequence. Older servers omit it. */
   sequence: Schema.optionalKey(NonNegativeInt),
+  hostOptions: Schema.optionalKey(OrchestrationV2ThreadHostLaunchOptionsOutcome),
 });
 export type OrchestrationV2ThreadLaunchResult = typeof OrchestrationV2ThreadLaunchResult.Type;
 

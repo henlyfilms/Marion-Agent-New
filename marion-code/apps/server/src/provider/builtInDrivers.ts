@@ -8,6 +8,7 @@ import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
 import { FxDriver, type FxDriverEnv } from "@marion-code/provider-fx/server";
 import { OpenCodeDriver, type OpenCodeDriverEnv } from "@marion-code/provider-opencode/server";
 import { MuseDriver, type MuseDriverEnv } from "@marion-code/provider-muse/server";
+import { OllamaDriver, type OllamaDriverEnv } from "@marion-code/provider-ollama/server";
 import { PiDriver, type PiDriverEnv } from "@marion-code/provider-pi/server";
 import type {
   AnyProviderDriver,
@@ -22,6 +23,7 @@ export type BuiltInDriversEnv =
   | CodexDriverEnv
   | FxDriverEnv
   | KiroDriverEnv
+  | OllamaDriverEnv
   | OpenCodeDriverEnv
   | PiDriverEnv
   | MuseDriverEnv;
@@ -35,6 +37,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   KiroDriver,
   PiDriver,
   MuseDriver,
+  OllamaDriver,
   AcpRegistryDriver,
 ];
 
