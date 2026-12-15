@@ -1,11 +1,14 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { type BuilderThreadHarness, startBuilderThreadHarness } from "../builder-thread-fakes/harness";
+import { InspectorClient } from "../dev-automation/inspector-client";
+import { findAvailablePort } from "../dev-services";
 import type { PhoneRealPage } from "../phone-real-page-harness";
+import { replaceFakeCodex } from "./fake-codex";
 
 export const REPOSITORY = resolve(import.meta.dirname, "../..");
 export const OUT = join(REPOSITORY, ".marion-build", "test-room");
@@ -45,6 +48,11 @@ export interface VitestRun {
 interface ScriptOptions {
   readonly report: string | null;
   readonly args?: readonly string[];
+}
+
+export interface TestApp extends PhoneRealPage {
+  readonly inspector: InspectorClient;
+  readonly codexLogPath: string;
 }
 
 export class ProofFailed extends Error {}
@@ -96,7 +104,9 @@ export class RoomContext {
   readonly #scripts = new Map<string, Promise<ScriptRun>>();
   readonly #vitest = new Map<string, Promise<VitestRun>>();
   #builders: Promise<BuilderThreadHarness> | null = null;
-  #app: Promise<PhoneRealPage> | null = null;
+  #app: Promise<TestApp> | null = null;
+  #stopApp: (() => Promise<void>) | null = null;
+  #inspector: InspectorClient | null = null;
   #appRoot: string | null = null;
   readonly temporaryFolders: string[] = [];
 
@@ -182,12 +192,28 @@ export class RoomContext {
     return this.#builders;
   }
 
-  async app(): Promise<PhoneRealPage> {
+  async app(): Promise<TestApp> {
     if (this.#app) return this.#app;
     this.#app = (async () => {
       const harness = await import("../phone-real-page-harness");
-      this.#appRoot = await mkdtemp(join(tmpdir(), "marion-test-room-app-"));
-      return harness.startPhoneRealPage({ root: this.#appRoot });
+      const root = await mkdtemp(join(tmpdir(), "marion-test-room-app-"));
+      this.#appRoot = root;
+      const inspectorPort = await findAvailablePort(9_781, new Set(), new Set());
+      const earlierOptions = process.env.NODE_OPTIONS;
+      process.env.NODE_OPTIONS = `--inspect=127.0.0.1:${inspectorPort}`;
+      const page = await harness.startPhoneRealPage({ root }).finally(() => {
+        if (earlierOptions === undefined) delete process.env.NODE_OPTIONS;
+        else process.env.NODE_OPTIONS = earlierOptions;
+      });
+      this.#stopApp = page.stop;
+      const codexLogPath = join(root, "test-room-codex.jsonl");
+      const codexPath = join(root, "codex", "codex");
+      await replaceFakeCodex(codexPath, codexLogPath);
+      await stopEarlierCodex(page.appPid, codexPath);
+      const inspector = await InspectorClient.connect(inspectorPort);
+      this.#inspector = inspector;
+      expect((await inspector.evaluate("process.type")) === "browser", "The inspector is not on the main process.");
+      return { ...page, inspector, codexLogPath };
     })();
     return this.#app;
   }
@@ -202,8 +228,9 @@ export class RoomContext {
     const problems: string[] = [];
     if (this.#app) {
       try {
-        const app = await this.#app;
-        await app.stop();
+        await this.#app.catch(() => null);
+        this.#inspector?.close();
+        await this.#stopApp?.();
       } catch (error) {
         problems.push(`The test app did not stop: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -219,6 +246,35 @@ export class RoomContext {
     for (const folder of [...this.temporaryFolders, ...(this.#appRoot ? [this.#appRoot] : [])])
       rmSync(folder, { recursive: true, force: true });
     return problems;
+  }
+}
+
+function descendants(rootPid: number): Map<number, string> {
+  const rows = execFileSync("/bin/ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8" })
+    .split("\n")
+    .flatMap((line) => {
+      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line);
+      return match ? [{ pid: Number(match[1]), parent: Number(match[2]), command: match[3] ?? "" }] : [];
+    });
+  const found = new Map<number, string>();
+  const queue = [rootPid];
+  while (queue.length > 0) {
+    const parent = queue.shift();
+    for (const row of rows.filter((candidate) => candidate.parent === parent && !found.has(candidate.pid))) {
+      found.set(row.pid, row.command);
+      queue.push(row.pid);
+    }
+  }
+  return found;
+}
+
+async function stopEarlierCodex(appPid: number, codexPath: string): Promise<void> {
+  const running = [...descendants(appPid)].filter(([, command]) => command.includes(codexPath)).map(([pid]) => pid);
+  for (const pid of running) process.kill(pid, "SIGTERM");
+  const deadline = Date.now() + 10_000;
+  while (running.some((pid) => descendants(appPid).has(pid))) {
+    expect(Date.now() < deadline, `The earlier fake Codex ${running.join(", ")} did not stop.`);
+    await new Promise((done) => setTimeout(done, 100));
   }
 }
 
@@ -252,6 +308,7 @@ function scriptFailure(run: ScriptRun): string {
 }
 
 export function requireChecks(run: ScriptRun, patterns: readonly RegExp[], key = "checks"): string {
+  expect(run.exitCode === 0, `${run.name} did not exit with code 0. ${scriptFailure(run)}`);
   const checks = checksOf(run, key);
   expect(checks.length > 0, `No checks in the report. ${scriptFailure(run)}`);
   const proven: string[] = [];

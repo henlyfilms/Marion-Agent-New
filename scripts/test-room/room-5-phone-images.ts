@@ -4,12 +4,25 @@ import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, join, normalize } from "node:path";
 import { deflateSync } from "node:zlib";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { translateFor } from "@marion/i18n";
 import { Effect, Result } from "effect";
+import type { Page } from "playwright-core";
 import { imageFitter, sipsImageCodec } from "../../src/backend/agent/image-fit";
 import { IMAGE_LIMITS, IMAGE_TARGETS } from "../../src/backend/agent/image-limits";
 import { pairPhone } from "../phone-real-page-harness";
 import {
+  codexLog,
+  LIVE_COMMAND,
+  LIVE_DONE,
+  LIVE_OPTIONS,
+  LIVE_PLAN,
+  LIVE_PROMPT,
+  LIVE_QUESTION,
+  LIVE_SUBAGENT_PROMPT,
+} from "./fake-codex";
+import {
+  booleanAt,
   expect,
   numberAt,
   OUT,
@@ -20,6 +33,7 @@ import {
   recordAt,
   requireChecks,
   requireReport,
+  type TestApp,
 } from "./harness";
 
 const t = translateFor("en");
@@ -38,6 +52,7 @@ const phoneRealPage = (room: RoomContext) =>
   room.script("phone-real-page-e2e", { report: ".marion-build/phone-real-page-e2e/report.json" });
 
 const STORYBOOK = join(OUT, "storybook");
+const PHONE_EVIDENCE = join(OUT, "phone-closed-window");
 const BENIGN_PAGE_ERRORS = [/^ResizeObserver loop completed with undelivered notifications\.$/u];
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -99,16 +114,93 @@ async function liveWork(room: RoomContext) {
   }
 }
 
-async function phoneWithMainWindowClosed(room: RoomContext): Promise<string> {
+const ELECTRON = `(process.mainModule ? process.mainModule.require("electron") : require("electron"))`;
+const MAIN_WINDOW = `${ELECTRON}.BrowserWindow.getAllWindows().find((window) => { const url = window.webContents.getURL(); return url.startsWith("marion-app://app/index.html") && !url.includes("surface="); })`;
+const CLOSE_ITEM = `(() => {
+  const found = [];
+  const walk = (menu) => { for (const item of menu.items) { if (item.submenu) walk(item.submenu); if (item.role === "close" || /^(CommandOrControl|CmdOrCtrl|Command|Cmd)\\+W$/iu.test(item.accelerator ?? "")) found.push(item); } };
+  const menu = ${ELECTRON}.Menu.getApplicationMenu();
+  if (menu) walk(menu);
+  return found[0] ?? null;
+})()`;
+
+interface ClosedWindowSession {
+  readonly menuItem: string | null;
+  readonly hidden: boolean;
+  readonly online: boolean;
+  readonly streamSteps: number;
+  readonly sameDocument: boolean;
+  readonly errors: readonly string[];
+  readonly seen: readonly string[];
+  readonly answer: string;
+  readonly reply: string;
+  readonly codexTurns: number;
+  readonly turns: string;
+  readonly pairingRetries: readonly string[];
+}
+
+const sessions = new WeakMap<RoomContext, Promise<ClosedWindowSession>>();
+
+function closedWindowSession(room: RoomContext): Promise<ClosedWindowSession> {
+  const known = sessions.get(room);
+  if (known) return known;
+  const made = runClosedWindowSession(room);
+  sessions.set(room, made);
+  return made;
+}
+
+async function mainWindowState(app: TestApp): Promise<{ exists: boolean; visible: boolean }> {
+  const state = await app.inspector.evaluate(
+    `(() => { const window = ${MAIN_WINDOW}; return { exists: Boolean(window) && !window.isDestroyed(), visible: Boolean(window) && !window.isDestroyed() && window.isVisible() }; })()`,
+  );
+  const record = isDynamicRecord(state) ? state : null;
+  return { exists: booleanAt(record, "exists") === true, visible: booleanAt(record, "visible") === true };
+}
+
+async function closeMainWindowFromMenu(app: TestApp): Promise<string | null> {
+  const label = await app.inspector.evaluate(`(() => {
+    const item = ${CLOSE_ITEM};
+    const window = ${MAIN_WINDOW};
+    if (!item || !window) return null;
+    if (process.platform === "darwin" && item.role === "close") window.close();
+    else item.click(undefined, window, window.webContents);
+    return item.label || item.role || "close";
+  })()`);
+  if (typeof label === "string") return label;
+  await app.inspector.evaluate(`(() => { ${MAIN_WINDOW}.close(); return true; })()`);
+  return null;
+}
+
+async function waitForText(page: Page, text: string, what: string): Promise<string> {
+  await page
+    .getByText(text)
+    .first()
+    .waitFor({ state: "attached", timeout: 45_000 })
+    .catch(async () => {
+      mkdirSync(PHONE_EVIDENCE, { recursive: true });
+      await page.screenshot({ path: join(PHONE_EVIDENCE, "missing.png"), fullPage: true });
+      await writeFile(join(PHONE_EVIDENCE, "missing.txt"), await page.evaluate(() => document.body.innerText));
+      throw new ProofFailed(
+        `The phone page did not show ${what} ("${text}") while the main window was closed. See ${PHONE_EVIDENCE}.`,
+      );
+    });
+  return what;
+}
+
+async function runClosedWindowSession(room: RoomContext): Promise<ClosedWindowSession> {
   const app = await room.app();
   const context = await app.newPhone(390, 844);
   const page = await context.newPage();
   const errors: string[] = [];
+  const pairingRetries: string[] = [];
   page.on("pageerror", (error) => {
     if (!BENIGN_PAGE_ERRORS.some((pattern) => pattern.test(error.message))) errors.push(error.message);
   });
   try {
-    await pairPhone(app, page);
+    await pairPhone(app, page).catch((error: unknown) => {
+      pairingRetries.push(error instanceof Error ? error.message : String(error));
+      return pairPhone(app, page);
+    });
     const later = page.getByRole("button", { name: t("webClient.phone.install.later") });
     if (await later.isVisible()) await later.click();
     const marker = `test-room-${Date.now()}`;
@@ -120,25 +212,22 @@ async function phoneWithMainWindowClosed(room: RoomContext): Promise<string> {
     const composer = page.getByRole("textbox", { name: "Message Chief" });
     await composer.waitFor({ timeout: 15_000 });
 
-    const desktop = app.desktop;
-    const closed = new Promise<"closed">((done) => desktop.once("close", () => done("closed")));
-    await desktop.evaluate("window.close()").catch(() => undefined);
-    const outcome = await Promise.race([
-      closed,
-      desktop
-        .waitForFunction(() => document.visibilityState === "hidden", null, { timeout: 15_000 })
-        .then(() => "hidden" as const),
-    ]);
+    const before = await mainWindowState(app);
+    expect(before.visible, "The main window was not open before the close.");
+    const menuItem = await closeMainWindowFromMenu(app);
+    const deadline = Date.now() + 15_000;
+    let after = await mainWindowState(app);
+    while (after.visible && Date.now() < deadline) {
+      await page.waitForTimeout(100);
+      after = await mainWindowState(app);
+    }
+    expect(!after.visible, "The main window is still visible after the close.");
     process.kill(app.appPid, 0);
-    expect(
-      await page.evaluate(() => document.documentElement.dataset.marionPhoneConnection === "online"),
-      "The phone page went offline when the main window closed.",
-    );
+    const online = await page.evaluate(() => document.documentElement.dataset.marionPhoneConnection === "online");
 
-    const text = `Background check ${marker}`;
+    const prompt = `${LIVE_PROMPT} ${marker}`;
     await composer.click();
-    await page.keyboard.type(text);
-    const before = await page.getByText("Request flow").count();
+    await page.keyboard.type(prompt);
     const lengths = new Set<number>();
     let sampling = true;
     const sample = (async () => {
@@ -147,26 +236,74 @@ async function phoneWithMainWindowClosed(room: RoomContext): Promise<string> {
         await page.waitForTimeout(60);
       }
     })();
+    const seen: string[] = [];
     try {
       await page.keyboard.press("Enter");
-      await page.getByText(text).first().waitFor({ timeout: 15_000 });
-      const deadline = Date.now() + 45_000;
-      while ((await page.getByText("Request flow").count()) <= before) {
-        expect(Date.now() < deadline, "The answer did not reach the phone while the main window was closed.");
-        await page.waitForTimeout(100);
-      }
+      await page.getByText(prompt).first().waitFor({ timeout: 15_000 });
+      for (const step of LIVE_PLAN) seen.push(await waitForText(page, step, `the plan step "${step}"`));
+      seen.push(await waitForText(page, LIVE_COMMAND, "the running command"));
+      seen.push(await waitForText(page, LIVE_SUBAGENT_PROMPT, "the subagent row"));
+      seen.push(await waitForText(page, LIVE_QUESTION, "the question Action Card"));
+      await page.locator(`input[type="radio"][value="${LIVE_OPTIONS[1]}"]`).first().check();
+      const submit = page.locator('[data-slot="questionnaire-submit"]:visible').first();
+      await submit.waitFor({ timeout: 5_000 }).then(
+        () => submit.click(),
+        () => undefined,
+      );
+      await waitForText(page, `${LIVE_DONE} the ${LIVE_OPTIONS[1].toLowerCase()}.`, "the answer after the question");
     } finally {
       sampling = false;
       await sample;
     }
-    expect(lengths.size >= 4, `The answer arrived in ${lengths.size} steps, not as a live stream.`);
-    const sameDocument = await page.evaluate("window.__testRoomMarker");
-    expect(sameDocument === marker, "The phone page reloaded.");
-    expect(errors.length === 0, `The phone page had errors: ${errors.join("; ")}`);
-    return `main window ${outcome}; the app process lives; the phone stayed online, streamed the answer in ${lengths.size} steps and did not reload`;
+    const log = codexLog(app.codexLogPath);
+    const answered = log.find((entry) => entry.questionAnswer !== undefined);
+    const answer = JSON.stringify(answered?.questionAnswer ?? null);
+    const end = await mainWindowState(app);
+    expect(!end.visible, "The main window came back during the phone session.");
+    return {
+      menuItem,
+      hidden: !after.visible && !end.visible,
+      online,
+      streamSteps: lengths.size,
+      sameDocument: (await page.evaluate("window.__testRoomMarker")) === marker,
+      errors,
+      seen,
+      answer,
+      reply: `${LIVE_DONE} the ${LIVE_OPTIONS[1].toLowerCase()}.`,
+      codexTurns: log.filter((entry) => entry.turnStarted !== undefined && entry.live === true).length,
+      turns: JSON.stringify(log.filter((entry) => entry.turnStarted !== undefined)),
+      pairingRetries,
+    };
   } finally {
     await context.close();
   }
+}
+
+async function phoneWithMainWindowClosed(room: RoomContext): Promise<string> {
+  const session = await closedWindowSession(room);
+  expect(
+    session.menuItem !== null,
+    "The application menu has no Close Window item (Cmd+W), so Cmd+W cannot close the main window on macOS.",
+  );
+  expect(session.hidden, "The main window did not close.");
+  expect(session.online, "The phone page went offline when the main window closed.");
+  expect(session.streamSteps >= 4, `The phone got the work in ${session.streamSteps} steps, not as a live stream.`);
+  expect(session.sameDocument, "The phone page reloaded.");
+  expect(session.errors.length === 0, `The phone page had errors: ${session.errors.join("; ")}`);
+  const retry =
+    session.pairingRetries.length > 0 ? ` (pairing needed a second try: ${session.pairingRetries.join("; ")})` : "";
+  return `menu item "${session.menuItem}" is in the app menu, and the close request that macOS sends for it closed the main window; the app lives; the phone stayed online and got the live work in ${session.streamSteps} steps with no reload${retry}`;
+}
+
+async function liveWorkOnPhone(room: RoomContext): Promise<string> {
+  const session = await closedWindowSession(room);
+  expect(session.codexTurns === 1, `The fake Codex ran ${session.codexTurns} live turns, not 1: ${session.turns}`);
+  expect(
+    session.answer.includes(LIVE_OPTIONS[1]),
+    `The bot got the answer ${session.answer}, not "${LIVE_OPTIONS[1]}".`,
+  );
+  expect(session.errors.length === 0, `The phone page had errors: ${session.errors.join("; ")}`);
+  return `with the main window closed the phone showed ${session.seen.join(", ")}; the phone answer ${session.answer} reached the bot and it replied "${session.reply}"`;
 }
 
 function pngChunk(type: string, data: Buffer): Buffer {
@@ -243,6 +380,7 @@ export const room5: Room = {
       id: "5.2",
       text: "Live step, plan and subagent updates and Action Cards reach the phone UI",
       prove: async (room) => {
+        const phoneSession = await liveWorkOnPhone(room);
         const progress = requireReport(await liveToolProgress(room));
         expect(numberAt(progress, "invalidEvents") === 0, "Live tool progress sent events that do not decode.");
         for (const provider of ["acp", "codex", "claude"])
@@ -254,7 +392,7 @@ export const room5: Room = {
         const push = requireChecks(await phonePush(room), [
           /^Tapping an alert opens the Action Card: a new window gets the deep link, an open app gets a message$/u,
         ]);
-        return `live-tool-progress-e2e: ACP, Codex and Claude steps; live-work-e2e: plan, workers, Builder plan, phone card; ${phone}; ${push}`;
+        return `${phoneSession}; live-tool-progress-e2e: ACP, Codex and Claude steps; live-work-e2e: plan, workers, Builder plan, phone card; ${phone}; ${push}`;
       },
     },
     {

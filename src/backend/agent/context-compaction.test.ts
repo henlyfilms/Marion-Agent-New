@@ -233,6 +233,26 @@ describe("ContextCompaction budget", () => {
     expect(pending()).toBe(true);
   });
 
+  it("compacts again before a large input after a compaction that freed space", () => {
+    const { compaction, report, compact, pending } = setup();
+    report(190_000);
+    compact(140_000);
+    compaction.expectInput(THREAD_ID, 4 * 1_000);
+    expect(pending()).toBe(false);
+    compaction.expectInput(THREAD_ID, 4 * 41_000);
+    expect(pending()).toBe(true);
+  });
+
+  it("does not compact before a small input when compaction frees little", () => {
+    const { compaction, report, compact, pending } = setup();
+    report(190_000);
+    compact(178_000);
+    report(198_000);
+    compact(178_000);
+    compaction.expectInput(THREAD_ID, 4 * 3_000);
+    expect(pending()).toBe(false);
+  });
+
   it("compacts on a large-context retry only near the threshold", () => {
     const { compaction, report } = setup();
     report(161_999);

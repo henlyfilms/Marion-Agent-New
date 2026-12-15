@@ -150,3 +150,8 @@
   wide as the message box.
 - Usage, Stats, Sessions, Library, Workflows and Tasks: titles line up with the content, numbers say what they
   count, pale text is easier to read, and "View daily data" works.
+- On the Mac, Cmd+W now closes the main window. Marion Agent keeps running, and the iPhone stays connected.
+- A full chat is not made smaller again and again when that frees no space. A large paste still makes the chat
+  smaller first when there is space to free.
+- A newer question from a routine replaces the older question of a routine in the same chat.
+- A program in your own tool folders, such as Volta, is found before one in the fixed folders.

@@ -134,7 +134,7 @@ const answer = (message) => {
       if (assignment.startsWith("FULL")) steps.push(() => usage(threadId, turnId, 84000));
       if (assignment.startsWith("RETRY")) {
         quietCompactions.add(threadId);
-        if (!assignment.startsWith("RETRY AGAIN")) steps.push(() => usage(threadId, turnId, 60000));
+        if (!assignment.startsWith("RETRY AGAIN")) steps.push(() => usage(threadId, turnId, 70000));
         for (let index = 0; index < 3; index++)
           steps.push(() => write({ method: "error", params: { threadId, turnId, willRetry: true, error: { message: "stream disconnected before completion" } } }));
       }
@@ -731,7 +731,7 @@ try {
     pass("A request that the provider retries three times gives one notice", retrying.length === 1);
     pass(
       "The notice gives the share of the window",
-      retrying[0]?.message.includes("60%") === true,
+      retrying[0]?.message.includes("70%") === true,
       retrying[0]?.message,
     );
     await waitFor("the compaction after the retries", () => compactions(retryThread) > 0);

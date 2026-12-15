@@ -1,12 +1,21 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_ROLE_MODES, type AgentRoleMode } from "@marion/contracts/ipc";
 import { translateFor } from "@marion/i18n";
 import { Effect } from "effect";
 import type { MarionCodeClient } from "../../src/main/marion-code/marion-code-client";
 import { runBuilder } from "../builder-thread-fakes/harness";
-import { expect, type Room, type RoomContext, recordsAt, requireChecks, requireReport, requireTests } from "./harness";
+import {
+  expect,
+  ProofFailed,
+  type Room,
+  type RoomContext,
+  recordsAt,
+  requireChecks,
+  requireReport,
+  requireTests,
+} from "./harness";
 
 const t = translateFor("en");
 
@@ -147,6 +156,102 @@ async function worktreeDiffMerge(room: RoomContext): Promise<string> {
   return `thread ${threadId} worked in ${worktree} on ${branch}; diff main...${branch} = notes.md; merge into main brought it`;
 }
 
+interface ClickedThread {
+  readonly cardThread: string;
+  readonly frameThread: string;
+  readonly frameUrl: string;
+}
+
+async function openInMarionCodeClick(room: RoomContext): Promise<ClickedThread> {
+  const app = await room.app();
+  const page = app.desktop;
+  const holder = await room.temporaryFolder("open-thread");
+  const repository = join(holder, "repository");
+  mkdirSync(join(repository, "src"), { recursive: true });
+  writeFileSync(join(repository, "src", "app.txt"), "a\n");
+  git(repository, "init", "-q", "-b", "main");
+  git(repository, "add", ".");
+  git(repository, "commit", "-q", "-m", "Start");
+  const folder = realpathSync(repository);
+  const name = "Room open thread";
+  const input = {
+    name,
+    description: "Test Room Open in Marion Code check.",
+    avatarSeed: "room-open-thread",
+    avatarHue: null,
+    initialMessage: "Hello.",
+    roleMode: "builder",
+  };
+  const agentId = await page.evaluate(
+    `window.marion.agent.createAgent(${JSON.stringify(input)}).then((agent) => agent.id)`,
+  );
+  expect(typeof agentId === "string", "The app did not create the Builder agent.");
+  const row = page.getByRole("button", { name: new RegExp(`^${name}[.,]`, "u") }).first();
+  await row.waitFor({ timeout: 30_000 });
+  await row.click();
+  const target = join(folder, "src", "app.txt");
+  await page.evaluate(
+    `window.marion.agent.sendMessage(${JSON.stringify({ agentId, text: `Fix the app EDIT:${target}` })}).then(() => true)`,
+  );
+  const deadline = Date.now() + 60_000;
+  let cardThread: string | null = null;
+  while (cardThread === null) {
+    expect(Date.now() < deadline, "The Builder run made no work card with a Marion Code thread.");
+    const thread = await page.evaluate(
+      `window.marion.agent.readConversation(${JSON.stringify(agentId)}).then((conversation) => conversation.messages.flatMap((message) => message.workRun && message.workRun.folder === ${JSON.stringify(folder)} && message.workRun.status !== "running" ? [message.workRun.marionCodeThreadId ?? ""] : [])[0] ?? null)`,
+    );
+    if (typeof thread === "string" && thread !== "") cardThread = thread;
+    else await page.waitForTimeout(250);
+  }
+  expect(readFileSync(target, "utf8").includes("Test Room bot"), "The fake Codex did not edit the repository.");
+  const button = page.getByRole("button", { name: t("chat.workCard.openInMarionCodeLabel") }).last();
+  await button.waitFor({ timeout: 30_000 });
+  await button.click();
+  const frameDeadline = Date.now() + 60_000;
+  for (;;) {
+    const segmentsOf = (url: string) =>
+      (URL.canParse(url) ? new URL(url).pathname : "")
+        .split("/")
+        .filter((segment) => segment !== "")
+        .map((segment) => decodeURIComponent(segment));
+    const frame = page.frames().find((candidate) => segmentsOf(candidate.url()).includes(cardThread ?? ""));
+    if (frame) {
+      const segments = segmentsOf(frame.url());
+      const frameThread = segments.at(-1) ?? "";
+      const frameUrl = `${new URL(frame.url()).origin}/${segments.join("/")}`;
+      await page
+        .getByRole("button", { name: t("app.rail.switchToMarionAgent") })
+        .or(page.getByRole("button", { name: t("app.rail.agents"), exact: true }))
+        .first()
+        .click();
+      await page
+        .getByRole("button", { name: new RegExp(`^${name}[.,]`, "u") })
+        .first()
+        .click();
+      const composer = page.getByRole("textbox", { name: `Message ${name}` });
+      const focusDeadline = Date.now() + 30_000;
+      for (;;) {
+        await composer.click();
+        await page.waitForTimeout(1_000);
+        if ((await page.evaluate(() => document.activeElement?.tagName)) !== "IFRAME") break;
+        expect(
+          Date.now() < focusDeadline,
+          "The Marion Code frame keeps the keyboard focus after the chat is open again.",
+        );
+      }
+      return { cardThread, frameThread, frameUrl };
+    }
+    if (Date.now() > frameDeadline) {
+      const seen = page
+        .frames()
+        .map((candidate) => candidate.url())
+        .join(", ");
+      throw new ProofFailed(`No Marion Code frame shows the thread ${cardThread}. Frames: ${seen}`);
+    }
+    await page.waitForTimeout(250);
+  }
+}
+
 async function roleIcons(room: RoomContext): Promise<string> {
   const app = await room.app();
   const page = app.desktop;
@@ -258,6 +363,11 @@ export const room1: Room = {
           /accepts a deep link to one thread/u,
           /reads a thread deep link from the embed URL/u,
         ]);
+        const clicked = await openInMarionCodeClick(room);
+        expect(
+          clicked.frameThread === clicked.cardThread,
+          `The card names ${clicked.cardThread} but the Marion Code frame shows ${clicked.frameThread}.`,
+        );
         const bot = requireReport(await builderBotThread(room));
         const cases = recordsAt(bot, "cases");
         for (const record of cases) {
@@ -266,7 +376,7 @@ export const room1: Room = {
             `The ${String(record.provider)} card does not name a thread that Marion Code has.`,
           );
         }
-        return `${host}; ${web}; builder-bot-thread-e2e: ${cases.length} provider cards name a thread that exists in Marion Code`;
+        return `real click in the app: the Builder card names ${clicked.cardThread} and the Marion Code frame shows ${clicked.frameUrl}; ${host}; ${web}; builder-bot-thread-e2e: ${cases.length} provider cards name a thread that exists in Marion Code`;
       },
     },
     {

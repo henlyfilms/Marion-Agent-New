@@ -26,6 +26,7 @@ try {
     `--outfile=${entry}`,
   ]);
   sourceSha = (await output("git", ["rev-parse", "HEAD"])).trim();
+  const expectedCases = await writtenCases(join(projectRoot, "scripts/browser-user-control-electron.ts"));
   const bunVersion = await output(process.execPath, ["--version"]);
   await run(
     join(projectRoot, "node_modules/.bin/electron"),
@@ -44,11 +45,13 @@ try {
   const report = z
     .object({
       status: z.literal("passed"),
-      cases: z.array(z.string()).min(49),
+      cases: z.array(z.string()),
       runId: z.literal(runId),
       sourceSha: z.literal(sourceSha),
     })
     .parse(JSON.parse(await readFile(reportPath, "utf8")));
+  const missing = expectedCases.filter((name) => !report.cases.includes(name));
+  if (missing.length > 0) throw new Error(`The report misses these cases: ${missing.join(", ")}.`);
   process.stdout.write(
     `${JSON.stringify({ status: report.status, cases: report.cases.length, report: reportPath })}\n`,
   );
@@ -96,6 +99,13 @@ try {
   throw error;
 } finally {
   await rm(buildRoot, { recursive: true, force: true });
+}
+
+async function writtenCases(fixture: string): Promise<string[]> {
+  const calls = (await readFile(fixture, "utf8")).matchAll(/\brecordCases\(([^)]*)\)/gu);
+  const names = [...calls].flatMap((call) => [...(call[1] ?? "").matchAll(/"([^"]+)"/gu)].map((name) => name[1] ?? ""));
+  if (names.length === 0) throw new Error("The fixture has no recorded cases.");
+  return names;
 }
 
 async function run(command: string, args: string[], electron = false): Promise<void> {

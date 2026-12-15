@@ -110,6 +110,13 @@ function minimumGrowth({ threshold, ineffectiveCompactions }: ThreadContextBudge
   return Math.max(1_024, Math.floor(threshold * share));
 }
 
+function freesLittle(budget: ThreadContextBudget, estimatedTokens: number): boolean {
+  if (budget.lastCompactedTokens === null || budget.ineffectiveCompactions === 0) return false;
+  if (budget.ineffectiveCompactions < INEFFECTIVE_COMPACTION_LIMIT)
+    return budget.usedTokens <= budget.lastCompactedTokens;
+  return estimatedTokens < budget.lastCompactedTokens + minimumGrowth(budget);
+}
+
 function failureRetryMs(failures: number): number {
   return Math.min(FAILED_COMPACTION_RETRY_MAX_MS, FAILED_COMPACTION_RETRY_MS * 2 ** Math.max(0, failures - 1));
 }
@@ -537,12 +544,12 @@ export class ContextCompaction {
       budget.pending ||
       budget.phase !== "idle" ||
       budget.contextWindow <= 1 ||
-      waitsForRetry(budget) ||
-      (budget.lastCompactedTokens !== null && budget.usedTokens <= budget.lastCompactedTokens)
+      budget.awaitingUsage ||
+      waitsForRetry(budget)
     )
       return;
     const estimated = budget.usedTokens + Math.ceil(characters / CHARACTERS_PER_TOKEN);
-    if (estimated < budget.threshold) return;
+    if (estimated < budget.threshold || (estimated < budget.contextWindow && freesLittle(budget, estimated))) return;
     budget.pending = true;
     logger.info("The next input fills the session, so it compacts first.", {
       usedPercent: Math.round((budget.usedTokens / budget.contextWindow) * 100),

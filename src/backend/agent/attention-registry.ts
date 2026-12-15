@@ -2475,9 +2475,11 @@ export class AttentionRegistry {
     const routineQuestion = this.#routines.runsTurn(turnId);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
-      if (!pending.detached || pending.saving || this.#keepsOwnerDecision(pending)) continue;
+      if (!pending.detached || pending.saving) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
-      if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
+      const olderRoutineQuestion = routineQuestion && this.#routines.runsTurn(pending.turnId);
+      if (routineQuestion && !olderRoutineQuestion) continue;
+      if (olderRoutineQuestion ? pending.neverExpires === true : this.#keepsOwnerDecision(pending)) continue;
       this.#expirePrompt(requestId, pending);
       changed = true;
     }

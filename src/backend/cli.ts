@@ -935,7 +935,7 @@ const collectCandidates = Effect.fn("Cli.collectCandidates")(function* (
   const override = configuredPath?.trim();
   if (override) return [override];
   const command = cliCommandName(provider);
-  for (const folder of yield* loginSearchPath()) {
+  for (const folder of (yield* cachedLoginFolders()).own) {
     if (isAbsolute(folder)) candidates.push(join(folder, command));
   }
   candidates.push(...posixFallbackPaths(provider));
@@ -1032,8 +1032,14 @@ export function toolPathFloor(userHome = homedir(), platform: NodeJS.Platform = 
   return ["/opt/homebrew/bin", posix.join(userHome, ".local", "bin"), "/usr/local/bin"];
 }
 
-function searchPathWithFloor(shellPath: string, processPath: string, floor: readonly string[]): string[] {
-  return [...new Set([...shellPath.split(delimiter), ...processPath.split(delimiter), ...floor].filter(Boolean))];
+interface LoginFolders {
+  readonly own: string[];
+  readonly withFloor: string[];
+}
+
+function loginFolders(shellPath: string, processPath: string, floor: readonly string[]): LoginFolders {
+  const own = [...new Set([...shellPath.split(delimiter), ...processPath.split(delimiter)].filter(Boolean))];
+  return { own, withFloor: [...new Set([...own, ...floor])] };
 }
 
 export interface LoginSearchPathOptions {
@@ -1043,9 +1049,7 @@ export interface LoginSearchPathOptions {
   readonly floor?: readonly string[];
 }
 
-export const readLoginSearchPath = Effect.fn("Cli.readLoginSearchPath")(function* (
-  options: LoginSearchPathOptions = {},
-) {
+const readLoginFolders = Effect.fn("Cli.readLoginFolders")(function* (options: LoginSearchPathOptions = {}) {
   const shell = options.shell ?? loginShellCommand();
   const shellPath = yield* runInLoginShell('printf %s "$PATH"', shell, options.timeoutMs).pipe(
     Effect.map((stdout) => stdout.split(/\r?\n/u).pop()?.trim() ?? ""),
@@ -1067,23 +1071,29 @@ export const readLoginSearchPath = Effect.fn("Cli.readLoginSearchPath")(function
       }),
     ),
   );
-  return searchPathWithFloor(
-    shellPath,
-    options.processPath ?? process.env.PATH ?? "",
-    options.floor ?? toolPathFloor(),
-  );
+  return loginFolders(shellPath, options.processPath ?? process.env.PATH ?? "", options.floor ?? toolPathFloor());
 });
 
-let loginPath: { value: Deferred.Deferred<readonly string[]>; readAt: number } | null = null;
+export const readLoginSearchPath = Effect.fn("Cli.readLoginSearchPath")(function* (
+  options: LoginSearchPathOptions = {},
+) {
+  return (yield* readLoginFolders(options)).withFloor;
+});
 
-export const loginSearchPath = Effect.fn("Cli.loginSearchPath")(function* () {
+let loginPath: { value: Deferred.Deferred<LoginFolders>; readAt: number } | null = null;
+
+const cachedLoginFolders = Effect.fn("Cli.cachedLoginFolders")(function* () {
   if (loginPath && Date.now() - loginPath.readAt < LOGIN_PATH_TTL_MS) return yield* Deferred.await(loginPath.value);
-  const value = Deferred.makeUnsafe<readonly string[]>();
+  const value = Deferred.makeUnsafe<LoginFolders>();
   loginPath = { value, readAt: Date.now() };
-  const exit = yield* Effect.exit(readLoginSearchPath());
+  const exit = yield* Effect.exit(readLoginFolders());
   yield* Deferred.done(value, exit);
   return yield* exit;
 }, Effect.uninterruptible);
+
+export const loginSearchPath = Effect.fn("Cli.loginSearchPath")(function* () {
+  return (yield* cachedLoginFolders()).withFloor;
+});
 
 export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* () {
   const folders = (yield* loginSearchPath()).filter((folder) => isAbsolute(folder));
