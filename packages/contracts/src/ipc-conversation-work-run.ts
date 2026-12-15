@@ -7,7 +7,7 @@ export const CONVERSATION_WORK_RUN_ITEM_TYPE = "work_run";
 const WORK_RUN_KINDS = ["coder", "cloud"] as const;
 export type ConversationWorkRunKind = (typeof WORK_RUN_KINDS)[number];
 
-const WORK_RUN_PROVIDERS = ["claude", "codex", "gemini"] as const;
+export const WORK_RUN_PROVIDERS = ["claude", "codex", "gemini", "antigravity", "opencode", "ollama"] as const;
 export type ConversationWorkRunProvider = (typeof WORK_RUN_PROVIDERS)[number];
 
 const WORK_RUN_STATUSES = ["running", "completed", "failed", "stopped"] as const;
@@ -84,6 +84,7 @@ export interface ConversationWorkRun {
   title: string;
   folder: string | null;
   url: string | null;
+  marionCodeThreadId?: string | undefined;
   status: ConversationWorkRunStatus;
   startedAt: string;
   endedAt: string | null;
@@ -100,6 +101,7 @@ export const WORK_RUN_STEP_LIMIT = 20;
 const MODEL_LIMIT = 120;
 const PATH_LIMIT = 4096;
 const URL_LIMIT = 2048;
+const THREAD_ID_LIMIT = 300;
 const TIME_LIMIT = 160;
 
 export function workRunText(value: string, limit: number): string {
@@ -117,6 +119,7 @@ export function isConversationWorkRun(value: unknown): value is ConversationWork
     isBoundedString(value.title, WORK_RUN_TITLE_LIMIT) &&
     isNullableBoundedString(value.folder, PATH_LIMIT) &&
     isNullableBoundedString(value.url, URL_LIMIT) &&
+    (value.marionCodeThreadId === undefined || isBoundedString(value.marionCodeThreadId, THREAD_ID_LIMIT)) &&
     isOneOf(WORK_RUN_STATUSES, value.status) &&
     isBoundedString(value.startedAt, TIME_LIMIT) &&
     isNullableBoundedString(value.endedAt, TIME_LIMIT) &&

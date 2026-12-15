@@ -13,6 +13,7 @@ import {
   isAvatarSeed,
   isReasoningEffort,
 } from "./ipc-agent-identity";
+import { type AgentRoleMode, isAgentRoleMode } from "./ipc-agent-role-mode";
 import {
   type AgentSessionSettingOverrides,
   isAgentSessionSettingOverrides,
@@ -255,6 +256,7 @@ export interface AgentSummary {
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode;
   builderLocation?: BuilderLocation;
+  roleMode?: AgentRoleMode;
   privateChat?: boolean;
   taskLimit?: number;
   providerAccountId?: string;
@@ -322,6 +324,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
     (value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)) &&
     (value.builderLocation === undefined || isBuilderLocation(value.builderLocation)) &&
+    (value.roleMode === undefined || isAgentRoleMode(value.roleMode)) &&
     (value.privateChat === undefined || isBoolean(value.privateChat)) &&
     (value.taskLimit === undefined || isAgentTaskLimit(value.taskLimit)) &&
     (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId)) &&
@@ -383,6 +386,7 @@ export interface UpdateAgentInput {
   ultrafast?: boolean;
   busyMessageMode?: BusyMessageMode | null;
   builderLocation?: BuilderLocation;
+  roleMode?: AgentRoleMode;
   privateChat?: boolean;
   taskLimit?: number | null;
   providerAccountId?: string | null;

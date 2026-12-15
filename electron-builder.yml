@@ -128,6 +128,8 @@ mac:
     NSDesktopFolderUsageDescription: Marion Agent lets your agents work in the Desktop folders that you add in agent settings.
     NSDocumentsFolderUsageDescription: Marion Agent lets your agents work in the Documents folders that you add in agent settings.
     NSDownloadsFolderUsageDescription: Marion Agent lets your agents work in the Downloads folders that you add in agent settings.
+    NSRemovableVolumesUsageDescription: Marion Agent lets your agents work with files on the external drives that you connect to this Mac.
+    NSNetworkVolumesUsageDescription: Marion Agent lets your agents work with files on the network drives that you connect to this Mac.
     NSUserActivityTypes:
       - NSUserActivityTypeBrowsingWeb
   target:

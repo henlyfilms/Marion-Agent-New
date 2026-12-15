@@ -122,6 +122,23 @@ for (const key of ["NSLocationUsageDescription", "NSLocationWhenInUseUsageDescri
     "location usage description",
   );
 }
+for (const key of ["NSRemovableVolumesUsageDescription", "NSNetworkVolumesUsageDescription"] as const) {
+  if (typeof plist[key] !== "string" || plist[key].length === 0) {
+    throw new Error(`The ${key} text for external and network drives is missing.`);
+  }
+}
+const helperEntitlements = run("codesign", [
+  "-d",
+  "--entitlements",
+  "-",
+  "--xml",
+  resolve(appPath, "Contents/Frameworks/Marion Agent Helper.app"),
+]);
+if (!helperEntitlements.includes("com.apple.security.automation.apple-events")) {
+  throw new Error(
+    "The helper app has no Automation entitlement, so commands that agents run cannot control other apps.",
+  );
+}
 
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 if (!isDynamicRecord(packageJson)) throw new Error("package.json is not a JSON object.");
