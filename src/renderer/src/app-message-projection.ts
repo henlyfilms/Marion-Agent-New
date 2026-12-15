@@ -268,6 +268,7 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.builderLocation === right.builderLocation &&
     left.roleMode === right.roleMode &&
     JSON.stringify(left.compaction ?? null) === JSON.stringify(right.compaction ?? null) &&
+    left.failoverPolicy === right.failoverPolicy &&
     left.privateChat === right.privateChat &&
     left.taskLimit === right.taskLimit &&
     left.threadId === right.threadId &&

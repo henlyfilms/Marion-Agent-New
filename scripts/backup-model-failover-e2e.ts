@@ -9,6 +9,7 @@ import {
   AGENT_PROVIDERS,
   type AgentBackupModels,
   type AgentEvent,
+  type AgentFailoverPolicy,
   type AgentModelId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
@@ -681,7 +682,11 @@ async function restart() {
   await runCauseEffect(service.initialize());
 }
 
-async function createCodex(name: string, backupModels?: AgentBackupModels) {
+async function createCodex(
+  name: string,
+  backupModels?: AgentBackupModels,
+  failoverPolicy: AgentFailoverPolicy = "inherit",
+) {
   const agent = await runCauseEffect(
     service.createAgent({
       name,
@@ -696,7 +701,9 @@ async function createCodex(name: string, backupModels?: AgentBackupModels) {
   await waitFor("the initial Codex turn to end", () =>
     service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
   );
-  if (backupModels) await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels }));
+  await runCauseEffect(
+    service.updateAgent({ agentId: agent.id, failoverPolicy, ...(backupModels ? { backupModels } : {}) }),
+  );
   return agentOf(agent.id);
 }
 
@@ -748,8 +755,8 @@ async function verifyHistoryKeepsRequests(agentId: string) {
 
 try {
   await runCauseEffect(service.initialize());
-  const create = (name: string) =>
-    runCauseEffect(
+  const create = async (name: string) => {
+    const agent = await runCauseEffect(
       service.createAgent({
         name,
         description: "Checks backup models.",
@@ -760,6 +767,10 @@ try {
         model: PRIMARY,
       }),
     );
+    assert.equal(agent.failoverPolicy, "hold", "A new bot waits for the reset by default.");
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, failoverPolicy: "inherit" }));
+    return agent;
+  };
   const mover = await create("Mover");
   const stayer = await create("Stayer");
   await waitFor(
@@ -1328,13 +1339,66 @@ try {
     return { deliveryId, status, models: attempts.map((turn) => turn.model) };
   });
 
-  await check("ask before switching continues partial work on the saved backup", async () => {
+  const holdsUntilReset = async (
+    name: string,
+    backupModels: AgentBackupModels | undefined,
+    policy: AgentFailoverPolicy,
+  ) => {
     await restart();
-    const agent = await createCodex("Ask fallback", { automatic: false, order: automaticBackups.order });
+    const agent = await createCodex(name, backupModels, policy);
+    const caseId = name.toLowerCase().replaceAll(" ", "-");
     const since = events.length;
     const beforeClaude = turns().length;
     const beforeCodex = readLog<CodexTurn>(codexLog).length;
-    const outcome = await send(agent.id, "usage-partial case:ask");
+    const receipt = await runCauseEffect(
+      service.sendMessage({ agentId: agent.id, text: `usage-partial case:${caseId}` }),
+    );
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId, "The message has a delivery.");
+    await waitFor(
+      "the stopped work to wait for the reset",
+      () =>
+        mailbox.getDelivery(deliveryId)?.delivery.status === "queued" &&
+        mailbox.getDelivery(deliveryId)?.resumeAfterUsageLimit &&
+        service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id && limit.resetsAt),
+    );
+    assert.equal(turns().length, beforeClaude, "No backup runs while the agent waits.");
+    assert.equal(agentOf(agent.id).provider, "codex", "The agent keeps its provider.");
+    assert.equal(agentOf(agent.id).usageLimitReturn, undefined, "The agent did not move.");
+    await runCauseEffect(service.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
+    const status = await waitFor("the held work to continue", () => {
+      const value = mailbox.getDelivery(deliveryId)?.delivery.status;
+      return value === "completed" || value === "failed" ? value : null;
+    });
+    assert.equal(status, "completed", `The work completes: ${mailbox.getDelivery(deliveryId)?.delivery.error}`);
+    const attempts = readLog<CodexTurn>(codexLog).slice(beforeCodex);
+    assert.equal(attempts.length, 2, "The own model continues the work once after the reset.");
+    assert.ok(attempts[1]?.input.includes("Continue the unfinished task"), "The context is kept.");
+    assert.equal(turns().length, beforeClaude, "No backup ran.");
+    assert.equal(agentOf(agent.id).provider, "codex");
+    assert.deepEqual(errorsFor(agent.id, since), [], "Work that waited for the limit shows no failure.");
+    return { deliveryId, status, models: attempts.map((turn) => turn.model) };
+  };
+
+  await check("automatic backup off holds started work until the reset", () =>
+    holdsUntilReset("Ask fallback", { automatic: false, order: automaticBackups.order }, "inherit"),
+  );
+
+  await check("a hold policy keeps started work on its own model through a mid-turn limit", () =>
+    holdsUntilReset("Hold policy", automaticBackups, "hold"),
+  );
+
+  await check("a hold policy does not use the quota fallback chain", () =>
+    holdsUntilReset("Hold chain", undefined, "hold"),
+  );
+
+  await check("a backup policy moves started work to the backup at a mid-turn limit", async () => {
+    await restart();
+    const agent = await createCodex("Backup policy", automaticBackups, "backup");
+    const since = events.length;
+    const beforeClaude = turns().length;
+    const beforeCodex = readLog<CodexTurn>(codexLog).length;
+    const outcome = await send(agent.id, "usage-partial case:backup-policy");
     assert.equal(outcome.status, "completed", `The work completes on its backup: ${outcome.error}`);
     assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex + 1, "The spent provider is not run again.");
     const backups = turns().slice(beforeClaude);
@@ -1346,6 +1410,16 @@ try {
     assert.equal(agentOf(agent.id).provider, "claude");
     assert.equal(agentOf(agent.id).usageLimitReturn?.provider, "codex", "The agent goes back at the reset.");
     assert.deepEqual(errorsFor(agent.id, since), []);
+
+    await restart();
+    const beforeReturn = readLog<CodexTurn>(codexLog).length;
+    const claudeBeforeReturn = turns().length;
+    const back = await send(agent.id, "Plain request after the restart.");
+    assert.equal(back.status, "completed", `The request completes: ${back.error}`);
+    assert.equal(agentOf(agent.id).provider, "codex", "After a restart the agent is back on its own model.");
+    assert.equal(agentOf(agent.id).usageLimitReturn, undefined, "Nothing is left to go back to.");
+    assert.equal(readLog<CodexTurn>(codexLog).length, beforeReturn + 1, "The own model runs the request.");
+    assert.equal(turns().length, claudeBeforeReturn, "The backup does not run the request.");
     return { outcome, backups: backups.map((turn) => turn.model) };
   });
 

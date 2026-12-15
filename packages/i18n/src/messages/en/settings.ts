@@ -574,6 +574,33 @@ export const messages = defineMessages("settings", {
   "settings.team.skills.empty": "There are no skills in the local skill library yet.",
   "settings.team.skills.toggle": "Share {name} with every agent",
   "settings.team.saveFailed": "Marion Agent could not save this change. Try again.",
+  "settings.team.tokens.memory": {
+    one: "About {count} token in each turn",
+    other: "About {count} tokens in each turn",
+  },
+  "settings.team.tokens.skill": "About {eachTurn} tokens in each turn. About {whenUsed} tokens when a bot uses it.",
+  "settings.team.conflicts.title": "Conflicts with settings",
+  "settings.team.conflicts.description":
+    "These texts contradict a setting. Marion Agent changes nothing. Edit or remove the text, or change the setting.",
+  "settings.team.conflicts.bots": "Bots: {names}",
+  "settings.team.conflicts.allBots": "All bots",
+  "settings.team.conflicts.loadFailed": "Marion Agent could not read the bots, so it cannot check for conflicts.",
+  "settings.team.conflict.forcesDelegation":
+    "It sends all project work to Builders. The role setting lets these bots edit projects.",
+  "settings.team.conflict.forcesDirectEdits":
+    "It tells the bot to edit projects itself. The role setting makes these bots Reporters.",
+  "settings.team.conflict.permissionMode":
+    "It sets a permission mode or asks for approvals. Full access is on, so approvals resolve at once.",
+  "settings.team.conflict.skipsApprovals": "It tells the bot to skip approvals. Full access is off.",
+  "settings.team.conflict.switchesProvider":
+    "It sets when to move to another provider or model. The failover setting of each bot decides this.",
+  "settings.team.conflict.holdsProvider":
+    "It tells the bot to wait for a limit reset. The failover setting of these bots is Backup.",
+  "settings.team.conflict.rotatesChat":
+    "It tells the bot to start a new chat or limits the context. The compaction setting of each bot decides this.",
+  "settings.team.conflict.limitsVerification":
+    "It limits tests, tries or reports. These bots edit projects and must verify their work.",
+  "settings.team.conflict.fixedModel": "It sets a fixed model or effort. The model and effort settings decide this.",
   "settings.tab.agentDock.title": "Agent dock",
   "settings.tab.agentDock.description": "Choose where the dock shows and which agents are on it.",
   "settings.tab.updates.title": "Updates",

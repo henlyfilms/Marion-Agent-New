@@ -1,0 +1,1 @@
+Claude Code is always launched in auto mode (never don't ask mode unless explicitly instructed by the user).

@@ -928,9 +928,10 @@ export class DrainScheduler {
         planNote !== undefined ||
         (delivery.sender.kind === "agent" &&
           this.#mailbox.deliveryHasKeyPrefix(delivery.messageId, ["coder-wake:", "coder-report:"]));
-      const admission = reading.reserve(recovery);
+      const admission = reading.reserve(recovery, this.#usageLimits.mayTry(agent.id));
       if (!("lease" in admission)) {
         if (admission.exhausted) {
+          this.#usageLimits.tryStarted(agent.id);
           yield* this.#usageLimits.reached(
             agent.id,
             admission.resetsAt === null ? null : admission.resetsAt / 1_000,

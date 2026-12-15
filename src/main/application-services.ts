@@ -28,6 +28,7 @@ import {
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   defaultVoiceSettings,
   IPC_ENDPOINTS,
+  isBuiltInSkill,
   isGroqVoiceModelId,
   isLocalVoiceModelId,
   isManagedToolRuntime,
@@ -275,7 +276,12 @@ import {
   sendComputerUseHighlightPlacement,
   showMainWindow,
 } from "./main-window";
-import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import {
+  coreManagedSkills,
+  DATA_SKILL_SLUG,
+  ManagedSkillService,
+  SKILL_CREATOR_SKILL_SLUG,
+} from "./managed-skill-service";
 import { BuilderProviderInstances, builderSavedKeyEnvironment } from "./marion-code/builder-provider-instances";
 import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
 import { MarionCodeClient } from "./marion-code/marion-code-client";
@@ -917,9 +923,10 @@ export async function createApplicationServices({
     undefined,
     DATA_SKILL_SLUG,
   );
+  const coreSkills = coreManagedSkills(app.isPackaged ? process.resourcesPath : resolve(__dirname, "../../resources"));
   await Effect.runPromise(
     Effect.all(
-      [skillCreator, dataSkill].map((skill) => skill.syncAll(store.list())),
+      [skillCreator, dataSkill, ...coreSkills].map((skill) => skill.syncAll(store.list())),
       {
         concurrency: "unbounded",
         discard: true,
@@ -1869,6 +1876,7 @@ export async function createApplicationServices({
       Effect.gen(function* () {
         yield* skillCreator.syncAgent(agent);
         yield* dataSkill.syncAgent(agent);
+        for (const skill of coreSkills) yield* skill.syncAgent(agent);
       }),
     sidebarLayout,
     libraryFolders: libraryFoldersService.forAgents(),
@@ -1951,7 +1959,10 @@ export async function createApplicationServices({
       settings: learningPreference,
       changed: () => learningChanged(),
       skills: {
-        list: (agentId) => skills.listInstalledForChatTags(agentId),
+        list: (agentId) =>
+          skills
+            .listInstalledForChatTags(agentId)
+            .pipe(Effect.map((installed) => installed.filter((skill) => !isBuiltInSkill(skill)))),
         read: (skillId) =>
           localSkillLearner(skills)
             .read(skillId)

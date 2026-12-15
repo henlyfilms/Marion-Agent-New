@@ -14,6 +14,7 @@ import {
   type AgentCompaction,
   type AgentDefaults,
   type AgentEffortSource,
+  type AgentFailoverPolicy,
   type AgentModelChoice,
   type AgentModelId,
   type AgentPermissionLevel,
@@ -45,6 +46,7 @@ import {
   DEFAULT_BUSY_MESSAGE_MODE,
   modelLabelOrId,
   type ProviderRuntimeStatus,
+  resolveAgentFailoverPolicy,
   resolveAgentRoleMode,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
@@ -136,6 +138,7 @@ import { AgentChatColorRow } from "../settings/ChatColorSetting";
 import { AgentCompactionControl } from "./AgentCompactionControl";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
 import { AgentDeleteHistoryDialog } from "./AgentDeleteHistoryDialog";
+import { AgentFailoverControl } from "./AgentFailoverControl";
 import { type AgentFolderCalls, AgentFoldersPage, AgentFoldersRow, createAgentFolders } from "./AgentFolders";
 import { AgentNewChatDialog } from "./AgentNewChatDialog";
 import {
@@ -282,6 +285,7 @@ interface AgentSettingsDraft {
   busyMessage: BusyMessageChoice;
   roleMode: AgentRoleMode;
   compaction: AgentCompaction | null;
+  failoverPolicy: AgentFailoverPolicy;
   backupModels: AgentBackupModels | null;
   confirmingPermission: AgentPermissionLevel | null;
   runtime: AgentRuntimeSettings;
@@ -327,6 +331,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     busyMessage: "default",
     roleMode: untrack(() => resolveAgentRoleMode(props.agent)),
     compaction: untrack(() => props.agent.compaction ?? null),
+    failoverPolicy: untrack(() => resolveAgentFailoverPolicy(props.agent)),
     backupModels: null,
     confirmingPermission: null,
     runtime: untrack(() => ({ ...props.runtimeSettings })),
@@ -487,6 +492,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           agent.busyMessageMode ?? "default",
           resolveAgentRoleMode(agent),
           JSON.stringify(agent.compaction ?? null),
+          resolveAgentFailoverPolicy(agent),
           JSON.stringify(agent.backupModels ?? null),
           runtimeSettings.provider,
           runtimeSettings.model,
@@ -537,6 +543,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.busyMessage = agent.busyMessageMode ?? "default";
           state.roleMode = resolveAgentRoleMode(agent);
           state.compaction = agent.compaction ?? null;
+          state.failoverPolicy = resolveAgentFailoverPolicy(agent);
           state.backupModels = agent.backupModels ?? null;
           if (agentChanged) state.confirmingPermission = null;
           state.runtime.provider = runtimeSettings.provider;
@@ -953,6 +960,22 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     if (!disposed && props.agent.id === agentId && save === compactionSave) {
       setDraft((state) => {
         state.compaction = previous;
+      });
+    }
+  }
+
+  let failoverPolicySave = 0;
+  async function saveFailoverPolicy(next: AgentFailoverPolicy): Promise<void> {
+    const agentId = props.agent.id;
+    const previous = draft.failoverPolicy;
+    const save = ++failoverPolicySave;
+    setDraft((state) => {
+      state.failoverPolicy = next;
+    });
+    if (await saveAgentPatch({ failoverPolicy: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && save === failoverPolicySave) {
+      setDraft((state) => {
+        state.failoverPolicy = previous;
       });
     }
   }
@@ -1444,6 +1467,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                   />
                 </SettingsLinkGroup>
               </Show>
+              <SettingsLinkGroup inset title={t("agentSettings.failover.title")}>
+                <AgentFailoverControl
+                  value={draft.failoverPolicy}
+                  backupModels={draft.backupModels}
+                  onChange={(next) => void saveFailoverPolicy(next)}
+                />
+              </SettingsLinkGroup>
               <SettingsLinkGroup inset class="agent-settings-runtime-rows" title={t("agentSettings.groups.brain")}>
                 <ProviderModelPicker
                   variant="field"

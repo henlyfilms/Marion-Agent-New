@@ -217,6 +217,20 @@ export const messages = defineMessages("agentSettings", {
     "Claude: when you set a compaction size for Claude in the provider settings, that size caps the presets. A custom value here wins over it.",
   "agentSettings.compaction.repeats":
     "Compaction repeats as often as the chat needs. Other providers move to a new session only after a checked summary is ready.",
+  "agentSettings.failover.title": "At the usage limit",
+  "agentSettings.failover.label": "What this agent does at a usage limit",
+  "agentSettings.failover.inherit": "App setting",
+  "agentSettings.failover.hold": "Wait for reset",
+  "agentSettings.failover.backup": "Use backup",
+  "agentSettings.failover.inheritDescription":
+    "Uses the backup models of this agent or the quota fallback in Settings. Routine turns wait for the reset.",
+  "agentSettings.failover.holdDescription":
+    "Never changes the provider or the model. The turn stops at the limit, shows the reset time and continues after the reset.",
+  "agentSettings.failover.backupDescription":
+    "Moves to the backup models of this agent, or to the quota fallback chain when it has none, also for routine turns.",
+  "agentSettings.failover.manualNote":
+    "Automatic backup is off for this agent, so it waits for the reset. To change this, turn on automatic backup.",
+  "agentSettings.failover.returns": "After the reset, the agent goes back to its own model.",
 
   "agentSettings.notificationLevel.title": "Notify me",
   "agentSettings.notificationLevel.server": "Server default ({level})",

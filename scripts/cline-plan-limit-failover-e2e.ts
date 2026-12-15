@@ -145,6 +145,7 @@ async function createAgent(name: string, model: string, order: readonly string[]
   await runCauseEffect(
     agents.updateAgent({
       agentId: agent.id,
+      failoverPolicy: "inherit",
       backupModels: { automatic: true, order: order.map((backup) => ({ provider: "cline", model: backup })) },
     }),
   );

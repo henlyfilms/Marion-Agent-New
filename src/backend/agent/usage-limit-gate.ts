@@ -507,7 +507,7 @@ export class UsageLimitGate {
     );
     if (this.#returnHolds.get(key) !== hold) return;
     const resetsAt = verifiedQuotaReset(usage, limit.model);
-    if (resetsAt !== null) {
+    if (resetsAt !== null && !(resetsAt === undefined && hold.state === "unknown")) {
       const waited = hold.state === "checking";
       hold.state = resetsAt === undefined ? "unknown" : "spent";
       const delay = resetsAt === undefined ? USAGE_LIMIT_RECHECK_MS : resetsAt * 1_000 - Date.now() + RESET_GRACE_MS;

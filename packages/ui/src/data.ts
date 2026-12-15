@@ -264,6 +264,7 @@ export interface AgentProfile {
   builderLocation?: ClientAgentSummary["builderLocation"];
   roleMode?: ClientAgentSummary["roleMode"];
   compaction?: ClientAgentSummary["compaction"];
+  failoverPolicy?: ClientAgentSummary["failoverPolicy"];
   privateChat?: boolean | undefined;
   taskLimit?: ClientAgentSummary["taskLimit"];
   backupModels?: ClientAgentSummary["backupModels"];

@@ -149,6 +149,7 @@ import {
   AGENT_COMPACTION_UNKNOWN_WINDOW_TOKENS,
   AGENT_TASK_LIMIT_DEFAULT,
   type AgentDefaults,
+  type AgentFailoverPolicy,
   type AgentModelChoice,
   agentAutomationAllowed,
   agentBrowserProfile,
@@ -256,6 +257,7 @@ import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
 import { DrainScheduler } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
+import { effectiveFailoverPolicy } from "./agent/failover-policy";
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
 import { type FinishCheckInput, FinishCheckResult, finishCheckPrompt } from "./agent/finish-check";
@@ -1884,10 +1886,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }).pipe(
             Effect.andThen(
               this.#settleHeldQueues(
-                agentIds.filter(
-                  (agentId) =>
-                    !this.#usageLimitBackup(agentId, this.#queuedContinuation(agentId)) && !this.#poolBackup(agentId),
-                ),
+                agentIds.filter((agentId) => !this.#usageLimitBackup(agentId) && !this.#poolBackup(agentId)),
               ),
             ),
             Effect.catch((failure) => Effect.sync(() => this.#emitError("usage_limit_hold_failed", failure.cause))),
@@ -4786,7 +4785,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const failed = !limited && this.#usageLimits.passesOver(agentId);
     if (!limited && !failed) return null;
     if (!this.#hasWaitingWork(agentId)) return null;
-    const next = this.#usageLimitBackup(agentId, this.#queuedContinuation(agentId));
+    const next = this.#usageLimitBackup(agentId);
     if (!next) return null;
     const effort = agent.backupModels ? agent.reasoningEffort : this.#ownerChainEffort(agent, next);
     return { input: { ...move(next, effort), leaveUsageLimit: true }, move: failed ? "provider-error" : null };
@@ -4858,7 +4857,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #backupReadyAt(agentId: string): number | null {
     const agent = this.#store.get(agentId);
-    if (!agent?.backupModels?.automatic || this.#mayFailOver(agentId)) return null;
+    if (!agent?.backupModels?.automatic || this.#holdsModel(agent) || this.#mayFailOver(agentId)) return null;
     const current = agentModelChoice(agent);
     const returnTo = agent.usageLimitReturn;
     return this.#usageLimits.backupWaitEnd(
@@ -4875,7 +4874,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #backupsAtLimit(agentId: string): boolean {
     const agent = this.#store.get(agentId);
-    if (!agent?.backupModels?.automatic || this.#mayFailOver(agentId)) return false;
+    if (!agent?.backupModels?.automatic || this.#holdsModel(agent) || this.#mayFailOver(agentId)) return false;
     const current = agentModelChoice(agent);
     const backups = agent.backupModels.order.filter((choice) => !sameAgentModelChoice(choice, current));
     return (
@@ -5008,9 +5007,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
   }
 
-  #usageLimitBackup(agentId: string, startedWork = false): AgentModelChoice | undefined {
+  #usageLimitBackup(agentId: string): AgentModelChoice | undefined {
     const agent = this.#store.get(agentId);
-    if (!agent) return undefined;
+    if (!agent || this.#holdsModel(agent)) return undefined;
     if (!agent.backupModels) {
       const decision = this.#ownerChainDecision(
         agent,
@@ -5018,21 +5017,44 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
       return decision.kind === "switch" ? decision.candidate.choice : undefined;
     }
-    if (!agent.backupModels.automatic && !startedWork) return undefined;
+    if (!agent.backupModels.automatic) return undefined;
     return this.#readyBackup(agent);
   }
 
+  #failoverPolicy(agent: AgentSummary): AgentFailoverPolicy {
+    return effectiveFailoverPolicy(agent, this.#runsScheduledWork(agent.id) ? "scheduled" : "interactive");
+  }
+
+  #holdsModel(agent: AgentSummary): boolean {
+    return this.#failoverPolicy(agent) === "hold";
+  }
+
+  #runsScheduledWork(agentId: string): boolean {
+    const started = this.#mailbox
+      .unresolvedDeliveries()
+      .filter(({ delivery }) => delivery.recipientAgentId === agentId);
+    const current =
+      started.length > 0
+        ? started
+        : [null, ...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)].flatMap(
+            (laneId) => this.#mailbox.nextQueued(agentId, laneId) ?? [],
+          );
+    return current.length > 0 && current.every(({ delivery }) => delivery.sender.kind === "routine");
+  }
+
   #ownerChainApplies(agent: AgentSummary): boolean {
-    return !agent.backupModels && this.#modelDefaults.get().quotaFallback;
+    if (agent.backupModels) return false;
+    const policy = this.#failoverPolicy(agent);
+    return policy === "backup" || (policy === "inherit" && this.#modelDefaults.get().quotaFallback);
   }
 
   #ownerChainDecision(agent: AgentSummary, currentLimited: boolean): QuotaFallbackDecision {
-    if (agent.backupModels) return { kind: "stay" };
+    if (!this.#ownerChainApplies(agent)) return { kind: "stay" };
     const enforced = workspaceAccessEnforced(agent);
     return decideQuotaFallback({
       current: agentModelChoice(agent),
       currentLimited,
-      defaults: this.#modelDefaults.get(),
+      defaults: { ...this.#modelDefaults.get(), quotaFallback: true },
       state: {
         ready: (choice) =>
           this.#usageLimitReady(choice) &&
@@ -5081,7 +5103,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const returnTo = this.#store.get(agentId)?.usageLimitReturn;
     return (
       Boolean(returnTo && this.#usageLimitReady(this.#returnTarget(returnTo))) ||
-      this.#usageLimitBackup(agentId, true) !== undefined ||
+      this.#usageLimitBackup(agentId) !== undefined ||
       this.#poolBackup(agentId)
     );
   }
@@ -5091,8 +5113,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (
         !this.#usageLimits.mayDrain(agent.id) &&
         this.#hasWaitingWork(agent.id) &&
-        (this.#usageLimitBackup(agent.id, this.#queuedContinuation(agent.id)) !== undefined ||
-          this.#poolBackup(agent.id))
+        (this.#usageLimitBackup(agent.id) !== undefined || this.#poolBackup(agent.id))
       )
         this.#drain.scheduleDrain(agent.id);
     this.#refreshHeldAgents();
@@ -5100,12 +5121,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #refreshHeldAgents(): void {
     if (this.#usageLimits.limitedAgents().length > 0) this.#emitRuntimeSnapshot();
-  }
-
-  #queuedContinuation(agentId: string): boolean {
-    return [null, ...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)].some(
-      (taskId) => this.#mailbox.nextQueued(agentId, taskId)?.resumeAfterUsageLimit !== undefined,
-    );
   }
 
   #usageLimitReady(choice: AgentModelChoice): boolean {

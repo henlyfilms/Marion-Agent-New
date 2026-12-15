@@ -1,4 +1,5 @@
 import {
+  type ClientAgentSummary,
   type MarketplaceSkillDetail,
   UNIVERSAL_MEMORY_LIMIT,
   UNIVERSAL_MEMORY_TEXT_LIMIT,
@@ -8,11 +9,13 @@ import {
   type UniversalMemoryChange,
   type UniversalSkillsSnapshot,
 } from "@marion/contracts/ipc";
+import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertContent,
   AlertDescription,
   AlertIcon,
+  AlertTitle,
   Button,
   Item,
   ItemActions,
@@ -29,9 +32,29 @@ import {
   Trash2,
   TriangleAlert,
 } from "@marion/ui";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
+import { useFullAccess } from "./full-access";
 import { settingsPort } from "./settings-port";
+import {
+  detectTeamConflicts,
+  type TeamConflict,
+  type TeamConflictRule,
+  universalMemoryTokens,
+  universalSkillFootprint,
+} from "./team-skill-conflicts";
+
+const CONFLICT_TEXT = {
+  forcesDelegation: "settings.team.conflict.forcesDelegation",
+  forcesDirectEdits: "settings.team.conflict.forcesDirectEdits",
+  permissionMode: "settings.team.conflict.permissionMode",
+  skipsApprovals: "settings.team.conflict.skipsApprovals",
+  switchesProvider: "settings.team.conflict.switchesProvider",
+  holdsProvider: "settings.team.conflict.holdsProvider",
+  rotatesChat: "settings.team.conflict.rotatesChat",
+  limitsVerification: "settings.team.conflict.limitsVerification",
+  fixedModel: "settings.team.conflict.fixedModel",
+} as const satisfies Record<TeamConflictRule, AppTextKey>;
 
 export function SettingsTeamTab() {
   const i18n = useI18n();
@@ -41,6 +64,39 @@ export function SettingsTeamTab() {
   const [draft, setDraft] = createSignal("");
   const [editing, setEditing] = createSignal<{ id: string; text: string } | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [bots, setBots] = createSignal<readonly ClientAgentSummary[]>([]);
+  const [botsFailed, setBotsFailed] = createSignal(false);
+  const fullAccess = useFullAccess();
+
+  const universalLibrary = createMemo(() => library().filter((skill) => skills().skillIds.includes(skill.id)));
+  const conflicts = createMemo(() =>
+    detectTeamConflicts({
+      items: [
+        ...memories().memories.map((memory) => ({
+          id: memory.id,
+          kind: "memory" as const,
+          name: memory.text,
+          text: memory.text,
+        })),
+        ...universalLibrary().map((skill) => ({
+          id: skill.id,
+          kind: "skill" as const,
+          name: skill.name,
+          text: `${skill.description}\n${skill.instructions}`,
+        })),
+      ],
+      bots: bots(),
+      fullAccess: fullAccess.enabled(),
+    }),
+  );
+
+  function conflictBots(conflict: TeamConflict): string {
+    if (conflict.agentIds.length === bots().length) return i18n.t("settings.team.conflicts.allBots");
+    const names = bots()
+      .filter((bot) => conflict.agentIds.includes(bot.id))
+      .map((bot) => bot.name);
+    return i18n.t("settings.team.conflicts.bots", { names: names.join(", ") });
+  }
 
   onSettled(() => {
     let active = true;
@@ -57,6 +113,16 @@ export function SettingsTeamTab() {
         if (active) setLibrary(listed);
       })
       .catch(() => undefined);
+    void port.agent
+      .listAgents()
+      .then((listed) => {
+        if (!active) return;
+        setBots(listed);
+        setBotsFailed(false);
+      })
+      .catch(() => {
+        if (active) setBotsFailed(true);
+      });
     const stopMemories = port.onUniversalMemories(setMemories);
     const stopSkills = port.onUniversalSkills(setSkills);
     return () => {
@@ -111,6 +177,7 @@ export function SettingsTeamTab() {
                   ? i18n.t("settings.team.memory.byAgent")
                   : i18n.t("settings.team.memory.byOwner")}
                 {memory.locked ? ` · ${i18n.t("settings.team.memory.locked")}` : ""}
+                {` · ${i18n.t("settings.team.tokens.memory", { count: universalMemoryTokens(memory.text) })}`}
               </ItemDescription>
             </>
           }
@@ -228,6 +295,9 @@ export function SettingsTeamTab() {
                 <ItemContent>
                   <ItemTitle>{skill.name}</ItemTitle>
                   <ItemDescription>{skill.description}</ItemDescription>
+                  <ItemDescription>
+                    {i18n.t("settings.team.tokens.skill", universalSkillFootprint(skill))}
+                  </ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Switch
@@ -242,6 +312,42 @@ export function SettingsTeamTab() {
           </For>
         </ItemGroup>
       </SettingsSection>
+      <Show when={conflicts().length > 0 || botsFailed()}>
+        <SettingsSection title={i18n.t("settings.team.conflicts.title")}>
+          <ItemGroup class="settings-modal-card">
+            <Item data-settings-row="settings.team.conflicts.title" class="settings-modal-row">
+              <ItemContent>
+                <ItemDescription>
+                  {botsFailed()
+                    ? i18n.t("settings.team.conflicts.loadFailed")
+                    : i18n.t("settings.team.conflicts.description")}
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+            <For each={conflicts()}>
+              {(conflict) => (
+                <Alert tone="warning" role="status">
+                  <AlertIcon>
+                    <TriangleAlert aria-hidden="true" />
+                  </AlertIcon>
+                  <AlertContent>
+                    <AlertTitle>{conflict.itemName}</AlertTitle>
+                    <AlertDescription>{i18n.t(CONFLICT_TEXT[conflict.rule])}</AlertDescription>
+                    <For each={conflict.sentences}>
+                      {(sentence) => (
+                        <AlertDescription>
+                          <q>{sentence}</q>
+                        </AlertDescription>
+                      )}
+                    </For>
+                    <AlertDescription>{conflictBots(conflict)}</AlertDescription>
+                  </AlertContent>
+                </Alert>
+              )}
+            </For>
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
       <Show when={error()}>
         {(message) => (
           <Alert tone="danger" role="alert">

@@ -15,6 +15,12 @@
 - An agent can search its own past chats.
 - Learning undoes a change that it made by itself when the agent fails more often after it, and shows
   what it undid.
+- Each agent gets two small skills from Marion Agent: rules for honest work, and a short guide for its
+  role. Audits and research go to Gemini unless you say otherwise.
+- Settings > Team shows how many tokens each shared memory and skill uses, and warns when one conflicts
+  with your settings.
+- You can set for each agent what it does at a usage limit: wait for its own model, use a backup model,
+  or follow the app setting.
 
 ### Changed
 
@@ -35,6 +41,12 @@
 
 ### Fixed
 
+- An agent that is set to wait no longer changes to another provider in the middle of its work.
+- After a restart, an agent on a backup model returns to its own model when the limit has reset.
+- A message to an agent at its usage limit no longer starts an endless loop. It tries one turn.
+- When Marion Agent cannot read the usage of an account, one long turn no longer blocks all other agents
+  of that account.
+- A shared skill is updated on every agent when you change it. Before, an agent kept the first version.
 - A Builder on Gemini no longer fails with "spawn gemini ENOENT". It runs on Antigravity.
 - A Builder that makes no progress for 20 minutes stops and frees its folder. Before, it could block the
   folder until a restart.

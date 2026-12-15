@@ -1,7 +1,7 @@
 import type { AccountUsage, AccountUsageWindow } from "@marion/contracts/ipc";
 import { describe, expect, it, vi } from "vitest";
 import { normalizeAccountUsage } from "./account-usage";
-import { QuotaReservations } from "./quota-reservations";
+import { QuotaReservations, UNKNOWN_USAGE_TURN_LIMIT } from "./quota-reservations";
 
 function quotaWindow(usedPercent: number, windowDurationMins = 300): AccountUsageWindow {
   return { usedPercent, windowDurationMins, resetsAt: Math.ceil(Date.now() / 1_000) + 1_800 };
@@ -93,6 +93,8 @@ describe("QuotaReservations", () => {
       ledger.reading({ provider: "codex", accountId, model }, { limits: [] });
     const reporter = unknown(null, "gpt-6.2-sol").reserve();
     if (!("lease" in reporter)) throw new Error("Expected one bounded admission.");
+    for (let turn = 1; turn < UNKNOWN_USAGE_TURN_LIMIT; turn += 1)
+      expect(unknown(null, "gpt-6.2-sol").reserve()).toHaveProperty("lease");
     expect(unknown(null, "gpt-6.2-sol").reserve()).toMatchObject({ limited: true, waitsForRelease: true });
     expect(unknown(null, "gpt-6.2-other").reserve(true)).toMatchObject({ limited: true, waitsForRelease: true });
     expect(unknown("another-account", "gpt-6.2-sol").reserve()).toHaveProperty("lease");
@@ -100,6 +102,18 @@ describe("QuotaReservations", () => {
     reporter.lease();
     expect(released).toHaveBeenCalledOnce();
     expect(unknown(null, "gpt-6.2-other").reserve(true)).toHaveProperty("lease");
+  });
+
+  it("lets one owner message try an exhausted model, and keeps the limit for other work", () => {
+    const ledger = new QuotaReservations();
+    const read = () =>
+      ledger.reading(
+        { provider: "codex", accountId: null, model: "gpt-6.2-sol" },
+        { limits: [{ id: "codex", primary: quotaWindow(100), secondary: null }] },
+      );
+    expect(read().reserve(false, true)).toHaveProperty("lease");
+    expect(read().reserve(false, false)).toMatchObject({ exhausted: true });
+    expect(read().reserve(true, false)).toMatchObject({ exhausted: true });
   });
 
   it("retains hard exhaustion across missing reads until the known reset", () => {
@@ -125,7 +139,8 @@ describe("QuotaReservations", () => {
       clock.mockReturnValue(resetAt);
       expect(read([{ id: "codex", primary, secondary: null }], "gpt-6.2-sol").check()).toBeNull();
       expect(read([], "gpt-6.2-other").check()).toBeNull();
-      expect(read([], "gpt-6.2-other").reserve(true)).toHaveProperty("lease");
+      for (let turn = 0; turn < UNKNOWN_USAGE_TURN_LIMIT; turn += 1)
+        expect(read([], "gpt-6.2-other").reserve(true)).toHaveProperty("lease");
       expect(read([], "gpt-6.2-sol").reserve(true)).toMatchObject({ limited: true, exhausted: false });
       const healthy = read([{ id: "codex", primary: quotaWindow(10), secondary: null }], "gpt-6.2-sol");
       expect(healthy.check()).toMatchObject({ limited: false, exhausted: false });
