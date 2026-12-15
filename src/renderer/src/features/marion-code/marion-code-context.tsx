@@ -2,6 +2,7 @@ import type { MarionCodeStatus } from "@marion/contracts/ipc";
 import { createStore, onCleanup, untrack } from "solid-js";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import type { MarionCodeOpenTarget } from "./marion-code-frame";
 import { marionCodePort } from "./marion-code-port";
 
 const INITIAL_STATUS: MarionCodeStatus = {
@@ -19,14 +20,14 @@ const context = createSimpleContext({
       open: boolean;
       everOpened: boolean;
       status: MarionCodeStatus;
-      pendingWorkspace: string | null;
-      workspaceSeq: number;
+      pendingTarget: MarionCodeOpenTarget | null;
+      targetSeq: number;
     }>({
       open: false,
       everOpened: false,
       status: INITIAL_STATUS,
-      pendingWorkspace: null,
-      workspaceSeq: 0,
+      pendingTarget: null,
+      targetSeq: 0,
     });
 
     const platform = usePlatform();
@@ -87,15 +88,16 @@ const context = createSimpleContext({
       }
     }
 
-    function openMarionCode(folder?: string | null): void {
+    function openMarionCode(folder?: string | null, threadId?: string | null): void {
       if (!available) return;
-      const normalizedFolder = folder?.trim() || null;
+      const workspaceRoot = folder?.trim() || null;
+      const normalizedThreadId = threadId?.trim() || null;
       setState((draft) => {
         draft.open = true;
         draft.everOpened = true;
-        if (normalizedFolder) {
-          draft.pendingWorkspace = normalizedFolder;
-          draft.workspaceSeq += 1;
+        if (workspaceRoot) {
+          draft.targetSeq += 1;
+          draft.pendingTarget = { seq: draft.targetSeq, workspaceRoot, threadId: normalizedThreadId };
         }
       });
       const current = untrack(() => state.status.state);
@@ -137,14 +139,19 @@ const context = createSimpleContext({
       }
     }
 
-    function consumePendingWorkspace(): string | null {
-      const folder = untrack(() => state.pendingWorkspace);
-      if (folder !== null) {
+    function pendingTarget(): MarionCodeOpenTarget | null {
+      const target = state.pendingTarget;
+      return target ? { seq: target.seq, workspaceRoot: target.workspaceRoot, threadId: target.threadId } : null;
+    }
+
+    function consumePendingTarget(): MarionCodeOpenTarget | null {
+      const target = untrack(pendingTarget);
+      if (target !== null) {
         setState((draft) => {
-          draft.pendingWorkspace = null;
+          draft.pendingTarget = null;
         });
       }
-      return folder;
+      return target;
     }
 
     return {
@@ -152,13 +159,12 @@ const context = createSimpleContext({
       open: () => state.open,
       everOpened: () => state.everOpened,
       status: () => state.status,
-      pendingWorkspace: () => state.pendingWorkspace,
-      workspaceSeq: () => state.workspaceSeq,
+      pendingTarget,
       openMarionCode,
       closeMarionCode,
       toggleMarionCode,
       restartMarionCode,
-      consumePendingWorkspace,
+      consumePendingTarget,
       pickFolder: (initialPath?: string) => port.pickFolder(initialPath ? { initialPath } : undefined),
     };
   },

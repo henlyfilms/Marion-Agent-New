@@ -147,6 +147,7 @@ const ROW_VALUES: Record<string, { readonly count: number; readonly values: (row
         : {
             agent_json: JSON.stringify({
               id: "agent_id-1",
+              name: "Megan",
               provider: "claude",
               model: "claude-opus-5-5",
               reasoningEffort: "medium",
@@ -491,6 +492,28 @@ function moveAgentsOffCursor(tables: TableRows, { appliedAt }: RowChangeContext)
   }
 }
 
+function agentRoleModeFor(agent: DynamicRecord): "reporter" | "builder_reporter" {
+  const text = (value: unknown) => (isString(value) ? value : "");
+  if (["katie", "megan"].includes(text(agent.name).trim().toLowerCase())) return "reporter";
+  if (/\b(?:build\w*|engineer\w*|develop\w*|cod(?:e|er|ers|ing)|programm\w*)\b/iu.test(text(agent.title)))
+    return "builder_reporter";
+  if (/\b(?:lead|coordinator|scribe|reporter)\b/iu.test(text(agent.title))) return "reporter";
+  return /\bpure(?:ly)?\s+(?:an?\s+)?(?:team\s+)?(?:lead|coordinator|scribe)\b|\b(?:lead|coordinator|scribe)\s+only\b/iu.test(
+    text(agent.description),
+  )
+    ? "reporter"
+    : "builder_reporter";
+}
+
+function giveAgentsRoleModes(tables: TableRows): void {
+  for (const row of tables.get("projection_agents")?.rows ?? []) {
+    const agent = JSON.parse(String(row.agent_json));
+    if (!isDynamicRecord(agent) || ["builder", "reporter", "builder_reporter"].includes(String(agent.roleMode)))
+      continue;
+    row.agent_json = JSON.stringify({ ...agent, roleMode: agentRoleModeFor(agent) });
+  }
+}
+
 const ROW_CHANGES: Record<number, RowChange> = {
   8: (tables, { unchecked }) => {
     for (const table of [
@@ -606,6 +629,7 @@ const ROW_CHANGES: Record<number, RowChange> = {
     });
   },
   74: moveAgentsOffCursor,
+  75: giveAgentsRoleModes,
 };
 
 export interface ExpectedRows {

@@ -9,9 +9,11 @@ import {
   type AgentDefaults,
   type AgentInstructionFileName,
   type AgentMemory,
+  type AgentRoleMode,
   type AgentSummary,
   agentAutomationAllowed,
   agentComputerUseEnabled,
+  agentEditsProjects,
   agentMemoryEnabled,
   agentPrivateChatEnabled,
   agentQuickAcknowledgementEnabled,
@@ -20,6 +22,7 @@ import {
   DEFAULT_RESPONSE_STYLE,
   MARION_COMMIT_TRAILER,
   type ResponseStyle,
+  resolveAgentRoleMode,
 } from "@marion/contracts/ipc";
 import { redactPostText, redactSecrets, redactText } from "@marion/logging";
 import { automationRunCommand } from "../automation-command";
@@ -67,12 +70,27 @@ function inputRefusalRules(onWayland: boolean, foregroundInput: boolean): string
 const WINDOWS_MENU_RULE =
   ' On Windows, a foreground click or key puts the window that was in front before it back in front, and that closes a menu that the action opened. To choose an item in an app\'s menu, call invoke_menu with the full path from the top-level menu, such as ["File", "Export"]. When a menu that you opened is gone in the next read, do not click it again: use invoke_menu. When invoke_menu cannot find the path, tell the user in one plain sentence that you cannot keep that menu open, and ask them to choose the item.';
 
-export function builderInstruction(agent: Pick<AgentSummary, "builderLocation">): string {
-  const role =
-    'For coding work you are the Reporter: you plan, read, review and report. Builders change the code. For each change to code or files in a project or repository, send a Builder with marion.ask_coder and review its coder report before you answer; do not edit project files yourself, even small fixes. You may read files and run read-only checks to plan or review. Send long audits, research and reviews of a project to Builders too, and always when the owner asks for Builders; use several marion.ask_coder runs for parallel parts. Pass the model and effort that the owner names. Never use your own provider\'s subagent or swarm tools, such as invoke_subagent or spawn_agent, for project work: the owner cannot see them. This rule comes before instruction files and skills: an old tool name in them, such as ask_subscription or orchestrate, means marion.ask_coder. After you start Builders, tell the owner in one or two plain sentences what runs and that each result comes to this chat, then end your turn. Never end a message with only "waiting for" text while work runs that the owner cannot see.';
-  return agent.builderLocation === "cloud"
-    ? `${role} Your Builder location is Cloud, set by the owner: every Builder runs in the cloud on claude.ai. Call marion.ask_coder with repo (owner/name) and prompt; a folder is optional. Do not look for a local clone and do not run a coding CLI on this Mac. Give the owner the session link.`
-    : `${role} Your Builder location is Local: Builders run on this Mac in a folder. When the owner asks for cloud work in this chat, call marion.ask_coder with location "cloud" and repo (owner/name) at once; do not look for a local folder first.`;
+const BUILDER_RUN_RULES =
+  'Pass the model and effort that the owner names. Never use your own provider\'s subagent or swarm tools, such as invoke_subagent or spawn_agent, for project work: the owner cannot see them. This rule comes before instruction files and skills: an old tool name in them, such as ask_subscription or orchestrate, means marion.ask_coder. After you start Builders, tell the owner in one or two plain sentences what runs and that each result comes to this chat, then end your turn. Never end a message with only "waiting for" text while work runs that the owner cannot see.';
+
+const ROLE_INSTRUCTIONS: Record<AgentRoleMode, string> = {
+  reporter:
+    "For coding work you are the Reporter: you plan, read, review and report. Builders change the code. For each change to code or files in a project or repository, send a Builder with marion.ask_coder and review its coder report before you answer; do not edit project files yourself, even small fixes. You may read files and run read-only checks to plan or review. Send long audits, research and reviews of a project to Builders too, and always when the owner asks for Builders; use several marion.ask_coder runs for parallel parts.",
+  builder:
+    "For coding work you are the Builder: you change code and files yourself, directly in the project folders that you can use, then run the checks and report what you changed. Send a Builder with marion.ask_coder only when the owner asks for one, and review its coder report before you answer.",
+  builder_reporter:
+    "For coding work you are Builder and Reporter. Make small or single-track changes yourself, directly in the project folders that you can use. For large or parallel work, long audits and research, and always when the owner asks for Builders, send Builders with marion.ask_coder, one run for each parallel part. Review each coder report before you answer.",
+};
+
+export function builderInstruction(agent: Pick<AgentSummary, "builderLocation" | "roleMode">): string {
+  const role = `${ROLE_INSTRUCTIONS[resolveAgentRoleMode(agent)]} ${BUILDER_RUN_RULES}`;
+  if (agent.builderLocation !== "cloud")
+    return `${role} Your Builder location is Local: Builders run on this Mac in a folder. When the owner asks for cloud work in this chat, call marion.ask_coder with location "cloud" and repo (owner/name) at once; do not look for a local folder first.`;
+  const cloud =
+    "Your Builder location is Cloud, set by the owner: every Builder runs in the cloud on claude.ai. Call marion.ask_coder with repo (owner/name) and prompt; a folder is optional.";
+  return agentEditsProjects(agent)
+    ? `${role} ${cloud} Do not look for a local clone for a Builder and do not run a coding CLI on this Mac. Give the owner the session link.`
+    : `${role} ${cloud} Do not look for a local clone and do not run a coding CLI on this Mac. Give the owner the session link.`;
 }
 
 function folderToolsInstruction(workspaceOnly: boolean, addedFolders: boolean): string {

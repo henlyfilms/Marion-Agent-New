@@ -1,5 +1,4 @@
 import { AppLogo } from "@marion/brand";
-import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { ArrowLeft, Button, CircleAlert, LoaderCircle, RefreshCw } from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
@@ -7,8 +6,15 @@ import { appPort } from "../../app-port";
 import { currentShortcut } from "../../keyboard-shortcut-preference";
 import { usePlatform } from "../../platform";
 import { useMarionCode } from "./marion-code-context";
-
-type HostAppearance = "light" | "soft" | "dark";
+import {
+  decodeFrameMessage,
+  embeddedFrameUrl,
+  type HostAppearance,
+  type HostToMarionCodeMessage,
+  isSafeExternalUrl,
+  messageForReadyFrame,
+  parseLoopbackOrigin,
+} from "./marion-code-frame";
 
 const FRAME_READY_TIMEOUT_MS = 30_000;
 
@@ -16,76 +22,6 @@ function readHostAppearance(): HostAppearance {
   if (typeof document === "undefined") return "dark";
   if (document.documentElement.dataset.marionColorScheme !== "light") return "dark";
   return document.documentElement.dataset.marionTone === "soft" ? "soft" : "light";
-}
-
-function parseLoopbackOrigin(rawUrl: string | null): string | null {
-  if (!rawUrl) return null;
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "http:" || parsed.hostname !== "127.0.0.1") return null;
-    return parsed.origin;
-  } catch {
-    return null;
-  }
-}
-
-function embeddedFrameUrl(rawUrl: string, appearance: HostAppearance): string {
-  try {
-    const parsed = new URL(rawUrl);
-    parsed.searchParams.set("embedded", "marion-agent");
-    parsed.searchParams.set("appearance", appearance);
-    return parsed.toString();
-  } catch {
-    return rawUrl;
-  }
-}
-
-function isSafeExternalUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-type HostToMarionCodeMessage =
-  | { readonly type: "marion-code:set-theme"; readonly appearance: HostAppearance }
-  | { readonly type: "marion-code:open-workspace"; readonly workspaceRoot: string }
-  | { readonly type: "marion-code:pick-folder-result"; readonly requestId: string; readonly path: string | null }
-  | { readonly type: "marion-code:focus" }
-  | {
-      readonly type: "marion-code:set-toggle-shortcut";
-      readonly shortcut: {
-        readonly code: string;
-        readonly ctrl: boolean;
-        readonly alt: boolean;
-        readonly shift: boolean;
-        readonly meta: boolean;
-      };
-    };
-
-type MarionCodeToHostMessage =
-  | { readonly type: "marion-code:ready" }
-  | { readonly type: "marion-code:toggle-host" }
-  | { readonly type: "marion-code:open-external"; readonly url: string }
-  | { readonly type: "marion-code:pick-folder"; readonly requestId: string; readonly initialPath?: string };
-
-function decodeFrameMessage(value: unknown): MarionCodeToHostMessage | null {
-  if (!isDynamicRecord(value)) return null;
-  const type = typeof value.type === "string" ? value.type : undefined;
-  if (type === "marion-code:ready") return { type: "marion-code:ready" };
-  if (type === "marion-code:toggle-host") return { type: "marion-code:toggle-host" };
-  if (type === "marion-code:open-external") {
-    return typeof value.url === "string" ? { type: "marion-code:open-external", url: value.url } : null;
-  }
-  if (type === "marion-code:pick-folder") {
-    if (typeof value.requestId !== "string" || value.requestId.length === 0) return null;
-    return typeof value.initialPath === "string"
-      ? { type: "marion-code:pick-folder", requestId: value.requestId, initialPath: value.initialPath }
-      : { type: "marion-code:pick-folder", requestId: value.requestId };
-  }
-  return null;
 }
 
 export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined }) {
@@ -97,8 +33,15 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   const [frameStalled, setFrameStalled] = createSignal(false);
   const frameReady = () => frameReadyCount() > 0;
   const [appearance, setAppearance] = createSignal<HostAppearance>(readHostAppearance());
+  const [frameUrl, setFrameUrl] = createSignal<string | null>(null);
+  let frameUrlTargetSeq: number | null = null;
 
   const expectedOrigin = createMemo(() => parseLoopbackOrigin(marionCode.status().url));
+  const readyServerUrl = () => {
+    const status = marionCode.status();
+    return status.state === "ready" ? status.url : null;
+  };
+  const serverUrlRefused = () => readyServerUrl() !== null && expectedOrigin() === null;
 
   const postToFrame = (message: HostToMarionCodeMessage) => {
     const frame = iframeElement();
@@ -155,12 +98,14 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   );
 
   createEffect(
-    () => [frameReady(), marionCode.workspaceSeq(), marionCode.pendingWorkspace(), expectedOrigin()] as const,
-    ([ready, , pending, origin]) => {
-      if (!ready || !pending || !origin) return;
-      const folder = marionCode.consumePendingWorkspace();
-      if (!folder) return;
-      postToFrame({ type: "marion-code:open-workspace", workspaceRoot: folder });
+    () => [frameReady(), marionCode.pendingTarget()?.seq, expectedOrigin()] as const,
+    ([ready, pendingSeq, origin]) => {
+      if (!ready || pendingSeq === undefined || !origin) return;
+      const target = marionCode.consumePendingTarget();
+      if (!target) return;
+      const message = messageForReadyFrame(target, frameUrlTargetSeq);
+      frameUrlTargetSeq = null;
+      if (message) postToFrame(message);
     },
   );
 
@@ -222,13 +167,18 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
     onCleanup(() => window.removeEventListener("message", onMessage));
   }
 
-  const readyUrl = createMemo(() => {
-    const status = marionCode.status();
-    if (status.state !== "ready" || !status.url) return null;
-    return embeddedFrameUrl(
-      status.url,
-      untrack(() => appearance()),
-    );
+  createEffect(readyServerUrl, (serverUrl) => {
+    const target = serverUrl ? untrack(marionCode.pendingTarget) : null;
+    const url = serverUrl
+      ? embeddedFrameUrl({
+          serverUrl,
+          appearance: untrack(appearance),
+          hostOrigin: window.location.origin,
+          target,
+        })
+      : null;
+    frameUrlTargetSeq = url && target ? target.seq : null;
+    setFrameUrl(url);
   });
 
   return (
@@ -247,22 +197,21 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
         aria-label={t("app.marionCode.title")}
       >
         <header class="marion-code-topbar">
-          <Show when={!frameReady()}>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              class="marion-code-return-button"
-              onClick={marionCode.closeMarionCode}
-            >
-              <ArrowLeft class="marion-code-return-arrow" aria-hidden="true" />
-              <AppLogo variant="production" class="marion-code-return-logo" />
-              <span>{t("app.marionCode.backToAgent")}</span>
-            </Button>
-          </Show>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="marion-code-return-button"
+            data-quiet={frameReady() ? "" : undefined}
+            onClick={marionCode.closeMarionCode}
+          >
+            <ArrowLeft class="marion-code-return-arrow" aria-hidden="true" />
+            <AppLogo variant="production" class="marion-code-return-logo" />
+            <span>{t("app.marionCode.backToAgent")}</span>
+          </Button>
         </header>
         <div class="marion-code-card">
-          <Show when={readyUrl()}>
+          <Show when={frameUrl()}>
             {(url) => (
               <iframe
                 ref={setIframeElement}
@@ -275,7 +224,7 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
             )}
           </Show>
 
-          <Show when={marionCode.status().state === "error" || (frameStalled() && !frameReady())}>
+          <Show when={marionCode.status().state === "error" || serverUrlRefused() || (frameStalled() && !frameReady())}>
             <div class="marion-code-status" role="alert">
               <div class="marion-code-status-card">
                 <CircleAlert class="marion-code-status-icon marion-code-status-icon-error" aria-hidden="true" />
@@ -299,7 +248,15 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
             </div>
           </Show>
 
-          <Show when={marionCode.open() && marionCode.status().state !== "error" && !frameStalled() && !frameReady()}>
+          <Show
+            when={
+              marionCode.open() &&
+              marionCode.status().state !== "error" &&
+              !serverUrlRefused() &&
+              !frameStalled() &&
+              !frameReady()
+            }
+          >
             <div class="marion-code-status marion-code-status-quiet" aria-busy="true">
               <LoaderCircle class="marion-code-spinner" aria-label={t("app.marionCode.title")} />
             </div>

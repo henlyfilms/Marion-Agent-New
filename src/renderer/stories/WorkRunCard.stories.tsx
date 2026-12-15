@@ -1,5 +1,6 @@
 import type { ConversationWorkRun } from "@marion/contracts/ipc";
 import { WorkRunCard } from "@marion/ui/features/conversation/WorkRunCard";
+import { For } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 
 const NOW = Date.now();
@@ -147,6 +148,18 @@ export const Done: Story = { args: { run: DONE } };
 
 export const WorkingWithActivity: Story = { args: { run: { ...WORKING, activity: ACTIVITY } } };
 
+export const WaitsForTheOwner: Story = {
+  args: {
+    run: {
+      ...WORKING,
+      activity: ACTIVITY,
+      waitingForOwner: "Run the command: rm -rf dist && bun run build",
+      marionCodeThreadId: "thread-1",
+    },
+    onOpenInMarionCode: () => undefined,
+  },
+};
+
 export const DoneWithActivity: Story = {
   args: {
     run: {
@@ -161,6 +174,51 @@ export const CloudStarted: Story = { args: { run: CLOUD_STARTED } };
 export const StoppedOnAnError: Story = { args: { run: CLOUD_FAILED, session: null } };
 
 export const Stopped: Story = { args: { run: CODEX_STOPPED, session: null } };
+
+const NEW_PROVIDER_RUNS: readonly ConversationWorkRun[] = [
+  {
+    ...DONE,
+    id: "c3d4e5f6",
+    provider: "antigravity",
+    model: "gemini-4-neon",
+    title: "Check the importer against three old export files",
+    marionCodeThreadId: "story-thread-antigravity",
+  },
+  {
+    ...DONE,
+    id: "d4e5f6a7",
+    provider: "opencode",
+    model: null,
+    effort: null,
+    title: "Rename the session filter keys",
+    marionCodeThreadId: "story-thread-opencode",
+  },
+  {
+    ...DONE,
+    id: "e5f6a7b9",
+    provider: "ollama",
+    model: null,
+    effort: null,
+    title: "Sort the changelog entries by date",
+    marionCodeThreadId: "story-thread-ollama",
+  },
+];
+
+export const NewBuilderProviders: Story = {
+  render: () => (
+    <main
+      style={{
+        display: "grid",
+        gap: "var(--marion-space-3)",
+        width: "min(720px, 100%)",
+        "box-sizing": "border-box",
+        padding: "var(--marion-space-4)",
+      }}
+    >
+      <For each={NEW_PROVIDER_RUNS}>{(run) => <WorkRunCard run={run} onOpenInMarionCode={() => undefined} />}</For>
+    </main>
+  ),
+};
 
 export const AllStates: Story = {
   render: () => (

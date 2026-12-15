@@ -5,6 +5,7 @@
 @import "./styles/file-preview.css";
 @import "./styles/remote-desktop.css";
 @import "./styles/browser-panel.css";
+@import "../agents/agent-role.css";
 @import "./styles/agent-settings.css";
 @import "./styles/agent-folders.css";
 @import "./styles/routine-schedule.css";

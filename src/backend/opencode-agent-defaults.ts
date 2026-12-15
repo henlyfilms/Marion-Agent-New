@@ -20,7 +20,9 @@ const OPENCODE_APPROVAL_TOOLS = [
   { tool: "edit", names: ["edit", "write", "patch"] },
 ] as const;
 
-type ApprovalDefaults = Partial<Record<(typeof OPENCODE_APPROVAL_TOOLS)[number]["tool"], "ask">>;
+export type OpenCodeApprovals = "confined" | "provider-asks" | "full-access";
+
+type ApprovalDefaults = Partial<Record<(typeof OPENCODE_APPROVAL_TOOLS)[number]["tool"], "ask" | "allow">>;
 
 const OPENCODE_SKILL_DEFAULTS = { report: "deny", opencode: "deny" } as const satisfies Readonly<
   Record<string, OpenCodeAction>
@@ -35,6 +37,8 @@ const GLOBAL_CONFIG_FILES = ["config.json", "opencode.json", "opencode.jsonc"] a
 const DEFAULTS_FILE = "marion-agent-defaults.json";
 
 const APPROVAL_DEFAULTS_FILE = "marion-agent-approval-defaults.json";
+
+const FULL_ACCESS_DEFAULTS_FILE = "marion-agent-full-access-defaults.json";
 
 interface UserRules {
   readonly tools: string[];
@@ -249,21 +253,22 @@ interface DefaultsLayer {
 function approvalDefaults(
   rules: UserRules,
   named: (patterns: readonly string[], name: string) => boolean,
+  action: "ask" | "allow",
 ): ApprovalDefaults {
   if (rules.allTools) return {};
   return Object.fromEntries(
     OPENCODE_APPROVAL_TOOLS.filter(({ names }) => !names.some((name) => named(rules.tools, name))).map(({ tool }) => [
       tool,
-      "ask",
+      action,
     ]),
   );
 }
 
-function defaultsLayer(rules: UserRules, webSearch: boolean, asksBeforeChanges: boolean): DefaultsLayer | null {
+function defaultsLayer(rules: UserRules, webSearch: boolean, changes: "ask" | "allow" | null): DefaultsLayer | null {
   const named = (patterns: readonly string[], name: string) => patterns.some((pattern) => matches(pattern, name));
   const tools: ToolDefaults = {
     ...Object.fromEntries(Object.entries(OPENCODE_AGENT_DEFAULTS).filter(([tool]) => !named(rules.tools, tool))),
-    ...(asksBeforeChanges ? approvalDefaults(rules, named) : {}),
+    ...(changes === null ? {} : approvalDefaults(rules, named, changes)),
   };
   const skill: Partial<typeof OPENCODE_SKILL_DEFAULTS> = Object.fromEntries(
     Object.entries(OPENCODE_SKILL_DEFAULTS).filter(([id]) => !named(rules.skills, id)),
@@ -280,18 +285,21 @@ export function openCodeAgentDefaultsEnv(
   stateDirectory: string | undefined,
   env: NodeJS.ProcessEnv,
   cliVersion: string,
-  approvals: "provider-asks" | "confined",
+  approvals: OpenCodeApprovals,
   home = homedir(),
 ): Record<string, string> {
   if (!stateDirectory || env.OPENCODE_CONFIG?.trim()) return {};
   const rules = readUserRules(env, home);
   const secondMajor = Number.parseInt(cliVersion, 10) >= 2;
   const webSearch = secondMajor && rules?.webSearch === false && hasWebSearchAnswer(env, home) === false;
-  const asksBeforeChanges = secondMajor && approvals === "provider-asks";
-  const layer = rules && defaultsLayer(rules, webSearch, asksBeforeChanges);
+  const changes = !secondMajor || approvals === "confined" ? null : approvals === "full-access" ? "allow" : "ask";
+  const layer = rules && defaultsLayer(rules, webSearch, changes);
   if (!layer) return {};
   const folder = join(stateDirectory, "opencode");
-  const file = join(folder, asksBeforeChanges ? APPROVAL_DEFAULTS_FILE : DEFAULTS_FILE);
+  const file = join(
+    folder,
+    changes === "ask" ? APPROVAL_DEFAULTS_FILE : changes === "allow" ? FULL_ACCESS_DEFAULTS_FILE : DEFAULTS_FILE,
+  );
   const content = `${JSON.stringify(layer, null, 2)}\n`;
   try {
     if (readTextOrNull(file) !== content) {

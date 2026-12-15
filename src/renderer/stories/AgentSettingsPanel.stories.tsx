@@ -18,6 +18,7 @@ const meta = {
     autoApprove: true,
     onUpdatePermissions: fn(async () => undefined),
     busyMessageModeEditable: true,
+    roleModeEditable: true,
     newChatEditable: true,
     quickAcknowledgementEditable: true,
     browserProfiles: {
@@ -54,6 +55,12 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const Working: Story = { args: { working: true } };
+export const RoleBuilder: Story = { args: { agent: { ...STORY_AGENT, roleMode: "builder" } } };
+export const RoleReporter: Story = { args: { agent: { ...STORY_AGENT, roleMode: "reporter" } } };
+export const RoleBuilderReporter: Story = { args: { agent: { ...STORY_AGENT, roleMode: "builder_reporter" } } };
+export const RoleWhileWorking: Story = {
+  args: { agent: { ...STORY_AGENT, roleMode: "reporter" }, working: true },
+};
 export const FastMode: Story = {
   args: {
     agent: { ...STORY_AGENT, provider: "codex", model: "gpt-6-luna", reasoningEffort: "high", fastMode: true },
@@ -119,6 +126,7 @@ export const RemoteAgent: Story = {
   args: {
     onUpdatePermissions: undefined,
     busyMessageModeEditable: false,
+    roleModeEditable: false,
     newChatEditable: false,
     quickAcknowledgementEditable: false,
     browserProfiles: undefined,

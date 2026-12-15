@@ -231,6 +231,7 @@ import {
   withStoryForeignProvider,
 } from "./fixtures";
 import { mockAgentAnalytics, mockHostAnalytics } from "./mock-agent-analytics";
+import { withPreviewRoleMode } from "./mock-agent-roles";
 import { createMockAuth, type MockAuthOptions } from "./mock-auth";
 import { createMockBitwardenConnector } from "./mock-bitwarden-connector";
 import { createMockBrowser, type MockBrowserOptions } from "./mock-browser";
@@ -547,7 +548,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
     emitAgentEvent({ type: "status", status: clone(agentStatus) });
     return agentStatus;
   };
-  let agents = clone(options.agents ?? STORY_AGENT_SUMMARIES);
+  let agents = clone(options.agents ?? STORY_AGENT_SUMMARIES).map(withPreviewRoleMode);
   const agentNotificationLevels = new Map<string, Map<string, ServerNotificationLevel>>();
   const notificationLevelsOf = (serverId: string | undefined) => {
     const key = serverId ?? LOCAL_SERVER_ID;

@@ -180,6 +180,7 @@ import {
   type RespondToCreditsHoldInput,
   type RespondToMediaApprovalInput,
   type ResponseStyle,
+  resolveAgentRoleMode,
   resolveAgentRuntime,
   type SkillLearningMode,
   sameAgentBrowserProfile,
@@ -236,6 +237,7 @@ import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
 import {
+  builderEngineProviders,
   CODER_DEFAULTS,
   coderCandidateRoute,
   coderDefaultsFrom,
@@ -1153,7 +1155,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         endDroppedTurns: (provider) => this.#endDroppedTurns(provider),
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
-        isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
+        isProviderAssigned: (provider) =>
+          this.#store.list().some((agent) => providerForAgent(agent) === provider) ||
+          (this.#personalTools?.coder.running() ?? []).some(
+            (run) =>
+              run.provider !== undefined && builderEngineProviders(run.provider).some((engine) => engine === provider),
+          ),
         afterIdleCheck: () => this.#deleteReleasedFolders(),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
@@ -3181,6 +3188,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   notifyOwnerFullAccessChanged(): void {
     for (const agent of this.#store.list()) this.#conversation.unloadAgentThreads(agent.id);
     this.notifyAgentsChanged();
+    this.#reloadProviderEnvironment();
+  }
+
+  #reloadProviderEnvironment(): void {
+    if (this.#scope.state._tag === "Closed") return;
+    Effect.runFork(
+      this.#providers.reloadAgentEnvironment().pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+    );
   }
 
   notifySkillsChanged(agentId: string): void {
@@ -4671,6 +4686,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (previous?.pendingRuntime && !agent.pendingRuntime) this.#drain.scheduleDrain(agent.id);
     if (profileChanged) this.#conversation.unloadAgentThreads(agent.id);
+    if (previous && resolveAgentRoleMode(previous) !== resolveAgentRoleMode(agent)) this.#reloadProviderEnvironment();
     if (previous && workspaceAccessEnforced(previous) && !workspaceAccessEnforced(agent))
       this.#attention.answerGrantedRequests();
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
@@ -7134,6 +7150,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ].join("\n"),
       key,
     );
+  });
+
+  readonly reportBuilderThreadRun = Effect.fn("AgentService.reportBuilderThreadRun")(function* (
+    this: AgentService,
+    agentId: string,
+    recovery: CoderRecovery,
+  ) {
+    const { completion } = recovery;
+    if (!completion) return yield* this.recoverCoderRun(agentId, recovery);
+    const error = completion.card.error === null ? null : this.#mcp.redactForAgent(completion.card.error);
+    const card = { ...completion.card, error };
+    return yield* this.recoverCoderRun(agentId, {
+      ...recovery,
+      card,
+      completion: { ...completion, card, text: this.#mcp.redactForAgent(completion.text) },
+    });
   });
 
   #enqueueAgentReport(agentId: string, text: string, idempotencyKey: string) {

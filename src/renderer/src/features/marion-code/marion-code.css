@@ -179,6 +179,12 @@
     opacity var(--marion-duration-press) var(--marion-ease-out);
 }
 
+.marion-code-return-button[data-quiet] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--marion-text-muted);
+}
+
 .marion-code-return-button:hover,
 .marion-code-return-button:focus-visible {
   border-color: var(--marion-border-strong);

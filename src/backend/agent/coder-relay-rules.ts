@@ -12,8 +12,52 @@ import {
 } from "@marion/contracts/ipc";
 import type { ProviderStatusRow } from "./model-tools";
 
-export const CODER_PROVIDERS = ["claude", "codex", "gemini"] as const;
+export const CODER_PROVIDERS = ["claude", "codex", "gemini", "antigravity", "opencode", "ollama"] as const;
 export type CoderProvider = (typeof CODER_PROVIDERS)[number];
+
+export type CoderRunnerProvider = Exclude<CoderProvider, "gemini">;
+
+export function coderRunnerProvider(provider: CoderProvider): CoderRunnerProvider {
+  return provider === "gemini" ? "antigravity" : provider;
+}
+
+export function builderEngineProviders(provider: CoderProvider): readonly CoderRunnerProvider[] {
+  const runner = coderRunnerProvider(provider);
+  return runner === "ollama" ? ["ollama", "opencode"] : [runner];
+}
+
+export interface MarionCodeProviderRoute {
+  instanceId: string;
+  command: string;
+  effortOption: string | null;
+}
+
+export const MARION_CODE_PROVIDERS: Readonly<Record<CoderRunnerProvider, MarionCodeProviderRoute>> = {
+  claude: { instanceId: "claudeAgent", command: "claude", effortOption: "effort" },
+  codex: { instanceId: "codex", command: "codex", effortOption: "reasoningEffort" },
+  antigravity: { instanceId: "antigravity", command: "agy", effortOption: null },
+  opencode: { instanceId: "opencode", command: "opencode", effortOption: "variant" },
+  ollama: { instanceId: "ollama", command: "ollama", effortOption: null },
+};
+
+export interface MarionCodeBuilderModel {
+  instanceId: string;
+  model: string;
+  options?: readonly { id: string; value: string }[];
+}
+
+export function marionCodeBuilderModel(
+  provider: CoderProvider,
+  model: string,
+  effort: CoderEffort,
+): MarionCodeBuilderModel {
+  const route = MARION_CODE_PROVIDERS[coderRunnerProvider(provider)];
+  return {
+    instanceId: route.instanceId,
+    model,
+    ...(route.effortOption === null ? {} : { options: [{ id: route.effortOption, value: effort }] }),
+  };
+}
 
 export const CODER_EFFORTS = [
   "minimal",
@@ -29,6 +73,9 @@ const CODER_PROVIDER_EFFORTS: Readonly<Record<CoderProvider, readonly CoderEffor
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["minimal", "low", "medium", "high", "xhigh"],
   gemini: ["low", "medium", "high"],
+  antigravity: ["low", "medium", "high"],
+  opencode: ["low", "medium", "high", "xhigh"],
+  ollama: ["medium"],
 };
 
 function effortRank(effort: AgentReasoningEffort): number {
@@ -47,6 +94,9 @@ const CODER_MODEL_FAMILY: Readonly<Record<CoderProvider, (model: string) => bool
   claude: (model) => model.startsWith("claude-"),
   codex: (model) => model.startsWith("gpt-") || model.includes("codex"),
   gemini: (model) => model.startsWith("gemini-"),
+  antigravity: (model) => model.startsWith("gemini-"),
+  opencode: (model) => model.length > 0,
+  ollama: (model) => model.length > 0,
 };
 
 export function coderModelFits(provider: CoderProvider, model: string): boolean {
@@ -110,24 +160,39 @@ export const CODER_DEFAULTS: Readonly<Record<CoderProvider, CoderDefault>> = {
   claude: { agentProvider: "claude", label: "Claude Code", model: "claude-opus-5-5", effort: "medium" },
   codex: { agentProvider: "codex", label: "Codex", model: "gpt-6.2-sol", effort: "medium" },
   gemini: { agentProvider: "antigravity", label: "Gemini", model: "gemini-4-neon", effort: "medium" },
+  antigravity: { agentProvider: "antigravity", label: "Antigravity", model: "gemini-4-neon", effort: "medium" },
+  opencode: { agentProvider: "opencode", label: "OpenCode", model: "openai/gpt-5", effort: "medium" },
+  ollama: { agentProvider: "ollama", label: "Ollama", model: "default", effort: "medium" },
 };
 
 export type CoderDefaults = Readonly<Record<CoderProvider, CoderDefault>>;
 
-const CODER_MODEL_DEFAULT_PROVIDER: Readonly<Record<CoderProvider, ModelDefaultProvider>> = {
+const CODER_MODEL_DEFAULT_PROVIDER: Readonly<Record<CoderProvider, ModelDefaultProvider | null>> = {
   claude: "claude",
   codex: "codex",
   gemini: "antigravity",
+  antigravity: "antigravity",
+  opencode: null,
+  ollama: null,
 };
 
 export function coderDefaultsFrom(defaults: ModelDefaults): CoderDefaults {
   const entry = (provider: CoderProvider): CoderDefault => {
-    const saved = defaults.providers[CODER_MODEL_DEFAULT_PROVIDER[provider]];
     const built = CODER_DEFAULTS[provider];
+    const source = CODER_MODEL_DEFAULT_PROVIDER[provider];
+    if (source === null) return built;
+    const saved = defaults.providers[source];
     const model = coderModelFits(provider, saved.model) ? saved.model : built.model;
     return { ...built, model, effort: coderEffortFor(provider, saved.effort) };
   };
-  return { claude: entry("claude"), codex: entry("codex"), gemini: entry("gemini") };
+  return {
+    claude: entry("claude"),
+    codex: entry("codex"),
+    gemini: entry("gemini"),
+    antigravity: entry("antigravity"),
+    opencode: entry("opencode"),
+    ollama: entry("ollama"),
+  };
 }
 
 export interface CoderRoute {

@@ -65,6 +65,7 @@ import { migration as migration0071 } from "./0071-sync-change-sequence";
 import { migration as migration0072 } from "./0072-work-run-index";
 import { migration as migration0073 } from "./0073-imported-stats";
 import { migration as migration0074 } from "./0074-remove-cursor-provider";
+import { migration as migration0075 } from "./0075-agent-role-mode";
 import type { MarionMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -136,4 +137,5 @@ export const MIGRATIONS: readonly MarionMigration[] = [
   migration0072,
   migration0073,
   migration0074,
+  migration0075,
 ];

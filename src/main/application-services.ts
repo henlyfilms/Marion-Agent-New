@@ -20,6 +20,7 @@ import type {
   VoiceStreamTranscript,
 } from "@marion/contracts/ipc";
 import {
+  accountSessionUsage,
   agentBrowserProfile,
   agentMemoryEnabled,
   type ChannelCommand,
@@ -64,6 +65,7 @@ import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
+import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../backend/agent-data/agent-tables";
@@ -169,7 +171,6 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { createClaudeCloudHost } from "./cloud-session-cli";
-import { spawnCoderProcess } from "./coder-cli";
 import { CODER_FOLDERS_FILE, CoderRelay } from "./coder-relay";
 import { ComputerUseDisplayAwake } from "./computer-use-display-awake";
 import { ComputerUseHighlightController } from "./computer-use-highlight-window";
@@ -268,11 +269,12 @@ import {
   showMainWindow,
 } from "./main-window";
 import { DATA_SKILL_SLUG, ManagedSkillService, SKILL_CREATOR_SKILL_SLUG } from "./managed-skill-service";
+import { BuilderThreadRuns } from "./marion-code/builder-thread-runs";
+import { MarionCodeClient } from "./marion-code/marion-code-client";
 import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies";
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
-import { MarionCodeSessionMirror, observedSessionTitle } from "./marion-code/marion-code-session-mirror";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
 import { MARION_IMPORT_REPORT_DIRECTORY, MarionImportService } from "./marion-import/marion-import-service";
@@ -1614,22 +1616,40 @@ export async function createApplicationServices({
     cipher: secretCipher,
   });
   await runCauseEffect(marionLifeKey.load());
-  let marionCodeForSessions: MarionCodeService | null = null;
-  const marionCodeSessions = new MarionCodeSessionMirror({
-    connection: () => marionCodeForSessions?.connection() ?? Effect.succeed(null),
-    title: (session) =>
-      observedSessionTitle(
-        service.listAgents().find((candidate) => candidate.id === session.agentId)?.name ?? null,
-        session.prompt,
-      ),
+  let marionCodeForBuilders: MarionCodeService | null = null;
+  const marionCodeUnavailable = (detail: string) =>
+    new ToolOperationFailed({
+      cause: new Error(sourceText("error.agent.coderMarionCodeUnavailable", { detail })),
+    });
+  const marionCodeClient = new MarionCodeClient({
+    connect: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
   });
   const coderRelay = new CoderRelay({
     path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
-    sessions: marionCodeSessions,
-    stateDirectory: join(app.getPath("userData"), "provider-state"),
-    runner: spawnCoderProcess,
+    threads: new BuilderThreadRuns(marionCodeClient),
+    prepare: () =>
+      Effect.suspend(() => {
+        const server = marionCodeForBuilders;
+        if (!server) return Effect.fail(marionCodeUnavailable(""));
+        return server
+          .ensureStarted()
+          .pipe(
+            Effect.flatMap((status) =>
+              status.state === "ready" ? Effect.void : Effect.fail(marionCodeUnavailable(status.error ?? "")),
+            ),
+          );
+      }),
+    commandAvailable: (command) => marionCodeForBuilders?.commandAvailable(command) ?? Effect.succeed(false),
+    offProviders: () => providerUse.off(),
+    planUsage: (provider) =>
+      service.getProviderAccountUsage().pipe(
+        Effect.map((usage) => accountSessionUsage(usage, provider)),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not read the plan usage for a Builder run.", cause).pipe(Effect.as(null)),
+        ),
+      ),
+    report: (agentId, recovery) => service.reportBuilderThreadRun(agentId, recovery),
     fullAccess: () => fullAccess.enabled(),
-    environment: () => githubConnector.agentEnvironment(),
     builderSkillsDirectory: join(dirname(store.sharedRoot), BUILDER_SKILLS_FOLDER),
     finished: (run, report, startedAt) => {
       if (run.provider !== "claude") return;
@@ -1660,7 +1680,10 @@ export async function createApplicationServices({
     },
   });
   await runCauseEffect(coderRelay.load());
-  teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => coderRelay.dispose());
+  teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => {
+    coderRelay.dispose();
+    marionCodeClient.dispose();
+  });
   const linuxComputerSettings = linuxComputersStore(join(app.getPath("userData"), LINUX_COMPUTER_SETTINGS_FILE));
   await runCauseEffect(linuxComputerSettings.load());
   const dockerCli = spawnDockerCli();
@@ -2466,9 +2489,10 @@ export async function createApplicationServices({
     launchPath: () => Effect.runPromise(agentLaunchPath()),
     providerExecutable: (runtime) => providerRuntimes.executablePath(runtime),
     geminiHome: antigravityGeminiHome(process.env),
+    environment: () => githubConnector.agentEnvironment(),
+    defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
-      if (status.state === "ready") marionCodeSessions.ready();
       if (status.state === "ready" && status.url !== null) {
         void removeStaleMarionCodeCookies(session.defaultSession, status.url).catch((error: unknown) =>
           logger.warn("Could not remove old Marion Code sign-in cookies.", toLogValue(error)),
@@ -2478,9 +2502,26 @@ export async function createApplicationServices({
         sendToDesktopRenderer(window, IPC_ENDPOINTS.marionCode.changed, status);
     },
   });
-  marionCodeForSessions = marionCode;
+  marionCodeForBuilders = marionCode;
+  providerRuntimes.on("ready", () => Effect.runFork(marionCode.refreshProviderCommands()));
+  providerRuntimes.on("status", () => Effect.runFork(marionCode.refreshProviderCommands()));
+  fullAccess.subscribe(() => {
+    const restartWhenIdle = Effect.gen(function* () {
+      if ((yield* marionCode.connection()) === null || coderRelay.running().length > 0) return;
+      if ((yield* marionCodeClient.busyThreadCount()) > 0) return;
+      yield* marionCode.restart();
+    }).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Marion Code keeps its old default access mode until its next start.", {
+            detail: failure.detail,
+          }),
+        ),
+      ),
+    );
+    Effect.runFork(restartWhenIdle);
+  });
   teardown.push(TEARDOWN_ORDER.marionCode, "Marion Code", async () => {
-    marionCodeSessions.dispose();
     await runCauseEffect(marionCode.dispose());
   });
   teardown.push(TEARDOWN_ORDER.hostEvents, "the event service", async () => {
@@ -3016,6 +3057,7 @@ export async function createApplicationServices({
             ),
           ),
         );
+      coderRelay.watchThreads();
       coderRelay.waiting.start((entry) => service.wakeParkedCoder(entry, coderRelay));
       yield* eventsRuntime.start();
       yield* automation.sync();

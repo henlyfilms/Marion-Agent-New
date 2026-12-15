@@ -65,7 +65,7 @@ import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
 import type { UsageLimitGate } from "./usage-limit-gate";
-import { checkAgentFolders, codexSandboxPolicy, workspaceWritableRoots } from "./workspace-sandbox";
+import { checkAgentFolders, codexSandboxPolicy, codexWritableRoots, workspaceWritableRoots } from "./workspace-sandbox";
 
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
@@ -1211,7 +1211,10 @@ export class DrainScheduler {
                 ...this.#threads.writeAreasParam(agent, client),
                 input: inputForThread(providerThreadId),
                 cwd: agent.workspacePath,
-                runtimeWorkspaceRoots: workspaceWritableRoots(agent, this.#store.sharedRoot),
+                runtimeWorkspaceRoots:
+                  client.provider === "codex"
+                    ? codexWritableRoots(agent, this.#store.sharedRoot)
+                    : workspaceWritableRoots(agent, this.#store.sharedRoot),
                 approvalPolicy: this.#threads.approvalPolicy(agent),
                 approvalsReviewer: "user",
                 sandboxPolicy,

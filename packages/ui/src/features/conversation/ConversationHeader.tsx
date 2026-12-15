@@ -1,6 +1,8 @@
+import { resolveAgentRoleMode } from "@marion/contracts/ipc";
 import { Badge, Button, CarFront, Clock3, Lock } from "@marion/ui";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { AgentRoleBadge } from "@marion/ui/features/agents/AgentRoleBadge";
 import { agentAccessLockLabel } from "@marion/ui/features/agents/agent-access";
 import { RemoteDesktopIcon } from "@marion/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@marion/ui/features/conversation/PinnedMessages";
@@ -118,6 +120,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
             </Button>
           )}
         </Show>
+        <Show when={props.agent}>{(agent) => <AgentRoleBadge mode={resolveAgentRoleMode(agent())} />}</Show>
         <Show when={props.agent && agentAccessLockLabel(props.agent, t)}>
           {(label) => (
             <span class="conversation-access-lock" role="img" aria-label={label()} title={label()}>

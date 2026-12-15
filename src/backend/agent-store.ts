@@ -35,6 +35,7 @@ import {
   type AgentPendingRuntime,
   type AgentProviderId,
   type AgentReasoningEffort,
+  type AgentRoleMode,
   type AgentSessionSettingOverrides,
   type AgentSummary,
   type AgentUsageLimitReturn,
@@ -47,6 +48,7 @@ import {
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
+  DEFAULT_AGENT_ROLE_MODE,
   DEFAULT_MODEL_DEFAULTS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type DuplicateAgentResult,
@@ -59,6 +61,7 @@ import {
   isAgentModel,
   isAgentModelChoice,
   isAgentPendingRuntime,
+  isAgentRoleMode,
   isAgentSessionSettingOverrides,
   isAgentSessionSettingResets,
   isAgentTaskLimit,
@@ -85,6 +88,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
+import { classifiedAgentRoleMode } from "./agent-role-mode-default";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
@@ -93,12 +97,13 @@ import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 
-type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean };
-type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access" | "computerUse"> & {
+type StoredAgent = AgentSummary & { access: AgentAccess; computerUse: boolean; roleMode: AgentRoleMode };
+type PersistedStoredAgent = Omit<StoredAgent, "avatarUrl" | "provider" | "access" | "computerUse" | "roleMode"> & {
   avatarUrl?: string | null;
   provider?: AgentProviderId;
   access?: AgentAccess;
   computerUse?: boolean;
+  roleMode?: AgentRoleMode;
   additionalFolders?: string[];
   excludedFolders?: string[];
   allowAutomation?: boolean;
@@ -438,6 +443,7 @@ export class AgentStore {
       if (source.memory === false) record.memory = false;
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
       if (source.builderLocation === "cloud") record.builderLocation = "cloud";
+      record.roleMode = source.roleMode;
       if (source.privateChat === true) record.privateChat = true;
       if (source.taskLimit !== undefined) record.taskLimit = source.taskLimit;
       if (source.backupModels) record.backupModels = structuredClone(source.backupModels);
@@ -844,6 +850,10 @@ export class AgentStore {
         if (!isBuilderLocation(input.builderLocation)) throw new Error("Invalid Builder location.");
         if (input.builderLocation === "cloud") next.builderLocation = "cloud";
         else delete next.builderLocation;
+      }
+      if (input.roleMode !== undefined) {
+        if (!isAgentRoleMode(input.roleMode)) throw new Error("Invalid role mode.");
+        next.roleMode = input.roleMode;
       }
       if (input.privateChat !== undefined) {
         if (!isBoolean(input.privateChat)) throw new Error("Invalid private chat value.");
@@ -1587,15 +1597,13 @@ export class AgentStore {
               if (!isRecord(parsed) || !isBoolean(parsed.examplesInitialized) || !Array.isArray(stored)) {
                 throw new Error(sourceText("error.agent.stateCorrupt"));
               }
-              if (stored.some((agent) => isRecord(agent) && "role" in agent)) {
-                throw new Error(sourceText("error.agent.oldRoleField"));
-              }
+              const profiles = stored.map((profile) => (isRecord(profile) ? withoutLegacyRoleKey(profile) : profile));
 
               let agents: StoredAgent[];
-              if (parsed.version === 1 && stored.every(isLegacyStoredAgent)) {
-                agents = stored.map(migrateLegacyAgent);
-              } else if (parsed.version === 2 && stored.every(isStoredAgent)) {
-                agents = stored.map(normalizeStoredAgent);
+              if (parsed.version === 1 && profiles.every(isLegacyStoredAgent)) {
+                agents = profiles.map(migrateLegacyAgent);
+              } else if (parsed.version === 2 && profiles.every(isStoredAgent)) {
+                agents = profiles.map(normalizeStoredAgent);
               } else {
                 throw new Error(sourceText("error.agent.stateCorrupt"));
               }
@@ -1702,6 +1710,7 @@ export class AgentStore {
       avatarShape: agentAvatarShapeForId(id),
       avatarGlow: true,
       avatarUrl: null,
+      roleMode: DEFAULT_AGENT_ROLE_MODE,
     };
   }
 
@@ -2003,6 +2012,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.ultrafast === undefined || isBoolean(record.ultrafast)) &&
     (record.busyMessageMode === undefined || isBusyMessageMode(record.busyMessageMode)) &&
     (record.builderLocation === undefined || record.builderLocation === "cloud") &&
+    (record.roleMode === undefined || isAgentRoleMode(record.roleMode)) &&
     (record.privateChat === undefined || record.privateChat === true) &&
     (record.taskLimit === undefined || isAgentTaskLimit(record.taskLimit)) &&
     (record.providerAccountId === undefined || isProviderAccountId(record.providerAccountId)) &&
@@ -2091,6 +2101,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.ultrafast === undefined || isBoolean(value.ultrafast) ? value.ultrafast : reset("ultrafast", undefined);
   const builderLocation = value.builderLocation === "cloud" ? ("cloud" as const) : undefined;
   if (value.builderLocation !== undefined && builderLocation === undefined) reset("builderLocation", undefined);
+  const roleMode =
+    value.roleMode === undefined || isAgentRoleMode(value.roleMode) ? value.roleMode : reset("roleMode", undefined);
   const privateChat = value.privateChat === true ? true : undefined;
   if (value.privateChat !== undefined && privateChat === undefined) reset("privateChat", undefined);
   const busyMessageMode =
@@ -2209,6 +2221,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(ultrafast && fastMode ? { ultrafast } : {}),
     ...(busyMessageMode === undefined ? {} : { busyMessageMode }),
     ...(builderLocation === undefined ? {} : { builderLocation }),
+    ...(roleMode === undefined ? {} : { roleMode }),
     ...(privateChat === undefined ? {} : { privateChat }),
     ...(taskLimit === undefined ? {} : { taskLimit }),
     ...(providerAccountId === undefined ? {} : { providerAccountId }),
@@ -2243,6 +2256,11 @@ function isMarketplaceSource(value: unknown): boolean {
     Array.isArray(value.routineIds) &&
     value.routineIds.every(isString)
   );
+}
+
+function withoutLegacyRoleKey(stored: DynamicRecord): DynamicRecord {
+  const { role, ...profile } = stored;
+  return isString(role) && !isString(profile.title) ? { ...profile, title: role } : profile;
 }
 
 function isLegacyStoredAgent(value: unknown): value is LegacyStoredAgent {
@@ -2290,6 +2308,7 @@ function migrateLegacyAgent(agent: LegacyStoredAgent): StoredAgent {
     avatarSeed: agent.id,
     avatarHue: null,
     avatarUrl: null,
+    roleMode: classifiedAgentRoleMode(agent),
   };
 }
 
@@ -2313,6 +2332,7 @@ function normalizeStoredAgent(agent: PersistedStoredAgent): StoredAgent {
     provider: agent.provider ?? providerForLegacyModel(agent.model),
     access: agent.access ?? DEFAULT_AGENT_ACCESS,
     computerUse: agent.computerUse ?? true,
+    roleMode: agent.roleMode ?? classifiedAgentRoleMode(agent),
     avatarUrl: isString(agent.avatarUrl) && parseAgentAvatarUrl(agent.avatarUrl, agent.id) ? agent.avatarUrl : null,
     ...(agent.marketplaceSource === undefined
       ? {}

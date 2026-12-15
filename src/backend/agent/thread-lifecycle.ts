@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
   type AgentInstructionFileName,
   type AgentSummary,
   agentAutomationAllowed,
   agentComputerUseEnabled,
+  agentEditsProjects,
   agentMemoryEnabled,
   agentProviderDescriptor,
   agentQuickAcknowledgementEnabled,
@@ -81,6 +82,7 @@ import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer } from "./mcp-tools";
 import { agentWorkspaceConfined, ownerFullAccess } from "./owner-full-access";
 import { isProviderTimeout } from "./provider-status";
+import { setAgentRoleSource } from "./reporter-build-guard";
 import { sessionSettingsIdentity } from "./session-settings";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
@@ -99,6 +101,7 @@ import {
   codexApprovalPolicy,
   codexSandboxConfig,
   codexSandboxMode,
+  codexWritableRoots,
   existingAgentFolders,
   workspaceExcludedFolders,
   workspaceWritableRoots,
@@ -277,10 +280,28 @@ export class ThreadLifecycle {
     this.#importedHistory = options.importedHistory ?? (() => false);
     this.#routineThread = options.routineThread ?? (() => false);
     this.#universalMemories = options.universalMemories ?? (() => []);
+    setAgentRoleSource({
+      roleOf: ({ agentId, cwd }) => this.#agentForRoleKey(agentId, cwd)?.roleMode,
+      reporterUses: (provider) =>
+        this.#store.list().some((agent) => agent.provider === provider && !agentEditsProjects(agent)),
+    });
   }
 
-  approvalPolicy(agent: Pick<AgentSummary, "id" | "access">): CodexApprovalPolicy {
+  #agentForRoleKey(agentId: string | null | undefined, cwd: string | null | undefined): AgentSummary | undefined {
+    if (agentId) return this.#store.get(agentId);
+    if (!cwd) return undefined;
+    const folder = resolve(cwd);
+    return this.#store.list().find((agent) => resolve(agent.workspacePath) === folder);
+  }
+
+  approvalPolicy(agent: Pick<AgentSummary, "id" | "access" | "roleMode">): CodexApprovalPolicy {
     return codexApprovalPolicy(agent);
+  }
+
+  #runtimeWorkspaceRoots(agent: AgentSummary, client: AgentClient): string[] {
+    return client.provider === "codex"
+      ? codexWritableRoots(agent, this.#store.sharedRoot)
+      : workspaceWritableRoots(agent, this.#store.sharedRoot);
   }
 
   #toolRuntimes(): McpToolRuntimes {
@@ -667,7 +688,7 @@ export class ThreadLifecycle {
       model: agent.model,
       effort: agent.reasoningEffort,
       cwd: agent.workspacePath,
-      runtimeWorkspaceRoots: workspaceWritableRoots(agent, this.#store.sharedRoot),
+      runtimeWorkspaceRoots: this.#runtimeWorkspaceRoots(agent, client),
       approvalPolicy: this.approvalPolicy(agent),
       approvalsReviewer: "user",
       sandbox: codexSandboxMode(agent),
@@ -1349,7 +1370,7 @@ export class ThreadLifecycle {
       model: agent.model,
       effort: agent.reasoningEffort,
       cwd: agent.workspacePath,
-      runtimeWorkspaceRoots: workspaceWritableRoots(agent, this.#store.sharedRoot),
+      runtimeWorkspaceRoots: this.#runtimeWorkspaceRoots(agent, client),
       approvalPolicy: this.approvalPolicy(agent),
       approvalsReviewer: "user",
       sandbox: codexSandboxMode(agent),

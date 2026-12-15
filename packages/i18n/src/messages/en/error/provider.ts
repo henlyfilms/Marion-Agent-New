@@ -11,6 +11,8 @@ export const messages = defineMessages("error.provider", {
     "{provider} refused a message, so Marion Agent ended its process. Send your message again.",
   "error.provider.acpServerLost": "{provider} lost its connection. Send your message again.",
   "error.provider.acpServerLostEnded": "{provider} lost its connection, so Marion Agent ended its process.",
+  "error.provider.acpAccessTightened":
+    "The access settings changed, so Marion Agent starts {provider} again. Your message is sent after the start.",
   "error.provider.acpSettingsTimedOut": "{provider} did not answer in time. Try again in a moment.",
   "error.provider.acpPlanUsedUp":
     "{provider} says that your plan is used up. Choose another model, or upgrade your {provider} plan.",

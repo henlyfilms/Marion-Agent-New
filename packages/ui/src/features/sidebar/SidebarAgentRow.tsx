@@ -1,9 +1,11 @@
+import { resolveAgentRoleMode } from "@marion/contracts/ipc";
 import { AppWindow, Badge, buttonVariants, Clock3, ContextMenu, Lock } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { AGENT_ROLE_LABEL, AgentRoleBadge } from "../agents/AgentRoleBadge";
 import { agentAccessLockLabel } from "../agents/agent-access";
 import { PrivateChatBadge } from "../agents/PrivateChatBadge";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
@@ -29,7 +31,9 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   const title = () => rowProps.agent.title.trim();
   const lockLabel = () => agentAccessLockLabel(rowProps.agent, t);
   const privateLabel = () => (rowProps.agent.privateChat ? `. ${t("agent.privateChat.badge")}` : "");
-  const accessLabel = () => `${privateLabel()}${lockLabel() ? `. ${lockLabel()}` : ""}`;
+  const roleMode = () => resolveAgentRoleMode(rowProps.agent);
+  const roleLabel = () => `. ${t(AGENT_ROLE_LABEL[roleMode()])}`;
+  const accessLabel = () => `${roleLabel()}${privateLabel()}${lockLabel() ? `. ${lockLabel()}` : ""}`;
   const inWindow = () => props.windowAgentIds?.has(rowProps.agent.id) ?? false;
   const windowLabel = () => (inWindow() ? `. ${t("sidebar.agentMenu.inWindow")}` : "");
   const paused = () => rowProps.userHidden === true && props.userHiddenAgentsWork !== true;
@@ -91,6 +95,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
       >
         <span class="agent-row-avatar">
           <AgentAvatar agent={rowProps.agent} motion="idle" mood={mood()} workingFaces />
+          <AgentRoleBadge mode={roleMode()} decorative />
           <SidebarAgentIndicator state={state} />
         </span>
         <span class="agent-row-copy">

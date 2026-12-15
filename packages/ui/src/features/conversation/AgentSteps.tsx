@@ -328,7 +328,7 @@ export function AgentStepsDisclosure(props: {
   context?: ConversationWorkRunContext | null | undefined;
   usage?: ConversationWorkRunUsage | null | undefined;
   plan?: WorkRunPlanUsage | null | undefined;
-  reporter?: AgentProfile | undefined;
+  owner?: AgentProfile | undefined;
   onOpenInMarionCode?: (() => void) | undefined;
 }) {
   const text = useText();
@@ -368,7 +368,7 @@ export function AgentStepsDisclosure(props: {
   };
   const runtime = () => props.facts?.runtime;
   const summary = () => stepsSummary(props.steps, text);
-  const role = () => (props.reporter ? { kind: "reporter" as const, agent: props.reporter } : undefined);
+  const role = () => (props.owner ? { kind: "agent" as const, agent: props.owner } : undefined);
   const subtitleText = () => {
     const current = runtime();
     if (!current) return "";

@@ -712,6 +712,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               automationEditable={props.server !== undefined}
               busyMessageModeEditable={props.server !== undefined}
               busyMessageDefaultIsHost={false}
+              roleModeEditable={props.server !== undefined}
               newChatEditable={props.server !== undefined}
               quickAcknowledgementEditable={props.server !== undefined}
               builtinMemoryEditable={props.server !== undefined}

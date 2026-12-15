@@ -215,6 +215,11 @@
   flex: 0 0 auto;
 }
 
+.work-card-role[data-role="builder"] .agent-role-glyph,
+.work-card-role[data-role="builder_reporter"] .agent-role-glyph:first-child {
+  color: var(--marion-accent-text);
+}
+
 .work-run-pulse {
   width: 6px;
   height: 6px;
@@ -228,6 +233,24 @@
   50% {
     opacity: 0.35;
   }
+}
+
+.work-run-waiting {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--marion-space-2);
+  margin-top: var(--marion-space-3);
+}
+
+.work-run-waiting-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.work-run-waiting-answer {
+  flex-shrink: 0;
 }
 
 .work-run-feed {

@@ -8,6 +8,7 @@ import {
 } from "@marion/contracts/chat-tag-references";
 import { isNarrationItemId } from "@marion/contracts/conversation-narration";
 import {
+  type AgentRoleMode,
   AUTOMATIC_VOICE_LANGUAGE,
   type BuilderLocation,
   customProviderOfModel,
@@ -15,6 +16,7 @@ import {
   LOCAL_SERVER_ID,
   type McpSignInRelayPage,
   relayableSignInLink,
+  resolveAgentRoleMode,
   type UpdateAgentInput,
 } from "@marion/contracts/ipc";
 import { dialogShown, toast } from "@marion/ui";
@@ -1921,6 +1923,31 @@ export function createConversationViewScope(props: ConversationProps) {
     if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
   }
 
+  const [roleModeDraft, setRoleModeDraft] = createSignal<{ agentId: string; roleMode: AgentRoleMode }>();
+  const roleMode = (): AgentRoleMode => {
+    const draft = roleModeDraft();
+    if (draft && draft.agentId === props.agent?.id) return draft.roleMode;
+    return resolveAgentRoleMode(props.agent ?? {});
+  };
+  async function changeRoleMode(next: AgentRoleMode): Promise<void> {
+    const agentId = props.agent?.id;
+    if (!agentId) return;
+    const draft = { agentId, roleMode: next };
+    setRoleModeDraft(draft);
+    setScopedComposerError(null);
+    const { t, errorMessage } = currentText();
+    let saved = false;
+    let failure = t("composer.error.changeRoleMode");
+    try {
+      saved = await saveAgentPatch({ roleMode: next }, agentId);
+    } catch (error) {
+      failure = errorMessage(error, failure);
+    }
+    if (roleModeDraft() !== draft) return;
+    setRoleModeDraft(undefined);
+    if (!saved && props.agent?.id === agentId) setScopedComposerError(failure);
+  }
+
   onSettled(() => {
     const importSounds = createAttachmentImportSounds();
     const unsubscribeImport = conversationRuntime().agent.onAttachmentImport((event) => {
@@ -3250,6 +3277,8 @@ export function createConversationViewScope(props: ConversationProps) {
     changeFastMode,
     builderLocation,
     changeBuilderLocation,
+    roleMode,
+    changeRoleMode,
     fastMode,
     ultrafast,
     fastModeChange,

@@ -15,7 +15,3 @@ export function resolveAgentRoleMode(agent: { readonly roleMode?: AgentRoleMode 
 export function agentEditsProjects(agent: { readonly roleMode?: AgentRoleMode | undefined }): boolean {
   return resolveAgentRoleMode(agent) !== "reporter";
 }
-
-export function agentDispatchesBuilders(agent: { readonly roleMode?: AgentRoleMode | undefined }): boolean {
-  return resolveAgentRoleMode(agent) !== "builder";
-}

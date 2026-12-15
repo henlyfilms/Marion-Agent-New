@@ -1,6 +1,6 @@
 import { ProviderLogo, type ProviderLogoVariant } from "@marion/brand";
 import { isAgentProvider, providerDisplayName } from "@marion/contracts/agent-providers";
-import type { AppTextKey } from "@marion/i18n";
+import { type AgentRoleMode, resolveAgentRoleMode } from "@marion/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
 import { Badge } from "../../badge";
@@ -9,19 +9,20 @@ import type { AgentProfile } from "../../data";
 import { ChevronDown } from "../../icons";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { AGENT_ROLE_LABEL, AgentRoleGlyph } from "../agents/AgentRoleBadge";
 
 export type WorkCardState = "running" | "completed" | "failed" | "stopped";
 
-export type WorkCardRole = { kind: "reporter"; agent: AgentProfile | undefined } | { kind: "builder" };
+export type WorkCardRole = { kind: "agent"; agent: AgentProfile } | { kind: "builder" };
 
-const ROLE_LABEL = {
-  reporter: "chat.workCard.role.reporter",
-  builder: "chat.workCard.role.builder",
-} as const satisfies Record<WorkCardRole["kind"], AppTextKey>;
+function workCardRoleMode(role: WorkCardRole): AgentRoleMode {
+  return role.kind === "builder" ? "builder" : resolveAgentRoleMode(role.agent);
+}
 
 export function useWorkCardLabel(): (role: WorkCardRole | undefined, label: string) => string {
   const { t } = useText();
-  return (role, label) => (role ? t("chat.workCard.label", { role: t(ROLE_LABEL[role.kind]), label }) : label);
+  return (role, label) =>
+    role ? t("chat.workCard.label", { role: t(AGENT_ROLE_LABEL[workCardRoleMode(role)]), label }) : label;
 }
 
 const STATE_BADGE = {
@@ -74,21 +75,21 @@ function markClicked(event: MouseEvent): boolean {
   return event.target instanceof Element && event.target.closest(".work-run-mark, .work-run-avatar") !== null;
 }
 
-function reporterOf(role: WorkCardRole | undefined): { agent: AgentProfile | undefined } | undefined {
-  return role?.kind === "reporter" ? role : undefined;
+function ownerOf(role: WorkCardRole | undefined): AgentProfile | undefined {
+  return role?.kind === "agent" ? role.agent : undefined;
 }
 
 function WorkCardMark(props: { provider: ProviderLogoVariant | null | undefined; role: WorkCardRole | undefined }) {
   return (
     <Show
-      when={reporterOf(props.role)}
+      when={ownerOf(props.role)}
       fallback={
         <span class="work-run-mark" data-provider={props.provider ?? "marion"}>
           <ProviderLogo provider={props.provider ?? "marion"} class="work-run-logo" />
         </span>
       }
     >
-      {(reporter) => <AgentAvatar agent={reporter().agent} class="work-run-avatar" />}
+      {(owner) => <AgentAvatar agent={owner()} class="work-run-avatar" />}
     </Show>
   );
 }
@@ -96,8 +97,9 @@ function WorkCardMark(props: { provider: ProviderLogoVariant | null | undefined;
 function WorkCardRoleBadge(props: { role: WorkCardRole }) {
   const { t } = useText();
   return (
-    <Badge variant="secondary" class="work-card-role" data-role={props.role.kind}>
-      {t(ROLE_LABEL[props.role.kind])}
+    <Badge variant="secondary" class="work-card-role" data-role={workCardRoleMode(props.role)}>
+      <AgentRoleGlyph mode={workCardRoleMode(props.role)} />
+      {t(AGENT_ROLE_LABEL[workCardRoleMode(props.role)])}
     </Badge>
   );
 }
@@ -140,9 +142,9 @@ function WorkCardHeading(props: WorkCardHeaderProps & { markAction?: (() => void
             <ChevronDown class="work-run-toggle-icon" aria-hidden="true" />
           </Show>
         </span>
-        <Show when={props.subtitleText || reporterOf(props.role)?.agent?.name}>
-          <span class="work-run-subtitle" title={reporterSubtitle(props)}>
-            <Show when={reporterOf(props.role)?.agent?.name}>
+        <Show when={props.subtitleText || ownerOf(props.role)?.name}>
+          <span class="work-run-subtitle" title={ownerSubtitle(props)}>
+            <Show when={ownerOf(props.role)?.name}>
               {(name) => (
                 <>
                   <span class="work-card-agent-name">{name()}</span>
@@ -158,8 +160,8 @@ function WorkCardHeading(props: WorkCardHeaderProps & { markAction?: (() => void
   );
 }
 
-function reporterSubtitle(props: WorkCardHeaderProps): string {
-  return workCardSubtitle([reporterOf(props.role)?.agent?.name, props.subtitleText]);
+function ownerSubtitle(props: WorkCardHeaderProps): string {
+  return workCardSubtitle([ownerOf(props.role)?.name, props.subtitleText]);
 }
 
 export function WorkCardHeader(props: WorkCardHeaderProps) {

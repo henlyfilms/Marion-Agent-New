@@ -12,6 +12,7 @@ import {
   agentMemoryEnabled,
   agentQuickAcknowledgementEnabled,
   decodeSaveAgentProfileResult,
+  resolveAgentRoleMode,
   workspaceAccessEnforced,
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
@@ -166,6 +167,7 @@ export function standingProfileChanged(
     previous.description !== agent.description ||
     previous.workspacePath !== agent.workspacePath ||
     previous.provider !== agent.provider ||
+    resolveAgentRoleMode(previous) !== resolveAgentRoleMode(agent) ||
     workspaceAccessEnforced(previous) !== workspaceAccessEnforced(agent) ||
     (previous.additionalFolders ?? []).join("\n") !== (agent.additionalFolders ?? []).join("\n") ||
     (previous.excludedFolders ?? []).join("\n") !== (agent.excludedFolders ?? []).join("\n") ||

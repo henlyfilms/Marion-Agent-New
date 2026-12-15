@@ -192,6 +192,14 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.busyMessage.steer": "Steer",
   "agentSettings.busyMessage.steerUnsupported":
     "{provider} cannot steer a running turn. Messages sent while it works wait in the queue.",
+  "agentSettings.role.title": "Role",
+  "agentSettings.role.label": "Agent role",
+  "agentSettings.role.builderDescription": "Edits project files and runs code itself. Does not start other Builders.",
+  "agentSettings.role.reporterDescription":
+    "Plans, checks and reports. Never edits project files. Starts Builders for code work.",
+  "agentSettings.role.builderReporterDescription":
+    "Edits project files itself and can also start Builders for parallel work.",
+  "agentSettings.role.nextTurn": "The agent is working. A role change applies at its next turn.",
 
   "agentSettings.notificationLevel.title": "Notify me",
   "agentSettings.notificationLevel.server": "Server default ({level})",

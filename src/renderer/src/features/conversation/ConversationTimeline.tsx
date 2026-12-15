@@ -235,7 +235,8 @@ export function ConversationTimeline() {
   const { t, format } = useText();
   const marionCode = useOptionalMarionCode();
   const openWorkCardInMarionCode = marionCode
-    ? (folder: string | null) => marionCode.openMarionCode(folder ?? props.agent?.workspacePath ?? null)
+    ? (folder: string | null, threadId?: string) =>
+        marionCode.openMarionCode(folder ?? props.agent?.workspacePath ?? null, threadId)
     : undefined;
   const controller = useConversationController();
   const auth = useAuth();

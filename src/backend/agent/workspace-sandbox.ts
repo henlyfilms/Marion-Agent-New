@@ -1,22 +1,29 @@
 import { lstat, readlink, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
-import type { AgentSummary } from "@marion/contracts/ipc";
+import { type AgentSummary, agentEditsProjects } from "@marion/contracts/ipc";
 import { Effect } from "effect";
 import { isMissingFileError } from "../file-errors";
 import { isPathInside } from "../path-containment";
 import { agentWorkspaceConfined, ownerFullAccess } from "./owner-full-access";
 
-type SandboxedAgent = Pick<AgentSummary, "id" | "access" | "additionalFolders" | "provider" | "workspacePath">;
+type SandboxedAgent = Pick<
+  AgentSummary,
+  "id" | "access" | "additionalFolders" | "provider" | "workspacePath" | "roleMode"
+>;
+
+export function codexSandboxed(agent: Pick<AgentSummary, "access" | "roleMode">): boolean {
+  return agentWorkspaceConfined(agent) || (ownerFullAccess() && !agentEditsProjects(agent));
+}
 
 export function codexSandboxMode(agent: SandboxedAgent): "workspace-write" | "danger-full-access" {
-  return agentWorkspaceConfined(agent) ? "workspace-write" : "danger-full-access";
+  return codexSandboxed(agent) ? "workspace-write" : "danger-full-access";
 }
 
 export type CodexApprovalPolicy = "untrusted" | "on-request" | "never";
 
-export function codexApprovalPolicy(agent: Pick<AgentSummary, "access">): CodexApprovalPolicy {
-  if (ownerFullAccess()) return "never";
+export function codexApprovalPolicy(agent: Pick<AgentSummary, "access" | "roleMode">): CodexApprovalPolicy {
+  if (ownerFullAccess()) return agentEditsProjects(agent) ? "never" : "on-request";
   return agentWorkspaceConfined(agent) ? "on-request" : "untrusted";
 }
 
@@ -182,15 +189,19 @@ function pathNames(path: string): string[] {
   return path.split(process.platform === "win32" ? /[\\/]/ : "/").filter((name) => name !== "");
 }
 
+export function codexWritableRoots(agent: SandboxedAgent, sharedRoot: string): string[] {
+  return agentEditsProjects(agent) ? workspaceWritableRoots(agent, sharedRoot) : [agent.workspacePath, sharedRoot];
+}
+
 const sandboxWritableRoots = (agent: SandboxedAgent, sharedRoot: string, writeAreas: readonly string[]) =>
-  sandboxWritePaths(workspaceWritableRoots(agent, sharedRoot), writeAreas);
+  sandboxWritePaths(codexWritableRoots(agent, sharedRoot), writeAreas);
 
 export const codexSandboxPolicy = Effect.fn("codexSandboxPolicy")(function* (
   agent: SandboxedAgent,
   sharedRoot: string,
   writeAreas: readonly string[],
 ): Effect.fn.Return<CodexSandboxPolicy> {
-  if (!agentWorkspaceConfined(agent)) return { type: "dangerFullAccess" };
+  if (!codexSandboxed(agent)) return { type: "dangerFullAccess" };
   return {
     type: "workspaceWrite",
     writableRoots: yield* sandboxWritableRoots(agent, sharedRoot, writeAreas),
@@ -207,7 +218,7 @@ export const codexSandboxConfig = Effect.fn("codexSandboxConfig")(function* (
   sharedRoot: string,
   writeAreas: readonly string[],
 ): Effect.fn.Return<CodexSandboxConfig> {
-  if (!agentWorkspaceConfined(agent)) return {};
+  if (!codexSandboxed(agent)) return {};
   return {
     sandbox_workspace_write: {
       writable_roots: yield* sandboxWritableRoots(agent, sharedRoot, writeAreas),

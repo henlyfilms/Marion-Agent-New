@@ -7,7 +7,7 @@ export const CONVERSATION_WORK_RUN_ITEM_TYPE = "work_run";
 const WORK_RUN_KINDS = ["coder", "cloud"] as const;
 export type ConversationWorkRunKind = (typeof WORK_RUN_KINDS)[number];
 
-export const WORK_RUN_PROVIDERS = ["claude", "codex", "gemini", "antigravity", "opencode", "ollama"] as const;
+const WORK_RUN_PROVIDERS = ["claude", "codex", "gemini", "antigravity", "opencode", "ollama"] as const;
 export type ConversationWorkRunProvider = (typeof WORK_RUN_PROVIDERS)[number];
 
 const WORK_RUN_STATUSES = ["running", "completed", "failed", "stopped"] as const;
@@ -55,7 +55,7 @@ export interface ConversationWorkRunTokens {
 const WORK_RUN_LIMIT_KINDS = ["five-hour", "weekly", "weekly-opus", "weekly-sonnet", "other"] as const;
 export type ConversationWorkRunLimitKind = (typeof WORK_RUN_LIMIT_KINDS)[number];
 
-export interface ConversationWorkRunLimit {
+interface ConversationWorkRunLimit {
   kind: ConversationWorkRunLimitKind;
   startPercent: number;
   usedPercent: number;
@@ -85,6 +85,7 @@ export interface ConversationWorkRun {
   folder: string | null;
   url: string | null;
   marionCodeThreadId?: string | undefined;
+  waitingForOwner?: string | undefined;
   status: ConversationWorkRunStatus;
   startedAt: string;
   endedAt: string | null;
@@ -120,6 +121,7 @@ export function isConversationWorkRun(value: unknown): value is ConversationWork
     isNullableBoundedString(value.folder, PATH_LIMIT) &&
     isNullableBoundedString(value.url, URL_LIMIT) &&
     (value.marionCodeThreadId === undefined || isBoundedString(value.marionCodeThreadId, THREAD_ID_LIMIT)) &&
+    (value.waitingForOwner === undefined || isBoundedString(value.waitingForOwner, WORK_RUN_DETAIL_LIMIT)) &&
     isOneOf(WORK_RUN_STATUSES, value.status) &&
     isBoundedString(value.startedAt, TIME_LIMIT) &&
     isNullableBoundedString(value.endedAt, TIME_LIMIT) &&

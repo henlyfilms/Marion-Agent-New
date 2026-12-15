@@ -15,6 +15,7 @@ import {
   Cloud,
   ExternalLink,
   FolderOpen,
+  Hand,
   Monitor,
   Square,
   SquareTerminal,
@@ -42,7 +43,7 @@ export interface WorkRunCardProps {
   showFiveHourPercent?: boolean | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
   onStop?: (() => void) | undefined;
-  onOpenInMarionCode?: ((folder: string | null) => void) | undefined;
+  onOpenInMarionCode?: ((folder: string | null, threadId?: string | undefined) => void) | undefined;
 }
 
 type WorkRunProviderName = ConversationWorkRunProvider | "cloud";
@@ -51,6 +52,9 @@ const PROVIDER_LABEL = {
   claude: "chat.workRun.provider.claude",
   codex: "chat.workRun.provider.codex",
   gemini: "chat.workRun.provider.gemini",
+  antigravity: "chat.workRun.provider.antigravity",
+  opencode: "chat.workRun.provider.opencode",
+  ollama: "chat.workRun.provider.ollama",
   cloud: "chat.workRun.provider.cloud",
 } as const satisfies Record<WorkRunProviderName, AppTextKey>;
 
@@ -58,6 +62,9 @@ const PROVIDER_LOGO = {
   claude: "claude",
   codex: "codex",
   gemini: "antigravity",
+  antigravity: "antigravity",
+  opencode: "opencode",
+  ollama: "ollama",
 } as const satisfies Record<ConversationWorkRunProvider, ProviderLogoVariant>;
 
 const STATE = {
@@ -274,7 +281,7 @@ export function WorkRunCard(props: WorkRunCardProps) {
                   class="work-run-marion-code"
                   aria-label={t("chat.workCard.openInMarionCodeLabel")}
                   title={t("chat.workCard.openInMarionCodeLabel")}
-                  onClick={() => openInMarionCode()(props.run.folder)}
+                  onClick={() => openInMarionCode()(props.run.folder, props.run.marionCodeThreadId)}
                 >
                   <SquareTerminal aria-hidden="true" />
                   {t("chat.workCard.openInMarionCode")}
@@ -305,6 +312,28 @@ export function WorkRunCard(props: WorkRunCardProps) {
           </>
         }
       />
+      <Show when={running() && props.run.waitingForOwner}>
+        {(request) => (
+          <div class="work-run-waiting" role="status">
+            <Hand class="work-run-step-icon" aria-hidden="true" />
+            <span class="work-run-waiting-text">
+              <strong>{t("chat.workRun.waiting")}</strong> {request()}
+            </span>
+            <Show when={props.onOpenInMarionCode}>
+              {(openInMarionCode) => (
+                <Button
+                  type="button"
+                  size="xs"
+                  class="work-run-waiting-answer"
+                  onClick={() => openInMarionCode()(props.run.folder, props.run.marionCodeThreadId)}
+                >
+                  {t("chat.workRun.waitingAnswer")}
+                </Button>
+              )}
+            </Show>
+          </div>
+        )}
+      </Show>
       <Show when={activity().length > 0}>
         <div class="work-run-feed" data-activity="">
           <ol class="work-run-steps">

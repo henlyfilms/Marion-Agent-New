@@ -1,0 +1,308 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { Effect } from "effect";
+import type { CoderRecovery, CoderRunUsage } from "../src/backend/agent/personal-tools";
+import { ToolOperationFailed } from "../src/backend/agent/tool-operation";
+import { isTerminalRunStatus, type MarionCodeRun } from "../src/main/marion-code/marion-code-wire";
+import { runBuilder, startBuilderThreadHarness, waitUntil } from "./builder-thread-fakes/harness";
+
+const OUT = resolve(import.meta.dirname, "../.marion-build/builder-marion-code-thread-e2e");
+
+interface Step {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+const steps: Step[] = [];
+
+async function step(name: string, body: () => Promise<string>): Promise<void> {
+  try {
+    const detail = await body();
+    steps.push({ name, ok: true, detail });
+    process.stdout.write(`PASS ${name}: ${detail}\n`);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    steps.push({ name, ok: false, detail });
+    process.stdout.write(`FAIL ${name}: ${detail}\n`);
+  }
+}
+
+function expect(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
+}
+
+const harness = await startBuilderThreadHarness("builder-thread-e2e");
+
+function activeRun(threadId: string, timeoutMs = 30_000): Promise<MarionCodeRun> {
+  const client = harness.secondClient();
+  return new Promise((resolveRun, reject) => {
+    const runs = new Map<string, MarionCodeRun>();
+    const timer = setTimeout(() => {
+      subscription.close();
+      reject(new Error("No active run in the thread."));
+    }, timeoutMs);
+    const check = () => {
+      const active = [...runs.values()].find((run) => run.status === "running");
+      if (!active) return;
+      clearTimeout(timer);
+      subscription.close();
+      resolveRun(active);
+    };
+    const subscription = client.subscribeThread(threadId, {
+      item: (item) => {
+        if (item.kind === "snapshot") for (const run of item.snapshot.runs) runs.set(run.id, run);
+        else if (item.event.type === "run") runs.set(item.event.run.id, item.event.run);
+        check();
+      },
+    });
+  });
+}
+
+function threadRuns(threadId: string): Promise<MarionCodeRun[]> {
+  const client = harness.secondClient();
+  return new Promise((resolveRuns, reject) => {
+    const timer = setTimeout(() => {
+      subscription.close();
+      reject(new Error("No thread snapshot."));
+    }, 20_000);
+    const subscription = client.subscribeThread(threadId, {
+      item: (item) => {
+        if (item.kind !== "snapshot") return;
+        clearTimeout(timer);
+        subscription.close();
+        resolveRuns([...item.snapshot.runs]);
+      },
+    });
+  });
+}
+
+try {
+  const relay = harness.relay();
+  await Effect.runPromise(relay.load());
+  const folder = harness.repository("antigravity-repo");
+  let antigravityThread = "";
+
+  await step("An Antigravity run asked as gemini creates a thread", async () => {
+    const { report, progress } = await runBuilder(relay, harness.run(folder, { provider: "gemini" }));
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.text.includes("OK from fake"), `text ${report.text}`);
+    antigravityThread = report.usage?.marionCodeThreadId ?? "";
+    expect(antigravityThread.startsWith("thread:"), "The report has no marionCodeThreadId.");
+    expect(
+      progress.some((usage) => usage.marionCodeThreadId === antigravityThread),
+      "No live card update carried the thread id.",
+    );
+    expect(
+      (report.usage?.activity ?? []).some((entry) => entry.detail.includes("OK from fake")),
+      "The card activity has no entry from the thread.",
+    );
+    return `thread ${antigravityThread}, ${report.usage?.activity?.length ?? 0} activity entries`;
+  });
+
+  await step("A follow-up resumes the same thread", async () => {
+    const { report } = await runBuilder(relay, harness.run(folder, { provider: "antigravity" }));
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.usage?.marionCodeThreadId === antigravityThread, "The follow-up used another thread.");
+    const runs = await threadRuns(antigravityThread);
+    expect(runs.length === 2, `The thread has ${runs.length} runs.`);
+    expect(relay.threadFor("agent-1", "gemini", folder) === antigravityThread, "The thread index lost the thread.");
+    return `${runs.length} runs in ${antigravityThread}`;
+  });
+
+  await step("A Claude run creates a thread", async () => {
+    const claudeFolder = harness.repository("claude-repo");
+    const { report } = await runBuilder(
+      relay,
+      harness.run(claudeFolder, { provider: "claude", model: "claude-opus-5-5" }),
+    );
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.text.includes("OK from fake Claude"), `text ${report.text}`);
+    const threadId = report.usage?.marionCodeThreadId ?? "";
+    expect(threadId.startsWith("thread:") && threadId !== antigravityThread, "No separate Claude thread.");
+    return `thread ${threadId}`;
+  });
+
+  await step("A steer from a second Marion Code client reaches the host run", async () => {
+    const steerFolder = harness.repository("steer-repo");
+    let threadId = "";
+    const pending = runBuilder(
+      relay,
+      harness.run(steerFolder, { prompt: "FAKE:WORK do the long task" }),
+      90_000,
+      (usage) => {
+        threadId = usage.marionCodeThreadId ?? threadId;
+      },
+    );
+    await waitUntil(() => threadId !== "", 30_000, "the thread id on the card");
+    const run = await activeRun(threadId);
+    await Effect.runPromise(
+      harness.secondClient().dispatchMessage({
+        threadId,
+        messageId: `owner-steer-${Date.now()}`,
+        text: "steer from Marion Code",
+        sender: "owner",
+        dispatchMode: { type: "steer_active", targetRunId: run.id },
+      }),
+    );
+    const { report } = await pending;
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.text.includes("steered:"), `text ${report.text}`);
+    const runs = await threadRuns(threadId);
+    const shape = runs.map((entry) => `${entry.ordinal}:${entry.status}`).join(" ");
+    expect(runs.filter((entry) => entry.status !== "cancelled").length === 1, `The steer made other runs: ${shape}`);
+    return `run ${run.id} answered "${report.text}"; thread runs ${shape}`;
+  });
+
+  await step("A stalled provider is detected and the folder lock is released", async () => {
+    const stallFolder = harness.repository("stall-repo");
+    const stallRelay = harness.relay({ stallTimeoutMs: () => 4_000 });
+    await Effect.runPromise(stallRelay.load());
+    const startedAt = Date.now();
+    const { report } = await runBuilder(stallRelay, harness.run(stallFolder, { prompt: "FAKE:STALL never answer" }));
+    expect(report.status === "failed", `status ${report.status}`);
+    expect((report.error ?? "").includes("no progress"), `error ${report.error}`);
+    await waitUntil(() => !stallRelay.folderBusy(stallFolder), 5_000, "the folder lock");
+    await waitUntil(() => stallRelay.running().length === 0, 5_000, "the end of the stalled run");
+    const runs = await threadRuns(report.usage?.marionCodeThreadId ?? "");
+    expect(
+      runs.every((run) => isTerminalRunStatus(run.status)),
+      `The thread run is ${runs[0]?.status}.`,
+    );
+    const next = await runBuilder(stallRelay, harness.run(stallFolder, { newSession: true }));
+    expect(next.report.status === "completed", `The next run in the folder ended ${next.report.status}.`);
+    return `stopped after ${Date.now() - startedAt} ms; thread run ${runs[0]?.status}; next run completed`;
+  });
+
+  await step("A failed settlement still ends the card and wakes the parent", async () => {
+    const settleFolder = harness.repository("settle-repo");
+    const reported: { agentId: string; recovery: CoderRecovery }[] = [];
+    let terminal = 0;
+    const settleRelay = harness.relay({
+      report: (agentId, recovery) => Effect.sync(() => void reported.push({ agentId, recovery })),
+    });
+    await Effect.runPromise(settleRelay.load());
+    await Effect.runPromise(
+      settleRelay.start(
+        harness.run(settleFolder),
+        () => Effect.fail(new ToolOperationFailed({ cause: new Error("The database is locked.") })),
+        undefined,
+        () => {
+          terminal += 1;
+        },
+      ),
+    );
+    await waitUntil(() => terminal === 1, 60_000, "the end of the run");
+    expect(reported.length === 1, `The parent got ${reported.length} reports.`);
+    const completion = reported[0]?.recovery.completion;
+    expect(completion?.card.status === "failed", `card status ${completion?.card.status}`);
+    expect(completion?.card.endedAt !== null, "The card has no end time.");
+    expect((completion?.card.marionCodeThreadId ?? "").startsWith("thread:"), "The card has no thread id.");
+    expect((completion?.text ?? "").includes("could not record"), `text ${completion?.text}`);
+    expect(settleRelay.running().length === 0 && !settleRelay.folderBusy(settleFolder), "The run did not end.");
+    return `card ${completion?.card.status}: ${completion?.card.error}`;
+  });
+
+  await step("A run that the owner starts in Marion Code reaches the parent once", async () => {
+    const reported: CoderRecovery[] = [];
+    const ownerRelay = harness.relay({
+      report: (_agentId, recovery) => Effect.sync(() => void reported.push(recovery)),
+    });
+    await Effect.runPromise(ownerRelay.load());
+    const ownerFolder = harness.repository("owner-repo");
+    const first = await runBuilder(ownerRelay, harness.run(ownerFolder));
+    const threadId = first.report.usage?.marionCodeThreadId ?? "";
+    expect(threadId !== "", "No thread.");
+    await Effect.runPromise(
+      harness.secondClient().dispatchMessage({
+        threadId,
+        messageId: `owner-message-${Date.now()}`,
+        text: "one more thing from the owner",
+        sender: "owner",
+        dispatchMode: { type: "start_immediately" },
+      }),
+    );
+    await waitUntil(() => reported.length > 0, 60_000, "the report of the owner's run");
+    ownerRelay.watchThreads();
+    await new Promise((done) => setTimeout(done, 3_000));
+    expect(reported.length === 1, `The parent got ${reported.length} reports.`);
+    const completion = reported[0]?.completion;
+    expect(completion?.card.status === "completed", `card ${completion?.card.status}`);
+    expect(completion?.card.marionCodeThreadId === threadId, "The card has another thread id.");
+    expect((completion?.text ?? "").includes("OK from fake"), `text ${completion?.text}`);
+    return `card ${completion?.card.id} reported once`;
+  });
+
+  await step("A request for the owner shows on the card and an answer from Marion Code continues the run", async () => {
+    const askFolder = harness.repository("ask-repo");
+    const seen: CoderRunUsage[] = [];
+    let answered = false;
+    const pending = runBuilder(
+      relay,
+      harness.run(askFolder, { prompt: "FAKE:ASK remove the build" }),
+      90_000,
+      (usage) => {
+        seen.push(usage);
+      },
+    );
+    const waiting = () => seen.find((usage) => typeof usage.waitingForOwner === "string" && usage.marionCodeThreadId);
+    const outcome = await Promise.race([
+      pending.then(() => "ended" as const),
+      waitUntil(() => waiting() !== undefined, 30_000, "the request on the card").then(() => "waiting" as const),
+    ]);
+    if (outcome === "waiting") {
+      const threadId = waiting()?.marionCodeThreadId ?? "";
+      const requestId = await new Promise<string>((resolveRequest, reject) => {
+        const timer = setTimeout(() => reject(new Error("No request in the thread.")), 20_000);
+        const subscription = harness.secondClient().subscribeThread(threadId, {
+          item: (item) => {
+            const items = item.kind === "snapshot" ? item.snapshot.turnItems : [];
+            const request = items.find((entry) => entry.type === "approval_request" && entry.requestId);
+            if (!request?.requestId) return;
+            clearTimeout(timer);
+            subscription.close();
+            resolveRequest(request.requestId);
+          },
+        });
+      });
+      await Effect.runPromise(harness.secondClient().respondToRequest(threadId, requestId, { decision: "accept" }));
+      answered = true;
+    }
+    const { report } = await pending;
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(report.text.includes("asked:"), `text ${report.text}`);
+    expect(outcome === "waiting", "The run did not wait for the owner in auto mode.");
+    return `card showed "${waiting()?.waitingForOwner}"; answered ${answered}`;
+  });
+
+  await step("A provider with no CLI fails before the run starts", async () => {
+    const outcome = await Effect.runPromise(
+      Effect.result(relay.start(harness.run(folder, { provider: "opencode", model: "openai/gpt-5" }), () => undefined)),
+    );
+    expect(outcome._tag === "Failure", "The run started.");
+    const message = outcome._tag === "Failure" ? String(outcome.failure.cause) : "";
+    expect(message.includes("opencode") && message.includes("not installed"), `message ${message}`);
+    await waitUntil(() => relay.running().length === 0, 5_000, "the end of all runs");
+    return message;
+  });
+
+  await step("No process named gemini was spawned", async () => {
+    const log = harness.fakeLog();
+    const agy = log.filter((entry) => Array.isArray(entry.argv) && entry.fake !== "claude").length;
+    const claude = log.filter((entry) => entry.fake === "claude").length;
+    expect(!harness.geminiSpawned(), "The gemini command ran.");
+    expect(agy > 0 && claude > 0, `agy ${agy}, claude ${claude}`);
+    return `agy started ${agy} times, claude ${claude} times, gemini 0 times`;
+  });
+} finally {
+  await harness.dispose();
+}
+
+mkdirSync(OUT, { recursive: true });
+const report = { ok: steps.every((entry) => entry.ok), steps };
+writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+process.stdout.write(
+  `${steps.filter((entry) => entry.ok).length}/${steps.length} steps passed. Report: ${join(OUT, "report.json")}` +
+    "\n",
+);
+process.exit(report.ok ? 0 : 1);

@@ -215,6 +215,34 @@ export interface AccountUsage {
   limits: AccountUsageLimit[];
 }
 
+const SESSION_WINDOW_MINUTES = 300;
+
+export interface AccountSessionUsage {
+  usedPercent: number;
+  resetsAt: number | null;
+}
+
+export function accountSessionUsage(
+  usage: AccountUsage | null | undefined,
+  provider: AgentProviderId,
+  providerAccountId?: string | undefined,
+): AccountSessionUsage | null {
+  if (!usage) return null;
+  const readable = usage.limits.filter((candidate) => candidate.id === provider && !candidate.readFailed);
+  const limit =
+    (providerAccountId ? readable.find((candidate) => candidate.accountId === providerAccountId) : undefined) ??
+    readable.find((candidate) => candidate.accountId === undefined);
+  if (!limit) return null;
+  const primaryWithoutDuration =
+    provider !== "antigravity" && limit.primary?.windowDurationMins === null ? limit.primary : null;
+  const session =
+    [limit.primary, limit.secondary].find((window) => window?.windowDurationMins === SESSION_WINDOW_MINUTES) ??
+    primaryWithoutDuration;
+  return session && Number.isFinite(session.usedPercent)
+    ? { usedPercent: session.usedPercent, resetsAt: session.resetsAt }
+    : null;
+}
+
 export function isAccountUsage(value: unknown): value is AccountUsage {
   return (
     isDynamicRecord(value) &&

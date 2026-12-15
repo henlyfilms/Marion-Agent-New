@@ -31,7 +31,7 @@ import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactText } from "@marion/logging";
 import { classifyFailure } from "@marion/user-errors/failure-cause";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { isTurnContextBlock } from "./agent/developer-instructions";
@@ -41,6 +41,7 @@ import {
   OWNER_APPROVAL_REQUIRED_PARAM,
   withOwnerApprovalHook,
 } from "./agent/owner-approval-rules";
+import { ownerFullAccess } from "./agent/owner-full-access";
 import {
   PLAN_APPROVE,
   PLAN_MODE_OFF,
@@ -59,7 +60,7 @@ import {
   startClaudePlanTurn,
 } from "./agent/plan-updates";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, isSpentBalanceDiagnostic } from "./agent/provider-diagnostics";
-import { reporterBuildGuardHook } from "./agent/reporter-build-guard";
+import { reporterBuildGuardHook, reporterGuardApplies } from "./agent/reporter-build-guard";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
   endSubagentTurn,
@@ -186,8 +187,28 @@ const CLAUDE_NATIVE_SCHEDULING = [
   "Skill(schedule)",
   "Skill(loop)",
 ];
-function withReporterBuildGuard(hooks: NonNullable<Options["hooks"]>, cwd: string): NonNullable<Options["hooks"]> {
-  return { ...hooks, PreToolUse: [reporterBuildGuardHook(cwd), ...(hooks.PreToolUse ?? [])] };
+function withReporterBuildGuard(
+  hooks: NonNullable<Options["hooks"]>,
+  cwd: string,
+  agentId: string | null,
+): NonNullable<Options["hooks"]> {
+  const guard = reporterBuildGuardHook(cwd, () => reporterGuardApplies({ agentId, cwd }));
+  return { ...hooks, PreToolUse: [guard, ...(hooks.PreToolUse ?? [])] };
+}
+
+function withFullAccessSync(
+  hooks: NonNullable<Options["hooks"]>,
+  sync: () => Promise<void>,
+): NonNullable<Options["hooks"]> {
+  const syncHook: NonNullable<NonNullable<Options["hooks"]>["PreToolUse"]>[number] = {
+    hooks: [
+      async (input) => {
+        if (input.hook_event_name === "PreToolUse") await sync();
+        return {};
+      },
+    ],
+  };
+  return { ...hooks, PreToolUse: [syncHook, ...(hooks.PreToolUse ?? [])] };
 }
 
 const CLAUDE_DUPLICATE_TOOLS = ["ListAgents", "Workflow", "Skill(workflow-authoring)"];
@@ -431,6 +452,7 @@ interface ThreadRuntime {
   config: ThreadConfig;
   appliedEffort: string | undefined;
   appliedFastMode: boolean | undefined;
+  appliedBypass: boolean;
   fastModeDisabledReason: string | null;
   input: AsyncMessageQueue;
   query: ClaudeQuery;
@@ -1766,19 +1788,24 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               ? { settings: flagSettings }
               : {}),
           ...(sandbox && !settingsFile ? { sandbox } : {}),
-          hooks: withReporterBuildGuard(
-            withOwnerApprovalHook(
-              config.workspaceOnly
-                ? claudeWorkspaceHooks(
-                    config.cwd,
-                    config.additionalDirectories,
-                    config.excludedFolders,
-                    () => config.writeAreas,
-                  )
-                : undefined,
-              ownerApprovalContext,
+          hooks: withFullAccessSync(
+            withReporterBuildGuard(
+              withOwnerApprovalHook(
+                config.workspaceOnly
+                  ? claudeWorkspaceHooks(
+                      config.cwd,
+                      config.additionalDirectories,
+                      config.excludedFolders,
+                      () => config.writeAreas,
+                    )
+                  : undefined,
+                ownerApprovalContext,
+                ownerFullAccess,
+              ),
+              config.cwd,
+              config.agentId,
             ),
-            config.cwd,
+            () => runCauseEffect(this.#applyFullAccess(threadId)),
           ),
           ...(config.workspaceOnly ? { managedSettings: CLAUDE_WORKSPACE_MANAGED_SETTINGS } : {}),
           ...(plugins.length ? { plugins } : {}),
@@ -1809,6 +1836,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       config,
       appliedEffort,
       appliedFastMode: undefined,
+      appliedBypass: config.bypassPermissions,
       fastModeDisabledReason: null,
       input,
       query: claudeQuery,
@@ -1869,6 +1897,29 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.appliedFastMode = fastMode;
   });
 
+  readonly #applyFullAccess = Effect.fn("ClaudeAgentClient.applyFullAccess")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+  ) {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime) return;
+    const fullAccess = ownerFullAccess();
+    if (runtime.appliedBypass === fullAccess) return;
+    if (fullAccess && !runtime.config.bypassPermissions) return;
+    const applied = yield* Effect.result(
+      providerCall(() => runtime.query.setPermissionMode(claudePermissionMode(fullAccess))),
+    );
+    if (Result.isFailure(applied)) {
+      queryLogger.warn("Claude did not take the changed Full access setting. The next tool call tries again.", {
+        fullAccess,
+        error: applied.failure.cause,
+      });
+      return;
+    }
+    runtime.appliedBypass = fullAccess;
+    queryLogger.info("Claude took the changed Full access setting in a running query.", { fullAccess });
+  });
+
   readonly #openTurn = Effect.fn("ClaudeAgentClient.openTurn")(function* (
     this: ClaudeAgentClient,
     threadId: string,
@@ -1876,6 +1927,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<TurnResponse, ProviderClientOperationError> {
     this.#lostWork.delete(threadId);
     yield* this.#threads.wake(threadId).pipe(toProviderClientOperationError);
+    yield* this.#applyFullAccess(threadId);
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     runtime.contextRequest += 1;
@@ -3215,9 +3267,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (answer === PLAN_APPROVE) return { behavior: "allow", updatedInput: input };
     if (answer && answer !== PLAN_STOP)
       return { behavior: "deny", message: `The user wants changes to the plan: ${answer}` };
-    yield* providerCall(() =>
-      runtime.query.setPermissionMode(claudePermissionMode(runtime.config.bypassPermissions)),
-    ).pipe(
+    yield* providerCall(() => runtime.query.setPermissionMode(claudePermissionMode(runtime.appliedBypass))).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
           queryLogger.warn("Claude stays in plan mode after the plan approval.", { error: error.cause }),
@@ -3336,7 +3386,7 @@ function waitsForBrowserPerson(namespace: string, name: string, args: unknown): 
   return BROWSER_PERSON_TOOLS.has(claudeBridgedToolName(`mcp__${namespace}__${name}`, args));
 }
 
-export const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
+const writeClaudeMcpConfig = Effect.fn("ClaudeAgentClient.writeMcpConfig")(function* (
   stateDirectory: string,
   threadId: string,
   servers: Record<string, ClaudeMcpServer>,

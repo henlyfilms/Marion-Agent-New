@@ -67,7 +67,7 @@ interface ChatActionMarkerProps {
   workRunSession?: ((provider: ConversationWorkRunProvider) => WorkRunSessionUsage | null) | undefined;
   showWorkRunFiveHour?: boolean | undefined;
   onStopWorkRun?: ((runId: string) => void) | undefined;
-  onOpenInMarionCode?: ((folder: string | null) => void) | undefined;
+  onOpenInMarionCode?: ((folder: string | null, threadId?: string | undefined) => void) | undefined;
 }
 
 export type ChangeMarkerActions = Pick<ChatActionMarkerProps, "onOpenSkill" | "instructions" | "onOpenInstructions">;

@@ -3,11 +3,11 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@marion/contracts/ipc";
-import { Deferred, Effect } from "effect";
+import { Effect } from "effect";
 import type { CoderRunReport, CoderRunStart, PersonalToolsHost } from "../src/backend/agent/personal-tools";
 import { CloudLaunchFailed } from "../src/backend/agent/personal-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { CoderCommand, CoderProcessResult } from "../src/main/coder-cli";
+import { startBuilderThreadHarness } from "./builder-thread-fakes/harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/builder-queue-safety-e2e");
 const BURST = 6;
@@ -31,7 +31,6 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
-const { CoderRelay } = await import("../src/main/coder-relay");
 
 interface Report {
   passed: boolean;
@@ -90,25 +89,17 @@ await writeFile(
 );
 await chmod(fakeOpenCode, 0o755);
 
-interface Launch {
-  prompt: string;
-  cwd: string;
-  signal: AbortSignal;
-  exit: Deferred.Deferred<CoderProcessResult>;
-}
-
-const launches: Launch[] = [];
-const relay = new CoderRelay({
-  path: join(userData, "coder-approvals.json"),
-  stateDirectory: userData,
-  runner: {
-    run: (command: CoderCommand, cwd: string, signal: AbortSignal) => {
-      const exit = Effect.runSync(Deferred.make<CoderProcessResult>());
-      launches.push({ prompt: command.args.at(-1) ?? "", cwd, signal, exit });
-      return Deferred.await(exit);
-    },
-  },
-});
+const harness = await startBuilderThreadHarness("marion-builder-queue-server");
+const sharedRepository = harness.repository("shared-project");
+const otherRepository = harness.repository("other-project");
+const launched = (): string[] =>
+  harness
+    .fakeLog()
+    .filter((entry) => entry.method === "session/prompt" && typeof entry.prompt === "string")
+    .flatMap((entry) => /FAKE:HOLD:([a-z]+)/u.exec(String(entry.prompt))?.[1] ?? []);
+const cancelled = (): number => harness.fakeLog().filter((entry) => entry.notification === "session/cancel").length;
+const relay = harness.relay();
+await Effect.runPromise(relay.load());
 const personalTools: PersonalToolsHost = {
   coder: relay,
   cloud: {
@@ -121,13 +112,13 @@ const startBuilder = (agentId: string, runId: string, folder: string) => {
   const run: CoderRunStart = {
     runId,
     agentId,
-    provider: "codex",
-    model: "gpt-6.2-sol",
+    provider: "antigravity",
+    model: "gemini-4-neon",
     effort: "medium",
     folder,
-    prompt: `Work ${runId}.`,
+    prompt: `FAKE:HOLD:${runId} Work ${runId}.`,
     newSession: true,
-    label: `Codex ${runId}`,
+    label: `Antigravity ${runId}`,
     mcpServers: {},
     addDirs: [],
   };
@@ -137,17 +128,7 @@ const startBuilder = (agentId: string, runId: string, folder: string) => {
     }),
   );
 };
-const finishBuilder = (prompt: string) => {
-  const launch = launches.find((item) => item.prompt === prompt);
-  if (!launch) throw new Error(`No Builder process for ${prompt}`);
-  Effect.runSync(
-    Deferred.succeed(launch.exit, {
-      exitCode: 0,
-      stdout: JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Done." } }),
-      stderr: "",
-    }),
-  );
-};
+const finishBuilder = (runId: string) => harness.release(runId);
 
 const database = new MarionDatabase(userData);
 const store = new AgentStore(userData, home, database);
@@ -179,15 +160,15 @@ try {
     events.flatMap((event) => (event.type === "turn-completed" && event.agentId === agent.id ? [event.status] : []));
   await waitFor("the first turn to end", () => completions().length === 1);
 
-  await startBuilder(agent.id, "first", shared);
-  await waitFor("the first Builder process", () => launches.length === 1);
-  await startBuilder(agent.id, "second", shared);
-  await startBuilder(agent.id, "elsewhere", other);
-  await waitFor("the Builder in the other folder", () => launches.some((item) => item.prompt === "Work elsewhere."));
+  await startBuilder(agent.id, "first", sharedRepository);
+  await waitFor("the first Builder process", () => launched().length === 1);
+  await startBuilder(agent.id, "second", sharedRepository);
+  await startBuilder(agent.id, "elsewhere", otherRepository);
+  await waitFor("the Builder in the other folder", () => launched().includes("elsewhere"));
   check(
     "a second Builder in the same folder waits while a Builder in another folder starts",
-    !launches.some((item) => item.prompt === "Work second.") && relay.running().length === 3,
-    JSON.stringify(launches.map((item) => item.prompt)),
+    !launched().includes("second") && relay.running().length === 3,
+    JSON.stringify(launched()),
   );
 
   const stopReceipt = await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "stop" }));
@@ -215,18 +196,15 @@ try {
   );
   check(
     "a burst of owner messages does not stop a running Builder",
-    launches.every((item) => !item.signal.aborted) && relay.running().length === 3 && reports.size === 0,
+    cancelled() === 0 && relay.running().length === 3 && reports.size === 0,
   );
 
-  finishBuilder("Work first.");
+  finishBuilder("first");
   await waitFor("the first Builder report", () => reports.get("first"));
-  await waitFor("the queued Builder to start", () => launches.some((item) => item.prompt === "Work second."));
-  check(
-    "the queued Builder starts in the same folder after the first one ends",
-    launches.findIndex((item) => item.prompt === "Work second.") === 2,
-  );
-  finishBuilder("Work second.");
-  finishBuilder("Work elsewhere.");
+  await waitFor("the queued Builder to start", () => launched().includes("second"));
+  check("the queued Builder starts in the same folder after the first one ends", launched().indexOf("second") === 2);
+  finishBuilder("second");
+  finishBuilder("elsewhere");
   await waitFor("all Builders to end", () => reports.size === 3 && relay.running().length === 0);
   check(
     "every Builder completes and none was stopped",
@@ -260,6 +238,7 @@ try {
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await harness.dispose();
   await rm(root, { recursive: true, force: true });
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   if (!report.passed) process.exitCode = 1;

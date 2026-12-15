@@ -3,18 +3,17 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent } from "@marion/contracts/ipc";
-import { Deferred, Effect } from "effect";
+import { Effect } from "effect";
 import type { CoderRunReport, PersonalToolsHost } from "../src/backend/agent/personal-tools";
 import { CloudLaunchFailed } from "../src/backend/agent/personal-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import type { CoderCommand, CoderProcessResult } from "../src/main/coder-cli";
+import { startBuilderThreadHarness } from "./builder-thread-fakes/harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/working-agents-e2e");
 const BACKGROUND_MS = 1_500;
 const root = await mkdtemp(join(tmpdir(), "marion-working-agents-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
-const project = join(root, "project");
 const fakeOpenCode = join(root, "bin", "opencode");
 
 process.env.HOME = home;
@@ -25,14 +24,12 @@ process.env.XDG_STATE_HOME = join(home, ".local/state");
 process.env.MARION_OPENCODE_PATH = fakeOpenCode;
 mkdirSync(join(root, "bin"), { recursive: true });
 mkdirSync(home, { recursive: true });
-mkdirSync(project, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
-const { CoderRelay } = await import("../src/main/coder-relay");
 
 interface Report {
   passed: boolean;
@@ -92,18 +89,13 @@ await writeFile(
 );
 await chmod(fakeOpenCode, 0o755);
 
-const builderExit = Effect.runSync(Deferred.make<CoderProcessResult>());
-const builderCommands: CoderCommand[] = [];
-const relay = new CoderRelay({
-  path: join(userData, "coder-approvals.json"),
-  stateDirectory: userData,
-  runner: {
-    run: (command: CoderCommand) => {
-      builderCommands.push(command);
-      return Deferred.await(builderExit);
-    },
-  },
-});
+const harness = await startBuilderThreadHarness("marion-working-agents");
+const builderFolder = harness.repository("project");
+const builderLaunched = () =>
+  harness.fakeLog().filter((entry) => entry.method === "session/prompt" && entry.prompt?.includes("FAKE:HOLD:done"))
+    .length;
+const relay = harness.relay({ path: join(userData, "coder-approvals.json") });
+await Effect.runPromise(relay.load());
 const personalTools: PersonalToolsHost = {
   coder: relay,
   cloud: {
@@ -150,13 +142,13 @@ try {
       {
         runId: "builder-1",
         agentId: agent.id,
-        provider: "codex",
-        model: "gpt-6.2-sol",
+        provider: "antigravity",
+        model: "gemini-4-neon",
         effort: "medium",
-        folder: project,
-        prompt: "Fix the bug.",
+        folder: builderFolder,
+        prompt: "FAKE:HOLD:done Fix the bug.",
         newSession: true,
-        label: "Codex in project",
+        label: "Antigravity in project",
         mcpServers: {},
         addDirs: [],
       },
@@ -165,20 +157,14 @@ try {
       },
     ),
   );
-  await waitFor("the Builder process to start", () => builderCommands.length === 1);
+  await waitFor("the Builder process to start", () => builderLaunched() === 1);
   check("a Reporter whose Builder runs after its turn ended is working", working());
   const builderShown = () =>
     (agents.getRuntimeSnapshot().builderRuns ?? []).some(
       (run) => run.agentId === agent.id && run.runId === "builder-1",
     );
   check("the renderer runtime snapshot names the running Builder of the Reporter", builderShown());
-  Effect.runSync(
-    Deferred.succeed(builderExit, {
-      exitCode: 0,
-      stdout: JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "Fixed." } }),
-      stderr: "",
-    }),
-  );
+  harness.release("done");
   await waitFor("the Builder report", () => builderReport);
   await waitFor("the Builder run to end", () => relay.running().length === 0);
   check("the working state clears when the Builder finishes", !working());
@@ -204,8 +190,8 @@ try {
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
-  relay.dispose();
   await runCauseEffect(agents.stop()).catch(() => {});
+  await harness.dispose();
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

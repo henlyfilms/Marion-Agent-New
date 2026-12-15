@@ -92,11 +92,47 @@ describe("renderer permissions", () => {
       ).toBe(true);
     });
 
-    it("refuses the camera, location, clipboard reads and other permissions", () => {
+    it("allows clipboard reads for the running server inside the trusted window", () => {
+      expect(canRequestRendererPermission("clipboard-read", frame(), developmentUrl, embedded)).toBe(true);
+      expect(canCheckRendererPermission("clipboard-read", marionCodeOrigin, {}, developmentUrl, embedded)).toBe(true);
+    });
+
+    it("refuses clipboard reads for every requester that is not the embedded frame", () => {
+      const trustedMainFrame = { requestingUrl: `${developmentUrl}/`, isMainFrame: true };
+      expect(canRequestRendererPermission("clipboard-read", trustedMainFrame, developmentUrl, embedded)).toBe(false);
+      expect(canCheckRendererPermission("clipboard-read", developmentUrl, {}, developmentUrl, embedded)).toBe(false);
+      expect(canRequestRendererPermission("clipboard-read", frame(), developmentUrl)).toBe(false);
+      expect(canCheckRendererPermission("clipboard-read", marionCodeOrigin, {}, developmentUrl)).toBe(false);
+      expect(
+        canRequestRendererPermission("clipboard-read", { ...frame(), isMainFrame: true }, developmentUrl, embedded),
+      ).toBe(false);
+      const otherPort = { ...frame(), requestingUrl: "http://127.0.0.1:8080/" };
+      expect(canRequestRendererPermission("clipboard-read", otherPort, developmentUrl, embedded)).toBe(false);
+      expect(canCheckRendererPermission("clipboard-read", "http://127.0.0.1:8080", {}, developmentUrl, embedded)).toBe(
+        false,
+      );
+      expect(canCheckRendererPermission("clipboard-read", "https://example.com", {}, developmentUrl, embedded)).toBe(
+        false,
+      );
+      const browserTab = { topLevelUrl: `${marionCodeOrigin}/`, marionCodeOrigin };
+      expect(canRequestRendererPermission("clipboard-read", frame(), developmentUrl, browserTab)).toBe(false);
+      expect(canCheckRendererPermission("clipboard-read", marionCodeOrigin, {}, developmentUrl, browserTab)).toBe(
+        false,
+      );
+      const stopped = { ...embedded, marionCodeOrigin: null };
+      expect(canRequestRendererPermission("clipboard-read", frame(), developmentUrl, stopped)).toBe(false);
+      expect(canCheckRendererPermission("clipboard-read", marionCodeOrigin, {}, developmentUrl, stopped)).toBe(false);
+      const untrustedTop = { ...embedded, topLevelUrl: "https://example.com/" };
+      expect(canRequestRendererPermission("clipboard-read", frame(), developmentUrl, untrustedTop)).toBe(false);
+      expect(canCheckRendererPermission("clipboard-read", marionCodeOrigin, {}, developmentUrl, untrustedTop)).toBe(
+        false,
+      );
+    });
+
+    it("refuses the camera, location and other permissions", () => {
       expect(canRequestRendererPermission("media", frame(["audio", "video"]), developmentUrl, embedded)).toBe(false);
       expect(canRequestRendererPermission("geolocation", frame(), developmentUrl, embedded)).toBe(false);
       expect(canRequestRendererPermission("notifications", frame(), developmentUrl, embedded)).toBe(false);
-      expect(canCheckRendererPermission("clipboard-read", marionCodeOrigin, {}, developmentUrl, embedded)).toBe(false);
       expect(
         canCheckRendererPermission("media", marionCodeOrigin, { mediaType: "video" }, developmentUrl, embedded),
       ).toBe(false);

@@ -16,7 +16,7 @@ import {
 } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import { Effect } from "effect";
-import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
+import { AcpAgentClient, type AcpHistoryPersistence, type AcpLaunchGuard } from "./acp-client";
 import {
   CLINE_ACP_FLAVOR,
   COPILOT_ACP_FLAVOR,
@@ -38,7 +38,9 @@ import type { AcpArgv, AcpExtensionMethod } from "./acp-sign-in";
 import { CODEX_VARIABLE_PROVIDER, readCodexModelSource } from "./agent/codex-model-source";
 import type { ImageFitter } from "./agent/image-reader";
 import { readMuseAccount } from "./agent/muse-login";
+import { ownerFullAccess } from "./agent/owner-full-access";
 import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
+import { reporterGuardApplies, reporterUsesProvider } from "./agent/reporter-build-guard";
 import type { TurnContext } from "./agent/turn-context";
 import type { AgentClient } from "./agent-client";
 import { ANTIGRAVITY_TOKEN_FILE, importAntigravityToken, readAntigravityEmail } from "./antigravity-token-import";
@@ -49,6 +51,7 @@ import { ClaudeAgentClient } from "./claude-client";
 import {
   type AgentCliInfo,
   ANTIGRAVITY_UPDATE_ENV,
+  antigravityAcpSkipsPermissions,
   antigravityTakesStateFolders,
   COPILOT_ENV,
   cliPathEnvironment,
@@ -85,7 +88,11 @@ import type { McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
 import type { McpDropReporter, McpEndpointSource, McpServerSource, McpToolRuntimeSource } from "./mcp-provider-shapes";
 import { MuseAgentClient } from "./muse-client";
 import { OllamaAgentClient } from "./ollama-client";
-import { openCodeAgentDefaultsEnv, openCodeUserConfigHasMediaSetup } from "./opencode-agent-defaults";
+import {
+  type OpenCodeApprovals,
+  openCodeAgentDefaultsEnv,
+  openCodeUserConfigHasMediaSetup,
+} from "./opencode-agent-defaults";
 import {
   CUSTOM_ENDPOINT_SILENCE_MS,
   type CustomProviderSource,
@@ -325,6 +332,48 @@ const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): rea
   "acp",
   ...antigravityFolderFlags(env),
 ];
+
+export const ANTIGRAVITY_SKIP_PERMISSIONS_FLAG = "--dangerously-skip-permissions";
+
+function antigravitySessionArgv(agentId: string | null, cliVersion: string): readonly string[] {
+  return agentId !== null &&
+    ownerFullAccess() &&
+    !reporterGuardApplies({ agentId }) &&
+    antigravityAcpSkipsPermissions(cliVersion)
+    ? [ANTIGRAVITY_SKIP_PERMISSIONS_FLAG]
+    : [];
+}
+
+interface OpenCodeLaunch {
+  readonly approvals: OpenCodeApprovals;
+  readonly reporterGuard: boolean;
+}
+
+function openCodeLaunch(confinement: ProcessConfinement | undefined): OpenCodeLaunch {
+  if (confinement)
+    return { approvals: "confined", reporterGuard: reporterGuardApplies({ cwd: confinement.writableRoots[0] }) };
+  return {
+    approvals: ownerFullAccess() ? "full-access" : "provider-asks",
+    reporterGuard: reporterUsesProvider("opencode"),
+  };
+}
+
+const OPENCODE_REPORTER_STATE = "reporter-guard";
+
+function openCodeLaunchState({ approvals, reporterGuard }: OpenCodeLaunch): string {
+  return reporterGuard ? `${approvals} ${OPENCODE_REPORTER_STATE}` : approvals;
+}
+
+function openCodeLaunchSafe(launched: string, wanted: string): boolean {
+  const [launchedApprovals, launchedGuard] = launched.split(" ");
+  const [wantedApprovals, wantedGuard] = wanted.split(" ");
+  if (wantedGuard === OPENCODE_REPORTER_STATE && launchedGuard !== OPENCODE_REPORTER_STATE) return false;
+  return launchedApprovals === wantedApprovals || launchedApprovals !== "full-access";
+}
+
+function openCodeLaunchGuard(confinement: ProcessConfinement | undefined): AcpLaunchGuard {
+  return { state: () => openCodeLaunchState(openCodeLaunch(confinement)), safe: openCodeLaunchSafe };
+}
 
 function antigravityAccountStatePaths(context: ProviderClientContext) {
   const state = antigravityStatePaths({ ...process.env, ...context.accountEnvironment });
@@ -905,8 +954,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         argv: ["acp"],
         env: {},
         redactValues: openCodeEndpointSecrets(context),
+        launchGuard: openCodeLaunchGuard(confinement),
         ...(confinement ? { confine: (target) => confineSpawnTarget(target, confinement, openCodeStatePaths()) } : {}),
         extraEnv: () => {
+          const launch = openCodeLaunch(confinement);
           const agentEnvironment = context.agentEnvironment?.();
           const keyEnv = clearedInheritedOpenCodeKeyEnv(context.apiKey("opencode"));
           const processEnv = { ...process.env, ...agentEnvironment, ...keyEnv };
@@ -921,10 +972,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               context.providerStateDirectory,
               { ...process.env, ...agentEnvironment },
               cli.version,
-              confinement ? "confined" : "provider-asks",
+              launch.approvals,
             ),
             ...openCodeConfigEnv(
-              openCodeAgentConfig(mediaSignIn),
+              openCodeAgentConfig(mediaSignIn, launch.reporterGuard),
               openCodeEndpoints(context),
               context.apiKey("opencode"),
             ),
@@ -1018,6 +1069,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
         argv: antigravityArgv({ ...process.env, ...context.accountEnvironment }),
+        sessionArgv: (agentId) => antigravitySessionArgv(agentId, cli.version),
         env: ANTIGRAVITY_ENV,
         discoveryCwd: () => discoveryFolder("antigravity"),
         privateTemp: antigravityTemp(context),

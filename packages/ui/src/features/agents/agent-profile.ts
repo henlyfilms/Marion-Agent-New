@@ -1,4 +1,4 @@
-import type { ClientAgentSummary } from "@marion/contracts/ipc";
+import { type ClientAgentSummary, resolveAgentRoleMode } from "@marion/contracts/ipc";
 import { markdownImageNames, markdownPreviewText } from "@marion/contracts/markdown-preview-text";
 import { cleanAgentMessageText } from "@marion/team-client/agent-message-text";
 import type { AgentProfile } from "../../data";
@@ -26,6 +26,7 @@ export function toAgentProfile(stored: ClientAgentSummary): AgentProfile {
     ...(stored.memory === undefined ? {} : { memory: stored.memory }),
     ...(stored.fastMode === undefined ? {} : { fastMode: stored.fastMode }),
     ...(stored.builderLocation === "cloud" ? { builderLocation: "cloud" as const } : {}),
+    roleMode: resolveAgentRoleMode(stored),
     ...(stored.privateChat === true ? { privateChat: true } : {}),
     ...(stored.ultrafast === undefined ? {} : { ultrafast: stored.ultrafast }),
     ...(stored.ownBrowserSession === undefined ? {} : { ownBrowserSession: stored.ownBrowserSession }),

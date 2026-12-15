@@ -1,7 +1,9 @@
 import { coordinatorText } from "@marion/contracts/coordinator-text";
+import { resolveAgentRoleMode } from "@marion/contracts/ipc";
 import { Badge, buttonVariants, ContextMenu } from "@marion/ui";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
+import { AGENT_ROLE_LABEL } from "../agents/AgentRoleBadge";
 import { PrivateChatBadge } from "../agents/PrivateChatBadge";
 import { ChannelAvatar } from "../channels/ChannelAvatar";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
@@ -87,7 +89,8 @@ export function SidebarPinnedGroup() {
                 const label = stateLabel()
                   ? t("sidebar.pinned.agentWithState", { name: name(), state: stateLabel() })
                   : t("sidebar.pinned.agent", { name: name() });
-                return item.chat.agent.privateChat ? `${label}. ${t("agent.privateChat.badge")}` : label;
+                const withRole = `${label}. ${t(AGENT_ROLE_LABEL[resolveAgentRoleMode(item.chat.agent)])}`;
+                return item.chat.agent.privateChat ? `${withRole}. ${t("agent.privateChat.badge")}` : withRole;
               };
               return (
                 <li

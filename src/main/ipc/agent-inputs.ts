@@ -36,6 +36,7 @@ import {
   isAgentBackupModels,
   isAgentModel,
   isAgentProvider,
+  isAgentRoleMode,
   isAgentTaskLimit,
   isArchivedAgentTasksCursor,
   isAvatarColor,
@@ -841,6 +842,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.builderLocation !== undefined) {
     if (!isBuilderLocation(value.builderLocation)) throw new Error("Invalid Builder location.");
     result.builderLocation = value.builderLocation;
+  }
+  if (value.roleMode !== undefined) {
+    if (!isAgentRoleMode(value.roleMode)) throw new Error("Invalid role mode.");
+    result.roleMode = value.roleMode;
   }
   if (value.privateChat !== undefined) {
     if (!isBoolean(value.privateChat)) throw new Error("Invalid private chat value.");

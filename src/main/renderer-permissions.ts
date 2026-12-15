@@ -27,6 +27,10 @@ function isEmbeddedMarionCode(
   return isTrustedRendererUrl(embedded.topLevelUrl, developmentUrl);
 }
 
+function isEmbeddedClipboardPermission(permission: string): boolean {
+  return permission === "clipboard-sanitized-write" || permission === "clipboard-read";
+}
+
 function isAudioOnly(mediaTypes: readonly string[]): boolean {
   return mediaTypes.length > 0 && mediaTypes.every((mediaType) => mediaType === "audio");
 }
@@ -39,7 +43,7 @@ export function canCheckRendererPermission(
   embedded?: EmbeddedMarionCodeFrame,
 ): boolean {
   if (isEmbeddedMarionCode(requestingOrigin, embedded, developmentUrl)) {
-    return permission === "clipboard-sanitized-write" || (permission === "media" && details.mediaType === "audio");
+    return isEmbeddedClipboardPermission(permission) || (permission === "media" && details.mediaType === "audio");
   }
   if (!isTrustedRendererUrl(requestingOrigin, developmentUrl)) return false;
   if (permission === "clipboard-sanitized-write" || permission === "geolocation") return true;
@@ -60,7 +64,7 @@ export function canRequestRendererPermission(
 ): boolean {
   const mediaTypes = request.mediaTypes ?? [];
   if (!request.isMainFrame && isEmbeddedMarionCode(request.requestingUrl, embedded, developmentUrl)) {
-    return permission === "clipboard-sanitized-write" || (permission === "media" && isAudioOnly(mediaTypes));
+    return isEmbeddedClipboardPermission(permission) || (permission === "media" && isAudioOnly(mediaTypes));
   }
   if (!request.isMainFrame || !isTrustedRendererUrl(request.requestingUrl, developmentUrl)) return false;
   if (permission === "clipboard-sanitized-write" || permission === "geolocation") return true;

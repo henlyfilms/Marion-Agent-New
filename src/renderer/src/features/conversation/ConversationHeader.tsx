@@ -5,11 +5,13 @@ import {
   type AgentReasoningEffort,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   providerDisplayName,
+  resolveAgentRoleMode,
 } from "@marion/contracts/ipc";
 import { Button, PanelRight } from "@marion/ui";
 import { reasoningLabel } from "@marion/ui/components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "@marion/ui/components/provider-accounts";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { AGENT_ROLE_LABEL, AgentRoleBadge } from "@marion/ui/features/agents/AgentRoleBadge";
 import { ConversationHeader as SharedConversationHeader } from "@marion/ui/features/conversation/ConversationHeader";
 import { ThreadHeader } from "@marion/ui/features/conversation/threads/ThreadHeader";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@marion/ui/features/conversation/threads/thread-types";
@@ -163,12 +165,13 @@ export function ConversationHeader() {
             type="button"
             variant="ghost"
             class="simple-chat-pill"
-            aria-label={agent().name}
+            aria-label={`${agent().name}. ${t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent())])}`}
             onPointerEnter={() => void loadAgentSettingsPanel()}
             onClick={toggleSimpleDetails}
           >
             <AgentAvatar agent={agent()} class="simple-chat-pill-avatar" />
             <span class="simple-chat-pill-name">{agent().name}</span>
+            <AgentRoleBadge mode={resolveAgentRoleMode(agent())} decorative />
           </Button>
           <div class="simple-chat-header-actions">
             <Button

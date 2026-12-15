@@ -3,6 +3,9 @@ import { defineMessages } from "../../message";
 export const messages = defineMessages("agent", {
   "agent.access.workspaceOnly": "Workspace only",
   "agent.privateChat.badge": "Private chat — hidden from other agents",
+  "agent.role.builder": "Builder",
+  "agent.role.builderReporter": "Builder + Reporter",
+  "agent.role.reporter": "Reporter",
   "agent.setup.nameFallback": "New agent",
   "agent.setup.titleAdditional": "Create a new agent",
   "agent.setup.titleFirst": "Create your first agent",

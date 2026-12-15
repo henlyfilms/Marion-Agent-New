@@ -59,12 +59,14 @@ for the owner approval rules (`owner-approval-rules.ts`): read tools run, write 
 
 ## Coder relays and cloud sessions
 
-`ask_coder` (`src/backend/agent/personal-tools.ts`, rules in `coder-relay-rules.ts`) runs the Claude,
-Codex or Gemini CLI headless in a folder of the agent (`src/main/coder-relay.ts`,
-`src/main/coder-cli.ts`). It never changes the provider; a provider that is off, signed out or at its
+`ask_coder` (`src/backend/agent/personal-tools.ts`, rules in `coder-relay-rules.ts`) starts or
+continues a Marion Code thread in a folder of the agent (`src/main/coder-relay.ts`,
+`src/main/marion-code/builder-thread-runs.ts`). The providers are Claude, Codex, Antigravity, OpenCode
+and Ollama. It never changes the provider; a provider that is off, signed out or at its
 usage limit makes the call fail. The first run in a folder needs an approval card, unless the agent
 has full access; a prompt that the always-ask rules match always needs one. Approved folders are in
-`marion-coder-folders-v1.json`. The run has no time limit. Its answer comes back to the agent's chat
+`marion-coder-folders-v1.json`. A run with no progress for 20 minutes
+stops (`MARION_BUILDER_STALL_MINUTES` changes this time). Its answer comes back to the agent's chat
 as a coder report through the mailbox.
 
 `start_cloud_session` checks that `claude --help` lists `--cloud`, checks the clone's origin when a

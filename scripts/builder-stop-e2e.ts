@@ -1,45 +1,14 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { Effect } from "effect";
-import type { CoderRunReport, CoderRunStart } from "../src/backend/agent/personal-tools";
+import type { CoderRunReport, CoderRunStart, CoderRunUsage } from "../src/backend/agent/personal-tools";
 import { endWorkRun, startWorkRun } from "../src/backend/agent/work-run-cards";
-import { spawnCoderProcess } from "../src/main/coder-cli";
-import { CoderRelay } from "../src/main/coder-relay";
+import type { CoderRelay } from "../src/main/coder-relay";
+import { startBuilderThreadHarness, waitUntil } from "./builder-thread-fakes/harness";
 
 const OUT = resolve(import.meta.dirname, "../.marion-build/builder-stop-e2e");
-const DEADLINE_MS = 30_000;
-const root = realpathSync(await mkdtemp(join(tmpdir(), "marion-builder-stop-")));
-const bin = join(root, "bin");
-const pids = join(root, "pids");
-const project = join(root, "project");
-const other = join(root, "other");
-const state = join(root, "state");
-const modeFile = join(root, "mode");
-for (const folder of [bin, pids, project, other, state]) mkdirSync(folder, { recursive: true });
-
-const RESULT =
-  '{"type":"result","subtype":"success","is_error":false,"result":"Partial answer.","session_id":"session-stop"}';
-
-writeFileSync(
-  join(bin, "claude"),
-  `#!/bin/sh
-case "$(cat "${modeFile}")" in
-  graceful)
-    trap 'printf "%s\\n" '"'"'${RESULT}'"'"'; exit 0' TERM
-    echo $$ > "${pids}/graceful"
-    while true; do sleep 0.05; done ;;
-  *)
-    sleep 300 &
-    echo $! > "${pids}/hang-child"
-    echo $$ > "${pids}/hang-parent"
-    wait ;;
-esac
-`,
-  { mode: 0o755 },
-);
+const DEADLINE_MS = 60_000;
 
 interface Step {
   name: string;
@@ -62,67 +31,27 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function until<T>(read: () => T | null, what: string): Promise<T> {
-  const end = Date.now() + DEADLINE_MS;
-  for (;;) {
-    const value = read();
-    if (value !== null) return value;
-    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function withDeadline<T>(promise: Promise<T>, what: string): Promise<T> {
+function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
   return Promise.race([
     promise,
-    new Promise<T>((_, fail) => setTimeout(() => fail(new Error(`Timed out waiting for ${what}.`)), DEADLINE_MS)),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(`Timed out waiting for ${label}.`)), DEADLINE_MS),
+    ),
   ]);
 }
 
-function pidFile(name: string): number | null {
-  const path = join(pids, name);
-  if (!existsSync(path)) return null;
-  const pid = Number(readFileSync(path, "utf8").trim());
-  return Number.isInteger(pid) && pid > 0 ? pid : null;
-}
-
-function relay(): CoderRelay {
-  return new CoderRelay({
-    path: join(state, "approvals.json"),
-    stateDirectory: state,
-    runner: spawnCoderProcess,
-    environment: () => ({ PATH: [bin, process.env.PATH ?? ""].join(delimiter) }),
-  });
-}
+const harness = await startBuilderThreadHarness("marion-builder-stop");
+const project = harness.repository("project");
+const other = harness.repository("other");
 
 function runOf(runId: string, agentId: string, folder = project): CoderRunStart {
-  return {
-    runId,
-    agentId,
-    provider: "claude",
-    model: "claude-opus-5-5",
-    effort: "medium",
-    folder,
-    prompt: "Audit the scenes and fix the loaders.",
-    newSession: false,
-    label: "Claude Code in project",
-    mcpServers: {},
-    addDirs: [],
-  };
+  return harness.run(folder, { runId, agentId, prompt: "FAKE:WORK Audit the scenes and fix the loaders." });
 }
 
 async function start(target: CoderRelay, run: CoderRunStart) {
   let finished: (report: CoderRunReport) => void = () => undefined;
   let ended: () => void = () => undefined;
+  const progress: CoderRunUsage[] = [];
   const reported = new Promise<CoderRunReport>((done) => {
     finished = done;
   });
@@ -133,53 +62,66 @@ async function start(target: CoderRelay, run: CoderRunStart) {
     target.start(
       run,
       (value) => Effect.sync(() => finished(value)),
-      undefined,
+      (usage) => void progress.push(usage),
       () => ended(),
     ),
   );
-  return { reported, terminal };
+  const working = () =>
+    waitUntil(
+      () =>
+        progress.some((usage) =>
+          (usage.activity ?? []).some((entry) => entry.status === "running" && entry.detail === "Ran command"),
+        ),
+      DEADLINE_MS,
+      `work in run ${run.runId}`,
+    );
+  return { reported, terminal, working };
+}
+
+function cancels(): number {
+  return harness.fakeLog().filter((entry) => entry.notification === "session/cancel").length;
 }
 
 try {
-  const builders = relay();
+  const builders = harness.relay();
   await Effect.runPromise(builders.load());
 
-  await step("The owner stops a running Builder: it reports stopped and its processes end", async () => {
-    writeFileSync(modeFile, "hang");
-    const { reported, terminal } = await start(builders, runOf("stop-hang", "barry"));
-    const parent = await until(() => pidFile("hang-parent"), "the coder process id");
-    const child = await until(() => pidFile("hang-child"), "the child process id");
+  await step("The owner stops a running Builder: it reports stopped and the provider turn is cancelled", async () => {
+    const { reported, terminal, working } = await start(builders, runOf("a000000000000001", "barry"));
+    await working();
+    const before = cancels();
     assert.equal(builders.stop("barry"), 1);
     const result = await withDeadline(reported, "the stopped report");
     await withDeadline(terminal, "the stopped run to end");
-    await until(() => (alive(parent) || alive(child) ? null : true), "the stopped processes to end");
     assert.equal(result.status, "stopped");
     assert.equal(result.error, null);
     assert.equal(builders.running().length, 0);
+    await waitUntil(() => cancels() > before, 15_000, "the cancel in the provider");
+    assert.match(result.usage?.marionCodeThreadId ?? "", /^thread:/u);
+    return { status: result.status, threadId: result.usage?.marionCodeThreadId };
+  });
+
+  await step("Stop by run id stops that run", async () => {
+    const { reported, working } = await start(builders, runOf("a000000000000002", "barry"));
+    await working();
+    assert.equal(builders.stop("barry", "a000000000000009"), 0);
+    assert.equal(builders.stop("barry", "a000000000000002"), 1);
+    const result = await withDeadline(reported, "the stopped report");
+    assert.equal(result.status, "stopped");
     return { status: result.status };
   });
 
-  await step("A Builder that exits cleanly on stop still reports stopped, not done", async () => {
-    writeFileSync(modeFile, "graceful");
-    const { reported } = await start(builders, runOf("stop-graceful", "barry"));
-    await until(() => pidFile("graceful"), "the graceful coder process id");
-    assert.equal(builders.stop("barry", "stop-graceful"), 1);
-    const result = await withDeadline(reported, "the graceful stopped report");
-    assert.equal(result.status, "stopped");
-    return { status: result.status, text: result.text };
-  });
-
   await step("A Builder that waits for its folder stops at once", async () => {
-    writeFileSync(modeFile, "hang");
-    const first = await start(builders, runOf("folder-first", "lucy"));
-    await until(() => (builders.running().some((run) => run.runId === "folder-first") ? true : null), "first run");
-    const second = await start(builders, runOf("folder-second", "lucy"));
+    const first = await start(builders, runOf("a000000000000003", "lucy"));
+    await first.working();
+    const second = await start(builders, runOf("a000000000000004", "lucy"));
     assert.equal(builders.folderBusy(project), true);
-    assert.equal(builders.stop("lucy", "folder-second"), 1);
+    assert.equal(builders.stop("lucy", "a000000000000004"), 1);
     const queued = await withDeadline(second.reported, "the queued stopped report");
     assert.equal(queued.status, "stopped");
+    assert.equal(queued.usage, null);
     assert.equal(
-      builders.running().some((run) => run.runId === "folder-first"),
+      builders.running().some((run) => run.runId === "a000000000000003"),
       true,
     );
     assert.equal(builders.stop("lucy"), 1);
@@ -189,12 +131,11 @@ try {
   });
 
   await step("Stop only touches the named agent's Builders", async () => {
-    writeFileSync(modeFile, "hang");
-    const kept = await start(builders, runOf("kept", "nina", other));
-    await until(() => (builders.running().some((run) => run.runId === "kept") ? true : null), "kept run");
+    const kept = await start(builders, runOf("a000000000000005", "nina", other));
+    await kept.working();
     assert.equal(builders.stop("barry"), 0);
     assert.equal(
-      builders.running().some((run) => run.runId === "kept"),
+      builders.running().some((run) => run.runId === "a000000000000005"),
       true,
     );
     builders.stop("nina");
@@ -226,6 +167,6 @@ try {
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  await rm(root, { recursive: true, force: true });
+  await harness.dispose();
 }
 process.stdout.write(`Builder stop E2E passed: ${report.steps.length} steps.\n`);

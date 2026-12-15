@@ -24,8 +24,10 @@ import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
-import { CoderRelay } from "../src/main/coder-relay";
+import type { CoderRelay } from "../src/main/coder-relay";
+import { type BuilderThreadHarness, startBuilderThreadHarness } from "./builder-thread-fakes/harness";
 
+let builderServer: BuilderThreadHarness | undefined;
 const OUT = resolve(import.meta.dirname, "../.marion-build/backup-model-failover-e2e");
 const root = await mkdtemp(join(tmpdir(), "marion-backup-model-failover-"));
 const userData = join(root, "user-data");
@@ -1914,12 +1916,10 @@ try {
         wakeAt: Date.now() - 100,
         generation: 1,
       };
-      const options = {
-        path: join(userData, "wake-test-folders.json"),
-        stateDirectory: userData,
-        runner: { run: () => Effect.die(new Error("The Builder must not launch without approval.")) },
-      };
-      const relay = new CoderRelay(options);
+      const options = { path: join(userData, "wake-test-folders.json") };
+      builderServer ??= await startBuilderThreadHarness("marion-backup-failover-builders");
+      const builders = builderServer;
+      const relay = builders.relay(options);
       await runCauseEffect(relay.load());
       await runCauseEffect(relay.park(entry));
       const sweep = (current: CoderRelay, now?: number) => runCauseEffect(current.waiting.sweep(now));
@@ -1948,7 +1948,7 @@ try {
       relay.dispose();
 
       await restart();
-      const reloaded = new CoderRelay(options);
+      const reloaded = builders.relay(options);
       await runCauseEffect(reloaded.load());
       assert.equal(reloaded.parked(reporter.id, entry.runId)?.wakeReceiptId, receiptId);
       reloaded.waiting.start((request) => service.wakeParkedCoder(request, reloaded));
@@ -1964,6 +1964,11 @@ try {
       assert.ok(cards[0]?.workRun?.error?.includes(entry.runId));
       assert.equal(mailbox.deliveryForKey(key)?.delivery.id, receiptId);
       reloaded.dispose();
+      assert.equal(
+        builders.fakeLog().filter((entry) => entry.method === "session/prompt").length,
+        0,
+        "The Builder must not launch without approval.",
+      );
       healthyWakeQuota = false;
       failing([]);
       return { status: stopped?.wakeStopped, receiptRetained: true };
@@ -1976,6 +1981,7 @@ try {
   process.exitCode = 1;
 } finally {
   await runCauseEffect(service.stop()).catch(() => {});
+  await builderServer?.dispose();
   report.checkedAt = new Date().toISOString();
   database.close();
   mkdirSync(OUT, { recursive: true });

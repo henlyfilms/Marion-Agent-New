@@ -33,7 +33,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { MarionDatabase } = await import("../src/backend/marion-database");
 const { startWorkRun, endWorkRun } = await import("../src/backend/agent/work-run-cards");
 const { ToolOperationFailed } = await import("../src/backend/agent/tool-operation");
-const { CoderRelay } = await import("../src/main/coder-relay");
+const { startBuilderThreadHarness } = await import("./builder-thread-fakes/harness");
 
 const FAKE_AGY = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -155,6 +155,7 @@ interface CaseReport {
   passed: boolean;
 }
 
+let builderServer: Awaited<ReturnType<typeof startBuilderThreadHarness>> | undefined;
 const report: { cases: CaseReport[]; passed: boolean; error?: string } = { cases: [], passed: false };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
@@ -729,6 +730,9 @@ try {
     errors: 0,
     passed: true,
   });
+  const builders = await startBuilderThreadHarness("marion-antigravity-failover-builders");
+  builderServer = builders;
+  const builderFolder = builders.repository("builder-recovery");
   for (const scenario of ["after mailbox write", "after shutdown"] as const) {
     const reporter = await createReporter(`Builder recovery ${scenario}`, BACKUP);
     const { threadId } = await runCauseEffect(agents.readConversation(reporter.id));
@@ -739,31 +743,27 @@ try {
     const card = startWorkRun({
       id: runId,
       kind: "coder",
-      provider: "gemini",
+      provider: "antigravity",
       model: BACKUP,
       effort: "medium",
       title: "Prepare files",
-      folder: home,
-      step: { kind: "start", detail: home },
+      folder: builderFolder,
+      step: { kind: "start", detail: builderFolder },
     });
     const recovery = { threadId, turnId: runId, card, handoff: "Prepare files" };
     const completion = { card: endWorkRun(card, { status: "completed", error: null }), text };
-    const options = {
-      path: join(userData, "builder-approvals.json"),
-      stateDirectory: userData,
-      runner: { run: () => Effect.succeed({ exitCode: 0, stdout: '{"response":"Done"}', stderr: "" }) },
-    };
+    const options = { path: join(userData, "builder-approvals.json") };
     let observed: string | undefined;
-    const relay = new CoderRelay(options);
+    const relay = builders.relay(options);
     await runCauseEffect(
       relay.start(
         {
           runId,
           agentId: reporter.id,
-          provider: "gemini",
-          model: BACKUP,
+          provider: "antigravity",
+          model: "gemini-4-neon",
           effort: "medium",
-          folder: home,
+          folder: builderFolder,
           prompt: recovery.handoff,
           newSession: true,
           label: "Builder",
@@ -809,7 +809,7 @@ try {
     ({ database, store, mailbox, agents } = newBackend());
     await runCauseEffect(agents.initialize());
 
-    const restarted = new CoderRelay(options);
+    const restarted = builders.relay(options);
     await runCauseEffect(restarted.load());
     const restore = ({ agentId, recovery }: CoderRecoveryEntry) => agents.recoverCoderRun(agentId, recovery);
     await runCauseEffect(restarted.recoverInterrupted(restore));
@@ -838,6 +838,7 @@ try {
   process.exitCode = 1;
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});
+  await builderServer?.dispose();
   database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

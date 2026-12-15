@@ -114,12 +114,22 @@ function withNoMemorySite(before: Contents): Contents {
   };
 }
 
+function withAgentRoleModes(before: Contents): Contents {
+  return {
+    ...before,
+    projection_agents: (before.projection_agents ?? []).map((row) => ({
+      ...row,
+      agent_json: `${String(row.agent_json).slice(0, -1)},"roleMode":"builder_reporter"}`,
+    })),
+  };
+}
+
 function profileTables(db: DatabaseSync) {
   return db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%browser_profiles%' ORDER BY name").all();
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 74 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 75 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -152,7 +162,7 @@ describe("browser profile migration", () => {
     migrateUpTo(db, 44);
     const before = contents(db);
     migrateMarionDatabase(db);
-    expect(contents(db)).toEqual({ ...before, ...NEW_TABLES });
+    expect(contents(db)).toEqual({ ...withAgentRoleModes(before), ...NEW_TABLES });
     expectHealthy(db);
   });
 
@@ -177,9 +187,9 @@ describe("browser profile migration", () => {
     const db = databaseAt(44);
     seed(db, 44);
     const before = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(75,'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(76,'now')");
     expect(() => migrateMarionDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=75; DELETE FROM schema_migrations WHERE version=20");
+    db.exec("DELETE FROM schema_migrations WHERE version=76; DELETE FROM schema_migrations WHERE version=20");
     expect(() => migrateMarionDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(profileTables(db)).toEqual([]);

@@ -18,6 +18,7 @@ import {
   type AgentPermissionLevel,
   type AgentProviderId,
   type AgentReasoningEffort,
+  type AgentRoleMode,
   type AgentStatus,
   type AvatarColor,
   type AvatarHue,
@@ -43,6 +44,7 @@ import {
   DEFAULT_BUSY_MESSAGE_MODE,
   modelLabelOrId,
   type ProviderRuntimeStatus,
+  resolveAgentRoleMode,
   type ServerNotificationLevel,
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentInput,
@@ -103,6 +105,7 @@ import {
 } from "@marion/ui/components/SettingsPanel";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { AgentRoleControl } from "@marion/ui/features/agents/AgentRoleControl";
 import type { BerryAvatarAppearance } from "@marion/ui/features/agents/BerryAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@marion/ui/features/agents/InstructionsLimit";
 import {
@@ -182,6 +185,7 @@ export interface AgentSettingsPanelProps {
   notificationLevel?: AgentNotificationLevelOptions | undefined;
   busyMessageModeEditable?: boolean;
   busyMessageDefaultIsHost?: boolean;
+  roleModeEditable?: boolean;
   backupModelsEditable?: boolean;
   folders?: AgentFolderCalls | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
@@ -274,6 +278,7 @@ interface AgentSettingsDraft {
   browserProfile: BrowserProfileChoice;
   browserProfileMoved: boolean;
   busyMessage: BusyMessageChoice;
+  roleMode: AgentRoleMode;
   backupModels: AgentBackupModels | null;
   confirmingPermission: AgentPermissionLevel | null;
   runtime: AgentRuntimeSettings;
@@ -317,6 +322,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     browserProfile: "shared",
     browserProfileMoved: false,
     busyMessage: "default",
+    roleMode: untrack(() => resolveAgentRoleMode(props.agent)),
     backupModels: null,
     confirmingPermission: null,
     runtime: untrack(() => ({ ...props.runtimeSettings })),
@@ -475,6 +481,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           String(agentMemoryEnabled(agent)),
           browserProfile,
           agent.busyMessageMode ?? "default",
+          resolveAgentRoleMode(agent),
           JSON.stringify(agent.backupModels ?? null),
           runtimeSettings.provider,
           runtimeSettings.model,
@@ -523,6 +530,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.browserProfile = browserProfile;
           if (agentChanged) state.browserProfileMoved = false;
           state.busyMessage = agent.busyMessageMode ?? "default";
+          state.roleMode = resolveAgentRoleMode(agent);
           state.backupModels = agent.backupModels ?? null;
           if (agentChanged) state.confirmingPermission = null;
           state.runtime.provider = runtimeSettings.provider;
@@ -909,6 +917,20 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     if (!disposed && props.agent.id === agentId && draft.busyMessage === next) {
       setDraft((state) => {
         state.busyMessage = previous;
+      });
+    }
+  }
+
+  async function saveRoleMode(next: AgentRoleMode): Promise<void> {
+    const agentId = props.agent.id;
+    const previous = draft.roleMode;
+    setDraft((state) => {
+      state.roleMode = next;
+    });
+    if (await saveAgentPatch({ roleMode: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && draft.roleMode === next) {
+      setDraft((state) => {
+        state.roleMode = previous;
       });
     }
   }
@@ -1373,6 +1395,25 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 />
                 <InstructionsLimit text={draft.fields.description} tooLong="agent.description.tooLong" />
               </SettingsField>
+              <Show when={props.roleModeEditable}>
+                <SettingsLinkGroup inset title={t("agentSettings.role.title")}>
+                  <AgentRoleControl
+                    value={draft.roleMode}
+                    label={t("agentSettings.role.label")}
+                    onChange={(next) => void saveRoleMode(next)}
+                  />
+                  <div class="settings-link-note agent-role-note">
+                    <Text as="p" variant="caption" tone="secondary">
+                      {t(ROLE_DESCRIPTION[draft.roleMode])}
+                    </Text>
+                    <Show when={props.working}>
+                      <Text as="p" variant="caption" role="status">
+                        {t("agentSettings.role.nextTurn")}
+                      </Text>
+                    </Show>
+                  </div>
+                </SettingsLinkGroup>
+              </Show>
               <SettingsLinkGroup inset class="agent-settings-runtime-rows" title={t("agentSettings.groups.brain")}>
                 <ProviderModelPicker
                   variant="field"
@@ -1926,6 +1967,12 @@ const HOST_DEFAULT_BUSY_MESSAGE_LABEL = {
   queue: "agentSettings.busyMessage.hostDefaultQueue",
   steer: "agentSettings.busyMessage.hostDefaultSteer",
 } as const satisfies Record<BusyMessageMode, AppTextKey>;
+
+const ROLE_DESCRIPTION = {
+  builder: "agentSettings.role.builderDescription",
+  reporter: "agentSettings.role.reporterDescription",
+  builder_reporter: "agentSettings.role.builderReporterDescription",
+} as const satisfies Record<AgentRoleMode, AppTextKey>;
 
 const ACCESS_LABEL = {
   workspace: "agentSettings.access.workspace",
