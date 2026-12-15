@@ -11,6 +11,8 @@ import { Field, Input, Textarea } from "../../form";
 import { Play, Plus, X } from "../../icons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../select";
 import { useText } from "../../text";
+import { RoutineDateField } from "../conversation/RoutineDateField";
+import { RoutineTimeField } from "../conversation/RoutineTimeField";
 
 export interface MissionDraft {
   objective: string;
@@ -178,7 +180,18 @@ export function MissionEditor(props: MissionEditorProps) {
       </fieldset>
       <div class="mission-editor-row">
         <Field label={t("mission.editor.deadline")} required>
-          <Input type="datetime-local" value={deadline()} onValueChange={setDeadline} />
+          <div class="mission-editor-deadline">
+            <RoutineDateField
+              value={deadline().slice(0, 10)}
+              today={new Date(props.now)}
+              onChange={(day) => setDeadline(`${day}T${deadline().slice(11, 16)}`)}
+            />
+            <RoutineTimeField
+              label={t("mission.editor.deadline")}
+              value={deadline().slice(11, 16)}
+              onChange={(clock) => setDeadline(`${deadline().slice(0, 10)}T${clock}`)}
+            />
+          </div>
         </Field>
         <Field label={t("mission.editor.budget")} required>
           <Select<MissionBudgetKind>

@@ -26,7 +26,7 @@ export const messages = defineMessages("mission", {
   "mission.hoursMinutes": "{hours} h {minutes} min",
   "mission.nextTurn": "Next turn {time}",
   "mission.budgetTokens": "{used} of {limit} tokens",
-  "mission.budgetPercent": "{used}% of {limit}% of plan",
+  "mission.budgetPercent": "Used {used}% · limit {limit}% of plan",
   "mission.turns": { one: "{count} turn", other: "{count} turns" },
   "mission.ended.done": "All criteria closed with evidence.",
   "mission.ended.stopped": "You stopped this mission.",

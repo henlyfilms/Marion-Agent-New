@@ -90,6 +90,13 @@
   opacity: 0;
 }
 
+.image-lightbox-strip.image-lightbox-chrome {
+  animation-name: image-lightbox-strip-in;
+  transition:
+    opacity var(--marion-duration-fast) var(--marion-ease-out),
+    translate var(--marion-duration-fast) var(--marion-ease-out);
+}
+
 .image-lightbox-toolbar {
   display: flex;
   min-width: 0;
@@ -243,6 +250,10 @@
   direction: ltr;
 }
 
+.image-lightbox[data-closing] .image-lightbox-strip {
+  translate: 0 var(--marion-pop-distance);
+}
+
 .image-lightbox-thumb {
   flex: none;
   width: var(--marion-control-xl);
@@ -291,6 +302,13 @@
 @keyframes image-lightbox-fade-in {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes image-lightbox-strip-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--marion-pop-distance);
   }
 }
 

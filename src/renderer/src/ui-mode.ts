@@ -1,9 +1,8 @@
+import { UI_MODE_STORAGE_KEY, type UiMode } from "@marion/contracts/ui-mode";
 import { flush } from "solid-js";
 import type { WindowPage } from "./features/window/window-page-context";
 
-export type UiMode = "simple" | "advanced";
-
-export const UI_MODE_STORAGE_KEY = "marion:ui-mode";
+export { UI_MODE_STORAGE_KEY, type UiMode };
 
 const ADVANCED_ONLY_PAGES: ReadonlySet<WindowPage> = new Set<WindowPage>([
   "workflows",

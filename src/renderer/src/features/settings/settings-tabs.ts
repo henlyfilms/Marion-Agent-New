@@ -330,6 +330,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: CircleArrowDown,
     group: "settings.sections.group.thisComputer",
     rows: [
+      { titleKey: "update.whatsNew.title", descriptionKey: "update.whatsNew.description" },
       { titleKey: "settings.updates.track.title", descriptionKey: "settings.updates.track.description" },
       { titleKey: "settings.updates.idleRestart.title" },
       { titleKey: "settings.updates.autoDownload.title", descriptionKey: "settings.updates.autoDownload.description" },

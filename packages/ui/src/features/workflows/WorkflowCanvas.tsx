@@ -54,7 +54,9 @@ import {
   Scan,
   Search,
   SendToBack,
+  Shapes,
   Spinner,
+  StickyNote,
   Trash2,
   Type,
   toast,
@@ -227,7 +229,6 @@ import {
   type WorkflowTemplate,
 } from "./workflow-start";
 import { type TidyUnit, tidyLayout } from "./workflow-tidy";
-import { DrawArt, ShapesArt, StickyArt } from "./workflow-tool-art";
 
 export interface WorkflowCanvasProps {
   workflow: WorkflowDetail;
@@ -1344,7 +1345,9 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
     else endFolderEdit(keep);
   };
   const paused = () => props.workflow.summary.paused === true;
-  const switcherPaused = () => (props.onSetPaused ? paused() : undefined);
+  const startsByItself = () =>
+    graph().nodes.some((node) => node.kind === "trigger" && (node.fields.trigger ?? "schedule") !== "manual");
+  const switcherPaused = () => (props.onSetPaused && (paused() || startsByItself()) ? paused() : undefined);
   const resumeAction = () => {
     const setPaused = props.readOnly ? undefined : props.onSetPaused;
     return setPaused && (() => setPaused(openId(), false));
@@ -4204,32 +4207,31 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
           <HudButton
             label={t("workflow.canvas.tool.draw")}
             keys={["P"]}
-            art="draw"
             pressed={ui.tool === "draw"}
             onClick={() => setTool("draw")}
           >
-            <DrawArt color={ui.ink} eraser={ui.draw === "eraser"} />
+            <Show when={ui.draw === "eraser"} fallback={<Pencil />}>
+              <Eraser />
+            </Show>
           </HudButton>
           <Show when={allows("note")}>
             <HudButton
               label={t("workflow.canvas.tool.note")}
               keys={["N"]}
-              art="note"
               pressed={ui.tool === "note"}
               onClick={() => setTool("note")}
             >
-              <StickyArt tone={ui.note} />
+              <StickyNote />
             </HudButton>
           </Show>
           <Show when={allows("shape")}>
             <HudButton
               label={t("workflow.canvas.tool.shapes")}
               keys={["R"]}
-              art="shape"
               pressed={ui.tool === "shape"}
               onClick={() => setTool("shape")}
             >
-              <ShapesArt shape={ui.shape} color={ui.fill} />
+              <Shapes />
             </HudButton>
           </Show>
           <Show when={allows("text")}>

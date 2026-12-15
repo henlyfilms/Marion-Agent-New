@@ -135,7 +135,7 @@ function ProfileTiles(props: { stats: ProfileStats }) {
       },
       {
         label: t("settings.profile.tile.peakDay"),
-        value: stats.peak ? usageCompact(stats.peak.tokens) : "–",
+        value: stats.peak ? t("usage.tokensAmount", { tokens: usageCompact(stats.peak.tokens) }) : "–",
         detail: stats.peak ? dates.long(stats.peak.date) : none,
       },
       {
@@ -299,7 +299,7 @@ export function ProfileActivity(props: {
                           <li style={{ "--profile-i": String(index()) }}>
                             <AgentAvatar agent={row().agent} class="profile-ranking-avatar" />
                             <span class="profile-ranking-name">{row().agent.name}</span>
-                            <strong>{usageCompact(row().tokens)}</strong>
+                            <strong>{t("usage.tokensAmount", { tokens: usageCompact(row().tokens) })}</strong>
                           </li>
                         )}
                       </For>

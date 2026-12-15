@@ -15,7 +15,7 @@ const BUD = { width: 64, height: 22 };
 const px = (value: number) => `${value}px`;
 const ms = (spring: Spring) => spring.response * 1000;
 
-export function contentIn(element: HTMLElement, delay = 0, motion = (rest: number) => `scale(${1 - 0.04 * rest})`) {
+export function contentIn(element: HTMLElement, delay = 0, motion = (rest: number) => `translateY(${4 * rest}px)`) {
   element.animate(
     springKeyframes(ISLAND_CONTENT, (progress) => ({
       opacity: clamp(progress * 1.5, 0, 1),
@@ -111,7 +111,7 @@ export function MorphPill(props: MorphPillProps) {
         face.animate(
           [
             { opacity: 1, filter: "blur(0px)", transform: "none" },
-            { opacity: 0, filter: "blur(4px)", transform: "scale(0.96)" },
+            { opacity: 0, filter: "blur(4px)", transform: "translateY(-4px)" },
           ],
           { duration: ms(ISLAND_CLOSE) * 0.35, easing: EASE_OUT, fill: "forwards" },
         ),

@@ -1211,7 +1211,13 @@ export function LibraryPage(props: LibraryPageProps) {
                                 ref={(element) => thumbnails.set(id, element)}
                                 onClick={(event) => activate(file(), event)}
                               >
-                                <img src={pictureUrl(file()) ?? ""} alt="" loading="lazy" draggable="false" />
+                                <img
+                                  src={pictureUrl(file()) ?? ""}
+                                  alt=""
+                                  loading="lazy"
+                                  draggable="false"
+                                  data-vector={file().mimeType === "image/svg+xml" ? "" : undefined}
+                                />
                               </Button>
                             </Show>
                           }
@@ -1237,7 +1243,13 @@ export function LibraryPage(props: LibraryPageProps) {
                                   </span>
                                 }
                               >
-                                <img src={pictureUrl(file()) ?? ""} alt="" loading="lazy" draggable="false" />
+                                <img
+                                  src={pictureUrl(file()) ?? ""}
+                                  alt=""
+                                  loading="lazy"
+                                  draggable="false"
+                                  data-vector={file().mimeType === "image/svg+xml" ? "" : undefined}
+                                />
                               </Show>
                             </span>
                             <span class="library-folder-tile-name library-truncate">{file().name}</span>

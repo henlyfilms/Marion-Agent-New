@@ -270,18 +270,15 @@ export function SettingsTeamTab() {
           <For each={memories().memories}>{(memory) => memoryRow(memory)}</For>
         </ItemGroup>
       </SettingsSection>
-      <SettingsSection title={i18n.t("settings.team.skills.title")}>
+      <SettingsSection
+        data-settings-row="settings.team.skills.title"
+        title={i18n.t("settings.team.skills.title")}
+        description={i18n.t("settings.team.skills.description", {
+          count: skills().skillIds.length,
+          limit: UNIVERSAL_SKILL_LIMIT,
+        })}
+      >
         <ItemGroup class="settings-modal-card">
-          <Item data-settings-row="settings.team.skills.title" class="settings-modal-row">
-            <ItemContent>
-              <ItemDescription>
-                {i18n.t("settings.team.skills.description", {
-                  count: skills().skillIds.length,
-                  limit: UNIVERSAL_SKILL_LIMIT,
-                })}
-              </ItemDescription>
-            </ItemContent>
-          </Item>
           <Show when={library().length === 0}>
             <Item class="settings-modal-row">
               <ItemContent>

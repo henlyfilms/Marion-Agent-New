@@ -32,7 +32,12 @@
   opacity: 0.42;
 }
 
-.settings-modal-card > :is(.settings-modal-row, .ui-switch-field, .settings-agent-dock-size) [data-disabled] {
+.settings-modal-card
+  > :is(.settings-modal-row, .ui-switch-field, .settings-agent-dock-size):is(
+    [data-disabled],
+    :has(> :is(.ui-slider-field, .ui-switch)[data-disabled])
+  )
+  [data-disabled] {
   opacity: 1;
 }
 
@@ -173,4 +178,21 @@
   flex-wrap: wrap;
   gap: var(--marion-space-2);
   margin-top: var(--marion-space-1);
+}
+
+.settings-voice-language {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--marion-space-2);
+}
+
+.settings-voice-language-mark {
+  display: inline-flex;
+  width: 1.25em;
+  justify-content: center;
+}
+
+.settings-voice-language-mark > svg {
+  width: var(--marion-icon-sm);
+  height: var(--marion-icon-sm);
 }

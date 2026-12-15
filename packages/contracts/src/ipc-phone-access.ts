@@ -6,6 +6,12 @@ export const PHONE_ACCESS_LOCAL_PORT = 8791;
 
 export const PHONE_ACCESS_HTTPS_PORT = 10443;
 
+export const PHONE_UNPAIR_PATH = "/__marion/unpair";
+
+export const PHONE_ENABLE_ALERTS_EVENT = "marion-phone:enable-alerts";
+
+export const PHONE_ALERTS_CHANGED_EVENT = "marion-phone:alerts-changed";
+
 export interface PhoneShortCode {
   code: string;
   expiresAt: number;

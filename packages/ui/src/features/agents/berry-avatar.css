@@ -207,24 +207,24 @@
 @keyframes work-fx-in {
   from {
     opacity: 0;
-    transform: scale(0.88);
+    transform: translateY(3px);
   }
 
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 }
 
 @keyframes work-fx-out {
   from {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 
   to {
     opacity: 0;
-    transform: scale(1.06);
+    transform: translateY(-3px);
   }
 }
 

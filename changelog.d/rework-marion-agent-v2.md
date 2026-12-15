@@ -135,3 +135,18 @@
 - A change of the settings of a bot no longer moves its last message time in the chat list.
 - Marion Code: the side panel is a sheet in a narrow window, main buttons match Marion Agent, Settle is now Mark as done, and errors use plain words.
 - A Claude bot no longer hangs when a step ends without text. More hidden failures go to the log.
+- Marion Code: the details panel of a thread opens again beside the chat. Before, its button did nothing
+  inside Marion Agent.
+- Settings: a control that you cannot use now looks inactive, and the main buttons have the same color as in
+  the rest of the app. Notices open below the buttons at the top of a chat, not over them.
+- iPhone setup in Settings > Phone now has 5 numbered steps: install Tailscale on the iPhone, scan the code, Add to Home Screen, type the code and Allow notifications. The code sits beside the QR code.
+- On the iPhone, Settings > Phone shows that the iPhone is paired, the state of notifications with a button to turn them on, and Unpair this iPhone.
+- The iPhone pairing page has one button in the colors of the app and sits at the top of the screen.
+- On the iPhone, chats slide in and out like iPhone apps. Page titles, bot settings and Routines line up with the back button, and Usage needs less space at the top.
+- On the iPhone, a long reply quote no longer moves the chat sideways, and settings rows no longer show large empty spaces.
+- The notice about a new Claude, Codex or Gemini version hides after 10 seconds. A dot on Settings shows that
+  an update waits.
+- Search shows plain text instead of code, and says how many messages it found. The lists for / and @ are as
+  wide as the message box.
+- Usage, Stats, Sessions, Library, Workflows and Tasks: titles line up with the content, numbers say what they
+  count, pale text is easier to read, and "View daily data" works.

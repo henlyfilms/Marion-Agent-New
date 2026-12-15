@@ -66,7 +66,7 @@ function createChipMotion(chips: () => HTMLElement[]) {
           started.push(
             el.animate(
               [
-                { opacity: 0, transform: "scale(0.94)" },
+                { opacity: 0, transform: "translateY(4px)" },
                 { opacity: 1, transform: "none" },
               ],
               timing,

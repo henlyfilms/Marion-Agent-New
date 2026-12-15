@@ -2183,6 +2183,10 @@ html:not(.library-dragging)
   object-fit: cover;
 }
 
+.library-folder-tile-thumb > img[data-vector] {
+  object-fit: contain;
+}
+
 .library-folder-tile-thumb > .files-file-visual {
   width: 48px;
   height: 48px;

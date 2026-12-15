@@ -7,7 +7,16 @@ import {
   machineMetricPercent,
   machineMetricTone,
 } from "@marion/contracts/ipc";
-import { Button, buttonVariants, ChevronRight, Popover, Progress, RadialProgress } from "@marion/ui";
+import {
+  Button,
+  buttonVariants,
+  ChevronRight,
+  LabelTooltip,
+  LabelTooltipTrigger,
+  Popover,
+  Progress,
+  RadialProgress,
+} from "@marion/ui";
 import { useText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
@@ -31,33 +40,43 @@ export function UsageMachineMeter(props: UsageMachineMeterProps) {
   return (
     <Show when={known()}>
       <Popover.Root open={open()} onOpenChange={setOpen} placement="bottom" gutter={8}>
-        <Popover.Trigger
-          class={buttonVariants({ variant: "ghost", size: "sm", class: "usage-machine-trigger" })}
-          aria-label={t("usage.machine.label", {
+        <LabelTooltip
+          placement="bottom"
+          disabled={open()}
+          content={t("usage.machine.hint", {
             cpu: percentText(props.metrics, "cpu"),
             memory: percentText(props.metrics, "memory"),
           })}
         >
-          <For each={HEADER_METRICS}>
-            {(metric) => {
-              const Icon = MACHINE_METRIC_ICONS[metric];
-              return (
-                <Show when={percent(metric) !== null}>
-                  <span class="usage-machine-item" data-tone={metricTone(props.metrics, metric)}>
-                    <Icon class="usage-machine-icon" />
-                    <RadialProgress
-                      class="usage-machine-ring"
-                      aria-hidden="true"
-                      value={percent(metric) ?? 0}
-                      tone={ringTone(metricTone(props.metrics, metric))}
-                    />
-                    <span class="usage-machine-value">{percentText(props.metrics, metric)}</span>
-                  </span>
-                </Show>
-              );
-            }}
-          </For>
-        </Popover.Trigger>
+          <LabelTooltipTrigger
+            as={Popover.Trigger}
+            class={buttonVariants({ variant: "ghost", size: "sm", class: "usage-machine-trigger" })}
+            aria-label={t("usage.machine.label", {
+              cpu: percentText(props.metrics, "cpu"),
+              memory: percentText(props.metrics, "memory"),
+            })}
+          >
+            <For each={HEADER_METRICS}>
+              {(metric) => {
+                const Icon = MACHINE_METRIC_ICONS[metric];
+                return (
+                  <Show when={percent(metric) !== null}>
+                    <span class="usage-machine-item" data-tone={metricTone(props.metrics, metric)}>
+                      <Icon class="usage-machine-icon" />
+                      <RadialProgress
+                        class="usage-machine-ring"
+                        aria-hidden="true"
+                        value={percent(metric) ?? 0}
+                        tone={ringTone(metricTone(props.metrics, metric))}
+                      />
+                      <span class="usage-machine-value">{percentText(props.metrics, metric)}</span>
+                    </span>
+                  </Show>
+                );
+              }}
+            </For>
+          </LabelTooltipTrigger>
+        </LabelTooltip>
         <Popover.Portal>
           <Popover.Content class="ui-popover-menu-surface context-meter-popover usage-machine-popover">
             <header class="context-meter-header">

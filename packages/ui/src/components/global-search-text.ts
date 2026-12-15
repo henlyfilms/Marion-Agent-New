@@ -1,3 +1,5 @@
+import { stripMarkdownPreview } from "../features/sidebar/sidebar-preview-text";
+
 export interface MatchPart {
   text: string;
   match: boolean;
@@ -37,4 +39,27 @@ export function snippetAround(text: string, query: string, lead = 32): string {
   const wordStart = text.indexOf(" ", start);
   const from = wordStart >= 0 && wordStart < index ? wordStart + 1 : start;
   return `…${text.slice(from)}`;
+}
+
+const HTML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+export function plainSearchText(text: string): string {
+  return stripMarkdownPreview(
+    text
+      .replace(/```[^\n`]*\n?([\s\S]*?)```/gu, " $1 ")
+      .replace(/```[^\n`]*\n?/gu, " ")
+      .replace(/<\/?[a-zA-Z][^<>]*>/gu, " ")
+      .replace(/^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-*:?\s*$/gmu, " ")
+      .replace(/\s*\|\s*/gu, " ")
+      .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/gu, (_, name: string) =>
+        name === "#39" ? "'" : (HTML_ENTITIES[name] ?? ""),
+      ),
+  );
 }

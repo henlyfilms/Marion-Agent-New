@@ -551,7 +551,7 @@ const Settings = createSimpleContext({
               notificationPreview: preference.messagePreview,
             }));
           }),
-        platform.chatWindow
+        platform.chatWindow || document.documentElement.dataset.marionPhone !== undefined
           ? Promise.resolve()
           : settingsPort()
               .dynamicIsland.getPreference()

@@ -722,10 +722,13 @@
 .composer-editor-placeholder {
   position: absolute;
   top: 2px;
-  inset-inline-start: 4px;
+  inset-inline: 4px 0;
+  overflow: hidden;
   color: var(--marion-text-muted);
   font-size: var(--marion-text-lg);
   line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   pointer-events: none;
   user-select: none;
 }
@@ -826,6 +829,8 @@
 }
 
 .composer-wrap > .mention-picker {
+  right: anchor(--composer-stack right);
+  left: anchor(--composer-stack left);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;

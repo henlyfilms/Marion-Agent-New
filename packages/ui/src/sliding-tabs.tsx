@@ -1,6 +1,6 @@
 import { useTabsContext } from "@kobalte/core/tabs";
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { omit, onCleanup } from "solid-js";
+import { createEffect, omit, onCleanup } from "solid-js";
 import { Tabs } from "./complex";
 import { cx } from "./utils";
 
@@ -15,29 +15,85 @@ function SlidingTabsRoot(props: SlidingTabsRootProps) {
   return <Tabs.Root {...others} activationMode={props.activationMode ?? "automatic"} orientation="horizontal" />;
 }
 
-function SlidingTabsList(props: SlidingTabsListProps) {
-  const others = omit(props, "class", "children");
-  let indicator: HTMLDivElement | undefined;
+function SlidingTabsPill() {
+  const context = useTabsContext();
+  let pill: HTMLDivElement | undefined;
   let readyFrame: number | undefined;
+  let settleFrame: number | undefined;
   let disposed = false;
+
+  const place = (instant: boolean) => {
+    const tab = context.selectedTab();
+    if (!pill || !tab) return;
+    if (instant) {
+      pill.setAttribute("data-resizing", "");
+      if (settleFrame !== undefined) window.cancelAnimationFrame(settleFrame);
+      settleFrame = window.requestAnimationFrame(() => {
+        settleFrame = undefined;
+        pill?.removeAttribute("data-resizing");
+      });
+    }
+    pill.style.transform = `translateX(${tab.offsetLeft}px)`;
+    pill.style.width = `${tab.offsetWidth}px`;
+  };
+
+  const resize = new ResizeObserver(() => place(true));
+  const observeTabs = (list: Element) => {
+    resize.disconnect();
+    resize.observe(list);
+    for (const child of list.children) resize.observe(child);
+  };
+  const mutation = new MutationObserver((records) => {
+    const list = records[0]?.target;
+    if (list instanceof Element) observeTabs(list);
+    place(true);
+  });
+
+  createEffect(
+    () => context.selectedTab(),
+    () => place(false),
+  );
 
   queueMicrotask(() => {
     if (disposed) return;
+    const list = pill?.parentElement;
+    if (list) {
+      observeTabs(list);
+      mutation.observe(list, { childList: true });
+    }
+    place(true);
     readyFrame = window.requestAnimationFrame(() => {
-      if (!indicator) return;
-      void indicator.offsetWidth;
-      indicator.removeAttribute("data-initializing");
+      if (!pill) return;
+      void pill.offsetWidth;
+      pill.removeAttribute("data-initializing");
     });
   });
 
   onCleanup(() => {
     disposed = true;
+    resize.disconnect();
+    mutation.disconnect();
     if (readyFrame !== undefined) window.cancelAnimationFrame(readyFrame);
+    if (settleFrame !== undefined) window.cancelAnimationFrame(settleFrame);
   });
 
   return (
+    <div
+      ref={pill}
+      role="presentation"
+      class="ui-sliding-tabs-pill"
+      data-orientation={context.orientation()}
+      data-initializing=""
+    />
+  );
+}
+
+function SlidingTabsList(props: SlidingTabsListProps) {
+  const others = omit(props, "class", "children");
+
+  return (
     <Tabs.List {...others} class={cx("ui-sliding-tabs", props.class)}>
-      <Tabs.Indicator ref={indicator} class="ui-sliding-tabs-pill" data-initializing="" />
+      <SlidingTabsPill />
       {props.children}
     </Tabs.List>
   );

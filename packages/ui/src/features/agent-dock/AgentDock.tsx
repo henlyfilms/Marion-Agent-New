@@ -366,12 +366,12 @@ export function AgentDock(props: AgentDockProps) {
   const [pointerOn, setPointerOn] = createSignal(false);
   const windowMotion = useAmbientMotion();
   const ambientMotion = () => windowMotion() && (pointerOn() || dragging() || state.open !== null);
-  const seatMotion = new Map<string, { y: Spring; scale: Spring }>();
+  const seatMotion = new Map<string, { y: Spring; presence: Spring }>();
 
   function seatSprings(id: string, y = PANEL_HEIGHT / 2) {
     let entry = seatMotion.get(id);
     if (!entry) {
-      entry = { y: motion.spring(y, WOBBLY), scale: motion.spring(1, WOBBLY) };
+      entry = { y: motion.spring(y, WOBBLY), presence: motion.spring(1, WOBBLY) };
       seatMotion.set(id, entry);
     }
     return entry;
@@ -380,9 +380,11 @@ export function AgentDock(props: AgentDockProps) {
     seatSprings(id, seatCenterY(index, initialCount));
   });
 
-  function placeSeat(element: HTMLElement, springs: { y: Spring; scale: Spring }) {
+  function placeSeat(element: HTMLElement, springs: { y: Spring; presence: Spring }) {
     const y = springs.y.value - SEAT / 2 - seatViewTop(dockH.value);
-    element.style.transform = `translateY(${y}px) scale(${Math.max(0, springs.scale.value)})`;
+    const presence = Math.min(1, Math.max(0, springs.presence.value));
+    element.style.transform = `translateY(${y + 6 * (1 - presence)}px)`;
+    element.style.opacity = `${presence}`;
   }
 
   function maxScroll(count: number) {
@@ -555,7 +557,7 @@ export function AgentDock(props: AgentDockProps) {
 
     const reveal = Math.min(1, Math.max(0, (Math.min(px, py) - 0.86) / 0.14));
     panelContent.style.opacity = `${reveal}`;
-    panelContent.style.transform = `scale(${0.96 + 0.04 * reveal})`;
+    panelContent.style.transform = `translateY(${4 * (1 - reveal)}px)`;
 
     const neckOpen = Math.max(0, Math.min(neckSize.value, free));
     neck.setAttribute("d", neckPath(neckCenterInBand(neckY.value, neckOpen, height, pull), neckOpen));
@@ -866,9 +868,9 @@ export function AgentDock(props: AgentDockProps) {
     dropR.to(SEAT / 2);
     dropX.to(SEAT_CENTER_X, () => dropR.to(0));
     dropY.to(targetY - scroll);
-    springs.scale.jump(0);
+    springs.presence.jump(0);
     window.setTimeout(() => {
-      springs.scale.to(1);
+      springs.presence.to(1);
       motion.kick();
     }, 260);
     layout(seats);
@@ -880,7 +882,7 @@ export function AgentDock(props: AgentDockProps) {
     seatMotion.delete(id);
     if (!springs) return;
     motion.drop(springs.y);
-    motion.drop(springs.scale);
+    motion.drop(springs.presence);
   }
 
   function takeAgent(id: string) {
@@ -902,7 +904,7 @@ export function AgentDock(props: AgentDockProps) {
     dropR.jump(SEAT / 2);
     dropX.to(DOCK_LEFT - 110);
     dropR.to(0);
-    springs.scale.to(0, finish);
+    springs.presence.to(0, finish);
     motion.kick();
   }
 
@@ -915,7 +917,7 @@ export function AgentDock(props: AgentDockProps) {
     }
     seats.forEach((id, index) => {
       const springs = seatSprings(id, seatCenterY(index, seats.length));
-      springs.scale.jump(1);
+      springs.presence.jump(1);
     });
     setState((draft) => {
       draft.seats = [...seats];

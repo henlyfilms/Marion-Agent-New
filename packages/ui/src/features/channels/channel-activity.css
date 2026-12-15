@@ -20,7 +20,7 @@
 .channel-activity-faces .channel-activity-face-leaving {
   margin-inline-end: calc(-1 * var(--marion-space-6));
   opacity: 0;
-  transform: translateY(4px) scale(0.6);
+  transform: translateY(4px);
 }
 @media (prefers-reduced-motion: reduce) {
   .channel-activity-faces .agent-activity-avatar {

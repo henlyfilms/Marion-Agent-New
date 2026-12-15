@@ -22,7 +22,7 @@ export const messages = defineMessages("stats", {
   "stats.kpi.streakKeep": "Send a message today to keep it · best {best}",
   "stats.kpi.streakNone": "Send a message to start a streak",
   "stats.kpi.streakAgain": "Best {best} · send a message to start again",
-  "stats.kpi.tokens": "Tokens",
+  "stats.kpi.tokens": "Tokens, with cache",
   "stats.kpi.tokensDetail": "{input} in · {output} out",
   "stats.kpi.messages": "Messages sent",
   "stats.kpi.messagesDetail": "{chats} · {total} in all",

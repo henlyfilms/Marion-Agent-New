@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 import { Cloud, Monitor } from "../../icons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../select";
 import { useText } from "../../text";
+import { LabelTooltip, LabelTooltipTrigger } from "../../tooltip";
 import { cx } from "../../utils";
 
 interface BuilderLocationOption {
@@ -57,23 +58,26 @@ export function BuilderLocationSelect(props: BuilderLocationSelectProps) {
         </SelectItem>
       )}
     >
-      <SelectTrigger
-        size="sm"
-        indicator="chevron"
-        class={cx("builder-location-trigger", props.triggerClass)}
-        data-location={props.value}
-        aria-label={t("chat.builderLocation.label")}
-        title={`${t("chat.builderLocation.label")}: ${selected()?.detail ?? ""}`}
-      >
-        <SelectValue<BuilderLocationOption>>
-          {(state) => (
-            <span class="builder-location-value">
-              <LocationIcon location={state.selectedOption()?.id ?? props.value} />
-              <span class="builder-location-label">{state.selectedOption()?.name ?? selected()?.name}</span>
-            </span>
-          )}
-        </SelectValue>
-      </SelectTrigger>
+      <LabelTooltip content={selected()?.detail ?? t("chat.builderLocation.label")}>
+        <LabelTooltipTrigger as="span" class="builder-location-tip">
+          <SelectTrigger
+            size="sm"
+            indicator="chevron"
+            class={cx("builder-location-trigger", props.triggerClass)}
+            data-location={props.value}
+            aria-label={t("chat.builderLocation.labelValue", { name: selected()?.name ?? "" })}
+          >
+            <SelectValue<BuilderLocationOption>>
+              {(state) => (
+                <span class="builder-location-value">
+                  <LocationIcon location={state.selectedOption()?.id ?? props.value} />
+                  <span class="builder-location-label">{state.selectedOption()?.name ?? selected()?.name}</span>
+                </span>
+              )}
+            </SelectValue>
+          </SelectTrigger>
+        </LabelTooltipTrigger>
+      </LabelTooltip>
       <SelectContent />
     </Select>
   );

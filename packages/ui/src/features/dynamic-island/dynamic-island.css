@@ -250,7 +250,7 @@
   pointer-events: none;
   opacity: 0;
   filter: none;
-  transform: scale(0.92);
+  transform: translateY(-2px);
   transition-duration: var(--marion-duration-island-content-exit);
   transition-timing-function: var(--dynamic-island-shared-ease);
 }
@@ -304,7 +304,7 @@
   .dynamic-island-ear-content {
   opacity: 0;
   filter: none;
-  transform: scale(0.92);
+  transform: translateY(-2px);
   transition-duration:
     var(--marion-duration-normal), var(--marion-duration-island-content-exit),
     var(--marion-duration-island-content-exit);

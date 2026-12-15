@@ -99,7 +99,7 @@
 }
 
 .plan-limits-card-summary[data-tone="warning"] {
-  color: var(--marion-warning);
+  color: var(--marion-warning-text);
 }
 
 .plan-limits-provider-logo {
@@ -124,7 +124,7 @@
 }
 
 .plan-limits-card-summary[data-tone="critical"] {
-  color: var(--marion-danger);
+  color: var(--marion-danger-text);
 }
 
 .plan-limits-card-empty {
@@ -154,16 +154,12 @@
 }
 
 .plan-limits-window-label {
-  display: grid;
   min-width: 0;
+  overflow: hidden;
   color: var(--marion-text-primary);
   font-weight: var(--marion-weight-medium);
-}
-
-.plan-limits-window-group {
-  color: var(--marion-text-muted);
-  font-size: var(--marion-text-xs);
-  font-weight: var(--marion-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .plan-limits-window-values {

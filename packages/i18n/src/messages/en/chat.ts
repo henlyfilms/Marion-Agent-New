@@ -98,6 +98,7 @@ export const messages = defineMessages("chat", {
   "chat.workRun.location.localDetail": "This Builder runs on this Mac",
   "chat.workRun.location.cloudDetail": "This Builder runs in the cloud on claude.ai",
   "chat.builderLocation.label": "Builder location",
+  "chat.builderLocation.labelValue": "Builder location: {name}",
   "chat.builderLocation.local": "Local",
   "chat.builderLocation.cloud": "Cloud",
   "chat.builderLocation.localDetail": "Builders run on this Mac",

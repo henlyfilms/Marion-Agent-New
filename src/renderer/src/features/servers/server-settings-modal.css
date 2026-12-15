@@ -243,7 +243,7 @@
   from {
     opacity: 0;
     filter: blur(4px);
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(10px);
   }
 }
 

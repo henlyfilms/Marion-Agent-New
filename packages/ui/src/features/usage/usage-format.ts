@@ -48,10 +48,11 @@ export function usageCost(value: number | null, text: UsageText = currentText())
         maximumFractionDigits: value > 0 && value < 0.01 ? Math.min(12, -Math.floor(Math.log10(value)) + 1) : 2,
       });
 }
-export function usageAxisCost(value: number, text: UsageText = currentText()): string {
-  return Math.abs(value) >= 1000
-    ? text.format.currencyUsd(value, { notation: "compact", maximumFractionDigits: 1 })
-    : usageCost(value, text);
+export function usageAxisCost(value: number, top: number, text: UsageText = currentText()): string {
+  if (Math.abs(value) >= 1000) return text.format.currencyUsd(value, { notation: "compact", maximumFractionDigits: 1 });
+  const step = Math.abs(top) / 4;
+  const digits = step > 0 && step < 1 ? Math.min(12, Math.max(2, Math.ceil(-Math.log10(step)) + 1)) : 2;
+  return text.format.currencyUsd(value, { minimumFractionDigits: 2, maximumFractionDigits: digits });
 }
 export function usageExactCost(value: number | null, text: UsageText = currentText()): string {
   return value === null

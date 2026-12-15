@@ -29,7 +29,6 @@ export function HudButton(props: {
   keys?: readonly string[] | undefined;
   pressed?: boolean | undefined;
   disabled?: boolean | undefined;
-  art?: "draw" | "note" | "shape" | undefined;
   onClick: () => void;
   children: JSX.Element;
 }) {
@@ -40,7 +39,6 @@ export function HudButton(props: {
         variant="ghost"
         size="icon-sm"
         class="wfn-hud-tool"
-        data-art={props.art}
         aria-label={props.label}
         aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
         disabled={props.disabled ?? false}

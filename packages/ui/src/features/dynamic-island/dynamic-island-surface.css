@@ -101,7 +101,7 @@
 .marion-dynamic-island-transition-root[data-mode-transitioning="true"]
   .dynamic-island-mode-swap[data-island-mode-slot="expanded"]
   > .dynamic-island-mode-layer[data-island-mode-layer="incoming"] {
-  transform: scale(0.965);
+  transform: translateY(4px);
 }
 
 .marion-dynamic-island-transition-root[data-mode-transitioning="true"]
@@ -226,14 +226,12 @@
 @keyframes dynamic-island-greeting-pop {
   from {
     opacity: 0.9;
-    scale: 0.98;
-    rotate: -1deg;
+    translate: 0 2px;
   }
 
   to {
     opacity: 1;
-    scale: 1;
-    rotate: 0deg;
+    translate: 0 0;
   }
 }
 
@@ -245,13 +243,13 @@
   opacity: 0;
   transition:
     opacity 600ms var(--marion-ease-in-out),
-    scale 650ms var(--marion-ease-in-out),
+    translate 650ms var(--marion-ease-in-out),
     filter 600ms var(--marion-ease-in-out);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .dynamic-island-surface-idle-greeting-layer:not([data-active]) {
-    scale: 0.88;
+    translate: 0 4px;
     filter: blur(2px);
   }
 }
@@ -923,7 +921,7 @@ div.dynamic-island-surface-context-line span {
   from {
     opacity: 0;
     filter: blur(var(--text-swap-blur));
-    transform: translateY(calc(var(--text-swap-translate-y) * -1)) scale(0.98);
+    transform: translateY(calc(var(--text-swap-translate-y) * -1));
   }
 
   to {
@@ -937,7 +935,7 @@ div.dynamic-island-surface-context-line span {
   from {
     opacity: 0;
     filter: blur(var(--text-swap-blur));
-    transform: translateY(var(--text-swap-translate-y)) scale(0.98);
+    transform: translateY(var(--text-swap-translate-y));
   }
 
   to {

@@ -176,7 +176,9 @@ export function AccountUsageWindowList(props: { windows: readonly AccountUsageWi
                     : undefined
                 }
               >
-                {formatUsageResetIn(usageWindow.resetsAt, props.now, text)}
+                <Show when={formatUsageResetIn(usageWindow.resetsAt, props.now, text)}>
+                  {(when) => t("account.usage.resetsIn", { when: when() })}
+                </Show>
               </span>
             </span>
           </>

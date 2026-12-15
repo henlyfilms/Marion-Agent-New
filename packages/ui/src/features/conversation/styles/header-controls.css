@@ -309,7 +309,7 @@
 @keyframes provider-model-mark-in {
   from {
     opacity: 0;
-    scale: 0.6;
+    translate: 0 4px;
     filter: blur(2px);
   }
 }
@@ -989,6 +989,11 @@
   flex: 0 0 auto;
   align-items: center;
   width: auto;
+}
+
+.builder-location-tip {
+  display: inline-flex;
+  min-width: 0;
 }
 
 .builder-location-value {

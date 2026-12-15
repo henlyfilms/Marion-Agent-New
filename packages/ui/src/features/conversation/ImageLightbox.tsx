@@ -316,7 +316,7 @@ const isCopyKey = (event: KeyboardEvent) => {
 };
 
 const FADE_KEYFRAMES: Keyframe[] = [
-  { opacity: 0, transform: "scale(0.96)" },
+  { opacity: 0, transform: "translateY(4px)" },
   { opacity: 1, transform: "none" },
 ];
 

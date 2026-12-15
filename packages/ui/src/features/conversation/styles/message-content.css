@@ -416,7 +416,7 @@
   align-items: center;
   overflow: hidden;
   opacity: 0;
-  transform: scale(0.88);
+  transform: translateX(-4px);
   transition:
     max-width var(--marion-duration-overlay) cubic-bezier(0.23, 1, 0.32, 1),
     opacity var(--marion-duration-overlay) cubic-bezier(0.23, 1, 0.32, 1),
@@ -426,7 +426,7 @@
 .selection-actions-send-shell-visible {
   max-width: 30px;
   opacity: 1;
-  transform: scale(1);
+  transform: none;
 }
 
 .selection-actions-control,
@@ -811,17 +811,17 @@
   place-items: center;
   opacity: 0;
   filter: blur(4px);
-  scale: 0.25;
+  translate: 0 4px;
   transition:
     opacity var(--marion-duration-slow) var(--marion-ease-out),
     filter var(--marion-duration-slow) var(--marion-ease-out),
-    scale var(--marion-duration-slow) var(--marion-ease-out);
+    translate var(--marion-duration-slow) var(--marion-ease-out);
 }
 
 .message-code-copy-icons > span[data-visible="true"] {
   opacity: 1;
   filter: blur(0);
-  scale: 1;
+  translate: 0 0;
 }
 
 .message-code-copy-icons svg {

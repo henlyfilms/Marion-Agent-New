@@ -1,5 +1,6 @@
 import { createSignal, untrack } from "solid-js";
 
+const BELOW_HEADER_OFFSET = 52;
 const TOAST_EDGE_OFFSET = 24;
 
 const [heldPages, setHeldPages] = createSignal(0);
@@ -8,6 +9,7 @@ const [pageInsets, setPageInsets] = createSignal<ReadonlyMap<symbol, number>>(ne
 export const nativeBrowserPageShown = () => heldPages() > 0;
 
 export const nativeBrowserPageToastOffset = () => ({
+  top: BELOW_HEADER_OFFSET,
   right: TOAST_EDGE_OFFSET + Math.max(0, ...pageInsets().values()),
 });
 

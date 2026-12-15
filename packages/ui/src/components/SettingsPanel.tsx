@@ -194,7 +194,7 @@ export function SettingsLinkRow(props: SettingsLinkRowProps): JSX.Element {
         <Show when={props.icon}>
           <span class="settings-link-icon">{props.icon}</span>
         </Show>
-        <span class="settings-link-text ui-text-truncate">{props.label}</span>
+        <span class="settings-link-text settings-link-name">{props.label}</span>
       </span>
       <span class="settings-link-value">
         <Show when={typeof value() === "string"} fallback={value()}>

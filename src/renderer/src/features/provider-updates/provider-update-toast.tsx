@@ -6,6 +6,7 @@ import {
   type ProviderUpdate,
   type ProviderUpdatePresentation,
   presentProviderUpdate,
+  providerUpdateNoticeDuration,
 } from "@marion/ui/features/provider-updates/provider-update";
 import { currentText } from "@marion/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -139,6 +140,7 @@ interface LiveProviderUpdateToast {
   present: (update: ProviderUpdate) => void;
   setAct: (act: () => void) => void;
   setOffer: (version: string | null) => void;
+  setDuration: (duration: number) => void;
 }
 
 const liveToasts = new Map<AgentProviderId, LiveProviderUpdateToast>();
@@ -172,6 +174,13 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
       const [expanded, setExpanded] = createSignal(false);
       let act = (): void => {};
       let offered: string | null = null;
+      let duration = PERSISTENT;
+      const title = () => {
+        clamped();
+        expanded();
+        layout();
+        return untrack(current).title;
+      };
 
       const live: LiveProviderUpdateToast = {
         present: (nextUpdate) => {
@@ -186,6 +195,11 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
         setOffer: (version) => {
           offered = version;
         },
+        setDuration: (next) => {
+          if (next === duration || liveToasts.get(provider) !== live) return;
+          duration = next;
+          toast(title, { id: toastId(provider), duration });
+        },
       };
       liveToasts.set(provider, live);
       disposers.set(provider, dispose);
@@ -193,12 +207,7 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
       return {
         live,
         offeredVersion: () => offered,
-        title: () => {
-          clamped();
-          expanded();
-          layout();
-          return untrack(current).title;
-        },
+        title,
         icon: providerIcon(provider),
         description: (
           <ProviderUpdateDetail
@@ -219,6 +228,12 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
     }),
   );
 
+  const close = (): void => {
+    if (liveToasts.get(provider) !== parts.live) return;
+    const closed = parts.offeredVersion();
+    if (closed) closedOffers.set(provider, closed);
+    releaseProviderUpdateToast(provider);
+  };
   toast(parts.title, {
     id: toastId(provider),
     class: "provider-update-toast",
@@ -226,12 +241,8 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
     description: parts.description,
     action: { label: parts.label, onClick: parts.onClick },
     duration: PERSISTENT,
-    onDismiss: () => {
-      if (liveToasts.get(provider) !== parts.live) return;
-      const closed = parts.offeredVersion();
-      if (closed) closedOffers.set(provider, closed);
-      releaseProviderUpdateToast(provider);
-    },
+    onDismiss: close,
+    onAutoClose: close,
   });
 
   return parts.live;
@@ -246,6 +257,7 @@ export function showProviderUpdateToast(update: ProviderUpdate, onUpdate: () => 
   live.present(update);
   live.setAct(onUpdate);
   live.setOffer(presentation.updatable ? update.availableVersion : null);
+  live.setDuration(providerUpdateNoticeDuration(presentation));
 }
 
 export function providerUpdateOfferClosed(provider: AgentProviderId, availableVersion: string | null): boolean {
@@ -264,6 +276,7 @@ export function reportProviderUpdateToast(update: ProviderUpdate, onRetry: () =>
   live.present(update);
   live.setAct(onRetry);
   live.setOffer(presentation.updatable ? update.availableVersion : null);
+  live.setDuration(providerUpdateNoticeDuration(presentation));
 
   const timer = dismissTimers.get(update.provider);
   if (timer !== undefined) window.clearTimeout(timer);

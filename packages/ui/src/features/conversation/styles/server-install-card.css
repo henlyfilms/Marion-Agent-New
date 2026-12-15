@@ -130,18 +130,18 @@
 @keyframes server-install-pop-out {
   30% {
     opacity: 1;
-    transform: translateY(-3px) scale(1.06);
+    transform: translateY(-3px);
   }
   100% {
     opacity: 0;
-    transform: scale(0.4);
+    transform: translateY(-4px);
   }
 }
 
 @keyframes server-install-pop-in {
   from {
     opacity: 0;
-    transform: scale(0.3);
+    transform: translateY(4px);
   }
 }
 
@@ -155,13 +155,14 @@
 @keyframes server-install-settle {
   from {
     opacity: 0.7;
-    transform: scale(0.92);
+    transform: translateY(3px);
   }
 }
 
 @keyframes server-install-badge-in {
   from {
-    transform: scale(0);
+    opacity: 0;
+    transform: translateY(3px);
   }
 }
 

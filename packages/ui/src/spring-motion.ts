@@ -33,11 +33,10 @@ export function springKeyframes(spring: Spring, frame: (progress: number) => Key
   });
 }
 
-export function computedScale(transform: string): number {
-  if (!transform || transform === "none") return 1;
-  const match = transform.match(/^matrix\(([^,]+)/);
-  const scale = Number.parseFloat(match?.[1] ?? "");
-  return Number.isFinite(scale) ? scale : 1;
+export function computedShift(transform: string): number {
+  if (!transform || transform === "none") return 0;
+  const shift = new DOMMatrixReadOnly(transform).m42;
+  return Number.isFinite(shift) ? shift : 0;
 }
 
 export function computedBlur(filter: string): number {

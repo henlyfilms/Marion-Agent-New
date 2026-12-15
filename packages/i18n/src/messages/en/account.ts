@@ -21,6 +21,7 @@ export const messages = defineMessages("account", {
   "account.usage.row.window": "{window} {percent}% left",
   "account.usage.row.resets": "resets {time}",
   "account.usage.resetsAt": "Resets {time}",
+  "account.usage.resetsIn": "Resets in {when}",
   "account.usage.resetIn.minutes": "{minutes}m",
   "account.usage.resetIn.hours": "{hours}h {minutes}m",
   "account.usage.resetIn.days": "{days}d {hours}h",

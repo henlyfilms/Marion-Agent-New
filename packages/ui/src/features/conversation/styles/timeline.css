@@ -370,7 +370,7 @@
 @keyframes unread-divider-badge-in {
   from {
     opacity: 0;
-    transform: scale(0.9);
+    transform: translateY(3px);
     filter: blur(2px);
   }
 }

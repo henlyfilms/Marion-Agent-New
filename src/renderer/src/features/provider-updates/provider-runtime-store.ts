@@ -13,6 +13,7 @@ import {
   type ProviderUpdate,
   providerUpdateAvailable,
   providerUpdatesToAnnounce,
+  providerUpdatesWaiting,
 } from "@marion/ui/features/provider-updates/provider-update";
 import { currentText } from "@marion/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
@@ -323,6 +324,7 @@ export function createProviderRuntimeStore(
     providerAvailableVersions: () =>
       Object.fromEntries(PROVIDERS.map((provider) => [provider, providerUpdate(provider).availableVersion])),
     providerRuntimeDownloadsAvailable: () => Boolean(api()),
+    waitingProviderUpdates: () => providerUpdatesWaiting(PROVIDERS.map((provider) => providerUpdate(provider))),
     applyProviderRuntimeSnapshot,
     refreshProviderRuntimes,
     startProviderUpdate,

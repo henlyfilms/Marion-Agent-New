@@ -742,7 +742,7 @@ textarea {
 @keyframes sidebar-server-mark-in {
   from {
     opacity: 0;
-    scale: 0.6;
+    translate: 0 4px;
     filter: blur(2px);
   }
 }
@@ -2127,7 +2127,7 @@ textarea {
 @keyframes sidebar-reply-in {
   from {
     opacity: 0;
-    transform: scale(0.55);
+    transform: translateY(4px);
   }
 }
 
@@ -2463,7 +2463,7 @@ textarea {
   padding: var(--marion-space-2);
   gap: var(--marion-space-2);
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translateY(0);
   transform-origin: var(--kb-popover-content-transform-origin);
   transition:
     opacity var(--marion-duration-fast) ease,
@@ -2471,7 +2471,7 @@ textarea {
 
   @starting-style {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
+    transform: translateY(4px);
   }
 }
 

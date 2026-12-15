@@ -283,11 +283,6 @@
   line-height: var(--marion-leading-lg);
 }
 
-.settings-modal :where(.ui-button-variant-default) {
-  background: var(--marion-accent);
-  color: var(--marion-text-on-accent);
-}
-
 .settings-modal :where(.ui-button-variant-outline, .ui-button-variant-secondary) {
   background: var(--marion-bg-surface-raised);
 }
@@ -306,10 +301,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .settings-modal :where(.ui-button-variant-default):hover:not(:disabled):not([data-disabled]) {
-    background: var(--marion-accent-hover);
-  }
-
   .settings-modal :where(.ui-button-variant-destructive):hover:not(:disabled):not([data-disabled]) {
     background: var(--marion-danger-hover);
     color: var(--marion-text-on-accent);
@@ -426,20 +417,6 @@
 .provider-picker-embedded .provider-picker-install,
 .provider-picker-embedded .provider-picker-custom-count {
   margin-inline-end: 0;
-}
-
-.settings-modal .ui-button-variant-default.provider-picker-install:not(.provider-picker-connect) {
-  background: var(--marion-surface-light);
-  color: var(--marion-text-on-light);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .settings-modal
-    .ui-button-variant-default.provider-picker-install:not(.provider-picker-connect):hover:not(:disabled):not(
-      [data-disabled]
-    ) {
-    background: color-mix(in srgb, var(--marion-surface-light) 82%, transparent);
-  }
 }
 
 .provider-picker-embedded .provider-picker-option:hover:not(.provider-picker-option-unavailable),
@@ -774,6 +751,10 @@
   .app-settings-modal-shell .settings-modal-row.ui-item {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .app-settings-modal-shell .settings-modal-card > .settings-modal-row.ui-item > .ui-item-content {
+    flex: 0 0 auto;
   }
 
   .app-settings-modal-shell .settings-modal-row .ui-item-actions,
