@@ -34,13 +34,19 @@ export class ThreadHostLaunchOptionsError extends Schema.TaggedError<ThreadHostL
   }
 }
 
-const OptionsJson = Schema.fromJsonString(OrchestrationV2ThreadHostLaunchOptions);
+export const StoredThreadHostLaunchOptions = Schema.Struct({
+  ...OrchestrationV2ThreadHostLaunchOptions.fields,
+  sessionDirectory: Schema.optionalKey(Schema.String),
+});
+
+const OptionsJson = Schema.fromJsonString(StoredThreadHostLaunchOptions);
 const encodeOptionsJson = Schema.encodeEffect(OptionsJson);
 const decodeOptionsJson = Schema.decodeUnknownEffect(OptionsJson);
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-type HostOptions = OrchestrationV2ThreadHostLaunchOptions;
+export type StoredThreadHostLaunchOptions = typeof StoredThreadHostLaunchOptions.Type;
+type HostOptions = StoredThreadHostLaunchOptions;
 
 export class ThreadHostLaunchOptionsStore extends Context.Service<
   ThreadHostLaunchOptionsStore,
@@ -59,7 +65,8 @@ export class ThreadHostLaunchOptionsStore extends Context.Service<
 export const isEmptyHostLaunchOptions = (options: HostOptions): boolean =>
   Object.keys(options.mcpServers ?? {}).length === 0 &&
   (options.additionalDirectories ?? []).length === 0 &&
-  options.compactionWindowTokens === undefined;
+  options.compactionWindowTokens === undefined &&
+  options.sessionDirectory === undefined;
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -100,21 +107,41 @@ const make = Effect.gen(function* () {
         options.mcpServers === undefined
           ? undefined
           : planThreadMcpServerSecrets(threadId, options.mcpServers);
-      for (const write of plan?.writes ?? []) {
-        yield* secretStore.set(write.secretName, textEncoder.encode(write.value));
-      }
-      const stored: HostOptions = {
-        ...options,
-        ...(plan === undefined ? {} : { mcpServers: plan.servers }),
-      };
-      const json = yield* encodeOptionsJson(stored);
-      const now = DateTime.formatIso(yield* DateTime.now);
-      yield* sql`
-        INSERT INTO thread_host_launch_options (thread_id, options_json, updated_at)
-        VALUES (${threadId}, ${json}, ${now})
-        ON CONFLICT (thread_id)
-        DO UPDATE SET options_json = excluded.options_json, updated_at = excluded.updated_at
-      `;
+      const previousSet = new Set(previousNames);
+      const added = (plan?.writes ?? [])
+        .map((write) => write.secretName)
+        .filter((name) => !previousSet.has(name));
+      yield* Effect.gen(function* () {
+        for (const write of plan?.writes ?? []) {
+          yield* secretStore.set(write.secretName, textEncoder.encode(write.value));
+        }
+        const stored: HostOptions = {
+          ...options,
+          ...(plan === undefined ? {} : { mcpServers: plan.servers }),
+        };
+        const json = yield* encodeOptionsJson(stored);
+        const now = DateTime.formatIso(yield* DateTime.now);
+        yield* sql`
+          INSERT INTO thread_host_launch_options (thread_id, options_json, updated_at)
+          VALUES (${threadId}, ${json}, ${now})
+          ON CONFLICT (thread_id)
+          DO UPDATE SET options_json = excluded.options_json, updated_at = excluded.updated_at
+        `;
+      }).pipe(
+        Effect.onError(() =>
+          removeSecrets(added).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logError(
+                "Could not remove the secrets of host launch options that were not saved.",
+                {
+                  threadId,
+                  cause,
+                },
+              ),
+            ),
+          ),
+        ),
+      );
       const kept = new Set(plan?.secretNames ?? []);
       yield* removeSecrets(previousNames.filter((name) => !kept.has(name)));
     },
@@ -267,5 +294,8 @@ export function hostLaunchOptionsForDriver(
     ...(options.compactionWindowTokens !== undefined && uses("compactionWindowTokens")
       ? { compactionWindowTokens: options.compactionWindowTokens }
       : {}),
+    ...(options.sessionDirectory === undefined
+      ? {}
+      : { sessionDirectory: options.sessionDirectory }),
   };
 }

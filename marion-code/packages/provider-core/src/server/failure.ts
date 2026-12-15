@@ -204,7 +204,7 @@ function curatedCauseMessages(cause: unknown): {
         }
         // ACP reserves -32000 for auth_required; the agent's own text is not shown.
         case "AcpRequestError":
-          if ((cause as Record<string, unknown>).code !== -32000) break;
+          if (!isAcpAuthRequired(cause)) break;
           return {
             known:
               "The provider needs you to sign in. Sign in from its provider settings or with its own CLI or app, then retry the turn.",
@@ -346,6 +346,17 @@ interface ProviderCauseFacts {
   readonly codes: ReadonlyArray<string | number>;
   readonly tags: ReadonlyArray<string>;
   readonly syscalls: ReadonlyArray<string>;
+  readonly acpAuthRequired: boolean;
+}
+
+function isAcpAuthRequired(cause: object): boolean {
+  const fields = cause as Record<string, unknown>;
+  if (fields._tag !== "AcpRequestError" || fields.code !== -32000) return false;
+  const message = optionalTextField(cause, "errorMessage")?.trim() ?? "";
+  if (message.length === 0 || AUTH_TEXT.test(message) || ACP_AUTH_HINT_TEXT.test(message)) {
+    return true;
+  }
+  return !USAGE_LIMIT_TEXT.test(message) && !ACP_OTHER_ERROR_TEXT.test(message);
 }
 
 function providerCauseFacts(cause: unknown): ProviderCauseFacts {
@@ -353,6 +364,7 @@ function providerCauseFacts(cause: unknown): ProviderCauseFacts {
   const codes: Array<string | number> = [];
   const tags: Array<string> = [];
   const syscalls: Array<string> = [];
+  let acpAuthRequired = false;
   const seen = new Set<unknown>();
   const addText = (text: string | undefined) => {
     if (text !== undefined && !texts.includes(text)) texts.push(text);
@@ -374,6 +386,7 @@ function providerCauseFacts(cause: unknown): ProviderCauseFacts {
     if (typeof code === "string" || typeof code === "number") codes.push(code);
     const syscall = optionalTextField(cause, "syscall");
     if (syscall !== undefined) syscalls.push(syscall);
+    if (isAcpAuthRequired(cause)) acpAuthRequired = true;
     const wrapper = tag !== undefined && Object.hasOwn(PROVIDER_FAILURE_CATEGORIES, tag);
     if (!wrapper) {
       addText(
@@ -390,17 +403,24 @@ function providerCauseFacts(cause: unknown): ProviderCauseFacts {
       break;
     }
   }
-  return { texts, codes, tags, syscalls };
+  return { texts, codes, tags, syscalls, acpAuthRequired };
 }
 
-const USAGE_LIMIT_TEXT =
-  /\b(?:usage limit|rate[ -]limit(?:ed)?|quota|too many requests|credit balance|out of credits|resource[_ ]exhausted)\b|\b429\b/iu;
+const HTTP_STATUS_CONTEXT = String.raw`\b(?:http(?:\/[\d.]+)?|status(?:[ _-]?code)?|api[ _-]?error|error[ _-]?code|response[ _-]?code)["']?\s*[:=]?\s*["']?`;
+const USAGE_LIMIT_TEXT = new RegExp(
+  String.raw`\b(?:usage limit|rate[ -]limit(?:ed)?|quota|too many requests|credit balance|out of credits|resource[_ ]exhausted)\b|${HTTP_STATUS_CONTEXT}429\b`,
+  "iu",
+);
 const AUTH_TEXT =
-  /\b(?:not (?:logged|signed) in|log ?in (?:is )?required|sign[ -]?in (?:is )?required|please (?:log|sign) ?in|unauthori[sz]ed|unauthenticated|(?:missing )?authentication (?:failed|required|error|header)|invalid (?:api[ _-]?key|x-api-key|credentials|token)|expired (?:token|credentials|session)|(?:token|credentials|session) (?:has )?expired|auth(?:entication)?_required|oauth token)\b|\b401\b/iu;
+  /\b(?:not (?:logged|signed) in|log ?in (?:is )?required|sign[ -]?in (?:is )?required|please (?:log|sign) ?in|unauthori[sz]ed|unauthenticated|(?:missing )?authentication (?:failed|required|error|header)|invalid (?:api[ _-]?key|x-api-key|credentials|token)|expired (?:token|credentials|session)|(?:token|credentials|session) (?:has )?expired|auth(?:entication)?_required|oauth token)\b/iu;
+const AUTH_STATUS_TEXT = new RegExp(String.raw`${HTTP_STATUS_CONTEXT}401\b`, "iu");
+const ACP_OTHER_ERROR_TEXT =
+  /\b(?:unknown|not found|no such|does not exist|unsupported|not supported|not available|invalid (?:model|param\w*|request|session|argument\w*))\b/iu;
+const ACP_AUTH_HINT_TEXT =
+  /\b(?:auth\w*|log ?in|sign[ -]?in|credentials?|api[ _-]?key|oauth|token)\b/iu;
 const MISSING_CLI_TEXT =
   /\b(?:command not found|not installed|no such file or directory|ENOENT|could not find (?:the )?(?:\S+ )?(?:cli|binary|executable|program))\b/iu;
 const AUTH_CODES = new Set<string | number>([
-  -32000,
   "api_error_401",
   "api_error_403",
   "auth_required",
@@ -422,6 +442,7 @@ export function classifyProviderFailure(input: {
   readonly codes?: ReadonlyArray<string | number>;
   readonly tags?: ReadonlyArray<string>;
   readonly syscalls?: ReadonlyArray<string>;
+  readonly acpAuthRequired?: boolean;
 }): OrchestrationV2ProviderFailureKind {
   if (input.class === "usage_limit") return "usage_limit";
   const codes = [...(input.codes ?? []), ...(input.code === null ? [] : [input.code])];
@@ -435,7 +456,8 @@ export function classifyProviderFailure(input: {
   }
   const text = input.texts.join("\n");
   if (USAGE_LIMIT_TEXT.test(text)) return "usage_limit";
-  if (AUTH_TEXT.test(text)) return "auth";
+  if (input.acpAuthRequired === true) return "auth";
+  if (AUTH_TEXT.test(text) || AUTH_STATUS_TEXT.test(text)) return "auth";
   if (MISSING_CLI_TEXT.test(text)) return "missing_cli";
   return "other";
 }
@@ -478,6 +500,7 @@ export function makeProviderFailure(input: {
     codes: facts.codes,
     tags: facts.tags,
     syscalls: facts.syscalls,
+    acpAuthRequired: facts.acpAuthRequired,
   });
   const detailTexts = [
     ...(input.detail === undefined || input.detail.trim().length === 0

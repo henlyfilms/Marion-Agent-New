@@ -232,6 +232,7 @@ const makeFixture = Effect.fn("OllamaDriverTest.makeFixture")(function* (
 const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
   fixture: Effect.Success<ReturnType<typeof makeFixture>>,
   model: string,
+  threadId: ThreadId = THREAD_ID,
 ) {
   const modelSelection = { instanceId: INSTANCE_ID, model } as const;
   const policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
@@ -239,8 +240,8 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
     cwd: fixture.directory,
   });
   const runtime = yield* fixture.instance.orchestrationAdapter.openSession({
-    threadId: THREAD_ID,
-    providerSessionId: ProviderSessionId.make("provider-session-ollama-test"),
+    threadId,
+    providerSessionId: ProviderSessionId.make(`provider-session:${threadId}`),
     modelSelection,
     runtimePolicy: policy,
   });
@@ -257,20 +258,20 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
       }
     });
   const providerThread = yield* runtime.ensureThread({
-    threadId: THREAD_ID,
+    threadId,
     modelSelection,
     runtimePolicy: policy,
   });
   const startTurn = (ordinal: number, text: string) =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
-      const suffix = `${THREAD_ID}:${ordinal}`;
+      const suffix = `${threadId}:${ordinal}`;
       yield* runtime.startTurn({
         appThread: {
           createdBy: "user",
           creationSource: "web",
-          id: THREAD_ID,
-          projectId: ProjectId.make(`project:${THREAD_ID}`),
+          id: threadId,
+          projectId: ProjectId.make(`project:${threadId}`),
           title: "Ollama driver test",
           providerInstanceId: INSTANCE_ID,
           modelSelection,
@@ -279,7 +280,7 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
           branch: null,
           worktreePath: null,
           activeProviderThreadId: providerThread.id,
-          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: THREAD_ID },
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
           updatedAt: now,
@@ -289,7 +290,7 @@ const openSession = Effect.fn("OllamaDriverTest.openSession")(function* (
           lastVisitedAt: null,
           deletedAt: null,
         },
-        threadId: THREAD_ID,
+        threadId,
         runId: RunId.make(`run:${suffix}`),
         runOrdinal: ordinal,
         providerTurnOrdinal: ordinal,
@@ -325,6 +326,15 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
       assert.equal(
         resolveOllamaBaseUrl({ baseUrl: "" }, { OLLAMA_HOST: "gpu-box" }),
         "http://gpu-box:11434",
+      );
+      assert.equal(
+        resolveOllamaBaseUrl({ baseUrl: "" }, { OLLAMA_HOST: "[::1]" }),
+        "http://[::1]:11434",
+      );
+      assert.equal(resolveOllamaBaseUrl({ baseUrl: "http://[::1]" }, {}), "http://[::1]:11434");
+      assert.equal(
+        resolveOllamaBaseUrl({ baseUrl: "http://[::1]:11500" }, {}),
+        "http://[::1]:11500",
       );
     }),
   );
@@ -473,6 +483,30 @@ it.layer(driverLayer, { excludeTestServices: true })("OllamaDriver", (it) => {
       assert.deepEqual(
         log.filter((entry) => entry.type === "prompt").map((entry) => entry.model),
         ["ollama/qwen3:8b"],
+      );
+    }),
+  );
+
+  it.effect("keeps each session on its own default model when the installed models change", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture(TOOL_MODELS);
+      const first = yield* openSession(fixture, "default");
+      yield* fixture.setState(
+        tagsBody([{ name: "devstral:24b", capabilities: ["completion", "tools"] }]),
+      );
+      const second = yield* openSession(fixture, "default", ThreadId.make("thread-ollama-second"));
+      yield* second.startTurn(1, "Read hello.txt");
+      const secondTerminal = yield* second.takeEvent((event) => event.type === "turn.terminal");
+      assert.isTrue(
+        secondTerminal.type === "turn.terminal" && secondTerminal.status === "completed",
+      );
+      yield* first.startTurn(1, "Read hello.txt");
+      const firstTerminal = yield* first.takeEvent((event) => event.type === "turn.terminal");
+      assert.isTrue(firstTerminal.type === "turn.terminal" && firstTerminal.status === "completed");
+      const log = yield* fixture.harnessLog;
+      assert.deepEqual(
+        log.filter((entry) => entry.type === "prompt").map((entry) => entry.model),
+        ["ollama/devstral:24b", "ollama/qwen3:8b"],
       );
     }),
   );

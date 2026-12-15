@@ -1604,11 +1604,6 @@ const make = Effect.gen(function* () {
           yield* validateReusableThread(input, candidateThreadId);
         }
 
-        const hostOptionsOutcome =
-          input.hostOptions === undefined
-            ? undefined
-            : yield* storeHostOptions(input, candidateThreadId, input.hostOptions);
-
         const workspaceStrategy: ThreadLaunchWorkspaceStrategy =
           input.workspaceStrategy.type === "root" && Option.isNone(launchReceipt)
             ? Option.match(
@@ -1709,6 +1704,10 @@ const make = Effect.gen(function* () {
         if (committedThread?.projectId !== input.projectId) {
           return yield* mapError(input, "resolve-project", threadId)("Project identity changed.");
         }
+        const hostOptionsOutcome =
+          input.hostOptions === undefined
+            ? undefined
+            : yield* storeHostOptions(input, threadId, input.hostOptions);
         let runId: RunId | null = null;
         let messageSequence: number | undefined;
         let messageWasAlreadyAccepted = false;

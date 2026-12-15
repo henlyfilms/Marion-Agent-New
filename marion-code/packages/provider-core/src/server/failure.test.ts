@@ -375,3 +375,82 @@ it("sorts failures into usage limit, sign-in, missing CLI and other", () => {
     "other",
   );
 });
+
+it("sorts real provider failure texts and refuses bare status numbers", () => {
+  const byMessage: ReadonlyArray<readonly [string, string, string]> = [
+    ["claudeAgent", "Claude AI usage limit reached|1767225600", "usage_limit"],
+    [
+      "claudeAgent",
+      'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"Number of request tokens has exceeded your per-minute limit"}}',
+      "usage_limit",
+    ],
+    [
+      "claudeAgent",
+      'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has expired."}}',
+      "auth",
+    ],
+    ["claudeAgent", "Invalid API key · Please run /login", "auth"],
+    [
+      "codex",
+      "You've hit your usage limit. Upgrade to Pro or try again in 2 days 3 hours.",
+      "usage_limit",
+    ],
+    ["codex", "exceeded retry limit, last status: 429 Too Many Requests", "usage_limit"],
+    ["codex", "unexpected status 401 Unauthorized: Missing bearer authentication", "auth"],
+    ["antigravity", "[429 Too Many Requests] You exceeded your current quota", "usage_limit"],
+    ["antigravity", "RESOURCE_EXHAUSTED: Quota exceeded for quota metric", "usage_limit"],
+    ["opencode", "AI_APICallError: Rate limit reached for requests", "usage_limit"],
+    ["opencode", "Request failed with status code 401", "auth"],
+    ["ollama", 'model "llama9" not found, try pulling it first', "other"],
+    ["ollama", "Request failed with status code 429", "usage_limit"],
+    ["ollama", "listen tcp 127.0.0.1:4290: bind: address already in use", "other"],
+  ];
+  for (const [provider, message, kind] of byMessage) {
+    assert.equal(
+      makeProviderFailure({ class: "provider_error", message }).kind,
+      kind,
+      `${provider}: ${message}`,
+    );
+  }
+
+  const crash = (stderr: string) =>
+    makeProviderFailure({
+      class: "transport_error",
+      cause: { _tag: "AcpProcessExitedError", code: 1, stderr },
+    }).kind;
+  assert.equal(
+    crash("TypeError: x is undefined\n    at Object.<anonymous> (/opt/agent/dist/cli.js:429:17)"),
+    "other",
+  );
+  assert.equal(crash("Error\n    at run (/opt/agent/dist/cli.js:401:9)"), "other");
+
+  const acpError = (errorMessage: string) => ({
+    _tag: "AcpRequestError",
+    code: -32000,
+    errorMessage,
+  });
+  const unknownModel = makeProviderFailure({
+    class: "provider_error",
+    cause: acpError("Unknown model: claude-sonnet-9"),
+  });
+  assert.equal(unknownModel.kind, "other");
+  assert.notInclude(unknownModel.message, "sign in");
+  assert.equal(
+    makeProviderFailure({
+      class: "provider_error",
+      cause: acpError("Quota exceeded for this month"),
+    }).kind,
+    "usage_limit",
+  );
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", cause: acpError("Session s-41 not found") })
+      .kind,
+    "other",
+  );
+  assert.equal(makeProviderFailure({ class: "provider_error", cause: acpError("") }).kind, "auth");
+  assert.equal(
+    makeProviderFailure({ class: "provider_error", code: "-32000", message: "Session not found" })
+      .kind,
+    "other",
+  );
+});

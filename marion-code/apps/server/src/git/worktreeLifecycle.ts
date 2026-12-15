@@ -47,6 +47,7 @@ export interface DiscardWorktreeOptions {
 
 function parseWorktreeList(stdout: string): ReadonlyArray<RegisteredWorktree> {
   const worktrees: Array<RegisteredWorktree> = [];
+  let firstBlock = true;
   for (const block of stdout.split(/\r?\n\r?\n/)) {
     let worktreePath: string | null = null;
     let headSha: string | null = null;
@@ -59,8 +60,11 @@ function parseWorktreeList(stdout: string): ReadonlyArray<RegisteredWorktree> {
         branch = line.slice(`branch ${LOCAL_BRANCH_PREFIX}`.length).trim();
       } else if (line === "bare") bare = true;
     }
-    if (worktreePath === null || bare) continue;
-    worktrees.push({ path: worktreePath, headSha, branch, isMain: worktrees.length === 0 });
+    if (worktreePath === null) continue;
+    const isMain = firstBlock;
+    firstBlock = false;
+    if (bare) continue;
+    worktrees.push({ path: worktreePath, headSha, branch, isMain });
   }
   return worktrees;
 }
@@ -217,6 +221,31 @@ const findWorktree = Effect.fn("WorktreeLifecycle.findWorktree")(function* (
     cwd,
     detail: `${target} is not a worktree of this repository.`,
   });
+});
+
+export const isLinkedWorktreeOf = Effect.fn("WorktreeLifecycle.isLinkedWorktreeOf")(function* (
+  repository: string,
+  folder: string,
+): Effect.fn.Return<
+  boolean,
+  GitCommandError,
+  GitVcsDriver.GitVcsDriver | FileSystem.FileSystem | Path.Path
+> {
+  const git = yield* makeGit;
+  const path = yield* Path.Path;
+  const target = path.resolve(repository, folder);
+  const worktrees = parseWorktreeList(
+    yield* git.read(
+      "WorktreeLifecycle.isLinkedWorktreeOf",
+      repository,
+      ["worktree", "list", "--porcelain"],
+      "Could not read the worktrees of this repository.",
+    ),
+  );
+  for (const worktree of worktrees) {
+    if (!worktree.isMain && (yield* samePath(worktree.path, target))) return true;
+  }
+  return false;
 });
 
 const localBranchExists = (git: Git, operation: string, cwd: string, refName: string) =>

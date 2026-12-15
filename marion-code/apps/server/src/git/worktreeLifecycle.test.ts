@@ -412,6 +412,46 @@ it.layer(layer)("worktreeLifecycle", (it) => {
     }),
   );
 
+  it.effect("discards the first linked worktree of a bare repository", () =>
+    Effect.gen(function* () {
+      const { root, repo } = yield* makeRepository();
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const bare = path.join(root, "bare.git");
+      yield* git(root, ["clone", "--bare", repo, bare]);
+      const first = path.join(root, "bare-first");
+      yield* git(root, ["--git-dir", bare, "worktree", "add", "-b", "first", first, "main"]);
+      const second = path.join(root, "bare-second");
+      yield* git(root, ["--git-dir", bare, "worktree", "add", "-b", "second", second, "main"]);
+
+      assert.isTrue(yield* WorktreeLifecycle.isLinkedWorktreeOf(second, first));
+      const result = yield* WorktreeLifecycle.discardWorktree({ cwd: second, path: first });
+
+      assert.deepEqual(result, { deletedRefName: "first" });
+      assert.isFalse(yield* fileSystem.exists(first));
+      assert.isTrue(yield* fileSystem.exists(second));
+    }),
+  );
+
+  it.effect("tells a linked worktree from the main folder and from a plain folder", () =>
+    Effect.gen(function* () {
+      const { root, repo, addWorktree } = yield* makeRepository();
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const feature = yield* addWorktree("feature");
+      const plain = path.join(root, "bot-folder");
+      yield* fileSystem.makeDirectory(plain);
+
+      assert.isTrue(yield* WorktreeLifecycle.isLinkedWorktreeOf(repo, feature));
+      assert.isFalse(yield* WorktreeLifecycle.isLinkedWorktreeOf(repo, repo));
+      assert.isFalse(yield* WorktreeLifecycle.isLinkedWorktreeOf(repo, plain));
+      const notARepository = yield* WorktreeLifecycle.isLinkedWorktreeOf(plain, feature).pipe(
+        Effect.flip,
+      );
+      assert.isTrue(isGitCommandError(notARepository));
+    }),
+  );
+
   it.effect("stops before removal when the caller's check fails", () =>
     Effect.gen(function* () {
       const { repo, addWorktree } = yield* makeRepository();

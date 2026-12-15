@@ -110,4 +110,20 @@ describe("getOrphanedWorktreePathForThread", () => {
     const result = getOrphanedWorktreePathForThread(threads, ThreadId.make("thread-1"));
     expect(result).toBe("/tmp/repo/worktrees/feature-a");
   });
+
+  it("offers no folder to remove for a Marion Agent thread that runs in a bot folder", () => {
+    const threads = [
+      makeThread({
+        id: ThreadId.make("marion-agent:claudeAgent:bot-session"),
+        worktreePath: null,
+      }),
+    ];
+    expect(
+      getOrphanedWorktreePathForThread(
+        threads,
+        ThreadId.make("marion-agent:claudeAgent:bot-session"),
+        [{ workspaceRoot: "/tmp/repo" }],
+      ),
+    ).toBeNull();
+  });
 });

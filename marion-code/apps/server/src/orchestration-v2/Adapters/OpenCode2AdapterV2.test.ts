@@ -614,6 +614,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     {
       name: "an out-of-funds provider.quota (402)",
       failureClass: "provider_error",
+      failureKind: "other",
       error: {
         type: "provider.quota",
         message: "Upstream request failed: Insufficient account funds",
@@ -623,6 +624,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     {
       name: "a provider.quota usage window (429)",
       failureClass: "usage_limit",
+      failureKind: "usage_limit",
       error: {
         type: "provider.quota",
         message: "Subscription quota exceeded.",
@@ -638,13 +640,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     {
       name: "a provider.rate-limit failure (429)",
       failureClass: "usage_limit",
+      failureKind: "usage_limit",
       error: {
         type: "provider.rate-limit",
         message: "Rate limit exceeded: free-models-per-min.",
         status: 429,
       },
     },
-  ] as const)("classifies $name as $failureClass", ({ error, failureClass }) =>
+  ] as const)("classifies $name as $failureClass", ({ error, failureClass, failureKind }) =>
     Effect.gen(function* () {
       const { runtime, thread } = yield* resumed([
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
@@ -667,7 +670,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const seen = yield* Fiber.join(collected);
       assert.deepInclude(errorRows(seen)[0], {
         status: "running",
-        failure: { class: failureClass, code: error.type, message: error.message, retryable: true },
+        failure: {
+          class: failureClass,
+          code: error.type,
+          message: error.message,
+          retryable: true,
+          kind: failureKind,
+        },
       });
       const ended = seen.find((event) => event.type === "turn.terminal");
       assert.equal(ended?.status, "failed");
@@ -676,6 +685,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         code: error.type,
         message: error.message,
         retryable: null,
+        kind: failureKind,
       });
     }),
   );
@@ -705,6 +715,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           message,
           retryable: null,
           resetAt: "2026-11-02T20:00:00.000Z",
+          kind: "usage_limit",
         });
       }),
   );
@@ -4169,6 +4180,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     message: rateLimited.message,
     code: rateLimited.type,
     retryable: true,
+    kind: "usage_limit",
   } satisfies OrchestrationV2ProviderFailure;
   const firstRetry = { attempt: 1, maxAttempts: null, retryDelayMs: 2_000 };
   const errorRows = (collected: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>

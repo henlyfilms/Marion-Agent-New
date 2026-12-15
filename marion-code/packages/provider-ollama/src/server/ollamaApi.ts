@@ -59,7 +59,7 @@ export function resolveOllamaBaseUrl(
   if (!URL.canParse(withScheme)) return OLLAMA_DEFAULT_BASE_URL;
   const url = new URL(withScheme);
   const host = url.hostname === "0.0.0.0" ? "127.0.0.1" : url.hostname;
-  const explicitPort = /^https?:\/\/[^/]*:\d+/i.test(withScheme);
+  const explicitPort = /^https?:\/\/(?:\[[^\]]+\]|[^/:]+):\d+/i.test(withScheme);
   const port = url.port.length > 0 ? url.port : explicitPort ? "" : OLLAMA_DEFAULT_PORT;
   const authority = port.length > 0 ? `${host}:${port}` : host;
   const path = url.pathname.replace(/\/+$/, "");

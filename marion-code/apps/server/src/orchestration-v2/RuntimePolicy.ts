@@ -157,8 +157,25 @@ export const layerFromProjectStore: Layer.Layer<
           instance === undefined
             ? undefined
             : (yield* instance.snapshot.getSnapshot).supportedRuntimeModes;
+        const hostOptions =
+          Option.isNone(hostLaunchOptions) || instance === undefined
+            ? undefined
+            : hostLaunchOptionsForDriver(
+                instance.driverKind,
+                yield* hostLaunchOptions.value.get(input.thread.id).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new RuntimePolicyResolveError({
+                        projectId: input.thread.projectId,
+                        providerInstanceId: input.modelSelection.instanceId,
+                        cause,
+                      }),
+                  ),
+                ),
+              );
         const cwd =
           input.thread.worktreePath ??
+          hostOptions?.sessionDirectory ??
           (yield* projects.get(input.thread.projectId).pipe(
             Effect.mapError(
               (cause) =>
@@ -195,22 +212,6 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        const hostOptions =
-          Option.isNone(hostLaunchOptions) || instance === undefined
-            ? undefined
-            : hostLaunchOptionsForDriver(
-                instance.driverKind,
-                yield* hostLaunchOptions.value.get(input.thread.id).pipe(
-                  Effect.mapError(
-                    (cause) =>
-                      new RuntimePolicyResolveError({
-                        projectId: input.thread.projectId,
-                        providerInstanceId: input.modelSelection.instanceId,
-                        cause,
-                      }),
-                  ),
-                ),
-              );
         const hostDirectories = hostOptions?.additionalDirectories ?? [];
         const threadWorkspace =
           workspace === undefined || workspace.folders.length === 0

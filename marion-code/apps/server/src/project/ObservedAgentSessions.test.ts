@@ -13,21 +13,30 @@ import * as IdAllocator from "@marion-code/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@marion-code/provider-core/server/ProviderAdapter";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodePath from "@effect/platform-node/NodePath";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import { ClaudeProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import { observedSessionThreadId } from "../orchestration-v2/observedSessionThreads.ts";
+import {
+  ObservedSessionActivity,
+  observedSessionThreadId,
+} from "../orchestration-v2/observedSessionThreads.ts";
+import * as ThreadHostLaunchOptions from "../orchestration-v2/ThreadHostLaunchOptions.ts";
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
 import * as ObservedAgentSessions from "./ObservedAgentSessions.ts";
 import * as ProjectService from "./ProjectService.ts";
@@ -96,6 +105,8 @@ const transcript = (
   },
 });
 
+const extraProjects = new Map<string, ProjectId>();
+
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerHarness = Layer.mergeAll(
   layerDatabase,
@@ -120,11 +131,11 @@ const layerTest = ObservedAgentSessions.layer.pipe(
       Layer.mock(ProjectService.ProjectService)({
         getByWorkspaceRoot: (root) =>
           Effect.succeed(
-            root === workspaceRoot
+            root === workspaceRoot || extraProjects.has(root)
               ? Option.some({
-                  id: projectId,
+                  id: extraProjects.get(root) ?? projectId,
                   title: "Observed",
-                  workspaceRoot,
+                  workspaceRoot: root,
                   defaultModelSelection: null,
                   scripts: [],
                   createdAt: "2026-12-13T10:00:00.000Z",
@@ -137,10 +148,37 @@ const layerTest = ObservedAgentSessions.layer.pipe(
       IdAllocator.layer,
       ServerSettings.layerTest(),
       NodePath.layer,
+      NodeServices.layer,
+      GitVcsDriver.layer.pipe(
+        Layer.provide(
+          ServerConfig.layerTest(process.cwd(), { prefix: "mc-observed-sessions-git-" }),
+        ),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+      ThreadHostLaunchOptions.layer.pipe(
+        Layer.provide(Layer.mock(ServerSecretStore.ServerSecretStore)({})),
+        Layer.provide(layerDatabase),
+      ),
     ),
   ),
   Layer.provideMerge(layerHarness),
 );
+
+const readAs = (
+  source: "claudeAgent" | "codex",
+  providerSessionId: string,
+  version: string,
+  messages: ReadonlyArray<{ readonly role: "user" | "assistant"; readonly text: string }>,
+): AgentSessionScanner.ObservedSessionRead => {
+  const read = transcript(version, messages);
+  if (read._tag !== "Read") return read;
+  const providerInstanceId = ProviderInstanceId.make(source);
+  return {
+    ...read,
+    thread: { ...read.thread, source, providerInstanceId, providerSessionId },
+    source: { ...read.source, provider: source, providerInstanceId, providerSessionId },
+  };
+};
 
 it.layer(layerTest)("ObservedAgentSessions", (it) => {
   it.effect(
@@ -561,12 +599,241 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
         state: "finished",
       });
       assert.deepInclude(result, { status: "observed", projectId });
-      const records = yield* orchestrator.getThreadRecords(
-        observedSessionThreadId("claudeAgent", botSession),
-        ["providerThreads"],
-      );
-      assert.equal(records.thread.worktreePath, "/agents/claude-bot");
+      const threadId = observedSessionThreadId("claudeAgent", botSession);
+      const records = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
+      assert.isNull(records.thread.worktreePath);
       assert.equal(records.providerThreads[0]?.nativeThreadRef?.nativeId, botSession);
+      const hostOptions = yield* ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore;
+      assert.deepStrictEqual(yield* hostOptions.get(threadId), {
+        additionalDirectories: [workspaceRoot],
+        sessionDirectory: "/agents/claude-bot",
+      });
+    }),
+  );
+
+  it.effect("binds a scanned Codex session natively so Marion Code resumes it", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const hostOptions = yield* ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore;
+      const codexSession = "019b2c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d";
+      reads.push(
+        readAs("codex", codexSession, "codex-v1", [
+          { role: "user", text: "Rename the button" },
+          { role: "assistant", text: "Renamed" },
+        ]),
+      );
+      const input = {
+        source: "codex" as const,
+        providerSessionId: codexSession,
+        cwd: workspaceRoot,
+        state: "finished" as const,
+      };
+      assert.deepInclude(yield* observed.observe(input), { status: "observed", created: true });
+      const threadId = observedSessionThreadId("codex", codexSession);
+      const records = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
+      assert.deepStrictEqual(records.providerThreads[0]?.nativeThreadRef, {
+        driver: ProviderDriverKind.make("codex"),
+        nativeId: codexSession,
+        strength: "strong",
+      });
+      assert.isNull(records.thread.worktreePath);
+      assert.isUndefined(yield* hostOptions.get(threadId));
+    }),
+  );
+
+  it.effect("keeps a host transcript out of a Codex session another thread owns", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const sink = yield* EventSink.EventSinkV2;
+      const ids = yield* IdAllocator.IdAllocatorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const hostOptions = yield* ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore;
+      const ownedSession = "019b2c4d-0000-7a8b-9c0d-1e2f3a4b5c6d";
+      const ownerId = ThreadId.make("thread:codex-owner");
+      const driver = ProviderDriverKind.make("codex");
+      const codexInstance = ProviderInstanceId.make("codex");
+      const now = DateTime.makeUnsafe("2026-12-13T09:00:00.000Z");
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("codex-owner:created"),
+            type: "thread.created",
+            threadId: ownerId,
+            occurredAt: now,
+            payload: {
+              createdBy: "user",
+              creationSource: "web",
+              id: ownerId,
+              projectId,
+              title: "Codex owner",
+              providerInstanceId: codexInstance,
+              modelSelection: { instanceId: codexInstance, model: "gpt-5.5" },
+              runtimeMode: "auto",
+              interactionMode: "default",
+              branch: null,
+              worktreePath: null,
+              activeProviderThreadId: null,
+              lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: ownerId },
+              forkedFrom: null,
+              createdAt: now,
+              updatedAt: now,
+              archivedAt: null,
+              deletedAt: null,
+              settledOverride: null,
+              settledAt: null,
+              lastVisitedAt: null,
+            },
+          },
+          {
+            id: EventId.make("codex-owner:provider"),
+            type: "provider-thread.updated",
+            threadId: ownerId,
+            occurredAt: now,
+            payload: {
+              id: ids.derive.providerThread({
+                driver,
+                providerInstanceId: codexInstance,
+                nativeThreadId: ownedSession,
+              }),
+              driver,
+              providerInstanceId: codexInstance,
+              providerSessionId: null,
+              appThreadId: ownerId,
+              ownerNodeId: null,
+              nativeThreadRef: { driver, nativeId: ownedSession, strength: "strong" },
+              nativeConversationHeadRef: null,
+              status: "idle",
+              firstRunOrdinal: 1,
+              lastRunOrdinal: 1,
+              handoffIds: [],
+              forkedFrom: null,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        ],
+      });
+      const threadId = observedSessionThreadId("codex", ownedSession);
+      const result = yield* observed.observe({
+        source: "codex",
+        providerSessionId: ownedSession,
+        cwd: "/agents/codex-bot",
+        projectRoot: workspaceRoot,
+        messages: [
+          { role: "user", text: "Bot prompt", createdAt: "2026-12-13T11:00:00.000Z" },
+          { role: "assistant", text: "Bot answer", createdAt: "2026-12-13T11:01:00.000Z" },
+        ],
+        state: "finished",
+      });
+      assert.deepStrictEqual(result, { status: "owned-elsewhere" });
+      assert.isNull(yield* projections.getThreadShell(threadId));
+      assert.isUndefined(yield* hostOptions.get(threadId));
+    }),
+  );
+
+  it.effect("uses a session folder as the worktree only when Git lists it as one", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const hostOptions = yield* ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore;
+      const git = yield* GitVcsDriver.GitVcsDriver;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const root = yield* fileSystem.realPath(
+        yield* fileSystem.makeTempDirectoryScoped({ prefix: "mc-observed-worktree-" }),
+      );
+      const repository = `${root}/repo`;
+      const worktree = `${root}/feature`;
+      const run = (cwd: string, args: ReadonlyArray<string>) =>
+        git.execute({ operation: "ObservedAgentSessionsTest.git", cwd, args, timeoutMs: 20_000 });
+      yield* fileSystem.makeDirectory(repository);
+      yield* run(repository, ["init", "--initial-branch=main"]);
+      yield* run(repository, [
+        "-c",
+        "user.email=test@test.com",
+        "-c",
+        "user.name=Test",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "Base",
+      ]);
+      yield* run(repository, ["worktree", "add", "-b", "feature", worktree, "main"]);
+      const repositoryProjectId = ProjectId.make("project:observed-git");
+      extraProjects.set(repository, repositoryProjectId);
+
+      const linkedSession = "5d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+      reads.push(
+        readAs("claudeAgent", linkedSession, "linked-v1", [
+          { role: "user", text: "Work in the worktree" },
+          { role: "assistant", text: "Done" },
+        ]),
+      );
+      yield* observed.observe({
+        source: "claudeAgent",
+        providerSessionId: linkedSession,
+        cwd: worktree,
+        projectRoot: repository,
+        state: "finished",
+      });
+      const linkedId = observedSessionThreadId("claudeAgent", linkedSession);
+      const linked = yield* orchestrator.getThreadRecords(linkedId, []);
+      assert.equal(linked.thread.projectId, repositoryProjectId);
+      assert.equal(linked.thread.worktreePath, worktree);
+      assert.deepStrictEqual(yield* hostOptions.get(linkedId), {
+        additionalDirectories: [repository],
+      });
+
+      const plainSession = "6e2f3a4b-5c6d-4e7f-8091-a2b3c4d5e6f7";
+      const plainFolder = `${root}/bot-folder`;
+      yield* fileSystem.makeDirectory(plainFolder);
+      reads.push(
+        readAs("claudeAgent", plainSession, "plain-v1", [
+          { role: "user", text: "Work in the bot folder" },
+          { role: "assistant", text: "Done" },
+        ]),
+      );
+      yield* observed.observe({
+        source: "claudeAgent",
+        providerSessionId: plainSession,
+        cwd: plainFolder,
+        projectRoot: repository,
+        state: "finished",
+      });
+      const plainId = observedSessionThreadId("claudeAgent", plainSession);
+      assert.isNull((yield* orchestrator.getThreadRecords(plainId, [])).thread.worktreePath);
+      assert.deepStrictEqual(yield* hostOptions.get(plainId), {
+        additionalDirectories: [repository],
+        sessionDirectory: plainFolder,
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("ignores a late running report after the user continued the thread here", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const activity = yield* ObservedSessionActivity;
+      const lateSession = "8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d";
+      const threadId = observedSessionThreadId("claudeAgent", lateSession);
+      reads.push(
+        readAs("claudeAgent", lateSession, "late-v1", [
+          { role: "user", text: "Start" },
+          { role: "assistant", text: "Finished" },
+        ]),
+      );
+      const input = {
+        source: "claudeAgent" as const,
+        providerSessionId: lateSession,
+        cwd: workspaceRoot,
+        state: "finished" as const,
+      };
+      yield* observed.observe(input);
+      yield* orchestrator.dispatch(send(threadId, "late-continue", "Go on"));
+      reads.push({ _tag: "Unchanged" });
+      yield* observed.observe({ ...input, state: "running" });
+      const now = DateTime.toEpochMillis(yield* DateTime.now);
+      assert.isFalse(activity.hostRunning(threadId, now));
     }),
   );
 });

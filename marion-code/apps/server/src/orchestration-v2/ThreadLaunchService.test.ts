@@ -72,6 +72,8 @@ import {
   layerTaskFoldersWithGit,
   type TaskFoldersTestState,
 } from "../workspace/TaskFolders.testkit.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+import * as ThreadHostLaunchOptions from "./ThreadHostLaunchOptions.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
@@ -160,6 +162,7 @@ interface HarnessOptions {
     dispatch: ThreadManagement.ThreadManagementService["Service"]["dispatch"],
   ) => ReturnType<ThreadManagement.ThreadManagementService["Service"]["dispatch"]>;
   readonly isGitRepository?: CheckpointStore.CheckpointStore["Service"]["isGitRepository"];
+  readonly hostLaunchOptions?: Layer.Layer<ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore>;
 }
 
 function makeHarness(options: HarnessOptions = {}) {
@@ -295,6 +298,7 @@ function makeHarness(options: HarnessOptions = {}) {
         ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
         NodeServices.layer,
         IdAllocator.layer,
+        options.hostLaunchOptions ?? Layer.empty,
         options.getLaunchSettings === undefined
           ? Layer.empty
           : Layer.mock(ServerSettings.ServerSettingsService)({
@@ -1186,6 +1190,60 @@ function scheduledTaskInput(id: string, targetProjectId: ProjectId) {
     interactionMode: "default" as const,
   };
 }
+
+it.effect("stores host launch options only for a thread the launch claimed", () => {
+  const stored = new Map<string, ThreadHostLaunchOptions.StoredThreadHostLaunchOptions>();
+  const setCalls: Array<string> = [];
+  const harness = makeHarness({
+    hostLaunchOptions: Layer.mock(ThreadHostLaunchOptions.ThreadHostLaunchOptionsStore)({
+      set: (threadId, options) =>
+        Effect.sync(() => {
+          setCalls.push(threadId);
+          stored.set(threadId, options);
+        }),
+    }),
+    dispatch: (command, dispatch) =>
+      command.type === "thread.create" && command.threadId === "thread:host-options:refused"
+        ? Effect.fail(
+            new Orchestrator.OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause: "The test refuses this thread.",
+            }),
+          )
+        : dispatch(command),
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const first = yield* launches.launch({
+      ...launchInput({ command: "command:host-options:first", thread: "thread:host-options" }),
+      hostOptions: { additionalDirectories: ["/first"] },
+    });
+    assert.deepEqual(first.hostOptions, { applied: ["additionalDirectories"], notApplied: [] });
+    assert.deepEqual(stored.get("thread:host-options"), { additionalDirectories: ["/first"] });
+
+    const collision = yield* launches
+      .launch({
+        ...launchInput({ command: "command:host-options:second", thread: "thread:host-options" }),
+        hostOptions: { additionalDirectories: ["/second"] },
+      })
+      .pipe(Effect.flip);
+    assert.equal(collision._tag, "ThreadLaunchError");
+    assert.deepEqual(stored.get("thread:host-options"), { additionalDirectories: ["/first"] });
+
+    const refused = yield* launches
+      .launch({
+        ...launchInput({
+          command: "command:host-options:refused",
+          thread: "thread:host-options:refused",
+        }),
+        hostOptions: { additionalDirectories: ["/refused"] },
+      })
+      .pipe(Effect.flip);
+    assert.equal(refused._tag, "ThreadLaunchError");
+    assert.deepEqual(setCalls, ["thread:host-options"]);
+  }).pipe(Effect.provide(harness.layer));
+});
 
 it.effect("records the checkout's branch on a root launch that names none", () => {
   const harness = makeHarness({

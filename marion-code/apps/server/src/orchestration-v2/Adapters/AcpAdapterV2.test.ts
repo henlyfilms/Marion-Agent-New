@@ -1741,6 +1741,7 @@ describe("AcpAdapterV2", () => {
                 message: "Missing Authentication header",
                 code: "-32000",
                 retryable: null,
+                kind: "auth",
               }
             : {
                 class: "provider_error",

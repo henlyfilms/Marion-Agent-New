@@ -17,18 +17,21 @@ import {
   type ThreadId,
 } from "@marion-code/contracts";
 import * as HostProcess from "@marion-code/shared/HostProcess";
+import { isSameOrInsideProjectPath } from "@marion-code/shared/path";
 import { resolveProjectSettings } from "@marion-code/shared/projectSettings";
 import * as IdAllocator from "@marion-code/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import * as WorktreeLifecycle from "../git/worktreeLifecycle.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ImportedHistory from "../orchestration-v2/importedHistory.ts";
 import {
@@ -41,6 +44,7 @@ import * as ThreadHostLaunchOptions from "../orchestration-v2/ThreadHostLaunchOp
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -236,6 +240,9 @@ const make = Effect.gen(function* () {
   );
   const activity = yield* ObservedSessionActivity;
   const path = yield* Path.Path;
+  const worktreeContext = yield* Effect.context<
+    GitVcsDriver.GitVcsDriver | FileSystem.FileSystem | Path.Path
+  >();
   const homeDir = yield* HostProcess.HomeDirectory;
   const ceiling = settingsService.managedPolicy?.limits?.maxRuntimeMode;
   const serial = yield* Semaphore.make(1);
@@ -277,6 +284,53 @@ const make = Effect.gen(function* () {
         }),
       ),
       Effect.mapError((cause) => new ObservedSessionWriteError({ cause })),
+    );
+
+  const recordActivity = (threadId: ThreadId, state: ObservedSessionState) =>
+    Effect.map(DateTime.now, (now) =>
+      activity.record(threadId, state, DateTime.toEpochMillis(now)),
+    );
+
+  const isLinkedWorktree = (repository: string, folder: string, threadId: ThreadId) =>
+    WorktreeLifecycle.isLinkedWorktreeOf(repository, folder).pipe(
+      Effect.provideContext(worktreeContext),
+      Effect.catch((cause) =>
+        Effect.logWarning(
+          "Git could not tell if the session folder is a worktree of the repository. The thread does not use it as a worktree.",
+          { threadId, repository, folder, cause },
+        ).pipe(Effect.as(false)),
+      ),
+    );
+
+  const storeSessionOptions = Effect.fn("ObservedAgentSessions.storeSessionOptions")(function* (
+    threadId: ThreadId,
+    options: ThreadHostLaunchOptions.StoredThreadHostLaunchOptions,
+  ) {
+    if (Option.isNone(hostLaunchOptions)) {
+      return yield* new ObservedSessionWriteError({
+        cause: "The host launch options store is missing, so the session folder cannot be kept.",
+      });
+    }
+    yield* hostLaunchOptions.value
+      .set(threadId, options)
+      .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
+  });
+
+  const removeSessionOptions = (threadId: ThreadId) =>
+    Option.isNone(hostLaunchOptions)
+      ? Effect.void
+      : hostLaunchOptions.value
+          .remove(threadId)
+          .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
+
+  const dropSessionOptions = (threadId: ThreadId) =>
+    removeSessionOptions(threadId).pipe(
+      Effect.catch((error) =>
+        Effect.logError("Could not remove the session options of a thread that was not saved.", {
+          threadId,
+          cause: error.cause,
+        }),
+      ),
     );
 
   const noticeItemId = (threadId: ThreadId) =>
@@ -364,7 +418,7 @@ const make = Effect.gen(function* () {
           _tag: "Read",
           transcript: {
             version: read.version,
-            native: input.source === "claudeAgent",
+            native: true,
             providerInstanceId: thread.providerInstanceId,
             providerSessionId: thread.providerSessionId,
             title: thread.title,
@@ -389,10 +443,25 @@ const make = Effect.gen(function* () {
     const driver = ProviderDriverKind.make(input.source);
     const model = thread.model ?? DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL;
     const sessionCwd = path.resolve(input.cwd);
-    const worktreePath =
-      thread.native && input.projectRoot !== undefined && sessionCwd !== project.workspaceRoot
+    const outsideRoot = sessionCwd !== project.workspaceRoot;
+    const linkedWorktree =
+      thread.native && outsideRoot
+        ? yield* isLinkedWorktree(project.workspaceRoot, sessionCwd, threadId)
+        : false;
+    const worktreePath = linkedWorktree ? sessionCwd : null;
+    const sessionDirectory =
+      !linkedWorktree && thread.native && driver === "claudeAgent" && outsideRoot
         ? sessionCwd
-        : null;
+        : undefined;
+    const sessionOptions =
+      worktreePath === null && sessionDirectory === undefined
+        ? undefined
+        : {
+            ...(isSameOrInsideProjectPath(project.workspaceRoot, sessionCwd)
+              ? {}
+              : { additionalDirectories: [project.workspaceRoot] }),
+            ...(sessionDirectory === undefined ? {} : { sessionDirectory }),
+          };
     const providerThreadId = idAllocator.derive.providerThread({
       driver,
       providerInstanceId: thread.providerInstanceId,
@@ -463,18 +532,7 @@ const make = Effect.gen(function* () {
       createdAt,
       updatedAt: now,
     };
-    if (worktreePath !== null) {
-      if (Option.isNone(hostLaunchOptions)) {
-        yield* Effect.logWarning(
-          "The repository is not an additional directory of this observed thread: the host launch options store is missing.",
-          { threadId, repository: project.workspaceRoot },
-        );
-      } else {
-        yield* hostLaunchOptions.value
-          .set(threadId, { additionalDirectories: [project.workspaceRoot] })
-          .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
-      }
-    }
+    if (sessionOptions !== undefined) yield* storeSessionOptions(threadId, sessionOptions);
     const committed = yield* writeEvents(
       [
         {
@@ -508,9 +566,22 @@ const make = Effect.gen(function* () {
           payload: providerThread,
         },
       ],
-      providerThread,
+      {
+        ...providerThread,
+        nativeThreadRef: { driver, nativeId: thread.providerSessionId, strength: "strong" },
+      },
+    ).pipe(
+      Effect.onError(() =>
+        sessionOptions === undefined ? Effect.void : dropSessionOptions(threadId),
+      ),
     );
-    if (committed.length === 0) return { status: "owned-elsewhere" } as const;
+    if (committed.length === 0) {
+      if (sessionOptions !== undefined) {
+        yield* removeSessionOptions(threadId);
+      }
+      return { status: "owned-elsewhere" } as const;
+    }
+    yield* recordActivity(threadId, input.state);
     remember(threadId, {
       version: thread.version,
       state: input.state,
@@ -538,6 +609,7 @@ const make = Effect.gen(function* () {
           .getThreadRecords(threadId, ["messages", "runs"])
           .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
         const continuedHere = records.runs.length > 0;
+        yield* recordActivity(threadId, continuedHere ? "finished" : input.state);
         const stored = new Map(records.messages.map((message) => [message.id, message]));
         const omitted =
           read._tag === "Read" ? read.transcript.omittedMessageCount : (known?.omitted ?? 0);
@@ -641,22 +713,13 @@ const make = Effect.gen(function* () {
           : Effect.fail(new ObservedSessionWriteError({ cause: error })),
       ),
     );
-    const recordActivity = Effect.map(DateTime.now, (now) =>
-      activity.record(threadId, input.state, DateTime.toEpochMillis(now)),
-    );
     if (Option.isSome(existing)) {
       if (!existing.value) return { status: "dismissed" } as const;
-      yield* recordActivity;
       return yield* refresh(input, threadId);
     }
     const read = yield* readTranscript(input, undefined);
     if (read._tag !== "Read") return { status: "pending" } as const;
-    const created = yield* threadCommands.withLock(
-      threadId,
-      create(input, threadId, read.transcript),
-    );
-    if (created.status === "observed") yield* recordActivity;
-    return created;
+    return yield* threadCommands.withLock(threadId, create(input, threadId, read.transcript));
   }, serial.withPermits(1));
 
   yield* replaceReadOnlyNotices().pipe(

@@ -30,7 +30,6 @@ import { resolveSelfInvocation, type SelfInvocation } from "@marion-code/shared/
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
-import * as MutableRef from "effect/MutableRef";
 import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -118,7 +117,6 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
   const customModelNames = readCustomModelEntries(options.settings.customModels).map((entry) =>
     ollamaModelName(entry.slug),
   );
-  const defaultModelName = MutableRef.make<string | undefined>(undefined);
   const command = ollamaHarnessCommand(options.settings);
   const makeRuntime = (
     input: AcpAdapterV2RuntimeInput,
@@ -144,7 +142,6 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
           }),
         });
       }
-      MutableRef.set(defaultModelName, launch.plan.defaultModelName);
       return yield* makeOllamaAcpRuntime({
         ...runtimeInput,
         settings: options.settings,
@@ -166,11 +163,9 @@ function makeOllamaAcpAdapterFlavor(options: OllamaAdapterV2Options): AcpAdapter
     promptFailure: ollamaPromptFailure,
     resolveModelId: (selection: ModelSelection) => {
       const requested = ollamaModelName(selection.model);
-      if (requested.length > 0 && requested !== OLLAMA_DEFAULT_MODEL_SLUG) {
-        return openCodeModelId(requested);
-      }
-      const fallback = MutableRef.get(defaultModelName);
-      return fallback === undefined ? undefined : openCodeModelId(fallback);
+      return requested.length > 0 && requested !== OLLAMA_DEFAULT_MODEL_SLUG
+        ? openCodeModelId(requested)
+        : "";
     },
   };
 }
