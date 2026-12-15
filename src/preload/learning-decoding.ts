@@ -10,6 +10,7 @@ import {
   LEARNING_OPERATIONS,
   LEARNING_REASON_LIMIT,
   LEARNING_REFUSALS,
+  LEARNING_REGRESSION_LIMIT,
   LEARNING_SIGNALS,
   LEARNING_STATUSES,
   LEARNING_TARGETS,
@@ -19,6 +20,7 @@ import {
   type LearningEvidence,
   type LearningOverview,
   type LearningProposal,
+  type LearningRegression,
   type LearningResult,
   type LearningRevision,
   type LearningSettings,
@@ -115,6 +117,24 @@ function decodeRevision(value: unknown): LearningRevision {
   };
 }
 
+function decodeRegression(value: unknown): LearningRegression {
+  if (!isDynamicRecord(value) || typeof value.reverted !== "boolean") invalid();
+  return {
+    proposalId: text(value.proposalId, ID_LIMIT),
+    scope: scope(value.scope),
+    target: oneOf(LEARNING_TARGETS, value.target),
+    operation: oneOf(LEARNING_OPERATIONS, value.operation),
+    beforeText: nullableText(value.beforeText, SKILL_TEXT_LIMIT),
+    afterText: nullableText(value.afterText, SKILL_TEXT_LIMIT),
+    beforeTurns: count(value.beforeTurns),
+    beforeFailures: count(value.beforeFailures),
+    afterTurns: count(value.afterTurns),
+    afterFailures: count(value.afterFailures),
+    reverted: value.reverted,
+    checkedAt: text(value.checkedAt, TIME_LIMIT),
+  };
+}
+
 export function decodeLearningSettings(value: unknown): LearningSettings {
   if (
     !isDynamicRecord(value) ||
@@ -140,6 +160,7 @@ export function decodeLearningOverview(value: unknown): LearningOverview | null 
     settings: decodeLearningSettings(value.settings),
     pending: list(value.pending, LEARNING_LIST_LIMIT, decodeProposal),
     history: list(value.history, LEARNING_HISTORY_LIMIT, decodeRevision),
+    regressions: list(value.regressions, LEARNING_REGRESSION_LIMIT, decodeRegression),
     pendingCount: count(value.pendingCount),
   };
 }

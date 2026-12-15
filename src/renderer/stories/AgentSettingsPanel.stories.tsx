@@ -58,6 +58,12 @@ export const Working: Story = { args: { working: true } };
 export const RoleBuilder: Story = { args: { agent: { ...STORY_AGENT, roleMode: "builder" } } };
 export const RoleReporter: Story = { args: { agent: { ...STORY_AGENT, roleMode: "reporter" } } };
 export const RoleBuilderReporter: Story = { args: { agent: { ...STORY_AGENT, roleMode: "builder_reporter" } } };
+export const CompactionBuilderPreset: Story = {
+  args: { agent: { ...STORY_AGENT, roleMode: "builder_reporter", compaction: { mode: "builder" } } },
+};
+export const CompactionCustom: Story = {
+  args: { agent: { ...STORY_AGENT, compaction: { mode: "custom", tokens: 260_000 } } },
+};
 export const RoleWhileWorking: Story = {
   args: { agent: { ...STORY_AGENT, roleMode: "reporter" }, working: true },
 };

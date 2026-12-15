@@ -27,7 +27,7 @@ import { DATA_TOOL_DEFINITIONS } from "./agent/data-tools";
 import { deleteAgentToolSchema } from "./agent/delete-agent-tool";
 import { HISTORY_TOOL_DEFINITIONS } from "./agent/history-tools";
 import { readImageToolShape } from "./agent/image-reader";
-import { PROPOSE_LEARNING_TOOL_DEFINITION } from "./agent/learning-tools";
+import { PROPOSE_LEARNING_TOOL_DEFINITION, SESSION_SEARCH_TOOL_DEFINITION } from "./agent/learning-tools";
 import {
   libraryFolderArgument,
   listLibraryFoldersToolSchema,
@@ -805,6 +805,7 @@ export const MARION_TOOL_DEFINITIONS: readonly MarionToolDefinition[] = [
   ...PERSONAL_TOOL_DEFINITIONS,
   ...LINUX_COMPUTER_TOOL_DEFINITIONS,
   PROPOSE_LEARNING_TOOL_DEFINITION,
+  SESSION_SEARCH_TOOL_DEFINITION,
   {
     name: SET_UNIVERSAL_SKILL_TOOL,
     description:

@@ -21,13 +21,14 @@ import {
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
-import { createMarionLogger } from "@marion/logging";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { type AgentClient, type AgentProvider, ProviderStoppedError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers } from "../effect-boundary";
 import { type HomeSkill, listHomeSkills, skillFolderNames, userSkillFolderNames } from "../home-skills";
+import { type LivingFileText, readLivingFiles, splitInstructionsFile } from "../learning/living-files";
 import type { MailboxStore } from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
 import {
@@ -57,6 +58,7 @@ import {
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import type { AgentMemories } from "./agent-memories";
+import { claudeSessionCompactionTokens } from "./bot-compaction";
 import { CodexArchiveRetries } from "./codex-archive-retries";
 import { readCodexMcpConfig } from "./codex-mcp-config";
 import { type CodexPromptSettings, codexPromptSettings } from "./codex-prompt-settings";
@@ -124,6 +126,7 @@ interface InstructionsFileInPrompt {
   fileName: PromptInstructionsFile["fileName"];
   found: PromptInstructionsFile | null;
   file: PromptInstructionsFile | null;
+  living: LivingFileText[];
   hiddenFromCli: AgentInstructionFileName[];
 }
 
@@ -185,6 +188,7 @@ export interface ThreadLifecycleOptions {
   mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
   agentEnvironment?: (inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>;
   passwordVaultConnected?: () => boolean;
+  claudeCompactWindow?: () => number | null;
   vaultItems?: (agentId: string) => VaultContents;
   serverHost?: boolean;
   hostedStorageGb?: () => number | null;
@@ -220,6 +224,7 @@ export class ThreadLifecycle {
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
   readonly #agentEnvironment: () => Readonly<Record<string, string>>;
   readonly #passwordVaultConnected: () => boolean;
+  readonly #claudeCompactWindow: () => number | null;
   readonly #vaultItems: (agentId: string) => VaultContents;
   readonly #serverHost: boolean;
   readonly #hostedStorageGb: () => number | null;
@@ -264,6 +269,7 @@ export class ThreadLifecycle {
     this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
     this.#agentEnvironment = options.agentEnvironment ?? (() => ({}));
     this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
+    this.#claudeCompactWindow = options.claudeCompactWindow ?? (() => null);
     this.#vaultItems = options.vaultItems ?? (() => ({ available: false, cards: false, contacts: false }));
     this.#serverHost = options.serverHost ?? false;
     this.#hostedStorageGb = options.hostedStorageGb ?? (() => null);
@@ -571,10 +577,11 @@ export class ThreadLifecycle {
     client: AgentClient,
     publicThreadId: string,
     reason?: "configuration-change" | "missing-session",
+    checkpoint?: string,
   ) {
     return yield* Effect.acquireUseRelease(
       Effect.sync(() => this.holdRuntimeRefresh(agent.id, this.#conversation.isSideThread(publicThreadId))),
-      () => this.#startProviderThread(agent, client, publicThreadId, reason),
+      () => this.#startProviderThread(agent, client, publicThreadId, reason, checkpoint),
       (release) => Effect.sync(release),
     );
   }, Effect.uninterruptible).bind(this);
@@ -698,6 +705,7 @@ export class ThreadLifecycle {
       ...this.#mcpAgentParam(agent, client),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),
+      ...this.#compactionWindowParam(agent, client),
       ...this.#instructions(
         agent,
         client,
@@ -722,6 +730,7 @@ export class ThreadLifecycle {
     client: AgentClient,
     publicThreadId: string,
     reason?: "configuration-change" | "missing-session",
+    checkpoint?: string,
   ) {
     const givenContext = yield* this.#turnContextKey(owner, client);
     const { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params } =
@@ -758,9 +767,11 @@ export class ThreadLifecycle {
         } else if (client.mcpToolsFixedAtStart?.(externalThreadId)) {
           yield* this.#writeToolManifest(externalThreadId, mcpSet, []);
         }
-        const handoff = yield* this.buildProviderHandoff(agent.id, publicThreadId).pipe(
-          Effect.catchDefect((cause) => Effect.fail(new ThreadOperationFailed({ cause }))),
-        );
+        const handoff =
+          checkpoint ??
+          (yield* this.buildProviderHandoff(agent.id, publicThreadId).pipe(
+            Effect.catchDefect((cause) => Effect.fail(new ThreadOperationFailed({ cause }))),
+          ));
         if (handoff) {
           yield* threadIo(() =>
             mkdir(join(this.#store.database.userDataPath, "provider-handoffs"), { recursive: true, mode: 0o700 }),
@@ -1281,6 +1292,7 @@ export class ThreadLifecycle {
       ...(client.provider === "antigravity" ? { toolCatalog: toolCatalogNames(client.provider) } : {}),
       instructionsFileName: instructionsFile.fileName,
       instructionsFile: instructionsFile.file,
+      livingFiles: instructionsFile.living,
     };
     const instructions = developerInstructions(
       agent,
@@ -1328,6 +1340,20 @@ export class ThreadLifecycle {
       client.provider === "claude" && enforced
         ? []
         : agentProviderDescriptor(client.provider).workspaceInstructionFiles;
+    yield* splitInstructionsFile(agent.workspacePath, new Date()).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not split the instruction file of an agent.", {
+            agentId: agent.id,
+            operation: failure.operation,
+            error: toLogValue(failure.cause),
+          }),
+        ),
+      ),
+    );
+    const living = yield* readLivingFiles(agent.workspacePath).pipe(
+      Effect.mapError((failure) => new ThreadOperationFailed({ cause: failure.cause })),
+    );
     const file = yield* promptInstructionsFile(agent.workspacePath, read);
     const sent = file && !file.readByCli ? file : null;
     const cliReadsProjectFiles = client.provider === "claude" && !enforced;
@@ -1336,6 +1362,7 @@ export class ThreadLifecycle {
       fileName: file?.fileName ?? "AGENTS.md",
       found: file,
       file: sent,
+      living,
       hiddenFromCli: cliReadsProjectFiles
         ? AGENT_INSTRUCTION_FILE_NAMES.filter(
             (fileName) => !read.includes(fileName) && (sent?.fileName === fileName || missing.includes(fileName)),
@@ -1343,6 +1370,12 @@ export class ThreadLifecycle {
         : [],
     } satisfies InstructionsFileInPrompt;
   });
+
+  #compactionWindowParam(agent: AgentSummary, client: AgentClient): { compactionWindowTokens?: number } {
+    return client.provider === "claude"
+      ? { compactionWindowTokens: claudeSessionCompactionTokens(agent, this.#claudeCompactWindow()) }
+      : {};
+  }
 
   #excludedInstructionFilesParam(instructionsFile: InstructionsFileInPrompt): {
     excludedInstructionFiles?: AgentInstructionFileName[];
@@ -1380,6 +1413,7 @@ export class ThreadLifecycle {
       ...this.#mcpAgentParam(agent, client),
       ...this.#channelToolsParam(client, publicThreadId),
       ...this.#excludedInstructionFilesParam(instructionsFile),
+      ...this.#compactionWindowParam(agent, client),
       ...this.#instructions(
         agent,
         client,
@@ -1483,6 +1517,7 @@ export class ThreadLifecycle {
     agentId: string,
     client: AgentClient,
     externalThreadId: string,
+    handoff: string,
   ) {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) return null;
@@ -1492,9 +1527,11 @@ export class ThreadLifecycle {
     if (session?.externalSessionId !== externalThreadId) return null;
     const steps = yield* this.readWorkSteps(session);
     if (steps !== null) yield* this.saveWorkSteps(session, steps);
-    yield* this.#releaseProviderSession(externalThreadId);
-    this.retireProviderSession(agent, externalThreadId);
-    return yield* this.startProviderThread(agent, client, publicThreadId);
+    const openClient = this.#conversation.openClientFor(externalThreadId);
+    const replacement = yield* this.startProviderThread(agent, client, publicThreadId, undefined, handoff);
+    yield* this.#releaseProviderSession(externalThreadId, openClient);
+    this.#forgetProviderSession(externalThreadId);
+    return replacement;
   }, Effect.uninterruptible).bind(this);
 
   retireProviderSession(agent: AgentSummary, externalThreadId: string): void {
@@ -1502,6 +1539,10 @@ export class ThreadLifecycle {
     const session = this.#store.database.activeProviderSession(publicThreadId, agent.provider);
     if (session?.externalSessionId !== externalThreadId) return;
     this.#store.database.deactivateProviderSessions(publicThreadId);
+    this.#forgetProviderSession(externalThreadId);
+  }
+
+  #forgetProviderSession(externalThreadId: string): void {
     this.#conversation.unbindThread(externalThreadId);
     this.#conversation.unloadThread(externalThreadId);
     this.#givenTurnContext.delete(externalThreadId);

@@ -21,21 +21,19 @@ export const messages = defineMessages("error.backend", {
   "error.backend.browserUrlProtocol": "Only HTTP(S) browser URLs are allowed.",
   "error.backend.channelLeadModelUnavailable": "The channel lead model is unavailable.",
   "error.backend.contextCompactionIneffective":
-    "Compaction does not make this chat smaller: after two compactions it still uses {percent}% of the model's context window, so Marion Agent stops compacting it. Tools and instructions use most of the window. Turn off the MCP servers or computer use that this agent does not need, or select a model with a larger window. Then start a new chat.",
-  "error.backend.contextCompactionStopped":
-    "Two compactions of this chat failed in a row, so Marion Agent stops compacting it automatically. Each try sends the whole chat to the model and uses your plan limit. Select Compact now to try again, or start a new chat.",
+    "Compaction does not make this chat smaller: after two compactions it still uses {percent}% of the model's context window, so Marion Agent waits until the chat grows before it compacts again. Tools and instructions use most of the window. Turn off the MCP servers or computer use that this agent does not need, or select a model with a larger window. Then start a new chat.",
+  "error.backend.contextHandoffSummaryFailed":
+    "Marion Agent could not write a checked summary of this chat, so the current session stays in use. Marion Agent tries to compact again later.",
   "error.backend.contextCompactionRetrying":
     "The provider could not compact this chat and tries again. New messages in this chat wait until the compaction ends. If it does not end soon, Marion Agent stops it and sends your messages.",
   "error.backend.contextCompactionFailed":
-    "Compacting this chat failed. The chat did not change. Messages that wait go to the agent now.",
+    "Compacting this chat failed. The chat did not change. Messages that wait go to the agent now. Marion Agent tries to compact again later.",
   "error.backend.contextCompactionTimedOut":
     "Compacting this chat timed out, so Marion Agent stopped it. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.contextRotationActive":
     "This chat holds about {tokens}K tokens of active context. For a new task, ask the agent for a short checkpoint, then start a new chat with it. Old context makes each answer slower and uses more of your plan limit.",
   "error.backend.contextRotationCompacted":
-    "This chat was compacted. For a new task, ask the agent for a short checkpoint, then start a new chat with it. A second compaction loses more detail.",
-  "error.backend.contextRotationAutoCompacted":
-    "Marion Agent compacted this chat once and does not compact it automatically again. Details from before the compaction can be out of date: check the live Git state and files before you trust them. For a new task, ask the agent for a short checkpoint, then start a new chat with it.",
+    "This chat was compacted {count} times. Each compaction loses some detail: check the live Git state and files before you trust older details. For a new task, ask the agent for a short checkpoint, then start a new chat with it.",
   "error.backend.contextReviewCheckpoint":
     "This chat holds about {tokens}K tokens of active context. At a good stopping point, ask the agent for a short checkpoint of the work. Marion Agent advises a new chat as the context grows.",
   "error.backend.providerModelAtCapacity":

@@ -73,6 +73,23 @@ export interface LearningRevision {
   rolledBackAt: string | null;
 }
 
+export interface LearningRegression {
+  proposalId: string;
+  scope: LearningScope;
+  target: LearningTarget;
+  operation: LearningOperation;
+  beforeText: string | null;
+  afterText: string | null;
+  beforeTurns: number;
+  beforeFailures: number;
+  afterTurns: number;
+  afterFailures: number;
+  reverted: boolean;
+  checkedAt: string;
+}
+
+export const LEARNING_REGRESSION_LIMIT = 50;
+
 export interface LearningSettings {
   enabled: boolean;
   consolidation: boolean;
@@ -85,6 +102,7 @@ export interface LearningOverview {
   settings: LearningSettings;
   pending: LearningProposal[];
   history: LearningRevision[];
+  regressions: LearningRegression[];
   pendingCount: number;
 }
 

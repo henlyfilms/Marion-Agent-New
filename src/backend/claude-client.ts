@@ -398,6 +398,7 @@ interface ThreadConfig {
   writeAreas: string[];
   excludedInstructionFiles: string[];
   agentId: string | null;
+  compactionWindowTokens: number | null;
 }
 
 interface ActiveTurn {
@@ -646,6 +647,8 @@ type SessionHistoryReader = (sessionId: string, options?: { dir?: string }) => P
 type ClaudeEffortCapability = { supported: ClaudeEffort[]; defaultEffort: ClaudeEffort } | null;
 
 const queryLogger = createMarionLogger("claude-query");
+const CLAUDE_CONTEXT_USAGE_TIMEOUT = "15 seconds";
+const CLAUDE_COMPACT_WINDOW_VARIABLE = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
 const lastAuthStatuses = new Map<string, DynamicRecord>();
 
 function claudeSettingSources(
@@ -1816,6 +1819,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ...(resume && cliEnvironment.MCP_CONNECTION_NONBLOCKING === undefined
               ? { MCP_CONNECTION_NONBLOCKING: "0" }
               : {}),
+            ...(config.compactionWindowTokens === null
+              ? {}
+              : { [CLAUDE_COMPACT_WINDOW_VARIABLE]: String(config.compactionWindowTokens) }),
             CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
             CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
             ...(handoff ? { CLAUDE_CODE_TERMINAL_MCP_TOOLS: claudeTerminalTools(config.channelTools).join(",") } : {}),
@@ -2689,7 +2695,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (runtime.query.getContextUsage)
       yield* Effect.forkIn(
         providerCall(() => runtime.query.getContextUsage?.({ detail: "summary" })).pipe(
-          Effect.timeout("2 seconds"),
+          Effect.timeout(CLAUDE_CONTEXT_USAGE_TIMEOUT),
           Effect.tap((usage) =>
             Effect.sync(() => {
               if (
@@ -2702,7 +2708,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               this.#emitContextUsage(runtime, usage.totalTokens, usage.rawMaxTokens, claudeContextCategories(usage));
             }),
           ),
-          Effect.ignore,
+          Effect.catch((failure) =>
+            Effect.sync(() =>
+              queryLogger.warn("Claude did not report the context usage after a turn. The next turn reads it again.", {
+                timeout: CLAUDE_CONTEXT_USAGE_TIMEOUT,
+                error: failure,
+              }),
+            ),
+          ),
         ),
         this.#scope,
       );
@@ -3748,7 +3761,13 @@ function readThreadConfig(params: unknown): ThreadConfig {
         ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
         : [],
     agentId: mcpAgentParam(params),
+    compactionWindowTokens: compactionWindowParam(params),
   };
+}
+
+function compactionWindowParam(params: unknown): number | null {
+  const tokens = isRecord(params) ? params.compactionWindowTokens : undefined;
+  return typeof tokens === "number" && Number.isSafeInteger(tokens) && tokens > 0 ? tokens : null;
 }
 
 function readWriteAreas(params: unknown): string[] | null {

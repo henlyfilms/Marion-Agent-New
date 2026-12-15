@@ -10,6 +10,11 @@
   page in System Settings.
 - Settings > General can set up Marion Agent Local Signer with one click, so that macOS keeps the
   permissions after an update.
+- You can set for each agent when it compacts its chat. The default depends on the role: 180,000 tokens
+  for a Reporter, 400,000 for a Builder, less on a smaller model.
+- An agent can search its own past chats.
+- Learning undoes a change that it made by itself when the agent fails more often after it, and shows
+  what it undid.
 
 ### Changed
 
@@ -21,6 +26,12 @@
 - An agent with the Builder role can change project files itself. Before, every Claude agent was
   refused, also with Full access on.
 - When you turn a provider off in Settings, no Builder can run on it.
+- Marion Agent compacts a long chat as often as it needs. Before, it did this only once for each chat.
+- Antigravity, OpenCode and Ollama agents move to a new session only after a checked summary is ready.
+- Marion Agent splits the instruction file of each agent into SOUL.md, USER.md and MEMORY.md. The
+  original file stays as a backup.
+- With Full access on, Learning creates and improves the skills of one agent without an approval. Each
+  change has an Undo.
 
 ### Fixed
 
@@ -29,3 +40,5 @@
   folder until a restart.
 - When a Builder result cannot be saved, the work card shows the failure and the agent gets a report.
 - "Back to Marion Agent" stays on the Marion Code page after the page loads.
+- Learning keeps its place when a review fails, reads long messages, and no longer blocks normal
+  lessons about models or code.

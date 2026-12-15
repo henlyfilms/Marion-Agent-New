@@ -4025,6 +4025,7 @@ const NARRATION_KEEPING_TOOLS = new Set([
   "search_memories",
   "history_read",
   "history_search",
+  "session_search",
   "react_to_user_message",
 ]);
 

@@ -194,6 +194,7 @@ export function SettingsLearningTab() {
 
   const pending = () => overview()?.pending ?? [];
   const batches = () => historyBatches(overview()?.history ?? []);
+  const regressions = () => overview()?.regressions ?? [];
 
   return (
     <>
@@ -367,6 +368,54 @@ export function SettingsLearningTab() {
           </Show>
         </ItemGroup>
       </SettingsSection>
+
+      <Show when={regressions().length > 0}>
+        <SettingsSection
+          title={t("settings.learning.regressions.title")}
+          description={t("settings.learning.regressions.description")}
+        >
+          <ItemGroup class="settings-modal-card">
+            <For each={regressions()}>
+              {(regression) => (
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemTitle>{proposalTitle(regression)}</ItemTitle>
+                    <ItemDescription>
+                      {t(
+                        regression.reverted
+                          ? "settings.learning.regressions.reverted"
+                          : "settings.learning.regressions.revertFailed",
+                        {
+                          before: regression.beforeFailures,
+                          after: regression.afterFailures,
+                          turns: regression.afterTurns,
+                          date: when(regression.checkedAt),
+                        },
+                      )}
+                    </ItemDescription>
+                    <Show when={regression.beforeText}>
+                      {(before) => (
+                        <p class="learning-diff learning-diff-before">
+                          <span class="learning-diff-label">{t("settings.learning.diff.before")}</span>
+                          {before()}
+                        </p>
+                      )}
+                    </Show>
+                    <Show when={regression.afterText}>
+                      {(after) => (
+                        <p class="learning-diff learning-diff-after">
+                          <span class="learning-diff-label">{t("settings.learning.diff.after")}</span>
+                          {after()}
+                        </p>
+                      )}
+                    </Show>
+                  </ItemContent>
+                </Item>
+              )}
+            </For>
+          </ItemGroup>
+        </SettingsSection>
+      </Show>
 
       <SettingsSection
         title={t("settings.learning.history.title")}

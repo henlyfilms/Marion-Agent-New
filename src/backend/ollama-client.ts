@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { composedCustomModelId, customProviderOfModel } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
-import { redactText } from "@marion/logging";
+import { createMarionLogger, redactText } from "@marion/logging";
 import { Cause, Effect, Exit, Option, Schema, Scope } from "effect";
 import { type AcpHistoryPersistence, isDynamicToolNamespace } from "./acp-client";
 import { TurnContext } from "./agent/turn-context";
@@ -136,6 +136,24 @@ const TOOLS_UNSUPPORTED = /\bdoes not support tools\b/iu;
 
 const MAX_TOOL_ROUNDS = 32;
 
+const logger = createMarionLogger("ollama-client");
+
+const CHARACTERS_PER_TOKEN = 4;
+const TOOL_OUTPUT_KEPT_TURNS = 3;
+const TOOL_OUTPUT_PRUNE_BATCH_CHARACTERS = 32_000;
+const TOOL_OUTPUT_EXCERPT_CHARACTERS = 600;
+const OLLAMA_CONTEXT_READ_TIMEOUT_MS = 2_000;
+
+const OllamaRunningModels = Schema.Struct({
+  models: Schema.Array(
+    Schema.Struct({
+      name: Schema.optional(Schema.String),
+      model: Schema.optional(Schema.String),
+      context_length: Schema.optional(Schema.Number),
+    }),
+  ),
+});
+
 const NO_TOOLS: OllamaToolSet = { tools: [], targets: new Map() };
 
 export class OllamaAgentClient extends EventEmitter<ClientEvents> implements AgentClient {
@@ -147,6 +165,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
   readonly #threads = new Map<string, OllamaThread>();
   readonly #turnContext = new TurnContext();
   readonly #toolless = new Set<string>();
+  readonly #unknownWindows = new Set<string>();
   readonly #requests = new PendingServerRequests((request) => this.emit("request", request));
   #scope = Scope.makeUnsafe();
   #running = false;
@@ -372,7 +391,13 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     shownText: string,
     startedAt: number,
   ) {
-    const usage = { input: 0, output: 0, counted: false };
+    const usage = { input: 0, output: 0, counted: false, context: 0 };
+    const pruned = pruneStaleToolOutputs(thread.messages);
+    if (pruned > 0)
+      logger.info("Shortened old tool outputs in an Ollama session.", {
+        characters: pruned,
+        turns: TOOL_OUTPUT_KEPT_TURNS,
+      });
     const exchange: OllamaMessage[] = [];
     const items: ThreadItem[] = [];
     const modelKey = composedCustomModelId(resolved.endpoint.id, resolved.modelId);
@@ -393,6 +418,8 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
       text = "";
       outcome = yield* Effect.exit(
         streamChat(resolved, messages, tools.tools, turn.controller.signal, (chunk) => {
+          if (chunk.done && chunk.prompt_eval_count !== undefined && chunk.eval_count !== undefined)
+            usage.context = chunk.prompt_eval_count + chunk.eval_count;
           const thinkingDelta = chunk.message?.thinking ?? "";
           if (thinkingDelta) {
             if (!thinking)
@@ -481,6 +508,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
       const message = Exit.isFailure(outcome) ? failureMessage(outcome.cause, resolved) : null;
       if (message) this.#notify(thread, "error", { error: { message: this.#redact(message) }, willRetry: false });
     }
+    if (!this.#options.profileGeneration) yield* this.#reportContext(thread, resolved, usage.context);
     if (usage.counted)
       this.#notify(thread, "marion/usage", {
         usage: { inputTokens: usage.input, outputTokens: usage.output, cachedReadTokens: 0, cachedWriteTokens: 0 },
@@ -563,6 +591,44 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     return { item, message };
   });
 
+  readonly #reportContext = Effect.fn("OllamaAgentClient.reportContext")(function* (
+    this: OllamaAgentClient,
+    thread: OllamaThread,
+    resolved: ResolvedModel,
+    measuredTokens: number,
+  ) {
+    const configured = configuredContextWindow(resolved);
+    const window =
+      configured ??
+      (yield* loadedContextLength(resolved).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            logger.warn("Could not read the context length of a loaded Ollama model.", { error: failure.cause });
+            return null;
+          }),
+        ),
+      ));
+    const key = composedCustomModelId(resolved.endpoint.id, resolved.modelId);
+    if (window === null) {
+      if (!this.#unknownWindows.has(key)) {
+        this.#unknownWindows.add(key);
+        logger.info("An Ollama model has no known context window, so its context usage is not reported.", {
+          model: resolved.modelId,
+        });
+      }
+      return;
+    }
+    const estimatedTokens = Math.ceil(messagesCharacters(thread) / CHARACTERS_PER_TOKEN);
+    const estimated = estimatedTokens > measuredTokens;
+    this.#notify(thread, "thread/tokenUsage/updated", {
+      tokenUsage: {
+        last: { totalTokens: Math.min(window, Math.max(measuredTokens, estimatedTokens)) },
+        modelContextWindow: window,
+        ...(estimated ? { estimated: true } : {}),
+      },
+    });
+  });
+
   #redact(text: string): string {
     const secrets = customProviderSecretValues(this.#options.endpoints());
     let redacted = redactText(text);
@@ -576,6 +642,79 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
       params: { threadId: thread.id, ...(thread.turn ? { turnId: thread.turn.id } : {}), ...params },
     });
   }
+}
+
+function configuredContextWindow(resolved: ResolvedModel): number | null {
+  const window = resolved.endpoint.models.find((model) => model.id === resolved.modelId)?.contextWindow;
+  return window !== undefined && Number.isSafeInteger(window) && window > 0 ? window : null;
+}
+
+function contextOptions(resolved: ResolvedModel): { options?: { num_ctx: number } } {
+  const window = configuredContextWindow(resolved);
+  return window === null ? {} : { options: { num_ctx: window } };
+}
+
+class OllamaContextReadFailed extends Schema.TaggedError<OllamaContextReadFailed>()("OllamaContextReadFailed", {
+  cause: Schema.Defect(),
+}) {}
+
+const loadedContextLength = Effect.fn("OllamaAgentClient.loadedContextLength")(function* (resolved: ResolvedModel) {
+  const root = ollamaRootUrl(resolved.endpoint.baseUrl);
+  const body = yield* Effect.tryPromise({
+    try: async (): Promise<unknown> => {
+      const response = await fetch(`${root}/api/ps`, {
+        headers: ollamaHeaders(targetOf(resolved.endpoint), true),
+        redirect: "manual",
+        signal: AbortSignal.timeout(OLLAMA_CONTEXT_READ_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`Ollama answered ${String(response.status)} for the loaded models.`);
+      return response.json();
+    },
+    catch: (cause) => new OllamaContextReadFailed({ cause }),
+  });
+  const decoded = Schema.decodeUnknownOption(OllamaRunningModels)(body);
+  if (Option.isNone(decoded)) return null;
+  const loaded = decoded.value.models.find(
+    (model) => model.name === resolved.modelId || model.model === resolved.modelId,
+  );
+  const length = loaded?.context_length;
+  return length !== undefined && Number.isSafeInteger(length) && length > 0 ? length : null;
+});
+
+function messagesCharacters(thread: OllamaThread): number {
+  let characters = thread.instructions.length;
+  for (const message of thread.messages) {
+    characters += message.content.length;
+    for (const call of message.tool_calls ?? []) characters += JSON.stringify(call.function).length;
+  }
+  return characters;
+}
+
+function shortenedToolOutput(content: string): string {
+  const half = Math.floor(TOOL_OUTPUT_EXCERPT_CHARACTERS / 2);
+  return `${content.slice(0, half)}\n[Marion Agent shortened this old tool output: ${String(content.length)} characters. Run the tool again if you need it.]\n${content.slice(-half)}`;
+}
+
+function pruneStaleToolOutputs(messages: OllamaMessage[]): number {
+  const turnStarts = messages.flatMap((message, index) => (message.role === "user" ? [index] : []));
+  const boundary = turnStarts.at(-TOOL_OUTPUT_KEPT_TURNS);
+  if (boundary === undefined) return 0;
+  const stale: number[] = [];
+  let characters = 0;
+  for (let index = 0; index < boundary; index++) {
+    const message = messages[index];
+    if (message?.role !== "tool" || message.content.length <= TOOL_OUTPUT_EXCERPT_CHARACTERS * 2) continue;
+    stale.push(index);
+    characters += message.content.length;
+  }
+  if (characters < TOOL_OUTPUT_PRUNE_BATCH_CHARACTERS) return 0;
+  for (const index of stale) {
+    const message = messages[index];
+    if (!message) continue;
+    const { images: _images, ...rest } = message;
+    messages[index] = { ...rest, content: shortenedToolOutput(message.content) };
+  }
+  return characters;
 }
 
 function targetOf(endpoint: CustomProviderConfig): OllamaTarget {
@@ -689,6 +828,7 @@ const streamChat = Effect.fn("OllamaAgentClient.streamChat")(function* (
           model: resolved.modelId,
           messages,
           stream: true,
+          ...contextOptions(resolved),
           ...(tools.length > 0 ? { tools } : {}),
         }),
         redirect: "manual",

@@ -1057,6 +1057,13 @@ export const messages = defineMessages("settings", {
   },
   "settings.learning.history.undoBatch": "Undo all",
   "settings.learning.history.undo": "Undo",
+  "settings.learning.regressions.title": "Undone after more failures",
+  "settings.learning.regressions.description":
+    "Learning undoes an automatic change once when, of the next 8 turns, at least 3 more fail than of the 8 turns before it. It does not make that change again.",
+  "settings.learning.regressions.reverted":
+    "Undone on {date}: {after} of {turns} turns failed after the change, {before} before it.",
+  "settings.learning.regressions.revertFailed":
+    "Could not undo on {date}: {after} of {turns} turns failed after the change, {before} before it. Undo it in History.",
   "settings.learning.history.applied": "Saved {date}",
   "settings.learning.history.undone": "Undone {date}",
   "settings.learning.agents.title": "Agents",

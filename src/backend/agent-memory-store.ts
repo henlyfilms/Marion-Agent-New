@@ -40,7 +40,7 @@ export interface SaveAutomaticMemoryInput {
   sourceTurnId: string;
   expectedUpdatedAt?: string | null;
   expectedSelectionRevision?: number;
-  site?: string;
+  site?: string | null;
 }
 
 export interface RetrievedAgentMemory extends AgentMemory {

@@ -671,6 +671,7 @@ const READING_MARION_TOOLS = new Set([
   "read_local_skill",
   "history_search",
   "history_read",
+  "session_search",
 ]);
 
 export function toolActivity(item: ThreadItem, completed: boolean): AgentStepActivity | null {

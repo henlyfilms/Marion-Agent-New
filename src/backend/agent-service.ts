@@ -146,6 +146,7 @@ import type {
   WithdrawFeedbackResult,
 } from "@marion/contracts/ipc";
 import {
+  AGENT_COMPACTION_UNKNOWN_WINDOW_TOKENS,
   AGENT_TASK_LIMIT_DEFAULT,
   type AgentDefaults,
   type AgentModelChoice,
@@ -246,7 +247,7 @@ import {
 } from "./agent/coder-relay-rules";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
-import { ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
+import { CHARACTERS_PER_TOKEN, ContextCompaction, compactsOnBudget } from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
 import { ConversationRuntime } from "./agent/conversation-runtime";
 import { CustomEndpoints, toEndpointChangeFailed } from "./agent/custom-endpoints";
@@ -258,6 +259,14 @@ import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-g
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
 import { type FinishCheckInput, FinishCheckResult, finishCheckPrompt } from "./agent/finish-check";
+import {
+  handoffSummaryPrompt,
+  handoffSummarySourceCharacters,
+  hasEarlierChat,
+  readHandoffHistory,
+  renderSummaryHandoff,
+  validateHandoffSummary,
+} from "./agent/handoff-history";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
   decodeGeneratedImage,
@@ -1317,7 +1326,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       providers: this.#providers,
       emitError: (code, error, agentId, context) => this.#emitError(code, error, agentId, context),
       scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
-      rotateSession: (agentId, client, threadId) => this.#threads.rotateProviderSession(agentId, client, threadId),
+      rotateSession: (agentId, client, threadId, handoff) =>
+        this.#threads.rotateProviderSession(agentId, client, threadId, handoff),
+      summarizeHandoff: (agentId, threadId) => this.#compactionHandoff(agentId, threadId),
+      claudeCompactWindow: () => credentials.claudeCompactWindow?.() ?? null,
       loadSession: (agentId, client, threadId) => this.#threads.loadSessionForCompaction(agentId, client, threadId),
       rotatesSession: (agentId, threadId) => this.#threads.rotatesSession(agentId, threadId),
       isStopping: () => this.#stopping,
@@ -1510,6 +1522,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mcpProxiedServerIds: (configs) => this.#mcp.proxiedServerIds(configs),
       ...(credentials.agentEnvironment ? { agentEnvironment: credentials.agentEnvironment } : {}),
       passwordVaultConnected: () => options.passwordVault?.connected() ?? false,
+      claudeCompactWindow: () => credentials.claudeCompactWindow?.() ?? null,
       vaultItems: (agentId) => ({
         available: options.vaultItems?.ready() ?? false,
         cards: options.vaultItems?.hasCards(agentId) ?? false,
@@ -2491,8 +2504,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memories: {
         agentIds: () => this.listAgents().map((agent) => agent.id),
         list: (agentId) => this.#memories.listFor(agentId),
-        create: (agentId, text) => this.#memories.create({ agentId, text }),
-        update: (agentId, memoryId, text) => this.#memories.update({ agentId, memoryId, text }),
+        create: (agentId, text, placement) => this.#memories.saveLearned(agentId, null, text, placement),
+        update: (agentId, memoryId, text, placement) => this.#memories.saveLearned(agentId, memoryId, text, placement),
         delete: (agentId, memoryId) => this.#memories.delete({ agentId, memoryId }),
       },
       universal: universal
@@ -2513,6 +2526,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       targets,
       settings: learning.settings,
       redact: (text) => this.#mcp.redact(text),
+      fullAccess: ownerFullAccess,
       ...(learning.changed ? { changed: learning.changed } : {}),
     });
   }
@@ -2557,6 +2571,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return owner ? { id: owner.id, text: owner.text } : null;
       },
       submit: (drafts, evidence) => learning.submit(drafts, evidence),
+      searchChat: (input) => learning.searchChat(input),
     };
   }
 
@@ -7232,6 +7247,72 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       )?.text ?? null
     );
   }
+
+  readonly #compactionHandoff = Effect.fn("AgentService.compactionHandoff")(function* (
+    this: AgentService,
+    agentId: string,
+    externalThreadId: string,
+  ) {
+    const failed = (message: string) => ({ cause: new Error(message) });
+    const agent = this.#store.get(agentId);
+    if (!agent) return yield* Effect.fail(failed("The agent of the compacted chat no longer exists."));
+    if (this.#stopping || !this.#profileClients.hasSpare())
+      return yield* Effect.fail(failed("No generation slot is free for the compaction summary."));
+    yield* this.#providers
+      .ensureProvider(agent.provider)
+      .pipe(Effect.mapError((failure) => ({ cause: failure.cause })));
+    const model = this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model);
+    if (!model) return yield* Effect.fail(failed("The model of the agent is unavailable for the compaction summary."));
+    const threadId = this.#conversation.publicThreadId(agentId, externalThreadId);
+    const characters = handoffSummarySourceCharacters(
+      this.#compaction.contextWindow(externalThreadId) ?? AGENT_COMPACTION_UNKNOWN_WINDOW_TOKENS,
+      CHARACTERS_PER_TOKEN,
+    );
+    const names = agentNamesById(this.#store.list());
+    const history = readHandoffHistory(this.#store.database, agentId, threadId, names, characters);
+    const sessions = this.#store.database.listProviderSessions(threadId);
+    const steps = new Map<string, string>();
+    const captures = new Map<string, Map<string, string> | null>();
+    for (const row of history.recent) {
+      const session = sessions.find((candidate) => candidate.id === row.providerSessionId);
+      if (!session || !row.message.turnId) continue;
+      if (!captures.has(session.id)) captures.set(session.id, yield* this.#threads.capturedWorkSteps(session));
+      const text = captures.get(session.id)?.get(row.message.turnId);
+      if (text) steps.set(row.message.id, text);
+    }
+    const prompt = handoffSummaryPrompt(history, names, steps, characters);
+    if (prompt === null) return yield* Effect.fail(failed("The compacted chat has no messages to summarize."));
+    const client = yield* Effect.try({
+      try: () => this.#providers.createProfileClient(agent.provider, agent.providerAccountId),
+      catch: (cause) => ({ cause }),
+    });
+    const text = yield* this.#profileClients
+      .run(client, (cancelled) =>
+        generateTextWithoutTools(
+          client,
+          { ...model, defaultReasoningEffort: agent.reasoningEffort },
+          prompt,
+          cancelled,
+          sideSessionUsageObserver(
+            "compaction-summary",
+            this.#store.database.usage,
+            agentId,
+            agent.provider,
+            agent.model,
+          ),
+        ),
+      )
+      .pipe(Effect.mapError((failure) => ({ cause: failure.cause })));
+    const checked = validateHandoffSummary(text);
+    if (!checked.ok) return yield* Effect.fail(failed(checked.reason));
+    logger.info("A compaction summary is ready for a new provider session.", {
+      provider: agent.provider,
+      characters: checked.summary.length,
+    });
+    return renderSummaryHandoff(checked.summary, {
+      earlierChat: hasEarlierChat(this.#store.database, agentId, threadId, history.resetMessageId),
+    });
+  }).bind(this);
 
   readonly #liveVoiceSummary = Effect.fn("AgentService.liveVoiceSummary")(function* (
     this: AgentService,

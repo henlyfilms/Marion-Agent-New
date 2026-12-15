@@ -9,16 +9,19 @@ import {
   type UniversalMemoryEdit,
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
-import { isLessonText, type KnownItem, lessonText } from "./learning-rules";
+import { isLessonText, type KnownItem, lessonText, type MemoryPlacement } from "./learning-rules";
 import { LearningApplyFailed, type LearningEntityChange, type LearningTargets } from "./learning-service";
 import type { StoredProposal, StoredRevision } from "./learning-store";
+
+const logger = createMarionLogger("learning");
 
 export interface LearningMemoryHost {
   agentIds(): readonly string[];
   list(agentId: string): readonly AgentMemory[];
-  create(agentId: string, text: string): AgentMemory;
-  update(agentId: string, memoryId: string, text: string): AgentMemory;
+  create(agentId: string, text: string, placement: MemoryPlacement): AgentMemory;
+  update(agentId: string, memoryId: string, text: string, placement: MemoryPlacement): AgentMemory;
   delete(agentId: string, memoryId: string): void;
 }
 
@@ -67,6 +70,17 @@ function refused(reason: LearningApplyFailed["reason"]): LearningApplyFailed {
   return new LearningApplyFailed({ reason });
 }
 
+function placementOf(proposal: Pick<StoredProposal, "inclusion" | "site">): MemoryPlacement {
+  return {
+    ...(proposal.inclusion === undefined ? {} : { inclusion: proposal.inclusion }),
+    ...(proposal.site === undefined ? {} : { site: proposal.site }),
+  };
+}
+
+function memoryRecord(memory: AgentMemory, agentId: string): DynamicRecord {
+  return { text: memory.text, agentId, ...(memory.site ? { site: memory.site } : {}) };
+}
+
 function storedText(proposal: Pick<StoredProposal, "target" | "text">): string {
   return proposal.target === "lesson" ? lessonText(proposal.text) : proposal.text.trim();
 }
@@ -108,28 +122,33 @@ function textField(record: DynamicRecord | null): string | null {
 export function learningTargets(options: LearningTargetsOptions): LearningTargets {
   const { memories, universal, skills } = options;
 
-  const agentMemoryAdd = (agentId: string, text: string): LearningEntityChange => {
+  const agentMemoryAdd = (agentId: string, text: string, placement: MemoryPlacement): LearningEntityChange => {
     if (text.length > INPUT_LIMITS.agentMemoryText) throw refused("too-long");
-    const memory = memories.create(agentId, text);
-    return { entityKind: "agent-memory", entityId: memory.id, before: null, after: { text: memory.text, agentId } };
+    const memory = memories.create(agentId, text, placement);
+    return { entityKind: "agent-memory", entityId: memory.id, before: null, after: memoryRecord(memory, agentId) };
   };
-  const agentMemoryUpdate = (agentId: string, memoryId: string, text: string): LearningEntityChange => {
+  const agentMemoryUpdate = (
+    agentId: string,
+    memoryId: string,
+    text: string,
+    placement: MemoryPlacement,
+  ): LearningEntityChange => {
     if (text.length > INPUT_LIMITS.agentMemoryText) throw refused("too-long");
     const current = memories.list(agentId).find((memory) => memory.id === memoryId);
     if (!current) throw refused("missing");
-    const memory = memories.update(agentId, memoryId, text);
+    const memory = memories.update(agentId, memoryId, text, placement);
     return {
       entityKind: "agent-memory",
       entityId: memoryId,
-      before: { text: current.text, agentId },
-      after: { text: memory.text, agentId },
+      before: memoryRecord(current, agentId),
+      after: memoryRecord(memory, agentId),
     };
   };
   const agentMemoryDelete = (agentId: string, memoryId: string): LearningEntityChange => {
     const current = memories.list(agentId).find((memory) => memory.id === memoryId);
     if (!current) throw refused("missing");
     memories.delete(agentId, memoryId);
-    return { entityKind: "agent-memory", entityId: memoryId, before: { text: current.text, agentId }, after: null };
+    return { entityKind: "agent-memory", entityId: memoryId, before: memoryRecord(current, agentId), after: null };
   };
 
   const universalEdit = Effect.fn("LearningTargets.universal")(function* (change: UniversalMemoryChange) {
@@ -183,7 +202,10 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
       if (agentId === null) {
         if (text.length > UNIVERSAL_MEMORY_TEXT_LIMIT) return yield* refused("too-long");
         changes.push(yield* universalEdit({ action: "add", text }));
-      } else changes.push(yield* Effect.try({ try: () => agentMemoryAdd(agentId, text), catch: asApplyFailure }));
+      } else
+        changes.push(
+          yield* Effect.try({ try: () => agentMemoryAdd(agentId, text, placementOf(proposal)), catch: asApplyFailure }),
+        );
       if (proposal.operation === "promote")
         for (const id of proposal.relatedIds) {
           const item = yield* Effect.try({ try: () => memoryOwner(known, id), catch: asApplyFailure });
@@ -203,7 +225,10 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
       if (agentId === null) changes.push(yield* universalEdit({ action: "update", id: targetId, text }));
       else
         changes.push(
-          yield* Effect.try({ try: () => agentMemoryUpdate(agentId, targetId, text), catch: asApplyFailure }),
+          yield* Effect.try({
+            try: () => agentMemoryUpdate(agentId, targetId, text, placementOf(proposal)),
+            catch: asApplyFailure,
+          }),
         );
       if (proposal.operation === "merge")
         for (const id of proposal.relatedIds) {
@@ -286,6 +311,18 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
       return universalEdit({ action: "add", text: item.text });
     },
     restore: (revision) => restore(revision),
+    skill: (skillId) =>
+      skills
+        ? skills.read(skillId).pipe(
+            Effect.map((snapshot) => ({ description: snapshot.description, instructions: snapshot.instructions })),
+            Effect.catchCause((cause) =>
+              Effect.sync(() => {
+                logger.warn("Could not read a skill for Learning.", { error: cause });
+                return null;
+              }),
+            ),
+          )
+        : Effect.succeed(null),
   };
 
   function restore(revision: StoredRevision): Effect.Effect<void, LearningApplyFailed> {
@@ -317,11 +354,13 @@ export function learningTargets(options: LearningTargetsOptions): LearningTarget
           if (current) memories.delete(agentId, revision.entityId);
           return;
         }
+        const placement: MemoryPlacement = { site: before && isString(before.site) ? before.site : null };
         if (current) {
-          if (current.text !== beforeText) memories.update(agentId, revision.entityId, beforeText);
+          if (current.text !== beforeText || (current.site ?? null) !== placement.site)
+            memories.update(agentId, revision.entityId, beforeText, placement);
           return;
         }
-        memories.create(agentId, beforeText);
+        memories.create(agentId, beforeText, placement);
       },
       catch: asApplyFailure,
     });

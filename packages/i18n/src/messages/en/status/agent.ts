@@ -119,6 +119,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.gitChecking": "Checking the Git repository…",
   "status.agent.commandRunning": "Running the {program} command…",
   "status.agent.memoryChanges": "Memory: {saved} saved, {updated} updated, {forgotten} forgotten.",
+  "status.agent.learningReverted":
+    "Learning undid a change because more turns failed after it ({before} of {turns} before, {after} of {turns} after). It does not make this change again: {change}",
+  "status.agent.learningRevertFailed":
+    "More turns failed after a learned change ({before} of {turns} before, {after} of {turns} after), but Learning could not undo it. Undo it in Settings > Learning: {change}",
   "status.agent.memoryChangesWithConflicts":
     "Memory: {saved} saved, {updated} updated, {forgotten} forgotten, {notChanged} not changed because another thread changed it first.",
   "status.agent.mcpServerAdd":

@@ -532,7 +532,7 @@ try {
   const failing = await runCauseEffect(
     agents.createAgent({
       name: "Failed compactions",
-      description: "Checks that failed compactions stop.",
+      description: "Checks that a failed compaction waits before it tries again.",
       avatarSeed: "compaction-failing",
       avatarHue: null,
       initialMessage: "First message.",
@@ -566,16 +566,19 @@ try {
     ).length,
     failedEnds: failedEnds().length,
     turns: protocol().filter((line) => line.method === "turn/start" && line.threadId === failingSession).length,
-    stoppedNotices: errors.filter(
-      (error) => error.code === "context_compaction_stopped" && error.agentId === failing.id,
-    ).length,
+    failedNotices: errors.filter((error) => error.code === "context_compaction_failed" && error.agentId === failing.id)
+      .length,
     deliveries: agents.listQueue(failing.id).deliveries.map((delivery) => delivery.status),
   };
   Object.assign(report, { failedCompactions });
   assert.equal(failedCompactions.turns, 4, "failed compactions: not every message ran");
-  assert.equal(failedCompactions.compactStarts, 2, "failed compactions: Marion Agent did not stop after 2 failures");
-  assert.equal(failedCompactions.failedEnds, 2, "failed compactions: the compactions did not fail");
-  assert.equal(failedCompactions.stoppedNotices, 1, "failed compactions: one notice");
+  assert.equal(
+    failedCompactions.compactStarts,
+    1,
+    "failed compactions: Marion Agent did not wait before it tried again after a failure",
+  );
+  assert.equal(failedCompactions.failedEnds, 1, "failed compactions: the compaction did not fail");
+  assert.equal(failedCompactions.failedNotices, 1, "failed compactions: one notice");
 
   await writeFile(
     controlPath,
@@ -622,10 +625,10 @@ try {
   assert.equal(ineffectiveCompactions.turns, 4, "ineffective compactions: not every message ran");
   assert.equal(
     ineffectiveCompactions.compactStarts,
-    1,
-    "ineffective compactions: Marion Agent compacted a Reporter chat automatically more than once",
+    2,
+    "ineffective compactions: Marion Agent did not stop after two compactions that freed no space",
   );
-  assert.equal(ineffectiveCompactions.notices, 0, "ineffective compactions: no notice after one compaction");
+  assert.equal(ineffectiveCompactions.notices, 1, "ineffective compactions: one notice");
 
   await writeFile(controlPath, JSON.stringify({ compactionMs: 200, ignoreInterrupt: false, usageOnStop: true }));
   const lateErrors: string[] = [];

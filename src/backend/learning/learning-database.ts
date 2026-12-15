@@ -2,9 +2,9 @@ import { DatabaseSync } from "node:sqlite";
 import { withTransaction } from "../database/sqlite-transaction";
 
 export const LEARNING_DATABASE_FILE = "learning.db";
-export const LEARNING_SCHEMA_VERSION = 1;
+export const LEARNING_SCHEMA_VERSION = 2;
 
-const LEARNING_SCHEMA_SQL = `
+const LEARNING_SCHEMA_V1_SQL = `
   CREATE TABLE IF NOT EXISTS learning_proposals (
     proposal_id TEXT PRIMARY KEY,
     batch_id TEXT NOT NULL,
@@ -48,6 +48,72 @@ const LEARNING_SCHEMA_SQL = `
   );
 `;
 
+const LEARNING_SCHEMA_V2_SQL = `
+  ALTER TABLE learning_proposals ADD COLUMN inclusion TEXT CHECK(inclusion IS NULL OR inclusion IN ('essential', 'searchable'));
+  ALTER TABLE learning_proposals ADD COLUMN site TEXT CHECK(site IS NULL OR length(site) <= 253);
+  ALTER TABLE learning_proposals ADD COLUMN applied_by TEXT CHECK(applied_by IS NULL OR applied_by IN ('auto', 'owner'));
+  CREATE TABLE IF NOT EXISTS learning_review_state (
+    agent_id TEXT PRIMARY KEY,
+    last_review_at INTEGER,
+    last_failure_at INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS learning_review_days (
+    day TEXT PRIMARY KEY,
+    reviews INTEGER NOT NULL CHECK(reviews >= 0)
+  );
+  CREATE TABLE IF NOT EXISTS learning_failures (
+    agent_id TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS learning_failures_key ON learning_failures(agent_id, fingerprint, at);
+  CREATE TABLE IF NOT EXISTS learning_turn_outcomes (
+    agent_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    failed INTEGER NOT NULL CHECK(failed IN (0, 1))
+  );
+  CREATE INDEX IF NOT EXISTS learning_turn_outcomes_agent ON learning_turn_outcomes(agent_id, at);
+  CREATE TABLE IF NOT EXISTS learning_edit_checks (
+    proposal_id TEXT PRIMARY KEY REFERENCES learning_proposals(proposal_id) ON DELETE CASCADE,
+    verdict TEXT NOT NULL CHECK(verdict IN ('kept', 'reverted', 'unjudged', 'revert_failed')),
+    before_turns INTEGER NOT NULL CHECK(before_turns >= 0),
+    before_failures INTEGER NOT NULL CHECK(before_failures >= 0),
+    after_turns INTEGER NOT NULL CHECK(after_turns >= 0),
+    after_failures INTEGER NOT NULL CHECK(after_failures >= 0),
+    checked_at TEXT NOT NULL,
+    seen INTEGER NOT NULL DEFAULT 0 CHECK(seen IN (0, 1))
+  );
+  CREATE INDEX IF NOT EXISTS learning_edit_checks_verdict ON learning_edit_checks(verdict, checked_at);
+  CREATE TABLE IF NOT EXISTS learning_chat_messages (
+    message_key TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    thread_id TEXT,
+    message_id TEXT NOT NULL,
+    author TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    text TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS learning_chat_messages_agent ON learning_chat_messages(agent_id, created_at);
+  CREATE VIRTUAL TABLE IF NOT EXISTS learning_chat_search USING fts5(
+    text, content='learning_chat_messages', content_rowid='rowid', tokenize='unicode61'
+  );
+  CREATE TRIGGER IF NOT EXISTS learning_chat_insert AFTER INSERT ON learning_chat_messages BEGIN
+    INSERT INTO learning_chat_search(rowid, text) VALUES (new.rowid, new.text);
+  END;
+  CREATE TRIGGER IF NOT EXISTS learning_chat_delete AFTER DELETE ON learning_chat_messages BEGIN
+    INSERT INTO learning_chat_search(learning_chat_search, rowid, text) VALUES ('delete', old.rowid, old.text);
+  END;
+  CREATE TRIGGER IF NOT EXISTS learning_chat_update AFTER UPDATE ON learning_chat_messages BEGIN
+    INSERT INTO learning_chat_search(learning_chat_search, rowid, text) VALUES ('delete', old.rowid, old.text);
+    INSERT INTO learning_chat_search(rowid, text) VALUES (new.rowid, new.text);
+  END;
+`;
+
+const LEARNING_SCHEMA_STEPS: readonly { readonly version: number; readonly sql: string }[] = [
+  { version: 1, sql: LEARNING_SCHEMA_V1_SQL },
+  { version: 2, sql: LEARNING_SCHEMA_V2_SQL },
+];
+
 export class NewerLearningDatabaseError extends Error {
   constructor(version: number) {
     super(`The learning database has version ${version}, newer than ${LEARNING_SCHEMA_VERSION}.`);
@@ -64,11 +130,13 @@ export function prepareLearningDatabase(db: DatabaseSync): DatabaseSync {
   db.exec("PRAGMA foreign_keys = ON");
   const version = schemaVersion(db);
   if (version > LEARNING_SCHEMA_VERSION) throw new NewerLearningDatabaseError(version);
-  if (version < LEARNING_SCHEMA_VERSION)
+  for (const step of LEARNING_SCHEMA_STEPS) {
+    if (step.version <= version) continue;
     withTransaction(db, () => {
-      db.exec(LEARNING_SCHEMA_SQL);
-      db.exec(`PRAGMA user_version = ${LEARNING_SCHEMA_VERSION}`);
+      db.exec(step.sql);
+      db.exec(`PRAGMA user_version = ${step.version}`);
     });
+  }
   return db;
 }
 

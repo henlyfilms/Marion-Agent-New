@@ -431,13 +431,14 @@ try {
     (error) => error.agentId === agent.id && error.code === "context_rotation_recommended",
   ).length;
   report.cases.regrowth = { compactPrompts: compactions(), advisories };
-  if (compactions() !== 1)
-    report.failures.push(`A Reporter chat was compacted automatically ${compactions()} times, not once.`);
-  if (advisories === 0) report.failures.push("Marion Agent did not advise a fresh chat after the compaction.");
+  if (compactions() !== 2)
+    report.failures.push(
+      `A chat that grew again was compacted automatically ${compactions()} times, not twice with no loop.`,
+    );
 
   const expiry = await freshChat("Expiry");
   await runTurn(expiry.id, "Large FAIL-COMPACT context.");
-  const cacheExpiry = await completedFor(expiry.id, "the compaction before the cache expires", 3);
+  const cacheExpiry = await completedFor(expiry.id, "the compaction before the cache expires", 4);
   report.cases.cacheExpiry = { compaction: cacheExpiry, compactPrompts: compactions() };
   if (cacheExpiry.reason !== "cacheExpiry") report.failures.push(`The compaction reason is ${cacheExpiry.reason}.`);
   if (cacheExpiry.beforeTokens !== LARGE_TOKENS)
@@ -446,21 +447,23 @@ try {
     report.failures.push(`The cache expiry compaction ended at ${cacheExpiry.afterTokens} tokens.`);
   await runTurn(expiry.id, "Large context after the cache expiry compaction.");
   await quietPeriod();
-  if (compactions() !== 3)
-    report.failures.push(`The chat compacted before the cache expiry was compacted again: ${compactions()}.`);
+  if (compactions() !== 5)
+    report.failures.push(
+      `The chat that grew past its threshold again after the cache expiry compaction gave ${compactions()} compactions, not 5.`,
+    );
 
   const short = await freshChat("Short");
   await runTurn(short.id, "Large FAIL-COMPACT context with the SHORT-CACHE of 5 minutes.");
   await quietPeriod();
   report.cases.fiveMinutes = { compactPrompts: compactions() };
-  if (compactions() !== 4) report.failures.push(`A thread with the 5 minute cache gave ${compactions()} compactions.`);
+  if (compactions() !== 6) report.failures.push(`A thread with the 5 minute cache gave ${compactions()} compactions.`);
 
   const cancel = await freshChat("Cancel");
   await runTurn(cancel.id, "Large FAIL-COMPACT context.");
   await runTurn(cancel.id, "Next message before the cache time ends.");
   report.cases.cancelled = { compactPrompts: compactions() };
-  if (compactions() !== 5) report.failures.push("A new turn did not cancel the armed compaction.");
-  await waitFor("the compaction before the cache expires after the next message", () => compactions() === 6);
+  if (compactions() !== 7) report.failures.push("A new turn did not cancel the armed compaction.");
+  await waitFor("the compaction before the cache expires after the next message", () => compactions() === 8);
 
   const quiet = await freshChat("Quiet");
   compactionSwitch = false;
@@ -471,8 +474,8 @@ try {
   compactionSwitch = false;
   await quietPeriod();
   report.cases.switchedOff = { compactPrompts: compactions() };
-  if (compactions() !== 7)
-    report.failures.push(`With the setting off, Claude got ${compactions()} compactions, not 7.`);
+  if (compactions() !== 9)
+    report.failures.push(`With the setting off, Claude got ${compactions()} compactions, not 9.`);
   compactionSwitch = true;
 
   const beforeBackground = compactions();

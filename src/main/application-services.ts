@@ -1679,6 +1679,7 @@ export async function createApplicationServices({
       checkOllamaServer(ollamaServerAddress({ ...process.env, ...githubConnector.agentEnvironment() })),
     providerInstance: (agentId, provider) => builderProviderInstances.instanceFor(agentId, provider),
     compactionWindowTokens: () => claudeCompactWindow.get().tokens,
+    agentCompaction: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.compaction,
     offProviders: () => providerUse.off(),
     planUsage: (provider) =>
       service.getProviderAccountUsage().pipe(

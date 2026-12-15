@@ -200,6 +200,23 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.role.builderReporterDescription":
     "Edits project files itself and can also start Builders for parallel work.",
   "agentSettings.role.nextTurn": "The agent is working. A role change applies at its next turn.",
+  "agentSettings.compaction.title": "Auto-compaction",
+  "agentSettings.compaction.label": "When to compact this chat",
+  "agentSettings.compaction.roleDefault": "Role default",
+  "agentSettings.compaction.reporter": "Reporter",
+  "agentSettings.compaction.builder": "Builder",
+  "agentSettings.compaction.custom": "Custom",
+  "agentSettings.compaction.roleDescription":
+    "Uses the {preset} preset of this role: compacts at {tokens} tokens, or at {percent} of a smaller model window.",
+  "agentSettings.compaction.presetDescription":
+    "Compacts at {tokens} tokens, or at {percent} of a smaller model window.",
+  "agentSettings.compaction.customLabel": "Compact at",
+  "agentSettings.compaction.tokens": "{tokens} tokens",
+  "agentSettings.compaction.customDescription": "Compacts at this size, or at {percent} of a smaller model window.",
+  "agentSettings.compaction.claudeNote":
+    "Claude: when you set a compaction size for Claude in the provider settings, that size caps the presets. A custom value here wins over it.",
+  "agentSettings.compaction.repeats":
+    "Compaction repeats as often as the chat needs. Other providers move to a new session only after a checked summary is ready.",
 
   "agentSettings.notificationLevel.title": "Notify me",
   "agentSettings.notificationLevel.server": "Server default ({level})",

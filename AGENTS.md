@@ -37,8 +37,9 @@ tool or command output.
   a routine, an agent message or a timer never does. When Full access is on, approvals resolve at
   once for every agent and routine, except card fills, payments, credit holds and media choices.
   The owner can still stop each run.
-- **Self-improvement never edits locked rules.** Approval, safety, provider, model, effort and
-  permission-mode rules are locked. A learning proposal cannot change or retire them.
+- **Self-improvement never edits locked rules.** Approval, safety, credential, payment and
+  permission-mode rules are locked, and so is each structured setting. A learning proposal cannot
+  change or retire them. A lesson about which provider, model or effort works best is allowed.
 - **Keep PolyForm Noncommercial 1.0.0.** Keep `LICENSE` in full, its two `Required Notice:` lines, and
   the `NOTICE` entries of each part that stays. Do not add incompatible dependencies.
 

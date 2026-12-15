@@ -23,7 +23,7 @@ export interface SaveAutomaticMemory {
   sourceTurnId: string;
   expectedUpdatedAt?: string | null;
   commandId?: string;
-  site?: string;
+  site?: string | null;
 }
 
 export interface SaveMemoryInput {

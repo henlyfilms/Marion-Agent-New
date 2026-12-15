@@ -3,11 +3,17 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { AgentProviderId } from "@marion/contracts/agent-providers";
-import { type AccountSessionUsage, type ConversationWorkRun, isConversationWorkRun } from "@marion/contracts/ipc";
+import {
+  type AccountSessionUsage,
+  type AgentCompaction,
+  type ConversationWorkRun,
+  isConversationWorkRun,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result } from "effect";
+import { builderRunCompactionTokens } from "../backend/agent/bot-compaction";
 import { builderInstructions, readBuilderSkills } from "../backend/agent/builder-skills";
 import { coderFileMatches } from "../backend/agent/coder-file-evidence";
 import {
@@ -137,6 +143,7 @@ export interface CoderRelayOptions {
     | ((agentId: string, provider: CoderRunnerProvider) => Effect.Effect<string, MarionCodeRequestFailed>)
     | undefined;
   compactionWindowTokens?: (() => number | null) | undefined;
+  agentCompaction?: ((agentId: string) => AgentCompaction | undefined) | undefined;
   offProviders?: (() => readonly AgentProviderId[]) | undefined;
   planUsage?: ((provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>) | undefined;
   stallTimeoutMs?: (() => number) | undefined;
@@ -187,6 +194,7 @@ export class CoderRelay implements CoderHost {
     provider: CoderRunnerProvider,
   ) => Effect.Effect<string, MarionCodeRequestFailed>;
   readonly #compactionWindowTokens: () => number | null;
+  readonly #agentCompaction: (agentId: string) => AgentCompaction | undefined;
   readonly #offProviders: () => readonly AgentProviderId[];
   readonly #planUsage: (provider: AgentProviderId) => Effect.Effect<AccountSessionUsage | null>;
   readonly #stallTimeoutMs: () => number;
@@ -228,6 +236,7 @@ export class CoderRelay implements CoderHost {
     this.#providerInstance =
       options.providerInstance ?? ((_agentId, provider) => Effect.succeed(MARION_CODE_PROVIDERS[provider].instanceId));
     this.#compactionWindowTokens = options.compactionWindowTokens ?? (() => null);
+    this.#agentCompaction = options.agentCompaction ?? (() => undefined);
     this.#offProviders = options.offProviders ?? (() => []);
     this.#planUsage = options.planUsage ?? (() => Effect.succeed(null));
     this.#stallTimeoutMs = options.stallTimeoutMs ?? (() => builderStallTimeoutMs());
@@ -527,7 +536,12 @@ export class CoderRelay implements CoderHost {
         hostOptions: marionCodeHostOptions(
           run.mcpServers,
           run.addDirs,
-          runner === "claude" ? this.#compactionWindowTokens() : null,
+          runner === "claude"
+            ? builderRunCompactionTokens(
+                { compaction: this.#agentCompaction(run.agentId) },
+                this.#compactionWindowTokens(),
+              )
+            : null,
         ),
         signal: controller.signal,
         stallTimeoutMs: this.#stallTimeoutMs(),

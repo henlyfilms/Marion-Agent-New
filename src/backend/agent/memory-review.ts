@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentModelOption,
   type AgentSummary,
@@ -16,6 +17,7 @@ import {
 import { createMarionLogger } from "@marion/logging";
 import { Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
+import { learningRegressionMessage } from "../learning/learning-notice";
 import {
   failureFingerprint,
   isLessonText,
@@ -26,10 +28,12 @@ import {
   type ProposalDraft,
   type ReviewTrigger,
   trimToBudget,
+  truncateMiddle,
 } from "../learning/learning-rules";
 import type { LearningService } from "../learning/learning-service";
 import type { LearnedSkillSnapshot } from "../learning/learning-targets";
 import { skillProposalText } from "../learning/learning-targets";
+import { normalizeMemorySite } from "../memory-store";
 import { extractJsonObject } from "../structured-output";
 import type { UserBrowsingLog, UserBrowsingStep } from "../user-browsing-log";
 import type { AgentMemories } from "./agent-memories";
@@ -108,7 +112,23 @@ interface ReviewedConversation {
   waiting: boolean;
   lastTurnAt: number;
   trigger: ReviewTrigger | null;
+  queuedTrigger: ReviewTrigger | null;
 }
+
+const TRIGGER_RANK: Record<ReviewTrigger, number> = {
+  idle: 0,
+  every_turn: 1,
+  verified_outcome: 2,
+  repeated_failure: 3,
+  correction: 4,
+  manual: 5,
+};
+
+function strongerTrigger(current: ReviewTrigger | null, next: ReviewTrigger): ReviewTrigger {
+  return current !== null && TRIGGER_RANK[current] >= TRIGGER_RANK[next] ? current : next;
+}
+
+const INDEXED_AUTHORS: ReadonlySet<ConversationMessage["author"]> = new Set(["user", "assistant", "agent"]);
 
 export class MemoryReview {
   readonly #options: MemoryReviewOptions;
@@ -133,6 +153,7 @@ export class MemoryReview {
     yield* this.#stopIdle(conversation);
     this.#flush(conversation);
     conversation.lastTurnAt = this.#now();
+    if (counts) yield* this.#observeTurn(agentId, threadId);
     if (this.#learningOn(agentId)) {
       if (counts) {
         conversation.turns += 1;
@@ -234,6 +255,13 @@ export class MemoryReview {
     if (running?.agentId === agentId) yield* Fiber.interrupt(running.fiber);
     yield* this.#options.cursors?.forgetAgent(agentId) ?? Effect.void;
     yield* this.#options.browsing?.forgetAgent(agentId) ?? Effect.void;
+    const learning = this.#options.learning;
+    if (learning)
+      yield* Effect.try(() => learning.forgetAgent(agentId)).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => logger.warn("Could not delete the agent's Learning records.", { error: cause })),
+        ),
+      );
   }).bind(this);
 
   readonly saveSuggestion = Effect.fn("MemoryReview.saveSuggestion")(function* (
@@ -378,6 +406,7 @@ export class MemoryReview {
       waiting: false,
       lastTurnAt: this.#now(),
       trigger: null,
+      queuedTrigger: null,
     };
     this.#conversations.set(key, conversation);
     return conversation;
@@ -444,25 +473,37 @@ export class MemoryReview {
         ownerMessagesSinceReview: conversation.turns,
         busy: this.#options.turnActive(conversation.agentId, conversation.threadId),
       });
-      if (!decision.run) return;
+      if (!decision.run) {
+        if (decision.reason === "off" || decision.reason === "agent_off") {
+          conversation.waiting = false;
+          conversation.queuedTrigger = null;
+        }
+        return;
+      }
     }
     if (this.#running || !this.#options.profileClients.hasSpare()) {
       conversation.waiting = true;
+      conversation.queuedTrigger = strongerTrigger(conversation.queuedTrigger, trigger);
       return;
     }
     conversation.waiting = false;
+    conversation.queuedTrigger = null;
     const signal = learningSignal(trigger === "idle" ? (conversation.trigger ?? trigger) : trigger);
     if (learning) {
       learning.reviewStarted(conversation.agentId);
       conversation.trigger = null;
     }
-    const fiber = yield* this.#review(conversation, learning ? signal : null).pipe(
+    const turnsBefore = conversation.turns;
+    const fiber = yield* this.#review(conversation, learning ? signal : null, trigger).pipe(
       Effect.catch((failure) =>
         Effect.sync(() => {
+          conversation.turns += turnsBefore;
           if (learning) learning.reviewFailed(conversation.agentId);
           if (failure.cause instanceof GenerationUsageLimitError) return;
-          logger.warn("Could not review the agent's memories.", { error: failure.cause });
-        }).pipe(Effect.andThen(this.#saveCursor(conversation))),
+          logger.warn("Could not review the agent's memories. The next review reads the same messages again.", {
+            error: failure.cause,
+          });
+        }),
       ),
       Effect.ensuring(
         Effect.suspend(() => {
@@ -479,34 +520,40 @@ export class MemoryReview {
     this: MemoryReview,
   ): Effect.fn.Return<void> {
     if (this.#running) return;
-    for (const conversation of this.#conversations.values()) {
+    for (const conversation of [...this.#conversations.values()]) {
       if (!conversation.waiting) continue;
-      yield* this.#start(conversation);
-      return;
+      yield* this.#start(conversation, conversation.queuedTrigger ?? "idle");
+      if (this.#running) return;
     }
   }).bind(this);
 
   readonly #review = Effect.fn("MemoryReview.review")(
-    function* (this: MemoryReview, conversation: ReviewedConversation, signal: ProposalDraft["signal"] | null) {
+    function* (
+      this: MemoryReview,
+      conversation: ReviewedConversation,
+      signal: ProposalDraft["signal"] | null,
+      trigger: ReviewTrigger,
+    ) {
       const options = this.#options;
       const { agentId, threadId } = conversation;
       const messages = yield* Effect.try(() => options.chat(agentId, threadId));
-      const before = { turns: conversation.turns, cursor: conversation.cursor };
+      const turnsBefore = conversation.turns;
       conversation.turns = 0;
       const excerpt = reviewExcerpt(messages, conversation.cursor);
-      this.#moveCursor(conversation, messages);
-      if (!excerpt.some((message) => message.author === "user")) return yield* this.#saveCursor(conversation);
+      const reviewedTo = messages.at(-1)?.id ?? conversation.cursor;
+      const advance = () => this.#advance(conversation, reviewedTo);
+      if (!excerpt.some((message) => message.author === "user")) return yield* advance();
       const agent = options.listAgents().find((candidate) => candidate.id === agentId);
       if (!agent || options.stopping()) return;
       const memoryEnabled = agentMemoryEnabled(agent);
-      if (!memoryEnabled && !this.#skillLearningOn()) return yield* this.#saveCursor(conversation);
+      if (!memoryEnabled && !this.#skillLearningOn()) return yield* advance();
       const model = backgroundModel(agent, yield* options.models(agent));
       if (options.stopping()) return;
-      if (!model) return yield* this.#saveCursor(conversation);
+      if (!model) return yield* advance();
       if (!options.profileClients.hasSpare()) {
-        conversation.turns += before.turns;
-        conversation.cursor = before.cursor;
+        conversation.turns += turnsBefore;
         conversation.waiting = true;
+        conversation.queuedTrigger = strongerTrigger(conversation.queuedTrigger, trigger);
         return;
       }
       const base = yield* Effect.try(() => options.memories.reviewBase(agentId));
@@ -520,9 +567,12 @@ export class MemoryReview {
           .map((entry) => entry.memory.id),
       );
       const skillInput = yield* this.#skillInput(agentId, messages);
-      if (!memoryEnabled && !skillInput) return yield* this.#saveCursor(conversation);
+      if (!memoryEnabled && !skillInput) return yield* advance();
       const browsing = options.browsing && memoryEnabled ? yield* options.browsing.pending(agentId) : [];
-      const shownExcerpt = excerpt.map((message) => redactedMessage(message, options.redact));
+      const shownExcerpt = excerpt.map((message) => {
+        const shown = redactedMessage(message, options.redact);
+        return { ...shown, text: truncateMiddle(shown.text, INPUT_LIMITS.sideQuestionEarlierText) };
+      });
       const reviewed =
         signal === null ? shownExcerpt : trimToBudget(shownExcerpt, LEARNING_LIMITS.reviewInputCharacters);
       const prompt = [
@@ -568,7 +618,7 @@ export class MemoryReview {
           )
         : null;
       if (options.stopping()) return;
-      if (operations.length === 0 && !suggestion) return yield* this.#saveCursor(conversation);
+      if (operations.length === 0 && !suggestion) return yield* advance();
       if (!options.listAgents().some((candidate) => candidate.id === agentId)) return;
       if (signal !== null && options.learning) {
         const drafts = learningDrafts(agentId, operations, suggestion, signal);
@@ -577,14 +627,14 @@ export class MemoryReview {
           .slice(-6)
           .map((message) => ({ agentId, threadId, messageId: message.id }));
         yield* options.learning.submit(drafts, evidence, { limit: LEARNING_LIMITS.proposalsPerReview });
-        return yield* this.#saveCursor(conversation);
+        return yield* advance();
       }
       const turnId = `${REVIEW_TURN_PREFIX}${randomUUID()}`;
       const changes =
         operations.length === 0
           ? []
           : yield* Effect.try(() => options.memories.applyReview(agentId, base, operations, turnId));
-      yield* this.#saveCursor(conversation);
+      yield* advance();
       const learned =
         suggestion && skillInput?.automatic
           ? yield* this.#learn(agent, model, suggestion, excerpt, turnId, false)
@@ -781,6 +831,67 @@ export class MemoryReview {
     );
   }
 
+  #advance(conversation: ReviewedConversation, cursor: string | null): Effect.Effect<void> {
+    conversation.cursor = cursor;
+    return this.#saveCursor(conversation);
+  }
+
+  readonly #observeTurn = Effect.fn("MemoryReview.observeTurn")(function* (
+    this: MemoryReview,
+    agentId: string,
+    threadId: string | null,
+  ) {
+    const learning = this.#options.learning;
+    if (!learning) return;
+    const messages = yield* Effect.try((): readonly ConversationMessage[] =>
+      this.#options.chat(agentId, threadId),
+    ).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync((): readonly ConversationMessage[] => {
+          logger.warn("Could not read the chat to record the turn for Learning.", { error: cause });
+          return [];
+        }),
+      ),
+    );
+    if (messages.length === 0) return;
+    yield* Effect.try(() =>
+      learning.indexChat(
+        messages
+          .filter(
+            (message) =>
+              INDEXED_AUTHORS.has(message.author) && message.status !== "streaming" && !isReviewTurn(message.turnId),
+          )
+          .map((message) => ({
+            agentId,
+            threadId,
+            messageId: message.id,
+            author: message.author,
+            createdAt: message.createdAt,
+            text: message.text,
+          })),
+      ),
+    ).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => logger.warn("Could not add the chat to the session search index.", { error: cause })),
+      ),
+    );
+    if (!learning.enabled(agentId)) return;
+    const reverted = yield* learning.recordTurnOutcome(agentId, turnFailed(messages)).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          logger.warn("Could not record the turn result for Learning.", { error: cause });
+          return [];
+        }),
+      ),
+    );
+    if (reverted.length === 0) return;
+    const conversation = yield* this.#conversation(agentId, threadId);
+    conversation.heldLines.push(
+      ...reverted.map((regression) => learningRegressionMessage(regression, this.#options.redact)),
+    );
+    this.#flush(conversation);
+  }).bind(this);
+
   #moveCursor(conversation: ReviewedConversation, messages: readonly ConversationMessage[]): void {
     const last = messages.at(-1);
     if (last) conversation.cursor = last.id;
@@ -839,6 +950,7 @@ function learningDrafts(
         reason,
         signal,
         durability,
+        ...draftSite(operation.site),
       };
     return {
       scope,
@@ -850,6 +962,8 @@ function learningDrafts(
       reason,
       signal,
       durability,
+      inclusion: operation.inclusion,
+      ...draftSite(operation.site),
     };
   });
   if (!suggestion) return memoryDrafts;
@@ -932,6 +1046,21 @@ const REVIEW_TURN_PREFIX = "memory-review-";
 
 function isReviewTurn(turnId: string | undefined): boolean {
   return turnId?.startsWith(REVIEW_TURN_PREFIX) === true;
+}
+
+function draftSite(site: string | null | undefined): { site?: string } {
+  const normalized = site ? normalizeMemorySite(site) : null;
+  return normalized ? { site: normalized } : {};
+}
+
+export function turnFailed(messages: readonly ConversationMessage[]): boolean {
+  const ownerIndex = messages.findLastIndex((message) => message.author === "user");
+  const owner = messages[ownerIndex];
+  if (owner && isOwnerCorrection(owner.text)) return true;
+  const replies = messages.slice(ownerIndex + 1).filter((message) => !isReviewTurn(message.turnId));
+  if (replies.some((message) => message.status === "failed")) return true;
+  const lastStep = replies.flatMap((message) => message.trace?.steps ?? []).at(-1);
+  return lastStep?.failed === true;
 }
 
 function reviewExcerpt(messages: readonly ConversationMessage[], cursor: string | null) {

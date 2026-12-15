@@ -263,6 +263,7 @@ export interface AgentProfile {
   busyMessageMode?: ClientAgentSummary["busyMessageMode"];
   builderLocation?: ClientAgentSummary["builderLocation"];
   roleMode?: ClientAgentSummary["roleMode"];
+  compaction?: ClientAgentSummary["compaction"];
   privateChat?: boolean | undefined;
   taskLimit?: ClientAgentSummary["taskLimit"];
   backupModels?: ClientAgentSummary["backupModels"];

@@ -1,10 +1,10 @@
 const FIRE_AT_TTL_SHARE = 0.9;
 const LATE_LIMIT_MS = 60_000;
-const CACHE_EXPIRY_COMPACTION_MIN_TOKENS = 200_000;
 const CACHE_EXPIRY_COMPACTION_MIN_TTL_MS = 60 * 60_000;
 
 interface CacheExpiryCompactionOptions {
   usedTokens(threadId: string): number | null;
+  minimumTokens(agentId: string, threadId: string): number | null;
   start(agentId: string, threadId: string): void;
   delayMs?: number | undefined;
   enabled?: (() => boolean) | undefined;
@@ -56,7 +56,8 @@ export class CacheExpiryCompaction {
   #fire(agentId: string, threadId: string, dueAt: number): void {
     this.#armed.delete(threadId);
     if (!this.#enabled() || Date.now() - dueAt > LATE_LIMIT_MS) return;
-    if ((this.#options.usedTokens(threadId) ?? 0) < CACHE_EXPIRY_COMPACTION_MIN_TOKENS) return;
+    const minimum = this.#options.minimumTokens(agentId, threadId);
+    if (minimum === null || (this.#options.usedTokens(threadId) ?? 0) < minimum) return;
     this.#options.start(agentId, threadId);
   }
 }

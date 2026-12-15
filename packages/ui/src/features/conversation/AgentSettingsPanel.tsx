@@ -11,6 +11,7 @@ import {
   type AgentAvatarShape,
   type AgentBackupModels,
   type AgentBrowserProfile,
+  type AgentCompaction,
   type AgentDefaults,
   type AgentEffortSource,
   type AgentModelChoice,
@@ -132,6 +133,7 @@ import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
 import { BERRY_SHAPE_LABEL_KEYS } from "../agents/berry-shape-labels";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
 import { AgentChatColorRow } from "../settings/ChatColorSetting";
+import { AgentCompactionControl } from "./AgentCompactionControl";
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
 import { AgentDeleteHistoryDialog } from "./AgentDeleteHistoryDialog";
 import { type AgentFolderCalls, AgentFoldersPage, AgentFoldersRow, createAgentFolders } from "./AgentFolders";
@@ -279,6 +281,7 @@ interface AgentSettingsDraft {
   browserProfileMoved: boolean;
   busyMessage: BusyMessageChoice;
   roleMode: AgentRoleMode;
+  compaction: AgentCompaction | null;
   backupModels: AgentBackupModels | null;
   confirmingPermission: AgentPermissionLevel | null;
   runtime: AgentRuntimeSettings;
@@ -323,6 +326,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     browserProfileMoved: false,
     busyMessage: "default",
     roleMode: untrack(() => resolveAgentRoleMode(props.agent)),
+    compaction: untrack(() => props.agent.compaction ?? null),
     backupModels: null,
     confirmingPermission: null,
     runtime: untrack(() => ({ ...props.runtimeSettings })),
@@ -482,6 +486,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           browserProfile,
           agent.busyMessageMode ?? "default",
           resolveAgentRoleMode(agent),
+          JSON.stringify(agent.compaction ?? null),
           JSON.stringify(agent.backupModels ?? null),
           runtimeSettings.provider,
           runtimeSettings.model,
@@ -531,6 +536,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           if (agentChanged) state.browserProfileMoved = false;
           state.busyMessage = agent.busyMessageMode ?? "default";
           state.roleMode = resolveAgentRoleMode(agent);
+          state.compaction = agent.compaction ?? null;
           state.backupModels = agent.backupModels ?? null;
           if (agentChanged) state.confirmingPermission = null;
           state.runtime.provider = runtimeSettings.provider;
@@ -931,6 +937,22 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     if (!disposed && props.agent.id === agentId && draft.roleMode === next) {
       setDraft((state) => {
         state.roleMode = previous;
+      });
+    }
+  }
+
+  let compactionSave = 0;
+  async function saveCompaction(next: AgentCompaction | null): Promise<void> {
+    const agentId = props.agent.id;
+    const previous = draft.compaction;
+    const save = ++compactionSave;
+    setDraft((state) => {
+      state.compaction = next;
+    });
+    if (await saveAgentPatch({ compaction: next }, agentId)) return;
+    if (!disposed && props.agent.id === agentId && save === compactionSave) {
+      setDraft((state) => {
+        state.compaction = previous;
       });
     }
   }
@@ -1412,6 +1434,14 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                       </Text>
                     </Show>
                   </div>
+                </SettingsLinkGroup>
+                <SettingsLinkGroup inset title={t("agentSettings.compaction.title")}>
+                  <AgentCompactionControl
+                    value={draft.compaction ?? undefined}
+                    roleMode={draft.roleMode}
+                    provider={draft.runtime.provider}
+                    onChange={(next) => void saveCompaction(next)}
+                  />
                 </SettingsLinkGroup>
               </Show>
               <SettingsLinkGroup inset class="agent-settings-runtime-rows" title={t("agentSettings.groups.brain")}>
