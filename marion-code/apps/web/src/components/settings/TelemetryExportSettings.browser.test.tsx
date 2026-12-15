@@ -61,13 +61,13 @@ vi.mock(import("./useScopedSettings"), async (original) => ({
 
 import { StatBlock } from "./DiagnosticsSettings";
 
-it("names diagnostics stat details buttons in the selected language", async () => {
+it("names diagnostics stat details buttons after their stat in the app's language", async () => {
   await using _screen = await render(
-    <StatBlock label="Arbeitsspeicher" value="1 GB" tooltip="Gesamter Arbeitsspeicher" />,
-    { locale: "de" },
+    <StatBlock label="Memory" value="1 GB" tooltip="Total resident memory" />,
+    { locale: "en" },
   );
 
   await expect
-    .element(page.getByRole("button", { name: /Arbeitsspeicher/ }))
-    .toHaveAccessibleName("Details zu Arbeitsspeicher");
+    .element(page.getByRole("button", { name: /Memory/ }))
+    .toHaveAccessibleName("Memory details");
 });

@@ -27,7 +27,7 @@ export function DeviceToolVersions({
           .at(-1));
   const gt = useGT();
   const m = useMessages();
-  const label = kind === "hub" ? msg("Device hub") : msg("Agent device");
+  const label = kind === "hub" ? msg("Device hub") : msg("Agent tools");
   return (
     <Popover>
       <PopoverTrigger
@@ -46,7 +46,7 @@ export function DeviceToolVersions({
           ? version
             ? `v${version}`
             : selected
-              ? gt`Not installed`
+              ? gt`Not installed yet. Turning this on installs it.`
               : gt`Version unknown`
           : error
             ? gt`Versions unavailable`
@@ -59,7 +59,7 @@ export function DeviceToolVersions({
             {(
               [
                 [msg("Device hub"), tools.hub],
-                [msg("Agent device"), tools.agent],
+                [msg("Agent tools"), tools.agent],
               ] as const
             )
               .filter(([name]) => !kind || name === label)

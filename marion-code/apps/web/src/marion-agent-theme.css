@@ -139,19 +139,36 @@
 }
 
 :root[data-marion-agent="dark"]:not([data-marion-agent=""])
-  [data-slot="button"][data-variant="default"] {
+  :is(
+    [data-slot="button"],
+    [data-slot$="-trigger"],
+    [data-slot="toast-action"]
+  )[data-variant="default"] {
   --primary: #f0f0f0;
   --primary-foreground: #141414;
 }
 
 :root[data-marion-agent="light"]:not([data-marion-agent=""])
-  [data-slot="button"][data-variant="default"],
+  :is(
+    [data-slot="button"],
+    [data-slot$="-trigger"],
+    [data-slot="toast-action"]
+  )[data-variant="default"],
 :root[data-marion-agent="soft"]:not([data-marion-agent=""])
-  [data-slot="button"][data-variant="default"] {
+  :is(
+    [data-slot="button"],
+    [data-slot$="-trigger"],
+    [data-slot="toast-action"]
+  )[data-variant="default"] {
   --primary: #1c1c1e;
   --primary-foreground: #ffffff;
 }
 
-:root[data-marion-agent]:not([data-marion-agent=""]) [data-slot="button"][data-variant="default"] {
+:root[data-marion-agent]:not([data-marion-agent=""])
+  :is(
+    [data-slot="button"],
+    [data-slot$="-trigger"],
+    [data-slot="toast-action"]
+  )[data-variant="default"] {
   box-shadow: none;
 }

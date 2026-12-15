@@ -164,7 +164,10 @@ it("widens the header icon buttons' touch targets without covering each other", 
   const projectsLocator = page.getByRole("combobox", { name: "Projects" });
   await expect.element(projectsLocator).toBeVisible();
   const projects = projectsLocator.element();
-  const newThread = page.getByRole("button", { name: "New thread" }).element();
+  const newThreadLocator = page.getByRole("button", { name: "New thread" });
+  await expect.element(newThreadLocator).toBeEnabled();
+  const newThread = newThreadLocator.element();
+  await expect.poll(() => getComputedStyle(newThread).opacity).toBe("1");
   const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest("button");
   const box = newThread.getBoundingClientRect();
   expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);

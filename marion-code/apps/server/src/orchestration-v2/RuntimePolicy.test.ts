@@ -268,21 +268,38 @@ it.layer(
     ),
   ),
 )("RuntimePolicyV2 for a session that ran in its own folder", (it) => {
+  const claudeSelection = {
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    model: "claude-opus-5-5",
+  } satisfies ModelSelection;
+
   it.effect("starts the turn in the session folder and keeps a worktree first", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;
       const now = yield* DateTime.now;
       const inSessionFolder = yield* policy.resolve({
         thread: makeThread({ now, worktreePath: null }),
-        modelSelection,
+        modelSelection: claudeSelection,
       });
       assert.equal(inSessionFolder.cwd, "/agents/claude-bot");
       assert.include(inSessionFolder.workspace?.extraRoots ?? [], "/project-root");
       const inWorktree = yield* policy.resolve({
         thread: makeThread({ now, worktreePath: "/work" }),
-        modelSelection,
+        modelSelection: claudeSelection,
       });
       assert.equal(inWorktree.cwd, "/work");
+    }),
+  );
+
+  it.effect("keeps another provider out of the folder of a Claude session", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const onCodex = yield* policy.resolve({
+        thread: makeThread({ now, worktreePath: null }),
+        modelSelection,
+      });
+      assert.equal(onCodex.cwd, "/project-root");
     }),
   );
 });

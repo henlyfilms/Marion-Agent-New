@@ -33,14 +33,14 @@
 }
 
 :is(
-    [data-slot="menu-popup"],
-    [data-slot="select-popup"],
-    [data-slot="combobox-popup"],
-    [data-slot="autocomplete-popup"],
-    [data-slot="popover-popup"],
-    [data-slot="preview-card-popup"],
-    [data-slot="tooltip-popup"]
-  ) {
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  [data-slot="combobox-popup"],
+  [data-slot="autocomplete-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="preview-card-popup"],
+  [data-slot="tooltip-popup"]
+) {
   filter: none;
   transition-property: opacity, translate, transform;
   transition-duration: var(--mc-dur-popup);
@@ -49,14 +49,14 @@
 }
 
 :is(
-    [data-slot="menu-popup"],
-    [data-slot="select-popup"],
-    [data-slot="combobox-popup"],
-    [data-slot="autocomplete-popup"],
-    [data-slot="popover-popup"],
-    [data-slot="preview-card-popup"],
-    [data-slot="tooltip-popup"]
-  )[data-starting-style] {
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  [data-slot="combobox-popup"],
+  [data-slot="autocomplete-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="preview-card-popup"],
+  [data-slot="tooltip-popup"]
+)[data-starting-style] {
   opacity: 0;
   translate: 0 4px;
   transform: none;
@@ -64,14 +64,14 @@
 }
 
 :is(
-    [data-slot="menu-popup"],
-    [data-slot="select-popup"],
-    [data-slot="combobox-popup"],
-    [data-slot="autocomplete-popup"],
-    [data-slot="popover-popup"],
-    [data-slot="preview-card-popup"],
-    [data-slot="tooltip-popup"]
-  )[data-ending-style] {
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  [data-slot="combobox-popup"],
+  [data-slot="autocomplete-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="preview-card-popup"],
+  [data-slot="tooltip-popup"]
+)[data-ending-style] {
   opacity: 0;
   translate: 0 2px;
   transform: none;
@@ -81,22 +81,39 @@
 }
 
 :is(
-    [data-slot="menu-popup"],
-    [data-slot="select-popup"],
-    [data-slot="combobox-popup"],
-    [data-slot="autocomplete-popup"],
-    [data-slot="popover-popup"],
-    [data-slot="preview-card-popup"],
-    [data-slot="tooltip-popup"]
-  )[data-instant] {
+  [data-slot="menu-popup"],
+  [data-slot="select-popup"],
+  [data-slot="combobox-popup"],
+  [data-slot="autocomplete-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="preview-card-popup"],
+  [data-slot="tooltip-popup"]
+)[data-instant] {
   transition-duration: 0s;
 }
 
+[data-slot="popover-popup"][data-thread-details-popup],
+[data-slot="popover-popup"][data-thread-details-popup][data-instant] {
+  transition-duration: var(--mc-dur-surface);
+  transition-timing-function: var(--mc-ease-out);
+}
+
+[data-slot="popover-popup"][data-thread-details-popup][data-starting-style] {
+  translate: 0 6px;
+}
+
+[data-slot="popover-popup"][data-thread-details-popup][data-ending-style],
+[data-slot="popover-popup"][data-thread-details-popup][data-ending-style][data-instant] {
+  translate: 0 4px;
+  transition-duration: var(--mc-dur-popup);
+  transition-timing-function: var(--mc-ease-exit);
+}
+
 :is(
-    [data-slot="dialog-popup"],
-    [data-slot="alert-dialog-popup"],
-    [data-slot="command-dialog-popup"]
-  ) {
+  [data-slot="dialog-popup"],
+  [data-slot="alert-dialog-popup"],
+  [data-slot="command-dialog-popup"]
+) {
   filter: none;
   transition-property: opacity, translate;
   transition-duration: var(--mc-dur-surface);
@@ -105,20 +122,20 @@
 }
 
 :is(
-    [data-slot="dialog-popup"],
-    [data-slot="alert-dialog-popup"],
-    [data-slot="command-dialog-popup"]
-  )[data-starting-style] {
+  [data-slot="dialog-popup"],
+  [data-slot="alert-dialog-popup"],
+  [data-slot="command-dialog-popup"]
+)[data-starting-style] {
   opacity: 0;
   translate: 0 8px;
   scale: none;
 }
 
 :is(
-    [data-slot="dialog-popup"],
-    [data-slot="alert-dialog-popup"],
-    [data-slot="command-dialog-popup"]
-  )[data-ending-style] {
+  [data-slot="dialog-popup"],
+  [data-slot="alert-dialog-popup"],
+  [data-slot="command-dialog-popup"]
+)[data-ending-style] {
   opacity: 0;
   translate: 0 4px;
   transition-duration: var(--mc-dur-exit);
@@ -126,24 +143,24 @@
 }
 
 :is(
-    [data-slot="dialog-backdrop"],
-    [data-slot="alert-dialog-backdrop"],
-    [data-slot="command-dialog-backdrop"],
-    [data-slot="sheet-backdrop"],
-    [data-slot="popover-backdrop"]
-  ) {
+  [data-slot="dialog-backdrop"],
+  [data-slot="alert-dialog-backdrop"],
+  [data-slot="command-dialog-backdrop"],
+  [data-slot="sheet-backdrop"],
+  [data-slot="popover-backdrop"]
+) {
   transition-property: opacity;
   transition-duration: var(--mc-dur-surface);
   transition-timing-function: var(--mc-ease-out);
 }
 
 :is(
-    [data-slot="dialog-backdrop"],
-    [data-slot="alert-dialog-backdrop"],
-    [data-slot="command-dialog-backdrop"],
-    [data-slot="sheet-backdrop"],
-    [data-slot="popover-backdrop"]
-  )[data-ending-style] {
+  [data-slot="dialog-backdrop"],
+  [data-slot="alert-dialog-backdrop"],
+  [data-slot="command-dialog-backdrop"],
+  [data-slot="sheet-backdrop"],
+  [data-slot="popover-backdrop"]
+)[data-ending-style] {
   transition-duration: var(--mc-dur-exit);
 }
 
@@ -160,19 +177,19 @@
 }
 
 :is(
-    [data-slot="button"],
-    [data-slot="toggle"],
-    [data-slot="select-trigger"],
-    [data-slot="menu-trigger"],
-    [data-slot="popover-trigger"],
-    [data-slot="tooltip-trigger"],
-    [data-slot="sidebar-menu-button"],
-    [data-slot="sidebar-trigger"],
-    [data-slot="menu-item"],
-    [data-slot="select-item"],
-    [data-slot="combobox-item"],
-    [role="tab"]
-  ) {
+  [data-slot="button"],
+  [data-slot="toggle"],
+  [data-slot="select-trigger"],
+  [data-slot="menu-trigger"],
+  [data-slot="popover-trigger"],
+  [data-slot="tooltip-trigger"],
+  [data-slot="sidebar-menu-button"],
+  [data-slot="sidebar-trigger"],
+  [data-slot="menu-item"],
+  [data-slot="select-item"],
+  [data-slot="combobox-item"],
+  [role="tab"]
+) {
   transition-property: color, background-color, border-color, box-shadow, opacity;
   transition-duration: var(--mc-dur-control);
   transition-timing-function: var(--mc-ease-out);
@@ -228,31 +245,37 @@
   animation: mc-section-enter var(--mc-dur-surface) var(--mc-ease-out) both;
 }
 
-:is(
-    [data-chat-header],
-    [data-panel-layout-controls],
-    [data-workspace-titlebar-controls]
-  )
-  :is([data-slot="toggle"], [data-slot="button"], [data-slot="menu-trigger"], [data-slot="popover-trigger"], [data-slot="tooltip-trigger"]:is(button)) {
+:is([data-chat-header], [data-panel-layout-controls], [data-workspace-titlebar-controls])
+  :is(
+    [data-slot="toggle"],
+    [data-slot="button"],
+    [data-slot="menu-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="tooltip-trigger"]:is(button)
+  ) {
   border-radius: var(--control-radius);
 }
 
-:is(
-    [data-chat-header],
-    [data-panel-layout-controls],
-    [data-workspace-titlebar-controls]
-  )
-  :is([data-slot="toggle"], [data-slot="button"], [data-slot="menu-trigger"], [data-slot="popover-trigger"], [data-slot="tooltip-trigger"]:is(button)):not(:disabled):hover {
+:is([data-chat-header], [data-panel-layout-controls], [data-workspace-titlebar-controls])
+  :is(
+    [data-slot="toggle"],
+    [data-slot="button"],
+    [data-slot="menu-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="tooltip-trigger"]:is(button)
+  ):not(:disabled):hover {
   background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
   color: var(--foreground);
 }
 
-:is(
-    [data-chat-header],
-    [data-panel-layout-controls],
-    [data-workspace-titlebar-controls]
-  )
-  :is([data-slot="toggle"], [data-slot="button"], [data-slot="menu-trigger"], [data-slot="popover-trigger"], [data-slot="tooltip-trigger"]:is(button))[data-pressed] {
+:is([data-chat-header], [data-panel-layout-controls], [data-workspace-titlebar-controls])
+  :is(
+    [data-slot="toggle"],
+    [data-slot="button"],
+    [data-slot="menu-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="tooltip-trigger"]:is(button)
+  )[data-pressed] {
   background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
@@ -263,7 +286,15 @@
     [data-slot="sidebar-header"],
     [data-slot="sidebar-footer"]
   )
-  :is([data-slot="toggle"], [data-slot="button"], [data-slot="menu-trigger"], [data-slot="popover-trigger"], [data-slot="tooltip-trigger"]:is(button), [data-slot="sidebar-menu-button"], [data-slot="sidebar-trigger"]):focus-visible {
+  :is(
+    [data-slot="toggle"],
+    [data-slot="button"],
+    [data-slot="menu-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="tooltip-trigger"]:is(button),
+    [data-slot="sidebar-menu-button"],
+    [data-slot="sidebar-trigger"]
+  ):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
   box-shadow: none;

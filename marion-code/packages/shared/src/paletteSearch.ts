@@ -2,7 +2,7 @@
 
 import type { OrchestrationV2ThreadOpens } from "@marion-code/contracts";
 
-import { WORKTREE_BRANCH_PREFIX } from "./git.ts";
+import { DEFAULT_STATIC_BRANCH_PREFIX, WORKTREE_BRANCH_PREFIX } from "./git.ts";
 
 const ALPHANUMERIC = /[\p{L}\p{N}]/u;
 // A vowel sign or accent; variation selectors follow emoji ("⚠️"), not letters.
@@ -1406,7 +1406,7 @@ export interface SearchMatchHint {
 // "mc connect" would match nearly every thread.
 // Only before more text, so typing "mc/" does not empty the list for a keystroke.
 const WORKTREE_BRANCH_PREFIX_PATTERN = new RegExp(
-  `^(?:(?:${WORKTREE_BRANCH_PREFIX}|t3|t3code)/(?=\\S)|(?:${WORKTREE_BRANCH_PREFIX}|t3)-(?=[0-9a-f]{8}$))`,
+  `^(?:(?:${WORKTREE_BRANCH_PREFIX}|${DEFAULT_STATIC_BRANCH_PREFIX}|t3|t3code)/(?=\\S)|(?:${WORKTREE_BRANCH_PREFIX}|t3)-(?=[0-9a-f]{8}$))`,
 );
 
 // The flat prefix anywhere in a query, while its hex is still being typed, so

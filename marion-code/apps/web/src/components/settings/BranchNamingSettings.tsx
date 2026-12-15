@@ -89,7 +89,7 @@ export function BranchNamingSettings() {
           serverScoped
           settingKeys={["branchNamePrefix"]}
           title={gt`Branch prefix`}
-          description={gt`For example, mc or mc/ produces mc/add-search. Leave empty for no prefix.`}
+          description={gt`For example, marion or marion/ produces marion/add-search. Leave empty for no prefix. Branches made earlier keep their names.`}
           resetAction={
             prefixMixed ||
             settings.branchNamePrefix !== DEFAULT_SERVER_SETTINGS.branchNamePrefix ? (
