@@ -9255,6 +9255,57 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
+  it.effect("an unsteered turn reports the cost that Claude gives for it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarness;
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-unsteered-cost"),
+          text: "Continue.",
+          attachments: [],
+        }),
+      );
+      yield* Queue.offer(
+        harness.sdkMessages,
+        makeResultFrame({
+          uuid: "00000000-0000-4000-8000-000000000690",
+          result: "OK",
+          usage: { ...zeroUsage, input_tokens: 15, output_tokens: 1300 },
+          modelUsage: {
+            [CLAUDE_TEST_MODEL_SELECTION.model]: {
+              inputTokens: 15,
+              outputTokens: 1300,
+              cacheReadInputTokens: 80_000,
+              cacheCreationInputTokens: 24_000,
+              webSearchRequests: 0,
+              costUSD: 1.234,
+              contextWindow: 1_000_000,
+              maxOutputTokens: 64_000,
+            },
+          },
+        }),
+      );
+      assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
+      const completed = harness.events.findLast((event) => event.type === "provider_turn.updated");
+      assert.equal(completed?.type, "provider_turn.updated");
+      if (completed?.type === "provider_turn.updated") {
+        assert.equal(completed.providerTurn.turnTokenUsage?.costUsd, 1.234);
+      }
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   const reportedContextTokens = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
     events.flatMap((event) =>
       event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
@@ -10057,6 +10108,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             cachedInputTokens: 0,
             cacheCreationTokens: 0,
             otherUsage: { inputTokens: 0, outputTokens: 0 },
+            costUsd: 0,
           });
         }
       }).pipe(

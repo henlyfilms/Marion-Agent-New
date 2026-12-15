@@ -836,4 +836,44 @@ it.layer(layerTest)("ObservedAgentSessions", (it) => {
       assert.isFalse(activity.hostRunning(threadId, now));
     }),
   );
+
+  it.effect("answers continued for a new host turn after the user continued the thread here", () =>
+    Effect.gen(function* () {
+      const observed = yield* ObservedAgentSessions.ObservedAgentSessions;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const activity = yield* ObservedSessionActivity;
+      const session = "9b0c1d2e-3f4a-4b5c-8d6e-7f8a9b0c1d2e";
+      const threadId = observedSessionThreadId("claudeAgent", session);
+      reads.push(
+        readAs("claudeAgent", session, "next-v1", [
+          { role: "user", text: "Start" },
+          { role: "assistant", text: "Finished" },
+        ]),
+      );
+      const input = {
+        source: "claudeAgent" as const,
+        providerSessionId: session,
+        cwd: workspaceRoot,
+        state: "finished" as const,
+        turnStartedAt: DateTime.formatIso(DateTime.subtract(yield* DateTime.now, { minutes: 1 })),
+      };
+      yield* observed.observe(input);
+      yield* orchestrator.dispatch(send(threadId, "next-continue", "Go on"));
+      const before = yield* orchestrator.getThreadRecords(threadId, ["messages"]);
+      reads.push({ _tag: "Unchanged" });
+      const heldTurn = yield* observed.observe({ ...input, state: "running" });
+      assert.equal(heldTurn.status, "observed");
+      const later = DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes: 1 }));
+      reads.push({ _tag: "Unchanged" });
+      const result = yield* observed.observe({ ...input, state: "running", turnStartedAt: later });
+      assert.deepEqual(result, { status: "continued", threadId });
+      const after = yield* orchestrator.getThreadRecords(threadId, ["messages"]);
+      assert.deepEqual(
+        after.messages.map((message) => message.text),
+        before.messages.map((message) => message.text),
+      );
+      const now = DateTime.toEpochMillis(yield* DateTime.now);
+      assert.isFalse(activity.hostRunning(threadId, now));
+    }),
+  );
 });

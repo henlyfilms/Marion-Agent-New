@@ -90,6 +90,7 @@ export interface ObservedSessionInput {
   readonly messages?: ReadonlyArray<ObservedHostMessage> | undefined;
   readonly title?: string | undefined;
   readonly state: ObservedSessionState;
+  readonly turnStartedAt?: string | undefined;
 }
 
 interface ObservedTranscript {
@@ -121,6 +122,17 @@ const textDigest = (text: string): string => {
     hash = Math.imul(hash, 0x01000193) >>> 0;
   }
   return hash.toString(16).padStart(8, "0");
+};
+
+const startedAfterOwnerRuns = (
+  input: ObservedSessionInput,
+  runs: ReadonlyArray<{ readonly requestedAt: DateTime.Utc }>,
+): boolean => {
+  if (input.turnStartedAt === undefined) return false;
+  const turnStartedAt = Date.parse(input.turnStartedAt);
+  if (Number.isNaN(turnStartedAt)) return false;
+  const firstOwnerRun = Math.min(...runs.map((run) => DateTime.toEpochMillis(run.requestedAt)));
+  return turnStartedAt >= firstOwnerRun;
 };
 
 const hostTranscript = (
@@ -162,6 +174,7 @@ export type ObservedSessionResult =
   | { readonly status: "pending" }
   | { readonly status: "owned-elsewhere" }
   | { readonly status: "dismissed" }
+  | { readonly status: "continued"; readonly threadId: ThreadId }
   | {
       readonly status: "observed";
       readonly threadId: ThreadId;
@@ -609,6 +622,9 @@ const make = Effect.gen(function* () {
           .getThreadRecords(threadId, ["messages", "runs"])
           .pipe(Effect.mapError((cause) => new ObservedSessionWriteError({ cause })));
         const continuedHere = records.runs.length > 0;
+        if (continuedHere && startedAfterOwnerRuns(input, records.runs)) {
+          return { status: "continued", threadId } as const;
+        }
         yield* recordActivity(threadId, continuedHere ? "finished" : input.state);
         const stored = new Map(records.messages.map((message) => [message.id, message]));
         const omitted =

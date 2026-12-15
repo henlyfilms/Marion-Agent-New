@@ -14,12 +14,14 @@ const NO_STORE = { "cache-control": "no-store" };
 
 const FolderPath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096));
 
+const IsoInstant = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/),
+);
+
 const ObservedSessionMessage = Schema.Struct({
   role: Schema.Literals(["user", "assistant"]),
   text: Schema.String.check(Schema.isMaxLength(ObservedAgentSessions.OBSERVED_HOST_TEXT_LIMIT)),
-  createdAt: Schema.String.check(
-    Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/),
-  ),
+  createdAt: IsoInstant,
 });
 
 const ObservedSessionRequest = Schema.Struct({
@@ -43,6 +45,7 @@ const ObservedSessionRequest = Schema.Struct({
   ),
   title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
   state: ObservedAgentSessions.ObservedSessionState,
+  turnStartedAt: Schema.optionalKey(IsoInstant),
 });
 
 const decodeRequest = Schema.decodeUnknownOption(ObservedSessionRequest);
@@ -68,7 +71,9 @@ export const layer = HttpRouter.add(
       Option.isNone(body) ||
       !path.isAbsolute(body.value.cwd) ||
       (body.value.projectRoot !== undefined && !path.isAbsolute(body.value.projectRoot)) ||
-      body.value.messages?.some((message) => Number.isNaN(Date.parse(message.createdAt))) === true
+      body.value.messages?.some((message) => Number.isNaN(Date.parse(message.createdAt))) ===
+        true ||
+      (body.value.turnStartedAt !== undefined && Number.isNaN(Date.parse(body.value.turnStartedAt)))
     ) {
       return refusal(400, "invalid_request");
     }
@@ -85,6 +90,7 @@ export const layer = HttpRouter.add(
         messages: body.value.messages,
         title: body.value.title,
         state: body.value.state,
+        turnStartedAt: body.value.turnStartedAt,
       })
       .pipe(Effect.result);
     if (result._tag === "Failure") {
