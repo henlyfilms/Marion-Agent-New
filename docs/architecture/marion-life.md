@@ -66,7 +66,7 @@ and Ollama. It never changes the provider; a provider that is off, signed out or
 usage limit makes the call fail. The first run in a folder needs an approval card, unless the agent
 has full access; a prompt that the always-ask rules match always needs one. Approved folders are in
 `marion-coder-folders-v1.json`. A run with no progress for 20 minutes
-stops (`MARION_BUILDER_STALL_MINUTES` changes this time). Its answer comes back to the agent's chat
+(3 hours while a command or tool still runs) stops (`MARION_BUILDER_STALL_MINUTES` changes this time). Its answer comes back to the agent's chat
 as a coder report through the mailbox.
 
 `start_cloud_session` checks that `claude --help` lists `--cloud`, checks the clone's origin when a

@@ -275,6 +275,7 @@ import { removeStaleMarionCodeCookies } from "./marion-code/marion-code-cookies"
 import { spawnElectronMarionCodeServer } from "./marion-code/marion-code-electron-spawner";
 import { rememberMarionCodeOrigin } from "./marion-code/marion-code-origin";
 import { MarionCodeService, resolveMarionCodeServerEntry } from "./marion-code/marion-code-service";
+import { SELF_BUILD_SESSIONS_FILE, SelfBuildSessions } from "./marion-code/self-build-sessions";
 import { MARION_IMPORT_LEDGER_FILE, MarionImportLedger } from "./marion-import/import-ledger";
 import { mappedColor, marionLedgerKey } from "./marion-import/import-plan";
 import { MARION_IMPORT_REPORT_DIRECTORY, MarionImportService } from "./marion-import/marion-import-service";
@@ -1624,6 +1625,11 @@ export async function createApplicationServices({
   const marionCodeClient = new MarionCodeClient({
     connect: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
   });
+  const selfBuildSessions = new SelfBuildSessions({
+    connection: () => marionCodeForBuilders?.connection() ?? Effect.succeed(null),
+    path: join(app.getPath("userData"), SELF_BUILD_SESSIONS_FILE),
+  });
+  await selfBuildSessions.load();
   const coderRelay = new CoderRelay({
     path: join(app.getPath("userData"), CODER_FOLDERS_FILE),
     threads: new BuilderThreadRuns(marionCodeClient),
@@ -1683,6 +1689,7 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.coderRelay, "coder relays", () => {
     coderRelay.dispose();
     marionCodeClient.dispose();
+    selfBuildSessions.dispose();
   });
   const linuxComputerSettings = linuxComputersStore(join(app.getPath("userData"), LINUX_COMPUTER_SETTINGS_FILE));
   await runCauseEffect(linuxComputerSettings.load());
@@ -1863,6 +1870,7 @@ export async function createApplicationServices({
       mcpServer: () => githubConnector.mcpServer(),
       mcpAuthorization: () => githubConnector.mcpAuthorization().pipe(toMcpGatewayFailed),
     },
+    selfBuildSessions,
     personalTools: {
       coder: coderRelay,
       cloud: createClaudeCloudHost({
@@ -2493,6 +2501,7 @@ export async function createApplicationServices({
     defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
+      if (status.state === "ready") selfBuildSessions.ready();
       if (status.state === "ready" && status.url !== null) {
         void removeStaleMarionCodeCookies(session.defaultSession, status.url).catch((error: unknown) =>
           logger.warn("Could not remove old Marion Code sign-in cookies.", toLogValue(error)),

@@ -554,7 +554,7 @@ export class CoderRelay implements CoderHost {
       waitingForOwner: null,
     });
     if (outcome.status === "stalled") {
-      const minutes = Math.max(1, Math.round(this.#stallTimeoutMs() / 60_000));
+      const minutes = Math.max(1, Math.round((outcome.silentMs ?? this.#stallTimeoutMs()) / 60_000));
       return {
         ...base,
         status: "failed",

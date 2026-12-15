@@ -141,6 +141,7 @@
     "test:coder-headless-exit": "bun scripts/coder-headless-exit-e2e.ts",
     "test:builder-stop": "bun scripts/builder-stop-e2e.ts",
     "test:builder-marion-code-thread": "bun scripts/builder-marion-code-thread-e2e.ts",
+    "test:builder-bot-thread": "bun scripts/builder-bot-thread-e2e.ts",
     "test:builder-location": "bun scripts/builder-location-e2e.ts",
     "test:release-build-tracking": "bun scripts/release-build-tracking-e2e.ts",
     "test:private-chat": "bun scripts/private-chat-e2e.ts",

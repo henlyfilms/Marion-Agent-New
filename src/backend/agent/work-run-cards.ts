@@ -1,5 +1,8 @@
 import {
   type AgentReasoningEffort,
+  CONVERSATION_WORK_RUN_ITEM_TYPE,
+  type ConversationMessage,
+  type ConversationSnapshot,
   type ConversationWorkRun,
   type ConversationWorkRunContext,
   type ConversationWorkRunKind,
@@ -85,4 +88,56 @@ export function stopRunningWorkRun(run: ConversationWorkRun | undefined, now = n
 
 export function workRunMessageId(runId: string): string {
   return `work-run:${runId}`;
+}
+
+export interface WorkRunCardConversation {
+  ensureSnapshot(agentId: string, threadId: string | null): ConversationSnapshot;
+  setSnapshot(agentId: string, snapshot: ConversationSnapshot): void;
+  publishConversation(snapshot: ConversationSnapshot): void;
+}
+
+export interface WorkRunCardDatabase {
+  persistConversationChanges(input: {
+    agentId: string;
+    threadId: string;
+    activeTurnId: string | null;
+    changedMessages: readonly ConversationMessage[];
+    eventType: string;
+    detail?: unknown;
+  }): number;
+}
+
+export function writeWorkRunCard(
+  conversation: WorkRunCardConversation,
+  database: WorkRunCardDatabase,
+  target: { agentId: string; threadId: string; turnId: string },
+  run: ConversationWorkRun,
+): void {
+  const snapshot = structuredClone(conversation.ensureSnapshot(target.agentId, target.threadId));
+  const id = workRunMessageId(run.id);
+  const existing = snapshot.messages.find((message) => message.id === id);
+  const message: ConversationMessage = {
+    id,
+    turnId: existing?.turnId ?? target.turnId,
+    author: "system",
+    source: "system",
+    status: "completed",
+    createdAt: existing?.createdAt ?? run.startedAt,
+    itemType: CONVERSATION_WORK_RUN_ITEM_TYPE,
+    text: run.title,
+    workRun: run,
+  };
+  snapshot.messages = existing
+    ? snapshot.messages.map((candidate) => (candidate.id === id ? message : candidate))
+    : [...snapshot.messages, message];
+  snapshot.revision = database.persistConversationChanges({
+    agentId: target.agentId,
+    threadId: target.threadId,
+    activeTurnId: snapshot.activeTurnId,
+    changedMessages: [message],
+    eventType: run.status === "running" ? "work-run.updated" : "work-run.ended",
+    detail: { runId: run.id, kind: run.kind, status: run.status },
+  });
+  conversation.setSnapshot(target.agentId, snapshot);
+  conversation.publishConversation(snapshot);
 }

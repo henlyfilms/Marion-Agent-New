@@ -32,6 +32,8 @@ const logger = createMarionLogger("builder-thread-runs");
 const BUILDER_MESSAGE_PREFIX = "marion-agent:";
 const BUILDER_STALL_MINUTES_ENV = "MARION_BUILDER_STALL_MINUTES";
 const BUILDER_STALL_TIMEOUT_MS = 20 * 60_000;
+const OPEN_TOOL_STALL_FACTOR = 9;
+const OPEN_TOOL_ITEMS: ReadonlySet<string> = new Set(["command_execution", "dynamic_tool", "subagent", "web_search"]);
 
 const PROGRESS_INTERVAL_MS = 1_500;
 const INTERRUPT_GRACE_MS = 15_000;
@@ -210,6 +212,15 @@ class BuilderRunTracker {
     };
   }
 
+  toolOpen(): boolean {
+    const run = this.#run;
+    if (!run) return false;
+    for (const item of this.#items.values())
+      if (item.runId === run.id && OPEN_TOOL_ITEMS.has(item.type) && ACTIVITY_STATUS[item.status] === undefined)
+        return true;
+    return false;
+  }
+
   textOf(runId: string): string {
     return this.#finalText(
       runId,
@@ -299,6 +310,7 @@ export interface BuilderThreadOutcome {
   text: string;
   error: string | null;
   usage: CoderRunUsage | null;
+  silentMs?: number | undefined;
 }
 
 export interface ForeignBuilderRun {
@@ -417,6 +429,7 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
       let settled = false;
       let dispatched = !resumed;
       let ending: "stopped" | "stalled" | null = null;
+      let silentMs: number | undefined;
       let interruptSent = false;
       let lastEventAt = Date.now();
       let waitingId: string | null = null;
@@ -438,7 +451,7 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         if (settled) return;
         cleanup();
         const view = tracker.view();
-        resolve({ threadId, resumed, status, text: view.text, error, usage: view.usage });
+        resolve({ threadId, resumed, status, text: view.text, error, usage: view.usage, silentMs });
       };
       const fail = (error: unknown) => {
         if (settled) return;
@@ -536,7 +549,10 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
             lastEventAt = now;
             return;
           }
-          if (now - lastEventAt >= start.stallTimeoutMs) end("stalled");
+          const limit = tracker.toolOpen() ? start.stallTimeoutMs * OPEN_TOOL_STALL_FACTOR : start.stallTimeoutMs;
+          if (now - lastEventAt < limit) return;
+          silentMs ??= now - lastEventAt;
+          end("stalled");
         },
         Math.max(250, Math.min(15_000, Math.floor(start.stallTimeoutMs / 4))),
       );

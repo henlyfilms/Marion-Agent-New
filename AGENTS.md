@@ -49,7 +49,15 @@ tool or command output.
 - Default models: Claude `claude-opus-5-5`, Codex `gpt-6.2-sol`, Gemini `gemini-4-neon`.
 - Claude Code runs in `auto` permission mode. Never use a "don't ask" mode unless the owner says so
   or turned on Full access in Settings. When Full access is on, Claude Code uses `bypassPermissions`,
-  Codex uses approval policy `never` and no sandbox, and Gemini coder runs use `yolo`.
+  Codex uses approval policy `never` and no sandbox, and Builder threads in Marion Code use
+  `full-access`.
+- Each agent has one role (`roleMode`): `builder` changes project code itself, `reporter` plans,
+  delegates and reports but never edits a project repository, and `builder_reporter` does both. The
+  prompt and the runtime guard of every provider must apply the same role. A role change applies to
+  the next tool call, with no restart.
+- Every local Builder run is a real Marion Code thread that the owner can open, steer and resume. The
+  host never starts a provider CLI for a Builder.
+- A provider that is off in Settings starts no chat turn and no Builder.
 - Use the provider and model that the owner asked for. Never substitute one in silence. The only
   automatic change is the owner's quota fallback (Codex, then Gemini 4 Neon, then Claude Sonnet 5.5,
   all at Medium). It runs only on a confirmed quota exhaustion, never on a generic error, and the

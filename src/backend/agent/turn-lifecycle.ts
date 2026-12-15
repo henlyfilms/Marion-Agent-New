@@ -112,6 +112,7 @@ import {
   teammateRequest,
   writesNoAnswer,
 } from "./routine-quiet-runs";
+import { SelfBuildRuns, type SelfBuildSessionSink } from "./self-build-runs";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import {
   endCodexChild,
@@ -367,6 +368,7 @@ export interface TurnLifecycleOptions {
   usageLimits: UsageLimitGate;
   planContinuation: PlanContinuation;
   hooks: TurnHooks;
+  selfBuildSessions?: SelfBuildSessionSink | null;
 }
 
 export class TurnLifecycle {
@@ -386,6 +388,7 @@ export class TurnLifecycle {
   readonly #usageLimits: UsageLimitGate;
   readonly #planContinuation: PlanContinuation;
   readonly #hooks: TurnHooks;
+  readonly #selfBuilds: SelfBuildRuns;
   readonly fileHistory = new ThreadFileHistory();
   readonly #failedTurns = new Map<string, string>();
   readonly #observedCompactions = new Map<string, string>();
@@ -481,6 +484,13 @@ export class TurnLifecycle {
     this.#usageLimits = options.usageLimits;
     this.#planContinuation = options.planContinuation;
     this.#hooks = options.hooks;
+    this.#selfBuilds = new SelfBuildRuns({
+      conversation: options.conversation,
+      database: options.store.database,
+      agent: (agentId) => options.store.get(agentId),
+      redact: (text) => options.hooks.redactMcp(text),
+      sessions: options.selfBuildSessions ?? null,
+    });
     this.#modelLoads = new ModelLoadSignals((event) => this.#hooks.emit(event));
     this.#mailbox.useTaskRunsInProvider((agentId, taskId) => this.#taskRunsInProvider(agentId, taskId));
   }
@@ -1488,6 +1498,14 @@ export class TurnLifecycle {
           [...getArray(params, "filePaths"), ...shellReadPaths(item)],
           [...getArray(params, "folderPaths"), ...shellWorkFolders(item)],
         );
+        this.#selfBuilds.observeItem(
+          agentId,
+          threadId,
+          turnId,
+          item,
+          getArray(params, "filePaths"),
+          notification.method === "item/completed",
+        );
         if (notification.method === "item/completed" && source.provider === "codex" && codexAppNeedsAutoReview(item)) {
           const agent = this.#store.get(agentId);
           if (agent && codexSandboxMode(agent) === "danger-full-access")
@@ -2286,6 +2304,7 @@ export class TurnLifecycle {
     function* (this: TurnLifecycle, agentId: string, threadId: string, turnId: string, status: string) {
       const running = this.#runningTurns.get(turnId);
       this.#runningTurns.delete(turnId);
+      this.#selfBuilds.endTurn(turnId, status);
       this.#modelLoads.end(turnId);
       this.#markEnded(turnId);
       this.#completingTurns.add(turnId);
@@ -2984,6 +3003,7 @@ export class TurnLifecycle {
     if (running) this.#keepTurnTiming(turnId, running);
     this.#showKeptSafetyBlock(agentId, turnId);
     this.#runningTurns.delete(turnId);
+    this.#selfBuilds.endTurn(turnId, terminal);
     this.#modelLoads.end(turnId);
     this.#turnRetries.delete(turnId);
     this.#capacityNotices.delete(turnId);

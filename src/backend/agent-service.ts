@@ -347,6 +347,7 @@ import { type RoutineMutationOptions, RoutineScheduler, toRoutineOperationFailed
 import { localTimezone } from "./agent/routine-tools";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
+import type { SelfBuildSessionSink } from "./agent/self-build-runs";
 import { SessionSettings } from "./agent/session-settings";
 import { SIDE_QUESTION_CHAT_MESSAGES, sideQuestionPrompt } from "./agent/side-question";
 import type { AgentSidebar } from "./agent/sidebar-tools";
@@ -575,6 +576,7 @@ export interface AgentServiceOptions {
   githubConnector?: GitHubConnectorSource | null;
   mcpServerKeys?: McpServerKeys | null;
   personalTools?: PersonalToolsHost | null;
+  selfBuildSessions?: SelfBuildSessionSink | null;
   linuxComputer?: LinuxComputerToolsHost | null;
   passwordVault?: PasswordVault | null;
   vaultItems?: VaultItems | null;
@@ -2098,6 +2100,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       deltas: this.#deltas,
       usageLimits: this.#usageLimits,
       planContinuation: this.#planContinuation,
+      selfBuildSessions: options.selfBuildSessions ?? null,
       hooks: {
         emitFailure: (failure) => this.emit("failure", failure),
         emit: (event) => this.#emit(event),

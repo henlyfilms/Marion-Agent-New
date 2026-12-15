@@ -35,7 +35,7 @@ export interface MarionCodeProviderRoute {
 export const MARION_CODE_PROVIDERS: Readonly<Record<CoderRunnerProvider, MarionCodeProviderRoute>> = {
   claude: { instanceId: "claudeAgent", command: "claude", effortOption: "effort" },
   codex: { instanceId: "codex", command: "codex", effortOption: "reasoningEffort" },
-  antigravity: { instanceId: "antigravity", command: "agy", effortOption: null },
+  antigravity: { instanceId: "antigravity", command: "agy", effortOption: "thought_level" },
   opencode: { instanceId: "opencode", command: "opencode", effortOption: "variant" },
   ollama: { instanceId: "ollama", command: "ollama", effortOption: null },
 };
@@ -73,7 +73,7 @@ const CODER_PROVIDER_EFFORTS: Readonly<Record<CoderProvider, readonly CoderEffor
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["minimal", "low", "medium", "high", "xhigh"],
   gemini: ["low", "medium", "high"],
-  antigravity: ["low", "medium", "high"],
+  antigravity: ["low", "medium", "high", "xhigh"],
   opencode: ["low", "medium", "high", "xhigh"],
   ollama: ["medium"],
 };

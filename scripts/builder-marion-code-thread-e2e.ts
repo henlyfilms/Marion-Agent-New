@@ -174,6 +174,21 @@ try {
     return `stopped after ${Date.now() - startedAt} ms; thread run ${runs[0]?.status}; next run completed`;
   });
 
+  await step("A long silent command is not a stall", async () => {
+    const quietFolder = harness.repository("quiet-repo");
+    const quietRelay = harness.relay({ stallTimeoutMs: () => 2_000 });
+    await Effect.runPromise(quietRelay.load());
+    const start = harness.run(quietFolder, { prompt: "FAKE:WORK run a long command" });
+    const finished = runBuilder(quietRelay, start);
+    await waitUntil(() => quietRelay.running().length === 1, 30_000, "the quiet run");
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    expect(quietRelay.running().length === 1, "The run ended while its command was still open.");
+    quietRelay.stop(start.agentId, start.runId);
+    const { report } = await finished;
+    expect(report.status === "stopped", `status ${report.status}`);
+    return "an open command stayed alive for 4 times the stall limit";
+  });
+
   await step("A failed settlement still ends the card and wakes the parent", async () => {
     const settleFolder = harness.repository("settle-repo");
     const reported: { agentId: string; recovery: CoderRecovery }[] = [];
