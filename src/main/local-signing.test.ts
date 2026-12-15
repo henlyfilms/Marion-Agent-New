@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   appBundlePath,
@@ -7,6 +10,7 @@ import {
   parseSignerState,
   type RunCommand,
   readLocalSigningStatus,
+  runCommand,
   setUpLocalSigning,
   signatureKindFromCodesign,
   signingFailureFromOutput,
@@ -141,5 +145,29 @@ describe("local signing setup", () => {
       appSignature: "unknown",
       canSetUp: false,
     });
+  });
+});
+
+describe("runCommand", () => {
+  it("stops the whole command at the deadline and lets it clean up", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "marion-signing-"));
+    const marker = join(folder, "work");
+    const script = `trap 'rm -f "$0"' EXIT; trap 'exit 143' TERM; touch "$0"; sleep 30; echo late`;
+    const started = Date.now();
+    const result = await runCommand("/bin/bash", ["-c", script, marker], { deadlineMs: 500 });
+    expect(result).toMatchObject({ code: null, timedOut: true, stdout: "" });
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(existsSync(marker)).toBe(false);
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("returns the output and the exit code", async () => {
+    const lines: string[] = [];
+    const result = await runCommand("/bin/sh", ["-c", "echo one; echo two >&2; exit 3"], {
+      deadlineMs: 5_000,
+      onStdoutLine: (line) => lines.push(line),
+    });
+    expect(result).toEqual({ code: 3, stdout: "one\n", stderr: "two\n", timedOut: false });
+    expect(lines).toEqual(["one"]);
   });
 });

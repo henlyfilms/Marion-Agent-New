@@ -120,10 +120,10 @@ export function macHealthTargetKey(target: MacHealthTarget): string {
   return target.app ? `${target.capability}:${target.app}` : target.capability;
 }
 
-export function canAskMacOS(check: Pick<MacPermissionCheck, "capability" | "state">): boolean {
+export function canAskMacOS(check: Pick<MacPermissionCheck, "capability" | "state" | "details">): boolean {
   if (check.capability === "full-disk-access") return false;
   if (check.capability === "accessibility") return check.state === "denied" || check.state === "not-asked";
-  return check.state === "not-asked";
+  return check.state === "not-asked" || check.details.some((detail) => detail.state === "not-asked");
 }
 
 export interface MacPermissionsHealthRowsProps {

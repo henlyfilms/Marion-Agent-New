@@ -23,6 +23,7 @@ interface FakeMac {
 
 function fakeProbes(mac: FakeMac) {
   const listed: string[] = [];
+  const waited: { path: string; deadlineMs: number }[] = [];
   const jxa: JxaRequest[] = [];
   const asked: string[] = [];
   const probes: MacHealthProbes = {
@@ -30,8 +31,9 @@ function fakeProbes(mac: FakeMac) {
     home: "/Users/owner",
     now: () => new Date("2026-12-15T10:00:00.000Z"),
     openForRead: async (path) => mac.fsProbes?.[path] ?? "not-permitted",
-    listFolder: async (path) => {
+    listFolder: async (path, deadlineMs) => {
       listed.push(path);
+      if (deadlineMs !== undefined) waited.push({ path, deadlineMs });
       return mac.fsProbes?.[path] ?? "ok";
     },
     listVolumes: async () => (mac.volumes === undefined ? [] : mac.volumes),
@@ -63,7 +65,7 @@ function fakeProbes(mac: FakeMac) {
       asked.push("screen-recording");
     },
   };
-  return { probes, listed, jxa, asked };
+  return { probes, listed, jxa, asked, waited };
 }
 
 const TCC_DB = `/Users/owner/${TCC_DATABASE_PATH}`;
@@ -151,8 +153,8 @@ describe("macOS permission health", () => {
     });
     const health = await checkMacPermissionHealth(probes);
     const app = (name: string) => health.checks.find((check) => check.app === name);
-    expect(jxa).toHaveLength(1);
-    expect(jxa[0]?.ask).toBe(false);
+    expect(jxa).toHaveLength(2);
+    expect(jxa.every((request) => request.ask === false)).toBe(true);
     expect(app("finder")).toMatchObject({ state: "granted", reason: "probe-ok" });
     expect(app("terminal")).toMatchObject({ state: "not-asked", reason: "macos-not-asked" });
     expect(app("mail")).toMatchObject({ state: "denied", reason: "macos-reports-denied" });
@@ -178,6 +180,18 @@ describe("macOS permission health", () => {
     expect(health.checks.find((check) => check.capability === "files-and-folders")?.state).toBe("failed");
   });
 
+  it("keeps the Automation results when the folder check crashes", async () => {
+    const { probes } = fakeProbes({ fsProbes: { [TCC_DB]: "not-permitted" } });
+    const health = await checkMacPermissionHealth({
+      ...probes,
+      runJxa: (request, deadlineMs) =>
+        request.services === null ? probes.runJxa(request, deadlineMs) : Promise.reject(new Error("crashed")),
+    });
+    expect(health.checks.find((check) => check.capability === "files-and-folders")?.state).toBe("failed");
+    const automation = health.checks.filter((check) => check.capability === "automation");
+    expect(automation.some((check) => check.state === "failed")).toBe(false);
+  });
+
   it("asks macOS only through an explicit ask, and only for the named app", async () => {
     const { probes, jxa, asked } = fakeProbes({});
     await askMacPermission(probes, { capability: "automation", app: "terminal" });
@@ -189,6 +203,19 @@ describe("macOS permission health", () => {
     expect(jxa.slice(1).every((request) => request.ask === false)).toBe(true);
     await askMacPermission(probes, { capability: "accessibility", app: null });
     expect(asked).toEqual(["accessibility"]);
+  });
+
+  it("gives the owner time to answer a folder or drive dialog", async () => {
+    const { probes, waited } = fakeProbes({ volumes: [{ name: "Lexar", path: "/Volumes/Lexar", boot: false }] });
+    await askMacPermission(probes, { capability: "files-and-folders", app: null });
+    await askMacPermission(probes, { capability: "removable-volumes", app: null });
+    expect(waited.map((entry) => entry.path)).toEqual([
+      "/Users/owner/Desktop",
+      "/Users/owner/Documents",
+      "/Users/owner/Downloads",
+      "/Volumes/Lexar",
+    ]);
+    expect(waited.every((entry) => entry.deadlineMs >= 60_000)).toBe(true);
   });
 
   it("reports every check as failed off macOS", async () => {

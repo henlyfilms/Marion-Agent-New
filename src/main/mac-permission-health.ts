@@ -100,7 +100,7 @@ export interface MacHealthProbes {
   home: string;
   now: () => Date;
   openForRead: (path: string) => Promise<FsProbe>;
-  listFolder: (path: string) => Promise<FsProbe>;
+  listFolder: (path: string, deadlineMs?: number) => Promise<FsProbe>;
   listVolumes: () => Promise<VolumeEntry[] | null>;
   runJxa: (request: JxaRequest, deadlineMs: number) => Promise<string>;
   accessibilityTrusted: (askIfNeeded: boolean) => boolean | null;
@@ -440,13 +440,16 @@ export const TCC_DATABASE_PATH = join("Library", "Application Support", "com.app
 export async function checkMacPermissionHealth(probes: MacHealthProbes): Promise<MacPermissionHealth> {
   if (probes.platform !== "darwin") return unsupportedHealth(probes);
   const fullDisk = verdictFromFsProbe(await probes.openForRead(join(probes.home, TCC_DATABASE_PATH)));
-  const answer = await readJxa(
-    probes,
-    { services: TCC_SERVICES, apps: automationRequest(MAC_HEALTH_AUTOMATION_APPS), ask: false },
-    HEALTH_SCRIPT_DEADLINE_MS,
-  );
+  const [folderAnswer, automationAnswer] = await Promise.all([
+    readJxa(probes, { services: TCC_SERVICES, apps: [], ask: false }, HEALTH_SCRIPT_DEADLINE_MS),
+    readJxa(
+      probes,
+      { services: null, apps: automationRequest(MAC_HEALTH_AUTOMATION_APPS), ask: false },
+      HEALTH_SCRIPT_DEADLINE_MS,
+    ),
+  ]);
   const fullDiskAccess = fullDisk.state === "granted";
-  const preflight = answer?.preflight ?? null;
+  const preflight = folderAnswer?.preflight ?? null;
   return {
     checkedAt: probes.now().toISOString(),
     checks: [
@@ -455,18 +458,19 @@ export async function checkMacPermissionHealth(probes: MacHealthProbes): Promise
       await volumesCheck(probes, fullDiskAccess, preflight),
       check("accessibility", verdictFromAccessibility(probes.accessibilityTrusted(false))),
       check("screen-recording", verdictFromScreenStatus(probes.screenStatus())),
-      ...automationChecks(answer),
+      ...automationChecks(automationAnswer),
     ],
   };
 }
 
 async function askFolders(probes: MacHealthProbes): Promise<void> {
-  for (const folder of MAC_HEALTH_FOLDERS) await probes.listFolder(join(probes.home, FOLDER_PATHS[folder]));
+  for (const folder of MAC_HEALTH_FOLDERS)
+    await probes.listFolder(join(probes.home, FOLDER_PATHS[folder]), ASK_SCRIPT_DEADLINE_MS);
 }
 
 async function askVolumes(probes: MacHealthProbes): Promise<void> {
   const volumes = await probes.listVolumes();
-  for (const volume of volumes ?? []) if (!volume.boot) await probes.listFolder(volume.path);
+  for (const volume of volumes ?? []) if (!volume.boot) await probes.listFolder(volume.path, ASK_SCRIPT_DEADLINE_MS);
 }
 
 async function askAutomation(probes: MacHealthProbes, app: MacHealthAutomationApp): Promise<void> {

@@ -115,7 +115,7 @@ export function macHealthProbes(platform: NodeJS.Platform): MacHealthProbes {
     home: homedir(),
     now: () => new Date(),
     openForRead: (path) => openForRead(path),
-    listFolder: (path) => listFolder(path),
+    listFolder: (path, deadlineMs) => listFolder(path, deadlineMs),
     listVolumes: () => listVolumes(),
     runJxa,
     accessibilityTrusted: trustedAccessibilityClient,

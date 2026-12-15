@@ -7,6 +7,7 @@ import type {
   LocalSigningStatus,
   LocalSigningStep,
 } from "@marion/contracts/ipc";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 
 const logger = createMarionLogger("local-signing");
@@ -16,6 +17,7 @@ const DEVELOPER_ID_PREFIX = "Developer ID Application:";
 const STATUS_DEADLINE_MS = 20_000;
 export const SETUP_DEADLINE_MS = 5 * 60_000;
 const OUTPUT_LIMIT = 64 * 1024;
+const STOP_GRACE_MS = 2000;
 
 const TRUST_LINE = "confirm the certificate trust change";
 const KEY_ACCESS_LINE = "let codesign use the key";
@@ -41,13 +43,40 @@ function capped(current: string, chunk: string): string {
   return next.length > OUTPUT_LIMIT ? next.slice(next.length - OUTPUT_LIMIT) : next;
 }
 
+function signalGroup(pid: number | undefined, signal: NodeJS.Signals): void {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, signal);
+  } catch (error) {
+    if (!isDynamicRecord(error) || error.code !== "ESRCH")
+      logger.warn("A signing command could not be stopped.", { signal, cause: toLogValue(error) });
+  }
+}
+
 export const runCommand: RunCommand = (command, args, options) =>
   new Promise((resolve) => {
-    const child = spawn(command, [...args], { stdio: ["ignore", "pipe", "pipe"], timeout: options.deadlineMs });
+    const child = spawn(command, [...args], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let pending = "";
     let timedOut = false;
+    let settled = false;
+    const settle = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      resolve({ code, stdout, stderr, timedOut });
+    };
+    const deadline = setTimeout(() => {
+      timedOut = true;
+      signalGroup(child.pid, "SIGTERM");
+      setTimeout(() => {
+        signalGroup(child.pid, "SIGKILL");
+        child.stdout.destroy();
+        child.stderr.destroy();
+        settle(null);
+      }, STOP_GRACE_MS);
+    }, options.deadlineMs);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
@@ -61,12 +90,12 @@ export const runCommand: RunCommand = (command, args, options) =>
       stderr = capped(stderr, chunk);
     });
     child.on("error", (error) => {
-      resolve({ code: null, stdout, stderr: capped(stderr, error.message), timedOut });
+      stderr = capped(stderr, error.message);
+      settle(null);
     });
-    child.on("close", (code, signal) => {
+    child.on("close", (code) => {
       if (pending) options.onStdoutLine?.(pending);
-      timedOut = signal === "SIGTERM" && code === null;
-      resolve({ code, stdout, stderr, timedOut });
+      settle(timedOut ? null : code);
     });
   });
 

@@ -34,17 +34,22 @@ interface HealthState {
 export function MacPermissionsHealthPanel() {
   const [state, setState] = createStore<HealthState>({ health: null, checking: false, failed: false, asking: null });
   let disposed = false;
+  let latestRequest = 0;
+  let checkRunning = false;
+  let askRunning = false;
 
   async function settle(read: () => Promise<MacPermissionHealth>): Promise<void> {
+    latestRequest += 1;
+    const request = latestRequest;
     try {
       const health = await read();
-      if (!disposed)
+      if (!disposed && request === latestRequest)
         setState((draft) => {
           draft.health = health;
           draft.failed = false;
         });
     } catch {
-      if (!disposed)
+      if (!disposed && request === latestRequest)
         setState((draft) => {
           draft.failed = true;
         });
@@ -52,11 +57,13 @@ export function MacPermissionsHealthPanel() {
   }
 
   async function check(): Promise<void> {
-    if (state.checking || state.asking !== null) return;
+    if (checkRunning || askRunning) return;
+    checkRunning = true;
     setState((draft) => {
       draft.checking = true;
     });
     await settle(() => appPort().macAutomation.health());
+    checkRunning = false;
     if (!disposed)
       setState((draft) => {
         draft.checking = false;
@@ -64,11 +71,13 @@ export function MacPermissionsHealthPanel() {
   }
 
   async function ask(target: MacHealthTarget): Promise<void> {
-    if (state.asking !== null) return;
+    if (askRunning) return;
+    askRunning = true;
     setState((draft) => {
       draft.asking = macHealthTargetKey(target);
     });
     await settle(() => appPort().macAutomation.askHealth(target));
+    askRunning = false;
     if (!disposed)
       setState((draft) => {
         draft.asking = null;
@@ -117,6 +126,7 @@ export function LocalSigningCard() {
     done: false,
   });
   let disposed = false;
+  let setupRunning = false;
 
   async function load(): Promise<void> {
     try {
@@ -135,7 +145,8 @@ export function LocalSigningCard() {
   }
 
   async function setUp(): Promise<void> {
-    if (state.busy) return;
+    if (setupRunning) return;
+    setupRunning = true;
     setState((draft) => {
       draft.busy = true;
       draft.step = "starting";
@@ -156,6 +167,7 @@ export function LocalSigningCard() {
           draft.failure = "failed";
         });
     } finally {
+      setupRunning = false;
       if (!disposed)
         setState((draft) => {
           draft.busy = false;
@@ -166,7 +178,7 @@ export function LocalSigningCard() {
 
   onSettled(() => {
     const stop = appPort().macAutomation.onSigningProgress((step) => {
-      if (state.busy)
+      if (setupRunning)
         setState((draft) => {
           draft.step = step;
         });
