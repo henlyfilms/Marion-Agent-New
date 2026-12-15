@@ -3,6 +3,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
 import { decodePhoneServerMessage, encodePhoneMessage, PHONE_SOCKET_PATH } from "@marion/contracts/phone-wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
@@ -107,7 +108,7 @@ describe("phone server access", () => {
     expect(accepted.status).toBe(303);
   });
 
-  it("asks for the short code with the number pad and offers to pair again after a wrong code", async () => {
+  it("asks for the short code with the number pad and keeps one Pair button after a wrong code", async () => {
     const page = await (await fetch(`${base}/pair`)).text();
     expect(page).toContain('inputmode="numeric"');
     expect(page).toContain('autocomplete="one-time-code"');
@@ -115,7 +116,26 @@ describe("phone server access", () => {
     expect(page).not.toContain('href="/pair"');
     const refused = await fetch(`${base}/pair`, { method: "POST", body: new URLSearchParams({ code: "1234 5678" }) });
     expect(refused.status).toBe(403);
-    expect(await refused.text()).toContain('href="/pair"');
+    const refusedPage = await refused.text();
+    expect(refusedPage).toContain('inputmode="numeric"');
+    expect(refusedPage).not.toContain('href="/pair"');
+    expect(refusedPage.match(/class="primary"/g)).toHaveLength(1);
+  });
+
+  it("forgets the session of this phone only on a same-origin POST", async () => {
+    expect((await fetch(`${base}${PHONE_UNPAIR_PATH}`, paired)).status).toBe(403);
+    const foreign = await fetch(`${base}${PHONE_UNPAIR_PATH}`, {
+      method: "POST",
+      headers: { ...paired.headers, origin: "https://evil.example" },
+    });
+    expect(foreign.status).toBe(403);
+    const own = await fetch(`${base}${PHONE_UNPAIR_PATH}`, {
+      method: "POST",
+      headers: { ...paired.headers, origin: base },
+    });
+    expect(own.status).toBe(204);
+    expect(own.headers.get("set-cookie")).toContain(`${PHONE_SESSION_COOKIE}=;`);
+    expect(own.headers.get("set-cookie")).toContain("Max-Age=0");
   });
 
   it("serves the service worker and app icons without a session, but no app files", async () => {

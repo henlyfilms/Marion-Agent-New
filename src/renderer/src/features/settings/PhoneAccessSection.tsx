@@ -1,7 +1,15 @@
-import type { PhoneAccessStatus, PhoneAccessTailscaleState, PhoneShortCode } from "@marion/contracts/ipc";
+import {
+  PHONE_ALERTS_CHANGED_EVENT,
+  PHONE_ENABLE_ALERTS_EVENT,
+  PHONE_UNPAIR_PATH,
+  type PhoneAccessStatus,
+  type PhoneAccessTailscaleState,
+  type PhoneShortCode,
+} from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
+  ConfirmDialog,
   Item,
   ItemActions,
   ItemContent,
@@ -12,11 +20,10 @@ import {
   SettingsSection,
   SwitchField,
 } from "@marion/ui";
-import { createEffect, createStore, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, createStore, For, onSettled, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
-import "./phone-access.css";
 
 const TAILSCALE_TEXT = {
   "not-installed": "settings.phone.state.missing",
@@ -26,6 +33,7 @@ const TAILSCALE_TEXT = {
 } as const satisfies Record<PhoneAccessTailscaleState, AppTextKey>;
 
 const INSTALL_STEPS = [
+  "settings.phone.install.tailscale",
   "settings.phone.install.scan",
   "settings.phone.install.add",
   "settings.phone.install.code",
@@ -46,6 +54,14 @@ function groupedDigits(code: string): string {
 }
 
 export function PhoneAccessSection(props: { onError: (message: string | null) => void }) {
+  return (
+    <Show when={document.documentElement.dataset.marionPhone !== undefined} fallback={<MacPhoneAccess {...props} />}>
+      <ThisPhoneSection onError={props.onError} />
+    </Show>
+  );
+}
+
+function MacPhoneAccess(props: { onError: (message: string | null) => void }) {
   const i18n = useI18n();
   const [form, setForm] = createStore<PhoneAccessFormState>({
     status: null,
@@ -125,7 +141,7 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
   };
 
   return (
-    <SettingsSection title={i18n.t("settings.connections.phoneAccess.title")}>
+    <SettingsSection title={i18n.t("settings.phone.section")}>
       <ItemGroup class="settings-modal-card">
         <Item data-settings-row="settings.connections.phoneAccess.title" class="settings-modal-row">
           <ItemContent>
@@ -139,18 +155,14 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
               description={i18n.t("settings.connections.phoneAccess.description")}
             />
             <ItemDescription role="status">{stateText()}</ItemDescription>
-            <Show when={enabled() && form.status}>
-              {(status) => (
-                <ItemDescription>
-                  {i18n.t("settings.phone.devices", {
-                    open: String(status().connectedDevices),
-                    push: String(status().pushDevices),
-                  })}
-                </ItemDescription>
-              )}
-            </Show>
           </ItemContent>
-          <Show when={needsLink()}>
+        </Item>
+        <Show when={needsLink()}>
+          <Item class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{i18n.t("settings.phone.tailscale.title")}</ItemTitle>
+              <ItemDescription>{i18n.t("settings.phone.tailscale.description")}</ItemDescription>
+            </ItemContent>
             <ItemActions>
               <Button
                 variant="outline"
@@ -162,20 +174,32 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
                 {i18n.t("settings.connections.phoneAccess.link")}
               </Button>
             </ItemActions>
-          </Show>
-        </Item>
+          </Item>
+        </Show>
+        <Show when={enabled()}>
+          <Item class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{i18n.t("settings.phone.install.title")}</ItemTitle>
+              <ol class="phone-access-steps">
+                <For each={INSTALL_STEPS}>{(step) => <li>{i18n.t(step)}</li>}</For>
+              </ol>
+            </ItemContent>
+          </Item>
+        </Show>
         <Show when={form.status?.pairingUrl}>
           {(pairingUrl) => (
             <>
               <Item class="settings-modal-row phone-access-pairing-row">
-                <ItemContent class="phone-access-pairing">
-                  <div class="phone-access-qr">
-                    <QrCode value={pairingUrl()} label={i18n.t("settings.connections.phoneAccess.qrLabel")} />
-                    <ItemDescription>{i18n.t("settings.phone.linkHint")}</ItemDescription>
+                <ItemContent>
+                  <div class="phone-access-pairing">
+                    <div class="phone-access-qr">
+                      <QrCode value={pairingUrl()} label={i18n.t("settings.connections.phoneAccess.qrLabel")} />
+                    </div>
+                    <Show when={form.status?.shortCode}>
+                      {(shortCode) => <PhoneShortCodeView shortCode={shortCode()} />}
+                    </Show>
                   </div>
-                  <Show when={form.status?.shortCode}>
-                    {(shortCode) => <PhoneShortCodeView shortCode={shortCode()} />}
-                  </Show>
+                  <ItemDescription>{i18n.t("settings.phone.linkHint")}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Button variant="outline" size="sm" type="button" onClick={() => void copyLink(pairingUrl())}>
@@ -185,15 +209,13 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
               </Item>
               <Item class="settings-modal-row">
                 <ItemContent>
-                  <ItemTitle>{i18n.t("settings.phone.install.title")}</ItemTitle>
-                  <ol class="phone-access-steps">
-                    <For each={INSTALL_STEPS}>{(step) => <li>{i18n.t(step)}</li>}</For>
-                  </ol>
-                </ItemContent>
-              </Item>
-              <Item class="settings-modal-row">
-                <ItemContent>
-                  <ItemTitle>{i18n.t("settings.connections.phoneAccess.reset")}</ItemTitle>
+                  <ItemTitle>{i18n.t("settings.phone.paired.title")}</ItemTitle>
+                  <ItemDescription>
+                    {i18n.t("settings.phone.devices", {
+                      open: String(form.status?.connectedDevices ?? 0),
+                      push: String(form.status?.pushDevices ?? 0),
+                    })}
+                  </ItemDescription>
                   <ItemDescription>{form.status?.url}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
@@ -212,6 +234,116 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
           )}
         </Show>
       </ItemGroup>
+    </SettingsSection>
+  );
+}
+
+type PhoneAlertState = "on" | "off" | "denied" | "install";
+
+const PHONE_ALERT_TEXT = {
+  on: "settings.phone.alerts.on",
+  off: "settings.phone.alerts.off",
+  denied: "settings.phone.alerts.denied",
+  install: "settings.phone.alerts.install",
+} as const satisfies Record<PhoneAlertState, AppTextKey>;
+
+function isStandalone(): boolean {
+  return (
+    ("standalone" in navigator && navigator.standalone === true) ||
+    window.matchMedia("(display-mode: standalone)").matches
+  );
+}
+
+function phoneAlertState(): PhoneAlertState {
+  if (!isStandalone() || !("Notification" in window)) return "install";
+  if (Notification.permission === "granted") return "on";
+  if (Notification.permission === "denied") return "denied";
+  return "off";
+}
+
+async function forgetPushSubscription(): Promise<void> {
+  if (phoneAlertState() !== "on" || !("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return;
+  await settingsPort().phoneAccess.pushUnsubscribe({ endpoint: subscription.endpoint });
+  await subscription.unsubscribe();
+}
+
+function ThisPhoneSection(props: { onError: (message: string | null) => void }) {
+  const i18n = useI18n();
+  const [alerts, setAlerts] = createSignal<PhoneAlertState>(phoneAlertState());
+  const [confirming, setConfirming] = createSignal(false);
+
+  onSettled(() => {
+    const update = () => setAlerts(phoneAlertState());
+    window.addEventListener(PHONE_ALERTS_CHANGED_EVENT, update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.removeEventListener(PHONE_ALERTS_CHANGED_EVENT, update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  });
+
+  async function unpair(): Promise<void> {
+    try {
+      await forgetPushSubscription();
+      const response = await fetch(PHONE_UNPAIR_PATH, { method: "POST", credentials: "same-origin" });
+      if (!response.ok) throw new Error(i18n.t("settings.phone.this.unpairFailed"));
+      window.location.assign("/pair");
+    } catch (failure) {
+      setConfirming(false);
+      props.onError(failure instanceof Error ? failure.message : i18n.t("settings.phone.this.unpairFailed"));
+    }
+  }
+
+  return (
+    <SettingsSection title={i18n.t("settings.phone.this.title")}>
+      <ItemGroup class="settings-modal-card">
+        <Item class="settings-modal-row">
+          <ItemContent>
+            <ItemTitle>{i18n.t("settings.connections.phoneAccess.title")}</ItemTitle>
+            <ItemDescription role="status">{i18n.t("settings.phone.this.paired")}</ItemDescription>
+          </ItemContent>
+        </Item>
+        <Item class="settings-modal-row">
+          <ItemContent>
+            <ItemTitle>{i18n.t("settings.phone.alerts.title")}</ItemTitle>
+            <ItemDescription role="status">{i18n.t(PHONE_ALERT_TEXT[alerts()])}</ItemDescription>
+          </ItemContent>
+          <Show when={alerts() === "off"}>
+            <ItemActions>
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                onClick={() => window.dispatchEvent(new Event(PHONE_ENABLE_ALERTS_EVENT))}
+              >
+                {i18n.t("settings.phone.alerts.turnOn")}
+              </Button>
+            </ItemActions>
+          </Show>
+        </Item>
+        <Item class="settings-modal-row">
+          <ItemContent>
+            <ItemTitle>{i18n.t("settings.phone.this.unpair")}</ItemTitle>
+            <ItemDescription>{i18n.t("settings.phone.this.unpairDescription")}</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Button variant="outline" size="sm" type="button" onClick={() => setConfirming(true)}>
+              {i18n.t("settings.phone.this.unpair")}
+            </Button>
+          </ItemActions>
+        </Item>
+      </ItemGroup>
+      <ConfirmDialog
+        open={confirming()}
+        onCancel={() => setConfirming(false)}
+        title={i18n.t("settings.phone.this.unpairConfirm")}
+        description={i18n.t("settings.phone.this.unpairDescription")}
+        confirmLabel={i18n.t("settings.phone.this.unpair")}
+        onConfirm={unpair}
+      />
     </SettingsSection>
   );
 }

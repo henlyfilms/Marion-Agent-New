@@ -2,9 +2,12 @@ import {
   IPC_ENDPOINTS,
   LOCAL_SERVER_ID,
   type NotificationOpenedEvent,
+  PHONE_ALERTS_CHANGED_EVENT,
+  PHONE_ENABLE_ALERTS_EVENT,
   type PhoneDeepLink,
 } from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
+import { UI_MODE_STORAGE_KEY } from "@marion/contracts/ui-mode";
 import { type AppTextKey, translateFor } from "@marion/i18n";
 import { PHONE_SHELL_STYLES } from "./phone-styles";
 import { type PhoneConnectionState, phoneTransport } from "./transport";
@@ -19,7 +22,8 @@ const HIDDEN_REFRESH_MS = 15_000;
 const LISTENER_WAIT_MS = 20_000;
 const CONNECTION_BANNER_DELAY_MS = 1_200;
 const SHEET_EXIT_MS = 280;
-const UI_MODE_STORAGE_KEY = "marion:ui-mode";
+const NAVIGATION_MOTION_MS = 480;
+const MOBILE_CHAT_CLASS = "simple-shell-mobile-chat";
 
 const t = translateFor("en");
 
@@ -204,6 +208,23 @@ function toast(message: string): void {
   }, 3_200);
 }
 
+async function enableAlerts(registration: ServiceWorkerRegistration): Promise<void> {
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      toast(text("webClient.phone.notify.denied"));
+      return;
+    }
+    await subscribe(registration);
+    toast(text("webClient.phone.notify.done"));
+  } catch (error) {
+    phoneTransport.report("Alerts could not be turned on", error);
+    toast(text("webClient.phone.notify.failed"));
+  } finally {
+    window.dispatchEvent(new Event(PHONE_ALERTS_CHANGED_EVENT));
+  }
+}
+
 function showNotifyPrompt(registration: ServiceWorkerRegistration): void {
   const { sheet, panel } = sheetShell("webClient.phone.notify.title");
   panel.append(
@@ -216,20 +237,7 @@ function showNotifyPrompt(registration: ServiceWorkerRegistration): void {
   later.type = "button";
   allow.addEventListener("click", () => {
     allow.disabled = true;
-    void Notification.requestPermission()
-      .then(async (permission) => {
-        if (permission !== "granted") {
-          toast(text("webClient.phone.notify.denied"));
-          return;
-        }
-        await subscribe(registration);
-        toast(text("webClient.phone.notify.done"));
-      })
-      .catch((error: unknown) => {
-        phoneTransport.report("Alerts could not be turned on", error);
-        toast(text("webClient.phone.notify.failed"));
-      })
-      .finally(() => closeSheet(sheet));
+    void enableAlerts(registration).finally(() => closeSheet(sheet));
   });
   later.addEventListener("click", () => {
     localStorage.setItem(NOTIFY_LATER_KEY, String(Date.now()));
@@ -308,6 +316,7 @@ async function installAlerts(): Promise<void> {
     if (link) openDeepLink(link);
   });
   if (!isStandalone() || !("PushManager" in window) || !("Notification" in window)) return;
+  window.addEventListener(PHONE_ENABLE_ALERTS_EVENT, () => void enableAlerts(registration));
   await navigator.serviceWorker.ready;
   if (Notification.permission === "granted") {
     await subscribe(registration).catch((error: unknown) =>
@@ -316,6 +325,26 @@ async function installAlerts(): Promise<void> {
     return;
   }
   if (Notification.permission === "default" && !laterActive(NOTIFY_LATER_KEY)) showNotifyPrompt(registration);
+}
+
+function installNavigationMotion(): void {
+  const root = document.documentElement;
+  const host = document.getElementById("root");
+  if (!host) return;
+  let timer = 0;
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      const target = record.target;
+      if (!(target instanceof HTMLElement) || !target.classList.contains("simple-shell")) continue;
+      const wasOpen = (record.oldValue ?? "").split(/\s+/u).includes(MOBILE_CHAT_CLASS);
+      const isOpen = target.classList.contains(MOBILE_CHAT_CLASS);
+      if (wasOpen === isOpen) continue;
+      window.clearTimeout(timer);
+      root.setAttribute("data-marion-phone-nav", isOpen ? "push" : "pop");
+      timer = window.setTimeout(() => root.removeAttribute("data-marion-phone-nav"), NAVIGATION_MOTION_MS);
+    }
+  });
+  observer.observe(host, { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
 }
 
 function startInSimpleMode(): void {
@@ -339,6 +368,7 @@ export function installPhoneShell(): void {
     const link = readHashDeepLink();
     if (link) openDeepLink(link);
     if (isIosSafari() && !isStandalone() && !laterActive(INSTALL_LATER_KEY)) showInstallGuide();
+    installNavigationMotion();
     void installAlerts().catch((error: unknown) => phoneTransport.report("Alerts are not ready", error));
   };
   if (document.body) start();

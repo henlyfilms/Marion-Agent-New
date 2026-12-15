@@ -3,19 +3,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--marion-space-6);
+  margin-block-end: var(--marion-space-2);
 }
 
 .phone-access-qr {
-  display: grid;
-  justify-items: start;
-  gap: var(--marion-space-2);
+  flex: none;
 }
 
 .phone-access-code {
   display: grid;
   gap: var(--marion-space-1-5);
   min-width: 0;
-  flex: 1 1 200px;
+  max-width: 22rem;
+  flex: 0 1 auto;
 }
 
 .phone-access-code-digits {
@@ -31,10 +31,16 @@
 }
 
 .phone-access-steps {
-  margin: var(--marion-space-1) 0 0;
-  padding-left: 1.4em;
+  margin: var(--marion-space-2) 0 0;
+  padding-inline-start: 1.4em;
   list-style: decimal;
   display: grid;
-  gap: var(--marion-space-1);
-  color: var(--marion-text-muted);
+  gap: var(--marion-space-1-5);
+  color: var(--marion-text-secondary);
+}
+
+.phone-access-steps li::marker {
+  color: var(--marion-text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }

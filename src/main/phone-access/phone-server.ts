@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
+import { PHONE_UNPAIR_PATH } from "@marion/contracts/ipc";
 import {
   decodePhoneClientMessage,
   encodePhoneEvent,
@@ -174,6 +175,12 @@ function readBody(request: IncomingMessage, limit: number): Promise<string> {
 function sessionCookie(value: string, secure: boolean): string {
   const attributes = [`${PHONE_SESSION_COOKIE}=${value}`, "Path=/", "HttpOnly", "SameSite=Lax"];
   attributes.push(`Max-Age=${SESSION_MAX_AGE_SECONDS}`);
+  if (secure) attributes.push("Secure");
+  return attributes.join("; ");
+}
+
+function clearedSessionCookie(secure: boolean): string {
+  const attributes = [`${PHONE_SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
   if (secure) attributes.push("Secure");
   return attributes.join("; ");
 }
@@ -469,6 +476,7 @@ export class PhoneServer {
   async #route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = requestUrl(request);
     if (url.pathname === "/pair") return this.#pairRoute(request, response, url);
+    if (url.pathname === PHONE_UNPAIR_PATH) return this.#unpairRoute(request, response);
     if (url.pathname === "/__marion/manifest.webmanifest") {
       response.writeHead(200, { "Content-Type": CONTENT_TYPES[".webmanifest"], "Cache-Control": "no-cache" });
       response.end(MANIFEST);
@@ -493,6 +501,20 @@ export class PhoneServer {
     }
     if (url.pathname.startsWith(PHONE_RESOURCE_PREFIX)) return this.#resourceRoute(request, response, url);
     return this.#staticRoute(response, url.pathname);
+  }
+
+  #unpairRoute(request: IncomingMessage, response: ServerResponse): void {
+    if (request.method !== "POST" || !sameOrigin(request)) {
+      logger.warn("A phone sent an unpair request that is not allowed.", { method: request.method ?? "" });
+      response.writeHead(403).end();
+      return;
+    }
+    logger.info("A phone removed its pairing.");
+    response.writeHead(204, {
+      "Set-Cookie": clearedSessionCookie(isSecureRequest(request)),
+      "Cache-Control": "no-store",
+    });
+    response.end();
   }
 
   async #pairRoute(request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {

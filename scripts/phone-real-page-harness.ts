@@ -23,6 +23,59 @@ const FAKE_DNS_NAME = "marion-harness.example.ts.net";
 const READY_TIMEOUT_MS = 90_000;
 const POLL_MS = 250;
 
+const CARD_CODEX = `#!/usr/bin/env node
+const { spawn } = require("node:child_process");
+const readline = require("node:readline");
+const inner = spawn(process.env.MARION_CARD_CODEX_INNER, process.argv.slice(2), { stdio: ["pipe", "pipe", "inherit"], env: process.env });
+inner.on("exit", (code) => process.exit(code ?? 0));
+process.stdout.on("error", (error) => { if (error.code === "EPIPE") process.exit(0); throw error; });
+const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+readline.createInterface({ input: inner.stdout }).on("line", (line) => process.stdout.write(line + "\\n"));
+const pending = new Map();
+let count = 0;
+const finish = (turn) => {
+  write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { type: "agentMessage", id: "message-" + turn.turnId, text: "Done. I have your answer.", phase: "final_answer" } } });
+  write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } } });
+};
+const start = (message, script, agentId) => {
+  count += 1;
+  const threadId = message.params.threadId;
+  const turnId = "card-turn-" + process.pid + "-" + count;
+  const id = "card-" + process.pid + "-" + count;
+  write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
+  write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
+  pending.set(id, { threadId, turnId });
+  if (script === "approve") return write({ id, method: "item/commandExecution/requestApproval", params: { threadId, turnId, itemId: "command-" + id, command: "rm -rf dist", cwd: process.cwd(), reason: "Clean the build folder before the release build." } });
+  if (script === "wait") return write({ id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + id, namespace: "marion", tool: "send_message", arguments: { recipientAgentIds: [agentId], text: "Please check the launch notes and reply to me.", expectsReply: true } } });
+  return write({ id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + id, namespace: "marion", tool: "ask_user", arguments: { questions: [{ id: "ship", header: "Release", question: "Ship the release tonight?", options: [{ label: "Yes", description: "Ship it tonight." }, { label: "No", description: "Wait for QA." }] }] } } });
+};
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  let message = null;
+  try { message = JSON.parse(line); } catch { message = null; }
+  if (message && message.method === "turn/start") {
+    const text = (message.params.input || []).map((item) => item.text || "").join("\\n");
+    const match = /CARD:(ask|approve|wait)(?: AGENT:([A-Za-z0-9_-]+))?/.exec(text);
+    if (match) return start(message, match[1], match[2]);
+  }
+  if (message && message.id !== undefined && !message.method && pending.has(message.id)) {
+    const turn = pending.get(message.id);
+    pending.delete(message.id);
+    return setTimeout(() => finish(turn), 30);
+  }
+  inner.stdin.write(line + "\\n");
+});
+process.stdin.on("end", () => inner.stdin.end());
+`;
+
+async function writeCardCodex(directory: string, inner: Record<string, string>): Promise<Record<string, string>> {
+  const innerPath = inner.MARION_CODEX_PATH;
+  if (innerPath === undefined) throw new Error("The fake Codex has no path.");
+  const path = join(directory, "card-codex");
+  await writeFile(path, CARD_CODEX);
+  await chmod(path, 0o755);
+  return { ...inner, MARION_CODEX_PATH: path, MARION_CARD_CODEX_INNER: innerPath };
+}
+
 type FakeTailscaleMode = "online" | "signed-out" | "missing" | "slow";
 
 const FAKE_TAILSCALE = `#!/usr/bin/env node
@@ -162,7 +215,7 @@ export interface PhoneRealPage {
   webkitBrowser: Browser;
   appPid: number;
   logPath: string;
-  newPhone: (width: number, height: number) => Promise<BrowserContext>;
+  newPhone: (width: number, height: number, colorScheme?: "light" | "dark") => Promise<BrowserContext>;
   stop: () => Promise<void>;
 }
 
@@ -214,7 +267,14 @@ export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Pr
   const profile = seeded.targetProfile;
   await writeFile(join(profile, PHONE_ACCESS_SETTINGS_FILE), JSON.stringify({ version: 1, enabled: true }));
   const tailscale = await writeFakeTailscale(join(options.root, "tailscale"));
-  const codex = await writeFakeCodex(join(options.root, "codex"), { deltaMs: 40, deltas: 60, corpus: "markdown" });
+  const codex = await writeFakeCodex(join(options.root, "codex"), {
+    deltaMs: 40,
+    deltas: 60,
+    corpus: "markdown",
+    reasoning: true,
+    commands: true,
+  });
+  const codexEnvironment = await writeCardCodex(join(options.root, "codex"), codex.environment);
   const debugPort = await findAvailablePort(9_533, new Set(), new Set());
   const logPath = join(options.root, "app.log");
   const logFile = openSync(logPath, "a", 0o600);
@@ -229,7 +289,7 @@ export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Pr
       MARION_DEV_REMOTE_DEBUGGING_PORT: String(debugPort),
       MARION_DEV_TAILSCALE_CLI: tailscale.cli,
       MARION_FAKE_TAILSCALE_STATE: tailscale.statePath,
-      ...codex.environment,
+      ...codexEnvironment,
     },
   });
   closeSync(logFile);
@@ -267,9 +327,10 @@ export async function startPhoneRealPage(options: StartPhoneRealPageOptions): Pr
       webkitBrowser: phoneBrowser,
       appPid,
       logPath,
-      newPhone: (width, height) =>
+      newPhone: (width, height, colorScheme = "dark") =>
         phoneBrowser.newContext({
           viewport: { width, height },
+          colorScheme,
           deviceScaleFactor: 2,
           hasTouch: true,
           userAgent: IPHONE_USER_AGENT,
@@ -290,16 +351,27 @@ export async function openDesktopPhoneSettings(desktop: Page): Promise<void> {
   await tab.click();
 }
 
+export async function dismissDesktopToasts(desktop: Page): Promise<void> {
+  for (const toast of await desktop.locator("[data-sonner-toast]").all()) {
+    await toast.hover().catch(() => undefined);
+    const close = toast.locator("[data-close-button], button[aria-label*='lose']").first();
+    if (await close.isVisible().catch(() => false)) await close.click().catch(() => undefined);
+  }
+  await desktop.evaluate(() => {
+    for (const toast of document.querySelectorAll<HTMLElement>("[data-sonner-toaster]")) toast.style.display = "none";
+  });
+}
+
 export async function closeDesktopSettings(desktop: Page): Promise<void> {
   await desktop.keyboard.press("Escape");
 }
 
-export async function readShortCode(desktop: Page): Promise<string> {
+export async function readShortCode(desktop: Page, previous: string | null = null): Promise<string> {
   await openDesktopPhoneSettings(desktop);
   const digits = desktop.locator(".phone-access-code-digits");
   return waitFor("a new short code on the Mac", async () => {
     const text = (await digits.textContent({ timeout: 1_000 }))?.replace(/\s/gu, "") ?? "";
-    return /^\d{8}$/u.test(text) && !usedCodes.has(text) ? text : null;
+    return /^\d{8}$/u.test(text) && !usedCodes.has(text) && text !== previous ? text : null;
   });
 }
 
