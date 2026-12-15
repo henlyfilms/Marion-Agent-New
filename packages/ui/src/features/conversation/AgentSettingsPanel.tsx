@@ -1011,12 +1011,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   };
 
   const backupModelsSummary = () => {
+    if (!draft.backupModels) return t("agentSettings.backupModels.valueNone");
     const mode = t(
-      draft.backupModels?.automatic
+      draft.backupModels.automatic
         ? "agentSettings.backupModels.valueAutomatic"
         : "agentSettings.backupModels.valueAsk",
     );
-    const count = draft.backupModels?.order.length ?? 0;
+    const count = draft.backupModels.order.length;
     return count > 0 ? t("agentSettings.backupModels.valueCount", { mode, count }) : mode;
   };
 

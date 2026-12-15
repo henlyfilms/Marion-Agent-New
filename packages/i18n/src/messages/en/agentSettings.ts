@@ -75,6 +75,7 @@ export const messages = defineMessages("agentSettings", {
   },
   "agentSettings.advanced.title": "Advanced",
   "agentSettings.backupModels.title": "Backup models",
+  "agentSettings.backupModels.valueNone": "None",
   "agentSettings.backupModels.valueAsk": "Ask first",
   "agentSettings.backupModels.valueAutomatic": "Automatic",
   "agentSettings.backupModels.valueCount": { one: "{mode} · {count}", other: "{mode} · {count}" },

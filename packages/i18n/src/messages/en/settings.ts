@@ -1031,16 +1031,16 @@ export const messages = defineMessages("settings", {
   "settings.tab.learning.description": "Review what your agents want to learn, and undo changes.",
   "settings.learning.title": "Learning",
   "settings.learning.description":
-    "Agents learn memories, lessons and skills from your chats. Skills, edits and removals wait for your approval.",
+    "Agents learn memories, lessons and skills from your chats. With Full access on, an agent also improves the skills that it made. Removals, team changes and your own skills wait for your approval.",
   "settings.learning.autoSave.title": "Save memories without approval",
   "settings.learning.autoSave.description":
-    "Agents add new memories and lessons at once. Rules about approvals, models, effort, permissions and secrets still wait for you.",
+    "Agents add new memories and lessons at once. Learning never saves rules about approvals, security, passwords or payments.",
   "settings.learning.learnEveryTurn.title": "Learn after every response",
   "settings.learning.learnEveryTurn.description":
     "Review every completed reply in the background and automatically save preferences, facts, and corrections to memory so agents keep improving over time.",
   "settings.learning.enabled.title": "Learn from chats",
   "settings.learning.enabled.description":
-    "When an agent is idle, one short review on its own provider proposes changes for you to approve.",
+    "When an agent is idle, one short review on its own provider looks for things to remember or improve.",
   "settings.learning.consolidation.title": "Weekly cleanup",
   "settings.learning.consolidation.description":
     "Once a week, propose merges of duplicate facts, team facts that two or more agents keep, and removal of facts that expired.",

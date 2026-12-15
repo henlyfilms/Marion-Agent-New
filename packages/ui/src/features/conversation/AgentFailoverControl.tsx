@@ -33,7 +33,7 @@ export function AgentFailoverControl(props: AgentFailoverControlProps) {
   const { t } = useText();
   const manualBackups = () => props.value !== "hold" && props.backupModels !== null && !props.backupModels.automatic;
   return (
-    <div class="agent-compaction-control">
+    <>
       <RadioGroup.Root
         class="agent-role-control"
         aria-label={t("agentSettings.failover.label")}
@@ -68,6 +68,6 @@ export function AgentFailoverControl(props: AgentFailoverControlProps) {
           {t("agentSettings.failover.returns")}
         </Text>
       </div>
-    </div>
+    </>
   );
 }

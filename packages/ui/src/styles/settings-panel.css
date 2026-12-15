@@ -424,6 +424,7 @@
   padding: 0 var(--marion-space-3);
 }
 
-.settings-link-group-inset > .settings-link-note {
+.settings-link-group-inset > .settings-link-note,
+.settings-link-group-inset > .agent-compaction-slider {
   padding: var(--marion-space-2) var(--marion-space-3);
 }

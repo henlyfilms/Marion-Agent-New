@@ -72,7 +72,7 @@ export function AgentCompactionControl(props: AgentCompactionControlProps) {
     else props.onChange({ mode: next });
   };
   return (
-    <div class="agent-compaction-control">
+    <>
       <RadioGroup.Root
         class="agent-role-control"
         aria-label={t("agentSettings.compaction.label")}
@@ -125,6 +125,6 @@ export function AgentCompactionControl(props: AgentCompactionControlProps) {
           {t("agentSettings.compaction.repeats")}
         </Text>
       </div>
-    </div>
+    </>
   );
 }
