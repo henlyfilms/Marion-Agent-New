@@ -40,6 +40,10 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
   return `#${channel(0)}${channel(8)}${channel(4)}`;
 }
 
+export function developmentFilesHome(profilePath: string): string {
+  return `${profilePath} Files`;
+}
+
 export function developmentUserDataName(instanceId: string | null = null): string {
   const base = "Marion Agent Dev";
   return instanceId ? `${base} ${instanceId}` : base;

@@ -11,6 +11,7 @@ import {
   type MissionCriterion,
   type MissionEndedState,
   type MissionEnding,
+  type MissionMessageMark,
   missionEnded,
   openMissionCriteria,
   type QueueDeliveryStatus,
@@ -59,7 +60,12 @@ export interface MissionDeliveryState {
 }
 
 export interface MissionRunnerHooks {
-  send(agentId: string, text: string, idempotencyKey: string): Effect.Effect<string, MissionOperationFailed>;
+  send(
+    agentId: string,
+    text: string,
+    idempotencyKey: string,
+    mark: MissionMessageMark,
+  ): Effect.Effect<string, MissionOperationFailed>;
   delivery(deliveryId: string): MissionDeliveryState | null;
   turnTokens(agentId: string, turnId: string, since: string): number;
   agentPlan(agentId: string): { provider: AgentProviderId; accountId?: string | undefined } | null;
@@ -83,6 +89,7 @@ export class MissionRunner {
   readonly #timers = new Map<string, () => void>();
   readonly #settling = new Set<string>();
   #usage: AccountUsage | null = null;
+  #marks: Map<string, MissionMessageMark> | null = null;
 
   constructor(options: MissionRunnerOptions) {
     this.#store = options.store;
@@ -104,6 +111,37 @@ export class MissionRunner {
     return this.#store
       .list()
       .some(({ mission, runtime }) => mission.state === "running" && runtime.deliveryId === deliveryId);
+  }
+
+  messageMark(deliveryId: string): MissionMessageMark | null {
+    return this.#messageMarks().get(deliveryId) ?? null;
+  }
+
+  readonly recordMessage = Effect.fn("MissionRunner.recordMessage")(function* (
+    this: MissionRunner,
+    mark: MissionMessageMark,
+    deliveryId: string,
+  ) {
+    const stored = this.#store.get(mark.missionId);
+    if (!stored) return yield* refused("error.mission.notFound");
+    if (stored.runtime.messages.some((message) => message.deliveryId === deliveryId)) return;
+    yield* this.#save({
+      ...stored,
+      runtime: { ...stored.runtime, messages: [...stored.runtime.messages, { deliveryId, kind: mark.kind }] },
+    });
+  });
+
+  #messageMarks(): Map<string, MissionMessageMark> {
+    if (this.#marks) return this.#marks;
+    const marks = new Map<string, MissionMessageMark>();
+    for (const stored of this.#store.list()) this.#indexMarks(marks, stored);
+    this.#marks = marks;
+    return marks;
+  }
+
+  #indexMarks(marks: Map<string, MissionMessageMark>, stored: StoredMission): void {
+    for (const message of stored.runtime.messages)
+      marks.set(message.deliveryId, { missionId: stored.mission.id, kind: message.kind });
   }
 
   ownsTurn(agentId: string, turnId: string): boolean {
@@ -415,6 +453,31 @@ export class MissionRunner {
       this.#planPercent(stored.mission.agentId),
     );
     const progressed = stored.runtime.progressMarks > stored.runtime.progressAtTurnStart;
+    if (delivery?.status === "cancelled") {
+      const ran = delivery.turnIds.length > 0 || delivery.currentTurnId !== null;
+      const paused: StoredMission = {
+        mission: {
+          ...stored.mission,
+          state: "paused",
+          spent: plan.spent,
+          turns: stored.mission.turns + (ran ? 1 : 0),
+          nextTurnAt: null,
+          updatedAt: new Date(now).toISOString(),
+        },
+        runtime: {
+          ...stored.runtime,
+          turnIds,
+          planBaseline: plan.baseline,
+          evaluatedDeliveryId: stored.runtime.deliveryId,
+          turnKind: null,
+          answer: null,
+        },
+      };
+      this.#cancelTimer(stored.mission.id);
+      yield* this.#save(paused);
+      logger.info("A mission paused because its turn was cancelled.", { missionId: stored.mission.id });
+      return;
+    }
     const measured: Mission = { ...stored.mission, spent: plan.spent, turns: stored.mission.turns + 1 };
     const { step, turnsWithoutProgress } = missionStepAfterTurn({
       mission: measured,
@@ -541,10 +604,12 @@ export class MissionRunner {
     const kind = stored.runtime.turnKind ?? "continue";
     const text = missionTurnPrompt(kind, stored.mission, this.#clock.now(), stored.runtime.answer);
     const key = `mission:${stored.mission.id}:${stored.runtime.sequence}`;
-    const sent = yield* this.#hooks.send(stored.mission.agentId, text, key).pipe(
-      Effect.map((deliveryId) => ({ ok: true as const, deliveryId })),
-      Effect.catch((failure) => Effect.succeed({ ok: false as const, failure })),
-    );
+    const sent = yield* this.#hooks
+      .send(stored.mission.agentId, text, key, { missionId: stored.mission.id, kind })
+      .pipe(
+        Effect.map((deliveryId) => ({ ok: true as const, deliveryId })),
+        Effect.catch((failure) => Effect.succeed({ ok: false as const, failure })),
+      );
     const current = this.#store.get(stored.mission.id);
     if (!current) return;
     if (!sent.ok) {
@@ -619,6 +684,7 @@ export class MissionRunner {
         return refused("error.mission.saveFailed");
       },
     });
+    if (this.#marks) this.#indexMarks(this.#marks, stored);
     this.#changed(stored.mission.agentId);
   });
 

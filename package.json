@@ -374,6 +374,7 @@
     "ship:local": "bun scripts/install-local-build.ts",
     "audit:gemini": "bun scripts/gemini-diff-audit.ts",
     "test:agent-role-mode": "bun scripts/agent-role-mode-e2e.ts",
+    "test:test-room": "bun scripts/test-room/run.ts",
     "test-room:live-db": "bun scripts/test-room/live-db-migration-check.ts",
     "dist:mac": "bun run voice:prepare-runtime && bun run prepare:cua-driver && bun run marion-code:stage --rebuild && bun run test:marion-code:staged && bun run build && electron-builder --mac",
     "dev": "bun scripts/dev-services.ts app",

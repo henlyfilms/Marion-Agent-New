@@ -37,8 +37,10 @@ export function SettingsModelsTab(props: SettingsModelsTabProps) {
       {(current) => (
         <>
           <SettingsSection
-            title={i18n.t("settings.tab.models.title")}
-            description={i18n.t("settings.models.builderNote")}
+            title={i18n.t("settings.models.defaults.title")}
+            description={
+              <span title={i18n.t("settings.models.builderNoteDetails")}>{i18n.t("settings.models.builderNote")}</span>
+            }
           >
             <ItemGroup class="settings-modal-card">
               <Item data-settings-row="settings.models.defaultProvider.title" class="settings-modal-row">
@@ -76,7 +78,11 @@ export function SettingsModelsTab(props: SettingsModelsTabProps) {
                 checked={current().quotaFallback}
                 onChange={(checked) => void save({ quotaFallback: checked })}
                 label={i18n.t("settings.models.quotaFallback.title")}
-                description={i18n.t("settings.models.quotaFallback.description")}
+                description={
+                  <span title={i18n.t("settings.models.quotaFallback.details")}>
+                    {i18n.t("settings.models.quotaFallback.description")}
+                  </span>
+                }
               />
             </ItemGroup>
           </SettingsSection>

@@ -124,7 +124,7 @@
 }
 
 .avatar-image-upload:active:not(:disabled) {
-  transform: scale(0.985);
+  opacity: var(--marion-press-opacity);
 }
 
 .avatar-image-upload-active {
@@ -180,7 +180,7 @@
 .avatar-editor-actions button:active,
 .avatar-face-choice:active,
 .avatar-color-choice:active {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .avatar-face-grid {

@@ -1,20 +1,21 @@
 import { defineMessages } from "../../message";
 
 export const messages = defineMessages("customProvider", {
-  "customProvider.registry.title": "ACP registry",
+  "customProvider.registry.title": "Agent catalog",
+  "customProvider.registry.term": "ACP registry: agents that use the Agent Client Protocol.",
   "customProvider.registry.description":
-    "Install agents on this Mac. Remove runtime keeps agent settings, credentials, and conversations.",
-  "customProvider.registry.search": "Search registry",
+    "Install agents from other makers on this Mac. Remove program keeps their settings, sign-ins and chats.",
+  "customProvider.registry.search": "Search the catalog",
   "customProvider.registry.empty": "No agents match this search.",
   "customProvider.registry.agentId": "Custom agent ID",
   "customProvider.registry.install": "Install",
   "customProvider.registry.update": "Update",
-  "customProvider.registry.remove": "Remove runtime",
+  "customProvider.registry.remove": "Remove program",
   "customProvider.registry.searchFailed": "Could not search the registry. Try again.",
   "customProvider.registry.statusFailed": "Could not check the install progress. Marion Agent tries again.",
   "customProvider.registry.installFailed": "Could not install the agent. Try again.",
   "customProvider.registry.updateFailed": "Could not update the agent. Try again.",
-  "customProvider.registry.removeFailed": "Could not remove the runtime. Try again.",
+  "customProvider.registry.removeFailed": "Could not remove the program. Try again.",
   "customProvider.registry.cancelFailed": "Could not cancel the install. Try again.",
   "customProvider.error.providerIdRequired": "Enter a provider ID.",
   "customProvider.error.providerIdPattern":
@@ -155,12 +156,12 @@ export const messages = defineMessages("customProvider", {
 
   "customProvider.detection.title": "Local detection",
   "customProvider.detection.saveFailed": "Could not save the detection settings.",
-  "customProvider.detection.description": "Where Marion Agent looks for local model servers and ACP agents.",
+  "customProvider.detection.description": "Where Marion Agent looks for local model servers and other agents.",
   "customProvider.detection.enabled": "Look for local models and agents",
   "customProvider.detection.enabledDescription":
-    "Marion Agent checks the default addresses of Ollama and LM Studio, and looks for known ACP agents on your PATH.",
+    "Marion Agent checks the default addresses of Ollama and LM Studio, and looks for known agents in the folders that hold your programs.",
   "customProvider.detection.enabledDescriptionServer":
-    "The server checks the default addresses of Ollama and LM Studio, and looks for known ACP agents on its PATH.",
+    "The server checks the default addresses of Ollama and LM Studio, and looks for known agents in the folders that hold its programs.",
   "customProvider.detection.addresses": "Other model server addresses",
   "customProvider.detection.address.label": "Address {number}",
   "customProvider.detection.address.remove": "Remove address {number}",
@@ -180,8 +181,10 @@ export const messages = defineMessages("customProvider", {
   "customProvider.acp.agentId": "Agent ID",
   "customProvider.acp.agentIdHint": "Lowercase letters, numbers, or hyphens. You cannot change it later.",
   "customProvider.acp.command": "Command",
-  "customProvider.acp.commandHint": "The program to start. Marion Agent looks for it on your PATH.",
-  "customProvider.acp.commandHintServer": "The program to start. The server looks for it on its PATH.",
+  "customProvider.acp.commandHint":
+    "The program to start. Marion Agent looks for it in the folders that hold your programs.",
+  "customProvider.acp.commandHintServer":
+    "The program to start. The server looks for it in the folders that hold its programs.",
   "customProvider.acp.args": "Arguments",
   "customProvider.acp.argsHint": "Separate arguments with spaces. Put quotes around an argument that has spaces.",
   "customProvider.acp.usagePrompt": "Usage command",
@@ -226,8 +229,9 @@ export const messages = defineMessages("customProvider", {
     "Use lowercase letters, numbers or hyphens, starting with a letter or number. Use at most 40 characters.",
 
   "customProvider.agents.title": "Custom agents",
-  "customProvider.agents.description": "ACP agents that Marion Agent starts on this computer.",
-  "customProvider.agents.hostDescription": "ACP agents that Marion Agent starts on the server's computer.",
+  "customProvider.agents.description": "Agents from other makers that Marion Agent starts on this computer.",
+  "customProvider.agents.hostDescription":
+    "Agents from other makers that Marion Agent starts on the server's computer.",
   "customProvider.agents.empty": "No custom agents yet.",
   "customProvider.agents.add": "Add agent",
   "customProvider.agents.restart": "Restart agents",

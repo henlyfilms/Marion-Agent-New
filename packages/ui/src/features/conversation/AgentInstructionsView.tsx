@@ -109,7 +109,11 @@ export function AgentInstructionsView(props: {
                       <div class="agent-instructions-bar-file">
                         <span class="agent-instructions-bar-name">{current().fileName}</span>
                         <Show when={props.folder}>
-                          {(folder) => <span class="agent-instructions-bar-folder">{breakablePath(folder())}</span>}
+                          {(folder) => (
+                            <span class="agent-instructions-bar-folder" title={folder()}>
+                              {breakablePath(shortFolder(folder()))}
+                            </span>
+                          )}
                         </Show>
                       </div>
                       <Show when={props.calls.reveal}>
@@ -135,7 +139,12 @@ export function AgentInstructionsView(props: {
                     </div>
                     <Show
                       when={current().text.trim()}
-                      fallback={<p class="agent-instructions-empty">{t("agentSettings.instructionsPlaceholder")}</p>}
+                      fallback={
+                        <div class="agent-instructions-empty">
+                          <strong>{t("agentSettings.instructionsEmptyTitle")}</strong>
+                          <p>{t("agentSettings.instructionsEmptyBody")}</p>
+                        </div>
+                      }
                     >
                       {(body) => (
                         <div class="agent-instructions-text message-markdown">
@@ -265,4 +274,9 @@ function InstructionsEditor(props: {
       </div>
     </div>
   );
+}
+
+function shortFolder(path: string): string {
+  const parts = path.split(/[\\/]/u).filter(Boolean);
+  return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : path;
 }

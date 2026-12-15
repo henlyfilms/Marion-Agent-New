@@ -244,6 +244,19 @@
   gap: var(--marion-space-4);
 }
 
+.settings-modal-card > .settings-modal-row.ui-item {
+  flex-wrap: wrap;
+  row-gap: var(--marion-space-2);
+}
+
+.settings-modal-card > .settings-modal-row.ui-item > .ui-item-content {
+  flex: 1 1 18rem;
+}
+
+.settings-modal-card > .settings-modal-row.ui-item > .ui-item-actions {
+  margin-inline-start: auto;
+}
+
 .settings-modal :where(.ui-item-title, .ui-switch-label) {
   font-size: var(--marion-text-lg);
   line-height: var(--marion-leading-lg);
@@ -461,7 +474,9 @@
 }
 
 :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-select {
-  width: 168px;
+  width: max-content;
+  min-width: 168px;
+  max-width: 280px;
 }
 
 .settings-backdrop-control {
@@ -471,7 +486,7 @@
 }
 
 :is(.app-settings-modal-shell, .server-settings-modal-shell) .settings-modal-link-select {
-  width: 220px;
+  min-width: 220px;
 }
 
 .ui-select-item-label:has(> .settings-font-option) {
@@ -661,12 +676,12 @@
 @keyframes settings-modal-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.965);
+    transform: translateY(10px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 

@@ -262,14 +262,17 @@ function zoomKeyframes(from: DOMRect, to: DOMRect, fromRadius: number, toRadius:
 
 const screenPixelRatio = () => window.devicePixelRatio || 1;
 
+const imagePixelRatio = (image: HTMLImageElement) => (image.hasAttribute("data-vector") ? 1 : screenPixelRatio());
+
 function fitScreenPixels(
   image: HTMLImageElement,
   mimeType: string,
   width = image.naturalWidth,
   height = image.naturalHeight,
 ): void {
-  if (mimeType === "image/svg+xml") return;
-  const ratio = screenPixelRatio();
+  const vector = mimeType === "image/svg+xml";
+  image.toggleAttribute("data-vector", vector);
+  const ratio = vector ? 1 : screenPixelRatio();
   image.style.setProperty("--image-lightbox-screen-width", `${width / ratio}px`);
   image.style.setProperty("--image-lightbox-screen-height", `${height / ratio}px`);
 }
@@ -419,7 +422,7 @@ export function ImageLightbox(props: {
       stage?.removeAttribute("data-zoomed");
       return;
     }
-    setZoom((camera.scale * image.offsetWidth * screenPixelRatio()) / image.naturalWidth);
+    setZoom((camera.scale * image.offsetWidth * imagePixelRatio(image)) / image.naturalWidth);
     const glide = animate && motion;
     image.toggleAttribute("data-settling", glide);
     if (glide && !isZoomed && image.hasAttribute("data-zoomed")) {
@@ -530,7 +533,7 @@ export function ImageLightbox(props: {
       const image = zoomImage();
       move(
         image && zoomed()
-          ? { ...camera, scale: (zoom() * image.naturalWidth) / (image.offsetWidth * screenPixelRatio()) }
+          ? { ...camera, scale: (zoom() * image.naturalWidth) / (image.offsetWidth * imagePixelRatio(image)) }
           : camera,
       );
     };

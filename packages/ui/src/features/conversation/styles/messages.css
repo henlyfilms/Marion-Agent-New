@@ -555,7 +555,6 @@
 .reaction-picker-row [role="menuitemradio"][aria-checked="true"] {
   background: var(--marion-border);
   outline: none;
-  transform: scale(1.08);
 }
 
 .reaction-picker-row .reaction-more-button {
@@ -1169,7 +1168,7 @@ button.chat-action-target:focus-visible,
 button.chat-action-target:active,
 .chat-action-agent-menu-trigger:active {
   background: var(--marion-bg-control-active);
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .chat-action-target-unavailable {

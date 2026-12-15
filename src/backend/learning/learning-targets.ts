@@ -17,7 +17,7 @@ import type { StoredProposal, StoredRevision } from "./learning-store";
 
 const logger = createMarionLogger("learning");
 
-export interface LearningMemoryHost {
+interface LearningMemoryHost {
   agentIds(): readonly string[];
   list(agentId: string): readonly AgentMemory[];
   create(agentId: string, text: string, placement: MemoryPlacement): AgentMemory;
@@ -25,7 +25,7 @@ export interface LearningMemoryHost {
   delete(agentId: string, memoryId: string): void;
 }
 
-export interface LearningUniversalHost {
+interface LearningUniversalHost {
   memories(): UniversalMemory[];
   change(change: UniversalMemoryChange): Effect.Effect<UniversalMemoryEdit, unknown>;
 }
@@ -89,7 +89,7 @@ export function skillProposalText(name: string, lesson: string): string {
   return `${name.trim()}\n${lesson.trim()}`;
 }
 
-export function skillProposalParts(text: string): { name: string; lesson: string } {
+function skillProposalParts(text: string): { name: string; lesson: string } {
   const [first = "", ...rest] = text.split("\n");
   return { name: first.trim(), lesson: rest.join("\n").trim() || first.trim() };
 }

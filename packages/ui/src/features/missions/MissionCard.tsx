@@ -4,11 +4,10 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
 import { Textarea } from "../../form";
-import { Pause, Play, Square, TriangleAlert } from "../../icons";
+import { ChevronDown, PanelRight, Pause, Play, Square } from "../../icons";
 import { useText } from "../../text";
-import { ChatActionCard } from "../conversation/ChatActionCard";
-import { LivePlanCard } from "../conversation/LivePlanCard";
 import { StepsRingPill } from "../conversation/StepsRingPill";
+import { TaskMark } from "../conversation/TaskList";
 import {
   MISSION_ENDED_TEXT,
   MISSION_STATE_LABEL,
@@ -29,6 +28,14 @@ export interface MissionCardProps {
   compact?: boolean | undefined;
   class?: string;
 }
+
+const COMPACT_CRITERIA = 2;
+
+const CRITERION_STATE_LABEL = {
+  pending: "chat.taskList.state.pending",
+  active: "chat.taskList.state.active",
+  done: "chat.taskList.state.done",
+} as const;
 
 function useMissionMeta() {
   const { t, format } = useText();
@@ -60,15 +67,6 @@ function useMissionMeta() {
   return { timeLeft, budget, nextTurn };
 }
 
-function MissionStateBadge(props: { mission: Mission }) {
-  const { t } = useText();
-  return (
-    <Badge variant={MISSION_STATE_TONE[props.mission.state]} class="mission-state-badge">
-      {t(MISSION_STATE_LABEL[props.mission.state])}
-    </Badge>
-  );
-}
-
 function MissionActions(props: {
   mission: Mission;
   busy: boolean;
@@ -82,7 +80,6 @@ function MissionActions(props: {
       case "running":
         return ["pause", "stop"];
       case "paused":
-      case "blocked":
         return ["resume", "stop"];
       default:
         return [];
@@ -124,7 +121,7 @@ function MissionActions(props: {
   );
 }
 
-function BlockedMissionCard(props: MissionCardProps) {
+function BlockedAnswer(props: MissionCardProps) {
   const { t } = useText();
   const answerId = createUniqueId();
   const [answer, setAnswer] = createSignal("");
@@ -135,18 +132,7 @@ function BlockedMissionCard(props: MissionCardProps) {
     setAnswer("");
   };
   return (
-    <ChatActionCard
-      class={["mission-blocked-card", props.class].filter(Boolean).join(" ")}
-      icon={<TriangleAlert />}
-      eyebrow={t("mission.blocked.eyebrow")}
-      title={props.mission.objective}
-      onOpen={props.onOpen}
-      openLabel={t("mission.action.open")}
-      status={props.error ? { kind: "error", text: props.error } : undefined}
-    >
-      <p class="mission-blocked-reason" dir="auto">
-        {props.mission.blockedReason ?? t("mission.state.blocked")}
-      </p>
+    <>
       <Show when={props.onAnswer}>
         <label class="mission-answer-label" for={answerId}>
           {t("mission.blocked.answerLabel")}
@@ -160,7 +146,7 @@ function BlockedMissionCard(props: MissionCardProps) {
           onValueChange={setAnswer}
         />
       </Show>
-      <div class="mission-actions">
+      <div class="mission-actions mission-actions-blocked">
         <Show when={props.onAnswer}>
           <Button type="button" size="sm" disabled={props.busy || answer().trim() === ""} onClick={send}>
             {t("mission.blocked.send")}
@@ -174,7 +160,6 @@ function BlockedMissionCard(props: MissionCardProps) {
             disabled={props.busy}
             onClick={() => props.onAction?.("resume")}
           >
-            <Play aria-hidden="true" />
             {t("mission.action.resume")}
           </Button>
           <Button
@@ -184,89 +169,154 @@ function BlockedMissionCard(props: MissionCardProps) {
             disabled={props.busy}
             onClick={() => props.onAction?.("stop")}
           >
-            <Square aria-hidden="true" />
             {t("mission.action.stop")}
           </Button>
         </Show>
       </div>
-    </ChatActionCard>
+    </>
+  );
+}
+
+function MissionCriteria(props: { mission: Mission; evidence: boolean; id: string }) {
+  const { t } = useText();
+  const evidenceOf = (id: string) => props.mission.criteria.find((criterion) => criterion.id === id)?.evidence ?? null;
+  return (
+    <ol id={props.id} class="mission-criteria" aria-label={t("mission.editor.criteria")}>
+      <For each={missionItems(props.mission)} keyed={(item) => item.id}>
+        {(item) => (
+          <li class="mission-criterion" data-state={item().state}>
+            <span class="mission-criterion-mark" role="img" aria-label={t(CRITERION_STATE_LABEL[item().state])}>
+              <TaskMark state={item().state} />
+            </span>
+            <span class="mission-criterion-body">
+              <span class="mission-criterion-text" dir="auto">
+                {item().label}
+              </span>
+              <Show when={props.evidence ? evidenceOf(item().id) : null}>
+                {(evidence) => (
+                  <span class="mission-criterion-evidence" dir="auto">
+                    {t("mission.evidence", { text: evidence() })}
+                  </span>
+                )}
+              </Show>
+            </span>
+          </li>
+        )}
+      </For>
+    </ol>
   );
 }
 
 export function MissionCard(props: MissionCardProps) {
   const { t } = useText();
   const meta = useMissionMeta();
+  const criteriaId = createUniqueId();
+  const [expanded, setExpanded] = createSignal(false);
+  const blocked = () => props.mission.state === "blocked";
   const ended = () => (missionEnded(props.mission.state) ? props.mission.state : null);
-  const endRow = () => {
-    const state = ended();
-    return state ? { text: t(MISSION_ENDED_TEXT[state]), complete: state === "done" } : null;
-  };
-  const evidence = () => props.mission.criteria.filter((criterion) => criterion.evidence !== null);
+  const collapsible = () => props.compact === true && props.mission.criteria.length > COMPACT_CRITERIA;
+  const criteriaShown = () => !collapsible() || expanded();
+  const steps = () => (
+    <StepsRingPill
+      class="mission-card-steps"
+      done={missionClosedCount(props.mission)}
+      total={props.mission.criteria.length}
+    />
+  );
   return (
-    <Show when={props.mission.state !== "blocked"} fallback={<BlockedMissionCard {...props} />}>
-      <section class={["mission-card", props.class]} aria-label={t("mission.titleOne")}>
-        <header class="mission-card-header">
-          <span class="mission-card-title">{t("mission.titleOne")}</span>
-          <MissionStateBadge mission={props.mission} />
-          <Show when={props.mission.proposedBy === "agent" && props.mission.state === "draft"}>
-            <span class="mission-card-note">{t("mission.proposed")}</span>
-          </Show>
-          <StepsRingPill
-            class="mission-card-steps"
-            done={missionClosedCount(props.mission)}
-            total={props.mission.criteria.length}
-          />
-          <Show when={props.onOpen}>
-            <Button type="button" size="xs" variant="ghost" class="mission-card-open" onClick={() => props.onOpen?.()}>
-              {t("mission.action.open")}
-            </Button>
-          </Show>
-        </header>
-        <p class="mission-card-meta">
-          <span>
-            {ended() ? t("mission.turns", { count: props.mission.turns }) : meta.timeLeft(props.mission, props.now)}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{meta.budget(props.mission)}</span>
-          <Show when={meta.nextTurn(props.mission, props.now)}>
-            {(next) => (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{next()}</span>
-              </>
-            )}
-          </Show>
-        </p>
-        <LivePlanCard
-          class="mission-plan"
-          summary={props.mission.objective}
-          items={missionItems(props.mission)}
-          activity={null}
-          end={endRow()}
-        />
-        <Show when={!props.compact && evidence().length > 0}>
-          <ul class="mission-evidence">
-            <For each={evidence()} keyed={(criterion) => criterion.id}>
-              {(criterion) => (
-                <li dir="auto">
-                  <span class="mission-evidence-criterion">{criterion().text}</span>
-                  <span class="mission-evidence-text">
-                    {t("mission.evidence", { text: criterion().evidence ?? "" })}
-                  </span>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-        <Show when={props.error}>
-          {(error) => (
-            <p class="mission-error" role="alert">
-              {error()}
-            </p>
+    <section
+      class={["mission-card", props.class]}
+      data-state={props.mission.state}
+      data-compact={props.compact ? "" : undefined}
+      aria-label={t("mission.titleOne")}
+    >
+      <header class="mission-card-header">
+        <span class="mission-card-title">{t("mission.titleOne")}</span>
+        <Show when={props.mission.state} keyed>
+          {(state) => (
+            <Badge variant={MISSION_STATE_TONE[state]} class="mission-state-badge">
+              {t(MISSION_STATE_LABEL[state])}
+            </Badge>
           )}
         </Show>
-        <MissionActions mission={props.mission} busy={props.busy === true} onAction={props.onAction} />
-      </section>
-    </Show>
+        <Show when={props.mission.proposedBy === "agent" && props.mission.state === "draft"}>
+          <span class="mission-card-note">{t("mission.proposed")}</span>
+        </Show>
+        <span class="mission-card-tools">
+          <Show when={collapsible()} fallback={steps()}>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              class="mission-card-toggle"
+              aria-expanded={expanded() ? "true" : "false"}
+              aria-controls={criteriaId}
+              aria-label={t(expanded() ? "mission.criteria.hide" : "mission.criteria.show")}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              {steps()}
+              <ChevronDown class="mission-card-toggle-icon" aria-hidden="true" />
+            </Button>
+          </Show>
+          <Show when={props.onOpen}>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              class="mission-card-open"
+              aria-label={t("mission.action.open")}
+              title={t("mission.action.open")}
+              onClick={() => props.onOpen?.()}
+            >
+              <PanelRight aria-hidden="true" />
+            </Button>
+          </Show>
+        </span>
+      </header>
+      <p class="mission-card-objective" dir="auto">
+        {props.mission.objective}
+      </p>
+      <Show
+        when={blocked()}
+        fallback={
+          <p class="mission-card-meta">
+            <span class="mission-card-meta-items">
+              <span>
+                {ended() ? t("mission.turns", { count: props.mission.turns }) : meta.timeLeft(props.mission, props.now)}
+              </span>
+              <span>{meta.budget(props.mission)}</span>
+              <Show when={meta.nextTurn(props.mission, props.now)}>{(next) => <span>{next()}</span>}</Show>
+            </span>
+          </p>
+        }
+      >
+        <p class="mission-blocked-reason" dir="auto">
+          {props.mission.blockedReason ?? t("mission.state.blocked")}
+        </p>
+      </Show>
+      <Show when={criteriaShown()}>
+        <MissionCriteria mission={props.mission} evidence={!props.compact} id={criteriaId} />
+      </Show>
+      <Show when={ended()}>
+        {(state) => (
+          <p class="mission-card-ending" data-complete={state() === "done" ? "" : undefined}>
+            {t(MISSION_ENDED_TEXT[state()])}
+          </p>
+        )}
+      </Show>
+      <Show when={props.error}>
+        {(error) => (
+          <p class="mission-error" role="alert">
+            {error()}
+          </p>
+        )}
+      </Show>
+      <Show
+        when={blocked()}
+        fallback={<MissionActions mission={props.mission} busy={props.busy === true} onAction={props.onAction} />}
+      >
+        <BlockedAnswer {...props} />
+      </Show>
+    </section>
   );
 }

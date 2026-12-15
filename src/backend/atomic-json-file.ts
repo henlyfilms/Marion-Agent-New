@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger } from "@marion/logging";
 import { Effect, Result, Schema } from "effect";
 
 export interface VersionedJsonFile {
@@ -34,8 +35,14 @@ export function parseStoredJson<Value>(path: string, contents: string, decode: (
   return decode(value);
 }
 
+const logger = createMarionLogger("atomic-json-file");
+
 export const setAsideDamagedFile = Effect.fn("AtomicFile.setAsideDamaged")(function* (path: string) {
-  yield* Effect.promise(() => rename(path, `${path}.corrupt-${Date.now()}`).catch(() => undefined));
+  yield* Effect.promise(() =>
+    rename(path, `${path}.corrupt-${Date.now()}`).catch((error: unknown) => {
+      logger.error("A damaged file was not set aside. The next save replaces it.", { path, error });
+    }),
+  );
 });
 
 export class AtomicFileWriteError extends Schema.TaggedError<AtomicFileWriteError>()("AtomicFileWriteError", {

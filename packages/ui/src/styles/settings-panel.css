@@ -264,8 +264,24 @@
 }
 
 .agent-instructions-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--marion-space-2);
   margin: 0;
   color: var(--marion-text-muted);
+}
+
+.agent-instructions-empty strong {
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-md);
+  font-weight: var(--marion-weight-medium);
+}
+
+.agent-instructions-empty p {
+  max-width: 60ch;
+  margin: 0;
+  font-size: var(--marion-text-sm);
+  line-height: var(--marion-leading-md);
 }
 
 .agent-memories-field.agent-instructions-field {

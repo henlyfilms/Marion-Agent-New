@@ -147,21 +147,31 @@
 
 .plan-limits-window-head {
   display: flex;
-  align-items: baseline;
+  align-items: last baseline;
   justify-content: space-between;
   gap: var(--marion-space-2);
   font-size: var(--marion-text-sm);
 }
 
 .plan-limits-window-label {
+  display: grid;
+  min-width: 0;
   color: var(--marion-text-primary);
   font-weight: var(--marion-weight-medium);
 }
 
+.plan-limits-window-group {
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-xs);
+  font-weight: var(--marion-weight-regular);
+}
+
 .plan-limits-window-values {
   display: inline-flex;
+  flex: none;
   align-items: baseline;
   gap: var(--marion-space-2);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--marion-text-primary);
 }

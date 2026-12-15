@@ -1,10 +1,13 @@
-import type { Mission } from "@marion/contracts/ipc";
+import type { ConversationMessage, Mission, MissionMessageKind, QueueDelivery } from "@marion/contracts/ipc";
+import { MISSION_MESSAGE_ITEM_TYPE } from "@marion/contracts/ipc";
+import { QueuePanel } from "@marion/ui/features/conversation/QueuePanel";
 import { MissionCard } from "@marion/ui/features/missions/MissionCard";
 import { MissionEditor } from "@marion/ui/features/missions/MissionEditor";
 import { type MissionEditTarget, MissionPanel } from "@marion/ui/features/missions/MissionPanel";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { toAgentMessage } from "../src/app-message-projection";
 import { createConversationController } from "../src/features/conversation/Conversation";
 import { ConversationView } from "../src/features/conversation/ConversationView";
 import { ConversationControllerProvider } from "../src/features/conversation/conversation-controller-context";
@@ -105,6 +108,54 @@ const PROPOSED: Mission = {
   criteria: BASE.criteria.map((criterion) => ({ ...criterion, evidence: null, closedAt: null })),
 };
 
+const LONG: Mission = {
+  ...BASE,
+  id: "mission-long",
+  objective:
+    "Move every saved report to the new archive format, check each one opens, and write a short summary of what changed for the team.",
+  criteria: [
+    ...BASE.criteria,
+    { id: "c-4", text: "Old archive folder is empty", evidence: null, closedAt: null },
+    { id: "c-5", text: "Summary is in docs/archive.md", evidence: null, closedAt: null },
+  ],
+};
+
+function missionMessage(kind: MissionMessageKind, minutes: number, mission: Mission): ConversationMessage {
+  return {
+    id: `mission-turn-${kind}-${minutes}`,
+    author: "user",
+    source: "user",
+    text: `Marion Agent mission note, not a message from the owner. ${mission.objective}`,
+    createdAt: at(minutes),
+    status: "completed",
+    itemType: MISSION_MESSAGE_ITEM_TYPE,
+    mission: { missionId: mission.id, kind },
+  };
+}
+
+const MISSION_CHAT = [
+  toAgentMessage(missionMessage("start", -140, BASE), AGENT_ID),
+  {
+    id: "mission-reply-1",
+    author: "agent" as const,
+    body: "I ran the phone tests. All 47 pass. I closed the first criterion with the test output.",
+    time: "",
+    createdAt: at(-120),
+    kind: "text" as const,
+  },
+  toAgentMessage(missionMessage("continue", -60, BASE), AGENT_ID),
+  {
+    id: "mission-reply-2",
+    author: "agent" as const,
+    body: "The signed build needs one more step. I am on it.",
+    time: "",
+    createdAt: at(-50),
+    kind: "text" as const,
+  },
+  toAgentMessage(missionMessage("answer", -20, BASE), AGENT_ID),
+  toAgentMessage(missionMessage("report", -5, BASE), AGENT_ID),
+];
+
 function Frame(props: { children: JSX.Element }) {
   return <div style={{ padding: "24px 16px", "max-width": "560px" }}>{props.children}</div>;
 }
@@ -150,7 +201,7 @@ function PanelStory(props: { missions: Mission[]; editing?: MissionEditTarget | 
   );
 }
 
-function ChatStory(props: { mission: Mission }) {
+function ChatStory(props: { mission: Mission; markers?: boolean }) {
   const previousApi = window.marion;
   const mock = createMockMarion({ missions: [props.mission] });
   const controller = createConversationController({ onTypingChange: CONVERSATION_STORY_ARGS.onTypingChange });
@@ -164,11 +215,61 @@ function ChatStory(props: { mission: Mission }) {
       <StoryAppProviders>
         <ConversationControllerProvider controller={controller}>
           <StoryScopedProviders>
-            <ConversationView {...CONVERSATION_STORY_ARGS} />
+            <ConversationView
+              {...CONVERSATION_STORY_ARGS}
+              messages={props.markers ? MISSION_CHAT : CONVERSATION_STORY_ARGS.messages}
+            />
           </StoryScopedProviders>
         </ConversationControllerProvider>
       </StoryAppProviders>
     </div>
+  );
+}
+
+const QUEUED: QueueDelivery[] = [
+  {
+    id: "queued-chat",
+    messageId: "queued-chat-message",
+    recipientAgentId: AGENT_ID,
+    sender: { kind: "user" },
+    text: "Also check the release notes when you are done.",
+    attachments: [],
+    replyToMessageId: null,
+    status: "queued",
+    position: 1,
+    turnId: null,
+    error: null,
+    createdAt: new Date(NOW - 60_000).toISOString(),
+  },
+  {
+    id: "queued-mission",
+    messageId: "queued-mission-message",
+    recipientAgentId: AGENT_ID,
+    sender: { kind: "user" },
+    text: "Marion Agent mission. Keep working on the objective below.",
+    attachments: [],
+    replyToMessageId: null,
+    status: "queued",
+    position: 2,
+    turnId: null,
+    error: null,
+    createdAt: new Date(NOW - 30_000).toISOString(),
+    mission: { missionId: BASE.id, kind: "continue" },
+  },
+];
+
+function QueueStory(): JSX.Element {
+  return (
+    <Frame>
+      <QueuePanel
+        deliveries={QUEUED}
+        canSteer
+        onSteer={() => undefined}
+        onCancel={() => undefined}
+        onEdit={() => undefined}
+        onReorder={() => undefined}
+      />
+    </Frame>
   );
 }
 
@@ -213,4 +314,19 @@ export const InChatRunning: Story = {
 export const InChatBlocked: Story = {
   args: { mission: BLOCKED },
   render: () => <ChatStory mission={BLOCKED} />,
+};
+
+export const InChatLongCriteria: Story = {
+  args: { mission: LONG },
+  render: () => <ChatStory mission={LONG} />,
+};
+
+export const InChatMissionLines: Story = {
+  args: { mission: BASE },
+  render: () => <ChatStory mission={BASE} markers />,
+};
+
+export const QueuedMissionTurn: Story = {
+  args: { mission: BASE },
+  render: () => <QueueStory />,
 };

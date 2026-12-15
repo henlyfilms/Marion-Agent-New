@@ -18,12 +18,12 @@ import { normalizeMemorySite } from "../memory-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { type MarionToolResponse, marionToolFailure, marionToolResult } from "./routine-tools";
 
-export const PROPOSE_LEARNING_TOOL = "propose_learning";
-export const SESSION_SEARCH_TOOL = "session_search";
+const PROPOSE_LEARNING_TOOL = "propose_learning";
+const SESSION_SEARCH_TOOL = "session_search";
 const SESSION_SEARCH_LIMIT = 10;
 const SESSION_SEARCH_TEXT = 600;
 
-export const proposeLearningSchema = z.strictObject({
+const proposeLearningSchema = z.strictObject({
   target: z
     .enum(["memory", "lesson"])
     .describe("memory: a lasting fact. lesson: a reusable rule, written as When X, do Y."),
@@ -53,7 +53,7 @@ export const PROPOSE_LEARNING_TOOL_DEFINITION = {
   shape: proposeLearningSchema.shape,
 };
 
-export const sessionSearchSchema = z.strictObject({
+const sessionSearchSchema = z.strictObject({
   query: z.string().trim().min(1).max(200).describe("Words to find in your own earlier chats."),
   limit: z.number().int().min(1).max(SESSION_SEARCH_LIMIT).optional(),
 });

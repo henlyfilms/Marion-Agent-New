@@ -229,8 +229,8 @@ export function UrgentAlertsSection() {
                 <ItemDescription role="status">
                   {i18n.t("settings.alerts.push.devices", { count: form.pushDevices })}
                 </ItemDescription>
+                <ItemActions>{testButton("push")}</ItemActions>
               </ItemContent>
-              <ItemActions>{testButton("push")}</ItemActions>
             </Item>
             <Item class="settings-modal-row">
               <ItemContent>
@@ -309,26 +309,26 @@ export function UrgentAlertsSection() {
                   }
                   label={i18n.t("settings.alerts.ntfy.showDetails")}
                 />
+                <ItemActions>
+                  <Show when={form.saved?.ntfy.hasToken && !form.clearToken}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      disabled={form.busy}
+                      onClick={() =>
+                        setForm((state) => {
+                          state.clearToken = true;
+                          state.token = "";
+                        })
+                      }
+                    >
+                      {i18n.t("settings.alerts.ntfy.clearToken")}
+                    </Button>
+                  </Show>
+                  {testButton("ntfy")}
+                </ItemActions>
               </ItemContent>
-              <ItemActions>
-                <Show when={form.saved?.ntfy.hasToken && !form.clearToken}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    disabled={form.busy}
-                    onClick={() =>
-                      setForm((state) => {
-                        state.clearToken = true;
-                        state.token = "";
-                      })
-                    }
-                  >
-                    {i18n.t("settings.alerts.ntfy.clearToken")}
-                  </Button>
-                </Show>
-                {testButton("ntfy")}
-              </ItemActions>
             </Item>
             <Item class="settings-modal-row">
               <ItemContent>
@@ -370,8 +370,8 @@ export function UrgentAlertsSection() {
                   }
                   label={i18n.t("settings.alerts.imessage.onlyWhenPushFails")}
                 />
+                <ItemActions>{testButton("imessage")}</ItemActions>
               </ItemContent>
-              <ItemActions>{testButton("imessage")}</ItemActions>
             </Item>
             <Show when={form.error}>
               {(message) => (

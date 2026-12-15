@@ -3,12 +3,13 @@ import { expandAttachmentReferences } from "@marion/contracts/attachment-referen
 import { expandChatTagReferences } from "@marion/contracts/chat-tag-references";
 import type { QueueDelivery, QueueHold, QueueSteerFallback } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Plus } from "@marion/ui";
+import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Moon, Plus } from "@marion/ui";
 import { prefersReducedMotion } from "@marion/ui/utils";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import type { ComposerAgent, ComposerSkill } from "../../data";
 import { useText } from "../../text";
+import { MISSION_MARKER_LABELS } from "../missions/mission-view";
 import { fileBadge } from "./AttachmentCards";
 import { EditIcon, QueueIcon, SteerIcon, TrashIcon } from "./ConversationIcons";
 import { createSmoothHeightResize } from "./createSmoothHeightResize";
@@ -359,6 +360,7 @@ export function QueuePanel(props: QueuePanelProps) {
   }
 
   function messagePreview(delivery: QueueDelivery): string {
+    if (delivery.mission) return t(MISSION_MARKER_LABELS[delivery.mission.kind]);
     const agentNames = new Map((props.agents ?? []).map((agent) => [agent.id, agent.name]));
     const skillNames = new Map((props.skills ?? []).map((skill) => [skill.skillId, skill.name]));
     const text = expandAttachmentReferences(
@@ -424,6 +426,7 @@ export function QueuePanel(props: QueuePanelProps) {
                 const removing = () => removingIds().has(delivery.id) || editingExitId() === delivery.id;
                 const editing = editedElsewhere(delivery);
                 const actionable = delivery.status === "queued" && !editing;
+                const mission = delivery.mission !== undefined;
                 return (
                   <fieldset
                     class={[
@@ -480,7 +483,9 @@ export function QueuePanel(props: QueuePanelProps) {
                     })}
                   >
                     <span class="agent-queue-icon" aria-hidden="true">
-                      <QueueIcon />
+                      <Show when={delivery.mission} fallback={<QueueIcon />}>
+                        <Moon />
+                      </Show>
                     </span>
                     <Show when={firstAttachment}>
                       {(attachment) => (
@@ -517,7 +522,7 @@ export function QueuePanel(props: QueuePanelProps) {
                           );
                         }}
                       </Show>
-                      <Show when={props.onSteer}>
+                      <Show when={!mission && props.onSteer}>
                         {(steer) => (
                           <LabelTooltip
                             content={t(
@@ -551,7 +556,7 @@ export function QueuePanel(props: QueuePanelProps) {
                           </LabelTooltip>
                         )}
                       </Show>
-                      <Show when={props.onRunAsTask}>
+                      <Show when={!mission && props.onRunAsTask}>
                         {(runAsTask) => (
                           <LabelTooltip content={t("queue.item.runAsTask")}>
                             <LabelTooltipTrigger
@@ -585,19 +590,21 @@ export function QueuePanel(props: QueuePanelProps) {
                           <TrashIcon />
                         </LabelTooltipTrigger>
                       </LabelTooltip>
-                      <LabelTooltip content={t("queue.item.editTooltip")}>
-                        <LabelTooltipTrigger
-                          as={Button}
-                          variant="ghost"
-                          type="button"
-                          class="agent-queue-icon-button agent-queue-edit"
-                          disabled={!actionable}
-                          aria-label={t("queue.item.editLabel", { position: delivery.position ?? "" })}
-                          onClick={() => props.onEdit(delivery)}
-                        >
-                          <EditIcon />
-                        </LabelTooltipTrigger>
-                      </LabelTooltip>
+                      <Show when={!mission}>
+                        <LabelTooltip content={t("queue.item.editTooltip")}>
+                          <LabelTooltipTrigger
+                            as={Button}
+                            variant="ghost"
+                            type="button"
+                            class="agent-queue-icon-button agent-queue-edit"
+                            disabled={!actionable}
+                            aria-label={t("queue.item.editLabel", { position: delivery.position ?? "" })}
+                            onClick={() => props.onEdit(delivery)}
+                          >
+                            <EditIcon />
+                          </LabelTooltipTrigger>
+                        </LabelTooltip>
+                      </Show>
                     </div>
                   </fieldset>
                 );

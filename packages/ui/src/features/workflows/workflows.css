@@ -412,7 +412,7 @@
 }
 
 .wfn-stage :is(.wfn-hud, .wfn-toolbar) .ui-button:active:not(:disabled) {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .wfn-stage .wfn-hud .ui-button-variant-ghost {
@@ -528,7 +528,6 @@
 .wfn-hud-tool[data-art="shape"]:is(:hover, [aria-pressed="true"]) [data-layer="back"] {
   rotate: -17deg;
   translate: calc(var(--marion-space-1) * -1) calc(var(--marion-space-0-5) * -1);
-  scale: 1.06;
 }
 
 .wfn-hud-tool[data-art="shape"]:is(:hover, [aria-pressed="true"]) [data-layer="middle"] {
@@ -943,10 +942,6 @@
   .wfn-hud-progress,
   .wfn-stage .wfn-hud-stop {
     animation: none;
-  }
-
-  .wfn-stage :is(.wfn-hud, .wfn-toolbar) .ui-button:active:not(:disabled) {
-    scale: 1;
   }
 }
 

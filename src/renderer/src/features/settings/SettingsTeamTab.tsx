@@ -238,17 +238,17 @@ export function SettingsTeamTab() {
 
   return (
     <>
-      <SettingsSection title={i18n.t("settings.team.memories.title")}>
+      <SettingsSection
+        title={i18n.t("settings.team.memories.title")}
+        description={i18n.t("settings.team.memories.description", {
+          count: memories().memories.length,
+          limit: UNIVERSAL_MEMORY_LIMIT,
+        })}
+      >
         <ItemGroup class="settings-modal-card">
           <Item data-settings-row="settings.team.memories.title" class="settings-modal-row">
             <ItemContent>
-              <ItemTitle>{i18n.t("settings.team.memories.title")}</ItemTitle>
-              <ItemDescription>
-                {i18n.t("settings.team.memories.description", {
-                  count: memories().memories.length,
-                  limit: UNIVERSAL_MEMORY_LIMIT,
-                })}
-              </ItemDescription>
+              <ItemTitle>{i18n.t("settings.team.memory.new")}</ItemTitle>
               <Textarea
                 aria-label={i18n.t("settings.team.memory.new")}
                 placeholder={i18n.t("settings.team.memory.placeholder")}

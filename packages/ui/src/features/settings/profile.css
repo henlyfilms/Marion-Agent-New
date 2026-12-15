@@ -513,7 +513,7 @@
   }
 
   .profile-ranking li:hover .profile-ranking-avatar {
-    transform: scale(1.12) rotate(-6deg);
+    transform: rotate(-6deg);
   }
 
   .profile-bar-fill {

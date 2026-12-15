@@ -26,6 +26,25 @@ const MISSION_ACTIONS = ["start", "pause", "resume", "stop"] as const;
 
 export type MissionAction = (typeof MISSION_ACTIONS)[number];
 
+const MISSION_MESSAGE_KINDS = ["start", "continue", "reason", "report", "answer"] as const;
+
+export type MissionMessageKind = (typeof MISSION_MESSAGE_KINDS)[number];
+
+export const MISSION_MESSAGE_ITEM_TYPE = "mission";
+
+export interface MissionMessageMark {
+  missionId: string;
+  kind: MissionMessageKind;
+}
+
+export function isMissionMessageKind(value: unknown): value is MissionMessageKind {
+  return MISSION_MESSAGE_KINDS.some((kind) => kind === value);
+}
+
+export function isMissionMessageMark(value: unknown): value is MissionMessageMark {
+  return isDynamicRecord(value) && isIdentifier(value.missionId) && isMissionMessageKind(value.kind);
+}
+
 export const MISSION_LIMITS = {
   objective: 2_000,
   criterion: 500,

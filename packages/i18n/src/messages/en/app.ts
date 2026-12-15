@@ -178,6 +178,8 @@ export const messages = defineMessages("app", {
   "app.settingsPage.results": "Settings search results",
   "app.settingsPage.noResults": "No matching settings.",
   "app.settingsPage.marketplaceApps": "Connectors and MCP servers",
+  "app.settingsPage.resultPlace": "{place} › {page}",
+  "app.settingsPage.botSettings": "Bot settings",
   "app.settingsPage.resultCount": {
     one: "{count} matching setting.",
     other: "{count} matching settings.",

@@ -225,7 +225,7 @@ export interface CreditsHoldWallet {
   balance: () => Effect.Effect<number | null>;
 }
 
-export type CreditAnswerVia = "local" | "remote" | "automatic";
+type CreditAnswerVia = "local" | "remote" | "automatic";
 
 function answerVia(responder: ApprovalResponder | undefined): CreditAnswerVia {
   return responder ? "remote" : "local";

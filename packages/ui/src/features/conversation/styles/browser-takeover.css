@@ -153,12 +153,12 @@
 @keyframes browser-takeover-in {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.99);
+    transform: translateY(4px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -253,12 +253,12 @@
 @keyframes approval-card-in {
   from {
     opacity: 0;
-    transform: translateY(5px) scale(0.99);
+    transform: translateY(5px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 

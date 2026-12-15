@@ -13,9 +13,9 @@ export interface UniversalSkillSyncOptions {
   readonly universalSkillIds: () => readonly string[];
 }
 
-export type UniversalSkillStep = "install" | "upgrade" | "current" | "keepOwnerEdit";
+type UniversalSkillStep = "install" | "upgrade" | "current" | "keepOwnerEdit";
 
-export function universalSkillStep(installed: InstalledSkill | undefined, revision: number): UniversalSkillStep {
+function universalSkillStep(installed: InstalledSkill | undefined, revision: number): UniversalSkillStep {
   if (!installed) return "install";
   if (installed.installedVersion >= revision) return "current";
   if (installed.state === "modified") return "keepOwnerEdit";

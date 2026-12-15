@@ -949,7 +949,6 @@ export class AgentStore {
       ) {
         delete next.pinnedAccountId;
       }
-      next.updatedAt = new Date().toISOString();
       const previous = { ...agent };
       const modelChanged =
         next.provider !== agent.provider ||
@@ -1057,7 +1056,6 @@ export class AgentStore {
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary {
     const agent = this.#requireAgent(agentId);
     agent.marketplaceSource = structuredClone(source);
-    agent.updatedAt = new Date().toISOString();
     this.#persist("agent.marketplace-source-updated");
     return { ...agent, marketplaceSource: structuredClone(source) };
   }
@@ -1075,15 +1073,12 @@ export class AgentStore {
       const agent = this.#requireAgent(agentId);
       const previous = this.resolveAvatar(agentId);
       const previousAvatarUrl = agent.avatarUrl;
-      const previousUpdatedAt = agent.updatedAt;
       if (image === null) {
         agent.avatarUrl = null;
-        agent.updatedAt = new Date().toISOString();
         try {
           this.#persist("agent.avatar-removed");
         } catch (error) {
           agent.avatarUrl = previousAvatarUrl;
-          agent.updatedAt = previousUpdatedAt;
           throw error;
         }
         if (previous) yield* storedIO(() => rm(previous.path, { force: true }).catch(() => undefined));
@@ -1101,12 +1096,10 @@ export class AgentStore {
         Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
       );
       agent.avatarUrl = agentAvatarUrl(agent.id, version, image.mimeType);
-      agent.updatedAt = new Date().toISOString();
       try {
         this.#persist("agent.avatar-updated");
       } catch (error) {
         agent.avatarUrl = previousAvatarUrl;
-        agent.updatedAt = previousUpdatedAt;
         yield* storedIO(() => rm(target, { force: true }));
         throw error;
       }

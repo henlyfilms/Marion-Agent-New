@@ -15,7 +15,7 @@ const logger = createMarionLogger("local-signing");
 export const LOCAL_SIGNER_NAME = "Marion Agent Local Signer";
 const DEVELOPER_ID_PREFIX = "Developer ID Application:";
 const STATUS_DEADLINE_MS = 20_000;
-export const SETUP_DEADLINE_MS = 5 * 60_000;
+const SETUP_DEADLINE_MS = 5 * 60_000;
 const OUTPUT_LIMIT = 64 * 1024;
 const STOP_GRACE_MS = 2000;
 
@@ -106,7 +106,7 @@ export function parseSignerState(output: string): LocalSignerState {
   return "unknown";
 }
 
-export function parseCodesignAuthorities(output: string): string[] {
+function parseCodesignAuthorities(output: string): string[] {
   return output
     .split("\n")
     .filter((line) => line.startsWith("Authority="))
@@ -125,7 +125,7 @@ export function signatureKindFromCodesign(output: CommandOutput): AppSignatureKi
   return leaf ? "other" : "unknown";
 }
 
-export function signingStepFromLine(line: string): LocalSigningStep | null {
+function signingStepFromLine(line: string): LocalSigningStep | null {
   if (line.includes(TRUST_LINE)) return "trusting";
   if (line.includes(KEY_ACCESS_LINE)) return "key-access";
   if (line.startsWith("state=")) return "finishing";
@@ -165,7 +165,7 @@ async function readSignerState(context: LocalSigningContext): Promise<LocalSigne
   return parseSignerState(output.stdout);
 }
 
-export async function readAppSignature(
+async function readAppSignature(
   run: RunCommand,
   bundlePath: string | null,
   deadlineMs = STATUS_DEADLINE_MS,

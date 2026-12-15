@@ -65,6 +65,7 @@ import { useChatColors } from "../../chat-color-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { useAuth } from "../account/account-context";
 import { useOptionalMarionCode } from "../marion-code/marion-code-context";
+import { requestMissionsOpen } from "../missions/mission-open-request";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
@@ -237,6 +238,7 @@ export function ConversationTimeline() {
     toggleSubagentPanel,
     sideThreadOpen,
     messagePins,
+    setActiveRightPanel,
   } = useConversationViewScope();
   const { t, format } = useText();
   const marionCode = useOptionalMarionCode();
@@ -244,6 +246,12 @@ export function ConversationTimeline() {
     ? (folder: string | null, threadId?: string) =>
         marionCode.openMarionCode(folder ?? props.agent?.workspacePath ?? null, threadId)
     : undefined;
+  const openMission = () => {
+    const agentId = props.agent?.id;
+    if (!agentId || (props.server?.id ?? LOCAL_SERVER_ID) !== LOCAL_SERVER_ID) return;
+    requestMissionsOpen(agentId);
+    setActiveRightPanel("settings", agentId);
+  };
   const controller = useConversationController();
   const auth = useAuth();
   const workRunSession = (provider: ConversationWorkRunProvider) => workRunSessionUsage(auth.accountUsage(), provider);
@@ -1158,6 +1166,7 @@ export function ConversationTimeline() {
                                                         workRunSession={workRunSession}
                                                         onStopWorkRun={channel ? undefined : props.onStopBuilderRun}
                                                         onOpenInMarionCode={openWorkCardInMarionCode}
+                                                        onOpenMission={channel ? undefined : openMission}
                                                         showWorkRunFiveHour
                                                       />
                                                     }

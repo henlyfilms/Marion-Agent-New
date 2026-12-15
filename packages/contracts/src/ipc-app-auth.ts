@@ -444,4 +444,5 @@ export type ExternalDestination =
   | "mac-accessibility"
   | "mac-automation"
   | "mac-full-disk-access"
-  | "mac-files-and-folders";
+  | "mac-files-and-folders"
+  | "webhook-relay-guide";

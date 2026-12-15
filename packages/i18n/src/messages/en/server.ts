@@ -65,7 +65,7 @@ export const messages = defineMessages("server", {
   "server.settings.vaultDescription": "Save logins, cards, contact info and API keys for the agents on this server.",
   "server.settings.storageTitle": "Storage",
   "server.settings.storageDescription": "See what Marion Agent keeps on this server’s disk, and free space.",
-  "server.settings.importTitle": "Import",
+  "server.settings.importTitle": "Move from another app",
   "server.settings.importDescription": "Move your agents from Grok Bot or Hermes Agent to this server.",
   "server.settings.transferTitle": "Transfer",
   "server.settings.transferDescription": "Move this server's agents and server settings to or from a file.",
@@ -170,7 +170,8 @@ export const messages = defineMessages("server", {
   "server.settings.memoryReviewTurns": { one: "Every {count} turn", other: "Every {count} turns" },
   "server.settings.memoryReviewLoadFailed": "Could not load the memory review setting.",
   "server.settings.skillLearning": "Skill learning",
-  "server.settings.skillLearningDescription": "Whether agents on this server save what they learn as skills.",
+  "server.settings.skillLearningDescription":
+    "How agents keep the skills that they learn. Memories are in Your settings › Learning.",
   "server.settings.skillLearningAutomatic": "Automatic",
   "server.settings.skillLearningAsk": "Ask first",
   "server.settings.skillLearningOff": "Off",
@@ -188,8 +189,6 @@ export const messages = defineMessages("server", {
   "server.settings.hostKeyConfirmDescription":
     "The current key and the new key both sign a handover. Apps of members change to the new key when they connect again. Do this if the key file was copied or exposed.",
   "server.settings.hostKeyRotated": "Server key changed",
-  "server.settings.removeTitle": "Remove server",
-  "server.settings.leaveTitle": "Leave server",
   "server.members.roles": "Roles",
   "server.roles.everyone": "Everyone",
   "server.roles.agents": "Agents",

@@ -38,7 +38,7 @@ import {
 } from "solid-js";
 import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
-import { playDialogExit, trackResultHighlight, trackResultsHeight } from "./global-search-motion";
+import { trackResultHighlight, trackResultsHeight } from "./global-search-motion";
 import { matchParts, normalizedSearchText, snippetAround } from "./global-search-text";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
 
@@ -423,14 +423,6 @@ function ResultsBody(props: { children: JSX.Element; onResize: () => void }) {
   );
 }
 
-function DialogExitMotion(props: { dialog: () => HTMLElement | undefined }) {
-  onCleanup(() => {
-    const dialog = props.dialog();
-    if (dialog) playDialogExit(dialog);
-  });
-  return undefined;
-}
-
 function FilterPill() {
   let element: HTMLDivElement | undefined;
   let frame: number | undefined;
@@ -802,7 +794,6 @@ export function GlobalSearch(props: GlobalSearchProps) {
             if (event.key === "Escape" && !event.isComposing) props.onOpenChange(false);
           }}
         >
-          <DialogExitMotion dialog={() => dialog} />
           <Dialog.Title class="sr-only">{t("conversation.globalSearch.title")}</Dialog.Title>
           <Combobox.Root<GlobalSearchResult, GlobalSearchSection>
             options={sections()}

@@ -116,3 +116,22 @@
 - When a mission is blocked, its card shows the reason and stays until you answer or stop it.
 - At the deadline or budget limit, the bot writes a final report and the mission ends. Missions continue after a restart and keep the Mac awake.
 - A bot can propose a mission. It starts only when you start it.
+- Mission turns show in the chat as one short line, such as "Mission continues", not as a message from you. Click the line to open the mission.
+- The mission card above the message box has one frame and a compact title row. Long criteria lists fold away, and the blocked card fits on a phone screen.
+- The mission form has "Save draft" and "Start now", a budget with thousands separators and a hint, and each criterion's evidence shows under that criterion.
+- Settings > Phone now shows an 8-digit code beside the QR code. Type it on the iPhone when the Home Screen app asks to pair. It works one time, for 10 minutes, and a new code shows after 5 wrong tries.
+- The iPhone pairing page opens the number pad, tells you where to find the code on the Mac, accepts a pasted link, and has a Pair again button after a wrong code.
+- Settings > Phone shows clear states: Off, Starting, Ready, Tailscale not installed and Tailscale not signed in.
+- The iPhone app opens in Simple mode, with the back button and the chat title in one row and no wasted space at the top.
+- On the iPhone, Settings opens as a full-width sheet, agent settings fill the screen, and notices no longer cover the back button.
+- On the iPhone, long placeholders in the message box stay on one line, and Waiting for replies keeps Take over in view.
+- A mission turn that waits in the queue shows as a short line such as Mission continues, with no edit or steer. Deleting it pauses the mission.
+- Nothing shrinks or zooms when you press a button or open a menu, dialog or tooltip. They fade with a small slide, and they close with a short motion too.
+- The sidebar slides open and closed, the line under All and Unread glides, and switches keep a round knob.
+- When you change the model of a bot, a short message offers Undo.
+- CSV and TSV files open as a table with a button for the source text. SVG files open at a size that fits.
+- Settings search finds every page, provider option, bot role and compaction setting from any place, and opens the exact row.
+- Disks of deleted bots show the name of the bot and the date. Disks of another Marion Agent copy do not show and cannot be deleted.
+- A change of the settings of a bot no longer moves its last message time in the chat list.
+- Marion Code: the side panel is a sheet in a narrow window, main buttons match Marion Agent, Settle is now Mark as done, and errors use plain words.
+- A Claude bot no longer hangs when a step ends without text. More hidden failures go to the log.

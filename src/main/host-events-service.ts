@@ -100,7 +100,7 @@ type WebhookDeliveryResult =
 
 type WebhookIgnoredReason = "event-type" | "filter" | "inactive" | "busy" | "refused";
 
-export interface WebhookDeliveryReport {
+interface WebhookDeliveryReport {
   ownerKind: WebhookRouteOwner["kind"] | null;
   format: "marion" | "standard" | "github";
   result: WebhookDeliveryResult;

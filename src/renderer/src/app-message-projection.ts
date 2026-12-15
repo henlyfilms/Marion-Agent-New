@@ -90,7 +90,7 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
   const memoryChanges = message.author === "system" && message.itemType === CONVERSATION_MEMORY_CHANGES_ITEM_TYPE;
   const senderMember = message.author === "user" ? message.senderMember : undefined;
   const status =
-    message.exchange || message.routine
+    message.exchange || message.routine || message.mission
       ? undefined
       : message.delivery?.status === "queued"
         ? `Queued #${message.delivery.position}`
@@ -193,7 +193,11 @@ export function toAgentMessages(
   const result: AgentMessage[] = [];
   const thinkingByTurn = new Map<string, AgentMessage>();
   for (const [index, message] of messages.entries()) {
-    if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
+    if (
+      (message.delivery?.status === "queued" || message.delivery?.status === "cancelled") &&
+      !message.routine &&
+      !message.mission
+    ) {
       continue;
     }
     if (message.itemType === AGENT_WELCOME_ITEM_TYPE || message.itemType === CHANNEL_RESUME_ITEM_TYPE) continue;
@@ -489,6 +493,14 @@ function chatActionMarker(
       runId: routineRunEvent.runId,
       routineName: routineRunEvent.routineName,
       status: routineRunEvent.status,
+      timestamp: message.createdAt,
+    };
+  }
+  if (message.mission) {
+    return {
+      kind: "mission",
+      missionId: message.mission.missionId,
+      action: message.mission.kind,
       timestamp: message.createdAt,
     };
   }

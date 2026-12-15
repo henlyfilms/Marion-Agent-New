@@ -42,6 +42,7 @@ import type { BrowserDynamicToolHooks } from "../browser-tool-actions";
 import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
 import type { TurnModelUsage } from "../database/agent-usage";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
+import { logFailure } from "../log-failures";
 import {
   AUTO_RESULT_KEY_PREFIX,
   type BuilderHoldFailure,
@@ -975,7 +976,11 @@ export class TurnLifecycle {
         true,
         client,
       );
-      Effect.runFork(client.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(Effect.ignore));
+      Effect.runFork(
+        client
+          .request("turn/interrupt", { threadId, turnId }, decodeRecordResponse)
+          .pipe(logFailure(logger, "The provider did not stop a turn that Marion Agent ended.", { threadId, turnId })),
+      );
     }, runMs);
     timer.unref?.();
     this.#compactionDeadlines.set(threadId, timer);
@@ -998,7 +1003,11 @@ export class TurnLifecycle {
       client,
       sourceText("error.agent.compactionLoopStopped", { provider: agentProviderName(client.provider) }),
     );
-    Effect.runFork(client.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(Effect.ignore));
+    Effect.runFork(
+      client
+        .request("turn/interrupt", { threadId, turnId }, decodeRecordResponse)
+        .pipe(logFailure(logger, "The provider did not stop a turn that Marion Agent ended.", { threadId, turnId })),
+    );
   }
 
   #clearCompactionDeadline(threadId: string): void {
@@ -2236,7 +2245,11 @@ export class TurnLifecycle {
             : "A quiet turn sent nothing after its no-update call; Marion Agent ends it.",
         { agentId, turnId, provider: client.provider },
       );
-      Effect.runFork(client.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(Effect.ignore));
+      Effect.runFork(
+        client
+          .request("turn/interrupt", { threadId, turnId }, decodeRecordResponse)
+          .pipe(logFailure(logger, "The provider did not stop a turn that Marion Agent ended.", { threadId, turnId })),
+      );
     };
     const wait = (ms: number) => {
       const timer = setTimeout(check, ms);

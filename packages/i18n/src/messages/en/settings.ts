@@ -406,9 +406,13 @@ export const messages = defineMessages("settings", {
   "settings.agentDock.title": "Behavior",
   "settings.agentDock.show.title": "Show the agent dock",
   "settings.agentDock.show.description": "Show your agents at the screen edge, ready for a quick chat.",
+  "settings.agentDock.show.offDescription":
+    "Show your agents at the screen edge, ready for a quick chat. Turn on the agent dock to change the settings below.",
   "settings.agentDock.placement.title": "Position",
   "settings.agentDock.placement.description":
     "Above other apps keeps the dock on screen when Marion Agent is in the background.",
+  "settings.agentDock.placement.windowDescription":
+    "In the window, the dock follows the window. Display, edge, size and hiding work only above other apps.",
   "settings.agentDock.placement.screen": "Above other apps",
   "settings.agentDock.placement.window": "In the Marion Agent window",
   "settings.agentDock.xwayland.title": "Restart needed",
@@ -505,8 +509,6 @@ export const messages = defineMessages("settings", {
   "settings.connections.phoneAccess.title": "Phone access",
   "settings.connections.phoneAccess.description":
     "Use Marion Agent in Safari on your iPhone. Only devices in your Tailscale network can open it.",
-  "settings.connections.phoneAccess.status.notInstalled": "Install Tailscale on this Mac to use phone access.",
-  "settings.connections.phoneAccess.status.notConnected": "Tailscale is not connected. Connect it on this Mac.",
   "settings.connections.phoneAccess.status.notLinked": "Tailscale does not share Marion Agent yet.",
   "settings.connections.phoneAccess.link": "Share with Tailscale",
   "settings.connections.phoneAccess.qrLabel": "Pairing code for your iPhone",
@@ -517,11 +519,17 @@ export const messages = defineMessages("settings", {
   "settings.phone.state.off": "Off. Turn it on to use Marion Agent on your iPhone.",
   "settings.phone.state.starting": "Starting…",
   "settings.phone.state.ready": "Ready. Scan the code with your iPhone camera.",
-  "settings.phone.install.title": "Install in 3 steps",
-  "settings.phone.install.scan": "Scan the code with the iPhone camera and open the link in Safari.",
+  "settings.phone.state.missing": "Tailscale is not on this Mac. Install Tailscale, sign in, then come back here.",
+  "settings.phone.state.signedOut": "Tailscale is not signed in. Open Tailscale on this Mac and sign in.",
+  "settings.phone.install.title": "Install in under a minute",
+  "settings.phone.install.scan": "Scan the QR code with the iPhone camera. Open the link in Safari.",
   "settings.phone.install.add": "In Safari, tap Share, then Add to Home Screen.",
-  "settings.phone.install.allow": "Open Marion Agent from the Home Screen and tap Allow notifications.",
-  "settings.phone.linkHint": "The code works once and changes every few minutes.",
+  "settings.phone.install.code": "Open Marion Agent from the Home Screen. If it asks for a code, type the 8 digits.",
+  "settings.phone.install.allow": "Tap Allow notifications.",
+  "settings.phone.linkHint": "The QR code works one time and changes every few minutes.",
+  "settings.phone.code.title": "Or type this code on the iPhone",
+  "settings.phone.code.label": "Pairing code {code}",
+  "settings.phone.code.hint": "It works one time, for 10 minutes. After 5 wrong tries you get a new code here.",
   "settings.phone.devices": "Open now: {open}. Alerts on: {push}.",
   "settings.alerts.title": "Urgent alerts on your iPhone",
   "settings.alerts.description":
@@ -558,9 +566,8 @@ export const messages = defineMessages("settings", {
   "settings.alerts.testFailed": "The test alert was not sent.",
   "settings.connections.webhookRelay.title": "Webhook relay",
   "settings.connections.webhookRelay.description":
-    "Your own relay gives webhook routines a public URL. Only routes and webhook bodies pass through it.",
-  "settings.connections.webhookRelay.help":
-    "Deploy the relay from the relay folder of the Marion Agent source. The steps are in docs/webhooks.md.",
+    "Lets other services start your routines through a web address that you own.",
+  "settings.connections.webhookRelay.help": "Set up guide",
   "settings.connections.webhookRelay.url": "Relay URL",
   "settings.connections.webhookRelay.urlPlaceholder": "https://relay.example.workers.dev",
   "settings.connections.webhookRelay.token": "Relay token",
@@ -577,16 +584,21 @@ export const messages = defineMessages("settings", {
   "settings.tab.models.title": "Models",
   "settings.tab.models.description":
     "Choose the default model and effort for chats and Builder runs, and what happens at a usage limit.",
-  "settings.models.defaultProvider.title": "Default provider",
-  "settings.models.defaultProvider.description": "Agents that follow the default model use this provider.",
+  "settings.models.defaultProvider.title": "Provider of the default model",
+  "settings.models.defaultProvider.description":
+    "Agents that follow the default model use this provider. New agents start with the provider in Providers.",
+  "settings.models.defaults.title": "Default models",
   "settings.models.provider.title": "{provider}",
   "settings.models.provider.description": "Default model and effort for {provider} chats and Builder runs.",
-  "settings.models.builderNote":
+  "settings.models.builderNote": "Each provider uses its own default model. Not every tool has every effort level.",
+  "settings.models.builderNoteDetails":
     "Builders use a default model only from their own provider, else Claude Opus 5.5, GPT-6.2 Sol or Gemini 4 Neon. Claude Code takes Low to Max effort and Codex takes Minimal to Extra high. Gemini CLI has no effort setting, so the Gemini effort in Settings applies only to chats. Other levels use the nearest one.",
   "settings.models.model": "Model",
   "settings.models.effort": "Effort",
   "settings.models.quotaFallback.title": "Quota fallback",
   "settings.models.quotaFallback.description":
+    "At a usage limit, the agent continues on the next provider. Other errors do not change the provider.",
+  "settings.models.quotaFallback.details":
     "When a provider reports a confirmed usage limit, the agent continues on the next provider: Codex, then Gemini 4 Neon, then Claude Sonnet 5.5, each at Medium effort. Other errors do not change the provider. An agent's own backup models come first.",
   "settings.models.saveFailed": "Marion Agent could not save the model defaults. Try again.",
   "settings.tab.team.title": "Team",
@@ -1063,24 +1075,26 @@ export const messages = defineMessages("settings", {
   "settings.linuxComputer.leftovers.title": "Disks of deleted agents",
   "settings.linuxComputer.leftovers.description":
     "The agent was deleted. Its Linux computer disk is still on this Mac.",
+  "settings.linuxComputer.leftovers.unknownAgent": "Deleted agent",
+  "settings.linuxComputer.leftovers.deletedOn": "Agent deleted {date}. The disk is still on this Mac.",
+  "settings.linuxComputer.leftovers.madeOn": "Disk made {date}. The agent was deleted.",
   "settings.linuxComputer.leftovers.delete": "Delete disk",
   "settings.linuxComputer.leftovers.confirmTitle": "Delete this disk?",
   "settings.linuxComputer.leftovers.confirmDescription":
-    "This deletes the disk {volume} and all files on it. You cannot undo this.",
+    "This deletes the Linux computer disk of {name} and all files on it. You cannot undo this.",
   "settings.tab.learning.title": "Learning",
   "settings.tab.learning.description": "Review what your agents want to learn, and undo changes.",
-  "settings.learning.title": "Learning",
   "settings.learning.description":
-    "Agents learn memories, lessons and skills from your chats. With Full access on, an agent also improves the skills that it made. Removals, team changes and your own skills wait for your approval.",
+    "Agents learn memories, lessons and skills from your chats. Removals, team changes and your own skills wait for your approval.",
+  "settings.learning.switches.title": "When agents learn",
   "settings.learning.autoSave.title": "Save memories without approval",
   "settings.learning.autoSave.description":
     "Agents add new memories and lessons at once. Learning never saves rules about approvals, security, passwords or payments.",
   "settings.learning.learnEveryTurn.title": "Learn after every response",
   "settings.learning.learnEveryTurn.description":
-    "Review every completed reply in the background and automatically save preferences, facts, and corrections to memory so agents keep improving over time.",
+    "Also review after each reply, not only when the agent is idle. This makes more model calls.",
   "settings.learning.enabled.title": "Learn from chats",
-  "settings.learning.enabled.description":
-    "When an agent is idle, one short review on its own provider looks for things to remember or improve.",
+  "settings.learning.enabled.description": "When an agent is idle, it reviews the chat once for things to remember.",
   "settings.learning.consolidation.title": "Weekly cleanup",
   "settings.learning.consolidation.description":
     "Once a week, propose merges of duplicate facts, team facts that two or more agents keep, and removal of facts that expired.",
@@ -1152,9 +1166,9 @@ export const messages = defineMessages("settings", {
   "settings.learning.refusal.tooLong": "The text is too long.",
   "settings.learning.loadFailed": "Could not load Learning.",
   "settings.learning.failed": "Could not save the change.",
-  "settings.tab.import.title": "Import",
+  "settings.tab.import.title": "Import from old app",
   "settings.tab.import.description": "Bring agents from an export of the old Marion Agent app.",
-  "settings.import.title": "Import",
+  "settings.import.title": "Marion Agent export",
   "settings.import.marion.title": "Import Marion Agent export (.md)",
   "settings.import.marion.description":
     "Choose the bots export. You see a preview first. Nothing changes until you select Import. A second import of the same file changes nothing.",
@@ -1209,4 +1223,16 @@ export const messages = defineMessages("settings", {
   },
   "settings.import.stats.download": "Copy of the stats: {file}",
   "settings.import.stats.downloadFailed": "Marion Agent could not save a copy in Downloads. The import is complete.",
+  "settings.search.keywords.compaction": "compaction compact context window cache tokens",
+  "settings.search.keywords.usageLimit": "usage limit quota rate limit out of credits fallback reserve",
+  "settings.search.keywords.theme": "theme dark light soft mode colors",
+  "settings.search.keywords.role": "role builder reporter",
+  "settings.search.keywords.skills": "skills skill",
+  "settings.search.keywords.phone": "phone iphone mobile tailscale",
+  "settings.search.keywords.learning": "learning learn lessons memory",
+  "settings.search.keywords.provider": "provider ai service account sign in",
+  "settings.search.keywords.model": "model effort",
+  "settings.search.botRole.title": "Bot role",
+  "settings.search.botRole.description": "Builder, Reporter or both. Set it in the settings of each bot.",
+  "settings.search.botCompaction.description": "When a bot compacts its chat. Set it in the settings of each bot.",
 });

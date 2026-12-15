@@ -1,4 +1,4 @@
-import type { PhoneAccessStatus, PhoneAccessTailscaleState } from "@marion/contracts/ipc";
+import type { PhoneAccessStatus, PhoneAccessTailscaleState, PhoneShortCode } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
@@ -12,14 +12,15 @@ import {
   SettingsSection,
   SwitchField,
 } from "@marion/ui";
-import { createStore, For, onSettled, Show } from "solid-js";
+import { createEffect, createStore, For, onSettled, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
+import "./phone-access.css";
 
 const TAILSCALE_TEXT = {
-  "not-installed": "settings.connections.phoneAccess.status.notInstalled",
-  "not-connected": "settings.connections.phoneAccess.status.notConnected",
+  "not-installed": "settings.phone.state.missing",
+  "not-connected": "settings.phone.state.signedOut",
   "not-linked": "settings.connections.phoneAccess.status.notLinked",
   linked: "settings.phone.state.ready",
 } as const satisfies Record<PhoneAccessTailscaleState, AppTextKey>;
@@ -27,19 +28,30 @@ const TAILSCALE_TEXT = {
 const INSTALL_STEPS = [
   "settings.phone.install.scan",
   "settings.phone.install.add",
+  "settings.phone.install.code",
   "settings.phone.install.allow",
 ] as const satisfies readonly AppTextKey[];
 
 const STATUS_REFRESH_MS = 60_000;
+const CODE_REFRESH_MARGIN_MS = 500;
 
 interface PhoneAccessFormState {
   status: PhoneAccessStatus | null;
   busy: boolean;
+  turningOn: boolean;
+}
+
+function groupedDigits(code: string): string {
+  return `${code.slice(0, 4)} ${code.slice(4)}`;
 }
 
 export function PhoneAccessSection(props: { onError: (message: string | null) => void }) {
   const i18n = useI18n();
-  const [form, setForm] = createStore<PhoneAccessFormState>({ status: null, busy: false });
+  const [form, setForm] = createStore<PhoneAccessFormState>({
+    status: null,
+    busy: false,
+    turningOn: false,
+  });
 
   function show(status: PhoneAccessStatus): void {
     setForm((state) => {
@@ -66,9 +78,19 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
     };
   });
 
-  async function run(action: () => Promise<PhoneAccessStatus>): Promise<void> {
+  createEffect(
+    () => form.status?.shortCode?.expiresAt ?? null,
+    (expiresAt) => {
+      if (expiresAt === null) return;
+      const timer = window.setTimeout(refresh, Math.max(0, expiresAt - Date.now()) + CODE_REFRESH_MARGIN_MS);
+      return () => window.clearTimeout(timer);
+    },
+  );
+
+  async function run(action: () => Promise<PhoneAccessStatus>, turningOn = false): Promise<void> {
     setForm((state) => {
       state.busy = true;
+      state.turningOn = turningOn;
     });
     try {
       show(await action());
@@ -78,6 +100,7 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
     } finally {
       setForm((state) => {
         state.busy = false;
+        state.turningOn = false;
       });
     }
   }
@@ -95,7 +118,7 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
   const needsLink = () => enabled() && form.status?.tailscale !== "linked";
   const stateText = (): string => {
     const status = form.status;
-    if (status === null) return i18n.t("settings.phone.state.starting");
+    if (status === null || form.turningOn) return i18n.t("settings.phone.state.starting");
     if (!status.enabled) return i18n.t("settings.phone.state.off");
     if (!status.serving) return i18n.t("settings.phone.state.starting");
     return i18n.t(TAILSCALE_TEXT[status.tailscale]);
@@ -109,7 +132,9 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
             <SwitchField
               checked={enabled()}
               disabled={form.busy || form.status === null}
-              onChange={(checked) => void run(() => settingsPort().phoneAccess.setEnabled({ enabled: checked }))}
+              onChange={(checked) =>
+                void run(() => settingsPort().phoneAccess.setEnabled({ enabled: checked }), checked)
+              }
               label={i18n.t("settings.connections.phoneAccess.title")}
               description={i18n.t("settings.connections.phoneAccess.description")}
             />
@@ -142,10 +167,15 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
         <Show when={form.status?.pairingUrl}>
           {(pairingUrl) => (
             <>
-              <Item class="settings-modal-row">
-                <ItemContent>
-                  <QrCode value={pairingUrl()} label={i18n.t("settings.connections.phoneAccess.qrLabel")} />
-                  <ItemDescription>{i18n.t("settings.phone.linkHint")}</ItemDescription>
+              <Item class="settings-modal-row phone-access-pairing-row">
+                <ItemContent class="phone-access-pairing">
+                  <div class="phone-access-qr">
+                    <QrCode value={pairingUrl()} label={i18n.t("settings.connections.phoneAccess.qrLabel")} />
+                    <ItemDescription>{i18n.t("settings.phone.linkHint")}</ItemDescription>
+                  </div>
+                  <Show when={form.status?.shortCode}>
+                    {(shortCode) => <PhoneShortCodeView shortCode={shortCode()} />}
+                  </Show>
                 </ItemContent>
                 <ItemActions>
                   <Button variant="outline" size="sm" type="button" onClick={() => void copyLink(pairingUrl())}>
@@ -156,9 +186,9 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
               <Item class="settings-modal-row">
                 <ItemContent>
                   <ItemTitle>{i18n.t("settings.phone.install.title")}</ItemTitle>
-                  <For each={INSTALL_STEPS}>
-                    {(step, index) => <ItemDescription>{`${index() + 1}. ${i18n.t(step)}`}</ItemDescription>}
-                  </For>
+                  <ol class="phone-access-steps">
+                    <For each={INSTALL_STEPS}>{(step) => <li>{i18n.t(step)}</li>}</For>
+                  </ol>
                 </ItemContent>
               </Item>
               <Item class="settings-modal-row">
@@ -183,5 +213,19 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
         </Show>
       </ItemGroup>
     </SettingsSection>
+  );
+}
+
+function PhoneShortCodeView(props: { shortCode: PhoneShortCode }) {
+  const i18n = useI18n();
+  const digits = () => groupedDigits(props.shortCode.code);
+  return (
+    <div class="phone-access-code">
+      <ItemTitle>{i18n.t("settings.phone.code.title")}</ItemTitle>
+      <output class="phone-access-code-digits" aria-label={i18n.t("settings.phone.code.label", { code: digits() })}>
+        {digits()}
+      </output>
+      <ItemDescription>{i18n.t("settings.phone.code.hint")}</ItemDescription>
+    </div>
   );
 }

@@ -298,7 +298,7 @@ export class MarionLifeService {
           timezone: routine.timezone,
         })),
         messages: snapshot.messages.flatMap((message) =>
-          message.status === "completed" && message.author !== "system" && message.text
+          message.status === "completed" && message.author !== "system" && !message.mission && message.text
             ? [
                 {
                   role: message.author === "user" ? ("user" as const) : ("assistant" as const),

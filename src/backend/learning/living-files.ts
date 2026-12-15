@@ -7,11 +7,11 @@ import { isMissingFileError } from "../file-errors";
 
 const logger = createMarionLogger("living-files");
 
-export const LIVING_FILE_NAMES = { soul: "SOUL.md", memory: "MEMORY.md", user: "USER.md" } as const;
-export type LivingFileKind = keyof typeof LIVING_FILE_NAMES;
+const LIVING_FILE_NAMES = { soul: "SOUL.md", memory: "MEMORY.md", user: "USER.md" } as const;
+type LivingFileKind = keyof typeof LIVING_FILE_NAMES;
 const LIVING_KINDS: readonly LivingFileKind[] = ["soul", "user", "memory"];
 
-export const LIVING_FILE_PROMPT_LIMITS: Record<LivingFileKind, number> = {
+const LIVING_FILE_PROMPT_LIMITS: Record<LivingFileKind, number> = {
   soul: 2_000,
   user: 6_000,
   memory: 12_000,
@@ -39,7 +39,7 @@ const HEADING_KINDS: readonly { readonly kind: LivingFileKind; readonly pattern:
   },
 ];
 
-export interface InstructionSection {
+interface InstructionSection {
   readonly heading: string | null;
   readonly text: string;
   readonly kind: LivingFileKind | "rules";
@@ -92,7 +92,7 @@ function splitSections(text: string): { heading: string | null; text: string }[]
   return sections.filter((section) => section.text.length > 0);
 }
 
-export function planInstructionSplit(text: string): InstructionSplitPlan {
+function planInstructionSplit(text: string): InstructionSplitPlan {
   const raw = splitSections(text);
   const classified: InstructionSection[] = raw.map((section) => ({
     ...section,
@@ -134,11 +134,11 @@ const LivingFilesMarker = Schema.Struct({
 type LivingFilesMarker = typeof LivingFilesMarker.Type;
 const decodeMarker = Schema.decodeUnknownEffect(Schema.fromJsonString(LivingFilesMarker));
 
-export type InstructionSplitResult =
+type InstructionSplitResult =
   | { readonly status: "split"; readonly backup: string; readonly moved: readonly LivingFileKind[] }
   | { readonly status: "already" | "nothing" | "no-file" | "kept-existing" };
 
-export type InstructionRestoreResult =
+type InstructionRestoreResult =
   | { readonly status: "restored"; readonly keptEdited: readonly string[] }
   | { readonly status: "not-split" | "already-restored" };
 

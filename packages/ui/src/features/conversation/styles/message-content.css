@@ -266,7 +266,7 @@
   z-index: 25;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(4px) scale(0.97);
+  transform: translateY(4px);
   transform-origin: 50% 0;
   transition:
     opacity var(--marion-duration-slow) ease-out,
@@ -281,7 +281,7 @@
 .selection-actions-layer[data-ready="true"] {
   opacity: 1;
   pointer-events: auto;
-  transform: translateY(0) scale(1);
+  transform: translateY(0);
 }
 
 .selection-actions-bar {
@@ -478,7 +478,7 @@
 .selection-actions-control:active,
 .selection-actions-icon-button:active,
 .selection-actions-send:active {
-  transform: scale(0.94);
+  opacity: var(--marion-press-opacity);
 }
 
 .selection-actions-divider {
@@ -786,7 +786,7 @@
 }
 
 :where(.ui-button).message-code-copy:active:not(:disabled) {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 :where(.ui-button).message-code-copy::after {
@@ -1333,8 +1333,22 @@
 }
 
 .message-reply-quote .message-markdown-excerpt-code {
-  font-family: var(--marion-font-mono);
-  white-space: pre-wrap;
+  display: flex;
+  gap: var(--marion-space-1-5);
+  min-width: 0;
+  margin: 0;
+}
+
+.message-reply-quote .message-markdown-excerpt-code > span:last-child:not(:first-child) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-reply-quote .message-markdown-excerpt-kind {
+  flex: 0 0 auto;
+  font-weight: var(--marion-weight-medium);
 }
 
 [data-slot="bubble"][data-author="user"] .message-reply-context {

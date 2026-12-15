@@ -1,7 +1,9 @@
 import { LEARNING_AGENT_LIST_LIMIT, type LearningSettings } from "@marion/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
+import { createMarionLogger } from "@marion/logging";
 import { Effect } from "effect";
 import type { LearningSettingsSource } from "../backend/learning/learning-service";
+import { logFailure } from "../backend/log-failures";
 import { PreferenceStore } from "./preference-file";
 
 interface LearningPreferenceFile {
@@ -12,6 +14,8 @@ interface LearningPreferenceFile {
   agentsOff: string[];
   lastConsolidationAt: number | null;
 }
+
+const logger = createMarionLogger("learning-preferences");
 
 const DEFAULT_FILE: LearningPreferenceFile = {
   enabled: true,
@@ -61,10 +65,7 @@ export class LearningPreferenceStore implements LearningSettingsSource {
   consolidated(at: number): Effect.Effect<void> {
     return this.#store
       .update((current) => ({ ...current, lastConsolidationAt: at }))
-      .pipe(
-        Effect.asVoid,
-        Effect.catch(() => Effect.void),
-      );
+      .pipe(logFailure(logger, "The time of the last memory consolidation was not saved.", { at }));
   }
 
   onChange(listener: (settings: LearningSettings) => void): () => void {

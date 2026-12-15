@@ -6,6 +6,11 @@ export const PHONE_ACCESS_LOCAL_PORT = 8791;
 
 export const PHONE_ACCESS_HTTPS_PORT = 10443;
 
+export interface PhoneShortCode {
+  code: string;
+  expiresAt: number;
+}
+
 export interface PhoneAccessStatus {
   enabled: boolean;
   serving: boolean;
@@ -14,6 +19,7 @@ export interface PhoneAccessStatus {
   pairingUrl: string | null;
   connectedDevices: number;
   pushDevices: number;
+  shortCode?: PhoneShortCode;
 }
 
 export interface SetPhoneAccessInput {

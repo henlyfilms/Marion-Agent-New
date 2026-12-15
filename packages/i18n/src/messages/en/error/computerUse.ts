@@ -30,5 +30,7 @@ export const messages = defineMessages("error.computerUse", {
   "error.computerUse.linuxImageBuildFailed": "The Linux computer image did not build. {detail}",
   "error.computerUse.linuxImageSourceMissing": "This build of Marion Agent has no Linux computer image files.",
   "error.computerUse.linuxLeftoverInUse": "This disk belongs to an agent that still exists.",
+  "error.computerUse.linuxLeftoverNotOwn":
+    "This disk is not a disk of a deleted agent of this copy of Marion Agent. Marion Agent keeps it.",
   "error.computerUse.linuxSettingsSaveFailed": "Marion Agent could not save the Linux computer settings. Try again.",
 });

@@ -52,7 +52,7 @@ export interface DrainResult {
   changed: boolean;
 }
 
-export interface DroppedRows {
+interface DroppedRows {
   tool: string;
   count: number;
   reason: string;

@@ -34,7 +34,7 @@ export const DEFAULT_MODEL_DEFAULTS: ModelDefaults = {
 
 const MARION_MODEL_LABELS: Readonly<Record<string, string>> = {
   "gemini-4-neon": "Gemini 4 Neon",
-  "gpt-6.2-sol": "GPT 6.2 Sol",
+  "gpt-6.2-sol": "GPT-6.2 Sol",
   "claude-opus-5-5": "Claude Opus 5.5",
   "claude-sonnet-5-5": "Claude Sonnet 5.5",
 };

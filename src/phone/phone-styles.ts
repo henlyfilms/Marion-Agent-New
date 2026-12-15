@@ -136,10 +136,67 @@ const APP = `
 :root[data-marion-phone][data-marion-phone-keyboard] #root { padding-bottom: 0; }
 :root[data-marion-phone] :is(input, textarea, select, [contenteditable="true"]) { font-size: max(16px, 1em); }
 :root[data-marion-phone] { -webkit-tap-highlight-color: transparent; overscroll-behavior-x: none; }
-:root[data-marion-phone] .awaiting-replies-text { min-width: 4.5em; }
-:root[data-marion-phone] .awaiting-replies-name { flex: 0 1 auto; min-width: min(6em, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-marion-phone] .awaiting-replies-state { flex: 0 4 auto; min-width: 0; }
+:root[data-marion-phone] .awaiting-replies-item { flex-wrap: wrap; row-gap: 6px; }
+:root[data-marion-phone] .awaiting-replies-text { flex: 1 1 0; min-width: min(40%, 9em); }
+:root[data-marion-phone] .awaiting-replies-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-marion-phone] .awaiting-replies-state { flex: 0 1 auto; min-width: 0; }
 :root[data-marion-phone] .awaiting-replies-state-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-marion-phone] .awaiting-replies-item > button:first-of-type { margin-inline-start: auto; }
+:root[data-marion-phone] .simple-shell > :is(.simple-sidebar, .simple-main) { padding-top: 0; padding-bottom: 0; }
+:root[data-marion-phone] .simple-shell > .simple-main { position: relative; }
+:root[data-marion-phone] .simple-shell .simple-mobile-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  padding: 4px;
+  pointer-events: none;
+}
+:root[data-marion-phone] .simple-shell .simple-mobile-topbar > * { pointer-events: auto; }
+:root[data-marion-phone] .simple-shell .simple-main .page-header-back { visibility: hidden; }
+:root[data-marion-phone] .conversation-panel { min-width: 0; max-width: 100%; }
+:root[data-marion-phone] .conversation-panel.side-panel-docked { padding-inline-end: 0; }
+:root[data-marion-phone] .conversation-panel.side-panel-docked > :is(.side-panel-header, .browser-panel, .settings-panel, .side-splits) {
+  width: 100%;
+  max-width: 100%;
+}
+:root[data-marion-phone] .conversation-panel.side-panel-docked > .side-panel-header {
+  padding-inline: 52px 52px;
+  background: var(--marion-bg-canvas);
+}
+:root[data-marion-phone] .conversation-panel.side-panel-docked > .conversation-header { visibility: hidden; }
+:root[data-marion-phone] .simple-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  padding: var(--marion-phone-safe-top) 0 0;
+  align-items: stretch;
+}
+:root[data-marion-phone] .simple-settings-modal {
+  width: 100%;
+  height: auto;
+  flex: 1 1 auto;
+  border-radius: 14px 14px 0 0;
+  border-bottom: 0;
+  padding-bottom: var(--marion-phone-safe-bottom);
+  animation: marion-phone-sheet-in 460ms var(--marion-phone-ease-ios) both;
+}
+:root[data-marion-phone] .simple-settings-backdrop[data-closing] .simple-settings-modal {
+  animation: marion-phone-sheet-out 260ms var(--marion-phone-ease-exit) both;
+}
+:root[data-marion-phone] .simple-settings-modal-body > .settings-page { grid-template-columns: minmax(0, 1fr); }
+:root[data-marion-phone] .simple-settings-modal-header { min-height: 52px; padding-inline: 12px; }
+:root[data-marion-phone] .composer-editor-placeholder {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-marion-phone] .ui-toaster[data-sonner-toaster][data-y-position="top"] {
+  top: calc(var(--marion-phone-safe-top) + 56px);
+}
+@media (hover: none) {
+  :root[data-marion-phone] [role="tooltip"] { display: none; }
+}
 :root[data-marion-phone] .chat-action-marker-content { flex-wrap: wrap; justify-content: center; min-width: 0; white-space: normal; }
 :root[data-marion-phone] .chat-action-marker-time { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 :root[data-marion-phone] .agent-usage :is(table) { display: block; max-width: 100%; overflow-x: auto; }
@@ -149,8 +206,8 @@ const APP = `
     touch-action: manipulation;
   }
   :root[data-marion-phone] :is([role="menuitem"], [role="option"]) { min-height: 44px; }
-  :where(:root[data-marion-phone]) :where(button, [role="button"], [role="switch"], a[href]):not([role="tab"]) { position: relative; }
-  :where(:root[data-marion-phone]) :where(button, [role="button"], [role="switch"], a[href]):not([role="tab"])::after {
+  :where(:root[data-marion-phone] :is(button, [role="button"], [role="switch"], a[href]):not([role="tab"])) { position: relative; }
+  :where(:root[data-marion-phone] :is(button, [role="button"], [role="switch"], a[href]):not([role="tab"]))::after {
     content: "";
     position: absolute;
     inset: min(0px, calc((100% - 44px) / 2));

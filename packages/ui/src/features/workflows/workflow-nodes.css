@@ -2586,17 +2586,13 @@ fieldset.wfn-picker-group {
   transition-timing-function: var(--marion-ease-out);
 }
 
-.wfn-strip-item:hover {
-  scale: 1.06;
-}
-
 .wfn-strip-item[aria-pressed="true"] {
   --wfn-strip-size: 58px;
   --wfn-strip-ring: color-mix(in srgb, var(--wfn-kind) 75%, transparent);
 }
 
 .wfn-strip-item:active {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .wfn-strip-item:focus-visible {
@@ -4313,7 +4309,7 @@ svg.wfn-shape-surface {
 @keyframes wfn-composer-popover-in {
   from {
     opacity: 0;
-    scale: 0.97;
+    translate: 0 var(--marion-pop-distance);
   }
 }
 

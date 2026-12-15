@@ -120,13 +120,11 @@ function ServerSettings() {
   const windowPage = useWindowPage();
   const usageRows = usePlanLimitRows();
   const platform = usePlatform();
-  const { activeServer } = useServers();
   const { selectAgent, selectGlobalSearchMessage } = useNavigation();
   const { selectServer } = useServerSelection();
   const { setPendingAgentSelection } = useServerSwitch();
   const { agentList, agentStatus } = useAgents();
   const { setupState, saveSetup } = useSetup();
-  const { setSkillsMarketplaceOpen, setPendingPluginSlug, setPendingPluginConnect } = useSettings();
   const {
     providerRuntimeStatuses,
     providerAvailableVersions,
@@ -178,6 +176,7 @@ function ServerSettings() {
     serverSettingsOpen,
     setServerSettingsOpen,
     serverSettingsRestoreTarget,
+    serverSettingFocus,
   } = useServerSettings();
   const browserProfileServerId = createMemo(() => serverSettingsTarget()?.id);
   const browserProfiles = createMemo(() => {
@@ -370,19 +369,7 @@ function ServerSettings() {
         <ServerSettingsOverlay
           open={serverSettingsOpen() && windowPage.settingsPlacement("server") !== undefined}
           page={windowPage.settingsPlacement("server")}
-          sectionQuery={windowPage.serverSettingsQuery()}
-          openFirstSectionRequest={windowPage.openFirstServerSectionRequest()}
-          onFirstSectionOpened={() => windowPage.setServerSettingsQuery("")}
-          onOpenMarketplaceApps={
-            server().id === activeServer()?.id
-              ? () => {
-                  windowPage.setServerSettingsQuery("");
-                  setPendingPluginConnect(false);
-                  setPendingPluginSlug(null);
-                  setSkillsMarketplaceOpen(true);
-                }
-              : undefined
-          }
+          providerRequest={serverSettingFocus()}
           restoreFocusTarget={serverSettingsRestoreTarget()}
           platform={platform.appInfo()?.platform ?? "darwin"}
           server={server()}

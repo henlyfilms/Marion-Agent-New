@@ -68,7 +68,7 @@ function GeminiReserveRow(props: {
   const label = (percent: number) =>
     percent === 0 ? t("provider.settings.geminiReserveOff") : t("provider.settings.geminiReservePercent", { percent });
   return (
-    <Item class="settings-modal-row">
+    <Item class="settings-modal-row" data-settings-row="provider.settings.geminiReserve">
       <ItemContent>
         <ItemTitle id="provider-settings-gemini-reserve-label">{t("provider.settings.geminiReserve")}</ItemTitle>
         <Show
@@ -124,7 +124,7 @@ function GeminiBatchKeyRow(props: { batchKey: ProviderGeminiBatchKey; disabled: 
     setDraft("");
   };
   return (
-    <Item class="settings-modal-row">
+    <Item class="settings-modal-row" data-settings-row="provider.settings.geminiBatchKey">
       <ItemContent>
         <ItemTitle>{t("provider.settings.geminiBatchKey")}</ItemTitle>
         <Show

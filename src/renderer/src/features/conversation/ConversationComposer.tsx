@@ -88,9 +88,11 @@ import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { MissionComposerCard } from "../missions/MissionComposerCard";
+import { createModelDefaults } from "../settings/model-defaults-view";
 import { voicePort } from "../settings/voice-port";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
+import { appDefaultModels } from "./app-default-models";
 import { ConversationBrowserTabNotice } from "./ConversationBrowserTabNotice";
 import { copyComposerSelection, readComposerCopy } from "./composer-clipboard";
 import { composerCommands } from "./composer-command-list";
@@ -255,6 +257,7 @@ export function ConversationComposer() {
       : props.agent?.name
         ? t("composer.placeholder.message", { name: props.agent.name })
         : t("composer.placeholder.messageAgent");
+  const modelDefaults = createModelDefaults();
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   const pickSkill = () => (channel ? undefined : () => setSkillPickerRequest((current) => current + 1));
   const teachTask = () => (channel || !canTeachBrowserTask() ? undefined : () => void openBrowserTeach());
@@ -1123,7 +1126,8 @@ export function ConversationComposer() {
                     foreignProvider={foreignProvider(agent().provider)}
                     value={settingsModel()}
                     reasoningEffort={settingsReasoning()}
-                    hideTriggerEffort={effortOptions().length > 0}
+                    separateEffortControl={effortOptions().length > 0}
+                    defaultModels={appDefaultModels(modelDefaults())}
                     modelOptions={props.modelOptions}
                     agentStatus={props.agentStatus}
                     runtimeStatuses={props.providerRuntimeStatuses}

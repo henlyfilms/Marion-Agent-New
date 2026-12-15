@@ -451,6 +451,11 @@ export class DrainScheduler {
     return null;
   }
 
+  #waitsToStart(deliveryId: string): boolean {
+    const context = this.#mailbox.getDelivery(deliveryId);
+    return context?.delivery.status === "queued" || context?.planContinuation?.queued === true;
+  }
+
   #reportHold(lane: Lane, reason: string): void {
     const key = laneKey(lane);
     if (this.#reportedHolds.get(key) === reason || !this.#mailbox.nextQueued(lane.agentId, lane.taskId)) return;
@@ -915,7 +920,7 @@ export class DrainScheduler {
       const current = this.#store.get(agent.id);
       if (
         this.#hooks.isStopping() ||
-        this.#mailbox.getDelivery(delivery.id)?.delivery.status !== "queued" ||
+        !this.#waitsToStart(delivery.id) ||
         !current ||
         current.provider !== scope.provider ||
         current.model !== scope.model ||
@@ -1555,7 +1560,7 @@ export class DrainScheduler {
     provider: AgentProvider,
   ) {
     if (this.#hooks.isStopping()) return;
-    if (this.#mailbox.getDelivery(deliveryId)?.delivery.status !== "queued") {
+    if (!this.#waitsToStart(deliveryId)) {
       this.#startRetry.forget(deliveryId);
       return;
     }

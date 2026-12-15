@@ -2,7 +2,7 @@ import { Effect, Result } from "effect";
 import { describe, expect, it } from "vitest";
 import { computerName } from "./computer-rules";
 import { type DockerCli, DockerCliMissing, type DockerCliResult, dockerEnvironment } from "./docker-cli";
-import { makeDockerRuntime } from "./docker-runtime";
+import { makeDockerRuntime, parseComputerVolumes, parseVolumeCreatedAt } from "./docker-runtime";
 
 const AGENT = "agent-7";
 const NAME = computerName(AGENT);
@@ -44,7 +44,12 @@ function freshDocker() {
 }
 
 const runtimeFor = (cli: DockerCli, shareFolder: string | null = "/Users/me/A/Linux computer share") =>
-  makeDockerRuntime({ cli, image: "marion-agent-desktop:1", shareFolder: () => Effect.succeed(shareFolder) });
+  makeDockerRuntime({
+    cli,
+    image: "marion-agent-desktop:1",
+    owner: "0123456789abcdef",
+    shareFolder: () => Effect.succeed(shareFolder),
+  });
 
 describe("makeDockerRuntime", () => {
   it("creates the network, volume and container once, then reuses it", async () => {
@@ -55,6 +60,9 @@ describe("makeDockerRuntime", () => {
     const commands = calls.map((args) => args.slice(0, 2).join(" "));
     expect(commands).toContain("network create");
     expect(commands).toContain("volume create");
+    expect(calls.find((args) => args[0] === "volume" && args[1] === "create")).toContain(
+      "marion-agent.owner=0123456789abcdef",
+    );
     const run = calls.find((args) => args[0] === "run") ?? [];
     expect(run).toContain("--cap-drop=ALL");
     expect(run).not.toContain("--privileged");
@@ -172,5 +180,30 @@ describe("dockerEnvironment", () => {
     expect(Object.keys(env).sort()).toEqual(["DOCKER_CONTEXT", "HOME", "PATH"]);
     expect(env.PATH).toContain("/opt/homebrew/bin");
     expect(JSON.stringify(env)).not.toContain("secret");
+  });
+});
+
+describe("computer volumes", () => {
+  it("reads the owner mark of each disk and skips names that do not match the agent", () => {
+    expect(
+      parseComputerVolumes(
+        [
+          `${NAME}\t${AGENT}\t0123456789abcdef`,
+          `marion-agent-old\told\t`,
+          `someone-else\t${AGENT}\t0123456789abcdef`,
+          `marion-agent-x\tx\tnot-an-owner`,
+        ].join("\n"),
+      ),
+    ).toEqual([
+      { name: NAME, agentId: AGENT, owner: "0123456789abcdef" },
+      { name: "marion-agent-old", agentId: "old", owner: null },
+      { name: "marion-agent-x", agentId: "x", owner: null },
+    ]);
+  });
+
+  it("reads the creation time of each disk", () => {
+    expect(parseVolumeCreatedAt(`${NAME}\t2026-12-01T10:00:00Z\nbad\tnot a date`)).toEqual(
+      new Map([[NAME, Date.parse("2026-12-01T10:00:00Z")]]),
+    );
   });
 });

@@ -42,7 +42,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform var(--marion-duration-normal) var(--marion-ease-out);
 }
 
 .image-gallery-tile:focus-visible {
@@ -55,14 +54,14 @@
   height: var(--marion-space-6);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .image-gallery-tile:not(:disabled):hover img {
-    transform: scale(1.03);
-  }
-}
-
 .ui-dialog-overlay.image-lightbox-backdrop {
   background: var(--marion-bg-overlay);
+  animation: none;
+}
+
+.ui-dialog-overlay.image-lightbox-backdrop[data-closed],
+.ui-dialog-content.image-lightbox[data-closed] {
+  opacity: 0;
   animation: none;
 }
 

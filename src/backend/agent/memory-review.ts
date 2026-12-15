@@ -1070,7 +1070,7 @@ function draftSite(site: string | null | undefined): { site?: string } {
   return normalized ? { site: normalized } : {};
 }
 
-export function turnFailed(messages: readonly ConversationMessage[]): boolean {
+function turnFailed(messages: readonly ConversationMessage[]): boolean {
   const ownerIndex = messages.findLastIndex((message) => message.author === "user");
   const owner = messages[ownerIndex];
   if (owner && isOwnerCorrection(owner.text)) return true;

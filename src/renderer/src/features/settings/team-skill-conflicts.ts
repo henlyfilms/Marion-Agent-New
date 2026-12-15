@@ -6,7 +6,7 @@ import {
   resolveAgentFailoverPolicy,
 } from "@marion/contracts/ipc";
 
-export const TEAM_TEXT_CHARACTERS_PER_TOKEN = 4;
+const TEAM_TEXT_CHARACTERS_PER_TOKEN = 4;
 
 export function estimateTeamTextTokens(text: string): number {
   return Math.ceil(text.length / TEAM_TEXT_CHARACTERS_PER_TOKEN);
@@ -32,7 +32,7 @@ export function universalSkillFootprint(skill: {
   };
 }
 
-export const TEAM_CONFLICT_RULES = [
+const TEAM_CONFLICT_RULES = [
   "forcesDelegation",
   "forcesDirectEdits",
   "permissionMode",
@@ -45,7 +45,7 @@ export const TEAM_CONFLICT_RULES = [
 ] as const;
 export type TeamConflictRule = (typeof TEAM_CONFLICT_RULES)[number];
 
-export type TeamConflictSetting = "roleMode" | "fullAccess" | "failoverPolicy" | "compaction" | "model";
+type TeamConflictSetting = "roleMode" | "fullAccess" | "failoverPolicy" | "compaction" | "model";
 
 export interface TeamConflictItem {
   readonly id: string;
@@ -209,7 +209,7 @@ const RULES: readonly RuleDefinition[] = [
 
 const FRONTMATTER_KEY = /^(?:name|description):\s*/u;
 
-export function teamTextSentences(text: string): string[] {
+function teamTextSentences(text: string): string[] {
   const sentences: string[] = [];
   for (const rawLine of text.split(/\r?\n/u)) {
     const line = rawLine

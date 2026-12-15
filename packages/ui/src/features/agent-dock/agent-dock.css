@@ -193,11 +193,10 @@
 
 .agent-dock-seat-button:hover {
   color: var(--marion-text-primary);
-  transform: scale(1.06);
 }
 
 .agent-dock-seat-button:active {
-  transform: scale(0.92);
+  opacity: var(--marion-press-opacity);
 }
 
 .agent-dock-seat-button:focus-visible {

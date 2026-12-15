@@ -73,6 +73,7 @@ const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string> = {
   "mac-automation": MAC_AUTOMATION_SETTINGS_URL,
   "mac-full-disk-access": MAC_FULL_DISK_ACCESS_SETTINGS_URL,
   "mac-files-and-folders": MAC_FILES_AND_FOLDERS_SETTINGS_URL,
+  "webhook-relay-guide": "https://github.com/henlyfilms/Marion-Agent-New/blob/main/docs/webhooks.md",
 };
 
 import { universalMemoryRefusalText } from "../../backend/agent/universal-team-tools";

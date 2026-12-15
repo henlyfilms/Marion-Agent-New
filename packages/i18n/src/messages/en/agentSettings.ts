@@ -118,6 +118,9 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.instructionsChangedWhileEditing":
     "The agent changed its instructions while you edited them. Save again to replace its version.",
   "agentSettings.instructionsPlaceholder": "Rules this agent always follows",
+  "agentSettings.instructionsEmptyTitle": "No instructions yet",
+  "agentSettings.instructionsEmptyBody":
+    "Click Edit to write the rules this agent always follows, for example your tone or what to check first.",
 
   "agentSettings.avatar.edit": "Edit agent avatar",
   "agentSettings.avatar.editor": "Avatar editor",
@@ -165,10 +168,12 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.avatar.processFailed": "Could not process the agent avatar.",
 
   "agentSettings.runtime.model": "Agent model",
-  "agentSettings.runtime.followsDefaultModel": "Follows the default model: {model}.",
-  "agentSettings.runtime.useDefaultModel": "Use the default model",
-  "agentSettings.runtime.effortFromDefault": "Effort: {effort}, the default of this provider.",
-  "agentSettings.runtime.useDefaultEffort": "Use the default effort",
+  "agentSettings.runtime.followsDefaultModel": "Uses the app's default model ({model}).",
+  "agentSettings.runtime.useDefaultModel": "Use the app's default model",
+  "agentSettings.runtime.effortFromDefault": "Uses the app's default effort for this provider ({effort}).",
+  "agentSettings.runtime.useDefaultEffort": "Use the app's default effort",
+  "agentSettings.runtime.modelChanged": "Model changed to {model}",
+  "agentSettings.runtime.undoModelChange": "Undo",
   "agentSettings.runtime.modelUnavailable": "Models are available after an agent CLI connects.",
   "agentSettings.runtime.access": "Access",
   "agentSettings.runtime.accessLabel": "Agent access",
@@ -208,12 +213,14 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.compaction.builder": "Builder",
   "agentSettings.compaction.custom": "Custom",
   "agentSettings.compaction.roleDescription":
-    "Uses the {preset} preset of this role: compacts at {tokens} tokens, or at {percent} of a smaller model window.",
-  "agentSettings.compaction.presetDescription":
-    "Compacts at {tokens} tokens, or at {percent} of a smaller model window.",
+    "{preset} preset: compacts at {tokens} tokens or {percent} of a smaller window.",
+  "agentSettings.compaction.presetDescription": "Compacts at {tokens} tokens or {percent} of a smaller window.",
+  "agentSettings.compaction.summary": "It shortens old messages so the chat can go on.",
+  "agentSettings.compaction.learnMore": "Learn more",
+  "agentSettings.compaction.showLess": "Show less",
   "agentSettings.compaction.customLabel": "Compact at",
   "agentSettings.compaction.tokens": "{tokens} tokens",
-  "agentSettings.compaction.customDescription": "Compacts at this size, or at {percent} of a smaller model window.",
+  "agentSettings.compaction.customDescription": "Compacts at this size or {percent} of a smaller window.",
   "agentSettings.compaction.claudeNote":
     "Claude: when you set a compaction size for Claude in the provider settings, that size caps the presets. A custom value here wins over it.",
   "agentSettings.compaction.repeats":

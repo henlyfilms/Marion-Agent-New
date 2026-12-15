@@ -1,5 +1,13 @@
 import { isKnownAgentProvider } from "@marion/contracts/agent-providers";
-import type { AgentModelId, AgentProviderId, AgentReasoningEffort, UpdateAgentInput } from "@marion/contracts/ipc";
+import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentReasoningEffort,
+  agentNextProviderAccountId,
+  modelLabelOrId,
+  type UpdateAgentInput,
+} from "@marion/contracts/ipc";
+import { toast } from "@marion/ui";
 import { findModelOption } from "@marion/ui/components/provider-accounts";
 import type {
   AgentRuntimeSettings,
@@ -48,6 +56,13 @@ export interface SettingsStoreDeps {
 interface RuntimeSettingsSave {
   saved: boolean;
   refusal?: { error: unknown } | undefined;
+}
+
+function announceModelChange(modelName: string, undo: () => void): void {
+  const { t } = currentText();
+  toast.success(t("agentSettings.runtime.modelChanged", { model: modelName }), {
+    action: { label: t("agentSettings.runtime.undoModelChange"), onClick: undo },
+  });
 }
 
 export function createSettingsStore(deps: SettingsStoreDeps) {
@@ -177,7 +192,26 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
     accountId?: string | null,
     reasoningEffort?: AgentReasoningEffort,
   ): Promise<void> {
-    await selectModel(model, provider, true, true, accountId, reasoningEffort);
+    const agent = deps.props.agent;
+    if (!agent) return;
+    const previous = {
+      provider: deps.settingsProvider(),
+      model: deps.settingsModel(),
+      reasoningEffort: deps.settingsReasoning(),
+      accountId: agentNextProviderAccountId(agent) ?? null,
+      followedDefault: agent.followsDefaultModel === true,
+    };
+    const saved = await selectModel(model, provider, true, true, accountId, reasoningEffort);
+    if (!saved || (previous.provider === provider && previous.model === model)) return;
+    const option = findModelOption(deps.props.modelOptions, deps.props.agentStatus.providers, provider, model);
+    announceModelChange(modelLabelOrId(model, option?.name), () => {
+      if (deps.props.agent?.id !== agent.id) return;
+      if (previous.followedDefault) {
+        void deps.saveAgentPatch({ followsDefaultModel: true }, agent.id);
+        return;
+      }
+      void selectAndConfirmModel(previous.model, previous.provider, previous.accountId, previous.reasoningEffort);
+    });
   }
 
   async function selectAndConfirmReasoning(effort: AgentReasoningEffort): Promise<void> {

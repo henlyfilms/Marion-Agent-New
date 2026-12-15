@@ -198,7 +198,7 @@ export function SettingsLearningTab() {
 
   return (
     <>
-      <SettingsSection title={t("settings.learning.title")} description={t("settings.learning.description")}>
+      <SettingsSection title={t("settings.learning.switches.title")} description={t("settings.learning.description")}>
         <ItemGroup class="settings-modal-card">
           <SwitchField
             data-settings-row="settings.learning.enabled.title"

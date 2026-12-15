@@ -181,7 +181,7 @@ const LIVING_FILE_LEADS: Record<LivingFileText["kind"], string> = {
     "Your living memory, from MEMORY.md at your workspace root. Keep it short: add what you learn that lasts, and remove what is no longer true:",
 };
 
-export function livingFilesSection(files: readonly LivingFileText[] | undefined): string[] {
+function livingFilesSection(files: readonly LivingFileText[] | undefined): string[] {
   if (!files?.length) return [];
   return files.flatMap((file) => [
     LIVING_FILE_LEADS[file.kind],

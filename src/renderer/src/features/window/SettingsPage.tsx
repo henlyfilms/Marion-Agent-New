@@ -1,148 +1,74 @@
 import type { AppTextKey } from "@marion/i18n";
-import { Button, Server, Store } from "@marion/ui";
+import { Button, Store } from "@marion/ui";
 import { CONNECTOR_LISTINGS } from "@marion/ui/features/connectors/connector-catalog";
 import type { ConnectorId } from "@marion/ui/features/connectors/connectors";
 import { waitForSettingRow } from "@marion/ui/features/conversation/agent-setting-links";
-import { createEffect, createSignal, For, flush, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
-import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
 import { useConnectors } from "../connectors/connectors-context";
-import type { ServerSettingsSection } from "../servers/ServerSettingsModal";
-import { PROVIDER_SEARCH_NAMES } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
-import { navItem, navItems, type SettingsTab, settingsRowShown, settingsTabShown } from "../settings/settings-tabs";
+import { useSettingsSearch } from "../settings/settings-search";
 import {
-  openFirstSettingsSection,
-  PersonalSettingsLink,
-  SettingsPageFrame,
-  SettingsSearchField,
-} from "./SettingsPageFrame";
+  rankSettingsSearch,
+  type SettingsSearchEntry,
+  settingsSearchIcon,
+  settingsSearchPlace,
+  settingsSearchTitle,
+} from "../settings/settings-search-index";
+import { navItem } from "../settings/settings-tabs";
+import { PersonalSettingsLink, SettingsPageFrame, SettingsSearchField } from "./SettingsPageFrame";
 import { type SettingsKind, useWindowPage } from "./window-page-context";
-
-type PersonalRow = {
-  tab: SettingsTab;
-  titleKey: AppTextKey;
-  descriptionKey?: AppTextKey;
-  anchor?: AppTextKey;
-  macOS?: boolean;
-};
-
-type ServerRow = {
-  section: ServerSettingsSection;
-  titleKey: AppTextKey;
-  descriptionKey?: AppTextKey;
-  searchKeys?: readonly AppTextKey[];
-  searchNames?: readonly string[];
-};
 
 type MarketplaceRow = { app: ConnectorId | null; titleKey: AppTextKey; descriptionKey?: AppTextKey };
 
-type SearchRow = PersonalRow | ServerRow | MarketplaceRow;
-
-const SEARCH_ROWS: ReadonlyArray<PersonalRow> = navItems.flatMap((item) => [
-  { tab: item.value, titleKey: item.titleKey, descriptionKey: item.descriptionKey },
-  ...item.rows.map((row) => ({ tab: item.value, ...row, anchor: row.titleKey })),
-]);
-
-const PROVIDERS_ROW: ServerRow = {
-  section: "providers",
-  titleKey: "server.settings.providersTitle",
-  descriptionKey: "server.settings.providersDescription",
-  searchKeys: ["provider.settings.accounts", "provider.account.add"],
-  searchNames: PROVIDER_SEARCH_NAMES,
-};
-
-const IMPORT_ROW: ServerRow = {
-  section: "import",
-  titleKey: "server.settings.importTitle",
-  descriptionKey: "server.settings.importDescription",
-};
-
-const AGENTS_ROWS: ReadonlyArray<ServerRow> = [
-  {
-    section: "agents",
-    titleKey: "server.settings.agentDefaultsTitle",
-    descriptionKey: "server.settings.agentsDescription",
-  },
-  { section: "agents", titleKey: "agentSettings.automation.title" },
-  { section: "agents", titleKey: "agentSettings.agentNewChat.title" },
-  { section: "agents", titleKey: "agentSettings.quickAcknowledgement.title" },
-  { section: "agents", titleKey: "settings.busyMessage.title", descriptionKey: "settings.busyMessage.description" },
-];
-
-const BACKGROUND_PROCESSES_ROW: ServerRow = {
-  section: "storage",
-  titleKey: "settings.backgroundProcesses.title",
-  descriptionKey: "settings.backgroundProcesses.description",
-};
-
 const MARKETPLACE_APPS_ROW: MarketplaceRow = { app: null, titleKey: "app.settingsPage.marketplaceApps" };
 
-const SEARCH_LIMIT = 12;
+type SearchResult = { kind: "settings"; entry: SettingsSearchEntry } | { kind: "marketplace"; row: MarketplaceRow };
 
-function rankRows(query: string, rows: ReadonlyArray<SearchRow>, text: (key: AppTextKey) => string): SearchRow[] {
-  const needle = query.toLocaleLowerCase();
-  const score = (row: SearchRow) => {
-    const title = text(row.titleKey).toLocaleLowerCase();
-    if (title.startsWith(needle)) return 0;
-    if (title.includes(needle)) return 1;
-    const described = [
-      ...(row.descriptionKey ? [text(row.descriptionKey)] : []),
-      ...("section" in row ? [...(row.searchKeys ?? []).map(text), ...(row.searchNames ?? [])] : []),
-    ];
-    return described.some((words) => words.toLocaleLowerCase().includes(needle)) ? 2 : 3;
-  };
-  return rows
-    .map((row) => ({ row, rank: score(row) }))
-    .filter((entry) => entry.rank < 3)
-    .sort((a, b) => a.rank - b.rank)
-    .slice(0, SEARCH_LIMIT)
-    .map((entry) => entry.row);
-}
+const RESULT_LIMIT = 12;
 
 export function SettingsPage(props: { kind: SettingsKind }) {
   const i18n = useI18n();
   const windowPage = useWindowPage();
   const settings = useSettings();
   const serverSettings = useServerSettings();
-  const platform = usePlatform();
   const connectors = useConnectors();
+  const search = useSettingsSearch();
   const { activeServer } = useServers();
   const { owner } = useAuth();
-  const [personalQuery, setPersonalQuery] = createSignal("");
-  const query = () => (props.kind === "personal" ? personalQuery() : windowPage.serverSettingsQuery());
-  const setQuery = (value: string) =>
-    props.kind === "personal" ? setPersonalQuery(value) : windowPage.setServerSettingsQuery(value);
-  onCleanup(() => windowPage.setServerSettingsQuery(""));
-  const tabShown = (tab: SettingsTab) =>
-    settingsTabShown(tab, { platform: platform.appInfo()?.platform, chatWindow: platform.chatWindow !== null });
-  const searchRows = (): SearchRow[] => {
-    const server = activeServer();
-    const personal = SEARCH_ROWS.filter(
-      (row) => tabShown(row.tab) && settingsRowShown(row, platform.appInfo()?.platform),
-    );
-    if (!server) return personal;
-    return [
-      ...personal,
-      PROVIDERS_ROW,
-      IMPORT_ROW,
-      ...AGENTS_ROWS,
-      BACKGROUND_PROCESSES_ROW,
-      MARKETPLACE_APPS_ROW,
-      ...connectors.active.available().map(
-        ({ id }): MarketplaceRow => ({
-          app: id,
-          titleKey: CONNECTOR_LISTINGS[id].title,
-          descriptionKey: CONNECTOR_LISTINGS[id].tagline,
-        }),
-      ),
-    ];
+  const [query, setQuery] = createSignal("");
+  const text = (key: AppTextKey) => i18n.t(key);
+  const marketplaceRows = (): MarketplaceRow[] =>
+    activeServer()
+      ? [
+          MARKETPLACE_APPS_ROW,
+          ...connectors.active.available().map(
+            ({ id }): MarketplaceRow => ({
+              app: id,
+              titleKey: CONNECTOR_LISTINGS[id].title,
+              descriptionKey: CONNECTOR_LISTINGS[id].tagline,
+            }),
+          ),
+        ]
+      : [];
+  const results = (): SearchResult[] | null => {
+    const needle = query().trim();
+    if (!needle) return null;
+    const lower = needle.toLocaleLowerCase();
+    const found: SearchResult[] = rankSettingsSearch(needle, search.entries(), text).map((entry) => ({
+      kind: "settings",
+      entry,
+    }));
+    const apps = marketplaceRows()
+      .filter((row) =>
+        [row.titleKey, row.descriptionKey].some((key) => key && text(key).toLocaleLowerCase().includes(lower)),
+      )
+      .map((row): SearchResult => ({ kind: "marketplace", row }));
+    return [...found, ...apps].slice(0, RESULT_LIMIT);
   };
-  const results = () =>
-    props.kind === "personal" && query().trim() ? rankRows(query().trim(), searchRows(), (key) => i18n.t(key)) : null;
   const resultStatus = () => {
     const rows = results();
     if (!rows) return "";
@@ -150,33 +76,20 @@ export function SettingsPage(props: { kind: SettingsKind }) {
       ? i18n.t("app.settingsPage.resultCount", { count: rows.length })
       : i18n.t("app.settingsPage.noResults");
   };
-  let content: HTMLElement | undefined;
   const [contentElement, setContentElement] = createSignal<HTMLElement | undefined>();
-  let nav: HTMLElement | undefined;
 
-  const openResult = (row: SearchRow) => {
+  const openResult = (result: SearchResult, trigger: HTMLElement | null) => {
     setQuery("");
-    if ("app" in row) {
+    if (result.kind === "marketplace") {
       settings.setPendingPluginConnect(false);
-      settings.setPendingPluginSlug(row.app);
+      settings.setPendingPluginSlug(result.row.app);
       settings.setSkillsMarketplaceOpen(true);
       return;
     }
-    if ("section" in row) {
-      const server = activeServer();
-      if (server) serverSettings.openServerSettings(server.id, null, row.section);
-      return;
-    }
-    settings.openAppSettings(null, undefined);
-    flush();
-    settings.openAppSettings(null, row.tab);
-    flush();
-    if (!content) return;
-    for (const marked of content.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
-    if (row.anchor) markRow(content, row.tab, row.anchor);
+    search.open(result.entry, trigger);
   };
 
-  const markRow = (root: HTMLElement, tab: SettingsTab, anchor: AppTextKey): boolean => {
+  const markRow = (root: HTMLElement, tab: string, anchor: AppTextKey): boolean => {
     const selector: string = `.settings-modal-tab-panel[data-tab="${tab}"] [data-settings-row="${anchor}"]`;
     const found = root.querySelector(selector);
     const target = found?.closest(".settings-modal-card > *") ?? found;
@@ -199,6 +112,31 @@ export function SettingsPage(props: { kind: SettingsKind }) {
     },
   );
 
+  let handledServerRowNonce = 0;
+  createEffect(
+    () => ({ focus: serverSettings.serverSettingFocus(), root: contentElement() }),
+    ({ focus, root }) => {
+      if (props.kind !== "server" || !focus || !root || focus.nonce === handledServerRowNonce) return;
+      handledServerRowNonce = focus.nonce;
+      const anchor = focus.anchor;
+      if (!anchor) return;
+      if (markRow(root, focus.section, anchor)) return;
+      return waitForSettingRow(root, () => markRow(root, focus.section, anchor));
+    },
+  );
+
+  const resultPlace = (result: SearchResult): { icon: typeof Store; label: string } =>
+    result.kind === "marketplace"
+      ? { icon: Store, label: i18n.t("marketplace.title") }
+      : { icon: settingsSearchIcon(result.entry), label: settingsSearchPlace(result.entry, i18n.t) };
+
+  const resultTitle = (result: SearchResult): string => {
+    if (result.kind === "marketplace") return i18n.t(result.row.titleKey);
+    const target = result.entry.target;
+    if (target.kind === "app" && !target.anchor) return i18n.t(navItem(target.tab).descriptionKey);
+    return settingsSearchTitle(result.entry, text);
+  };
+
   return (
     <SettingsPageFrame
       heading={
@@ -216,9 +154,7 @@ export function SettingsPage(props: { kind: SettingsKind }) {
         </Show>
       }
       onMounts={(mounts) => {
-        content = mounts?.content;
         setContentElement(mounts?.content);
-        nav = mounts?.nav;
         windowPage.setSettingsMounts(mounts);
       }}
       onEscape={() => {
@@ -231,60 +167,45 @@ export function SettingsPage(props: { kind: SettingsKind }) {
         value={query()}
         onInput={setQuery}
         onEnter={() => {
-          if (props.kind === "server") {
-            openFirstSettingsSection(nav, windowPage.openFirstServerSection, query);
-            return;
-          }
           const top = results()?.[0];
-          if (top) openResult(top);
+          if (top) openResult(top, null);
         }}
       />
-      <Show when={props.kind === "personal"}>
-        <span class="sr-only" role="status">
-          {resultStatus()}
-        </span>
-        <Show when={results()}>
-          {(rows) => (
-            <Show
-              when={rows().length > 0}
-              fallback={<p class="settings-page-empty">{i18n.t("app.settingsPage.noResults")}</p>}
-            >
-              <ul class="settings-page-results" aria-label={i18n.t("app.settingsPage.results")}>
-                <For each={rows()}>
-                  {(row) => {
-                    const tab = "section" in row || "app" in row ? null : navItem(row.tab);
-                    const marketplace = "app" in row;
-                    const PlaceIcon = tab ? tab.icon : marketplace ? Store : Server;
-                    const place = () =>
-                      tab
-                        ? i18n.t(tab.titleKey)
-                        : marketplace
-                          ? i18n.t("marketplace.title")
-                          : i18n.t("settings.tab.agentsAndData.title");
-                    const titleKey =
-                      "section" in row || "app" in row || row.anchor ? row.titleKey : navItem(row.tab).descriptionKey;
-                    return (
-                      <li>
-                        <Button
-                          variant="ghost"
-                          type="button"
-                          class="settings-page-result"
-                          onClick={() => openResult(row)}
-                        >
-                          <span class="settings-page-result-section">
-                            <PlaceIcon aria-hidden="true" />
-                            {place()}
-                          </span>
-                          <span class="settings-page-result-title">{i18n.t(titleKey)}</span>
-                        </Button>
-                      </li>
-                    );
-                  }}
-                </For>
-              </ul>
-            </Show>
-          )}
-        </Show>
+      <span class="sr-only" role="status">
+        {resultStatus()}
+      </span>
+      <Show when={results()}>
+        {(rows) => (
+          <Show
+            when={rows().length > 0}
+            fallback={<p class="settings-page-empty">{i18n.t("app.settingsPage.noResults")}</p>}
+          >
+            <ul class="settings-page-results" aria-label={i18n.t("app.settingsPage.results")}>
+              <For each={rows()}>
+                {(result) => {
+                  const place = () => resultPlace(result);
+                  const PlaceIcon = place().icon;
+                  return (
+                    <li>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        class="settings-page-result"
+                        onClick={(event) => openResult(result, event.currentTarget)}
+                      >
+                        <span class="settings-page-result-section">
+                          <PlaceIcon aria-hidden="true" />
+                          {place().label}
+                        </span>
+                        <span class="settings-page-result-title">{resultTitle(result)}</span>
+                      </Button>
+                    </li>
+                  );
+                }}
+              </For>
+            </ul>
+          </Show>
+        )}
       </Show>
     </SettingsPageFrame>
   );

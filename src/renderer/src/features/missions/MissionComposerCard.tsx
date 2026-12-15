@@ -2,6 +2,7 @@ import type { Mission } from "@marion/contracts/ipc";
 import { ComposerStackCard } from "@marion/ui/features/conversation/ComposerStackCard";
 import { MissionCard } from "@marion/ui/features/missions/MissionCard";
 import { missionActive } from "@marion/ui/features/missions/mission-view";
+import { requestMissionsOpen } from "./mission-open-request";
 import { createMissionsStore } from "./missions-store";
 
 export interface MissionComposerCardProps {
@@ -31,7 +32,15 @@ export function MissionComposerCard(props: MissionComposerCardProps) {
           error={store.error()}
           onAction={(action) => void store.act(mission(), action)}
           onAnswer={(answer) => void store.answer(mission(), answer)}
-          onOpen={props.onOpen}
+          onOpen={
+            props.onOpen
+              ? () => {
+                  const id = props.agentId;
+                  if (id) requestMissionsOpen(id);
+                  props.onOpen?.();
+                }
+              : undefined
+          }
         />
       )}
     </ComposerStackCard>

@@ -75,6 +75,7 @@ import {
 import { ChannelMemoryStore } from "./channel-memory-store";
 import { CHANNEL_REPLY_ID_PREFIX, channelReplyExpectedResult, checkChannelReply, isReplyTask } from "./channel-replies";
 import { type ChannelAssignment, type ChannelContext, ChannelStore } from "./channel-store";
+import { logFailure } from "./log-failures";
 import type { DeliveryContext, MailboxStore } from "./mailbox-store";
 import type { MarionDatabase } from "./marion-database";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
@@ -583,7 +584,10 @@ export class ChannelService {
           );
           yield* Effect.forEach(
             agentIds,
-            (agentId) => (this.hooks.awaitDrain?.(agentId) ?? Effect.void).pipe(Effect.catch(() => Effect.void)),
+            (agentId) =>
+              (this.hooks.awaitDrain?.(agentId) ?? Effect.void).pipe(
+                logFailure(logger, "A channel did not wait for an agent to finish its queue.", { agentId }),
+              ),
             { concurrency: "unbounded", discard: true },
           );
           const uncertain = (yield* channelSync(() => this.store.assignments(channelId))).find((assignment) => {

@@ -48,8 +48,8 @@
 }
 
 .browser-pip-hover-button:active {
-  transform: scale(0.96);
-  transition: transform var(--marion-duration-fast) cubic-bezier(0.23, 1, 0.32, 1);
+  opacity: var(--marion-press-opacity);
+  transition: opacity var(--marion-duration-press) var(--marion-ease-out);
 }
 
 .browser-toolbar-button {

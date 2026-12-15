@@ -441,7 +441,7 @@ function HexField(props: { hsv: Hsv; hex: string; cleared: boolean; update: (nex
   const shown = () => draft() ?? (props.cleared ? "" : props.hex.slice(1).toUpperCase());
   return (
     <div ref={(element) => (field = element)} class="chat-color-picker-hex">
-      <span class="chat-color-picker-hex-hash" aria-hidden="true">
+      <span class="chat-color-picker-hex-hash" aria-hidden="true" hidden={shown() === ""}>
         {HASH}
       </span>
       <input
@@ -677,8 +677,8 @@ function durationToken(element: Element, name: string): number {
 async function playClose(panel: HTMLElement, shift: number): Promise<void> {
   if (reducedMotion()) return;
   const animation = panel.animate(
-    { opacity: [1, 0], transform: ["none", `translateY(${shift}px) scale(0.96)`] },
-    { duration: durationToken(panel, "--marion-duration-dialog"), easing: "ease-in", fill: "forwards" },
+    { opacity: [1, 0], transform: ["none", `translateY(${shift}px)`] },
+    { duration: durationToken(panel, "--marion-duration-pop-exit"), easing: "ease-in", fill: "forwards" },
   );
   await animation.finished.catch(() => undefined);
 }

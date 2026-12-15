@@ -1,15 +1,18 @@
 .mission-card {
+  --task-list-glyph: 16px;
+  --task-list-ease: var(--marion-ease-out);
+
   box-sizing: border-box;
   display: grid;
   width: min(100%, 520px);
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--marion-space-2);
 }
 
 .mission-card-header {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--marion-space-2);
 }
@@ -20,66 +23,146 @@
   font-weight: 600;
 }
 
-.mission-card-note {
-  color: var(--marion-text-muted);
-  font-size: var(--marion-text-sm);
+.mission-state-badge {
+  animation: mission-state-in var(--marion-duration-normal) var(--marion-ease-out) both;
 }
 
-.mission-card-steps {
+.mission-card-note {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--marion-text-muted);
+  font-size: var(--marion-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-card-tools {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--marion-space-1);
   margin-inline-start: auto;
 }
 
+.mission-card-toggle {
+  gap: var(--marion-space-1);
+  padding-inline: var(--marion-space-1-5);
+}
+
+.mission-card-toggle-icon {
+  color: var(--marion-text-muted);
+  transition: transform var(--marion-duration-normal) var(--marion-ease-out);
+}
+
+.mission-card-toggle[aria-expanded="true"] .mission-card-toggle-icon {
+  transform: rotate(180deg);
+}
+
+.mission-card-open {
+  color: var(--marion-text-muted);
+}
+
+.mission-card-objective {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--marion-text-primary);
+  font-size: var(--marion-text-lg);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.mission-card[data-compact] .mission-card-objective {
+  font-size: var(--marion-text-md);
+  line-height: var(--marion-leading-md);
+  -webkit-line-clamp: 2;
+}
+
 .mission-card-meta {
-  display: flex;
+  overflow: clip;
   min-width: 0;
-  flex-wrap: wrap;
-  gap: var(--marion-space-1-5);
   margin: 0;
   color: var(--marion-text-secondary);
   font-size: var(--marion-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
-.mission-plan {
-  width: 100%;
+.mission-card-meta-items {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: calc(-1 * var(--marion-space-4));
 }
 
-.mission-plan .live-activity-ended {
-  height: auto;
-  min-height: 28px;
-  align-items: flex-start;
-  padding-block: var(--marion-space-1);
+.mission-card-meta-items > span::before {
+  display: inline-block;
+  width: var(--marion-space-4);
+  content: "·" / "";
+  text-align: center;
 }
 
-.mission-plan .live-activity-ended .live-activity-text {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.mission-evidence {
+.mission-criteria {
   display: grid;
-  gap: var(--marion-space-1-5);
+  gap: var(--marion-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
+  animation: mission-rise var(--marion-duration-disclosure) var(--marion-ease-ios) both;
 }
 
-.mission-evidence li {
+.mission-criterion {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--marion-space-3);
+}
+
+.mission-criterion-mark {
+  display: inline-flex;
+  width: var(--task-list-glyph);
+  height: var(--marion-leading-md);
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.mission-criterion-body {
   display: grid;
   min-width: 0;
+  flex: 1;
   gap: 2px;
-  border-inline-start: 2px solid var(--marion-border-strong);
-  padding-inline-start: var(--marion-space-2);
+}
+
+.mission-criterion-text {
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-md);
+  line-height: var(--marion-leading-md);
+  overflow-wrap: anywhere;
+  transition: color var(--marion-duration-normal) var(--marion-ease-out);
+}
+
+.mission-criterion[data-state="active"] .mission-criterion-text {
+  color: var(--marion-text-primary);
+}
+
+.mission-criterion .task-list-mark[data-state="done"] .task-list-mark-fill {
+  fill: var(--marion-text-muted);
+}
+
+.mission-criterion-evidence {
+  color: var(--marion-text-muted);
   font-size: var(--marion-text-sm);
   overflow-wrap: anywhere;
 }
 
-.mission-evidence-criterion {
-  color: var(--marion-text-primary);
+.mission-card-ending {
+  margin: 0;
+  color: var(--marion-text-secondary);
+  font-size: var(--marion-text-sm);
 }
 
-.mission-evidence-text {
-  color: var(--marion-text-secondary);
+.mission-card-ending[data-complete] {
+  color: var(--marion-success-text);
 }
 
 .mission-actions {
@@ -139,6 +222,7 @@
   display: grid;
   min-width: 0;
   gap: var(--marion-space-1);
+  animation: mission-rise var(--marion-duration-overlay) var(--marion-ease-ios) both;
 }
 
 .mission-panel-item-tools {
@@ -187,10 +271,30 @@
 }
 
 .mission-editor-criterion {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--marion-space-2);
-  align-items: center;
+  min-width: 0;
+}
+
+.mission-editor-criterion:has(.mission-editor-remove) .ui-input {
+  padding-inline-end: calc(var(--marion-control-sm) + var(--marion-space-1));
+}
+
+.mission-editor-remove {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 2px;
+  margin-block: auto;
+}
+
+.mission-editor-add {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--marion-space-2));
+}
+
+.mission-editor-select {
+  width: 100%;
+  justify-content: space-between;
 }
 
 .mission-editor-row {
@@ -199,30 +303,53 @@
   gap: var(--marion-space-3);
 }
 
-.mission-blocked-card {
-  width: min(100%, 520px);
-}
-
 .composer-stack-card-inner > .mission-composer-card {
   width: auto;
   max-width: none;
-  margin: 0 12px var(--marion-space-2);
-  border: 1px solid var(--marion-queue-border);
-  border-radius: var(--marion-radius-lg);
-  background: var(--marion-queue-surface);
-  padding: var(--marion-space-3) var(--marion-space-4);
-}
-
-.mission-composer-card .live-plan {
-  width: 100%;
-}
-
-.mission-composer-card .live-plan-card {
+  margin: -1px 0 0;
   border: 0;
+  border-top: 1px solid var(--marion-queue-border);
+  border-radius: 0;
   background: transparent;
-  padding: 0;
+  padding: var(--marion-space-2) var(--stack-row-inset, var(--marion-space-3)) var(--marion-space-3);
 }
 
-.mission-composer-card .live-plan-summary {
-  -webkit-line-clamp: 2;
+.mission-actions-blocked {
+  flex-wrap: nowrap;
+  gap: var(--marion-space-1-5);
+}
+
+.mission-actions-blocked > .ui-button {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes mission-state-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes mission-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mission-state-badge,
+  .mission-criteria,
+  .mission-panel-item {
+    animation: none;
+  }
+
+  .mission-card-toggle-icon,
+  .mission-criterion-text {
+    transition: none;
+  }
 }

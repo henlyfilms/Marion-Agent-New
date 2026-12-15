@@ -1,16 +1,23 @@
 import type { DatabaseSync } from "node:sqlite";
-import { isMission, type Mission } from "@marion/contracts/ipc";
+import { isMission, isMissionMessageKind, type Mission, type MissionMessageKind } from "@marion/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@marion/contracts/runtime-values";
 import { createMarionLogger } from "@marion/logging";
 import { databaseRows, requiredStringColumn } from "../database/database-rows";
 
 const logger = createMarionLogger("missions");
 
-const MISSION_TURN_KINDS = ["start", "continue", "reason", "report", "answer"] as const;
-
-export type MissionTurnKind = (typeof MISSION_TURN_KINDS)[number];
+export type MissionTurnKind = MissionMessageKind;
 
 const TURN_ID_LIMIT = 5_000;
+
+interface MissionMessageRecord {
+  deliveryId: string;
+  kind: MissionTurnKind;
+}
+
+function isMissionMessageRecord(value: unknown): value is MissionMessageRecord {
+  return isDynamicRecord(value) && isString(value.deliveryId) && isMissionMessageKind(value.kind);
+}
 
 export interface MissionRuntime {
   deliveryId: string | null;
@@ -23,6 +30,7 @@ export interface MissionRuntime {
   usageSince: string | null;
   sequence: number;
   answer: string | null;
+  messages: MissionMessageRecord[];
 }
 
 export interface StoredMission {
@@ -42,6 +50,7 @@ export function emptyMissionRuntime(): MissionRuntime {
     usageSince: null,
     sequence: 0,
     answer: null,
+    messages: [],
   };
 }
 
@@ -58,7 +67,7 @@ function decodeRuntime(value: unknown): MissionRuntime {
   if (!isDynamicRecord(value)) return runtime;
   return {
     deliveryId: nullableString(value.deliveryId),
-    turnKind: MISSION_TURN_KINDS.find((kind) => kind === value.turnKind) ?? null,
+    turnKind: isMissionMessageKind(value.turnKind) ? value.turnKind : null,
     turnIds: Array.isArray(value.turnIds) ? value.turnIds.filter(isString).slice(-TURN_ID_LIMIT) : [],
     evaluatedDeliveryId: nullableString(value.evaluatedDeliveryId),
     progressMarks: count(value.progressMarks),
@@ -67,6 +76,7 @@ function decodeRuntime(value: unknown): MissionRuntime {
     usageSince: nullableString(value.usageSince),
     sequence: count(value.sequence),
     answer: nullableString(value.answer),
+    messages: Array.isArray(value.messages) ? value.messages.filter(isMissionMessageRecord).slice(-TURN_ID_LIMIT) : [],
   };
 }
 
@@ -131,7 +141,11 @@ export class MissionStore {
 
   save(stored: StoredMission): void {
     const { mission, runtime } = stored;
-    const trimmed = { ...runtime, turnIds: runtime.turnIds.slice(-TURN_ID_LIMIT) };
+    const trimmed = {
+      ...runtime,
+      turnIds: runtime.turnIds.slice(-TURN_ID_LIMIT),
+      messages: runtime.messages.slice(-TURN_ID_LIMIT),
+    };
     this.#options.database.connection
       .prepare(
         `INSERT INTO agent_missions (mission_id, agent_id, state, mission_json, runtime_json, created_at, updated_at)

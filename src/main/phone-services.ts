@@ -39,6 +39,7 @@ const PHONE_NTFY_TOKEN_FILE = "phone-ntfy-token.json";
 const PHONE_PUSH_KEYS_FILE = "phone-push-keys.json";
 const VAPID_SUBJECT = "https://marionberry.app";
 const RESYNC_PAGE_SIZE = 50;
+const DEVELOPMENT_TAILSCALE_CLI_VARIABLE = "MARION_DEV_TAILSCALE_CLI";
 
 export interface PhoneServicesOptions {
   userDataDirectory: string;
@@ -117,6 +118,14 @@ function phoneResync(options: PhoneServicesOptions) {
   };
 }
 
+function developmentTailscaleCli(isPackaged: boolean): string | null {
+  if (isPackaged) return null;
+  const path = process.env[DEVELOPMENT_TAILSCALE_CLI_VARIABLE]?.trim() ?? "";
+  if (path.length === 0) return null;
+  logger.info("Phone access uses the Tailscale command from the development setting.", { path });
+  return path;
+}
+
 export async function createPhoneServices(options: PhoneServicesOptions): Promise<PhoneServices> {
   const path = (file: string) => join(options.userDataDirectory, file);
   const preference = phoneAccessPreferenceStore(path(PHONE_ACCESS_SETTINGS_FILE), options.isPackaged);
@@ -167,7 +176,7 @@ export async function createPhoneServices(options: PhoneServicesOptions): Promis
   access = new PhoneAccess({
     preference,
     token,
-    tailscale: createTailscaleAdapter(),
+    tailscale: createTailscaleAdapter(developmentTailscaleCli(options.isPackaged)),
     server,
     alerts,
     now: () => Date.now(),

@@ -19,7 +19,7 @@ export interface BuilderReplyHold {
   readonly runs: Readonly<Record<string, BuilderHoldRun>>;
 }
 
-export type BuilderHoldRun = { readonly state: "running" } | { readonly state: "reported"; readonly text: string };
+type BuilderHoldRun = { readonly state: "running" } | { readonly state: "reported"; readonly text: string };
 
 export type BuilderHoldOutcome =
   | { readonly kind: "waits" }

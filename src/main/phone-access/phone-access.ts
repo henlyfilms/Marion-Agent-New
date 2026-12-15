@@ -11,6 +11,7 @@ import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result, Schema } from "effect";
 import { PreferenceStore } from "../preference-file";
 import type { VoiceApiKeyStore } from "../voice-api-key-store";
+import { PairingCodes } from "./pairing-codes";
 import type { PhoneAlerts } from "./phone-alerts";
 import type { PhoneServer } from "./phone-server";
 import type { TailscaleAdapter } from "./tailscale-adapter";
@@ -19,8 +20,6 @@ export const PHONE_ACCESS_SETTINGS_FILE = "phone-access-settings-v1.json";
 export const PHONE_ACCESS_TOKEN_FILE = "phone-access-token.json";
 
 const logger = createMarionLogger("phone-access");
-
-const PAIRING_CODE_LIFETIME_MS = 10 * 60_000;
 
 interface PhoneAccessPreference {
   enabled: boolean;
@@ -86,10 +85,11 @@ function logFailure(message: string) {
 
 export class PhoneAccess {
   readonly #options: PhoneAccessOptions;
-  #pairingCode: { code: string; expiresAt: number } | null = null;
+  readonly #codes: PairingCodes;
 
   constructor(options: PhoneAccessOptions) {
     this.#options = options;
+    this.#codes = new PairingCodes({ now: options.now });
   }
 
   get alerts(): PhoneAlerts {
@@ -103,19 +103,11 @@ export class PhoneAccess {
 
   pair(code: string): string | null {
     const token = this.#options.token.get();
-    const pairing = this.#pairingCode;
-    if (token === null || !this.#options.preference.get().enabled || pairing === null) return null;
-    if (pairing.expiresAt <= this.#options.now() || !equalText(code, pairing.code)) return null;
-    this.#pairingCode = null;
-    void Effect.runPromise(this.#publish().pipe(logFailure("The phone access status could not be shared.")));
-    return phoneSessionValue(token);
-  }
-
-  #currentPairingCode(): string {
-    const now = this.#options.now();
-    if (this.#pairingCode === null || this.#pairingCode.expiresAt - now < PAIRING_CODE_LIFETIME_MS / 2)
-      this.#pairingCode = { code: randomBytes(18).toString("base64url"), expiresAt: now + PAIRING_CODE_LIFETIME_MS };
-    return this.#pairingCode.code;
+    if (token === null || !this.#options.preference.get().enabled) return null;
+    const check = this.#codes.check(code);
+    if (check.matched || check.shortCodeChanged)
+      void Effect.runPromise(this.#publish().pipe(logFailure("The phone access status could not be shared.")));
+    return check.matched ? phoneSessionValue(token) : null;
   }
 
   readonly start = Effect.fn("PhoneAccess.start")(function* (this: PhoneAccess) {
@@ -163,15 +155,17 @@ export class PhoneAccess {
       }
     }
     const token = this.#options.token.get();
+    const canPair = url !== null && token !== null && enabled;
     const status: PhoneAccessStatus = {
       enabled,
       serving: port !== null,
       tailscale,
       url,
-      pairingUrl: url !== null && token !== null && enabled ? `${url}pair#code=${this.#currentPairingCode()}` : null,
+      pairingUrl: canPair ? `${url}pair#code=${this.#codes.linkCode()}` : null,
       connectedDevices: this.#options.server.clientCount,
       pushDevices: this.#options.alerts.pushDevices,
     };
+    if (canPair) status.shortCode = this.#codes.shortCode();
     return status;
   });
 
@@ -206,7 +200,7 @@ export class PhoneAccess {
 
   readonly resetPairing = Effect.fn("PhoneAccess.resetPairing")(function* (this: PhoneAccess) {
     yield* this.#newToken();
-    this.#pairingCode = null;
+    this.#codes.reset();
     this.#options.server.disconnectAll();
     yield* this.#options.alerts.forgetDevices().pipe(logFailure("Push devices could not be removed."));
     return yield* this.#publish();

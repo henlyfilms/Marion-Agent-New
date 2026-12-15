@@ -107,6 +107,17 @@ describe("phone server access", () => {
     expect(accepted.status).toBe(303);
   });
 
+  it("asks for the short code with the number pad and offers to pair again after a wrong code", async () => {
+    const page = await (await fetch(`${base}/pair`)).text();
+    expect(page).toContain('inputmode="numeric"');
+    expect(page).toContain('autocomplete="one-time-code"');
+    expect(page).toContain("Settings &#62; Phone");
+    expect(page).not.toContain('href="/pair"');
+    const refused = await fetch(`${base}/pair`, { method: "POST", body: new URLSearchParams({ code: "1234 5678" }) });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).toContain('href="/pair"');
+  });
+
   it("serves the service worker and app icons without a session, but no app files", async () => {
     const worker = await fetch(`${base}/sw.js`);
     expect(worker.status).toBe(200);

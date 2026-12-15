@@ -271,7 +271,7 @@ export function isDocxMimeType(mimeType: string): boolean {
   return mimeType === DOCX_MIME_TYPE;
 }
 
-export const RASTER_IMAGE_MIME_TYPES = [
+const RASTER_IMAGE_MIME_TYPES = [
   "image/jpeg",
   "image/png",
   "image/gif",

@@ -1371,17 +1371,42 @@
 
 .simple-composer-runtime-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--marion-space-2);
   padding: 0 var(--marion-space-2) var(--marion-space-2);
+  container-type: inline-size;
 }
 
 .simple-composer-runtime-bar .provider-model-picker {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--marion-space-2);
+  min-width: 0;
+}
+
+.simple-composer-runtime-bar .provider-model-trigger {
+  max-width: 100%;
+}
+
+.simple-composer-runtime-bar .provider-model-trigger-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 400px) {
+  .simple-composer-runtime-bar .builder-location-label {
+    display: none;
+  }
+}
+
+@container (max-width: 300px) {
+  .simple-composer-runtime-bar .provider-model-trigger-name {
+    display: none;
+  }
 }
 
 .simple-composer-runtime-skeleton {
@@ -1497,7 +1522,7 @@
 @keyframes simple-modal-enter {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.985);
+    transform: translateY(8px);
   }
 }
 
@@ -1517,7 +1542,7 @@
 @keyframes simple-modal-exit {
   to {
     opacity: 0;
-    transform: translateY(12px) scale(0.97);
+    transform: translateY(12px);
   }
 }
 

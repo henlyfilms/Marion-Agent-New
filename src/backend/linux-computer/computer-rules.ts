@@ -22,6 +22,7 @@ export const IDLE_HIBERNATE_MS = 20 * 60_000;
 const STOP_GRACE_SECONDS = 5;
 export const COMPUTER_LABEL = "marion-agent.computer";
 export const COMPUTER_AGENT_LABEL = "marion-agent.agent";
+export const COMPUTER_OWNER_LABEL = "marion-agent.owner";
 const COMPUTER_USER_HOME = "/home/marion";
 const JOBS_FOLDER = `${LINUX_COMPUTER_WORKSPACE}/.jobs`;
 const BROWSER_PROFILE = `${LINUX_COMPUTER_WORKSPACE}/profiles/browser`;
@@ -29,6 +30,11 @@ const BROWSER_PROFILE = `${LINUX_COMPUTER_WORKSPACE}/profiles/browser`;
 const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/u;
 const KEY_COMBINATION = /^[A-Za-z0-9_]+(\+[A-Za-z0-9_]+)*$/u;
 const JOB_ID = /^job-[a-z0-9-]+$/u;
+const OWNER_ID = /^[a-f0-9]{16}$/u;
+
+export function isComputerOwnerId(owner: string): boolean {
+  return OWNER_ID.test(owner);
+}
 
 export function isComputerAgentId(agentId: string): boolean {
   return AGENT_ID.test(agentId);
@@ -63,8 +69,16 @@ export function networkCreateArgs(agentId: string): string[] {
   return ["network", "create", "--driver", "bridge", ...computerLabels(agentId), computerName(agentId)];
 }
 
-export function volumeCreateArgs(agentId: string): string[] {
-  return ["volume", "create", ...computerLabels(agentId), computerName(agentId)];
+export function volumeCreateArgs(agentId: string, owner: string): string[] {
+  if (!isComputerOwnerId(owner)) throw new Error("Invalid Linux computer owner.");
+  return [
+    "volume",
+    "create",
+    ...computerLabels(agentId),
+    "--label",
+    `${COMPUTER_OWNER_LABEL}=${owner}`,
+    computerName(agentId),
+  ];
 }
 
 export function dockerRunArgs(spec: ComputerSpec): string[] {

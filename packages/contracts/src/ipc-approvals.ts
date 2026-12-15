@@ -103,9 +103,9 @@ export function isFullAccessPreference(value: unknown): value is FullAccessPrefe
 }
 
 export const BROWSER_TAKEOVER_REASONS = ["sign-in-blocked"] as const;
-export type BrowserTakeoverReason = (typeof BROWSER_TAKEOVER_REASONS)[number];
+type BrowserTakeoverReason = (typeof BROWSER_TAKEOVER_REASONS)[number];
 
-export const BROWSER_VAULT_SKIP_REASONS = [
+const BROWSER_VAULT_SKIP_REASONS = [
   "agent-script",
   "field-kind",
   "login-choice",

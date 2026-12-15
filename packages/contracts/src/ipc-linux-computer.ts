@@ -18,6 +18,9 @@ export type LinuxComputerState = (typeof LINUX_COMPUTER_STATES)[number];
 export interface LinuxComputerLeftover {
   agentId: string;
   volume: string;
+  agentName: string | null;
+  deletedAt: number | null;
+  createdAt: number | null;
 }
 
 export interface LinuxComputerOverview {

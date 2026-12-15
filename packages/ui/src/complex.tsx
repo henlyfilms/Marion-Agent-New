@@ -12,6 +12,7 @@ import * as TabsPrimitive from "@kobalte/core/tabs";
 import * as TooltipPrimitive from "@kobalte/core/tooltip";
 import type { ValidComponent } from "@solidjs/web";
 import { createContext, createEffect, createSignal, merge, onCleanup, onSettled, untrack, useContext } from "solid-js";
+import { useDialogExit } from "./dialog-exit";
 import { useMenuMotion } from "./menu-motion";
 import { createPressedPopupCue } from "./utils";
 
@@ -207,12 +208,23 @@ export const Dialog: DialogApi = {
   Root: (props) => <DialogPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />,
   Portal: (props) => <DialogPrimitive.Portal {...props} />,
   Trigger: (props) => <DialogPrimitive.Trigger data-cuelume-open="" {...props} />,
-  Overlay: (props) => <DialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />,
+  Overlay: (props) => {
+    const exit = useDialogExit("overlay");
+    return (
+      <DialogPrimitive.Overlay
+        {...props}
+        ref={[props.ref, exit]}
+        class={withBaseClass("ui-dialog-overlay", props.class)}
+      />
+    );
+  },
   Content: (props) => {
     countMountedDialog();
+    const exit = useDialogExit("content");
     return (
       <DialogPrimitive.Content
         {...props}
+        ref={[props.ref, exit]}
         class={withBaseClass("ui-dialog-content", props.class)}
         onInteractOutside={(event) => {
           props.onInteractOutside?.(event);
@@ -244,12 +256,26 @@ export const AlertDialog: AlertDialogApi = {
   ),
   Portal: (props) => <AlertDialogPrimitive.Portal {...props} />,
   Trigger: (props) => <AlertDialogPrimitive.Trigger data-cuelume-open="" {...props} />,
-  Overlay: (props) => (
-    <AlertDialogPrimitive.Overlay {...props} class={withBaseClass("ui-dialog-overlay", props.class)} />
-  ),
+  Overlay: (props) => {
+    const exit = useDialogExit("overlay");
+    return (
+      <AlertDialogPrimitive.Overlay
+        {...props}
+        ref={[props.ref, exit]}
+        class={withBaseClass("ui-dialog-overlay", props.class)}
+      />
+    );
+  },
   Content: (props) => {
     countMountedDialog();
-    return <AlertDialogPrimitive.Content {...props} class={withBaseClass("ui-dialog-content", props.class)} />;
+    const exit = useDialogExit("content");
+    return (
+      <AlertDialogPrimitive.Content
+        {...props}
+        ref={[props.ref, exit]}
+        class={withBaseClass("ui-dialog-content", props.class)}
+      />
+    );
   },
   Title: (props) => <AlertDialogPrimitive.Title {...props} />,
   Description: (props) => <AlertDialogPrimitive.Description {...props} />,
@@ -421,7 +447,10 @@ export const Popover: PopoverApi = {
       />
     );
   },
-  Content: (props) => <PopoverPrimitive.Content {...props} />,
+  Content: (props) => {
+    const motion = useMenuMotion();
+    return <PopoverPrimitive.Content {...props} ref={[props.ref, motion]} />;
+  },
   Title: (props) => <PopoverPrimitive.Title {...props} />,
   Description: (props) => <PopoverPrimitive.Description {...props} />,
   CloseButton: (props) => (

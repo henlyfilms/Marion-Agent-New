@@ -6,11 +6,13 @@ import {
   backgroundScript,
   COMPUTER_AGENT_LABEL,
   COMPUTER_LABEL,
+  COMPUTER_OWNER_LABEL,
   computerName,
   dockerRunArgs,
   engineDown,
   execArgs,
   isComputerAgentId,
+  isComputerOwnerId,
   missingObject,
   networkCreateArgs,
   newJobId,
@@ -53,6 +55,7 @@ const MOUSE_BUTTONS = { left: "1", middle: "2", right: "3" } as const;
 export interface DockerRuntimeOptions {
   cli: DockerCli;
   image: string;
+  owner: string;
   shareFolder(agentId: string): Effect.Effect<string | null>;
   startWaitMs?: number | undefined;
   now?: (() => number) | undefined;
@@ -182,7 +185,7 @@ export function makeDockerRuntime(options: DockerRuntimeOptions): ComputerRuntim
     if (!(yield* exists(["image", "inspect", options.image]))) return yield* computerFailure("image-missing");
     const name = computerName(agentId);
     if (!(yield* exists(["network", "inspect", name]))) yield* checked(networkCreateArgs(agentId));
-    yield* checked(volumeCreateArgs(agentId));
+    yield* checked(volumeCreateArgs(agentId, options.owner));
     const shareFolder = yield* options.shareFolder(agentId);
     const run = yield* call(dockerRunArgs({ agentId, image: options.image, shareFolder }), RUN_MS);
     if (run.exitCode === 0) return;
@@ -387,26 +390,57 @@ export function makeDockerRuntime(options: DockerRuntimeOptions): ComputerRuntim
   };
 }
 
-export function dockerVolumes(cli: DockerCli) {
-  return cli
-    .run(
-      ["volume", "ls", "--filter", `label=${COMPUTER_LABEL}=1`, "--format", `{{.Label "${COMPUTER_AGENT_LABEL}"}}`],
-      {
-        timeoutMs: STATUS_MS,
-      },
-    )
-    .pipe(
-      Effect.map((result) =>
-        result.exitCode === 0
-          ? text(result)
-              .split("\n")
-              .map((line) => line.trim())
-              .filter(isComputerAgentId)
-          : [],
-      ),
-      Effect.catch(() => Effect.succeed<string[]>([])),
-    );
+export interface DockerComputerVolume {
+  name: string;
+  agentId: string;
+  owner: string | null;
 }
+
+export function parseComputerVolumes(output: string): DockerComputerVolume[] {
+  return output.split("\n").flatMap((line) => {
+    const [name = "", agentId = "", owner = ""] = line.trim().split("\t");
+    if (!isComputerAgentId(agentId) || name !== computerName(agentId)) return [];
+    return [{ name, agentId, owner: isComputerOwnerId(owner) ? owner : null }];
+  });
+}
+
+export function parseVolumeCreatedAt(output: string): Map<string, number> {
+  const created = new Map<string, number>();
+  for (const line of output.split("\n")) {
+    const [name = "", stamp = ""] = line.trim().split("\t");
+    const time = Date.parse(stamp);
+    if (name && Number.isFinite(time)) created.set(name, time);
+  }
+  return created;
+}
+
+export const dockerVolumes = Effect.fn("DockerRuntime.volumes")(function* (cli: DockerCli) {
+  const result = yield* cli.run(
+    [
+      "volume",
+      "ls",
+      "--filter",
+      `label=${COMPUTER_LABEL}=1`,
+      "--format",
+      `{{.Name}}\t{{.Label "${COMPUTER_AGENT_LABEL}"}}\t{{.Label "${COMPUTER_OWNER_LABEL}"}}`,
+    ],
+    { timeoutMs: STATUS_MS },
+  );
+  if (result.exitCode !== 0) return yield* computerFailure("command-failed", result.stderr);
+  return parseComputerVolumes(text(result));
+});
+
+export const dockerVolumeCreatedAt = Effect.fn("DockerRuntime.volumeCreatedAt")(function* (
+  cli: DockerCli,
+  names: readonly string[],
+) {
+  if (names.length === 0) return new Map<string, number>();
+  const result = yield* cli.run(["volume", "inspect", "--format", "{{.Name}}\t{{.CreatedAt}}", ...names], {
+    timeoutMs: STATUS_MS,
+  });
+  if (result.exitCode !== 0) return yield* computerFailure("command-failed", result.stderr);
+  return parseVolumeCreatedAt(text(result));
+});
 
 export function dockerImageReady(cli: DockerCli, image: string) {
   return cli.run(["image", "inspect", "--format", "{{.Id}}", image], { timeoutMs: STATUS_MS }).pipe(

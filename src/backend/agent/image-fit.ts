@@ -23,14 +23,14 @@ export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x
 
 type OutputFormat = "jpeg" | "png";
 
-export interface ConvertRequest {
+interface ConvertRequest {
   readonly format: OutputFormat;
   readonly maxEdge: number | null;
   readonly orientation: number;
   readonly quality: number;
 }
 
-export interface ConvertedImage {
+interface ConvertedImage {
   readonly bytes: Buffer;
   readonly orientation: number;
 }
@@ -55,7 +55,7 @@ interface ImageFacts {
   readonly animated: boolean;
 }
 
-export function imageFacts(file: Buffer): ImageFacts | null {
+function imageFacts(file: Buffer): ImageFacts | null {
   const mimeType = sniffImageMimeType(file);
   if (!mimeType) return null;
   if (mimeType === "image/jpeg") {
@@ -189,7 +189,7 @@ function webpFacts(file: Buffer): { orientation: number; animated: boolean } {
 const KEPT_JPEG_MARKERS = new Set([0xe0, 0xe2, 0xee]);
 const DROPPED_PNG_CHUNKS = new Set(["eXIf", "tEXt", "zTXt", "iTXt", "tIME"]);
 
-export function stripImageMetadata(file: Buffer): Buffer {
+function stripImageMetadata(file: Buffer): Buffer {
   if (file[0] === 0xff && file[1] === 0xd8) return stripJpegMetadata(file);
   if (file.length >= 8 && file.subarray(0, 8).equals(PNG_SIGNATURE)) return stripPngMetadata(file);
   return file;
@@ -467,10 +467,6 @@ export function sipsImageCodec(options: SipsCodecOptions = {}): ImageCodec {
       ),
   };
 }
-
-export type PreparedImage =
-  | { readonly kind: "image"; readonly image: FittedImage }
-  | { readonly kind: "problem"; readonly message: string };
 
 function problemMessage(name: string, error: ImageFitError): string {
   if (error.reason === "unsupported") return sourceText("error.attachment.imageUnsupported", { name });

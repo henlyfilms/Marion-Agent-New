@@ -4,7 +4,7 @@ import { dirname, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { isMissingFileError } from "../src/backend/file-errors";
-import { developmentUserDataName } from "../src/main/development-profile";
+import { developmentFilesHome, developmentUserDataName } from "../src/main/development-profile";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { readScriptArguments } from "./script-arguments";
 import { cleanupSeedOwnedTransfers, isDevelopmentProfileActive } from "./seed-dev-state";
@@ -61,7 +61,9 @@ async function resetDevelopmentState(
 
   for (const statePath of existingPaths) {
     beforeDelete(statePath);
-    await cleanupSeedOwnedTransfers(statePath, homeDirectory);
+    const filesHome = developmentFilesHome(statePath);
+    await cleanupSeedOwnedTransfers(statePath, [filesHome, homeDirectory]);
+    await rm(filesHome, { force: true, maxRetries: 3, recursive: true, retryDelay: 100 });
     await rm(statePath, { force: true, maxRetries: 3, recursive: true, retryDelay: 100 });
   }
 

@@ -85,7 +85,8 @@ interface ProviderModelPickerProps {
   label?: string;
   icon?: JSX.Element;
   reasoningEffort?: AgentReasoningEffort | undefined;
-  hideTriggerEffort?: boolean | undefined;
+  separateEffortControl?: boolean | undefined;
+  defaultModels?: Partial<Record<AgentProviderId, AgentModelId>> | undefined;
   onReasoningEffortChange?: ((effort: AgentReasoningEffort) => void) | undefined;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
@@ -657,7 +658,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               }}
             </For>
             <SwapLabel class="provider-model-trigger-name" text={triggerShownName()} motion={TRIGGER_SWAP} />
-            <Show when={!props.hideTriggerEffort && triggerEffort()}>
+            <Show when={!props.separateEffortControl && triggerEffort()}>
               {(effort) => (
                 <span class="provider-model-trigger-effort">
                   <SwapLabel text={effort()} motion={TRIGGER_SWAP} />
@@ -887,7 +888,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                             type="button"
                             class={["provider-model-option", { "provider-model-option-selected": isSelected() }]}
                             aria-label={spentLabel(
-                              model.id === railDefaultModel(provider)
+                              model.id === railDefaultModel(provider, props.defaultModels)
                                 ? t("provider.picker.defaultModelLabel", { name: label() })
                                 : label(),
                               spentWindow(provider, accountId(), model.id),
@@ -908,7 +909,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                               <Show when={model.listing === "new"}>
                                 <small>{t("provider.model.new")}</small>
                               </Show>
-                              <Show when={model.id === railDefaultModel(provider)}>
+                              <Show when={model.id === railDefaultModel(provider, props.defaultModels)}>
                                 <small>{t("provider.model.default")}</small>
                               </Show>
                             </span>
@@ -937,7 +938,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                 const effortModel = createMemo(() => {
                   if (ownsSelection()) return selected();
                   const list = main().filter(modelEnabled);
-                  return list.find((model) => model.id === railDefaultModel(provider)) ?? list[0];
+                  return list.find((model) => model.id === railDefaultModel(provider, props.defaultModels)) ?? list[0];
                 });
                 const effortOption = () => (ownsSelection() ? selectedModel() : pickerModelOption(effortModel()));
                 const effortLimit = () => {
@@ -1252,7 +1253,12 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                         </Show>
                       </Show>
                     </div>
-                    <Show when={effortOptions().length > 0}>
+                    <Show
+                      when={
+                        effortOptions().length > 0 &&
+                        !(props.separateEffortControl && ownsSelection() && !effortModel()?.variants.length)
+                      }
+                    >
                       <div class="provider-model-effort">
                         <span>{t("provider.picker.effort")}</span>
                         <Select<EffortChoice>
@@ -1371,8 +1377,12 @@ function railName(rail: RailId, t: AppTranslate): string {
   return rail === CUSTOM_RAIL ? t("provider.picker.custom") : agentProviderName(rail);
 }
 
-function railDefaultModel(rail: RailId): AgentModelId | null {
-  return rail === CUSTOM_RAIL ? null : defaultProviderModel(rail);
+function railDefaultModel(
+  rail: RailId,
+  defaults: Partial<Record<AgentProviderId, AgentModelId>> | undefined,
+): AgentModelId | null {
+  if (rail === CUSTOM_RAIL) return null;
+  return defaults?.[rail] ?? defaultProviderModel(rail);
 }
 
 function providerSummary(provider: AgentProviderId, status: AgentProviderStatus, text: PickerText): string {

@@ -1,4 +1,4 @@
-import type { Mission, MissionEndedState, MissionState } from "@marion/contracts/ipc";
+import type { Mission, MissionEndedState, MissionMessageKind, MissionState } from "@marion/contracts/ipc";
 import type { TaskListItem } from "../conversation/TaskList";
 
 export const MISSION_STATE_LABEL = {
@@ -18,6 +18,14 @@ export const MISSION_ENDED_TEXT = {
   "out-of-time": "mission.ended.outOfTime",
   "out-of-budget": "mission.ended.outOfBudget",
 } as const satisfies Record<MissionEndedState, string>;
+
+export const MISSION_MARKER_LABELS = {
+  start: "mission.marker.start",
+  continue: "mission.marker.continue",
+  reason: "mission.marker.reason",
+  report: "mission.marker.report",
+  answer: "mission.marker.answer",
+} as const satisfies Record<MissionMessageKind, string>;
 
 export const MISSION_STATE_TONE = {
   draft: "outline",

@@ -32,6 +32,7 @@ export function SidebarSectionEditor() {
         value={editor()?.name ?? ""}
         onValueChange={updateSectionEditorName}
         maxlength={INPUT_LIMITS.sidebarSectionName}
+        placeholder={t("sidebar.section.namePlaceholder")}
         aria-label={
           editor()?.target.kind === "rename" ? t("sidebar.section.renameLabel") : t("sidebar.section.newNameLabel")
         }

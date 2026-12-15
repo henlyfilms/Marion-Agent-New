@@ -10,7 +10,7 @@ import {
   resolveAgentCompaction,
 } from "@marion/contracts/ipc";
 import type { AppTextKey } from "@marion/i18n";
-import { SliderField, Text } from "@marion/ui";
+import { Button, SliderField, Text } from "@marion/ui";
 import { createSignal, For, Show } from "solid-js";
 import { RadioGroup } from "../../complex";
 import { useText } from "../../text";
@@ -43,6 +43,7 @@ export interface AgentCompactionControlProps {
 export function AgentCompactionControl(props: AgentCompactionControlProps) {
   const { t, format } = useText();
   const [draftTokens, setDraftTokens] = createSignal<number | null>(null);
+  const [details, setDetails] = createSignal(false);
   const choice = (): CompactionChoice => props.value?.mode ?? "role";
   const resolved = () => resolveAgentCompaction({ compaction: props.value, roleMode: props.roleMode });
   const customTokens = () =>
@@ -116,14 +117,29 @@ export function AgentCompactionControl(props: AgentCompactionControlProps) {
         <Text as="p" variant="caption" tone="secondary">
           {presetDescription()}
         </Text>
-        <Show when={props.provider === "claude"}>
+        <Text as="p" variant="caption" tone="secondary">
+          {t("agentSettings.compaction.summary")}{" "}
+          <Button
+            type="button"
+            size="sm"
+            variant="link"
+            class="agent-compaction-more"
+            aria-expanded={details() ? "true" : "false"}
+            onClick={() => setDetails(!details())}
+          >
+            {details() ? t("agentSettings.compaction.showLess") : t("agentSettings.compaction.learnMore")}
+          </Button>
+        </Text>
+        <Show when={details()}>
+          <Show when={props.provider === "claude"}>
+            <Text as="p" variant="caption" tone="secondary">
+              {t("agentSettings.compaction.claudeNote")}
+            </Text>
+          </Show>
           <Text as="p" variant="caption" tone="secondary">
-            {t("agentSettings.compaction.claudeNote")}
+            {t("agentSettings.compaction.repeats")}
           </Text>
         </Show>
-        <Text as="p" variant="caption" tone="secondary">
-          {t("agentSettings.compaction.repeats")}
-        </Text>
       </div>
     </>
   );

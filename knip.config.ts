@@ -11,21 +11,11 @@ const config: KnipConfig = {
   includeEntryExports: true,
   ignore: ["tools/**/fixtures/**", "marion-code/**"],
   ignoreIssues: {
-    "relay/src/worker.ts": ["exports", "types"],
+    "relay/src/worker.ts": ["exports"],
     "src/phone/electron-shim.ts": ["exports"],
     "scripts/provider-live/e2e.config.ts": ["exports"],
     "tools/vitest/hermetic-global-setup.ts": ["exports"],
     "src/backend/migrations/[0-9]*.ts": ["exports"],
-    "packages/contracts/src/team-protocol/webhook-tests-v1.ts": ["exports", "types"],
-    "packages/contracts/src/ipc-approvals.ts": ["exports", "types"],
-    "packages/contracts/src/ipc-learning.ts": ["exports", "types"],
-    "src/main/host-events-service.ts": ["exports", "types"],
-    "src/main/marion-import/*.ts": ["exports", "types"],
-    "src/backend/learning/*.ts": ["exports", "types"],
-    "src/backend/agent/approval-automation.ts": ["exports", "types"],
-    "src/backend/agent/attention-registry.ts": ["exports", "types"],
-    "src/backend/agent/learning-tools.ts": ["exports", "types"],
-    "src/backend/agent/quota-fallback.ts": ["exports", "types"],
   },
   ignoreBinaries: [
     "xterm",
@@ -47,6 +37,8 @@ const config: KnipConfig = {
     "ffmpeg",
     "gdbus",
     "import",
+    "agy",
+    "sips",
   ],
   workspaces: {
     ".": {

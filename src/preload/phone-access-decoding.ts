@@ -8,6 +8,7 @@ import {
   type PhoneAlertKind,
   type PhoneAlertSettings,
   type PhonePushKey,
+  type PhoneShortCode,
   type UrgentAlertReport,
 } from "@marion/contracts/ipc";
 import {
@@ -32,15 +33,22 @@ function httpsUrlOrNull(value: unknown): string | null {
   return value;
 }
 
+function decodeShortCode(value: unknown): PhoneShortCode {
+  if (!isDynamicRecord(value) || !isString(value.code) || !/^\d{8}$/u.test(value.code))
+    throw new Error("Invalid phone pairing code.");
+  if (!isNonNegativeInteger(value.expiresAt)) throw new Error("Invalid phone pairing code.");
+  return { code: value.code, expiresAt: value.expiresAt };
+}
+
 export function decodePhoneAccessStatus(value: unknown): PhoneAccessStatus {
   if (!isDynamicRecord(value)) throw new Error("Invalid phone access status.");
-  const { enabled, serving, tailscale, url, pairingUrl, connectedDevices, pushDevices } = value;
+  const { enabled, serving, tailscale, url, pairingUrl, connectedDevices, pushDevices, shortCode } = value;
   if (!isBoolean(enabled) || !isBoolean(serving)) throw new Error("Invalid phone access status.");
   if (!isOneOf(PHONE_ACCESS_TAILSCALE_STATES, tailscale)) throw new Error("Invalid phone access Tailscale state.");
   if (typeof connectedDevices !== "number" || !Number.isInteger(connectedDevices) || connectedDevices < 0)
     throw new Error("Invalid phone access device count.");
   if (!isNonNegativeInteger(pushDevices)) throw new Error("Invalid phone access device count.");
-  return {
+  const status: PhoneAccessStatus = {
     enabled,
     serving,
     tailscale,
@@ -49,6 +57,8 @@ export function decodePhoneAccessStatus(value: unknown): PhoneAccessStatus {
     connectedDevices,
     pushDevices,
   };
+  if (shortCode !== undefined) status.shortCode = decodeShortCode(shortCode);
+  return status;
 }
 
 function settingsFailure(): Error {

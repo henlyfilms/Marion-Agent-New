@@ -88,12 +88,24 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
             checked={preference().shown}
             onChange={(shown) => setAgentDockPreference({ shown })}
             label={i18n.t("settings.agentDock.show.title")}
-            description={i18n.t("settings.agentDock.show.description")}
+            description={i18n.t(
+              preference().shown ? "settings.agentDock.show.description" : "settings.agentDock.show.offDescription",
+            )}
           />
-          <Item data-settings-row="settings.agentDock.placement.title" class="settings-modal-row">
+          <Item
+            data-settings-row="settings.agentDock.placement.title"
+            data-disabled={disabledMark(!preference().shown)}
+            class="settings-modal-row"
+          >
             <ItemContent>
               <ItemTitle>{i18n.t("settings.agentDock.placement.title")}</ItemTitle>
-              <ItemDescription>{i18n.t("settings.agentDock.placement.description")}</ItemDescription>
+              <ItemDescription>
+                {i18n.t(
+                  preference().shown && !aboveApps()
+                    ? "settings.agentDock.placement.windowDescription"
+                    : "settings.agentDock.placement.description",
+                )}
+              </ItemDescription>
             </ItemContent>
             <ItemActions>
               <ChoiceSelect
@@ -121,7 +133,11 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
             }}
             onRestart={() => agentDockPort().agentDock.setXWayland({ enabled: true })}
           />
-          <Item data-settings-row="settings.agentDock.display.title" class="settings-modal-row">
+          <Item
+            data-settings-row="settings.agentDock.display.title"
+            data-disabled={disabledMark(!aboveApps())}
+            class="settings-modal-row"
+          >
             <ItemContent>
               <ItemTitle>{i18n.t("settings.agentDock.display.title")}</ItemTitle>
               <ItemDescription>{i18n.t("settings.agentDock.display.description")}</ItemDescription>
@@ -135,7 +151,11 @@ export function SettingsAgentDockTab(props: { model: AgentDockSettingsModel; sel
               />
             </ItemActions>
           </Item>
-          <Item data-settings-row="settings.agentDock.edge.title" class="settings-modal-row">
+          <Item
+            data-settings-row="settings.agentDock.edge.title"
+            data-disabled={disabledMark(!aboveApps())}
+            class="settings-modal-row"
+          >
             <ItemContent>
               <ItemTitle>{i18n.t("settings.agentDock.edge.title")}</ItemTitle>
               <ItemDescription>{i18n.t("settings.agentDock.edge.description")}</ItemDescription>
@@ -243,7 +263,7 @@ function DockAgentRow(props: {
 }): JSX.Element {
   const titleId = createUniqueId();
   return (
-    <Item>
+    <Item class="settings-modal-row" data-disabled={disabledMark(props.disabled)}>
       <ItemMedia class="settings-agent-dock-avatar" aria-hidden="true">
         <AgentAvatar agent={props.agent} motion="idle" />
       </ItemMedia>
@@ -287,6 +307,10 @@ function ChoiceSelect<T extends string>(props: {
       <SelectContent mount={props.mount} />
     </Select>
   );
+}
+
+function disabledMark(disabled: boolean): "" | undefined {
+  return disabled ? "" : undefined;
 }
 
 function displayKey(display: AgentDockDisplay): string {

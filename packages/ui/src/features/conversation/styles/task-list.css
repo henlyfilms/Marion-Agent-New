@@ -166,7 +166,7 @@
   padding: var(--marion-space-0-5) 0;
   filter: blur(var(--task-list-blur));
   opacity: 0;
-  transform: translateY(calc(-1 * var(--marion-space-1))) scale(0.98);
+  transform: translateY(calc(-1 * var(--marion-space-1)));
   transform-origin: left top;
   transition:
     opacity var(--task-list-close) var(--task-list-close-ease),

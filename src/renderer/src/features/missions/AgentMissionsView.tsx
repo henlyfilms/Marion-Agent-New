@@ -53,8 +53,8 @@ export function AgentMissionsView(props: AgentMissionsViewProps) {
             error={props.store.error()}
             editing={editing()}
             onEdit={edit}
-            onSave={(mission, draft) => {
-              void props.store.save(mission, draft).then((saved) => {
+            onSave={(mission, draft, start) => {
+              void props.store.save(mission, draft, start).then((saved) => {
                 if (saved) setEditing(null);
               });
             }}

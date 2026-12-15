@@ -130,7 +130,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { useText } from "../../text";
+import { currentText, useText } from "../../text";
 import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
 import { BERRY_SHAPE_LABEL_KEYS } from "../agents/berry-shape-labels";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
@@ -166,6 +166,7 @@ export interface AgentRuntimeDefaultsView {
   effortSource: AgentEffortSource;
   defaultModelName: string;
   defaultEffortName: string;
+  defaultModels?: Partial<Record<AgentProviderId, AgentModelId>> | undefined;
 }
 
 export interface AgentSettingsPanelProps {
@@ -854,8 +855,21 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       state.runtime.model = settings.model;
       state.runtime.reasoningEffort = settings.reasoningEffort;
     });
+    const previousAccountId = agentNextProviderAccountId(props.agent) ?? null;
+    const followedDefault = props.runtimeDefaults?.followsDefaultModel === true;
     const updates = accountId === undefined ? settings : { ...settings, providerAccountId: accountId };
-    if (await saveRuntimeSettings(settings, updates, agentId)) return;
+    if (await saveRuntimeSettings(settings, updates, agentId)) {
+      if (previous.provider === settings.provider && previous.model === settings.model) return;
+      announceModelChange(modelLabelOrId(nextModel, option.name), () => {
+        if (props.agent.id !== agentId) return;
+        if (followedDefault) {
+          void useDefaults({ followsDefaultModel: true });
+          return;
+        }
+        void selectModel(previous.model, previous.provider, previousAccountId, previous.reasoningEffort);
+      });
+      return;
+    }
     if (props.agent.id !== agentId || !sameRuntimeSettings(draft.runtime, settings)) return;
     setDraft((state) => {
       state.runtime.provider = previous.provider;
@@ -1505,6 +1519,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                     void selectModel(nextModel, provider, accountId, effort)
                   }
                   reasoningEffort={draft.runtime.reasoningEffort}
+                  defaultModels={props.runtimeDefaults?.defaultModels}
                   onReasoningEffortChange={(effort) => {
                     if (effort !== draft.runtime.reasoningEffort) void selectReasoning(effort);
                   }}
@@ -1988,6 +2003,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       {props.children}
     </SettingsPanel>
   );
+}
+
+function announceModelChange(modelName: string, undo: () => void): void {
+  const { t } = currentText();
+  toast.success(t("agentSettings.runtime.modelChanged", { model: modelName }), {
+    action: { label: t("agentSettings.runtime.undoModelChange"), onClick: undo },
+  });
 }
 
 export function breakablePath(path: string) {

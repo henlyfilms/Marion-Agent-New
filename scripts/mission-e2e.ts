@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentEvent, Mission, MissionAlert } from "@marion/contracts/ipc";
+import type { AgentEvent, ConversationMessage, Mission, MissionAlert } from "@marion/contracts/ipc";
 import type { MissionClock } from "../src/backend/missions/mission-runner";
 import { browser, OFF_PROVIDERS, PRIMARY, prepareFolders, waitFor } from "./teammate-reply-fakes";
 
@@ -16,13 +16,15 @@ process.env.CODEX_HOME = join(home, ".codex");
 process.env.MARION_CODEX_PATH = fakeCodex;
 
 interface MissionCall {
-  tool: "mission_get" | "mission_close_criterion" | "mission_progress" | "mission_block";
+  tool: "mission_get" | "mission_close_criterion" | "mission_progress" | "mission_block" | "ask";
   arguments: Record<string, string>;
 }
 
 interface MissionStep {
   calls?: MissionCall[];
   reply?: string;
+  limitOnce?: boolean;
+  planBump?: number;
 }
 
 const FAKE_CODEX = `#!/usr/bin/env node
@@ -33,7 +35,6 @@ const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", f
 let buffer = "";
 let threads = 0;
 let turns = 0;
-const totals = new Map();
 const waiting = new Map();
 process.stdout.on("error", (error) => { if (error.code === "EPIPE") process.exit(0); throw error; });
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
@@ -47,18 +48,40 @@ const step = (text) => {
   writeFileSync(DIR + "/counts.json", JSON.stringify(counts));
   const steps = JSON.parse(readFileSync(DIR + "/script.json", "utf8"))[key] ?? [];
   const chosen = steps[Math.min(index, steps.length - 1)] ?? { reply: "Working." };
+  const limitFlag = DIR + "/limited-" + key + "-" + index;
+  if (chosen.limitOnce && !existsSync(limitFlag)) {
+    writeFileSync(limitFlag, "1");
+    counts[key] = index;
+    writeFileSync(DIR + "/counts.json", JSON.stringify(counts));
+    writeFileSync(DIR + "/limited-until", String(Date.now() + 2500));
+    return { key, index, limited: true };
+  }
   const open = [...text.matchAll(/- \\[open\\] (c-[0-9a-f]+):/g)].map((match) => match[1]);
   const calls = (chosen.calls ?? []).map((call) => ({
     ...call,
     arguments: Object.fromEntries(Object.entries(call.arguments || {}).map(([name, value]) => [name, value === "$OPEN" ? open[0] : value])),
   }));
-  return { key, index, reply: chosen.reply, calls };
+  return { key, index, reply: chosen.reply, calls, planBump: chosen.planBump ?? 0 };
+};
+const limitedUntil = () => existsSync(DIR + "/limited-until") ? Number(readFileSync(DIR + "/limited-until", "utf8")) : 0;
+const planUsed = () => existsSync(DIR + "/plan-used") ? Number(readFileSync(DIR + "/plan-used", "utf8")) : 10;
+const rateLimits = () => {
+  const until = limitedUntil();
+  const spent = until > Date.now();
+  const primary = { usedPercent: spent ? 100 : planUsed(), windowDurationMins: 300, resetsAt: Math.ceil((spent ? until : Date.now() + 3600000) / 1000) };
+  return { rateLimits: { limitId: "codex", primary, secondary: null }, rateLimitsByLimitId: null };
 };
 const finish = (turn) => {
   const { threadId, turnId } = turn;
-  const total = (totals.get(threadId) ?? 0) + 1500;
-  totals.set(threadId, total);
+  const saved = existsSync(DIR + "/totals.json") ? JSON.parse(readFileSync(DIR + "/totals.json", "utf8")) : {};
+  const total = (saved[threadId] ?? 0) + 1500;
+  saved[threadId] = total;
+  writeFileSync(DIR + "/totals.json", JSON.stringify(saved));
   write({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: { total: { inputTokens: total - total / 5, cachedInputTokens: 0, outputTokens: total / 5, totalTokens: total }, last: { inputTokens: 1200, cachedInputTokens: 0, outputTokens: 300, totalTokens: 1500 }, modelContextWindow: 200000 } } });
+  if (turn.planBump) {
+    writeFileSync(DIR + "/plan-used", String(planUsed() + turn.planBump));
+    write({ method: "account/rateLimits/updated", params: rateLimits() });
+  }
   const item = { type: "agentMessage", id: "message-" + turnId, text: turn.reply ?? "Working.", phase: "final_answer" };
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
@@ -69,6 +92,11 @@ const callNext = (turn) => {
   if (!call) return setTimeout(() => finish(turn), 20);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
   waiting.set(id, turn);
+  if (call.tool === "ask") {
+    log({ turnId: turn.turnId, asked: id });
+    const questions = [{ id: "pick", header: "Pick", question: call.arguments.question || "Which one?", options: [{ label: "Yes", description: "Do it" }, { label: "No", description: "Do not do it" }] }];
+    return write({ id, method: "item/tool/call", params: { threadId: turn.threadId, turnId: turn.turnId, callId: "call-" + id, namespace: "marion", tool: "ask_user", arguments: { questions } } });
+  }
   write({ id, method: "item/tool/call", params: { threadId: turn.threadId, turnId: turn.turnId, callId: "call-" + id, namespace: "marion", tool: call.tool, arguments: call.arguments || {} } });
 };
 const answer = (message) => {
@@ -76,7 +104,7 @@ const answer = (message) => {
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
+    case "account/rateLimits/read": return write({ id: message.id, result: rateLimits() });
     case "model/list": return write({ id: message.id, result: { data: [{ model: ${JSON.stringify(PRIMARY)}, displayName: "Primary" }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
@@ -94,6 +122,15 @@ const answer = (message) => {
       log({ turnId, key: turn.key, index: turn.index, started: true, text });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (turn.planBump) write({ method: "account/rateLimits/updated", params: rateLimits() });
+      if (turn.limited) {
+        const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+        log({ turnId, key: turn.key, limited: true });
+        return setTimeout(() => {
+          write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
+          write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
+        }, 20);
+      }
       return callNext(turn);
     }
     case "turn/interrupt": {
@@ -162,6 +199,10 @@ class FakeClock implements MissionClock {
   }
 }
 
+const PROMPT_LIMIT_MS = 1_500;
+const RESET_WAIT_MS = 60_000;
+const MISSION_TEXT = /^Marion Agent mission/;
+
 const report: {
   checks: Array<{ name: string; detail?: unknown }>;
   passed: boolean;
@@ -187,6 +228,7 @@ function open() {
     preferredProvider: "codex",
     offProviders: OFF_PROVIDERS,
     missionClock: clock,
+    promptAnswerLimitMs: PROMPT_LIMIT_MS,
   });
   agents.on("event", (event: AgentEvent) => {
     if (event.type === "mission-alert") alerts.push(event.alert);
@@ -226,6 +268,30 @@ async function restart(): Promise<void> {
 }
 
 const hour = 60 * 60_000;
+
+function awake(): boolean {
+  return agents.hasActiveWork().includes("overnight-mission");
+}
+
+function storedMessage(messageId: string): { itemType: string | null; message: ConversationMessage } | null {
+  const row = opened.database.connection
+    .prepare("SELECT item_type, message_json FROM projection_thread_messages WHERE message_id = ?")
+    .get(messageId);
+  if (!row || typeof row.message_json !== "string") return null;
+  return {
+    itemType: typeof row.item_type === "string" ? row.item_type : null,
+    message: JSON.parse(row.message_json),
+  };
+}
+
+async function missionTurnMessages(agentId: string): Promise<ConversationMessage[]> {
+  const conversation = await runCauseEffect(agents.readConversation(agentId));
+  return conversation.messages.filter((message) => message.author === "user" && MISSION_TEXT.test(message.text));
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((done) => setTimeout(done, ms));
+}
 
 try {
   await runCauseEffect(agents.initialize());
@@ -333,8 +399,38 @@ try {
   await waitFor("the Lead to be idle", () => idle(lead.id));
   await new Promise((done) => setTimeout(done, 300));
   assert.equal(mission(lead.id, created.id).turns, done.turns, "A done mission starts no more turns.");
+  assert.ok(!awake(), "A done mission lets the Mac sleep.");
   check("The owner answers the block, the Lead closes the last criterion, and the mission is done", {
     turns: done.turns,
+  });
+
+  const turnMessages = await missionTurnMessages(lead.id);
+  assert.ok(turnMessages.length >= done.turns, "Each mission turn has a message in the chat.");
+  assert.equal(new Set(turnMessages.map((message) => message.id)).size, turnMessages.length);
+  for (const message of turnMessages) {
+    assert.equal(message.mission?.missionId, created.id, "A mission turn message carries the mission mark.");
+    assert.equal(message.itemType, "mission", "A mission turn message is not a plain owner message.");
+  }
+  const kinds = new Set<string>(turnMessages.flatMap((message) => (message.mission ? [message.mission.kind] : [])));
+  for (const kind of ["start", "continue", "reason", "answer"]) assert.ok(kinds.has(kind), `A ${kind} mark.`);
+  const ownerMessages = (await runCauseEffect(agents.readConversation(lead.id))).messages.filter(
+    (message) => message.author === "user" && message.mission === undefined,
+  );
+  assert.ok(
+    ownerMessages.every((message) => !message.text.includes("Acceptance criteria")),
+    "No owner message in the chat holds the mission instructions.",
+  );
+  await restart();
+  const storedMarks = turnMessages.map((message) => storedMessage(message.id));
+  assert.ok(
+    storedMarks.every((stored) => stored?.itemType === "mission" && stored.message.mission?.missionId === created.id),
+    "The stored chat messages keep the mission mark after a restart.",
+  );
+  const search = opened.database.searchConversationMessages("acceptance criteria", lead.id);
+  assert.equal(search.total, 0, "Chat search does not show mission instructions.");
+  check("Mission turns carry a typed mark, stay marked after a restart, and stay out of the owner's chat and search", {
+    marks: [...kinds],
+    messages: turnMessages.length,
   });
 
   script.late = [{ reply: "Looking around." }, { reply: "Final report: nothing is done, the build is open." }];
@@ -407,6 +503,199 @@ try {
   await restart();
   assert.equal(mission(lead.id, paused.id).state, "stopped", "A stopped mission stays stopped after a restart.");
   check("The owner pauses and stops a mission; a paused mission starts no turn");
+
+  const progress: MissionCall = { tool: "mission_progress", arguments: { note: "Rewrote one page." } };
+  script.percent = [
+    { planBump: 3, calls: [progress], reply: "Started the docs." },
+    { planBump: 3, calls: [progress], reply: "More docs." },
+    { planBump: 3, calls: [progress], reply: "Even more docs." },
+    { planBump: 3, calls: [progress], reply: "Still more docs." },
+    { reply: "Final report: the plan share is used." },
+  ];
+  writeScript();
+  const percent = await runCauseEffect(
+    agents.missions.create({
+      agentId: lead.id,
+      objective: "Rewrite the docs. SCRIPT:percent",
+      criteria: ["The docs are rewritten"],
+      deadline: new Date(clock.now() + 4 * hour).toISOString(),
+      budget: { kind: "plan-percent", limit: 5 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: percent.id, action: "start" }));
+  let percentEnded: Mission | null = null;
+  for (let step = 0; step < 6 && !percentEnded; step++) {
+    clock.advance(15 * 60_000);
+    percentEnded = await waitFor("the next plan-percent turn", () => {
+      const item = mission(lead.id, percent.id);
+      if (["out-of-budget", "out-of-time", "done", "blocked"].includes(item.state)) return item;
+      return item.turns > step ? true : null;
+    }).then((value) => (value === true ? null : value));
+  }
+  assert.ok(percentEnded, "The plan-percent mission ends.");
+  assert.equal(percentEnded.state, "out-of-budget", "A used plan share ends the mission.");
+  assert.ok(
+    percentEnded.spent.planPercent >= 5,
+    `The mission counts the plan share: ${percentEnded.spent.planPercent}`,
+  );
+  assert.ok(!awake(), "An ended mission lets the Mac sleep.");
+  check("A plan-percent budget counts the plan share of each turn and ends with a final report", {
+    turns: percentEnded.turns,
+    planPercent: percentEnded.spent.planPercent,
+  });
+
+  script.hold = [
+    { limitOnce: true, reply: "This turn runs after the reset." },
+    { reply: "Still working after the reset." },
+  ];
+  writeScript();
+  const night = await runCauseEffect(
+    agents.createAgent({
+      name: "Night",
+      description: "Works while the owner sleeps.",
+      avatarSeed: "night",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor("the Night chat turn to end", () => idle(night.id));
+  await runCauseEffect(agents.updateAgent({ agentId: night.id, failoverPolicy: "inherit" }));
+  const held = await runCauseEffect(
+    agents.missions.create({
+      agentId: night.id,
+      objective: "Clean the inbox. SCRIPT:hold",
+      criteria: ["The inbox is empty"],
+      deadline: new Date(clock.now() + 4 * hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: held.id, action: "start" }));
+  await waitFor("the usage limit to hold the mission turn", () =>
+    agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === night.id) ? true : null,
+  );
+  const whileHeld = mission(night.id, held.id);
+  assert.equal(whileHeld.state, "running", "A usage limit does not end or block the mission.");
+  assert.equal(whileHeld.turns, 0, "The held turn is not counted as done.");
+  assert.ok(awake(), "A mission that waits for the reset keeps the Mac awake.");
+  const afterReset = await waitFor(
+    "the held turn to run after the reset",
+    () => {
+      const item = mission(night.id, held.id);
+      return item.turns >= 1 ? item : null;
+    },
+    RESET_WAIT_MS,
+  );
+  assert.equal(afterReset.state, "running");
+  const heldTurns = (await missionTurnMessages(night.id)).filter((message) => message.mission?.missionId === held.id);
+  assert.equal(heldTurns.length, 1, "The held turn runs again in the same message, no turn is lost or doubled.");
+  assert.equal(heldTurns[0]?.mission?.kind, "start");
+  check("Failover hold: a mission turn at a usage limit waits for the reset and then goes on by itself", {
+    turns: afterReset.turns,
+  });
+  const nightPause = await runCauseEffect(agents.missions.act({ missionId: held.id, action: "pause" }));
+  assert.equal(nightPause.state, "paused");
+  assert.ok(!awake(), "A paused mission lets the Mac sleep.");
+  await runCauseEffect(agents.missions.act({ missionId: held.id, action: "stop" }));
+  check("Keep-awake is off while a mission is paused, blocked or done");
+
+  script.cancel = [{ limitOnce: true, reply: "This turn should not run." }, { reply: "Working again." }];
+  writeScript();
+  await waitFor("the Night agent to be idle before the cancel", () => idle(night.id));
+  const canceling = await runCauseEffect(
+    agents.missions.create({
+      agentId: night.id,
+      objective: "Sort the photos. SCRIPT:cancel",
+      criteria: ["The photos are sorted"],
+      deadline: new Date(clock.now() + 4 * hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: canceling.id, action: "start" }));
+  const queuedTurn = await waitFor(
+    "the mission turn to wait in the queue",
+    () =>
+      agents
+        .listQueue(night.id)
+        .deliveries.find((delivery) => delivery.status === "queued" && delivery.mission?.missionId === canceling.id) ??
+      null,
+  );
+  assert.equal(queuedTurn.mission?.kind, "start", "The queued mission turn carries its typed mark.");
+  await runCauseEffect(agents.cancelQueuedMessage(night.id, queuedTurn.id));
+  const canceled = await waitMission(
+    night.id,
+    canceling.id,
+    "the canceled mission to pause",
+    (item) => item.state === "paused",
+  );
+  assert.equal(canceled.turns, 0, "A canceled turn that never ran is not counted.");
+  clock.advance(30 * 60_000);
+  await sleep(300);
+  assert.equal(mission(night.id, canceling.id).state, "paused", "A canceled mission turn starts no new turn.");
+  assert.ok(
+    !agents
+      .listQueue(night.id)
+      .deliveries.some((delivery) => !ended(delivery.status) && delivery.mission?.missionId === canceling.id),
+    "No mission turn waits after the cancel.",
+  );
+  const resumed = await runCauseEffect(agents.missions.act({ missionId: canceling.id, action: "resume" }));
+  assert.equal(resumed.state, "running");
+  const resumedTurn = await waitFor(
+    "the resumed mission turn",
+    () =>
+      agents
+        .listQueue(night.id)
+        .deliveries.find((delivery) => !ended(delivery.status) && delivery.mission?.missionId === canceling.id) ?? null,
+  );
+  assert.equal(resumedTurn.mission?.kind, "continue", "Resume sends a new continue turn.");
+  await runCauseEffect(agents.missions.act({ missionId: canceling.id, action: "stop" }));
+  if (resumedTurn.status === "queued") await runCauseEffect(agents.cancelQueuedMessage(night.id, resumedTurn.id));
+  assert.equal(mission(night.id, canceling.id).state, "stopped", "A stopped mission stays stopped after a cancel.");
+  check("A canceled mission turn in the queue pauses the mission, and resume sends a new turn", {
+    turns: canceled.turns,
+  });
+
+  script.ask = [{ calls: [{ tool: "ask", arguments: { question: "Ship the build?" } }], reply: "Answered." }];
+  writeScript();
+  await waitFor("the Lead to be idle before the question", () => idle(lead.id));
+  const asking = await runCauseEffect(
+    agents.missions.create({
+      agentId: lead.id,
+      objective: "Ask before you ship. SCRIPT:ask",
+      criteria: ["The owner answered"],
+      deadline: new Date(clock.now() + 4 * hour).toISOString(),
+      budget: { kind: "tokens", limit: 10_000_000 },
+    }),
+  );
+  await runCauseEffect(agents.missions.act({ missionId: asking.id, action: "start" }));
+  const prompt = await waitFor(
+    "the mission question",
+    () => agents.getRuntimeSnapshot().pendingPrompts.find((item) => item.agentId === lead.id) ?? null,
+  );
+  assert.ok(agents.missions.ownsTurn(lead.id, prompt.turnId), "The question belongs to a mission turn.");
+  await sleep(PROMPT_LIMIT_MS * 3);
+  const stillOpen = agents.getRuntimeSnapshot().pendingPrompts.find((item) => item.requestId === prompt.requestId);
+  assert.ok(stillOpen, "A question in a mission turn does not expire after the answer limit.");
+  await runCauseEffect(agents.respondToPrompt({ requestId: prompt.requestId, answers: { pick: ["Yes"] } }));
+  await waitMission(lead.id, asking.id, "the asked turn to end", (item) => item.turns >= 1);
+  await runCauseEffect(agents.missions.act({ missionId: asking.id, action: "stop" }));
+  script["chat-ask"] = [{ calls: [{ tool: "ask", arguments: { question: "Lunch?" } }], reply: "Ok." }];
+  writeScript();
+  await waitFor("the Lead to be idle before the chat question", () => idle(lead.id));
+  await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Ask me. SCRIPT:chat-ask" }));
+  const chatPrompt = await waitFor(
+    "the chat question",
+    () => agents.getRuntimeSnapshot().pendingPrompts.find((item) => item.agentId === lead.id) ?? null,
+  );
+  assert.ok(!agents.missions.ownsTurn(lead.id, chatPrompt.turnId), "A chat question is not a mission question.");
+  await sleep(PROMPT_LIMIT_MS * 3);
+  const chatOpen = agents
+    .getRuntimeSnapshot()
+    .pendingPrompts.find((item) => item.requestId === chatPrompt.requestId && item.detached !== true);
+  assert.equal(chatOpen, undefined, "A chat question leaves the turn after the answer limit, as before.");
+  check("A question in a mission turn never expires; the owner answers it later", {
+    waitedMs: PROMPT_LIMIT_MS * 3,
+    detached: stillOpen.detached === true,
+  });
 
   report.passed = true;
 } catch (error) {

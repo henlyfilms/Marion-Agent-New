@@ -1,3 +1,4 @@
+import { modelLabelOrId } from "@marion/contracts/ipc";
 import {
   heatLevel,
   heatmapMonths,
@@ -200,9 +201,11 @@ export function ProfileActivity(props: {
   phase: ProfileActivityPhase;
   stats: ProfileStats | null;
   errorReference: string | null;
+  modelName?: ((provider: string, model: string) => string) | undefined;
   onRetry: () => void;
 }) {
   const { t } = useText();
+  const modelName = (provider: string, model: string) => props.modelName?.(provider, model) ?? modelLabelOrId(model);
   const dates = useProfileDates();
   const weekdayName = (weekday: number | null) => (weekday === null ? null : dates.weekday(weekday));
   return (
@@ -268,7 +271,7 @@ export function ProfileActivity(props: {
                       {(top) => (
                         <div>
                           <dt>{t("settings.profile.insights.model")}</dt>
-                          <dd>{top().model}</dd>
+                          <dd title={top().model}>{modelName(top().provider, top().model)}</dd>
                         </div>
                       )}
                     </Show>
@@ -312,7 +315,7 @@ export function ProfileActivity(props: {
                         <span class="profile-bar-label">
                           <UsageProviderMark provider={model().provider} />
                           <span class="profile-bar-name" title={model().model}>
-                            {model().model}
+                            {modelName(model().provider, model().model)}
                           </span>
                         </span>
                         <span class="profile-bar-track" aria-hidden="true">

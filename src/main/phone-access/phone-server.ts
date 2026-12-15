@@ -533,7 +533,7 @@ export class PhoneServer {
     response.writeHead(status, {
       "Content-Type": CONTENT_TYPES[".html"],
       "Cache-Control": "no-store",
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src '${PHONE_PAIRING_SCRIPT_HASH}'; form-action 'self'; base-uri 'none'`,
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; script-src '${PHONE_PAIRING_SCRIPT_HASH}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
     });

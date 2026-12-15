@@ -30,6 +30,12 @@
   animation: whats-new-sheet-out var(--marion-duration-dismiss) var(--marion-ease-dismiss) forwards;
 }
 
+.whats-new-backdrop[data-closed],
+.whats-new-dialog[data-closed] {
+  opacity: 0;
+  animation: none;
+}
+
 @keyframes whats-new-backdrop-in {
   from {
     opacity: 0;
@@ -45,7 +51,8 @@
 @keyframes whats-new-sheet-in {
   from {
     opacity: 0;
-    transform: translateY(28px) scale(0.965);
+    transform: translateY(12px);
+    filter: blur(var(--marion-pop-blur));
   }
 
   40% {
@@ -56,7 +63,7 @@
 @keyframes whats-new-sheet-out {
   to {
     opacity: 0;
-    transform: translateY(20px) scale(0.975);
+    transform: translateY(8px);
   }
 }
 

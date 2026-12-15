@@ -9,7 +9,7 @@ export interface MissionsStore {
   busyId: Accessor<string | null>;
   error: Accessor<string | null>;
   now: Accessor<number>;
-  save: (mission: Mission | null, draft: MissionDraft) => Promise<boolean>;
+  save: (mission: Mission | null, draft: MissionDraft, start: boolean) => Promise<boolean>;
   act: (mission: Mission, action: MissionAction) => Promise<void>;
   answer: (mission: Mission, answer: string) => Promise<void>;
   remove: (mission: Mission) => Promise<void>;
@@ -84,7 +84,7 @@ export function createMissionsStore(agentId: Accessor<string | null>): MissionsS
     error,
     now,
     clearError: () => setError(null),
-    save: async (mission, draft) => {
+    save: async (mission, draft, start) => {
       const id = agentId();
       if (!id) return false;
       const saved = await run(mission?.id ?? NEW_MISSION_BUSY, () =>
@@ -92,6 +92,8 @@ export function createMissionsStore(agentId: Accessor<string | null>): MissionsS
           ? api().update({ missionId: mission.id, ...draft })
           : api().create({ agentId: id, ...draft, criteria: draft.criteria.map((criterion) => criterion.text) }),
       );
+      if (saved && start && saved.state === "draft")
+        await run(saved.id, () => api().act({ missionId: saved.id, action: "start" }));
       return saved !== null;
     },
     act: async (mission, action) => {

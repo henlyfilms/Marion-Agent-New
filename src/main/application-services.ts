@@ -95,6 +95,7 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { spawnDockerCli } from "../backend/linux-computer/docker-cli";
 import { makeDockerRuntime } from "../backend/linux-computer/docker-runtime";
+import { logFailure } from "../backend/log-failures";
 import { MailboxStore } from "../backend/mailbox-store";
 import { MarionDatabase } from "../backend/marion-database";
 import { MarionStatsStore } from "../backend/marion-stats/marion-stats-store";
@@ -245,7 +246,12 @@ import { LibraryFoldersService } from "./library-folders-service";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
-import { LINUX_COMPUTER_SETTINGS_FILE, LinuxComputerService, linuxComputersStore } from "./linux-computer-service";
+import {
+  LINUX_COMPUTER_SETTINGS_FILE,
+  LinuxComputerService,
+  linuxComputerOwner,
+  linuxComputersStore,
+} from "./linux-computer-service";
 import { aboveAppsWindowKind, setAboveAppsXWayland, x11OverlaysShow } from "./linux-wayland-output";
 import { LocalRamGuard } from "./local-memory/local-ram-guard";
 import { memoryPressureReader } from "./local-memory/memory-pressure";
@@ -582,6 +588,7 @@ export interface ApplicationServiceContext {
   windows: MainWindowController;
   appIconPath: string;
   appVariant: AppVariant;
+  filesHome: string;
   systemTimezone: () => string;
   macHapticFeedback: MacHapticFeedback;
   teardown: TeardownRegistry;
@@ -726,6 +733,7 @@ export async function createApplicationServices({
   windows,
   appIconPath,
   appVariant,
+  filesHome,
   systemTimezone,
   macHapticFeedback,
   teardown,
@@ -904,7 +912,7 @@ export async function createApplicationServices({
   };
   const store = new AgentStore(
     app.getPath("userData"),
-    homedir(),
+    filesHome,
     new MarionDatabase(app.getPath("userData"), checkDatabaseIntegrityInHost),
     () => agentDefaults.get(),
   );
@@ -1570,7 +1578,9 @@ export async function createApplicationServices({
   if (process.platform === "win32") await Effect.runPromise(sweepProviderTemp(providerTempDirectory));
   const agentApiKeys = new AgentApiKeys(join(app.getPath("userData"), "agent-api-keys"), vault.items);
   await Effect.runPromise(agentApiKeys.registerSaved());
-  await Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore));
+  await Effect.runPromise(
+    agentApiKeys.syncVault().pipe(logFailure(logger, "The agent API keys did not sync with the vault.")),
+  );
   let workflowTriggers: WorkflowTriggers | null = null;
   const pluginCatalog = new PluginCatalogService({
     bundled: await Effect.runPromise(
@@ -1744,14 +1754,17 @@ export async function createApplicationServices({
   const linuxComputerSettings = linuxComputersStore(join(app.getPath("userData"), LINUX_COMPUTER_SETTINGS_FILE));
   await runCauseEffect(linuxComputerSettings.load());
   const dockerCli = spawnDockerCli();
+  const linuxComputerOwnerId = linuxComputerOwner(app.getPath("userData"));
   const linuxComputers: LinuxComputerService = new LinuxComputerService({
     settings: linuxComputerSettings,
+    owner: linuxComputerOwnerId,
     cli: dockerCli,
     image: LINUX_COMPUTER_IMAGE,
     imageSource: app.isPackaged ? join(process.resourcesPath, "desktop") : resolve(__dirname, "../../desktop"),
     runtime: makeDockerRuntime({
       cli: dockerCli,
       image: LINUX_COMPUTER_IMAGE,
+      owner: linuxComputerOwnerId,
       shareFolder: (agentId) => linuxComputers.shareFolder(agentId),
     }),
     agents: () => service.listAgents(),
@@ -2162,7 +2175,9 @@ export async function createApplicationServices({
             name: "generated-image.png",
             mimeType: "image/png",
           });
-          yield* mailbox.deleteStoredFile(attachmentId).pipe(Effect.ignore);
+          yield* mailbox
+            .deleteStoredFile(attachmentId)
+            .pipe(logFailure(logger, "A replaced generated picture was not deleted.", { attachmentId }));
           return stored.id;
         }).pipe(
           Effect.mapError((failure) => ({
@@ -2240,7 +2255,7 @@ export async function createApplicationServices({
     void Effect.runPromise(marionLife.recordDeletedAgent(snapshot, "sidebar"));
   });
   service.on("agentDeleting", (snapshot) => {
-    void Effect.runPromise(linuxComputers.agentDeleted(snapshot.agent.id));
+    void Effect.runPromise(linuxComputers.agentDeleted(snapshot.agent.id, snapshot.agent.name));
   });
   const claudeTurnStarts = new Map<string, number>();
   service.on("event", (event) => {
@@ -3107,7 +3122,10 @@ export async function createApplicationServices({
   const stopReleaseBuildWatcher = updaterEnabled
     ? startReleaseBuildWatcher({
         onChange: (build) => updater.setReleaseBuild(build),
-        onCompleted: () => void runCauseEffect(updater.checkForUpdates()).catch(() => undefined),
+        onCompleted: () =>
+          void runCauseEffect(updater.checkForUpdates()).catch((error: unknown) => {
+            logger.warn("The update check after a release build did not finish.", { error });
+          }),
       })
     : null;
   teardown.push(TEARDOWN_ORDER.updater, "the update service", () => {

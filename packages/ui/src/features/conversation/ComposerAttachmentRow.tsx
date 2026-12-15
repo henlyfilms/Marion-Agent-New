@@ -73,12 +73,10 @@ export function ComposerAttachmentRow(props: {
                     <img src={attachment.previewUrl ?? ""} alt="" />
                   </Button>
                 </Show>
-                <Show when={chip() === "file"}>
-                  <span class="composer-attachment-copy">
-                    <strong title={attachment.name}>{attachment.name}</strong>
-                    <small>{format.fileSize(attachment.size)}</small>
-                  </span>
-                </Show>
+                <span class="composer-attachment-copy">
+                  <strong title={attachment.name}>{attachment.name}</strong>
+                  <small>{format.fileSize(attachment.size)}</small>
+                </span>
                 <ImageRemoveButton
                   label={t("composer.attachment.remove", { name: attachment.name })}
                   disabled={props.removeDisabled === true}

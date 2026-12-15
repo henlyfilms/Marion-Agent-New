@@ -2,6 +2,7 @@ import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
 import { type AttachmentSummary, isAttachmentSummary } from "./ipc-attachments";
 import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
+import { isMissionMessageMark, type MissionMessageMark } from "./ipc-missions";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 import type { QueueEditRequest } from "./team-protocol/queue-edit-v1";
 
@@ -57,6 +58,7 @@ export interface QueueDelivery {
   editing?: boolean;
   expectsReply?: boolean;
   steerFallback?: QueueSteerFallback;
+  mission?: MissionMessageMark;
 }
 
 export function isQueuedAgentReply(delivery: QueueDelivery): boolean {
@@ -100,7 +102,8 @@ export function isQueueDelivery(value: unknown): value is QueueDelivery {
     isBoundedString(value.createdAt, 160) &&
     (value.editing === undefined || isBoolean(value.editing)) &&
     (value.expectsReply === undefined || isBoolean(value.expectsReply)) &&
-    (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback))
+    (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
+    (value.mission === undefined || isMissionMessageMark(value.mission))
   );
 }
 

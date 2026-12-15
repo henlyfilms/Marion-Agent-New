@@ -27,7 +27,7 @@
 
 .voice-button:active,
 .voice-button-active:active {
-  transform: scale(0.97);
+  opacity: var(--marion-press-opacity);
 }
 
 .provider-model-search {

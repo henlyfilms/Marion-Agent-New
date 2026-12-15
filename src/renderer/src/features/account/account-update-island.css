@@ -292,7 +292,7 @@
 }
 
 .account-update-island__action.ui-button:active:not(:disabled):not([data-disabled]) {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 @media (hover: hover) and (pointer: fine) {

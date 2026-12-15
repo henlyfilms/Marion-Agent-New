@@ -69,7 +69,7 @@ export function BuilderLocationSelect(props: BuilderLocationSelectProps) {
           {(state) => (
             <span class="builder-location-value">
               <LocationIcon location={state.selectedOption()?.id ?? props.value} />
-              {state.selectedOption()?.name ?? selected()?.name}
+              <span class="builder-location-label">{state.selectedOption()?.name ?? selected()?.name}</span>
             </span>
           )}
         </SelectValue>

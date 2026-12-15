@@ -19,6 +19,7 @@ const HIDDEN_REFRESH_MS = 15_000;
 const LISTENER_WAIT_MS = 20_000;
 const CONNECTION_BANNER_DELAY_MS = 1_200;
 const SHEET_EXIT_MS = 280;
+const UI_MODE_STORAGE_KEY = "marion:ui-mode";
 
 const t = translateFor("en");
 
@@ -317,7 +318,16 @@ async function installAlerts(): Promise<void> {
   if (Notification.permission === "default" && !laterActive(NOTIFY_LATER_KEY)) showNotifyPrompt(registration);
 }
 
+function startInSimpleMode(): void {
+  try {
+    if (localStorage.getItem(UI_MODE_STORAGE_KEY) === null) localStorage.setItem(UI_MODE_STORAGE_KEY, "simple");
+  } catch (error) {
+    phoneTransport.report("The phone layout choice could not be saved", error);
+  }
+}
+
 export function installPhoneShell(): void {
+  startInSimpleMode();
   const style = document.createElement("style");
   style.dataset.marionPhone = "";
   style.textContent = PHONE_SHELL_STYLES;

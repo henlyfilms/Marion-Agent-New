@@ -55,14 +55,32 @@ Marion Agent connects only to these destinations:
   is kept encrypted on the Mac.
 - **The app update feed**, to find and download new versions of Marion Agent.
 
-**Phone access** (Settings > Connections > Phone access, on by default in the installed app; turn it
-off there) is not an outbound
-connection. It opens a server on `127.0.0.1` only, and asks the owner's Tailscale app to share it
-with the owner's own tailnet (`tailscale serve`, never Funnel). Nothing on the public internet can
-reach it. Each device must pair once with a secret link from Settings; the secret is kept encrypted
-on the Mac, and "Unpair all" makes every paired device pair again. A paired device sees and controls
-the same data as the Mac window. Files that agents make open in a sandbox, so they cannot act as the
-app.
+**Phone access** (Settings > Phone, on by default in the installed app; turn it off there) is not an
+outbound connection. It opens a server on `127.0.0.1` only, and asks the owner's Tailscale app to
+share it with the owner's own tailnet (`tailscale serve`, never Funnel). Nothing on the public
+internet can reach it. Each device must pair once, with the QR code link or with the 8-digit code that
+Settings > Phone shows. The 8-digit code works one time, for 10 minutes, and stops after 5 wrong tries.
+The pairing secret is kept encrypted on the Mac, and "Unpair all" makes every paired device pair
+again. A paired device sees and controls the same data as the Mac window. Files that agents make open
+in a sandbox, so they cannot act as the app.
+
+**Phone alerts** go out only through the channels that the owner turns on in Settings >
+Notifications > Urgent alerts:
+
+- **Web Push**: the Mac sends each alert, encrypted for the paired iPhone (RFC 8291), to the push
+  service of that iPhone's browser (Apple for Safari, `web.push.apple.com`; other browsers use their
+  maker's service). The push service sees only an encrypted payload, the time and the device address;
+  it cannot read the alert. The keys stay on the Mac (encrypted) and on the iPhone.
+- **ntfy**: the alert goes to the ntfy server and topic that the owner types (for example the owner's
+  own server, or `ntfy.sh`). That server can read the alert text. With the ntfy "Show details" switch
+  off, it gets only a general line for the kind of alert. An optional ntfy token is kept encrypted on
+  the Mac and goes only to that server.
+- **iMessage**: Messages on this Mac sends the alert to the phone number or email that the owner types,
+  through Apple's iMessage service. A test never sends an iMessage by itself; the owner presses "Send
+  test alert".
+
+With "Show details" off, an alert has only a general line for its kind (for example, a card needs
+you). With it on, an alert has the card title and a short part of its text.
 
 Pictures in chats follow the same list: a picture or a site icon in an agent's reply loads from the
 page that the agent cites, only when remote content is on. The Marketplace loads no remote icons:

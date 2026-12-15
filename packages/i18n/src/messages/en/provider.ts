@@ -23,7 +23,7 @@ export const messages = defineMessages("provider", {
   "provider.status.setupFailed": "Setup failed",
   "provider.status.connected": "Connected",
   "provider.status.notDownloaded": "Not downloaded",
-  "provider.status.ready": "Runtime installed",
+  "provider.status.ready": "Installed",
   "provider.status.notConnected": "Not connected",
   "provider.status.notInstalled": "Not installed",
   "provider.status.updateRequired": "Update required",
@@ -194,21 +194,21 @@ export const messages = defineMessages("provider", {
   "provider.codexKey.label": "OpenAI API key",
   "provider.inceptionKey.title": "Inception API key",
   "provider.inceptionKey.description":
-    "Save an Inception API key on this computer to use the Mercury models. Marion Agent runs them in the Pi CLI that it downloads.",
+    "Save an Inception API key on this computer to use the Mercury models. Marion Agent downloads a small helper program to run them.",
   "provider.inceptionKey.descriptionHost":
-    "Save an Inception API key on the host to use the Mercury models. Marion Agent runs them in the Pi CLI that it downloads.",
+    "Save an Inception API key on the host to use the Mercury models. Marion Agent downloads a small helper program to run them.",
   "provider.inceptionKey.label": "Inception API key",
   "provider.deepseekKey.title": "DeepSeek API key",
   "provider.deepseekKey.description":
-    "Save a DeepSeek API key on this computer to use the DeepSeek models. Marion Agent runs them in the Pi CLI that it downloads.",
+    "Save a DeepSeek API key on this computer to use the DeepSeek models. Marion Agent downloads a small helper program to run them.",
   "provider.deepseekKey.descriptionHost":
-    "Save a DeepSeek API key on the host to use the DeepSeek models. Marion Agent runs them in the Pi CLI that it downloads.",
+    "Save a DeepSeek API key on the host to use the DeepSeek models. Marion Agent downloads a small helper program to run them.",
   "provider.deepseekKey.label": "DeepSeek API key",
   "provider.openrouterKey.title": "OpenRouter API key",
   "provider.openrouterKey.description":
-    "Save an OpenRouter API key on this computer to use the models that OpenRouter serves. Marion Agent runs them in the Pi CLI that it downloads.",
+    "Save an OpenRouter API key on this computer to use the models that OpenRouter serves. Marion Agent downloads a small helper program to run them.",
   "provider.openrouterKey.descriptionHost":
-    "Save an OpenRouter API key on the host to use the models that OpenRouter serves. Marion Agent runs them in the Pi CLI that it downloads.",
+    "Save an OpenRouter API key on the host to use the models that OpenRouter serves. Marion Agent downloads a small helper program to run them.",
   "provider.openrouterKey.label": "OpenRouter API key",
 
   "provider.openCodeKey.title": "Sign in to OpenCode Go",
@@ -324,7 +324,8 @@ export const messages = defineMessages("provider", {
   "provider.settings.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
   "provider.settings.addKey": "Add key",
   "provider.settings.changeKey": "Change key",
-  "provider.settings.runtime": "Runtime",
+  "provider.settings.runtime": "Program",
+  "provider.settings.runtimeTerm": "The command-line program (runtime) that runs this provider's agents.",
   "provider.settings.version": "Version",
   "provider.settings.versionAvailable": "{installed} · {available} is available",
   "provider.settings.versionInstalledByUser": "{version} · installed by you",
@@ -341,12 +342,14 @@ export const messages = defineMessages("provider", {
   "provider.settings.cache": "Cache",
   "provider.settings.promptCache": "Prompt cache",
   "provider.settings.promptCacheDescription":
-    "How long Claude and Pi keep the context of an agent in the cache between turns.",
+    "How long Claude and the helper program keep the context of an agent in the cache between turns.",
   "provider.settings.promptCacheHour": "1 hour",
   "provider.settings.promptCacheDefault": "Provider default",
   "provider.settings.promptCacheLoadFailed": "Could not load the prompt cache time.",
   "provider.settings.cacheExpiryCompaction": "Compact before the cache expires",
   "provider.settings.cacheExpiryCompactionDescription":
+    "Shortens a long idle chat before its 1 hour cache ends, so the next message costs less.",
+  "provider.settings.cacheExpiryCompactionDetails":
     "When a chat with 200K or more tokens of context is idle with a 1 hour cache, the agent compacts the context before the cache expires. Then the next message does not read the full context again with no cache.",
   "provider.settings.cacheExpiryCompactionLoadFailed": "Could not load the compaction setting.",
   "provider.settings.claudeSetup": "Claude Code",
@@ -359,6 +362,8 @@ export const messages = defineMessages("provider", {
   "provider.settings.context": "Context",
   "provider.settings.compactWindow": "Compact chats at",
   "provider.settings.compactWindowDescription":
+    "Claude Code sums up older turns at this size. Lower is faster and cheaper, higher keeps more detail.",
+  "provider.settings.compactWindowDetails":
     "Claude Code sums up the older turns of a chat when the chat reaches this size. Lower keeps turns fast and cheap. Higher keeps more detail. A model with a smaller window compacts at its own limit. This size caps the role presets of Claude agents. A custom size in an agent's settings wins over it.",
   "provider.settings.compactWindowDefault": "Claude Code default",
   "provider.settings.compactWindowTokens": "{size} tokens",

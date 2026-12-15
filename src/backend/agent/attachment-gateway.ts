@@ -3,6 +3,7 @@ import { lstat, open, realpath } from "node:fs/promises";
 import { basename, isAbsolute } from "node:path";
 import { sortConversationMessages } from "@marion/contracts/conversation-order";
 import type { AgentEvent, AttachmentSummary, ConversationSnapshot } from "@marion/contracts/ipc";
+import { createMarionLogger } from "@marion/logging";
 import { Deferred, Effect, Result } from "effect";
 import {
   type AttachmentOperationError,
@@ -11,12 +12,15 @@ import {
   attachmentResult,
   attachmentSync,
 } from "../attachment-effects";
+import { logFailure } from "../log-failures";
 import type { GeneratedAttachmentSource, MailboxStore } from "../mailbox-store";
 import { isWithin, rebaseLegacyWorkspacePath, sharedPathFromInput, workspacePathFromInput } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
 import { type MarionToolResponse, marionToolResult } from "./routine-tools";
 import { effectiveAgentFolders } from "./workspace-sandbox";
+
+const logger = createMarionLogger("attachment-gateway");
 
 export interface AttachmentGatewayHooks {
   emit(event: AgentEvent): void;
@@ -166,7 +170,10 @@ export class AttachmentGateway {
         copies.push(attachment.id);
       } else attachments.push(attachment);
     }
-    if (copies.length > 0) yield* this.#mailbox.discardStagedGeneratedAttachments(copies).pipe(Effect.ignore);
+    if (copies.length > 0)
+      yield* this.#mailbox
+        .discardStagedGeneratedAttachments(copies)
+        .pipe(logFailure(logger, "Staged copies of shown attachments were not deleted.", { count: copies.length }));
     return { attachments, shown };
   });
 

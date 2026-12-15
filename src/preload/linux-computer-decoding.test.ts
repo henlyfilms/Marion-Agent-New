@@ -13,7 +13,10 @@ const OVERVIEW = {
   imageName: "marion-agent-desktop:1",
   progress: "#5 [2/3] RUN apt-get update",
   error: null,
-  leftovers: [{ agentId: "agent-1", volume: "marion-agent-agent-1" }],
+  leftovers: [
+    { agentId: "agent-1", volume: "marion-agent-agent-1", agentName: "Research", deletedAt: 2, createdAt: 1 },
+    { agentId: "agent-2", volume: "marion-agent-agent-2", agentName: null, deletedAt: null, createdAt: null },
+  ],
 };
 
 const VIEW = {
@@ -42,6 +45,8 @@ describe("decodeLinuxComputerOverview", () => {
     ["an unknown image state", { ...OVERVIEW, image: "half" }],
     ["a long progress line", { ...OVERVIEW, progress: "x".repeat(601) }],
     ["a disk without a name", { ...OVERVIEW, leftovers: [{ agentId: "a" }] }],
+    ["a disk with a wrong agent name", { ...OVERVIEW, leftovers: [{ ...OVERVIEW.leftovers[0], agentName: 7 }] }],
+    ["a disk with a wrong time", { ...OVERVIEW, leftovers: [{ ...OVERVIEW.leftovers[0], createdAt: -1 }] }],
     ["too many disks", { ...OVERVIEW, leftovers: Array.from({ length: 501 }, () => OVERVIEW.leftovers[0]) }],
   ])("refuses %s", (_name, value) => {
     expect(() => decodeLinuxComputerOverview(value)).toThrow();

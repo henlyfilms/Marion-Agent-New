@@ -27,7 +27,7 @@
 }
 
 .logo-color-choice:active {
-  scale: 0.96;
+  opacity: var(--marion-press-opacity);
 }
 
 .logo-color-choice-selected {

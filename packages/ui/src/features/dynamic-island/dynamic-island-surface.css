@@ -495,7 +495,7 @@
 }
 
 .dynamic-island-surface-row:active {
-  transform: scale(0.98);
+  opacity: var(--marion-press-opacity);
 }
 
 .dynamic-island-surface-row:focus-visible {
@@ -581,7 +581,7 @@
 }
 
 .dynamic-island-message-first-footer .ui-button:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .dynamic-island-message-first-footer svg {
@@ -796,7 +796,7 @@ div.dynamic-island-surface-context-line span {
 
 .dynamic-island-surface-question-options button:active:not(:disabled):not([data-disabled]) {
   background: var(--marion-question-option-pressed);
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .dynamic-island-surface-question-options button:focus-visible {
@@ -835,7 +835,7 @@ div.dynamic-island-surface-context-line span {
 }
 
 .dynamic-island-surface-attention-panel .ui-button:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 .dynamic-island-surface-question-panel {

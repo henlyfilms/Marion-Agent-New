@@ -34,6 +34,7 @@ import { useText } from "@marion/ui/text";
 import { holdFlag } from "@marion/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { delimiterForFile } from "./delimited-table";
 
 import { MediaFilePreview } from "./MediaFilePreview";
 import { installScopedSelectAll } from "./scoped-select-all";
@@ -103,8 +104,10 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
       filePreviewKindForFile(preview.name, preview.mimeType) !== "none"
     );
   };
+  const tableDelimiter = () => (previewKind() === "text" && !hasPage() ? delimiterForFile(title()) : null);
   const showsSourceText = () =>
-    (previewKind() === "text" && (rawSource() || !hasPage())) || (previewKind() === "markdown" && rawSource());
+    (previewKind() === "text" && (rawSource() || (!hasPage() && !tableDelimiter()))) ||
+    (previewKind() === "markdown" && rawSource());
   const title = () => props.directory?.name ?? props.preview?.name ?? "";
   const source = createMemo(() => {
     const preview = file();
@@ -234,6 +237,15 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         <Show when={previewKind() === "markdown"}>
           <HeaderButton
             label={t("preview.panel.rawMarkdown")}
+            pressed={rawSource()}
+            onClick={() => setRawSource((raw) => !raw)}
+          >
+            <Code class="browser-toolbar-icon" />
+          </HeaderButton>
+        </Show>
+        <Show when={tableDelimiter()}>
+          <HeaderButton
+            label={t("preview.panel.rawTable")}
             pressed={rawSource()}
             onClick={() => setRawSource((raw) => !raw)}
           >
@@ -395,6 +407,16 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
             name={title()}
             class={previewKind() === "audio" ? "file-preview-audio" : "file-preview-video"}
           />
+        </Show>
+        <Show when={!rawSource() && tableDelimiter()}>
+          {(delimiter) => (
+            <SpreadsheetFilePreview
+              class="file-preview-spreadsheet"
+              bytes={file()?.bytes ?? null}
+              delimiter={delimiter()}
+              name={title()}
+            />
+          )}
         </Show>
         <Show when={previewKind() === "spreadsheet"}>
           <SpreadsheetFilePreview class="file-preview-spreadsheet" bytes={file()?.bytes ?? null} />

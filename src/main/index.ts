@@ -1,4 +1,4 @@
-import { uptime } from "node:os";
+import { homedir, uptime } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type AgentEvent,
@@ -53,6 +53,7 @@ import { APP_URL_SCHEME, type DeepLink, findDeepLink, parseDeepLink } from "./de
 import { requestNotificationPermission, showRetainedNotification } from "./desktop-notifications";
 import {
   APP_DISPLAY_NAME,
+  developmentFilesHome,
   developmentUserDataName,
   developmentWorktreeColor,
   PACKAGED_USER_DATA_NAME,
@@ -149,6 +150,7 @@ import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-windo
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { failureGroup, OutageMonitor } from "./outage-monitor";
+import { ownerAwayAfter } from "./owner-presence";
 import { flushMainLog, startMainLog } from "./provider-log";
 import { createReleaseReadyNotifier } from "./release-ready-notifier";
 import { createRendererForwarders } from "./renderer-forwarders";
@@ -265,9 +267,10 @@ if (developmentRemoteDebuggingPort) {
 }
 if (configureLinuxPasswordStore())
   logger.info(`No Chromium keyring for "${process.env.XDG_CURRENT_DESKTOP ?? ""}"; using gnome-libsecret.`);
+const usesDevelopmentProfile = !commandLineUserDataDirectory && !app.isPackaged;
 if (commandLineUserDataDirectory) {
   app.setPath("userData", resolve(commandLineUserDataDirectory));
-} else if (!app.isPackaged) {
+} else if (usesDevelopmentProfile) {
   app.setPath(
     "userData",
     join(
@@ -442,7 +445,6 @@ const MAIN_WINDOW_STATE_FILE = "marion-main-window-state-v1.json";
 const OUTAGE_CHECK_MS = 10_000;
 const AGENT_WORK_AWAKE_CHECK_MS = 30_000;
 const AGENT_WORK_RUNTIME_CHECK_MS = 1_000;
-const OWNER_AWAY_SECONDS = 60;
 
 {
   const quitAfterSignal = () => {
@@ -497,7 +499,7 @@ const {
   notificationPreviewEnabled: () => services?.notificationPreference.get().messagePreview ?? true,
   ownAgentNotificationLevels: () => services?.agentNotificationLevels.levels(OWNER_NOTIFICATION_KEY) ?? new Map(),
   openMainWindow: () => windows.ensureMainWindow(),
-  ownerAway: () => powerMonitor.getSystemIdleTime() >= OWNER_AWAY_SECONDS,
+  ownerAway: () => ownerAwayAfter(powerMonitor.getSystemIdleTime()),
   urgentAlert: (alert) => {
     const phoneAccess = services?.phoneAccess;
     if (!phoneAccess) return;
@@ -1165,6 +1167,7 @@ if (!hasSingleInstanceLock) {
         windows,
         appIconPath,
         appVariant,
+        filesHome: usesDevelopmentProfile ? developmentFilesHome(app.getPath("userData")) : homedir(),
         systemTimezone,
         macHapticFeedback,
         teardown,

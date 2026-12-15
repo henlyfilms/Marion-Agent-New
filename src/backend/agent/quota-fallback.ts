@@ -19,7 +19,7 @@ export interface QuotaFallbackState {
   resetsAt(choice: AgentModelChoice): number | null;
 }
 
-export interface ExhaustedProvider {
+interface ExhaustedProvider {
   provider: ModelDefaultProvider;
   model: string;
   resetsAt: number | null;

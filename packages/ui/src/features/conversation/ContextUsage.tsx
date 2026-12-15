@@ -8,6 +8,8 @@ import type { AppTextKey } from "@marion/i18n";
 import {
   Button,
   CircleCheck,
+  LabelTooltip,
+  LabelTooltipTrigger,
   LoaderCircle,
   Marker,
   MarkerContent,
@@ -130,6 +132,12 @@ export function ContextUsageMeter(props: {
     const current = level();
     return current === "quiet" || current === "normal" ? "accent" : current;
   };
+  const tooltip = () =>
+    props.usage.compacting
+      ? t("composer.context.tooltipCompacting")
+      : t(props.usage.estimated ? "composer.context.tooltipEstimated" : "composer.context.tooltip", {
+          percent: percent(),
+        });
   let popover: HTMLElement | undefined;
   return (
     <>
@@ -142,26 +150,29 @@ export function ContextUsageMeter(props: {
         placement="top-end"
         gutter={8}
       >
-        <Popover.Trigger
-          ref={setTrigger}
-          class="composer-button context-meter-trigger"
-          aria-label={
-            props.usage.compacting
-              ? t("composer.context.labelCompacting")
-              : t(props.usage.estimated ? "composer.context.labelEstimated" : "composer.context.label", {
-                  percent: percent(),
-                })
-          }
-        >
-          <RadialProgress
-            class="context-meter-ring"
-            aria-hidden="true"
-            value={props.usage.compacting ? 28 : usedShare(props.usage) * 100}
-            tone={ringTone()}
-            data-level={level()}
-            data-compacting={props.usage.compacting ? "" : undefined}
-          />
-        </Popover.Trigger>
+        <LabelTooltip content={tooltip()}>
+          <LabelTooltipTrigger
+            as={Popover.Trigger}
+            ref={setTrigger}
+            class="composer-button context-meter-trigger"
+            aria-label={
+              props.usage.compacting
+                ? t("composer.context.labelCompacting")
+                : t(props.usage.estimated ? "composer.context.labelEstimated" : "composer.context.label", {
+                    percent: percent(),
+                  })
+            }
+          >
+            <RadialProgress
+              class="context-meter-ring"
+              aria-hidden="true"
+              value={props.usage.compacting ? 28 : usedShare(props.usage) * 100}
+              tone={ringTone()}
+              data-level={level()}
+              data-compacting={props.usage.compacting ? "" : undefined}
+            />
+          </LabelTooltipTrigger>
+        </LabelTooltip>
         <Popover.Portal>
           <Popover.Content ref={(element) => (popover = element)} class="ui-popover-menu-surface context-meter-popover">
             <ContentExitMotion panel={() => popover} />

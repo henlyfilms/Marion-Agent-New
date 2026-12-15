@@ -141,6 +141,6 @@
 @keyframes provider-code-login-dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(var(--marion-pop-distance));
   }
 }

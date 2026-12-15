@@ -175,6 +175,7 @@ import {
   type LearnFromChatResult,
   type MacPermissionId,
   type MediaApprovalOffer,
+  type MissionMessageMark,
   MODEL_SWITCH_ITEM_TYPES,
   type ModelSwitchReason,
   providerDefaultEffort,
@@ -593,6 +594,7 @@ export interface AgentServiceOptions {
   memoryReviewInterval?: () => number;
   quotaFloor?: QuotaFloorGuard | undefined;
   missionClock?: MissionClock | undefined;
+  promptAnswerLimitMs?: number | undefined;
   timezone?: () => string;
   chosenTimezone?: () => string | null;
   extraRoutineSources?: () => Iterable<RoutineDueSource>;
@@ -1386,6 +1388,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#attention = new AttentionRegistry({
       promptNeverExpires: (agentId, _threadId, turnId) => this.#missions.ownsTurn(agentId, turnId),
+      ...(options.promptAnswerLimitMs === undefined ? {} : { userAnswerLimitMs: options.promptAnswerLimitMs }),
       ownerDecisions: new OwnerDecisionStore(join(store.database.userDataPath, OWNER_DECISIONS_FILE)),
       conversation: this.#conversation,
       browser: this.#browser,
@@ -1525,6 +1528,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#providerRestartHold(agentId) ??
           this.#signInHold(agentId),
         threadRequestsChanged: (agentId) => this.#tasks.changed(agentId),
+        missionMark: (deliveryId) => this.#missions.messageMark(deliveryId),
       },
     });
     this.#reader = new ConversationReader({
@@ -2829,8 +2833,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       store: new MissionStore({ database: store.database }),
       clock,
       hooks: {
-        send: (agentId, text, idempotencyKey) =>
-          this.#enqueueMissionTurn(agentId, text, idempotencyKey).pipe(
+        send: (agentId, text, idempotencyKey, mark) =>
+          this.#enqueueMissionTurn(agentId, text, idempotencyKey, mark).pipe(
             Effect.mapError((failure) => new MissionOperationFailed({ cause: failure.cause })),
           ),
         delivery: (deliveryId) => {
@@ -2864,6 +2868,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
     text: string,
     idempotencyKey: string,
+    mark: MissionMessageMark,
   ) {
     const validateRecipient = yield* lifecycleStep("prepare mission delivery", () =>
       this.#mailbox.prepareDelivery([agentId]),
@@ -2896,6 +2901,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "enqueue mission turn",
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
+    yield* this.#missions
+      .recordMessage(mark, deliveryId)
+      .pipe(
+        Effect.mapError(
+          (failure) => new AgentLifecycleFailed({ operation: "mark mission turn", cause: failure.cause }),
+        ),
+      );
     yield* lifecycleStep("publish mission turn", () => {
       const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);

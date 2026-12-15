@@ -7,8 +7,9 @@ import {
 } from "@marion/contracts/ipc";
 import { createSignal, For, Show } from "solid-js";
 import { Button } from "../../button";
-import { Field, Input, NativeSelect, Textarea } from "../../form";
-import { Plus, X } from "../../icons";
+import { Field, Input, Textarea } from "../../form";
+import { Play, Plus, X } from "../../icons";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../select";
 import { useText } from "../../text";
 
 export interface MissionDraft {
@@ -23,13 +24,29 @@ export interface MissionEditorProps {
   now: number;
   busy?: boolean | undefined;
   error?: string | null | undefined;
-  onSave: (draft: MissionDraft) => void;
+  onSave: (draft: MissionDraft, start: boolean) => void;
   onCancel: () => void;
 }
 
 const DEFAULT_HOURS = 8;
 const DEFAULT_TOKENS = 2_000_000;
 const DEFAULT_PERCENT = 20;
+const BUDGET_KINDS: MissionBudgetKind[] = ["tokens", "plan-percent"];
+
+const BUDGET_KIND_LABEL = {
+  tokens: "mission.editor.budgetTokens",
+  "plan-percent": "mission.editor.budgetPercent",
+} as const satisfies Record<MissionBudgetKind, string>;
+
+const BUDGET_HINT = {
+  tokens: "mission.editor.budgetTokensHint",
+  "plan-percent": "mission.editor.budgetPercentHint",
+} as const satisfies Record<MissionBudgetKind, string>;
+
+function parseBudgetLimit(text: string, kind: MissionBudgetKind): number {
+  const cleaned = kind === "tokens" ? text.replace(/[^\d]/g, "") : text.replace(/[^\d.,]/g, "").replace(",", ".");
+  return cleaned === "" ? Number.NaN : Number(cleaned);
+}
 
 function localInputValue(time: number): string {
   const date = new Date(time);
@@ -44,7 +61,7 @@ interface CriterionRow {
 }
 
 export function MissionEditor(props: MissionEditorProps) {
-  const { t } = useText();
+  const { t, format } = useText();
   let nextKey = 0;
   const row = (text: string, id?: string): CriterionRow => ({ key: nextKey++, id, text });
   const [objective, setObjective] = createSignal(props.mission?.objective ?? "");
@@ -55,9 +72,12 @@ export function MissionEditor(props: MissionEditorProps) {
     localInputValue(props.mission ? Date.parse(props.mission.deadline) : props.now + DEFAULT_HOURS * 3_600_000),
   );
   const [budgetKind, setBudgetKind] = createSignal<MissionBudgetKind>(props.mission?.budget.kind ?? "tokens");
+  const shownLimit = (limit: number) => format.number(limit, { maximumFractionDigits: 1 });
   const [budgetLimit, setBudgetLimit] = createSignal(
-    String(props.mission?.budget.limit ?? (budgetKind() === "tokens" ? DEFAULT_TOKENS : DEFAULT_PERCENT)),
+    shownLimit(props.mission?.budget.limit ?? (budgetKind() === "tokens" ? DEFAULT_TOKENS : DEFAULT_PERCENT)),
   );
+  const [pendingStart, setPendingStart] = createSignal(false);
+  const canStart = () => props.mission === null || props.mission.state === "draft";
   const [invalid, setInvalid] = createSignal(false);
 
   const draft = (): MissionDraft | null => {
@@ -65,8 +85,8 @@ export function MissionEditor(props: MissionEditorProps) {
       .map((item) => ({ ...(item.id === undefined ? {} : { id: item.id }), text: item.text.trim() }))
       .filter((item) => item.text.length > 0);
     const at = Date.parse(deadline());
-    const limit = Number(budgetLimit());
     const kind = budgetKind();
+    const limit = parseBudgetLimit(budgetLimit(), kind);
     const limitValid =
       kind === "tokens"
         ? Number.isInteger(limit) && limit >= MISSION_LIMITS.minTokens && limit <= MISSION_LIMITS.maxTokens
@@ -81,15 +101,22 @@ export function MissionEditor(props: MissionEditorProps) {
     };
   };
 
-  const save = (event: SubmitEvent) => {
-    event.preventDefault();
+  const save = (start: boolean) => {
     const value = draft();
     setInvalid(value === null);
-    if (value) props.onSave(value);
+    setPendingStart(start);
+    if (value) props.onSave(value, start && canStart());
   };
 
   return (
-    <form class="mission-editor" onSubmit={save} novalidate>
+    <form
+      class="mission-editor"
+      novalidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        save(false);
+      }}
+    >
       <h3 class="mission-editor-title">
         {props.mission ? t("mission.editor.editTitle") : t("mission.editor.newTitle")}
       </h3>
@@ -111,6 +138,7 @@ export function MissionEditor(props: MissionEditorProps) {
               <li class="mission-editor-criterion">
                 <Input
                   aria-label={t("mission.editor.criterionLabel", { number: index() + 1 })}
+                  placeholder={t("mission.editor.criterionPlaceholder")}
                   maxlength={MISSION_LIMITS.criterion}
                   value={item().text}
                   onValueChange={(text) =>
@@ -124,6 +152,7 @@ export function MissionEditor(props: MissionEditorProps) {
                     type="button"
                     size="icon-sm"
                     variant="ghost"
+                    class="mission-editor-remove"
                     aria-label={t("mission.editor.removeCriterion", { number: index() + 1 })}
                     onClick={() => setRows((current) => current.filter((candidate) => candidate.key !== item().key))}
                   >
@@ -135,7 +164,13 @@ export function MissionEditor(props: MissionEditorProps) {
           </For>
         </ol>
         <Show when={rows().length < MISSION_LIMITS.criteria}>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setRows((current) => [...current, row("")])}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            class="mission-editor-add"
+            onClick={() => setRows((current) => [...current, row("")])}
+          >
             <Plus aria-hidden="true" />
             {t("mission.editor.addCriterion")}
           </Button>
@@ -146,26 +181,39 @@ export function MissionEditor(props: MissionEditorProps) {
           <Input type="datetime-local" value={deadline()} onValueChange={setDeadline} />
         </Field>
         <Field label={t("mission.editor.budget")} required>
-          <NativeSelect
+          <Select<MissionBudgetKind>
+            options={BUDGET_KINDS}
             value={budgetKind()}
-            onChange={(event) => {
-              const kind: MissionBudgetKind = event.currentTarget.value === "plan-percent" ? "plan-percent" : "tokens";
-              setBudgetKind(kind);
-              setBudgetLimit(String(kind === "tokens" ? DEFAULT_TOKENS : DEFAULT_PERCENT));
+            onChange={(next) => {
+              if (!next || next === budgetKind()) return;
+              setBudgetKind(next);
+              setBudgetLimit(shownLimit(next === "tokens" ? DEFAULT_TOKENS : DEFAULT_PERCENT));
             }}
+            itemComponent={(item) => (
+              <SelectItem item={item.item}>{t(BUDGET_KIND_LABEL[item.item.rawValue])}</SelectItem>
+            )}
           >
-            <option value="tokens">{t("mission.editor.budgetTokens")}</option>
-            <option value="plan-percent">{t("mission.editor.budgetPercent")}</option>
-          </NativeSelect>
+            <SelectTrigger class="mission-editor-select" aria-label={t("mission.editor.budget")}>
+              <SelectValue<MissionBudgetKind>>{(state) => t(BUDGET_KIND_LABEL[state.selectedOption()])}</SelectValue>
+            </SelectTrigger>
+            <SelectContent />
+          </Select>
         </Field>
-        <Field label={t("mission.editor.budgetLimit")} required>
+        <Field
+          label={t(
+            budgetKind() === "tokens" ? "mission.editor.budgetLimitTokens" : "mission.editor.budgetLimitPercent",
+          )}
+          description={t(BUDGET_HINT[budgetKind()])}
+          required
+        >
           <Input
-            type="number"
-            inputmode="numeric"
-            min={budgetKind() === "tokens" ? MISSION_LIMITS.minTokens : MISSION_LIMITS.minPlanPercent}
-            max={budgetKind() === "tokens" ? MISSION_LIMITS.maxTokens : MISSION_LIMITS.maxPlanPercent}
+            inputmode={budgetKind() === "tokens" ? "numeric" : "decimal"}
             value={budgetLimit()}
             onValueChange={setBudgetLimit}
+            onBlur={() => {
+              const limit = parseBudgetLimit(budgetLimit(), budgetKind());
+              if (Number.isFinite(limit)) setBudgetLimit(shownLimit(limit));
+            }}
           />
         </Field>
       </div>
@@ -174,10 +222,38 @@ export function MissionEditor(props: MissionEditorProps) {
           {props.error ?? t("mission.editor.invalid")}
         </p>
       </Show>
+      <Show when={canStart()}>
+        <p class="mission-editor-hint">{t("mission.editor.notStartedHint")}</p>
+      </Show>
       <div class="mission-actions">
-        <Button type="submit" size="sm" disabled={props.busy}>
-          {t("mission.editor.save")}
-        </Button>
+        <Show
+          when={canStart()}
+          fallback={
+            <Button type="submit" size="sm" disabled={props.busy}>
+              {t("mission.editor.save")}
+            </Button>
+          }
+        >
+          <Button
+            type="button"
+            size="sm"
+            disabled={props.busy}
+            aria-busy={props.busy && pendingStart() ? "true" : undefined}
+            onClick={() => save(true)}
+          >
+            <Play aria-hidden="true" />
+            {t("mission.editor.startNow")}
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={props.busy}
+            aria-busy={props.busy && !pendingStart() ? "true" : undefined}
+          >
+            {t("mission.editor.saveDraft")}
+          </Button>
+        </Show>
         <Button type="button" size="sm" variant="ghost" disabled={props.busy} onClick={() => props.onCancel()}>
           {t("mission.editor.cancel")}
         </Button>

@@ -43,10 +43,7 @@ function SwitchMotionThumb(props: SwitchMotionThumbProps): JSX.Element {
 
   function paint(): void {
     if (!thumb) return;
-    const stretch = Math.min(0.24, Math.abs(velocity) * 0.035);
     thumb.style.setProperty("--ui-switch-position", String(position));
-    thumb.style.setProperty("--ui-switch-scale-x", String(1 + stretch));
-    thumb.style.setProperty("--ui-switch-scale-y", String(1 - stretch * 0.55));
   }
 
   function stopAnimation(): void {
@@ -62,7 +59,7 @@ function SwitchMotionThumb(props: SwitchMotionThumbProps): JSX.Element {
     lastTimestamp = timestamp;
     const delta = Math.min((timestamp - previousTimestamp) / 1_000, 0.032);
     velocity += (target - position) * 520 * delta;
-    velocity *= Math.exp(-32 * delta);
+    velocity *= Math.exp(-38 * delta);
     position += velocity * delta;
 
     const settled = Math.abs(target - position) < 0.001 && Math.abs(velocity) < 0.001;

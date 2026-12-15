@@ -78,7 +78,7 @@ export interface LearningTargets {
   skill(skillId: string): Effect.Effect<LearnedSkillContent | null>;
 }
 
-export interface LearnedSkillContent {
+interface LearnedSkillContent {
   readonly description: string;
   readonly instructions: string;
 }

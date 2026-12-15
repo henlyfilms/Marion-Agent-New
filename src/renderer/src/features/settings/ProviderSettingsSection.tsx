@@ -59,6 +59,7 @@ import {
   type ProviderDefaultChoice,
   type ProviderEnvironmentControl,
   type ProviderModelVisibilityControl,
+  type ProviderOpenRequest,
   type ProviderPromptCache,
   type ProviderSettingsDetail,
   ProviderSettingsPage,
@@ -125,6 +126,7 @@ interface ProviderSettingsSectionProps {
   geminiBatchKey?: ProviderGeminiBatchKey | undefined;
   environment?: ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined;
   modelVisibility?: ((provider: AgentProviderId) => ProviderModelVisibilityControl) | undefined;
+  openRequest?: ProviderOpenRequest | null | undefined;
 }
 
 function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
@@ -269,6 +271,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
             : undefined
         }
         disabled={Boolean(saving.pending)}
+        openRequest={props.openRequest}
         openCodeShown={{
           get value() {
             return showOpenCode();
@@ -551,6 +554,7 @@ export function HostProviderSettingsPanel(
     geminiQuota?: ProviderGeminiQuotaSource | undefined;
     providerEnvironment?: ProviderEnvironmentSource | undefined;
     modelVisibility?: ProviderModelVisibilitySource | undefined;
+    openRequest?: ProviderOpenRequest | null | undefined;
   },
 ) {
   const promptCache = createProviderPromptCache(
@@ -653,6 +657,7 @@ export function HostProviderSettingsPanel(
         geminiBatchKey={geminiQuota.batchKey()}
         environment={environment()}
         modelVisibility={modelVisibility()}
+        openRequest={props.openRequest}
         detectionSettings={
           <Show when={props.detectionSettings}>
             {(value) => (

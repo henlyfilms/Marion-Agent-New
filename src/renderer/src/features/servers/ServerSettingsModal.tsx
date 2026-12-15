@@ -1,5 +1,4 @@
 import type { AvatarImageInput, ServerAppearance, ServerSummary } from "@marion/contracts/ipc";
-import type { AppTextKey } from "@marion/i18n";
 import {
   Alert,
   AlertActions,
@@ -7,28 +6,16 @@ import {
   AlertDescription,
   AlertIcon,
   AlertTitle,
-  AppWindow,
-  ArrowLeftRight,
-  Bot,
-  Brain,
   Button,
-  CalendarClock,
-  Download,
-  FlaskConical,
-  HardDrive,
   ItemGroup,
-  KeyRound,
   RefreshCw,
-  Settings,
   SettingsSection,
   ShieldCheck,
-  Smile,
   Sparkles,
-  Store,
   Tabs,
   Text,
 } from "@marion/ui";
-import type { ProviderSettingsDetail } from "@marion/ui/features/settings/ProviderSettingsPage";
+import type { ProviderOpenRequest, ProviderSettingsDetail } from "@marion/ui/features/settings/ProviderSettingsPage";
 import {
   SaveBarDock,
   type SettingsCrumb,
@@ -52,6 +39,7 @@ import type { HostProviderEnvironmentOptions, ProviderEnvironmentSource } from "
 import type { HostGeminiQuotaOptions, ProviderGeminiQuotaSource } from "../settings/provider-gemini-quota";
 import type { HostModelVisibilityOptions, ProviderModelVisibilitySource } from "../settings/provider-model-visibility";
 import type { HostPromptCacheTtlOptions, ProviderPromptCacheSource } from "../settings/provider-prompt-cache";
+import { SERVER_NAV_SECTIONS, SERVER_SECTION_TEXT } from "../settings/settings-search-index";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
 import type { ServerBrowsingMemoryOptions } from "./ServerBrowsingMemorySetting";
@@ -72,7 +60,7 @@ import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
 import type { ServerTimezoneOptions } from "./ServerTimezoneSetting";
 import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransferPanel";
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
-import { PROVIDER_SEARCH_NAMES } from "./server-capabilities";
+import type { ServerSettingFocus } from "./server-settings";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 export interface ServerSettingsModalProps {
@@ -113,10 +101,7 @@ export interface ServerSettingsModalProps {
   initialSectionRequest?: number | undefined;
   onSectionChange?: ((section: ServerSettingsSection) => void) | undefined;
   page: SettingsPagePlacement | undefined;
-  sectionQuery?: string | undefined;
-  openFirstSectionRequest?: number | undefined;
-  onFirstSectionOpened?: (() => void) | undefined;
-  onOpenMarketplaceApps?: (() => void) | undefined;
+  providerRequest?: ServerSettingFocus | null | undefined;
 }
 
 export type ServerSettingsSection =
@@ -134,69 +119,8 @@ export type ServerSettingsSection =
   | "experimental";
 type Section = ServerSettingsSection;
 
-const sections = {
-  general: { title: "server.settings.generalTitle", description: "server.settings.generalDescription" },
-  personality: { title: "server.settings.personalityTitle", description: "server.settings.personalityDescription" },
-  agents: { title: "server.settings.agentDefaultsTitle", description: "server.settings.agentsDescription" },
-  memory: { title: "server.settings.memoryTitle", description: "server.settings.memoryDescription" },
-  vault: { title: "server.settings.vaultTitle", description: "server.settings.vaultDescription" },
-  storage: { title: "server.settings.storageTitle", description: "server.settings.storageDescription" },
-  providers: { title: "server.settings.providersTitle", description: "server.settings.providersDescription" },
-  import: { title: "server.settings.importTitle", description: "server.settings.importDescription" },
-  transfer: { title: "server.settings.transferTitle", description: "server.settings.transferDescription" },
-  routines: { title: "server.settings.routinesTitle", description: "server.settings.routinesDescription" },
-  "browser-profiles": { title: "browser.profiles.title", description: "browser.profiles.subtitle" },
-  experimental: {
-    title: "server.settings.experimentalTitle",
-    description: "server.settings.experimentalDescription",
-  },
-} as const satisfies Record<Section, { title: AppTextKey; description: AppTextKey }>;
-
-const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
-  general: [
-    "server.settings.name",
-    "server.settings.logo",
-    "server.settings.remoteChatContent",
-    "server.settings.hostKeyTitle",
-    "server.settings.leaveTitle",
-    "server.settings.removeTitle",
-  ],
-  agents: [
-    "server.settings.timezone",
-    "server.settings.turnLimit",
-    "server.settings.agentTaskLimit",
-    "server.settings.mediaApprovalAgents",
-    "agentSettings.automation.title",
-    "agentSettings.agentNewChat.title",
-    "agentSettings.quickAcknowledgement.title",
-    "settings.busyMessage.title",
-    "settings.commitCoAuthor.sectionTitle",
-  ],
-  memory: [
-    "server.settings.memoryLimit",
-    "server.settings.memoryReview",
-    "server.settings.skillLearning",
-    "server.settings.browsingMemory",
-  ],
-  providers: ["provider.settings.accounts", "provider.account.add"],
-  storage: ["settings.backgroundProcesses.title"],
-  experimental: ["server.settings.experimentalCrm"],
-};
-
-const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group?: AppTextKey }> = [
-  { value: "general", icon: Settings },
-  { value: "providers", icon: Sparkles },
-  { value: "personality", icon: Smile },
-  { value: "agents", icon: Bot, group: "server.settings.group.agents" },
-  { value: "memory", icon: Brain, group: "server.settings.group.agents" },
-  { value: "vault", icon: KeyRound, group: "server.settings.group.agents" },
-  { value: "browser-profiles", icon: AppWindow, group: "server.settings.group.agents" },
-  { value: "routines", icon: CalendarClock, group: "server.settings.group.agents" },
-  { value: "storage", icon: HardDrive, group: "server.settings.group.server" },
-  { value: "import", icon: Download, group: "server.settings.group.server" },
-  { value: "transfer", icon: ArrowLeftRight, group: "server.settings.group.server" },
-  { value: "experimental", icon: FlaskConical, group: "server.settings.group.server" },
-];
+const sections = SERVER_SECTION_TEXT;
+const NAV_SECTIONS = SERVER_NAV_SECTIONS;
 
 const DEFAULT_SECTION: Section = "providers";
 
@@ -210,6 +134,18 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     },
   );
   const [providerDetail, setProviderDetail] = createSignal<ProviderSettingsDetail | null>(null);
+  const [providerOpen, setProviderOpen] = createSignal<ProviderOpenRequest | null>(null);
+  let handledProviderNonce = 0;
+  createEffect(
+    () => props.providerRequest,
+    (request) => {
+      if (request?.section !== "providers" || request.nonce === handledProviderNonce) return;
+      handledProviderNonce = request.nonce;
+      setProviderOpen({ provider: request.provider, nonce: request.nonce });
+      const frame = window.requestAnimationFrame(() => setProviderOpen(null));
+      return () => window.cancelAnimationFrame(frame);
+    },
+  );
   const [importDetail, setImportDetail] = createSignal<ServerImportDetail | null>(null);
   const [vaultDetail, setVaultDetail] = createSignal<SettingsCrumb | null>(null);
   const crumbDetail = () => {
@@ -343,46 +279,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return Boolean(crmHost());
     }
   };
-  const sectionMatches = (value: Section): boolean => {
-    const needle = props.sectionQuery?.trim().toLocaleLowerCase();
-    if (!needle) return true;
-    const { title, description } = sections[value];
-    const names = value === "providers" ? PROVIDER_SEARCH_NAMES : [];
-    return [...[title, description, ...(SECTION_ROWS[value] ?? [])].map((key) => t(key)), ...names].some((words) =>
-      words.toLocaleLowerCase().includes(needle),
-    );
-  };
-  const matchingSections = createMemo(() =>
-    NAV_SECTIONS.filter((item) => sectionSupported(item.value) && sectionMatches(item.value)),
-  );
-  const navSections = createMemo(() =>
-    NAV_SECTIONS.filter(
-      (item) => matchingSections().includes(item) || (item.value === section() && sectionSupported(item.value)),
-    ),
-  );
-  const marketplaceAppsMatches = () => {
-    const needle = props.sectionQuery?.trim().toLocaleLowerCase();
-    if (!needle || !props.onOpenMarketplaceApps) return false;
-    return t("app.settingsPage.marketplaceApps").toLocaleLowerCase().includes(needle);
-  };
-  let handledOpenFirstRequest = untrack(() => props.openFirstSectionRequest ?? 0);
-  createEffect(
-    () => props.openFirstSectionRequest ?? 0,
-    (request) => {
-      if (request === handledOpenFirstRequest) return;
-      handledOpenFirstRequest = request;
-      const first = untrack(matchingSections)[0];
-      if (first) setSection(first.value);
-      else if (untrack(marketplaceAppsMatches)) untrack(() => props.onOpenMarketplaceApps?.());
-      else return;
-      untrack(() => props.onFirstSectionOpened?.());
-    },
-  );
-  const searchStatus = () => {
-    if (!props.sectionQuery?.trim()) return "";
-    const count = matchingSections().length + (marketplaceAppsMatches() ? 1 : 0);
-    return count > 0 ? t("app.settingsPage.resultCount", { count }) : t("app.settingsPage.noResults");
-  };
+  const navSections = createMemo(() => NAV_SECTIONS.filter((item) => sectionSupported(item.value)));
   createEffect(
     () => ({ element: modalElement(), height: toastHeight() }),
     ({ element, height }) => {
@@ -558,50 +455,24 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           </SaveBarDock>
         }
         sidebar={
-          <>
-            <Tabs.List class="settings-modal-nav" aria-label={t("server.settings.sections")}>
-              <For each={navSections()}>
-                {(item, index) => {
-                  const Icon = item.icon;
-                  return (
-                    <>
-                      <Show when={item.group !== navSections()[index() - 1]?.group && item.group}>
-                        {(group) => <SettingsNavGroupLabel label={t(group())} />}
-                      </Show>
-                      <Tabs.Trigger class="settings-modal-nav-item" value={item.value}>
-                        <Icon aria-hidden="true" />
-                        <span>{t(sections[item.value].title)}</span>
-                      </Tabs.Trigger>
-                    </>
-                  );
-                }}
-              </For>
-            </Tabs.List>
-            <Show when={marketplaceAppsMatches()}>
-              <ul class="settings-page-results" aria-label={t("app.settingsPage.results")}>
-                <li>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    class="settings-page-result"
-                    onClick={() => props.onOpenMarketplaceApps?.()}
-                  >
-                    <span class="settings-page-result-section">
-                      <Store aria-hidden="true" />
-                      {t("marketplace.title")}
-                    </span>
-                    <span class="settings-page-result-title">{t("app.settingsPage.marketplaceApps")}</span>
-                  </Button>
-                </li>
-              </ul>
-            </Show>
-            <Show when={matchingSections().length === 0 && !marketplaceAppsMatches()}>
-              <p class="settings-page-empty">{t("app.settingsPage.noResults")}</p>
-            </Show>
-            <span class="sr-only" role="status">
-              {searchStatus()}
-            </span>
-          </>
+          <Tabs.List class="settings-modal-nav" aria-label={t("server.settings.sections")}>
+            <For each={navSections()}>
+              {(item, index) => {
+                const Icon = item.icon;
+                return (
+                  <>
+                    <Show when={item.group !== navSections()[index() - 1]?.group && item.group}>
+                      {(group) => <SettingsNavGroupLabel label={t(group())} />}
+                    </Show>
+                    <Tabs.Trigger class="settings-modal-nav-item" value={item.value}>
+                      <Icon aria-hidden="true" />
+                      <span>{t(sections[item.value].title)}</span>
+                    </Tabs.Trigger>
+                  </>
+                );
+              }}
+            </For>
+          </Tabs.List>
         }
       >
         <Tabs.Content value="general" class="settings-modal-tab-panel server-settings-panel" data-tab="general">
@@ -686,6 +557,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   geminiQuota={geminiQuotaSource()}
                   providerEnvironment={providerEnvironmentSource()}
                   modelVisibility={modelVisibilitySource()}
+                  openRequest={providerOpen()}
                 />
               )}
             </Show>

@@ -842,44 +842,14 @@ html:active-view-transition-type(open)::view-transition-new(*) {
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .first-run-choice-avatar,
-  .first-run-launch-avatar {
-    --first-run-spring: linear(
-      0,
-      0.035 2.1%,
-      0.281 6.7%,
-      0.723 12.9%,
-      0.938 16.7%,
-      1.077 21%,
-      1.149 24.3%,
-      1.163 27%,
-      1.154 29.9%,
-      1.129 32.8%,
-      1.051 39.6%,
-      1.017 43.1%,
-      0.977 51%,
-      0.974 53.8%,
-      0.975 57.1%,
-      0.997 69.8%,
-      1.003 76.9%,
-      1
-    );
+.first-run-choice-avatar,
+.first-run-launch-avatar {
+  transition: opacity var(--marion-duration-press) var(--marion-ease-out);
+}
 
-    transition: scale 560ms var(--first-run-spring);
-  }
-
-  .first-run-choice-avatar:hover,
-  .first-run-launch-member:hover .first-run-launch-avatar {
-    scale: 1.12;
-  }
-
-  .first-run-choice-avatar:active,
-  .first-run-launch-member:active .first-run-launch-avatar {
-    scale: 0.9;
-    transition-duration: var(--marion-duration-fast);
-    transition-timing-function: var(--marion-ease-out);
-  }
+.first-run-choice-avatar:active,
+.first-run-launch-member:active .first-run-launch-avatar {
+  opacity: var(--marion-press-opacity);
 }
 
 .first-run-launch {

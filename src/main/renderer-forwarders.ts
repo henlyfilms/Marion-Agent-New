@@ -51,6 +51,7 @@ import {
   showRetainedNotification,
 } from "./desktop-notifications";
 import type { LocalPerson } from "./local-person";
+import { ownerWatches } from "./owner-presence";
 import { sendToRenderer } from "./renderer-ipc";
 
 const logger = createMarionLogger("renderer-forwarders");
@@ -451,12 +452,12 @@ export function createRendererForwarders({
     }
   }
 
-  function ownerWatches(): boolean {
-    return appFocused() && !ownerAway();
+  function ownerWatching(): boolean {
+    return ownerWatches({ focused: appFocused(), away: ownerAway() });
   }
 
   function forwardMissionAlert(serverId: string, alert: MissionAlert): void {
-    if (ownerWatches()) return;
+    if (ownerWatching()) return;
     const translate = getTranslate();
     const title = translate(alert.kind === "blocked" ? "notification.missionBlocked" : "notification.missionEnded");
     const body = redactText(alert.reason ? `${alert.objective}: ${alert.reason}` : alert.objective).trim();
@@ -490,7 +491,7 @@ export function createRendererForwarders({
 
   function sendUrgentAlert(serverId: string, event: AgentEvent): void {
     const server = localServer(serverId);
-    if (ownerWatches() || !server) return;
+    if (ownerWatching() || !server) return;
     const requestKey = notificationRequestKey(serverId, event);
     if (requestKey !== null) {
       if (alertedRequests.has(requestKey)) return;

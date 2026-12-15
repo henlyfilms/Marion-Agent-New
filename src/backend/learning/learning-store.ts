@@ -54,7 +54,7 @@ export interface StoredProposal {
 
 export type LearningAppliedBy = "auto" | "owner";
 
-export type EditCheckVerdict = "kept" | "reverted" | "unjudged" | "revert_failed";
+type EditCheckVerdict = "kept" | "reverted" | "unjudged" | "revert_failed";
 
 export interface StoredEditCheck {
   readonly proposalId: string;

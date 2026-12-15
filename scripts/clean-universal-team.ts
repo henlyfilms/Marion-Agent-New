@@ -14,7 +14,7 @@ export const REMOVED_SKILL_IDS = [
 ] as const;
 export const UNPINNED_SKILL_IDS = ["local-skill-d06822c9-ad80-4109-9958-2d36e7fc9210"] as const;
 export const REMOVED_MEMORY_IDS = ["umem-648143ae-2fb0-4f67-b579-4e689b3a50a4"] as const;
-export const REMOVED_BUILDER_SKILLS = ["builder-token-optimizer"] as const;
+const REMOVED_BUILDER_SKILLS = ["builder-token-optimizer"] as const;
 
 const TEAM_FILE = "marion-universal-team-v1.json";
 const DATABASE_FILE = "marion.db";
@@ -75,7 +75,7 @@ export interface CleanupResult {
 
 export class CleanupRefused extends Error {}
 
-export function describeChange(change: Change): string {
+function describeChange(change: Change): string {
   switch (change.kind) {
     case "teamSkill":
       return change.action === "remove"
@@ -92,7 +92,7 @@ export function describeChange(change: Change): string {
   }
 }
 
-export function appOwnerPid(userData: string): number | null {
+function appOwnerPid(userData: string): number | null {
   const pid = singleInstanceOwnerPid(userData);
   if (pid === null) return null;
   try {

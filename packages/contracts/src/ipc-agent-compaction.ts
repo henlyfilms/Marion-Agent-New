@@ -1,7 +1,7 @@
 import { type AgentRoleMode, agentEditsProjects } from "./ipc-agent-role-mode";
 import { isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 
-export const AGENT_COMPACTION_PRESETS = ["reporter", "builder"] as const;
+const AGENT_COMPACTION_PRESETS = ["reporter", "builder"] as const;
 export type AgentCompactionPreset = (typeof AGENT_COMPACTION_PRESETS)[number];
 
 export type AgentCompaction = { mode: AgentCompactionPreset } | { mode: "custom"; tokens: number };

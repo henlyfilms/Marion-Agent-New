@@ -100,12 +100,18 @@ export const messages = defineMessages("error.connector", {
   "error.connector.phoneTailscaleOffline": "Connect Tailscale on this Mac, then try again.",
   "error.connector.phoneTailscaleLinkFailed": "Tailscale could not share Marion Agent. Open Tailscale and try again.",
   "error.connector.phonePageTitle": "Marion Agent",
-  "error.connector.phonePageUnpaired":
-    "Pair this device first. On your Mac, open Settings > Connections > Phone access. Scan the code, or paste the pairing link here.",
-  "error.connector.phonePageRefused": "This pairing link is not valid. Copy a new link from Phone access on your Mac.",
-  "error.connector.phonePageLocked": "Too many wrong pairing links. Wait 10 minutes, then try again.",
-  "error.connector.phonePageLinkLabel": "Pairing link",
+  "error.connector.phonePageUnpaired": "Pair this iPhone with your Mac first.",
+  "error.connector.phonePageWhere":
+    "On your Mac, open Marion Agent, then Settings > Phone. Type the 8-digit code that you see there.",
+  "error.connector.phonePageStandalone":
+    "The Home Screen app keeps its own sign-in. Type the code one time to pair it.",
+  "error.connector.phonePageRefused":
+    "This code is not correct or it expired. Look at the code on your Mac and try again.",
+  "error.connector.phonePageLocked": "Too many wrong codes. Wait 10 minutes, then try again.",
+  "error.connector.phonePageLinkLabel": "Code from your Mac",
+  "error.connector.phonePageLinkHint": "You can also paste the full pairing link.",
   "error.connector.phonePagePair": "Pair",
+  "error.connector.phonePageAgain": "Pair again",
   "error.connector.phonePageOpening": "Pairing this iPhone…",
   "error.connector.phoneRequestFailed": "Marion Agent could not answer this request. Try again.",
   "error.connector.phoneAlertSettingsFailed": "Marion Agent could not save the alert settings. Try again.",

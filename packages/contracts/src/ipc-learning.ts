@@ -110,7 +110,7 @@ export interface LearningChange {
   pendingCount: number;
 }
 
-export type LearningDecision = "approve" | "reject";
+type LearningDecision = "approve" | "reject";
 
 export interface DecideLearningInput {
   proposalId: string;

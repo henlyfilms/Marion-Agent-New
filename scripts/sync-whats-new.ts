@@ -27,7 +27,7 @@ const GROUP_TYPES: Record<string, GroupType> = {
 
 const GROUP_ORDER: readonly GroupType[] = ["added", "changed", "fixed"];
 
-export function plainText(markdown: string): string {
+function plainText(markdown: string): string {
   return markdown
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/`([^`]+)`/g, "$1")

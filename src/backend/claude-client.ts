@@ -2076,7 +2076,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.awaitsResultTurn = false;
     if (unprompted && runtime.dropResultTurn) {
       turn.stopRequested = true;
-      void runtime.query.interrupt().catch(() => undefined);
+      void runtime.query.interrupt().catch((error: unknown) => {
+        queryLogger.warn("Claude did not stop a turn that no one asked for.", { threadId: runtime.id, error });
+      });
     }
     runtime.dropResultTurn = false;
     runtime.unreportedTasks = [];
@@ -2195,7 +2197,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
     try {
       runtime.input.push(prompt.message);
-    } catch {}
+    } catch (error) {
+      queryLogger.error("Claude did not get the message again.", { threadId: runtime.id, error });
+      yield* this.#completeTurn(runtime, "failed", sourceText("error.provider.acpNoAnswer", { provider: "Claude" }));
+    }
   });
 
   readonly #consume = Effect.fn("ClaudeAgentClient.consume")(function* (

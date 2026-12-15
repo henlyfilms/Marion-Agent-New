@@ -453,6 +453,7 @@ const EXTERNAL_DESTINATIONS = [
   "mac-automation",
   "mac-full-disk-access",
   "mac-files-and-folders",
+  "webhook-relay-guide",
 ] as const satisfies readonly ExternalDestination[];
 
 export function parseExternalDestination(input: unknown): ExternalDestination {

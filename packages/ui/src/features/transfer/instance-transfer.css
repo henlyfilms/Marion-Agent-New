@@ -1,6 +1,6 @@
 .instance-transfer {
   display: flex;
-  max-width: 720px;
+  max-width: none;
   flex-direction: column;
   gap: var(--marion-space-4);
 }

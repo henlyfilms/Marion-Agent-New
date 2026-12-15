@@ -54,6 +54,7 @@ import { filesPort } from "../files/files-port";
 import { createStorageUsage } from "../files/storage-usage";
 import { AgentLinuxComputerView } from "../linux-computer/AgentLinuxComputerView";
 import { AgentMissionsView } from "../missions/AgentMissionsView";
+import { finishMissionsOpenRequest, missionsOpenRequest } from "../missions/mission-open-request";
 import { createMissionsStore } from "../missions/missions-store";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
 import { AgentRoutinesSettings, type DetailLeaveGuard, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
@@ -153,6 +154,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const [missionsOpenFor, setMissionsOpenFor] = createSignal<string | null>(null);
   const missions = createMissionsStore(() => (props.localHost ? props.agent.id : null));
   const missionsOpen = () => missionsOpenFor() === props.agent.id;
+  createEffect(missionsOpenRequest, (request) => {
+    if (!request || request.agentId !== props.agent.id || !props.localHost) return;
+    setMissionsOpenFor(request.agentId);
+    finishMissionsOpenRequest(request.nonce);
+  });
   const [draft, setDraft] = createStore({
     tables: { count: 0, open: false },
     memories: { count: 0, open: false },

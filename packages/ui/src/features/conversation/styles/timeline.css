@@ -198,7 +198,7 @@
 
 .scroll-to-latest-button:active,
 .scroll-to-latest-dismiss:active {
-  transform: scale(0.96);
+  opacity: var(--marion-press-opacity);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -319,7 +319,7 @@
 }
 
 .unread-messages-mark-read:active:not(:disabled) {
-  transform: scale(0.97);
+  opacity: var(--marion-press-opacity);
 }
 
 .unread-messages-banner button:disabled {

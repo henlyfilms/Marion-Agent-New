@@ -47,7 +47,14 @@ function WindowMeter(props: { window: AccountUsageWindowRow; now: number }) {
   return (
     <div class="plan-limits-window" data-tone={props.window.tone}>
       <div class="plan-limits-window-head">
-        <span class="plan-limits-window-label">{props.window.label}</span>
+        <Show when={props.window.group} fallback={<span class="plan-limits-window-label">{props.window.label}</span>}>
+          {(group) => (
+            <span class="plan-limits-window-label">
+              <span class="plan-limits-window-group">{group().name}</span>
+              <span>{group().window}</span>
+            </span>
+          )}
+        </Show>
         <span class="plan-limits-window-values">
           <strong>{t("usage.planLimits.used", { percent: usedLabel() })}</strong>
           <span class="plan-limits-window-left">{t("usage.planLimits.left", { percent: leftLabel() })}</span>

@@ -47,7 +47,7 @@
 }
 
 .context-meter-popover:not([data-expanded]) {
-  animation: ui-menu-out var(--ui-menu-duration) var(--ui-menu-ease) both;
+  animation: ui-menu-out var(--ui-menu-exit-duration) var(--ui-menu-exit-ease) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

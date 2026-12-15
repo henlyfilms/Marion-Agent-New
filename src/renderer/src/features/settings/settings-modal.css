@@ -24,6 +24,18 @@
   height: 32px;
 }
 
+.settings-modal-card
+  > :is(.settings-modal-row, .ui-switch-field, .settings-agent-dock-size):is(
+    [data-disabled],
+    :has(> :is(.ui-slider-field, .ui-switch)[data-disabled])
+  ) {
+  opacity: 0.42;
+}
+
+.settings-modal-card > :is(.settings-modal-row, .ui-switch-field, .settings-agent-dock-size) [data-disabled] {
+  opacity: 1;
+}
+
 .settings-dynamic-island-preview {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

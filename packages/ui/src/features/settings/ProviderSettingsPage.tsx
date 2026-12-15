@@ -131,6 +131,11 @@ export interface ProviderSettingsDetail {
   back: () => void;
 }
 
+export interface ProviderOpenRequest {
+  provider: AgentProviderId | null;
+  nonce: number;
+}
+
 export type ProviderDefaultChoice = AgentProviderId | "custom";
 
 export interface ProviderPromptCache {
@@ -211,6 +216,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   environment?: ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined;
   modelVisibility?: ((provider: AgentProviderId) => ProviderModelVisibilityControl) | undefined;
   openCodeShown?: { value: boolean; onChange: (shown: boolean) => void } | undefined;
+  openRequest?: ProviderOpenRequest | null | undefined;
   footer?: JSX.Element;
 }
 
@@ -228,6 +234,12 @@ export function ProviderSettingsPage(props: ProviderSettingsPageProps) {
     if (open() === "custom") return customOffered() ? "custom" : null;
     return openOption()?.id ?? null;
   };
+  createEffect(
+    () => props.openRequest,
+    (request) => {
+      if (request) setOpen(request.provider);
+    },
+  );
   createEffect(
     () => {
       const id = page();
@@ -405,7 +417,7 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
       <Show when={props.openCodeShown}>
         {(control) => (
           <ItemGroup class="settings-modal-card">
-            <Item class="settings-modal-row">
+            <Item class="settings-modal-row" data-settings-row="provider.settings.showOpenCode">
               <ItemContent>
                 <ItemTitle id="provider-settings-show-opencode-label">{t("provider.settings.showOpenCode")}</ItemTitle>
                 <ItemDescription>{t("provider.settings.showOpenCodeHint")}</ItemDescription>
@@ -1753,7 +1765,7 @@ function RuntimeSection(props: SectionProps) {
     Boolean(runtime()) || row().restartOffered() || Boolean(lastError()) || row().diagnosticsOffered();
   return (
     <Show when={shown()}>
-      <SettingsSection title={t("provider.settings.runtime")}>
+      <SettingsSection title={<span title={t("provider.settings.runtimeTerm")}>{t("provider.settings.runtime")}</span>}>
         <ItemGroup class="settings-modal-card">
           <Show when={runtime()}>
             <Item class="settings-modal-row">
@@ -1910,7 +1922,7 @@ function PromptCacheSection(props: {
   return (
     <SettingsSection title={t("provider.settings.cache")}>
       <ItemGroup class="settings-modal-card">
-        <Item class="settings-modal-row">
+        <Item class="settings-modal-row" data-settings-row="provider.settings.promptCache">
           <ItemContent>
             <ItemTitle id="provider-settings-prompt-cache-label">{t("provider.settings.promptCache")}</ItemTitle>
             <Show
@@ -1962,14 +1974,18 @@ function PromptCacheSection(props: {
 function CacheExpiryCompactionRow(props: { compaction: ProviderCacheExpiryCompaction; disabled: boolean | undefined }) {
   const { t } = useText();
   return (
-    <Item class="settings-modal-row">
+    <Item class="settings-modal-row" data-settings-row="provider.settings.cacheExpiryCompaction">
       <ItemContent>
         <ItemTitle id="provider-settings-cache-expiry-compaction-label">
           {t("provider.settings.cacheExpiryCompaction")}
         </ItemTitle>
         <Show
           when={props.compaction.error}
-          fallback={<ItemDescription>{t("provider.settings.cacheExpiryCompactionDescription")}</ItemDescription>}
+          fallback={
+            <ItemDescription title={t("provider.settings.cacheExpiryCompactionDetails")}>
+              {t("provider.settings.cacheExpiryCompactionDescription")}
+            </ItemDescription>
+          }
         >
           {(message) => (
             <ItemDescription class="provider-settings-error" role="alert">
@@ -2014,12 +2030,16 @@ function CompactWindowSection(props: {
   return (
     <SettingsSection title={t("provider.settings.context")}>
       <ItemGroup class="settings-modal-card">
-        <Item class="settings-modal-row">
+        <Item class="settings-modal-row" data-settings-row="provider.settings.compactWindow">
           <ItemContent>
             <ItemTitle id="provider-settings-compact-window-label">{t("provider.settings.compactWindow")}</ItemTitle>
             <Show
               when={props.compaction.error}
-              fallback={<ItemDescription>{t("provider.settings.compactWindowDescription")}</ItemDescription>}
+              fallback={
+                <ItemDescription title={t("provider.settings.compactWindowDetails")}>
+                  {t("provider.settings.compactWindowDescription")}
+                </ItemDescription>
+              }
             >
               {(message) => (
                 <ItemDescription class="provider-settings-error" role="alert">
@@ -2070,7 +2090,7 @@ function ClaudeUserSetupSection(props: { setup: ProviderClaudeUserSetup; disable
   return (
     <SettingsSection title={t("provider.settings.claudeSetup")}>
       <ItemGroup class="settings-modal-card">
-        <Item class="settings-modal-row">
+        <Item class="settings-modal-row" data-settings-row="provider.settings.claudeUserSetup">
           <ItemContent>
             <ItemTitle id="provider-settings-claude-setup-label">{t("provider.settings.claudeUserSetup")}</ItemTitle>
             <Show when={props.setup.error} fallback={<ItemDescription>{claudeUserSetupDescription()}</ItemDescription>}>

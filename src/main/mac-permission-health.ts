@@ -48,9 +48,9 @@ type PreflightKey = keyof typeof TCC_SERVICES;
 
 const PREFLIGHT_KEYS: readonly PreflightKey[] = ["desktop", "documents", "downloads", "removable"];
 
-export const FS_PROBE_DEADLINE_MS = 3_000;
-export const HEALTH_SCRIPT_DEADLINE_MS = 15_000;
-export const ASK_SCRIPT_DEADLINE_MS = 120_000;
+const FS_PROBE_DEADLINE_MS = 3_000;
+const HEALTH_SCRIPT_DEADLINE_MS = 15_000;
+const ASK_SCRIPT_DEADLINE_MS = 120_000;
 
 const PREFLIGHT_GRANTED = 0;
 const PREFLIGHT_DENIED = 1;
@@ -69,7 +69,7 @@ export interface VolumeEntry {
   boot: boolean;
 }
 
-export interface JxaAppRequest {
+interface JxaAppRequest {
   bundleId: string;
   query: boolean;
 }
@@ -160,7 +160,7 @@ export async function listVolumes(root = "/Volumes"): Promise<VolumeEntry[] | nu
   }
 }
 
-export const HEALTH_JXA = [
+const HEALTH_JXA = [
   'ObjC.import("Foundation");',
   'ObjC.import("AppKit");',
   'ObjC.import("CoreServices");',
@@ -281,14 +281,14 @@ interface Verdict {
   reason: MacHealthReason;
 }
 
-export function verdictFromFsProbe(probe: FsProbe): Verdict {
+function verdictFromFsProbe(probe: FsProbe): Verdict {
   if (probe === "ok") return { state: "granted", reason: "probe-ok" };
   if (probe === "not-permitted") return { state: "denied", reason: "probe-not-permitted" };
   if (probe === "timeout") return { state: "failed", reason: "probe-timeout" };
   return { state: "failed", reason: "probe-error" };
 }
 
-export function verdictFromPreflight(code: number | null | undefined): Verdict {
+function verdictFromPreflight(code: number | null | undefined): Verdict {
   if (code === PREFLIGHT_GRANTED) return { state: "granted", reason: "probe-ok" };
   if (code === PREFLIGHT_DENIED) return { state: "denied", reason: "macos-reports-denied" };
   if (code === PREFLIGHT_NOT_ASKED) return { state: "not-asked", reason: "macos-not-asked" };
@@ -308,12 +308,12 @@ export function verdictFromAutomation(answer: JxaAppAnswer | null, queried: bool
     : { state: "failed", reason: "apple-event-failed" };
 }
 
-export function verdictFromAccessibility(trusted: boolean | null): Verdict {
+function verdictFromAccessibility(trusted: boolean | null): Verdict {
   if (trusted === null) return { state: "failed", reason: "probe-error" };
   return trusted ? { state: "granted", reason: "probe-ok" } : { state: "denied", reason: "macos-reports-denied" };
 }
 
-export function verdictFromScreenStatus(status: string | null): Verdict {
+function verdictFromScreenStatus(status: string | null): Verdict {
   if (status === "granted") return { state: "granted", reason: "probe-ok" };
   if (status === "denied" || status === "restricted") return { state: "denied", reason: "macos-reports-denied" };
   if (status === "not-determined") return { state: "not-asked", reason: "macos-not-asked" };
@@ -322,7 +322,7 @@ export function verdictFromScreenStatus(status: string | null): Verdict {
 
 const SUMMARY_ORDER: readonly MacHealthState[] = ["denied", "failed", "not-asked"];
 
-export function summarizeDetails(details: readonly MacHealthDetail[], empty: Verdict): Verdict {
+function summarizeDetails(details: readonly MacHealthDetail[], empty: Verdict): Verdict {
   if (details.length === 0) return empty;
   for (const state of SUMMARY_ORDER) {
     const match = details.find((detail) => detail.state === state);

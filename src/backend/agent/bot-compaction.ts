@@ -12,7 +12,7 @@ export interface CompactionBot {
   readonly roleMode?: AgentRoleMode | undefined;
 }
 
-export function claudeCapsCompaction(bot: CompactionBot, claudeCompactWindow: number | null): boolean {
+function claudeCapsCompaction(bot: CompactionBot, claudeCompactWindow: number | null): boolean {
   return bot.provider === "claude" && claudeCompactWindow !== null && resolveAgentCompaction(bot).mode !== "custom";
 }
 

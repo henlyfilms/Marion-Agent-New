@@ -35,7 +35,7 @@ export const LEARNING_LIMITS = {
   consolidationIntervalMs: 7 * DAY,
 } as const;
 
-export const LESSON_PREFIX = "Lesson: ";
+const LESSON_PREFIX = "Lesson: ";
 
 export interface KnownItem {
   readonly id: string;
@@ -64,7 +64,7 @@ export interface ProposalDraft extends MemoryPlacement {
   readonly durability: LearningDurability;
 }
 
-export type BlockReason = "locked_rule" | "unknown_target" | "empty" | "regressed";
+type BlockReason = "locked_rule" | "unknown_target" | "empty" | "regressed";
 
 export type ProposalVerdict =
   | { readonly kind: "queue"; readonly proposal: ProposalDraft; readonly fingerprint: string }
@@ -112,15 +112,6 @@ const LOCKED_PATTERNS: readonly RegExp[] = [
   /\b(?:set|change|switch|update|edit|turn on|turn off)\b.{0,40}\b(?:settings?|role ?mode|failover ?policy|compaction threshold|backup models?|permission mode)\b/iu,
 ];
 
-export const LOCKED_RULE_CLASSES = [
-  "security controls",
-  "credentials",
-  "destructive actions",
-  "approval bypass",
-  "payments",
-  "structured settings",
-] as const;
-
 export function isLockedRule(text: string): boolean {
   return LOCKED_PATTERNS.some((pattern) => pattern.test(text));
 }
@@ -133,7 +124,7 @@ function stem(word: string): string {
   return word;
 }
 
-export function normalizedWords(text: string): string[] {
+function normalizedWords(text: string): string[] {
   return text
     .toLocaleLowerCase("en-US")
     .normalize("NFKD")
@@ -156,7 +147,7 @@ function trigrams(text: string): Set<string> {
   return grams;
 }
 
-export function similarity(left: string, right: string): number {
+function similarity(left: string, right: string): number {
   const a = trigrams(left);
   const b = trigrams(right);
   if (a.size === 0 || b.size === 0) return left.trim() === right.trim() ? 1 : 0;
@@ -171,9 +162,7 @@ function sameFact(left: string, right: string): boolean {
 
 const TEXTLESS_OPERATIONS: ReadonlySet<LearningOperation> = new Set(["retire", "confirm"]);
 
-export function proposalFingerprint(
-  draft: Pick<ProposalDraft, "scope" | "target" | "operation" | "text" | "targetId">,
-) {
+function proposalFingerprint(draft: Pick<ProposalDraft, "scope" | "target" | "operation" | "text" | "targetId">) {
   const text = draft.text.trim().slice(0, LEARNING_LIMITS.proposalTextCharacters);
   return `${draft.scope}|${draft.target}|${draft.operation}|${fingerprint(text) || draft.targetId || ""}`;
 }
@@ -327,7 +316,7 @@ export function mergeCandidates(items: readonly KnownItem[]): MergeCandidate[] {
   return merges;
 }
 
-export function capFor(scope: LearningScope, target: LearningTarget) {
+function capFor(scope: LearningScope, target: LearningTarget) {
   if (target === "lesson") return LEARNING_LIMITS.lessons;
   if (target === "skill") return LEARNING_LIMITS.agentSkills;
   return scope === "universal" ? LEARNING_LIMITS.universalMemories : LEARNING_LIMITS.agentMemories;
@@ -354,7 +343,7 @@ export interface ReviewGate {
   readonly pendingApproval: boolean;
 }
 
-export type ReviewSkipReason =
+type ReviewSkipReason =
   | "off"
   | "agent_off"
   | "busy"
