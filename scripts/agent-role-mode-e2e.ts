@@ -93,6 +93,13 @@ try {
     first.store.createAgent({ name: "Bea", description: "", avatarSeed: "bea", avatarHue: null }),
   );
   await Effect.runPromise(first.store.updateAgent({ agentId: bea.id, roleMode: "builder" }));
+  const compaction = { mode: "custom", tokens: 250_000 } as const;
+  await Effect.runPromise(first.store.updateAgent({ agentId: bea.id, compaction, failoverPolicy: "hold" }));
+  const badSettings: DynamicRecord[] = [{ compaction: { mode: "custom", tokens: 1 } }, { failoverPolicy: "never" }];
+  for (const bad of badSettings)
+    await Effect.runPromise(Effect.flip(first.store.updateAgent({ agentId: bea.id, ...bad })));
+  const beaCopy = await Effect.runPromise(first.store.duplicateAgent(bea.id));
+  assert.deepEqual([beaCopy.compaction, beaCopy.failoverPolicy], [compaction, "hold"]);
   first.database.close();
   checks.push("A role change is saved, an unknown role is refused, and a copy keeps the role");
 
@@ -102,6 +109,11 @@ try {
   assert.equal(second.store.get(katie.id)?.roleMode, "builder");
   assert.equal(second.store.get(lead.id)?.roleMode, "builder_reporter");
   assert.equal(storedAgent(databasePath, katie.id).roleMode, "builder");
+  assert.deepEqual(second.store.get(bea.id)?.compaction, { mode: "custom", tokens: 250_000 });
+  assert.equal(second.store.get(bea.id)?.failoverPolicy, "hold");
+  await Effect.runPromise(second.store.updateAgent({ agentId: bea.id, compaction: null }));
+  assert.equal(second.store.get(bea.id)?.compaction, undefined);
+  checks.push("The compaction and failover settings are saved, checked, copied, and reset");
   second.database.close();
   checks.push("Each role survives a restart, and the owner's choice wins over the name rule");
 

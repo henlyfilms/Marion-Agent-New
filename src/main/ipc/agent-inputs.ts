@@ -34,6 +34,8 @@ import {
   type InterruptTurnInput,
   isAgentAccess,
   isAgentBackupModels,
+  isAgentCompaction,
+  isAgentFailoverPolicy,
   isAgentModel,
   isAgentProvider,
   isAgentRoleMode,
@@ -850,6 +852,15 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.roleMode !== undefined) {
     if (!isAgentRoleMode(value.roleMode)) throw new Error("Invalid role mode.");
     result.roleMode = value.roleMode;
+  }
+  if (value.compaction !== undefined) {
+    if (value.compaction !== null && !isAgentCompaction(value.compaction))
+      throw new Error("Invalid compaction setting.");
+    result.compaction = value.compaction;
+  }
+  if (value.failoverPolicy !== undefined) {
+    if (!isAgentFailoverPolicy(value.failoverPolicy)) throw new Error("Invalid failover policy.");
+    result.failoverPolicy = value.failoverPolicy;
   }
   if (value.privateChat !== undefined) {
     if (!isBoolean(value.privateChat)) throw new Error("Invalid private chat value.");

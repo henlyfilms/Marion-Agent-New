@@ -58,6 +58,8 @@ import {
   isAgentAccess,
   isAgentAdditionalFolders,
   isAgentBackupModels,
+  isAgentCompaction,
+  isAgentFailoverPolicy,
   isAgentModel,
   isAgentModelChoice,
   isAgentPendingRuntime,
@@ -446,6 +448,8 @@ export class AgentStore {
       if (source.busyMessageMode) record.busyMessageMode = source.busyMessageMode;
       if (source.builderLocation === "cloud") record.builderLocation = "cloud";
       record.roleMode = source.roleMode;
+      if (source.compaction) record.compaction = structuredClone(source.compaction);
+      if (source.failoverPolicy) record.failoverPolicy = source.failoverPolicy;
       if (source.privateChat === true) record.privateChat = true;
       if (source.taskLimit !== undefined) record.taskLimit = source.taskLimit;
       if (source.backupModels) record.backupModels = structuredClone(source.backupModels);
@@ -857,6 +861,15 @@ export class AgentStore {
         if (!isAgentRoleMode(input.roleMode)) throw new Error("Invalid role mode.");
         next.roleMode = input.roleMode;
       }
+      if (input.compaction === null) delete next.compaction;
+      else if (input.compaction !== undefined) {
+        if (!isAgentCompaction(input.compaction)) throw new Error("Invalid compaction setting.");
+        next.compaction = input.compaction;
+      }
+      if (input.failoverPolicy !== undefined) {
+        if (!isAgentFailoverPolicy(input.failoverPolicy)) throw new Error("Invalid failover policy.");
+        next.failoverPolicy = input.failoverPolicy;
+      }
       if (input.privateChat !== undefined) {
         if (!isBoolean(input.privateChat)) throw new Error("Invalid private chat value.");
         if (input.privateChat) next.privateChat = true;
@@ -953,6 +966,8 @@ export class AgentStore {
       if (next.builderLocation === undefined) delete agent.builderLocation;
       if (next.privateChat === undefined) delete agent.privateChat;
       if (next.taskLimit === undefined) delete agent.taskLimit;
+      if (next.compaction === undefined) delete agent.compaction;
+      if (next.failoverPolicy === undefined) delete agent.failoverPolicy;
       if (next.providerAccountId === undefined) delete agent.providerAccountId;
       if (next.backupModels === undefined) delete agent.backupModels;
       if (next.additionalFolders === undefined) delete agent.additionalFolders;
@@ -984,6 +999,8 @@ export class AgentStore {
         if (previous.builderLocation === undefined) delete agent.builderLocation;
         if (previous.privateChat === undefined) delete agent.privateChat;
         if (previous.taskLimit === undefined) delete agent.taskLimit;
+        if (previous.compaction === undefined) delete agent.compaction;
+        if (previous.failoverPolicy === undefined) delete agent.failoverPolicy;
         if (previous.providerAccountId === undefined) delete agent.providerAccountId;
         if (previous.backupModels === undefined) delete agent.backupModels;
         if (previous.additionalFolders === undefined) delete agent.additionalFolders;
@@ -2015,6 +2032,8 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.busyMessageMode === undefined || isBusyMessageMode(record.busyMessageMode)) &&
     (record.builderLocation === undefined || record.builderLocation === "cloud") &&
     (record.roleMode === undefined || isAgentRoleMode(record.roleMode)) &&
+    (record.compaction === undefined || isAgentCompaction(record.compaction)) &&
+    (record.failoverPolicy === undefined || isAgentFailoverPolicy(record.failoverPolicy)) &&
     (record.privateChat === undefined || record.privateChat === true) &&
     (record.taskLimit === undefined || isAgentTaskLimit(record.taskLimit)) &&
     (record.providerAccountId === undefined || isProviderAccountId(record.providerAccountId)) &&
@@ -2105,6 +2124,14 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
   if (value.builderLocation !== undefined && builderLocation === undefined) reset("builderLocation", undefined);
   const roleMode =
     value.roleMode === undefined || isAgentRoleMode(value.roleMode) ? value.roleMode : reset("roleMode", undefined);
+  const compaction =
+    value.compaction === undefined || isAgentCompaction(value.compaction)
+      ? value.compaction
+      : reset("compaction", undefined);
+  const failoverPolicy =
+    value.failoverPolicy === undefined || isAgentFailoverPolicy(value.failoverPolicy)
+      ? value.failoverPolicy
+      : reset("failoverPolicy", undefined);
   const privateChat = value.privateChat === true ? true : undefined;
   if (value.privateChat !== undefined && privateChat === undefined) reset("privateChat", undefined);
   const busyMessageMode =
@@ -2224,6 +2251,8 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(busyMessageMode === undefined ? {} : { busyMessageMode }),
     ...(builderLocation === undefined ? {} : { builderLocation }),
     ...(roleMode === undefined ? {} : { roleMode }),
+    ...(compaction === undefined ? {} : { compaction }),
+    ...(failoverPolicy === undefined ? {} : { failoverPolicy }),
     ...(privateChat === undefined ? {} : { privateChat }),
     ...(taskLimit === undefined ? {} : { taskLimit }),
     ...(providerAccountId === undefined ? {} : { providerAccountId }),

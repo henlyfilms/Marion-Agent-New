@@ -2733,6 +2733,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
           avatarShape,
           avatarStemColor,
           privateChat,
+          compaction,
           ...updates
         } = input;
         const updated: ClientAgentSummary = { ...current, ...updates };
@@ -2748,6 +2749,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         else if (providerAccountId) updated.providerAccountId = providerAccountId;
         if (busyMessageMode === null) delete updated.busyMessageMode;
         else if (busyMessageMode) updated.busyMessageMode = busyMessageMode;
+        if (compaction === null) delete updated.compaction;
+        else if (compaction) updated.compaction = compaction;
         if (taskLimit === null) delete updated.taskLimit;
         else if (taskLimit) updated.taskLimit = taskLimit;
         if (privateChat === false) delete updated.privateChat;
