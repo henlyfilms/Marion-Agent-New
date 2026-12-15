@@ -36,11 +36,15 @@ function git(repository: string, args: readonly string[]): Promise<string | null
 }
 
 function statusPaths(status: string): string[] {
-  return status
-    .split("\0")
-    .filter((entry) => entry.length > 3)
-    .slice(0, STATUS_ENTRY_LIMIT)
-    .map((entry) => entry.slice(3));
+  const entries = status.split("\0");
+  const paths: string[] = [];
+  for (let index = 0; index < entries.length && paths.length < STATUS_ENTRY_LIMIT; index += 1) {
+    const entry = entries[index] ?? "";
+    if (entry.length <= 3) continue;
+    paths.push(entry.slice(3));
+    if (/[RC]/u.test(entry.slice(0, 2))) index += 1;
+  }
+  return paths;
 }
 
 interface FileMark {

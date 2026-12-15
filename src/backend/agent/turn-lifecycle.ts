@@ -1405,6 +1405,7 @@ export class TurnLifecycle {
         if (!turnId) return;
         if (this.#compaction.claimTurn(agentId, threadId, turnId)) return;
         this.#compaction.beginTurn(threadId);
+        this.#selfBuilds.beginTurn(turnId);
         const unprompted = isRecord(params) && params.unprompted === true;
         const laneId = this.#laneForThread(agentId, threadId);
         const starting = unprompted

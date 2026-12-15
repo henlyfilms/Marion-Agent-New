@@ -19,7 +19,7 @@ export function ollamaServerAddress(environment: Readonly<Record<string, string 
   if (!URL.canParse(withScheme)) return OLLAMA_DEFAULT_ADDRESS;
   const url = new URL(withScheme);
   const host = url.hostname === "0.0.0.0" ? "127.0.0.1" : url.hostname;
-  const explicitPort = /^https?:\/\/[^/]*:\d+/iu.test(withScheme);
+  const explicitPort = /^https?:\/\/(?:\[[^\]]+\]|[^/:]+):\d+/iu.test(withScheme);
   const port = url.port.length > 0 ? url.port : explicitPort ? "" : OLLAMA_DEFAULT_PORT;
   const authority = port.length > 0 ? `${host}:${port}` : host;
   return `${url.protocol}//${authority}${url.pathname.replace(/\/+$/u, "")}`;

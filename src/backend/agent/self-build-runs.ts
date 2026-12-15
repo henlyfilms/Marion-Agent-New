@@ -225,6 +225,7 @@ function boundedTranscript(messages: readonly SelfBuildTranscriptMessage[]): Sel
 
 export class SelfBuildRuns {
   readonly #options: SelfBuildRunsOptions;
+  readonly #turnStarts = new Map<string, number>();
   readonly #watches = new Map<string, TurnWatch>();
   readonly #runs = new Map<string, SelfBuildRun>();
   readonly #histories = new Map<string, readonly SelfBuildTranscriptMessage[]>();
@@ -263,6 +264,10 @@ export class SelfBuildRuns {
     }
   }
 
+  beginTurn(turnId: string): void {
+    this.#turnStarts.set(turnId, Date.now());
+  }
+
   observeItem(
     agentId: string,
     externalThreadId: string,
@@ -277,7 +282,7 @@ export class SelfBuildRuns {
       this.#schedule(run);
       return;
     }
-    const watch = this.#watch(agentId, externalThreadId, turnId);
+    const watch = this.#watch(agentId, turnId);
     if (watch === null) return;
     watch.externalThreadId = externalThreadId;
     const seen = { item, completed, at: new Date().toISOString() };
@@ -299,6 +304,7 @@ export class SelfBuildRuns {
   }
 
   endTurn(turnId: string, status: string): void {
+    this.#turnStarts.delete(turnId);
     const watch = this.#watches.get(turnId);
     if (watch && watch.checks > 0) watch.endStatus = status;
     else this.#watches.delete(turnId);
@@ -327,7 +333,7 @@ export class SelfBuildRuns {
     }
   }
 
-  #watch(agentId: string, externalThreadId: string, turnId: string): TurnWatch | null {
+  #watch(agentId: string, turnId: string): TurnWatch | null {
     const existing = this.#watches.get(turnId);
     if (existing) return existing;
     const agent = this.#options.agent(agentId);
@@ -341,7 +347,7 @@ export class SelfBuildRuns {
       items: [],
       editPaths: new Map(),
       baselines: new Map(),
-      startedAtMs: this.#turnStartedAt(agentId, externalThreadId, turnId),
+      startedAtMs: this.#turnStarts.get(turnId) ?? Date.now(),
       externalThreadId: "",
       checks: 0,
       checked: Promise.resolve(),
@@ -350,14 +356,6 @@ export class SelfBuildRuns {
     this.#watches.set(turnId, watch);
     for (const folder of agent.additionalFolders ?? []) this.#baseline(watch, folder);
     return watch;
-  }
-
-  #turnStartedAt(agentId: string, externalThreadId: string, turnId: string): number {
-    const publicThreadId = this.#options.conversation.publicThreadId(agentId, externalThreadId);
-    const requested = this.#userMessages(agentId, publicThreadId, turnId)
-      .map((message) => Date.parse(message.createdAt))
-      .filter((time) => !Number.isNaN(time));
-    return Math.min(Date.now(), ...requested);
   }
 
   #baseline(watch: TurnWatch, folder: string): string | null {
@@ -411,17 +409,15 @@ export class SelfBuildRuns {
   #start(watch: TurnWatch, externalThreadId: string, turnId: string, repository: string): void {
     const agent = this.#options.agent(watch.agentId);
     const publicThreadId = this.#options.conversation.publicThreadId(watch.agentId, externalThreadId);
-    const userMessages = this.#userMessages(watch.agentId, publicThreadId, turnId);
+    const startedAt = new Date(watch.startedAtMs).toISOString();
+    const userMessages = this.#userMessages(watch.agentId, publicThreadId, turnId).map((message) =>
+      message.createdAt < startedAt ? { ...message, createdAt: startedAt } : message,
+    );
     const opening = userMessages[0]?.text.split("\n").find((line) => line.trim() !== "") ?? "";
     const title = opening.trim() || basename(repository);
     const runId = randomUUID().replaceAll("-", "").slice(0, 16);
     const native = NATIVE_SESSION_PROVIDERS.has(watch.provider);
     const historyKey = native ? `${watch.provider}:${externalThreadId}` : null;
-    const startedAt = new Date().toISOString();
-    const firstRequest = userMessages.reduce<string | null>(
-      (earliest, message) => (earliest === null || message.createdAt < earliest ? message.createdAt : earliest),
-      null,
-    );
     const session: SelfBuildSession = {
       runId,
       provider: watch.provider,
@@ -430,7 +426,7 @@ export class SelfBuildRuns {
         agentId: watch.agentId,
         publicThreadId,
         turnId,
-        startedAt: firstRequest !== null && firstRequest < startedAt ? firstRequest : startedAt,
+        startedAt,
       },
       cwd: watch.cwd,
       repository,
