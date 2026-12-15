@@ -132,6 +132,35 @@ export type RoutineLimitPolicy = (typeof ROUTINE_LIMIT_POLICIES)[number];
 export const ROUTINE_MISSED_POLICIES = ["skip", "run-once"] as const;
 export type RoutineMissedPolicy = (typeof ROUTINE_MISSED_POLICIES)[number];
 
+const NIGHT_STARTS_AT_MINUTE = 22 * 60;
+const NIGHT_ENDS_AT_MINUTE = 7 * 60;
+
+function nightTime(time: string): boolean {
+  const match = /^(\d{2}):(\d{2})$/u.exec(time);
+  if (!match) return false;
+  const minute = Number(match[1]) * 60 + Number(match[2]);
+  return minute >= NIGHT_STARTS_AT_MINUTE || minute < NIGHT_ENDS_AT_MINUTE;
+}
+
+export function isNightTimeRoutineSchedule(schedule: RoutineSchedule): boolean {
+  switch (schedule.kind) {
+    case "daily":
+    case "weekdays":
+    case "weekly":
+    case "monthly":
+    case "once":
+      return nightTime(schedule.time);
+    case "advanced":
+      return schedule.time.kind === "at-time" && nightTime(schedule.time.time);
+    default:
+      return false;
+  }
+}
+
+export function defaultRoutineMissedPolicy(schedule: RoutineSchedule): RoutineMissedPolicy {
+  return schedule.kind === "once" || isNightTimeRoutineSchedule(schedule) ? "run-once" : "skip";
+}
+
 export const ROUTINE_RUN_PLACES = ["chat", "thread"] as const;
 export type RoutineRunPlace = (typeof ROUTINE_RUN_PLACES)[number];
 

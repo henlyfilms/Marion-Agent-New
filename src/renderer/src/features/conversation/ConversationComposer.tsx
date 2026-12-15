@@ -18,6 +18,7 @@ import {
   customProviderOfModel,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   isVoiceModelId,
+  LOCAL_SERVER_ID,
   type QueueSnapshot,
   queueHoldWorker,
   routineRunsTurn,
@@ -86,6 +87,7 @@ import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "..
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
+import { MissionComposerCard } from "../missions/MissionComposerCard";
 import { voicePort } from "../settings/voice-port";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
@@ -805,6 +807,12 @@ export function ConversationComposer() {
               />
             )}
           </ComposerStackCard>
+          <MissionComposerCard
+            agentId={
+              !channel && (props.server?.id ?? LOCAL_SERVER_ID) === LOCAL_SERVER_ID ? (props.agent?.id ?? null) : null
+            }
+            onOpen={props.agent ? () => props.agent && setActiveRightPanel("settings", props.agent.id) : undefined}
+          />
           <div
             class="agent-queue-slot"
             data-open={queueOpen() ? "true" : "false"}

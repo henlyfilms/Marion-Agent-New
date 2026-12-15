@@ -1,5 +1,6 @@
 import type { ProviderLogoVariant } from "@marion/brand";
 import type {
+  ConversationPlan,
   ConversationWorkRun,
   ConversationWorkRunProvider,
   ConversationWorkRunStatus,
@@ -26,8 +27,11 @@ import { REASONING_LABEL } from "../../components/ProviderModelPicker";
 import { useText } from "../../text";
 import { WorkRunMeters, type WorkRunPlanUsage } from "../usage/WorkRunMeters";
 import { type AgentStepsTrace, createWorkTraceOpener, WorkTraceButton } from "./AgentSteps";
+import { LivePlanCard } from "./LivePlanCard";
+import { StepsRingPill } from "./StepsRingPill";
 import { createClock, timeOf, useDuration } from "./Subagents";
 import { shortModelLabel } from "./short-model-label";
+import type { TaskListItem } from "./TaskList";
 import { useWorkCardLabel, WorkCardCollapse, WorkCardHeader, type WorkCardState } from "./WorkCard";
 import { WorkRunActivityFeed } from "./WorkRunActivity";
 
@@ -158,6 +162,13 @@ const VISIBLE_STEPS_COLLAPSED = 4;
 
 const LEADING_STEP_KINDS: ReadonlySet<ConversationWorkRunStepKind> = new Set(["start", "launch-repo", "launch-folder"]);
 
+function workRunPlanItems(plan: ConversationPlan, live: boolean): TaskListItem[] {
+  return plan.steps.map((step) => {
+    const state = step.status === "completed" ? "done" : step.status === "inProgress" && live ? "active" : "pending";
+    return { id: step.id, label: state === "active" ? (step.activeText ?? step.text) : step.text, state };
+  });
+}
+
 export function WorkRunCard(props: WorkRunCardProps) {
   const { t, format } = useText();
   const cardLabel = useWorkCardLabel();
@@ -165,6 +176,13 @@ export function WorkRunCard(props: WorkRunCardProps) {
   const duration = useDuration();
   const now = createClock(() => props.run.status === "running");
   const [stepsExpanded, setStepsExpanded] = createSignal(false);
+  const [planOpen, setPlanOpen] = createSignal(false);
+  const planId = createUniqueId();
+  const planSteps = () => {
+    const plan = props.run.plan;
+    if (!plan || plan.steps.length === 0) return null;
+    return { done: plan.steps.filter((step) => step.status === "completed").length, total: plan.steps.length };
+  };
   const [stopping, setStopping] = createSignal(false);
   const elapsed = () => duration(timeOf(props.run.endedAt, now()) - timeOf(props.run.startedAt, now()));
   const cloud = () => props.run.kind === "cloud";
@@ -243,18 +261,37 @@ export function WorkRunCard(props: WorkRunCardProps) {
           </>
         }
         extra={
-          <Badge
-            variant={cloud() ? "primary-light" : "secondary"}
-            class="work-run-location"
-            data-location={cloud() ? "cloud" : "local"}
-            title={locationDetail()}
-          >
-            <Show when={cloud()} fallback={<Monitor aria-hidden="true" />}>
-              <Cloud aria-hidden="true" />
+          <>
+            <Badge
+              variant={cloud() ? "primary-light" : "secondary"}
+              class="work-run-location"
+              data-location={cloud() ? "cloud" : "local"}
+              title={locationDetail()}
+            >
+              <Show when={cloud()} fallback={<Monitor aria-hidden="true" />}>
+                <Cloud aria-hidden="true" />
+              </Show>
+              {locationLabel()}
+              <span class="sr-only">{locationDetail()}</span>
+            </Badge>
+            <Show when={planSteps()}>
+              {(steps) => (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  class="work-run-plan-toggle"
+                  aria-expanded={planOpen() ? "true" : "false"}
+                  aria-controls={planId}
+                  title={t(planOpen() ? "chat.liveWork.hidePlan" : "chat.liveWork.showPlan")}
+                  onClick={() => setPlanOpen((open) => !open)}
+                >
+                  <StepsRingPill done={steps().done} total={steps().total} />
+                  <span class="sr-only">{t(planOpen() ? "chat.liveWork.hidePlan" : "chat.liveWork.showPlan")}</span>
+                </Button>
+              )}
             </Show>
-            {locationLabel()}
-            <span class="sr-only">{locationDetail()}</span>
-          </Badge>
+          </>
         }
         meters={
           <WorkRunMeters
@@ -312,6 +349,21 @@ export function WorkRunCard(props: WorkRunCardProps) {
           </>
         }
       />
+      <Show when={props.run.plan && planSteps() ? props.run.plan : undefined}>
+        {(plan) => (
+          <WorkCardCollapse open={planOpen()} id={planId}>
+            <LivePlanCard
+              class="work-run-plan"
+              summary={
+                plan().explanation ??
+                t("chat.taskList.summary", { done: planSteps()?.done ?? 0, total: planSteps()?.total ?? 0 })
+              }
+              items={workRunPlanItems(plan(), running())}
+              activity={null}
+            />
+          </WorkCardCollapse>
+        )}
+      </Show>
       <Show when={running() && props.run.waitingForOwner}>
         {(request) => (
           <div class="work-run-waiting" role="status">

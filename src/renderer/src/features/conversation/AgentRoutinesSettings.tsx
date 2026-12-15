@@ -6,6 +6,7 @@ import {
 } from "@marion/contracts/event-filter-value";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
+  defaultRoutineMissedPolicy,
   ROUTINE_LIMIT_POLICIES,
   ROUTINE_MISSED_POLICIES,
   type RoutineLimitPolicy,
@@ -389,7 +390,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       schedule: routineScheduleFromDraft(NEW_ROUTINE_SCHEDULE),
       scheduleDraft: NEW_ROUTINE_SCHEDULE,
       limitPolicy: "wait",
-      missedPolicy: "skip",
+      missedPolicy: defaultRoutineMissedPolicy(routineScheduleFromDraft(NEW_ROUTINE_SCHEDULE)),
       runIn: "chat",
       lowPriority: false,
       triggerKind: "schedule",
@@ -1187,12 +1188,17 @@ function routineCompleted(routine: RoutineEditorRecord): boolean {
 }
 
 function withSchedule(value: RoutineDraft, scheduleDraft: RoutineScheduleDraft): RoutineDraft {
+  const schedule = routineScheduleFromDraft(scheduleDraft);
   const missedPolicy =
-    scheduleDraft.kind === "once" && value.scheduleDraft.kind !== "once" ? "run-once" : value.missedPolicy;
+    value.id === null && value.missedPolicy === defaultRoutineMissedPolicy(value.schedule)
+      ? defaultRoutineMissedPolicy(schedule)
+      : scheduleDraft.kind === "once" && value.scheduleDraft.kind !== "once"
+        ? "run-once"
+        : value.missedPolicy;
   return {
     ...value,
     triggerKind: "schedule",
-    schedule: routineScheduleFromDraft(scheduleDraft),
+    schedule,
     scheduleDraft,
     missedPolicy,
   };

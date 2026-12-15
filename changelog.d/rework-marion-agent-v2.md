@@ -56,3 +56,63 @@
 - "Back to Marion Agent" stays on the Marion Code page after the page loads.
 - Learning keeps its place when a review fails, reads long messages, and no longer blocks normal
   lessons about models or code.
+- A plan now shows as a live card: done steps have a check, the current step turns, and open steps have a
+  dashed ring. Under the card, a live row shows the current step and how long the work runs. Click it
+  to see the full step and the steps so far. The timer counts from the real start, also after a reload.
+- While an agent works on a plan, its activity line and its Work Card show a small ring with "1/5 steps".
+- A pill at the top of the chat shows "3 subagents running" or "2 builders running". Click it to open a
+  worker, or to open the Marion Code thread of a Builder.
+- When a teammate starts a Builder for your bot's request, your bot now gets the Builder's final report,
+  not the "Started a Builder" note. With two Builders, the answer waits for both. This also works after
+  a restart.
+- A bot that waits for a teammate now always gets one answer or one short failure note: when the
+  teammate's turn is lost, ends too early, its Builder fails or stops, or a message joined a turn that
+  ended without an answer.
+- A teammate can now answer a follow-up question from the bot that started the conversation.
+- Your Mac stays awake while a Builder runs, while a bot waits for an event, and when a routine is due
+  in the next 15 minutes. It can sleep again when that work ends.
+- A new routine that runs at night (22:00 to 07:00) now runs once after a missed time by default. You
+  can change this per routine. Existing routines keep their setting.
+- An interrupted routine run that a script or webhook started now runs again one time after a restart.
+- "Check-in" routines no longer stop after 6 runs a day.
+- A question card from a routine no longer closes after 10 minutes. Your answer reaches the bot later.
+- The Marion Life outbox waits longer after each failure, stops calling for a while when Marion Life
+  fails again and again, drops data that Marion Life cannot take with one log line, and no longer
+  rewrites its file when nothing changed.
+- You can attach HEIC and HEIF photos, such as iPhone photos. Every bot can read HEIC, HEIF, AVIF, WebP,
+  GIF, PNG and JPEG images: Marion Agent converts them for each model when necessary.
+- Turned photos now reach every bot upright. When Marion Agent converts a photo, it removes the location
+  and other metadata.
+- Large images are made smaller for each model, also for Ollama, Pi and Codex. An animated GIF goes to
+  the model as its first frame.
+- A missing or broken image no longer stops the message or drops the image without a word. The bot and
+  the chat show a short note, and the bot answers the rest of the message.
+- `marion.read_image` now opens HEIC, HEIF, AVIF, WebP and GIF images too.
+- A question card from a bot now stays open after Marion Agent restarts. When you answer it, the bot
+  gets your answer one time. Questions for passwords, keys and plugin requests still end at restart.
+- A script or webhook routine run that a restart stops runs again one time only.
+- A teammate request whose Builder ends very fast now gets one answer. A request that waits for a
+  Builder no longer stays open for ever when the Builder report is lost.
+- A teammate answer that comes after a very short turn now starts the asking bot at once.
+- Click the live step row to see the full command, its output so far and its timer. A row
+  shows "No output yet" until the command writes output. The row comes back after a reload.
+- A bot without a plan also shows the command that runs now.
+- A Builder work card shows its plan as a steps ring. Click the ring to see the checklist.
+- On the phone, the Builder card title uses two lines, with its badges on the line below.
+- Settings has a new Phone page: one switch, a QR code, a link, and three steps to add Marion Agent to your iPhone Home Screen.
+- The pairing link works one time and stops after 10 minutes. It no longer holds your phone key.
+- On the iPhone, Safari shows a short Add to Home Screen guide with pictures. Tap Not now to hide it for 3 days.
+- After you add it to the Home Screen, tap Allow notifications once to get alerts on the iPhone.
+- An Action Card, an approval, a blocked bot or a finished mission can alert your iPhone. Tap the alert to open that chat.
+- Alerts can also go to ntfy or iMessage. Each has its own Send test button in Settings > Notifications.
+- Turn off Show details in alerts to send only the alert type, with no names or text.
+- Mac notifications now also come when the main window is closed.
+- When the phone loses the connection, it catches up without a reload. Your draft and half-filled cards stay.
+- The phone app has its own Home Screen icon and start screen.
+- On the phone, small buttons are easier to tap and long agent names in Waiting for replies no longer overlap.
+- New Missions in bot settings: give a bot an objective, acceptance criteria, a hard deadline and a token or plan budget, then start it and let it work overnight.
+- A bot closes a mission criterion only with evidence, and it cannot end a mission while criteria are open and time and budget remain.
+- A running mission shows in the chat above the message box with its criteria, time left and budget used. You can pause, resume or stop it there.
+- When a mission is blocked, its card shows the reason and stays until you answer or stop it.
+- At the deadline or budget limit, the bot writes a final report and the mission ends. Missions continue after a restart and keep the Mac awake.
+- A bot can propose a mission. It starts only when you start it.

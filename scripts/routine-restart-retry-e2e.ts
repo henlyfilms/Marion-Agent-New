@@ -100,6 +100,7 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
+const SCRIPT_INSTRUCTION = "Check the scripted mail sync.";
 const ONCE_INSTRUCTION = "Check the open orders and report.";
 const SKIP_INSTRUCTION = "Check the new mail and report.";
 const REMINDER_INSTRUCTION = "Send the renewal reminder.";
@@ -462,6 +463,50 @@ try {
     turns(ONCE_INSTRUCTION).length === 6 && newerTurn?.text.includes(RESTART_NOTE) === false,
     String(turns(ONCE_INSTRUCTION).length),
   );
+  await runCauseEffect(service.agents.updateAgent({ agentId: mail.id, allowAutomation: true }));
+  const scripted = service.agents.createRoutine({
+    agentId: mail.id,
+    name: "Script check",
+    instruction: SCRIPT_INSTRUCTION,
+    active: true,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  await writeFile(fakeHold, "");
+  await runCauseEffect(
+    service.agents.runRoutineFromAutomation({ agentId: mail.id, routineId: scripted.id, payload: "{}" }),
+  );
+  await waitFor("the script run turn to hold", () => turns(SCRIPT_INSTRUCTION).length === 1, 30_000);
+  const scriptRun = runs(service, mail.id, scripted.id)[0];
+  await close(service);
+  service = open();
+  await runCauseEffect(service.agents.initialize());
+  await waitFor("the script run to run again after a restart", () => turns(SCRIPT_INSTRUCTION).length === 2, 60_000);
+  pass(
+    "An interrupted script run is retried after a restart",
+    turns(SCRIPT_INSTRUCTION)[1]?.text.includes(RESTART_NOTE) === true,
+  );
+  await close(service);
+  await rm(fakeHold);
+  service = open();
+  await runCauseEffect(service.agents.initialize());
+  const scriptEnded = await waitFor(
+    "the script run to end after a second restart",
+    () => runs(service, mail.id, scripted.id).find((run) => run.id === scriptRun?.id && run.status !== "running"),
+    60_000,
+  );
+  await waitFor("the script agent queue to be idle", () => idle(service, mail.id), 30_000);
+  pass(
+    "A script run that a second restart cuts off ends as interrupted",
+    scriptEnded.status === "interrupted",
+    scriptEnded.status,
+  );
+  pass(
+    "A script run is retried only one time",
+    turns(SCRIPT_INSTRUCTION).length === 2,
+    String(turns(SCRIPT_INSTRUCTION).length),
+  );
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -40,8 +40,6 @@ import {
   latestTurnAnswer,
   MARION_LIFE_ENDPOINT,
   MARION_LIFE_MCP_SERVER_ID,
-  PHONE_ACCESS_HTTPS_PORT,
-  PHONE_ACCESS_LOCAL_PORT,
   QUOTA_FLOOR_FILE_ENV,
   QUOTA_FLOOR_STATE_FILE,
 } from "@marion/contracts/ipc";
@@ -340,14 +338,8 @@ import { EncryptedRecordStore } from "./password-managers/encrypted-record-store
 import { PasswordManagersService } from "./password-managers/password-managers-service";
 import { managedProtonPassCli } from "./password-managers/proton-pass-cli-installer";
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
-import {
-  PHONE_ACCESS_SETTINGS_FILE,
-  PHONE_ACCESS_TOKEN_FILE,
-  PhoneAccess,
-  phoneAccessPreferenceStore,
-} from "./phone-access/phone-access";
-import { PhoneServer } from "./phone-access/phone-server";
-import { createTailscaleAdapter } from "./phone-access/tailscale-adapter";
+import type { PhoneAccess } from "./phone-access/phone-access";
+import { createPhoneServices } from "./phone-services";
 import { catalogPluginSlug, loadCatalogPluginServers } from "./plugin-catalog-servers";
 import { PluginCatalogService } from "./plugin-catalog-service";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
@@ -2511,51 +2503,32 @@ export async function createApplicationServices({
     },
   });
   webhookRelaySettings.start();
-  const phoneAccessPreference = phoneAccessPreferenceStore(
-    join(app.getPath("userData"), PHONE_ACCESS_SETTINGS_FILE),
-    app.isPackaged,
-  );
-  await runCauseEffect(phoneAccessPreference.load());
-  const phoneAccessToken = new VoiceApiKeyStore({
-    path: join(app.getPath("userData"), PHONE_ACCESS_TOKEN_FILE),
-    cipher: secretCipher,
-  });
-  await runCauseEffect(phoneAccessToken.load());
-  let phoneAccess: PhoneAccess | null = null;
-  const phoneServer = new PhoneServer({
+  const phone = await createPhoneServices({
+    userDataDirectory: app.getPath("userData"),
     rendererDirectory: resolve(__dirname, "../renderer"),
-    sessionMatches: (value) => phoneAccess?.sessionMatches(value) ?? false,
-    pair: (code) => phoneAccess?.pair(code) ?? null,
-    invoke: invokeFromPhone,
-    fetchResource: (url, range) =>
-      session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
-    clientsChanged: () => {
-      if (phoneAccess) void Effect.runPromise(Effect.ignore(phoneAccess.clientsChanged()));
-    },
-  });
-  phoneServer.setIconFile(
-    resolveAppIconPath({
+    isPackaged: app.isPackaged,
+    cipher: secretCipher,
+    iconFile: resolveAppIconPath({
       variant: "production",
       platform: process.platform,
       isPackaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
       sourceRoot: resolve(__dirname, "../.."),
     }),
-  );
-  phoneAccess = new PhoneAccess({
-    preference: phoneAccessPreference,
-    token: phoneAccessToken,
-    tailscale: createTailscaleAdapter(),
-    server: phoneServer,
-    localPort: app.isPackaged ? PHONE_ACCESS_LOCAL_PORT : 0,
-    httpsPort: app.isPackaged ? PHONE_ACCESS_HTTPS_PORT : PHONE_ACCESS_HTTPS_PORT + 1,
+    invoke: invokeFromPhone,
+    fetchResource: (url, range) =>
+      session.defaultSession.fetch(url, range === null ? {} : { headers: { Range: range } }),
+    agentService: () => service,
+    localPerson: () => person,
     changed: (status) => {
       for (const window of BrowserWindow.getAllWindows())
         sendToRenderer(window, IPC_ENDPOINTS.phoneAccess.changed, status);
     },
   });
+  const phoneAccess = phone.access;
+  const phoneServer = phone.server;
   setRendererMirror((window, channel, args) => {
-    if (phoneServer.clientCount === 0) return;
+    if (phoneServer.port === null) return;
     if (window && window !== windows.getMainWindow()) return;
     phoneServer.broadcast(channel, args);
   });

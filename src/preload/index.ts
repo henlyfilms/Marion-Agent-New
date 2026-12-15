@@ -313,12 +313,18 @@ import {
   decodeMarionStatsSummary,
   decodeMarionStatsWrapped,
 } from "./marion-stats-decoding";
+import { decodeMission, decodeMissionList } from "./mission-decoding";
 import {
   decodePasswordManagerChange,
   decodePasswordManagerResponse,
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
-import { decodePhoneAccessStatus } from "./phone-access-decoding";
+import {
+  decodePhoneAccessStatus,
+  decodePhoneAlertSettings,
+  decodePhonePushKey,
+  decodeUrgentAlertReport,
+} from "./phone-access-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
 import { decodeRecentScreenshotList } from "./screenshot-decoding";
 import {
@@ -814,6 +820,20 @@ const marionApi: MarionDesktopApi = {
     linkTailscale: decodePhoneAccessStatus,
     resetPairing: decodePhoneAccessStatus,
     changed: decodePhoneAccessStatus,
+    getAlertSettings: decodePhoneAlertSettings,
+    setAlertSettings: decodePhoneAlertSettings,
+    sendTestAlert: decodeUrgentAlertReport,
+    pushKey: decodePhonePushKey,
+    pushSubscribe: decodePhoneAccessStatus,
+    pushUnsubscribe: decodePhoneAccessStatus,
+  }),
+  missions: bridgeGroup(IPC_ENDPOINTS.missions, {
+    list: decodeMissionList,
+    create: decodeMission,
+    update: decodeMission,
+    act: decodeMission,
+    answer: decodeMission,
+    remove: decodeVoid,
   }),
   marionCode: bridgeGroup(IPC_ENDPOINTS.marionCode, {
     getStatus: decodeMarionCodeStatus,

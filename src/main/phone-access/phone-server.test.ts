@@ -34,6 +34,8 @@ beforeEach(async () => {
     },
     fetchResource: async () => new Response("<script>alert(1)</script>", { headers: { "content-type": "text/html" } }),
     clientsChanged: () => undefined,
+    resync: async () => [],
+    image: async () => null,
   });
   const port = await server.start(0);
   base = `http://127.0.0.1:${port}`;
@@ -89,6 +91,29 @@ describe("phone server access", () => {
     expect(resource.headers.get("content-security-policy")).toContain("sandbox");
     expect(resource.headers.get("x-content-type-options")).toBe("nosniff");
     expect((await fetch(`${base}/__marion/resource/file/etc/passwd`, paired)).status).toBe(404);
+  });
+
+  it("keeps the pairing code out of the server request and the page script", async () => {
+    const page = await fetch(`${base}/pair`);
+    const policy = page.headers.get("content-security-policy") ?? "";
+    expect(page.status).toBe(200);
+    expect(policy).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/u);
+    expect(policy.split(";").find((part) => part.trim().startsWith("script-src"))).not.toContain("unsafe-inline");
+    const accepted = await fetch(`${base}/pair`, {
+      method: "POST",
+      redirect: "manual",
+      body: new URLSearchParams({ code: `https://mac.example.ts.net:10443/pair#code=${TOKEN}` }),
+    });
+    expect(accepted.status).toBe(303);
+  });
+
+  it("serves the service worker and app icons without a session, but no app files", async () => {
+    const worker = await fetch(`${base}/sw.js`);
+    expect(worker.status).toBe(200);
+    expect(worker.headers.get("service-worker-allowed")).toBe("/");
+    expect(await worker.text()).not.toContain(SESSION);
+    expect((await fetch(`${base}/__marion/manifest.webmanifest`)).status).toBe(200);
+    expect((await fetch(`${base}/__marion/icon-9999.png`)).status).toBe(401);
   });
 
   it("refuses sockets without a session or from another origin", async () => {

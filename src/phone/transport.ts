@@ -1,10 +1,13 @@
+import { IPC_ENDPOINTS } from "@marion/contracts/ipc";
 import {
   decodePhoneServerMessage,
   encodePhoneMessage,
   PHONE_SOCKET_PATH,
   type PhoneCallMessage,
+  type PhoneServerMessage,
   type PhoneValue,
 } from "@marion/contracts/phone-wire";
+import { isDynamicRecord } from "@marion/contracts/runtime-values";
 
 type Listener = (event: PhoneIpcEvent, ...args: unknown[]) => void;
 
@@ -20,9 +23,22 @@ interface PendingCall {
   reject: (error: Error) => void;
 }
 
-const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000];
+type EventMessage = Extract<PhoneServerMessage, { t: "event" }>;
+
+export type PhoneConnectionState = "connecting" | "online" | "catching-up" | "offline";
+
+const RECONNECT_DELAYS_MS = [300, 1_000, 2_000, 4_000, 8_000];
 const PAIRING_RESET_CODE = 4001;
 const PHONE_EVENT: PhoneIpcEvent = Object.freeze({ sender: null });
+const RECENT_AGENT_LIMIT = 8;
+const AGENT_EVENT_CHANNEL = IPC_ENDPOINTS.agent.scopedEvent.channel;
+const CONVERSATION_EVENTS = new Set([
+  "conversation",
+  "conversation-page",
+  "conversation-delta",
+  "conversation-invalidated",
+  "turn-progress",
+]);
 
 function remoteError(channel: string, name: string, message: string): Error {
   const error = new Error(`Error invoking remote method '${channel}': ${name}: ${message}`);
@@ -30,13 +46,39 @@ function remoteError(channel: string, name: string, message: string): Error {
   return error;
 }
 
+function conversationAgentId(args: readonly unknown[]): string | null {
+  const scoped = args[0];
+  if (!isDynamicRecord(scoped) || !isDynamicRecord(scoped.event)) return null;
+  const event = scoped.event;
+  if (typeof event.type !== "string" || !CONVERSATION_EVENTS.has(event.type)) return null;
+  if (typeof event.agentId === "string") return event.agentId;
+  const holder = isDynamicRecord(event.snapshot) ? event.snapshot : isDynamicRecord(event.page) ? event.page : null;
+  return holder && typeof holder.agentId === "string" ? holder.agentId : null;
+}
+
 class PhoneTransport {
   readonly #listeners = new Map<string, Set<Listener>>();
   readonly #pending = new Map<number, PendingCall>();
+  readonly #stateListeners = new Set<(state: PhoneConnectionState) => void>();
+  readonly #recentAgents: string[] = [];
+  readonly #reports: string[] = [];
   #socket: WebSocket | null = null;
   #nextId = 1;
   #attempt = 0;
-  #connectedOnce = false;
+  #epoch: string | null = null;
+  #lastSeq = 0;
+  #held: EventMessage[] | null = null;
+  #state: PhoneConnectionState = "connecting";
+  #retrying = false;
+
+  get state(): PhoneConnectionState {
+    return this.#state;
+  }
+
+  onState(listener: (state: PhoneConnectionState) => void): () => void {
+    this.#stateListeners.add(listener);
+    return () => this.#stateListeners.delete(listener);
+  }
 
   call(channel: string, payload: PhoneValue): Promise<PhoneValue> {
     return new Promise((resolve, reject) => {
@@ -68,22 +110,73 @@ class PhoneTransport {
     this.#listeners.get(channel)?.delete(listener);
   }
 
+  report(text: string, error: unknown): void {
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    this.#reports.push(`${text} (${detail})`.slice(0, 600));
+    if (this.#reports.length > 20) this.#reports.shift();
+    this.#sendReports();
+  }
+
+  #sendReports(): void {
+    const socket = this.#socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    for (const text of this.#reports.splice(0)) socket.send(encodePhoneMessage({ t: "log", text }));
+  }
+
+  hasListener(channel: string): boolean {
+    return (this.#listeners.get(channel)?.size ?? 0) > 0;
+  }
+
+  emitLocal(channel: string, args: readonly unknown[]): void {
+    for (const listener of this.#listeners.get(channel) ?? []) listener(PHONE_EVENT, ...args);
+  }
+
+  refresh(): void {
+    const socket = this.#socket;
+    if (!socket) {
+      this.reconnectNow();
+      return;
+    }
+    socket.close(4000, "refresh");
+    this.#socket = null;
+    this.#closed(4000);
+  }
+
+  reconnectNow(): void {
+    if (this.#socket) {
+      if (this.#socket.readyState === WebSocket.OPEN) return;
+      if (this.#socket.readyState === WebSocket.CONNECTING) return;
+    }
+    this.#attempt = 0;
+    this.#connect();
+  }
+
+  #setState(state: PhoneConnectionState): void {
+    if (this.#state === state) return;
+    this.#state = state;
+    document.documentElement.dataset.marionPhoneConnection = state;
+    for (const listener of this.#stateListeners) listener(state);
+  }
+
   #connect(): void {
     if (this.#socket) return;
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     const socket = new WebSocket(`${scheme}://${location.host}${PHONE_SOCKET_PATH}`);
     this.#socket = socket;
+    if (this.#state !== "connecting") this.#setState("catching-up");
     socket.addEventListener("open", () => {
       this.#attempt = 0;
-      if (this.#connectedOnce) {
-        location.reload();
-        return;
-      }
-      this.#connectedOnce = true;
+      this.#held = [];
+      socket.send(
+        encodePhoneMessage({ t: "resume", epoch: this.#epoch, seq: this.#lastSeq, agents: [...this.#recentAgents] }),
+      );
       this.#flush();
+      this.#sendReports();
     });
     socket.addEventListener("message", (event) => this.#receive(String(event.data)));
-    socket.addEventListener("close", (event) => this.#closed(event.code));
+    socket.addEventListener("close", (event) => {
+      if (this.#socket === socket) this.#closed(event.code);
+    });
   }
 
   #flush(): void {
@@ -97,11 +190,44 @@ class PhoneTransport {
     }
   }
 
+  #deliver(message: EventMessage): void {
+    if (message.seq > 0) {
+      if (message.seq <= this.#lastSeq) return;
+      this.#lastSeq = message.seq;
+    }
+    if (message.channel === AGENT_EVENT_CHANNEL) this.#noteAgent(conversationAgentId(message.args));
+    for (const listener of this.#listeners.get(message.channel) ?? []) {
+      try {
+        listener(PHONE_EVENT, ...message.args);
+      } catch (error) {
+        this.report(`A listener for ${message.channel} failed`, error);
+      }
+    }
+  }
+
+  #noteAgent(agentId: string | null): void {
+    if (agentId === null) return;
+    const index = this.#recentAgents.indexOf(agentId);
+    if (index === 0) return;
+    if (index > 0) this.#recentAgents.splice(index, 1);
+    this.#recentAgents.unshift(agentId);
+    this.#recentAgents.length = Math.min(this.#recentAgents.length, RECENT_AGENT_LIMIT);
+  }
+
   #receive(text: string): void {
     const message = decodePhoneServerMessage(text);
     if (message === null) return;
     if (message.t === "event") {
-      for (const listener of this.#listeners.get(message.channel) ?? []) listener(PHONE_EVENT, ...message.args);
+      if (this.#held && message.seq > 0) this.#held.push(message);
+      else this.#deliver(message);
+      return;
+    }
+    if (message.t === "resumed") {
+      this.#resumed(message.epoch, message.seq, message.full);
+      return;
+    }
+    if (message.t === "synced") {
+      this.#setState("online");
       return;
     }
     const pending = this.#pending.get(message.id);
@@ -114,8 +240,18 @@ class PhoneTransport {
     pending.reject(remoteError(pending.channel, message.error?.name ?? "Error", message.error?.message ?? ""));
   }
 
+  #resumed(epoch: string, seq: number, full: boolean): void {
+    const held = (this.#held ?? []).sort((left, right) => left.seq - right.seq);
+    this.#held = null;
+    this.#epoch = epoch;
+    if (full || this.#lastSeq === 0) this.#lastSeq = Math.max(seq, 0);
+    for (const message of held) this.#deliver(message);
+    this.#setState(full ? "catching-up" : "online");
+  }
+
   #closed(code: number): void {
     this.#socket = null;
+    this.#held = null;
     for (const [id, pending] of this.#pending) {
       if (!pending.sent) continue;
       this.#pending.delete(id);
@@ -125,24 +261,41 @@ class PhoneTransport {
       location.assign("/pair");
       return;
     }
+    this.#setState("offline");
+    if (code === 4000) {
+      this.#attempt = 0;
+      this.#connect();
+      return;
+    }
     void this.#retry();
   }
 
   async #retry(): Promise<void> {
-    const delay = RECONNECT_DELAYS_MS[Math.min(this.#attempt, RECONNECT_DELAYS_MS.length - 1)];
-    this.#attempt += 1;
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    if (this.#retrying) return;
+    this.#retrying = true;
     try {
-      const probe = await fetch("/", { method: "HEAD", cache: "no-store" });
-      if (probe.status === 401) {
-        location.assign("/pair");
+      for (;;) {
+        const delay = RECONNECT_DELAYS_MS[Math.min(this.#attempt, RECONNECT_DELAYS_MS.length - 1)];
+        this.#attempt += 1;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        if (this.#socket) return;
+        let status = 0;
+        try {
+          status = (await fetch("/", { method: "HEAD", cache: "no-store" })).status;
+        } catch (error) {
+          if (this.#attempt === RECONNECT_DELAYS_MS.length) this.report("The Mac is not reachable", error);
+          continue;
+        }
+        if (status === 401) {
+          location.assign("/pair");
+          return;
+        }
+        this.#connect();
         return;
       }
-    } catch {
-      void this.#retry();
-      return;
+    } finally {
+      this.#retrying = false;
     }
-    this.#connect();
   }
 }
 

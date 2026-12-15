@@ -1,15 +1,26 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { PhoneAccessStatus, PhoneAccessTailscaleState } from "@marion/contracts/ipc";
+import type {
+  PhoneAccessStatus,
+  PhoneAccessTailscaleState,
+  PhonePushSubscriptionInput,
+  UrgentAlert,
+} from "@marion/contracts/ipc";
 import { isDynamicRecord } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result, Schema } from "effect";
 import { PreferenceStore } from "../preference-file";
 import type { VoiceApiKeyStore } from "../voice-api-key-store";
+import type { PhoneAlerts } from "./phone-alerts";
 import type { PhoneServer } from "./phone-server";
 import type { TailscaleAdapter } from "./tailscale-adapter";
 
 export const PHONE_ACCESS_SETTINGS_FILE = "phone-access-settings-v1.json";
 export const PHONE_ACCESS_TOKEN_FILE = "phone-access-token.json";
+
+const logger = createMarionLogger("phone-access");
+
+const PAIRING_CODE_LIFETIME_MS = 10 * 60_000;
 
 interface PhoneAccessPreference {
   enabled: boolean;
@@ -61,16 +72,28 @@ interface PhoneAccessOptions {
   token: VoiceApiKeyStore;
   tailscale: TailscaleAdapter;
   server: PhoneServer;
+  alerts: PhoneAlerts;
+  now: () => number;
   localPort: number;
   httpsPort: number;
   changed: (status: PhoneAccessStatus) => void;
 }
 
+function logFailure(message: string) {
+  return <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(Effect.tapError((error) => Effect.sync(() => logger.warn(message, toLogValue(error)))));
+}
+
 export class PhoneAccess {
   readonly #options: PhoneAccessOptions;
+  #pairingCode: { code: string; expiresAt: number } | null = null;
 
   constructor(options: PhoneAccessOptions) {
     this.#options = options;
+  }
+
+  get alerts(): PhoneAlerts {
+    return this.#options.alerts;
   }
 
   sessionMatches(cookieValue: string): boolean {
@@ -80,17 +103,46 @@ export class PhoneAccess {
 
   pair(code: string): string | null {
     const token = this.#options.token.get();
-    if (token === null || !this.#options.preference.get().enabled || !equalText(code, token)) return null;
+    const pairing = this.#pairingCode;
+    if (token === null || !this.#options.preference.get().enabled || pairing === null) return null;
+    if (pairing.expiresAt <= this.#options.now() || !equalText(code, pairing.code)) return null;
+    this.#pairingCode = null;
+    void Effect.runPromise(this.#publish().pipe(logFailure("The phone access status could not be shared.")));
     return phoneSessionValue(token);
+  }
+
+  #currentPairingCode(): string {
+    const now = this.#options.now();
+    if (this.#pairingCode === null || this.#pairingCode.expiresAt - now < PAIRING_CODE_LIFETIME_MS / 2)
+      this.#pairingCode = { code: randomBytes(18).toString("base64url"), expiresAt: now + PAIRING_CODE_LIFETIME_MS };
+    return this.#pairingCode.code;
   }
 
   readonly start = Effect.fn("PhoneAccess.start")(function* (this: PhoneAccess) {
     if (!this.#options.preference.get().enabled) return;
-    if (this.#options.token.get() === null) yield* Effect.ignore(this.#newToken());
-    const started = yield* Effect.result(this.#listen());
+    if (this.#options.token.get() === null)
+      yield* Effect.ignore(this.#newToken().pipe(logFailure("The phone pairing key could not be made.")));
+    const started = yield* Effect.result(this.#listen().pipe(logFailure("The phone server could not start.")));
     if (Result.isFailure(started)) return;
-    yield* Effect.ignore(this.#link());
-    yield* Effect.ignore(this.#publish());
+    yield* Effect.ignore(this.#link().pipe(logFailure("Tailscale could not share Marion Agent at start.")));
+    yield* this.#publish();
+  });
+
+  readonly urgentAlert = Effect.fn("PhoneAccess.urgentAlert")(function* (this: PhoneAccess, alert: UrgentAlert) {
+    return yield* this.#options.alerts.urgentAlert(alert);
+  });
+
+  readonly pushSubscribe = Effect.fn("PhoneAccess.pushSubscribe")(function* (
+    this: PhoneAccess,
+    input: PhonePushSubscriptionInput,
+  ) {
+    yield* this.#options.alerts.subscribe(input);
+    return yield* this.#publish();
+  });
+
+  readonly pushUnsubscribe = Effect.fn("PhoneAccess.pushUnsubscribe")(function* (this: PhoneAccess, endpoint: string) {
+    yield* this.#options.alerts.unsubscribe(endpoint);
+    return yield* this.#publish();
   });
 
   readonly status = Effect.fn("PhoneAccess.status")(function* (this: PhoneAccess) {
@@ -116,8 +168,9 @@ export class PhoneAccess {
       serving: port !== null,
       tailscale,
       url,
-      pairingUrl: url !== null && token !== null && enabled ? `${url}pair?code=${encodeURIComponent(token)}` : null,
+      pairingUrl: url !== null && token !== null && enabled ? `${url}pair#code=${this.#currentPairingCode()}` : null,
       connectedDevices: this.#options.server.clientCount,
+      pushDevices: this.#options.alerts.pushDevices,
     };
     return status;
   });
@@ -128,13 +181,17 @@ export class PhoneAccess {
       yield* this.#options.preference
         .update(() => ({ enabled: true }))
         .pipe(Effect.mapError(() => refused("error.connector.phoneAccessFailed")));
-      yield* this.#listen();
-      yield* Effect.ignore(this.#link());
+      yield* this.#listen().pipe(logFailure("The phone server could not start."));
+      yield* Effect.ignore(this.#link().pipe(logFailure("Tailscale could not share Marion Agent.")));
     } else {
       yield* this.#options.preference
         .update(() => ({ enabled: false }))
         .pipe(Effect.mapError(() => refused("error.connector.phoneAccessFailed")));
-      yield* Effect.ignore(this.#options.tailscale.unserve(this.#options.httpsPort));
+      yield* Effect.ignore(
+        this.#options.tailscale
+          .unserve(this.#options.httpsPort)
+          .pipe(logFailure("Tailscale could not stop sharing Marion Agent.")),
+      );
       yield* Effect.promise(() => this.#options.server.stop());
     }
     return yield* this.#publish();
@@ -142,19 +199,21 @@ export class PhoneAccess {
 
   readonly linkTailscale = Effect.fn("PhoneAccess.linkTailscale")(function* (this: PhoneAccess) {
     if (!this.#options.preference.get().enabled) return yield* refused("error.connector.phoneAccessFailed");
-    yield* this.#listen();
-    yield* this.#link();
+    yield* this.#listen().pipe(logFailure("The phone server could not start."));
+    yield* this.#link().pipe(logFailure("Tailscale could not share Marion Agent."));
     return yield* this.#publish();
   });
 
   readonly resetPairing = Effect.fn("PhoneAccess.resetPairing")(function* (this: PhoneAccess) {
     yield* this.#newToken();
+    this.#pairingCode = null;
     this.#options.server.disconnectAll();
+    yield* this.#options.alerts.forgetDevices().pipe(logFailure("Push devices could not be removed."));
     return yield* this.#publish();
   });
 
   readonly clientsChanged = Effect.fn("PhoneAccess.clientsChanged")(function* (this: PhoneAccess) {
-    yield* this.#publish();
+    yield* this.#publish().pipe(logFailure("The phone access status could not be shared."));
   });
 
   readonly dispose = Effect.fn("PhoneAccess.dispose")(function* (this: PhoneAccess) {

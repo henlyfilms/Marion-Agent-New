@@ -4,10 +4,12 @@ import {
   type AgentSummary,
   BUILDER_LOCATIONS,
   type BuilderLocation,
+  type ConversationPlan,
   type ConversationWorkRun,
   type ConversationWorkRunActivity,
   type ConversationWorkRunContext,
   type ConversationWorkRunUsage,
+  clampConversationPlan,
   isComposioUrl,
   WORK_RUN_ACTIVITY_DETAIL_LIMIT,
   WORK_RUN_DETAIL_LIMIT,
@@ -294,6 +296,7 @@ export interface CoderRunUsage {
   context: ConversationWorkRunContext | null;
   usage: ConversationWorkRunUsage | null;
   activity?: readonly ConversationWorkRunActivity[] | undefined;
+  plan?: ConversationPlan | undefined;
   marionCodeThreadId?: string | undefined;
   waitingForOwner?: string | null | undefined;
 }
@@ -731,7 +734,10 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
           const completion = {
             card: endWorkRun(
               withRunActivity(
-                withThread(card, report.usage?.marionCodeThreadId ?? latest?.marionCodeThreadId),
+                {
+                  ...withThread(card, report.usage?.marionCodeThreadId ?? latest?.marionCodeThreadId),
+                  ...withRunPlan(report.usage?.plan ?? latest?.plan, context.redact),
+                },
                 endActivity(report.usage, latest, report.status),
                 context.redact,
               ),
@@ -869,6 +875,7 @@ function withRunUsage(
       ...(usage.context ? { context: usage.context } : {}),
       ...(usage.usage ? { usage: usage.usage } : {}),
       ...(usage.marionCodeThreadId ? { marionCodeThreadId: usage.marionCodeThreadId } : {}),
+      ...withRunPlan(usage.plan, redact),
       ...(usage.waitingForOwner
         ? { waitingForOwner: workRunText(redact(usage.waitingForOwner), WORK_RUN_DETAIL_LIMIT) }
         : {}),
@@ -880,6 +887,22 @@ function withRunUsage(
 
 function withThread(card: ConversationWorkRun, threadId: string | undefined): ConversationWorkRun {
   return threadId ? { ...card, marionCodeThreadId: threadId } : card;
+}
+
+function withRunPlan(
+  plan: ConversationPlan | undefined,
+  redact: (text: string) => string,
+): { plan?: ConversationPlan } {
+  if (!plan) return {};
+  const shown = clampConversationPlan({
+    explanation: plan.explanation === null ? null : redact(plan.explanation),
+    steps: plan.steps.map((step) => ({
+      ...step,
+      text: redact(step.text),
+      ...(step.activeText ? { activeText: redact(step.activeText) } : {}),
+    })),
+  });
+  return shown ? { plan: shown } : {};
 }
 
 function withRunActivity(

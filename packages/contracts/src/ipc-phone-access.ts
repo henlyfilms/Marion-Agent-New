@@ -13,8 +13,78 @@ export interface PhoneAccessStatus {
   url: string | null;
   pairingUrl: string | null;
   connectedDevices: number;
+  pushDevices: number;
 }
 
 export interface SetPhoneAccessInput {
   enabled: boolean;
+}
+
+export const PHONE_ALERT_KINDS = ["action-card", "approval", "blocked", "done"] as const;
+
+export type PhoneAlertKind = (typeof PHONE_ALERT_KINDS)[number];
+
+export const PHONE_ALERT_CHANNELS = ["push", "ntfy", "imessage"] as const;
+
+export type PhoneAlertChannel = (typeof PHONE_ALERT_CHANNELS)[number];
+
+export interface PhoneDeepLink {
+  agentId: string;
+  threadId: string | null;
+  channelId?: string;
+}
+
+export interface UrgentAlert {
+  kind: PhoneAlertKind;
+  title: string;
+  body: string;
+  deepLink: PhoneDeepLink | null;
+}
+
+export interface PhoneAlertSettings {
+  showDetails: boolean;
+  kinds: Record<PhoneAlertKind, boolean>;
+  push: { enabled: boolean };
+  ntfy: { enabled: boolean; serverUrl: string; topic: string; showDetails: boolean; hasToken: boolean };
+  imessage: { enabled: boolean; recipient: string; onlyWhenPushFails: boolean };
+}
+
+export interface SetPhoneAlertSettingsInput {
+  showDetails: boolean;
+  kinds: Record<PhoneAlertKind, boolean>;
+  push: { enabled: boolean };
+  ntfy: { enabled: boolean; serverUrl: string; topic: string; showDetails: boolean; token?: string | null };
+  imessage: { enabled: boolean; recipient: string; onlyWhenPushFails: boolean };
+}
+
+export const PHONE_ALERT_OUTCOMES = ["sent", "skipped", "failed"] as const;
+
+type PhoneAlertOutcome = (typeof PHONE_ALERT_OUTCOMES)[number];
+
+export interface PhoneAlertDelivery {
+  channel: PhoneAlertChannel;
+  outcome: PhoneAlertOutcome;
+  devices: number;
+  detail: string | null;
+}
+
+export interface UrgentAlertReport {
+  deliveries: PhoneAlertDelivery[];
+}
+
+export interface SendTestAlertInput {
+  channel: PhoneAlertChannel;
+}
+
+export interface PhonePushKey {
+  publicKey: string;
+}
+
+export interface PhonePushSubscriptionInput {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+export interface PhonePushUnsubscribeInput {
+  endpoint: string;
 }

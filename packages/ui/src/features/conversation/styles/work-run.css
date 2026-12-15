@@ -377,6 +377,21 @@
   }
 }
 
+@container work-run-card (width < 440px) {
+  .work-run-header .work-run-heading-group {
+    flex-basis: 100%;
+  }
+
+  .work-run-header .work-run-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .work-run-pulse {
     animation: none;

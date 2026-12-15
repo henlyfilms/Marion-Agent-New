@@ -8,6 +8,7 @@ import {
   isBrowserTakeoverRequest,
 } from "./ipc-approvals";
 import { isBoundedString, isIdentifier, isNullableBoundedString, isRequestId } from "./ipc-bounded-values";
+import { isLiveToolProgress, type LiveToolProgress } from "./ipc-live-tool";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "./runtime-values";
 
 export const AGENT_RUNTIME_TEXT_LIMIT = 240;
@@ -244,6 +245,28 @@ export interface AgentRuntimeSnapshot {
   subagentTurns?: Array<{ agentId: string; turnId: string }>;
   backgroundWork?: Array<{ agentId: string; taskId: string | null; since: number }>;
   builderRuns?: Array<{ agentId: string; runId: string }>;
+  turnProgress?: AgentRuntimeTurnProgress[];
+}
+
+export interface AgentRuntimeTurnProgress {
+  agentId: string;
+  threadId: string;
+  turnId: string;
+  detail: string;
+  activity?: string;
+  tool?: LiveToolProgress;
+}
+
+function isAgentRuntimeTurnProgress(value: unknown): value is AgentRuntimeTurnProgress {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.agentId) &&
+    isIdentifier(value.threadId) &&
+    isIdentifier(value.turnId) &&
+    isBoundedString(value.detail, INPUT_LIMITS.promptQuestion) &&
+    (value.activity === undefined || isBoundedString(value.activity, INPUT_LIMITS.identifier)) &&
+    (value.tool === undefined || isLiveToolProgress(value.tool))
+  );
 }
 
 export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSnapshot {
@@ -333,7 +356,13 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
     (value.builderRuns === undefined ||
       (Array.isArray(value.builderRuns) &&
         value.builderRuns.length <= INPUT_LIMITS.agents &&
-        value.builderRuns.every((run) => isDynamicRecord(run) && isIdentifier(run.agentId) && isIdentifier(run.runId))))
+        value.builderRuns.every(
+          (run) => isDynamicRecord(run) && isIdentifier(run.agentId) && isIdentifier(run.runId),
+        ))) &&
+    (value.turnProgress === undefined ||
+      (Array.isArray(value.turnProgress) &&
+        value.turnProgress.length <= INPUT_LIMITS.agents &&
+        value.turnProgress.every(isAgentRuntimeTurnProgress)))
   );
 }
 

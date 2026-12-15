@@ -12,6 +12,7 @@ import type {
   RoutineSchedule,
 } from "@marion/contracts/ipc";
 import {
+  defaultRoutineMissedPolicy,
   isRoutinePausedByRun,
   isRoutineSchedule,
   ROUTINE_LIMIT_POLICIES,
@@ -274,7 +275,7 @@ export class RoutineStore {
           input.active ? 1 : 0,
           input.timezone,
           limitPolicyFor(schedule, input.limitPolicy),
-          input.missedPolicy ?? defaultMissedPolicy(schedule),
+          input.missedPolicy ?? defaultRoutineMissedPolicy(schedule),
           createdAt,
           createdAt,
           sequence,
@@ -374,7 +375,7 @@ export class RoutineStore {
       ? limitPolicyFor(schedule, input.limitPolicy ?? current?.limitPolicy)
       : (input.limitPolicy ?? current?.limitPolicy ?? "wait");
     const missedPolicy =
-      input.missedPolicy ?? current?.missedPolicy ?? (schedule ? defaultMissedPolicy(schedule) : "skip");
+      input.missedPolicy ?? current?.missedPolicy ?? (schedule ? defaultRoutineMissedPolicy(schedule) : "skip");
     const runIn = this.tables.runInColumn ? (input.runIn ?? current?.runIn ?? "chat") : undefined;
     const timestamp = now.toISOString();
     const running =
@@ -1420,10 +1421,6 @@ function assertOnceAhead(schedule: RoutineSchedule, timezone: string, now: Date)
 
 function limitPolicyFor(schedule: RoutineSchedule, requested: RoutineLimitPolicy | undefined): RoutineLimitPolicy {
   return schedule.kind === "once" ? "wait" : (requested ?? "wait");
-}
-
-function defaultMissedPolicy(schedule: RoutineSchedule): RoutineMissedPolicy {
-  return schedule.kind === "once" ? "run-once" : "skip";
 }
 
 function scheduleColumn(row: DynamicRecord): RoutineSchedule {

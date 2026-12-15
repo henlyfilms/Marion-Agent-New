@@ -49,7 +49,7 @@ import type {
 } from "../routine-store";
 import type { RoutineDueSource, RoutineTimer } from "../routine-timer";
 import { WorkflowRunStore } from "../workflows/workflow-run-store";
-import { CHECK_IN_DAILY_LIMIT, checkInSkip, isCheckInRoutine } from "./check-in-rules";
+import { checkInSkip, isCheckInRoutine } from "./check-in-rules";
 import {
   type ConversationRuntime,
   type ConversationTransaction,
@@ -286,6 +286,19 @@ export class RoutineScheduler implements RoutineDueSource {
 
   retriesAfterRestart(deliveryId: string): boolean {
     const run = this.#routines.runForDelivery(deliveryId);
+    if (this.#mailbox.restartRetries(deliveryId) > 0) return false;
+    if (
+      run?.kind === "manual" &&
+      (run.source === "script" || run.source === "webhook") &&
+      ["queued", "running", "needs-attention"].includes(run.status)
+    ) {
+      const routine = this.#routines.getRecord(run.agentId, run.routineId);
+      return (
+        routine !== null &&
+        Date.parse(routine.updatedAt) <= Date.parse(run.createdAt) &&
+        this.#mailbox.restartRetries(deliveryId) === 0
+      );
+    }
     if (
       run?.kind !== "scheduled" ||
       run.source !== undefined ||
@@ -1047,7 +1060,7 @@ export class RoutineScheduler implements RoutineDueSource {
             ? sourceText("status.agent.routineSkippedRunOpen")
             : current.limitPolicy === "skip" && this.#hooks.usageLimited(current.agentId)
               ? sourceText("status.agent.routineSkippedUsageLimit")
-              : this.#checkInSkipText(current.agentId, current.id, current.name, now);
+              : this.#checkInSkipText(current.name, now);
           changedAgents.add(current.agentId);
           if (skipReason) {
             const due = new Date(current.trigger.nextRunAt);
@@ -1075,18 +1088,14 @@ export class RoutineScheduler implements RoutineDueSource {
     );
   });
 
-  #checkInSkipText(agentId: string, routineId: string, routineName: string, now: Date): string | null {
+  #checkInSkipText(routineName: string, now: Date): string | null {
     if (!isCheckInRoutine(routineName)) return null;
     const skip = checkInSkip({
       routineName,
       now,
       ownerMessageAt: this.#hooks.ownerMessageAt?.() ?? null,
-      runTimes: this.#routines.listRuns(agentId, routineId, CHECK_IN_DAILY_LIMIT * 2).map((run) => run.scheduledFor),
     });
-    if (skip === "owner-active") return sourceText("status.agent.checkInSkippedOwnerActive");
-    if (skip === "daily-limit")
-      return sourceText("status.agent.checkInSkippedDailyLimit", { limit: CHECK_IN_DAILY_LIMIT });
-    return null;
+    return skip === "owner-active" ? sourceText("status.agent.checkInSkippedOwnerActive") : null;
   }
 
   #hasLiveRun(agentId: string, routineId: string): boolean {

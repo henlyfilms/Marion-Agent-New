@@ -1,3 +1,5 @@
+import { installCardDrafts } from "./card-drafts";
+import { installPhoneShell } from "./phone-shell";
 import { installPhoneUrlRewrite } from "./url-rewrite";
 import "../preload/index";
 
@@ -15,3 +17,5 @@ if (typeof window.requestIdleCallback !== "function") {
 }
 
 document.documentElement.dataset.marionPhone = "";
+installPhoneShell();
+installCardDrafts();

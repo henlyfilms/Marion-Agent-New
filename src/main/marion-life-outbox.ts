@@ -12,7 +12,8 @@ export const OUTBOX_LIMITS = {
   partBytes: 600_000,
   firstRetryMs: 30_000,
   longestRetryMs: 60 * 60_000,
-  missingToolRetryMs: 30 * 60_000,
+  breakerFirstMs: 60_000,
+  breakerLongestMs: 6 * 60 * 60_000,
   keepSentMs: 90 * 24 * 60 * 60_000,
   keepUnsentSessionMs: 30 * 24 * 60 * 60_000,
   rows: 1000,
@@ -47,13 +48,51 @@ export type OutboxSend = (tool: string, args: DynamicRecord) => Effect.Effect<Ma
 export interface DrainResult {
   state: OutboxState;
   sent: number;
+  dropped: DroppedRows[];
+  changed: boolean;
 }
 
-const MISSING_TOOL_NOTE = "Marion Life does not have this tool yet. Marion Agent sends the data when it does.";
+export interface DroppedRows {
+  tool: string;
+  count: number;
+  reason: string;
+}
 
-export function retryDelayMs(attempts: number, missingTool: boolean): number {
-  if (missingTool) return OUTBOX_LIMITS.missingToolRetryMs;
+export function retryDelayMs(attempts: number): number {
   return Math.min(OUTBOX_LIMITS.longestRetryMs, OUTBOX_LIMITS.firstRetryMs * 2 ** Math.min(attempts, 7));
+}
+
+export class OutboxBreaker {
+  readonly #tools = new Map<string, { failures: number; openUntil: number }>();
+
+  isOpen(tool: string, now: number): boolean {
+    return (this.#tools.get(tool)?.openUntil ?? 0) > now;
+  }
+
+  openUntil(tool: string): number | null {
+    return this.#tools.get(tool)?.openUntil ?? null;
+  }
+
+  failed(tool: string, now: number): void {
+    const failures = (this.#tools.get(tool)?.failures ?? 0) + 1;
+    const wait = Math.min(
+      OUTBOX_LIMITS.breakerLongestMs,
+      OUTBOX_LIMITS.breakerFirstMs * 2 ** Math.min(failures - 1, 16),
+    );
+    this.#tools.set(tool, { failures, openUntil: now + wait });
+  }
+
+  succeeded(tool: string): void {
+    this.#tools.delete(tool);
+  }
+
+  reset(): void {
+    this.#tools.clear();
+  }
+}
+
+function permanent(failure: MarionLifeCallFailed, rows: number): boolean {
+  return failure.kind === "missing-tool" || (failure.kind === "too-large" && rows === 1);
 }
 
 export function payloadBytes(value: unknown): number {
@@ -127,12 +166,11 @@ function due(row: OutboxRow, now: number, manual: boolean): boolean {
 }
 
 function retried(row: OutboxRow, failure: MarionLifeCallFailed, now: number): OutboxRow {
-  const missingTool = failure.kind === "missing-tool";
   return {
     ...row,
     attempts: row.attempts + 1,
-    nextAttemptAt: now + retryDelayMs(row.attempts, missingTool),
-    lastError: missingTool ? MISSING_TOOL_NOTE : failure.message,
+    nextAttemptAt: now + retryDelayMs(row.attempts),
+    lastError: failure.message,
   };
 }
 
@@ -141,19 +179,37 @@ export const drainOutbox = Effect.fn("MarionLifeOutbox.drain")(function* (
   send: OutboxSend,
   now: number,
   manual = false,
+  breaker: OutboxBreaker = new OutboxBreaker(),
 ) {
+  if (manual) breaker.reset();
   const rows = new Map(state.rows.map((row) => [row.id, row]));
+  const removed = new Set<string>();
+  const dropped: DroppedRows[] = [];
   let sent = 0;
+  let changed = false;
   let lastSentAt = state.lastSentAt;
-  const update = (row: OutboxRow) => rows.set(row.id, row);
+  const update = (row: OutboxRow) => {
+    rows.set(row.id, row);
+    changed = true;
+  };
+  const drop = (tool: string, failed: readonly OutboxRow[], failure: MarionLifeCallFailed) => {
+    for (const row of failed) removed.add(row.id);
+    dropped.push({ tool, count: failed.length, reason: failure.message });
+    changed = true;
+  };
   const markSent = (row: OutboxRow) => {
     update({ ...row, sentAt: now, lastError: null });
     sent += 1;
     lastSentAt = now;
   };
   const finish = (): DrainResult => ({
-    state: { rows: state.rows.map((row) => rows.get(row.id) ?? row), lastSentAt },
+    state: {
+      rows: state.rows.flatMap((row) => (removed.has(row.id) ? [] : [rows.get(row.id) ?? row])),
+      lastSentAt,
+    },
     sent,
+    dropped,
+    changed,
   });
   const call = (tool: string, args: DynamicRecord) =>
     Effect.result(
@@ -172,33 +228,48 @@ export const drainOutbox = Effect.fn("MarionLifeOutbox.drain")(function* (
     );
 
   const sessions = state.rows.filter((row) => row.kind === "session" && due(row, now, manual));
-  for (const batch of sessionBatches(sessions)) {
-    const outcome = yield* call(SAVE_AGENT_SESSIONS_TOOL, { sessions: batch.map((row) => row.payload) });
-    if (Result.isSuccess(outcome)) {
-      for (const row of batch) markSent(row);
-      continue;
+  if (!breaker.isOpen(SAVE_AGENT_SESSIONS_TOOL, now))
+    for (const batch of sessionBatches(sessions)) {
+      const outcome = yield* call(SAVE_AGENT_SESSIONS_TOOL, { sessions: batch.map((row) => row.payload) });
+      if (Result.isSuccess(outcome)) {
+        breaker.succeeded(SAVE_AGENT_SESSIONS_TOOL);
+        for (const row of batch) markSent(row);
+        continue;
+      }
+      if (outcome.failure.kind === "missing-tool") {
+        drop(SAVE_AGENT_SESSIONS_TOOL, sessions, outcome.failure);
+        breaker.failed(SAVE_AGENT_SESSIONS_TOOL, now);
+        break;
+      }
+      if (permanent(outcome.failure, batch.length)) {
+        drop(SAVE_AGENT_SESSIONS_TOOL, batch, outcome.failure);
+        continue;
+      }
+      for (const row of batch) update(retried(row, outcome.failure, now));
+      breaker.failed(SAVE_AGENT_SESSIONS_TOOL, now);
+      return finish();
     }
-    for (const row of batch) update(retried(row, outcome.failure, now));
-    if (outcome.failure.kind !== "missing-tool") return finish();
-    for (const row of sessions) if (rows.get(row.id) === row) update(retried(row, outcome.failure, now));
-    break;
-  }
 
-  let archiveMissing = false;
+  const archive = () => !breaker.isOpen(ARCHIVE_DELETED_ITEM_TOOL, now);
   for (const row of state.rows.filter((item) => item.kind === "deleted" && due(item, now, manual))) {
-    if (archiveMissing) break;
+    if (!archive()) break;
     let current = row;
     let failed = false;
     while (current.nextPart < current.parts.length) {
       const part = current.parts[current.nextPart];
       const outcome = yield* call(ARCHIVE_DELETED_ITEM_TOOL, isDynamicRecord(part) ? part : {});
       if (Result.isFailure(outcome)) {
-        update(retried(current, outcome.failure, now));
-        if (outcome.failure.kind !== "missing-tool") return finish();
-        archiveMissing = true;
         failed = true;
-        break;
+        if (permanent(outcome.failure, 1)) {
+          drop(ARCHIVE_DELETED_ITEM_TOOL, [current], outcome.failure);
+          if (outcome.failure.kind === "missing-tool") breaker.failed(ARCHIVE_DELETED_ITEM_TOOL, now);
+          break;
+        }
+        update(retried(current, outcome.failure, now));
+        breaker.failed(ARCHIVE_DELETED_ITEM_TOOL, now);
+        return finish();
       }
+      breaker.succeeded(ARCHIVE_DELETED_ITEM_TOOL);
       current = { ...current, nextPart: current.nextPart + 1, updatedAt: now };
       update(current);
     }
@@ -206,18 +277,24 @@ export const drainOutbox = Effect.fn("MarionLifeOutbox.drain")(function* (
   }
 
   for (const row of state.rows.filter((item) => item.kind === "restored" && due(item, now, manual))) {
-    if (archiveMissing) break;
+    if (!archive()) break;
     const archiveId = isDynamicRecord(row.payload) && isString(row.payload.archive_id) ? row.payload.archive_id : null;
     const deletion = archiveId === null ? undefined : rows.get(`deleted:${archiveId}`);
-    if (deletion && deletion.sentAt === null) continue;
+    if (deletion && (deletion.sentAt === null || removed.has(deletion.id))) continue;
     const outcome = yield* call(ARCHIVE_DELETED_ITEM_TOOL, isDynamicRecord(row.payload) ? row.payload : {});
     if (Result.isSuccess(outcome)) {
+      breaker.succeeded(ARCHIVE_DELETED_ITEM_TOOL);
       markSent(row);
       continue;
     }
+    if (permanent(outcome.failure, 1)) {
+      drop(ARCHIVE_DELETED_ITEM_TOOL, [row], outcome.failure);
+      if (outcome.failure.kind === "missing-tool") breaker.failed(ARCHIVE_DELETED_ITEM_TOOL, now);
+      continue;
+    }
     update(retried(row, outcome.failure, now));
-    if (outcome.failure.kind !== "missing-tool") return finish();
-    break;
+    breaker.failed(ARCHIVE_DELETED_ITEM_TOOL, now);
+    return finish();
   }
   return finish();
 });

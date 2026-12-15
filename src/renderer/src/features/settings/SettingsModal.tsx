@@ -47,6 +47,7 @@ import { SettingsLearningTab } from "./SettingsLearningTab";
 import { SettingsLinuxComputerTab } from "./SettingsLinuxComputerTab";
 import { SettingsModelsTab } from "./SettingsModelsTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
+import { SettingsPhoneTab } from "./SettingsPhoneTab";
 import { SettingsTeamTab } from "./SettingsTeamTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
 import { dynamicIslandSettingsShown, navItem, navItems, type SettingsTab, settingsTabShown } from "./settings-tabs";
@@ -135,6 +136,7 @@ export function SettingsModal(props: SettingsModalProps) {
         value === "models" ||
         value === "team" ||
         value === "connections" ||
+        value === "phone" ||
         value === "linux-computer" ||
         value === "import" ||
         value === "learning" ||
@@ -318,6 +320,10 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <Tabs.Content value="connections" class="settings-modal-tab-panel" data-tab="connections">
           <SettingsConnectionsTab />
+        </Tabs.Content>
+
+        <Tabs.Content value="phone" class="settings-modal-tab-panel" data-tab="phone">
+          <SettingsPhoneTab />
         </Tabs.Content>
 
         <Tabs.Content value="team" class="settings-modal-tab-panel" data-tab="team">

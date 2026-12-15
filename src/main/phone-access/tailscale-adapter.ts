@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { access } from "node:fs/promises";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
+import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Result, Schema } from "effect";
 
 const CLI_CANDIDATES = [
@@ -11,6 +12,8 @@ const CLI_CANDIDATES = [
 ];
 
 const CLI_TIMEOUT_MS = 20_000;
+
+const logger = createMarionLogger("tailscale");
 
 class TailscaleCommandFailed extends Schema.TaggedError<TailscaleCommandFailed>()("TailscaleCommandFailed", {
   cause: Schema.Defect(),
@@ -55,6 +58,14 @@ function runCli(args: readonly string[]): Effect.Effect<string, TailscaleCommand
             catch: (cause) => new TailscaleCommandFailed({ cause }),
           }),
     ),
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        logger.warn("A Tailscale command failed.", {
+          command: args.slice(0, 2).join(" "),
+          error: toLogValue(error.cause),
+        }),
+      ),
+    ),
   );
 }
 
@@ -62,13 +73,22 @@ function parseJsonRecord(text: string): DynamicRecord | null {
   try {
     const parsed = JSON.parse(text);
     return isDynamicRecord(parsed) ? parsed : null;
-  } catch {
+  } catch (error) {
+    logger.warn("Tailscale sent an answer that could not be read.", toLogValue(error));
     return null;
   }
 }
 
 function parseTailscaleNode(statusJson: DynamicRecord | null): TailscaleNode {
-  if (!isDynamicRecord(statusJson) || statusJson.BackendState !== "Running") return { kind: "offline" };
+  if (!isDynamicRecord(statusJson) || statusJson.BackendState !== "Running") {
+    logger.info("Tailscale is not running.", {
+      state:
+        isDynamicRecord(statusJson) && typeof statusJson.BackendState === "string"
+          ? statusJson.BackendState
+          : "unknown",
+    });
+    return { kind: "offline" };
+  }
   const self = statusJson.Self;
   if (!isDynamicRecord(self) || typeof self.DNSName !== "string" || self.DNSName.length === 0) {
     return { kind: "offline" };

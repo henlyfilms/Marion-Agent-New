@@ -26,6 +26,8 @@ import {
   isConversationSnapshot,
 } from "./ipc-conversations";
 import { type HiddenAgent, isHiddenAgentsSnapshot } from "./ipc-hidden-agents";
+import { isLiveToolProgress, type LiveToolProgress } from "./ipc-live-tool";
+import { isMissionAlert, type MissionAlert } from "./ipc-missions";
 import { isQueueSnapshot, type QueueSnapshot } from "./ipc-queue";
 import { isSidebarLayoutSnapshot, type SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import { isSidebarPinsSnapshot, type SidebarPin } from "./ipc-sidebar-pins";
@@ -72,6 +74,8 @@ export type AgentEvent =
   | { type: "agents-changed"; agents: ClientAgentSummary[] }
   | { type: "memories-changed"; agentId: string }
   | { type: "routines-changed"; agentId: string }
+  | { type: "missions-changed"; agentId: string }
+  | { type: "mission-alert"; alert: MissionAlert }
   | { type: "skills-changed"; agentId: string }
   | { type: "routine-flows-changed"; agentId: string }
   | { type: "workflows-changed"; workflowId: string; agentId?: string }
@@ -136,6 +140,7 @@ export type AgentEvent =
       running?: boolean;
       activity?: string;
       error?: string;
+      tool?: LiveToolProgress;
     }
   | { type: "turn-model-loading"; agentId: string; threadId: string; turnId: string; loading: boolean }
   | { type: "turn-started"; agentId: string; threadId: string; turnId: string; origin?: AgentTurnOrigin }
@@ -221,6 +226,10 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       return isString(value.agentId) && value.agentId.length > 0 && value.agentId.length <= INPUT_LIMITS.identifier;
     case "routines-changed":
       return isString(value.agentId) && value.agentId.length > 0 && value.agentId.length <= INPUT_LIMITS.identifier;
+    case "missions-changed":
+      return isIdentifier(value.agentId);
+    case "mission-alert":
+      return isMissionAlert(value.alert);
     case "agent-session-settings-changed":
     case "message-pins-changed":
     case "skills-changed":
@@ -321,7 +330,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         value.detail.length <= INPUT_LIMITS.promptQuestion &&
         (value.running === undefined || typeof value.running === "boolean") &&
         (value.activity === undefined || isBoundedString(value.activity, INPUT_LIMITS.identifier)) &&
-        (value.error === undefined || isBoundedString(value.error, CONVERSATION_TRACE_TEXT_LIMIT))
+        (value.error === undefined || isBoundedString(value.error, CONVERSATION_TRACE_TEXT_LIMIT)) &&
+        (value.tool === undefined || isLiveToolProgress(value.tool))
       );
     case "thread-turn-completed":
       return (

@@ -1,4 +1,10 @@
+import type { AgentEvent } from "./ipc-agent-events";
+import { IPC_ENDPOINTS } from "./ipc-endpoints";
 import { isDynamicRecord } from "./runtime-values";
+
+export function phoneScopedAgentEvent(serverId: string, event: AgentEvent): { channel: string; args: unknown[] } {
+  return { channel: IPC_ENDPOINTS.agent.scopedEvent.channel, args: [{ serverId, event }] };
+}
 
 export type PhoneValue =
   | null
@@ -30,11 +36,37 @@ interface PhoneResultMessage {
 
 interface PhoneEventMessage {
   t: "event";
+  seq: number;
   channel: string;
   args: readonly PhoneValue[];
 }
 
-export type PhoneServerMessage = PhoneResultMessage | PhoneEventMessage;
+export interface PhoneResumeMessage {
+  t: "resume";
+  epoch: string | null;
+  seq: number;
+  agents: readonly string[];
+}
+
+interface PhoneResumedMessage {
+  t: "resumed";
+  epoch: string;
+  seq: number;
+  full: boolean;
+}
+
+interface PhoneSyncedMessage {
+  t: "synced";
+}
+
+interface PhoneLogMessage {
+  t: "log";
+  text: string;
+}
+
+export type PhoneClientMessage = PhoneCallMessage | PhoneResumeMessage | PhoneLogMessage;
+
+export type PhoneServerMessage = PhoneResultMessage | PhoneEventMessage | PhoneResumedMessage | PhoneSyncedMessage;
 
 export const PHONE_SOCKET_PATH = "/__marion/socket";
 
@@ -111,7 +143,7 @@ function isPhoneRecord(value: PhoneValue): value is { readonly [key: string]: Ph
   return isDynamicRecord(value) && !(value instanceof Uint8Array) && !(value instanceof Date);
 }
 
-export function encodePhoneMessage(message: PhoneCallMessage | PhoneServerMessage): string {
+export function encodePhoneMessage(message: PhoneClientMessage | PhoneServerMessage): string {
   return JSON.stringify(toWire(message));
 }
 
@@ -124,13 +156,27 @@ export function encodePhoneResult(id: number, outcome: { value: unknown } | { er
   return JSON.stringify(toWire({ t: "result", id, ok: false, value: null, error: shape }));
 }
 
-export function encodePhoneEvent(channel: string, args: readonly unknown[]): string {
-  return JSON.stringify(toWire({ t: "event", channel, args }));
+export function encodePhoneEvent(seq: number, channel: string, args: readonly unknown[]): string {
+  return JSON.stringify(toWire({ t: "event", seq, channel, args }));
 }
 
-export function decodePhoneCall(text: string): PhoneCallMessage | null {
+const RESUME_AGENT_LIMIT = 16;
+
+function isSequence(value: PhoneValue): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function decodePhoneClientMessage(text: string): PhoneClientMessage | null {
   const value = parseWire(text);
-  if (!isPhoneRecord(value) || value.t !== "call") return null;
+  if (!isPhoneRecord(value)) return null;
+  if (value.t === "resume") {
+    const { epoch, seq, agents } = value;
+    if ((epoch !== null && typeof epoch !== "string") || !isSequence(seq) || !Array.isArray(agents)) return null;
+    const ids = agents.filter((agent): agent is string => typeof agent === "string" && agent.length <= 200);
+    return { t: "resume", epoch, seq, agents: ids.slice(0, RESUME_AGENT_LIMIT) };
+  }
+  if (value.t === "log") return typeof value.text === "string" ? { t: "log", text: value.text.slice(0, 600) } : null;
+  if (value.t !== "call") return null;
   const { id, channel, payload } = value;
   if (typeof id !== "number" || !Number.isSafeInteger(id) || typeof channel !== "string") return null;
   return { t: "call", id, channel, payload };
@@ -140,10 +186,16 @@ export function decodePhoneServerMessage(text: string): PhoneServerMessage | nul
   const value = parseWire(text);
   if (!isPhoneRecord(value)) return null;
   if (value.t === "event") {
-    const { channel, args } = value;
-    if (typeof channel !== "string" || !Array.isArray(args)) return null;
-    return { t: "event", channel, args };
+    const { seq, channel, args } = value;
+    if (!isSequence(seq) || typeof channel !== "string" || !Array.isArray(args)) return null;
+    return { t: "event", seq, channel, args };
   }
+  if (value.t === "resumed") {
+    const { epoch, seq, full } = value;
+    if (typeof epoch !== "string" || !isSequence(seq) || typeof full !== "boolean") return null;
+    return { t: "resumed", epoch, seq, full };
+  }
+  if (value.t === "synced") return { t: "synced" };
   if (value.t !== "result" || typeof value.id !== "number" || typeof value.ok !== "boolean") return null;
   const error = value.error;
   const shape =

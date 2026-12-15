@@ -18,6 +18,7 @@
 @import "./styles/task-list.css";
 @import "./styles/subagents.css";
 @import "./styles/work-run.css";
+@import "./styles/live-work.css";
 @import "./styles/awaiting-replies.css";
 @import "./styles/open-waits.css";
 @import "./styles/pinned-messages.css";

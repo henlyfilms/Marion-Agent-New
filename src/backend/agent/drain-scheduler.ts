@@ -111,6 +111,7 @@ export interface DrainHooks {
   pendingRuntimeWaits(agentId: string): boolean;
   settleStaleTaskTurns(agentId: string): void;
   turnEnded(turnId: string): boolean;
+  earlyEndedDeliveries(agentId: string, turnId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   staleTurnSettlement(
     agentId: string,
     threadId: string,
@@ -1263,13 +1264,16 @@ export class DrainScheduler {
       if (this.#channels)
         yield* this.#channels.accepted(delivery.id, threadId, response.turn.id).pipe(toDeliveryStartFailed);
       if (this.#hooks.turnEnded(response.turn.id)) {
+        const interrupted: string[] = [];
         for (const item of batch) {
           const current = this.#mailbox.getDelivery(item.delivery.id)?.delivery;
           if (current?.status !== "running" || current.turnId !== response.turn.id) continue;
           yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", null).pipe(toDeliveryStartFailed);
+          interrupted.push(item.delivery.id);
           if (channelDelivery && this.#channels)
             yield* this.#channels.deliveryFailed(item.delivery.id, CHANNEL_START_FAILED).pipe(toDeliveryStartFailed);
         }
+        if (interrupted.length > 0) yield* this.#hooks.earlyEndedDeliveries(agent.id, response.turn.id, interrupted);
         const live = this.#conversation.ensureSnapshot(agent.id, threadId);
         for (const held of new Set([snapshot, live])) {
           if (held.activeTurnId === response.turn.id) held.activeTurnId = null;

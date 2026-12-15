@@ -101,6 +101,7 @@ import {
   type OwnerApprovalContext,
   requiresOwnerApproval,
 } from "./owner-approval-rules";
+import type { OwnerDecision, OwnerDecisionKind, OwnerDecisionStore } from "./owner-decisions";
 import {
   API_KEY_FIELD_ID,
   API_KEY_SCOPE_AGENT,
@@ -142,7 +143,7 @@ import { isDynamicToolCall } from "./thread-items";
 const logger = createMarionLogger("attention-registry");
 
 interface PendingPrompt {
-  client: AgentClient;
+  client: AgentClient | null;
   id: RequestId;
   responseKind: "dynamic-tool" | "mcp-elicitation" | "user-input" | "ui-block";
   params: unknown;
@@ -158,6 +159,7 @@ interface PendingPrompt {
   detached?: LateAnswerTarget;
   expireTimer?: ReturnType<typeof setTimeout>;
   subagent?: true;
+  neverExpires?: true;
 }
 
 function outlivesTurn(pending: PendingPrompt): boolean {
@@ -201,6 +203,8 @@ export interface PromptResponder {
   privileged: boolean;
   automatic?: boolean;
 }
+
+const RESTORED_PROMPT_PREFIX = "restored-prompt:";
 
 const AUTOMATIC_RESPONDER: PromptResponder = { privileged: true, automatic: true };
 
@@ -562,6 +566,8 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
+  promptNeverExpires?(agentId: string, publicThreadId: string, turnId: string): boolean;
+  ownerDecisions?: OwnerDecisionStore | null;
   sendLateAnswer?(
     agentId: string,
     target: LateAnswerTarget,
@@ -610,6 +616,8 @@ export class AttentionRegistry {
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
+  readonly #promptNeverExpires: (agentId: string, publicThreadId: string, turnId: string) => boolean;
+  readonly #ownerDecisions: OwnerDecisionStore | null;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #userAnswerLimitMs: number;
   readonly #ownerApprovalContext: (agentId: string) => OwnerApprovalContext;
@@ -639,6 +647,8 @@ export class AttentionRegistry {
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
+    this.#promptNeverExpires = options.promptNeverExpires ?? (() => false);
+    this.#ownerDecisions = options.ownerDecisions ?? null;
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
     this.#userAnswerLimitMs = options.userAnswerLimitMs ?? USER_ANSWER_LIMIT_MS;
     this.#codexSubagentParent = options.codexSubagentParent ?? (() => undefined);
@@ -942,8 +952,9 @@ export class AttentionRegistry {
                         Object.entries(answers).map(([id, values]) => [id, { answers: values }]),
                       ),
                     };
-      if (!pending.detached) pending.client.respond(pending.id, result);
+      if (!pending.detached) pending.client?.respond(pending.id, result);
       this.#prompts.delete(input.requestId);
+      this.#forgetOwnerDecision(pending);
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
       clearTimeout(pending.expireTimer);
@@ -2146,6 +2157,7 @@ export class AttentionRegistry {
     };
     this.#limitQuestion(request, pending);
     this.#prompts.set(request.id, pending);
+    this.#rememberOwnerDecision(pending);
     this.#routines.markNeedsAttention(turnId);
     this.#emit({
       type: "prompt",
@@ -2229,6 +2241,7 @@ export class AttentionRegistry {
     if (block.vault || (plainBlock(block, auto, questions) && providerStopsCall(request)))
       this.#scheduleDetach(request, pending);
     this.#prompts.set(request.id, pending);
+    this.#rememberOwnerDecision(pending);
     this.#routines.markNeedsAttention(turnId);
     this.#emit({
       type: "prompt",
@@ -2289,6 +2302,7 @@ export class AttentionRegistry {
     };
     if (client.userInputNote) this.#limitQuestion(request, pending);
     this.#prompts.set(request.id, pending);
+    this.#rememberOwnerDecision(pending);
     this.#routines.markNeedsAttention(turnId);
     this.#emit({
       type: "prompt",
@@ -2434,18 +2448,34 @@ export class AttentionRegistry {
     this.#closePrompt(
       requestId,
       pending,
-      userMessagePromptResult(pending.responseKind, pending.uiBlock?.blockId, pending.client.userInputNote),
+      userMessagePromptResult(pending.responseKind, pending.uiBlock?.blockId, pending.client?.userInputNote),
       { status: "cancelled" },
       uiBlockState,
     );
     return true;
   }
 
+  keepUntilAnswered(requestId: RequestId): boolean {
+    const pending = this.#prompts.get(requestId);
+    if (!pending) return false;
+    pending.neverExpires = true;
+    clearTimeout(pending.expireTimer);
+    delete pending.expireTimer;
+    return true;
+  }
+
+  #keepsOwnerDecision(pending: PendingPrompt): boolean {
+    return (
+      pending.neverExpires === true ||
+      (pending.responseKind !== "mcp-elicitation" && !pending.questions.some((question) => question.isSecret))
+    );
+  }
+
   #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string): void {
     const routineQuestion = this.#routines.runsTurn(turnId);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
-      if (!pending.detached || pending.saving) continue;
+      if (!pending.detached || pending.saving || this.#keepsOwnerDecision(pending)) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
       if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
       this.#expirePrompt(requestId, pending);
@@ -2475,7 +2505,126 @@ export class AttentionRegistry {
   clearPrompts(client?: AgentClient): void {
     for (const [requestId, pending] of this.#prompts) {
       if (client && (pending.client !== client || pending.detached)) continue;
+      if (!client && this.#ownerDecisions?.has(pending.agentId, pending.messageId)) {
+        this.#keepForRestart(requestId, pending);
+        continue;
+      }
       this.#expirePrompt(requestId, pending);
+    }
+  }
+
+  #keepForRestart(requestId: RequestId, pending: PendingPrompt): void {
+    this.#prompts.delete(requestId);
+    clearTimeout(pending.autoAnswer?.timer);
+    clearTimeout(pending.detach?.timer);
+    clearTimeout(pending.expireTimer);
+    if (!pending.client?.running || pending.detached) return;
+    try {
+      pending.client.respond(pending.id, detachedPromptResult(pending.responseKind));
+    } catch (error) {
+      logger.warn("Unable to answer a prompt kept for the next start", { error: toLogValue(error) });
+    }
+  }
+
+  ownerDecisionKept(agentId: string, messageId: string): boolean {
+    return this.#ownerDecisions?.has(agentId, messageId) === true;
+  }
+
+  restoreOwnerDecisions(): void {
+    const store = this.#ownerDecisions;
+    if (!store) return;
+    let restored = false;
+    for (const decision of [...store.list()]) {
+      try {
+        if (this.#restoreOwnerDecision(decision)) restored = true;
+      } catch (error) {
+        this.#emitError("owner_decision_restore_failed", error, decision.agentId);
+        this.#dropOwnerDecision(decision.agentId, decision.messageId);
+      }
+    }
+    if (restored) this.#emitRuntimeSnapshot();
+  }
+
+  #restoreOwnerDecision(decision: OwnerDecision): boolean {
+    const target = this.#lateAnswerTarget(decision.agentId, decision.publicThreadId);
+    if (!target) {
+      this.#dropOwnerDecision(decision.agentId, decision.messageId);
+      return false;
+    }
+    const snapshot = this.#conversation.ensureSnapshot(decision.agentId, decision.publicThreadId);
+    const message = snapshot.messages.find((candidate) => candidate.id === decision.messageId);
+    const prompt = message?.questionPrompt;
+    if (!message || !prompt || prompt.resolution !== null) {
+      this.#dropOwnerDecision(decision.agentId, decision.messageId);
+      return false;
+    }
+    const requestId = `${RESTORED_PROMPT_PREFIX}${decision.messageId}`;
+    const pending: PendingPrompt = {
+      client: null,
+      id: requestId,
+      responseKind: decision.responseKind,
+      params: { turnId: decision.turnId },
+      agentId: decision.agentId,
+      publicThreadId: decision.publicThreadId,
+      turnId: decision.turnId,
+      messageId: decision.messageId,
+      questions: structuredClone(prompt.questions),
+      ...(message.uiBlock ? { uiBlock: { blockId: message.uiBlock.blockId, spec: message.uiBlock.spec } } : {}),
+      detached: target,
+      neverExpires: true,
+    };
+    if (prompt.requestId !== requestId) {
+      prompt.requestId = requestId;
+      this.#conversation.emitConversation(snapshot, "prompt.requested", { turnId: decision.turnId, requestId });
+    }
+    this.#prompts.set(requestId, pending);
+    this.#emit({
+      type: "prompt",
+      requestId,
+      agentId: decision.agentId,
+      threadId: decision.publicThreadId,
+      turnId: decision.turnId,
+      detached: true,
+      questions: pending.questions,
+    });
+    return true;
+  }
+
+  #restorable(pending: PendingPrompt): OwnerDecisionKind | null {
+    if (pending.responseKind === "mcp-elicitation" || pending.autoAnswer) return null;
+    if (pending.questions.some((question) => question.isSecret)) return null;
+    const block = pending.uiBlock;
+    if (block && (block.apiKey || block.vault || block.location)) return null;
+    return pending.responseKind;
+  }
+
+  #rememberOwnerDecision(pending: PendingPrompt): void {
+    const store = this.#ownerDecisions;
+    const responseKind = this.#restorable(pending);
+    if (!store || !responseKind) return;
+    try {
+      store.add({
+        agentId: pending.agentId,
+        publicThreadId: pending.publicThreadId,
+        turnId: pending.turnId,
+        messageId: pending.messageId,
+        requestId: pending.id,
+        responseKind,
+      });
+    } catch (error) {
+      this.#emitError("owner_decision_save_failed", error, pending.agentId);
+    }
+  }
+
+  #forgetOwnerDecision(pending: PendingPrompt): void {
+    this.#dropOwnerDecision(pending.agentId, pending.messageId);
+  }
+
+  #dropOwnerDecision(agentId: string, messageId: string): void {
+    try {
+      this.#ownerDecisions?.remove(agentId, messageId);
+    } catch (error) {
+      this.#emitError("owner_decision_save_failed", error, agentId);
     }
   }
 
@@ -2521,8 +2670,9 @@ export class AttentionRegistry {
   }
 
   #limitQuestion(request: AppServerRequest, pending: PendingPrompt): void {
+    if (this.#promptNeverExpires(pending.agentId, pending.publicThreadId, pending.turnId)) pending.neverExpires = true;
     if (!pending.questions.some((question) => question.isSecret)) this.#scheduleDetach(request, pending);
-    if (pending.detach) return;
+    if (pending.detach || pending.neverExpires) return;
     pending.expireTimer = setTimeout(() => this.#expireUnanswered(request.id, pending), this.#userAnswerLimitMs);
   }
 
@@ -2535,7 +2685,7 @@ export class AttentionRegistry {
 
   detachPromptsOf(provider: AgentProvider): void {
     for (const [requestId, pending] of this.#prompts)
-      if (pending.client.provider === provider && pending.detach && !pending.saving)
+      if (pending.client?.provider === provider && pending.detach && !pending.saving)
         this.#detachPrompt(requestId, pending);
   }
 
@@ -2551,7 +2701,7 @@ export class AttentionRegistry {
     delete pending.detach;
     pending.detached = target;
     this.#routines.markRunningForTurn(pending.turnId);
-    if (pending.client.running) {
+    if (pending.client?.running) {
       try {
         pending.client.respond(pending.id, detachedPromptResult(pending.responseKind));
       } catch (error) {
@@ -2585,8 +2735,9 @@ export class AttentionRegistry {
     clearTimeout(pending.autoAnswer?.timer);
     clearTimeout(pending.detach?.timer);
     clearTimeout(pending.expireTimer);
+    this.#forgetOwnerDecision(pending);
     this.#emitInputResolved("prompt", requestId, pending.agentId);
-    if (pending.client.running && !pending.detached) {
+    if (pending.client?.running && !pending.detached) {
       try {
         pending.client.respond(pending.id, result);
       } catch (error) {

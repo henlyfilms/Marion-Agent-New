@@ -11,7 +11,18 @@ import {
   type TestRoutineInput,
   userAssignedSkills,
 } from "@marion/contracts/ipc";
-import { Blocks, BookMarked, CalendarClock, FileText, Folder, Gauge, Monitor, Puzzle, Table2 } from "@marion/ui";
+import {
+  Blocks,
+  BookMarked,
+  CalendarClock,
+  FileText,
+  Folder,
+  Gauge,
+  ListChecks,
+  Monitor,
+  Puzzle,
+  Table2,
+} from "@marion/ui";
 import { SettingsLinkGroup, SettingsLinkRow } from "@marion/ui/components/SettingsPanel";
 import type { AgentProfile } from "@marion/ui/data";
 import type { BrowserProfileSelectProfile } from "@marion/ui/features/browser/BrowserProfileSelect";
@@ -42,6 +53,8 @@ import { type AgentFilesOptions, AgentFilesSettings } from "../files/AgentFilesS
 import { filesPort } from "../files/files-port";
 import { createStorageUsage } from "../files/storage-usage";
 import { AgentLinuxComputerView } from "../linux-computer/AgentLinuxComputerView";
+import { AgentMissionsView } from "../missions/AgentMissionsView";
+import { createMissionsStore } from "../missions/missions-store";
 import { AgentMemoriesSettings } from "./AgentMemoriesSettings";
 import { AgentRoutinesSettings, type DetailLeaveGuard, type RoutineSelectionRequest } from "./AgentRoutinesSettings";
 import { AgentSkillsModal, type AgentSkillsMode, type SkillDetail } from "./AgentSkillsModal";
@@ -137,6 +150,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     };
   });
   const [panelWidth, setPanelWidth] = createSidePanelWidth();
+  const [missionsOpenFor, setMissionsOpenFor] = createSignal<string | null>(null);
+  const missions = createMissionsStore(() => (props.localHost ? props.agent.id : null));
+  const missionsOpen = () => missionsOpenFor() === props.agent.id;
   const [draft, setDraft] = createStore({
     tables: { count: 0, open: false },
     memories: { count: 0, open: false },
@@ -466,6 +482,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         })
       }
       detailOpen={
+        missionsOpen() ||
         draft.routines.open ||
         draft.files.open ||
         draft.memories.open ||
@@ -564,6 +581,14 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 })
               }
             />
+            <Show when={props.localHost}>
+              <SettingsLinkRow
+                icon={<ListChecks aria-hidden="true" />}
+                label={t("mission.title")}
+                value={t("mission.linkCount", { count: missions.missions().length })}
+                onClick={() => setMissionsOpenFor(props.agent.id)}
+              />
+            </Show>
             <Show when={props.onOpenUsage}>
               <SettingsLinkRow
                 icon={<Gauge aria-hidden="true" />}
@@ -625,6 +650,9 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             onClose={props.onClose}
           />
         )}
+      </Show>
+      <Show when={missionsOpen()}>
+        <AgentMissionsView store={missions} onBack={() => setMissionsOpenFor(null)} onClose={props.onClose} />
       </Show>
       <Show when={draft.routines.open}>
         <div class="agent-routines-overlay">

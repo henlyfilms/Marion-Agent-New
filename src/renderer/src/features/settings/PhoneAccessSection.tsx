@@ -7,11 +7,12 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemTitle,
   QrCode,
   SettingsSection,
   SwitchField,
 } from "@marion/ui";
-import { createStore, onSettled, Show } from "solid-js";
+import { createStore, For, onSettled, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useI18n } from "../../i18n-context";
 import { settingsPort } from "./settings-port";
@@ -20,8 +21,16 @@ const TAILSCALE_TEXT = {
   "not-installed": "settings.connections.phoneAccess.status.notInstalled",
   "not-connected": "settings.connections.phoneAccess.status.notConnected",
   "not-linked": "settings.connections.phoneAccess.status.notLinked",
-  linked: "settings.connections.phoneAccess.status.linked",
+  linked: "settings.phone.state.ready",
 } as const satisfies Record<PhoneAccessTailscaleState, AppTextKey>;
+
+const INSTALL_STEPS = [
+  "settings.phone.install.scan",
+  "settings.phone.install.add",
+  "settings.phone.install.allow",
+] as const satisfies readonly AppTextKey[];
+
+const STATUS_REFRESH_MS = 60_000;
 
 interface PhoneAccessFormState {
   status: PhoneAccessStatus | null;
@@ -38,15 +47,21 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
     });
   }
 
+  function refresh(): void {
+    void settingsPort()
+      .phoneAccess.getStatus()
+      .then(show)
+      .catch((failure: unknown) =>
+        props.onError(failure instanceof Error ? failure.message : i18n.t("error.connector.phoneAccessFailed")),
+      );
+  }
+
   onSettled(() => {
-    let active = true;
-    const phone = settingsPort().phoneAccess;
-    void phone.getStatus().then((status) => {
-      if (active) show(status);
-    });
-    const stop = phone.onChanged(show);
+    refresh();
+    const stop = settingsPort().phoneAccess.onChanged(show);
+    const timer = window.setInterval(refresh, STATUS_REFRESH_MS);
     return () => {
-      active = false;
+      window.clearInterval(timer);
       stop();
     };
   });
@@ -78,6 +93,13 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
 
   const enabled = () => form.status?.enabled === true;
   const needsLink = () => enabled() && form.status?.tailscale !== "linked";
+  const stateText = (): string => {
+    const status = form.status;
+    if (status === null) return i18n.t("settings.phone.state.starting");
+    if (!status.enabled) return i18n.t("settings.phone.state.off");
+    if (!status.serving) return i18n.t("settings.phone.state.starting");
+    return i18n.t(TAILSCALE_TEXT[status.tailscale]);
+  };
 
   return (
     <SettingsSection title={i18n.t("settings.connections.phoneAccess.title")}>
@@ -91,48 +113,60 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
               label={i18n.t("settings.connections.phoneAccess.title")}
               description={i18n.t("settings.connections.phoneAccess.description")}
             />
-          </ItemContent>
-        </Item>
-        <Show when={enabled()}>
-          <Item class="settings-modal-row">
-            <ItemContent>
-              <ItemDescription role="status">
-                {i18n.t(TAILSCALE_TEXT[form.status?.tailscale ?? "not-installed"])}
-              </ItemDescription>
-              <Show when={(form.status?.connectedDevices ?? 0) > 0}>
+            <ItemDescription role="status">{stateText()}</ItemDescription>
+            <Show when={enabled() && form.status}>
+              {(status) => (
                 <ItemDescription>
-                  {i18n.t("settings.connections.phoneAccess.connected", {
-                    count: form.status?.connectedDevices ?? 0,
+                  {i18n.t("settings.phone.devices", {
+                    open: String(status().connectedDevices),
+                    push: String(status().pushDevices),
                   })}
                 </ItemDescription>
-              </Show>
-            </ItemContent>
-            <Show when={needsLink()}>
-              <ItemActions>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  type="button"
-                  disabled={form.busy}
-                  onClick={() => void run(() => settingsPort().phoneAccess.linkTailscale())}
-                >
-                  {i18n.t("settings.connections.phoneAccess.link")}
-                </Button>
-              </ItemActions>
+              )}
             </Show>
-          </Item>
-          <Show when={form.status?.pairingUrl}>
-            {(pairingUrl) => (
+          </ItemContent>
+          <Show when={needsLink()}>
+            <ItemActions>
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                disabled={form.busy}
+                onClick={() => void run(() => settingsPort().phoneAccess.linkTailscale())}
+              >
+                {i18n.t("settings.connections.phoneAccess.link")}
+              </Button>
+            </ItemActions>
+          </Show>
+        </Item>
+        <Show when={form.status?.pairingUrl}>
+          {(pairingUrl) => (
+            <>
               <Item class="settings-modal-row">
                 <ItemContent>
-                  <ItemDescription>{i18n.t("settings.connections.phoneAccess.help")}</ItemDescription>
                   <QrCode value={pairingUrl()} label={i18n.t("settings.connections.phoneAccess.qrLabel")} />
-                  <ItemDescription>{form.status?.url}</ItemDescription>
+                  <ItemDescription>{i18n.t("settings.phone.linkHint")}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Button variant="outline" size="sm" type="button" onClick={() => void copyLink(pairingUrl())}>
                     {i18n.t("settings.connections.phoneAccess.copy")}
                   </Button>
+                </ItemActions>
+              </Item>
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{i18n.t("settings.phone.install.title")}</ItemTitle>
+                  <For each={INSTALL_STEPS}>
+                    {(step, index) => <ItemDescription>{`${index() + 1}. ${i18n.t(step)}`}</ItemDescription>}
+                  </For>
+                </ItemContent>
+              </Item>
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{i18n.t("settings.connections.phoneAccess.reset")}</ItemTitle>
+                  <ItemDescription>{form.status?.url}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
                   <Button
                     variant="outline"
                     size="sm"
@@ -144,8 +178,8 @@ export function PhoneAccessSection(props: { onError: (message: string | null) =>
                   </Button>
                 </ItemActions>
               </Item>
-            )}
-          </Show>
+            </>
+          )}
         </Show>
       </ItemGroup>
     </SettingsSection>

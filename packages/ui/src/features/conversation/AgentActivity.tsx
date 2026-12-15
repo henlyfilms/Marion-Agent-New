@@ -9,6 +9,7 @@ import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { ActivityShine } from "./ActivityShine";
 import { type AgentStep, AgentStepList } from "./AgentSteps";
+import { StepsRingPill } from "./StepsRingPill";
 import { WorkCardCollapse } from "./WorkCard";
 
 export const AGENT_ACTIVITY_LABELS = [
@@ -66,6 +67,7 @@ export function AgentActivityIndicator(props: {
   plain?: boolean | undefined;
   outputShown?: boolean | undefined;
   activity?: AgentStepActivity | null | undefined;
+  planSteps?: { done: number; total: number } | null | undefined;
 }) {
   const { t, format } = useText();
   let reviewDetail: string | null | undefined;
@@ -136,6 +138,9 @@ export function AgentActivityIndicator(props: {
           </Show>
         </Show>
         <Show when={elapsed()}>{(time) => <span class="agent-activity-elapsed">{time()}</span>}</Show>
+        <Show when={props.planSteps}>
+          {(steps) => <StepsRingPill done={steps().done} total={steps().total} class="agent-activity-steps" />}
+        </Show>
       </AgentActivityBody>
     </div>
   );

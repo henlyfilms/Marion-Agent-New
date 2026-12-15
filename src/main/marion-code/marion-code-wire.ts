@@ -65,6 +65,12 @@ const Question = Schema.Struct({
   header: Schema.optionalKey(Schema.String),
 });
 
+const PlanStep = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  status: Schema.String,
+});
+
 const TurnItem = Schema.Struct({
   id: Schema.String,
   runId: Schema.NullOr(Schema.String),
@@ -90,6 +96,8 @@ const TurnItem = Schema.Struct({
   options: Schema.optionalKey(Schema.Array(ApprovalOption)),
   questions: Schema.optionalKey(Schema.Array(Question)),
   failure: Schema.optionalKey(Failure),
+  steps: Schema.optionalKey(Schema.Array(PlanStep)),
+  explanation: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type MarionCodeTurnItem = typeof TurnItem.Type;
 

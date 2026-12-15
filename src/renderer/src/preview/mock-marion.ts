@@ -13,6 +13,7 @@ import type {
   McpSignInApp,
   McpSignInAppState,
   PhoneAccessStatus,
+  PhoneAlertSettings,
   ServerNotificationLevel,
   WebhookRelayStatus,
 } from "@marion/contracts/ipc";
@@ -155,6 +156,7 @@ import {
   MESSAGE_PINS_LIST_LIMIT,
   type MemoryReviewPreference,
   type MessagePinner,
+  type Mission,
   type ModelDefaults,
   nextBrowserProfileHue,
   normalizeMcpConfig,
@@ -249,6 +251,7 @@ import { createMockHostTurnLimits } from "./mock-host-turn-limits";
 import { createMockLinkAccount } from "./mock-link-account";
 import { mockLinuxComputerFrame } from "./mock-linux-computer";
 import { createMockMacPermissions } from "./mock-mac-permissions";
+import { mockMissions } from "./mock-missions";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
 import { createMockProviderRuntimes, type MockProviderRuntimeOptions } from "./mock-provider-runtimes";
@@ -290,6 +293,7 @@ export interface MockMarionOptions
   routineRuns?: Record<string, RoutineRun[]>;
   workflows?: MockWorkflowSeed[];
   crm?: MockCrmSeed;
+  missions?: Mission[];
   customProviders?: CustomProviderSummary[];
   conversationReads?: Record<string, ConversationReadState>;
   runtimeSnapshot?: AgentRuntimeSnapshot;
@@ -1715,14 +1719,23 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         url: null,
         pairingUrl: null,
         connectedDevices: 0,
+        pushDevices: 0,
+      };
+      let alertSettings: PhoneAlertSettings = {
+        showDetails: true,
+        kinds: { "action-card": true, approval: true, blocked: true, done: true },
+        push: { enabled: true },
+        ntfy: { enabled: false, serverUrl: "https://ntfy.sh", topic: "", showDetails: false, hasToken: false },
+        imessage: { enabled: false, recipient: "", onlyWhenPushFails: true },
       };
       const linked = (enabled: boolean): PhoneAccessStatus => ({
         enabled,
         serving: enabled,
         tailscale: "linked",
         url: enabled ? "https://mac.example.ts.net:10443/" : null,
-        pairingUrl: enabled ? "https://mac.example.ts.net:10443/pair?code=preview" : null,
+        pairingUrl: enabled ? "https://mac.example.ts.net:10443/pair#code=preview" : null,
         connectedDevices: 0,
+        pushDevices: enabled ? 1 : 0,
       });
       return {
         getStatus: async () => status,
@@ -1733,6 +1746,26 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         linkTailscale: async () => status,
         resetPairing: async () => status,
         onChanged: () => () => undefined,
+        getAlertSettings: async () => alertSettings,
+        setAlertSettings: async (input) => {
+          alertSettings = {
+            ...input,
+            ntfy: {
+              enabled: input.ntfy.enabled,
+              serverUrl: input.ntfy.serverUrl,
+              topic: input.ntfy.topic,
+              showDetails: input.ntfy.showDetails,
+              hasToken: input.ntfy.token === undefined ? alertSettings.ntfy.hasToken : input.ntfy.token !== null,
+            },
+          };
+          return alertSettings;
+        },
+        sendTestAlert: async ({ channel }) => ({
+          deliveries: [{ channel, outcome: "sent", devices: 1, detail: null }],
+        }),
+        pushKey: async () => ({ publicKey: "B".repeat(87) }),
+        pushSubscribe: async () => status,
+        pushUnsubscribe: async () => status,
       };
     })(),
     marionCode: (() => {
@@ -2017,6 +2050,7 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
       () => emitAgentEvent({ type: "workflow-folders-changed" }),
     ),
     crm: mockCrm(options.crm ?? {}, () => emitAgentEvent({ type: "crm-changed" })),
+    missions: mockMissions(options.missions ?? [], (agentId) => emitAgentEvent({ type: "missions-changed", agentId })),
     profile: mockAuth.profile,
     skills: mockSkills.skills,
     githubConnector: createMockGitHubConnector(),

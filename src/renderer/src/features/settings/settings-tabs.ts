@@ -16,6 +16,7 @@ import {
   Plug,
   Power,
   Settings,
+  Smartphone,
   Sparkles,
   UserRound,
 } from "@marion/ui";
@@ -26,6 +27,7 @@ export type SettingsTab =
   | "models"
   | "team"
   | "connections"
+  | "phone"
   | "appearance"
   | "app-behavior"
   | "notifications"
@@ -126,6 +128,18 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       {
         titleKey: "settings.connections.webhookRelay.title",
         descriptionKey: "settings.connections.webhookRelay.description",
+      },
+    ],
+  },
+  {
+    value: "phone",
+    titleKey: "settings.tab.phone.title",
+    descriptionKey: "settings.tab.phone.description",
+    icon: Smartphone,
+    rows: [
+      {
+        titleKey: "settings.connections.phoneAccess.title",
+        descriptionKey: "settings.connections.phoneAccess.description",
       },
     ],
   },

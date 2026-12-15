@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
+  type ConversationPlan,
+  type ConversationPlanStepStatus,
   type ConversationWorkRunActivity,
   type ConversationWorkRunActivityKind,
   type ConversationWorkRunActivityStatus,
   type ConversationWorkRunTokens,
+  clampConversationPlan,
   WORK_RUN_ACTIVITY_DETAIL_LIMIT,
   WORK_RUN_ACTIVITY_LIMIT,
   workRunText,
@@ -116,6 +119,25 @@ function activityDetail(item: MarionCodeTurnItem): string {
     default:
       return item.title ?? inputText(item.input);
   }
+}
+
+const PLAN_STEP_STATUS: Readonly<Record<string, ConversationPlanStepStatus>> = {
+  pending: "pending",
+  running: "inProgress",
+  completed: "completed",
+};
+
+export function builderPlan(items: readonly MarionCodeTurnItem[]): ConversationPlan | null {
+  const item = items.findLast((entry) => entry.type === "todo_list" && (entry.steps?.length ?? 0) > 0);
+  if (!item?.steps) return null;
+  return clampConversationPlan({
+    explanation: item.explanation?.trim() || null,
+    steps: item.steps.map((step) => ({
+      id: step.id,
+      text: step.text,
+      status: PLAN_STEP_STATUS[step.status] ?? "pending",
+    })),
+  });
 }
 
 function waitsForOwner(item: MarionCodeTurnItem): boolean {
@@ -291,6 +313,7 @@ class BuilderRunTracker {
       tokens.reasoning += turn.reasoning;
     }
     const metered = this.#turnTokens.size > 0;
+    const plan = builderPlan(items);
     return {
       model: this.#model,
       context: this.#context,
@@ -307,6 +330,7 @@ class BuilderRunTracker {
           }
         : null,
       ...(activity.length > 0 ? { activity: activity.slice(-WORK_RUN_ACTIVITY_LIMIT) } : {}),
+      ...(plan ? { plan } : {}),
     };
   }
 }

@@ -98,6 +98,8 @@ import {
   codexDeferredMcpServers,
   openCodeMcpServers,
 } from "../mcp-provider-shapes";
+import type { MissionRunner } from "../missions/mission-runner";
+import { handleMissionTool, MISSION_TOOL_NAMES } from "../missions/mission-tools";
 import { PASSWORD_MANAGER_BRANDS } from "../password-vault";
 import {
   type AppServerRequest,
@@ -475,6 +477,7 @@ export interface MarionToolRouterOptions {
   passwordManagerConnected?: ((manager: PasswordManagerId) => boolean) | undefined;
   browserProfiles?: (() => AgentBrowserProfiles | null) | undefined;
   crm?: (() => CrmHandle | null) | undefined;
+  missions?: (() => MissionRunner | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
   personCanAdminister?: ((personId: string) => boolean) | undefined;
   mcpServerOwners?: McpServerOwnerHooks | undefined;
@@ -534,6 +537,7 @@ export class MarionToolRouter {
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
   readonly #browserProfiles: () => AgentBrowserProfiles | null;
   readonly #crm: () => CrmHandle | null;
+  readonly #missions: () => MissionRunner | null;
   readonly #crmAgentVisibleToMembers: (agentId: string) => boolean;
   readonly #personCanAdminister: (personId: string) => boolean;
   readonly #mcpServerOwners: McpServerOwnerHooks | null;
@@ -601,6 +605,7 @@ export class MarionToolRouter {
     this.#passwordManagerConnected = options.passwordManagerConnected ?? (() => false);
     this.#browserProfiles = options.browserProfiles ?? (() => null);
     this.#crm = options.crm ?? (() => null);
+    this.#missions = options.missions ?? (() => null);
     this.#crmAgentVisibleToMembers = options.crmAgentVisibleToMembers ?? (() => true);
     this.#personCanAdminister = options.personCanAdminister ?? (() => true);
     this.#mcpServerOwners = options.mcpServerOwners ?? null;
@@ -1879,6 +1884,13 @@ export class MarionToolRouter {
       new Set(this.#hooks.listAgents().map((agent) => agent.id)),
     );
     if (flowResult) return flowResult;
+
+    if (MISSION_TOOL_NAMES.has(params.tool)) {
+      if (this.#fromRemoteMember(senderAgentId, params.turnId))
+        return marionToolFailure("A team member's message cannot change a mission.");
+      const missionResult = yield* handleMissionTool(params.tool, params.arguments, this.#missions(), senderAgentId);
+      if (missionResult) return missionResult;
+    }
 
     if (CRM_TOOL_NAMES.has(params.tool)) {
       if (this.#fromRemoteMember(senderAgentId, params.turnId))

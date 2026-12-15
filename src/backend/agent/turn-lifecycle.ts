@@ -3,6 +3,7 @@ import { isNarrationItemId } from "@marion/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import {
   type AgentEvent,
+  type AgentRuntimeTurnProgress,
   type AgentStepActivity,
   type AgentSummary,
   agentProviderDescriptor,
@@ -16,6 +17,7 @@ import {
   type ConversationSubagent,
   type ConversationTraceStep,
   type ConversationTurnTrace,
+  type ConversationWorkRun,
   clampConversationSubagents,
   conversationPlanText,
   conversationSubagentsText,
@@ -42,6 +44,7 @@ import type { TurnModelUsage } from "../database/agent-usage";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   AUTO_RESULT_KEY_PREFIX,
+  type BuilderHoldFailure,
   channelLane,
   type DeliveryContext,
   type MailboxStore,
@@ -66,6 +69,7 @@ import { AgentMessageLimits } from "./agent-message-limits";
 import { answerFilePaths } from "./answer-file-paths";
 import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
+import type { BuilderReplyHolds } from "./builder-reply-holds";
 import { type ContextCompaction, compactsOnBudget, effectiveCompactionShare } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { HANDOFF_START } from "./delivery-content";
@@ -83,6 +87,7 @@ import { readCapturedSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
 import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage } from "./instructions-changes";
+import { LiveTools } from "./live-tools";
 import { type LocalModelTarget, ModelLoadSignals, probeLocalModelResidency } from "./local-model-load";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
@@ -370,9 +375,11 @@ export interface TurnLifecycleOptions {
   planContinuation: PlanContinuation;
   hooks: TurnHooks;
   selfBuildSessions?: SelfBuildSessionSink | null;
+  builderHolds?: BuilderReplyHolds | null;
 }
 
 export class TurnLifecycle {
+  readonly #builderHolds: BuilderReplyHolds | null;
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
   readonly #messageLimits: AgentMessageLimits;
@@ -395,6 +402,11 @@ export class TurnLifecycle {
   readonly #observedCompactions = new Map<string, string>();
   readonly #itemTurns = new Map<string, string>();
   readonly #traces = new TurnTraces();
+  readonly #liveTools = new LiveTools({
+    redact: (text) => redactText(this.#hooks.redactMcp(text)),
+    emit: (event) => this.#hooks.emit(event),
+    running: (turnId) => this.#runningTurns.has(turnId),
+  });
   readonly #modelLoads: ModelLoadSignals;
   #scope = Scope.makeUnsafe();
   readonly #turnAssociations = new Map<string, Deferred.Deferred<void, TurnOperationFailed>>();
@@ -469,6 +481,7 @@ export class TurnLifecycle {
   readonly #archivableRoutineSessions = new Set<string>();
 
   constructor(options: TurnLifecycleOptions) {
+    this.#builderHolds = options.builderHolds ?? null;
     this.#store = options.store;
     this.#mailbox = options.mailbox;
     this.#messageLimits = options.messageLimits ?? new AgentMessageLimits();
@@ -494,6 +507,10 @@ export class TurnLifecycle {
     });
     this.#modelLoads = new ModelLoadSignals((event) => this.#hooks.emit(event));
     this.#mailbox.useTaskRunsInProvider((agentId, taskId) => this.#taskRunsInProvider(agentId, taskId));
+  }
+
+  turnProgress(agentIds: ReadonlySet<string>): AgentRuntimeTurnProgress[] {
+    return this.#liveTools.snapshot(agentIds);
   }
 
   failedTurns(): ReadonlyMap<string, string> {
@@ -544,6 +561,11 @@ export class TurnLifecycle {
 
   forgetAgent(agentId: string): void {
     this.fileHistory.forgetAgent(agentId);
+    try {
+      this.#builderHolds?.forgetAgent(agentId);
+    } catch (error) {
+      this.#hooks.emitError("builder_reply_hold_failed", error, agentId);
+    }
     this.#failedTurns.delete(agentId);
     this.#subagentTurns.delete(agentId);
     for (const [threadId, work] of this.#waitingThreads)
@@ -1484,6 +1506,9 @@ export class TurnLifecycle {
         if (workspace) yield* this.#instructions.startTurn(agentId, turnId, workspace);
         return;
       }
+      case "item/commandExecution/outputDelta":
+        this.#liveTools.outputDelta(params);
+        return;
       case "item/started":
       case "item/completed": {
         if (threadId && !agentId) {
@@ -2811,9 +2836,34 @@ export class TurnLifecycle {
               : noResultNote(snapshot.messages, turnId, trace, subagents?.subagents, (text) =>
                   redactText(this.#hooks.redactMcp(text)),
                 );
-          for (const delivery of deliveries)
+          const builderRuns = this.#runsToHold(coderRunsOfTurn(snapshot.messages, turnId), deliveries);
+          for (const delivery of deliveries) {
+            if (
+              builderRuns.length > 0 &&
+              this.#sendsResult(agentId, turnId, delivery.delivery, deliveries, resultText)
+            ) {
+              yield* this.#holdForBuilders(
+                agentId,
+                snapshot.threadId,
+                turnId,
+                delivery.delivery.messageId,
+                builderRuns,
+              );
+              continue;
+            }
             if (yield* this.#relayAgentResult(agentId, turnId, delivery, deliveries, resultText, noResult))
               resulted.push(delivery);
+            else if (this.#mailbox.steeredIntoOtherWork(delivery.delivery.id))
+              yield* this.#answerFailedRequest(agentId, delivery.delivery.id, false);
+          }
+          yield* this.#settleBuilderReports(
+            agentId,
+            snapshot.threadId,
+            turnId,
+            deliveries,
+            resultText ?? noResult,
+            builderRuns,
+          );
           if (ownThread) yield* this.#relayTaskResults(agentId, turnId, deliveries, resultText ?? noResult);
         }
         if (resulted.length > 0)
@@ -2831,6 +2881,7 @@ export class TurnLifecycle {
           const stoppedWithoutOwner = terminal === "interrupted" && !this.#hooks.ownerStoppedTurn(agentId, turnId);
           for (const { delivery } of deliveries)
             yield* this.#answerFailedRequest(agentId, delivery.id, temporary, stoppedWithoutOwner);
+          yield* this.#settleBuilderReports(agentId, null, turnId, deliveries, null, []);
           yield* this.#relayTaskResults(
             agentId,
             turnId,
@@ -3034,6 +3085,9 @@ export class TurnLifecycle {
         .markTerminal(delivery.id, terminal, null)
         .pipe(toTurnOperationFailed, Effect.catchCause(report));
     }
+    for (const { delivery } of deliveries)
+      yield* this.#answerFailedRequest(agentId, delivery.id, false, terminal === "interrupted");
+    yield* this.#settleBuilderReports(agentId, null, turnId, deliveries, null, []);
     const owner = this.#conversation.snapshotWithTurn(agentId, turnId);
     yield* turnStep(() => {
       if (
@@ -3378,7 +3432,191 @@ export class TurnLifecycle {
         Effect.match({
           onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
           onSuccess: (requesterId) => {
-            if (requesterId) this.#mailboxSync.emitQueue(requesterId);
+            if (!requesterId) return;
+            this.#mailboxSync.emitQueue(requesterId);
+            this.#hooks.scheduleDrain(requesterId);
+          },
+        }),
+      );
+  }
+
+  #runsToHold(runs: readonly ConversationWorkRun[], deliveries: readonly DeliveryContext[]): ConversationWorkRun[] {
+    const turnDeliveries = new Set(deliveries.map(({ delivery }) => delivery.id));
+    return runs.filter((run) => {
+      if (run.status === "failed" || run.status === "stopped") return true;
+      const report = this.#mailbox.deliveryForKey(`${CODER_REPORT_KEY_PREFIX}${run.id}`)?.delivery;
+      if (report) return !turnDeliveries.has(report.id) && report.status === "queued";
+      return run.status === "running";
+    });
+  }
+
+  readonly #holdForBuilders = Effect.fn("TurnLifecycle.holdForBuilders")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    threadId: string | null,
+    turnId: string,
+    requestId: string,
+    runs: readonly ConversationWorkRun[],
+  ) {
+    const holds = this.#builderHolds;
+    if (!holds) return;
+    const ended = runs.find((run) => run.status === "failed" || run.status === "stopped");
+    if (ended) {
+      yield* this.#answerHeldRequest(
+        agentId,
+        requestId,
+        ended.status === "stopped" ? "builder-stopped" : "builder-failed",
+      );
+      return;
+    }
+    yield* turnStep(() =>
+      holds.hold(
+        agentId,
+        requestId,
+        turnId,
+        runs.map((run) => run.id),
+        threadId,
+      ),
+    ).pipe(
+      Effect.catchCause((cause) =>
+        reportOriginalFailure(cause, (failure) => this.#hooks.emitError("builder_reply_hold_failed", failure, agentId)),
+      ),
+    );
+  });
+
+  readonly #settleBuilderReports = Effect.fn("TurnLifecycle.settleBuilderReports")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    threadId: string | null,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    text: string | null,
+    newRuns: readonly ConversationWorkRun[],
+  ) {
+    const holds = this.#builderHolds;
+    if (!holds || deliveries.length === 0) return;
+    const deliveryIds = new Set(deliveries.map(({ delivery }) => delivery.id));
+    const reportedRuns = holds
+      .list()
+      .filter((hold) => hold.agentId === agentId)
+      .flatMap((hold) => Object.keys(hold.runs))
+      .filter((runId) => {
+        const report = this.#mailbox.deliveryForKey(`${CODER_REPORT_KEY_PREFIX}${runId}`);
+        return report !== null && deliveryIds.has(report.delivery.id);
+      });
+    for (const runId of new Set(reportedRuns)) {
+      const outcome = yield* turnStep(() =>
+        text === null
+          ? { released: holds.release(agentId, runId), answered: [] }
+          : {
+              released: [],
+              answered: holds.reported(agentId, runId, text),
+            },
+      ).pipe(
+        Effect.catchCause((cause) =>
+          reportOriginalFailure(cause, (failure) =>
+            this.#hooks.emitError("builder_reply_hold_failed", failure, agentId),
+          ).pipe(Effect.as({ released: [], answered: [] })),
+        ),
+      );
+      for (const hold of outcome.released) yield* this.#answerHeldRequest(agentId, hold.requestId, "report-failed");
+      for (const answer of outcome.answered) {
+        if (answer.kind !== "answer") continue;
+        if (newRuns.length > 0) {
+          yield* this.#holdForBuilders(agentId, threadId, turnId, answer.hold.requestId, newRuns);
+          continue;
+        }
+        const requesterId = this.#mailbox.requestSenderAgentId(answer.hold.requestId);
+        if (!requesterId || !this.#store.has(requesterId) || this.#mailbox.hasReplyFrom(agentId, answer.hold.requestId))
+          continue;
+        yield* this.#sendResult(agentId, turnId, answer.hold.requestId, requesterId, answer.text).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() => this.#hooks.emitError("builder_reply_send_failed", failure.cause, agentId)),
+          ),
+        );
+      }
+    }
+  });
+
+  readonly builderEnded = Effect.fn("TurnLifecycle.builderEnded")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    runId: string,
+    outcome: "completed" | "failed" | "stopped" | "lost" | "unreported",
+  ) {
+    const holds = this.#builderHolds;
+    if (!holds?.hasRun(agentId, runId)) return;
+    if (outcome === "completed" && this.#mailbox.deliveryForKey(`${CODER_REPORT_KEY_PREFIX}${runId}`)) return;
+    const released = yield* turnStep(() => holds.release(agentId, runId)).pipe(
+      Effect.catchCause((cause) =>
+        reportOriginalFailure(cause, (failure) =>
+          this.#hooks.emitError("builder_reply_hold_failed", failure, agentId),
+        ).pipe(Effect.as([])),
+      ),
+    );
+    const reason =
+      outcome === "failed"
+        ? "builder-failed"
+        : outcome === "stopped"
+          ? "builder-stopped"
+          : outcome === "lost"
+            ? "builder-lost"
+            : "report-failed";
+    for (const hold of released) yield* this.#answerHeldRequest(agentId, hold.requestId, reason);
+  });
+
+  readonly reconcileBuilderHolds = Effect.fn("TurnLifecycle.reconcileBuilderHolds")(function* (this: TurnLifecycle) {
+    const holds = this.#builderHolds;
+    if (!holds) return;
+    for (const hold of [...holds.list()]) {
+      if (!this.#store.has(hold.agentId)) continue;
+      const snapshot = hold.threadId ? this.#conversation.ensureSnapshot(hold.agentId, hold.threadId) : null;
+      for (const [runId, run] of Object.entries(hold.runs)) {
+        if (run.state !== "running") continue;
+        const report = this.#mailbox.deliveryForKey(`${CODER_REPORT_KEY_PREFIX}${runId}`)?.delivery;
+        const card = snapshot?.messages.find((message) => message.workRun?.id === runId)?.workRun;
+        const ended = report
+          ? !["queued", "starting", "running"].includes(report.status) &&
+            (report.turnId === null || !this.#completingTurns.has(report.turnId))
+          : card?.status === "completed" || card?.status === "failed";
+        if (!ended) continue;
+        yield* this.builderEnded(hold.agentId, runId, card?.status === "failed" && !report ? "failed" : "unreported");
+        break;
+      }
+    }
+  });
+
+  readonly settleEarlyEndedDeliveries = Effect.fn("TurnLifecycle.settleEarlyEndedDeliveries")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    turnId: string,
+    deliveryIds: readonly string[],
+  ) {
+    const deliveries = deliveryIds.flatMap((deliveryId) => {
+      const delivery = this.#mailbox.getDelivery(deliveryId);
+      return delivery ? [delivery] : [];
+    });
+    for (const { delivery } of deliveries) yield* this.#answerFailedRequest(agentId, delivery.id, false, true);
+    yield* this.#settleBuilderReports(agentId, null, turnId, deliveries, null, []);
+  });
+
+  #answerHeldRequest(agentId: string, requestId: string, reason: BuilderHoldFailure): Effect.Effect<void> {
+    return this.#mailbox
+      .answerHeldRequest(
+        agentId,
+        requestId,
+        reason,
+        (taskId) => this.#hooks.taskOpen(taskId),
+        (id) => this.#store.has(id),
+      )
+      .pipe(
+        Effect.match({
+          onFailure: (failure) => this.#hooks.emitError("failed_request_answer_failed", failure.cause, agentId),
+          onSuccess: (requesterId) => {
+            if (requesterId) {
+              this.#mailboxSync.emitQueue(requesterId);
+              this.#hooks.scheduleDrain(requesterId);
+            }
           },
         }),
       );
@@ -3393,7 +3631,6 @@ export class TurnLifecycle {
   ): boolean {
     if (delivery.sender.kind !== "agent") return false;
     const messageId = delivery.messageId;
-    const originAgentId = this.#mailbox.chainOriginAgentId(messageId);
     const recipientAgentId = delivery.sender.agentId;
     if (!this.#store.has(recipientAgentId)) return false;
     const requestIds = new Set(
@@ -3407,8 +3644,7 @@ export class TurnLifecycle {
         .map(({ delivery: other }) => other.messageId),
     );
     return !(
-      !originAgentId ||
-      originAgentId === agentId ||
+      !this.#mailbox.chainOriginAgentId(messageId) ||
       !this.#mailbox.expectsReply(messageId) ||
       this.#mailbox.hasReplyFrom(agentId, messageId) ||
       this.#mailbox.heldByTask(agentId, messageId) ||
@@ -3602,6 +3838,7 @@ export class TurnLifecycle {
     }
     const failure = completed ? toolFailureText(item, (text) => this.#hooks.redactMcp(text)) : null;
     this.#observeTraceStep(turnId, item, completed, toolProgress, failure);
+    this.#liveTools.observeItem(agentId, this.#conversation.publicThreadId(agentId, threadId), turnId, item, completed);
     if (toolProgress) {
       const activity = toolActivity(item, completed);
       this.#emitTurnProgress(
@@ -3881,6 +4118,7 @@ export class TurnLifecycle {
   ): void {
     const running = (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
     this.#modelLoads.output(turnId);
+    const tool = this.#liveTools.progress(agentId, threadId, turnId, text, activity);
     this.#hooks.emit({
       type: "turn-progress",
       agentId,
@@ -3890,6 +4128,7 @@ export class TurnLifecycle {
       ...(running ? { running } : {}),
       ...(activity ? { activity } : {}),
       ...(error ? { error } : {}),
+      ...(tool ? { tool } : {}),
     });
   }
 }
@@ -3958,6 +4197,14 @@ export class TurnOperationFailed extends Schema.TaggedError<TurnOperationFailed>
 }) {}
 
 const { sync: turnStep, rewrap: toTurnOperationFailed } = causeHelpers(TurnOperationFailed);
+
+export const CODER_REPORT_KEY_PREFIX = "coder-report:";
+
+function coderRunsOfTurn(messages: readonly ConversationMessage[], turnId: string): ConversationWorkRun[] {
+  return messages.flatMap((message) =>
+    message.turnId === turnId && message.workRun?.kind === "coder" ? [message.workRun] : [],
+  );
+}
 
 const NO_RESULT_STEP_LIMIT = 6;
 const NO_RESULT_FILE_LIMIT = 8;

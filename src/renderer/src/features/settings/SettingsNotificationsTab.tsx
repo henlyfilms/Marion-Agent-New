@@ -22,6 +22,7 @@ import { Show } from "solid-js";
 import { playSoundChoice } from "../../completion-sound";
 import { useI18n } from "../../i18n-context";
 import type { NotificationLevelsStore } from "./notification-levels-store";
+import { UrgentAlertsSection } from "./UrgentAlertsSection";
 
 interface SettingsNotificationsTabProps {
   value: GeneralSettingsValue;
@@ -153,6 +154,7 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
           </Item>
         </ItemGroup>
       </SettingsSection>
+      <UrgentAlertsSection />
     </>
   );
 }
