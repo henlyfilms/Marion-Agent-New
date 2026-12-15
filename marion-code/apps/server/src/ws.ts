@@ -229,6 +229,8 @@ import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
+import * as ProviderInstanceRegistryHydration from "./provider/ProviderInstanceRegistryHydration.ts";
+import * as ProviderInstanceRegistryMutator from "./provider/ProviderInstanceRegistryMutator.ts";
 import * as AcpRegistrySupport from "@marion-code/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@marion-code/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
@@ -2144,6 +2146,8 @@ export const layerWsRpc = (
       const portDiscovery = yield* PortScanner.PortDiscovery;
       const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
       const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+      const providerInstanceMutator =
+        yield* ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator;
       const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
       const acpRegistryRuntimeCoordinator =
         yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
@@ -3778,6 +3782,12 @@ export const layerWsRpc = (
             const settings = yield* providerInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
+            if (providerInstanceMutation !== undefined) {
+              yield* ProviderInstanceRegistryHydration.reconcileCurrentSettings(
+                providerInstanceMutator,
+                serverSettings.getSettings,
+              );
+            }
             const redacted = ServerSettings.redactServerSettingsForClient(settings, settingsClient);
             return sparseResult === true &&
               settingsDefaultsDigest === SERVER_SETTINGS_DEFAULTS_DIGEST

@@ -294,7 +294,7 @@ export function hostLaunchOptionsForDriver(
     ...(options.compactionWindowTokens !== undefined && uses("compactionWindowTokens")
       ? { compactionWindowTokens: options.compactionWindowTokens }
       : {}),
-    ...(options.sessionDirectory === undefined
+    ...(options.sessionDirectory === undefined || driver !== "claudeAgent"
       ? {}
       : { sessionDirectory: options.sessionDirectory }),
   };

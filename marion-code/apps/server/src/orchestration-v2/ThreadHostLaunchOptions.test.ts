@@ -102,4 +102,14 @@ it.layer(layer)("ThreadHostLaunchOptionsStore", (it) => {
       );
     }),
   );
+
+  it("gives the session folder only to the provider that resumes by folder", () => {
+    const options = { sessionDirectory: "/agents/claude-bot" };
+    const forDriver = (driver: string) =>
+      ThreadHostLaunchOptions.hostLaunchOptionsForDriver(ProviderDriverKind.make(driver), options)
+        ?.sessionDirectory;
+    assert.strictEqual(forDriver("claudeAgent"), "/agents/claude-bot");
+    assert.isUndefined(forDriver("codex"));
+    assert.isUndefined(forDriver("opencode"));
+  });
 });
