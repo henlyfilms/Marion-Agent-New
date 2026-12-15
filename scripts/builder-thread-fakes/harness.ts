@@ -30,6 +30,8 @@ const FakeLogEntrySchema = Schema.Struct({
   notification: Schema.optionalKey(Schema.String),
   prompt: Schema.optionalKey(Schema.String),
   edited: Schema.optionalKey(Schema.String),
+  cwd: Schema.optionalKey(Schema.String),
+  mcpServers: Schema.optionalKey(Schema.Array(Schema.String)),
   argv: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 type FakeLogEntry = typeof FakeLogEntrySchema.Type;
@@ -85,6 +87,10 @@ export async function startBuilderThreadHarness(name: string): Promise<BuilderTh
     serverEntryPath: serverEntry(),
     spawner: nodeMarionCodeSpawner(node, { HOME: home }),
     launchPath: async () => searchPath,
+    providerExecutable: (runtime) => {
+      const command = join(bin, runtime === "antigravity" ? "agy" : runtime);
+      return existsSync(command) ? command : null;
+    },
     workingDirectory: root,
     readinessTimeoutMs: 60_000,
   });

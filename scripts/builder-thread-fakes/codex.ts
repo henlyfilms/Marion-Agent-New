@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import type { DynamicRecord } from "@marion/contracts/runtime-values";
 import { getArray, getRecord, getString, isRecord } from "../../src/backend/protocol";
 
@@ -39,28 +40,79 @@ function runTurn(threadId: string, turnId: string, prompt: string): void {
     text: edit ? "EDITED" : "NOTED",
     phase: "final_answer",
   };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+  write({ method: "item/completed", params: { completedAtMs: Date.now(), threadId, turnId, item } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, items: [], status: "completed" } } });
+}
+
+function threadAnswer(threadId: string, params: DynamicRecord | null): DynamicRecord {
+  const cwd = getString(params, "cwd") ?? process.cwd();
+  const model = getString(params, "model") ?? "gpt-6.2-sol";
+  const now = Math.floor(Date.now() / 1_000);
+  return {
+    thread: {
+      id: threadId,
+      sessionId: threadId,
+      projectId: null,
+      preview: "",
+      ephemeral: false,
+      modelProvider: "openai",
+      createdAt: now,
+      updatedAt: now,
+      status: { type: "idle" },
+      cwd,
+      cliVersion: "0.177.4",
+      source: "appServer",
+      turns: [],
+    },
+    model,
+    modelProvider: "openai",
+    cwd,
+    approvalPolicy: "on-request",
+    approvalsReviewer: "user",
+    sandbox: { type: "dangerFullAccess" },
+  };
 }
 
 function answer(id: number | string, method: string, params: DynamicRecord | null): void {
   switch (method) {
     case "initialize":
-      write({ id, result: {} });
+      write({
+        id,
+        result: {
+          codexHome: process.env.CODEX_HOME ?? join(homedir(), ".codex"),
+          platformFamily: "unix",
+          platformOs: "macos",
+          userAgent: "codex/0.177.4",
+        },
+      });
       return;
-    case "thread/start":
-      threads += 1;
-      log({ method, thread: threads });
-      write({ id, result: { thread: { id: `thread-${process.pid}-${threads}`, turns: [] } } });
+    case "account/read":
+      write({ id, result: { account: { type: "apiKey" }, requiresOpenaiAuth: false } });
       return;
+    case "model/list":
+      write({ id, result: { data: [], nextCursor: null } });
+      return;
+    case "skills/list":
+      write({ id, result: { data: [] } });
+      return;
+    case "thread/resume":
+    case "thread/start": {
+      const resumed = method === "thread/resume" ? getString(params, "threadId") : null;
+      if (resumed === null) {
+        threads += 1;
+        log({ method, thread: threads, cwd: getString(params, "cwd") ?? undefined });
+      }
+      write({ id, result: threadAnswer(resumed ?? `thread-${process.pid}-${threads}`, params) });
+      return;
+    }
     case "turn/start": {
       turns += 1;
       const threadId = getString(params, "threadId") ?? "";
       const turnId = `turn-${process.pid}-${turns}`;
       const prompt = inputText(params);
-      log({ method, prompt: prompt.slice(0, 600) });
+      log({ method, prompt: prompt.slice(0, 20_000) });
       write({ id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
+      write({ method: "turn/started", params: { threadId, turn: { id: turnId, items: [], status: "inProgress" } } });
       runTurn(threadId, turnId, prompt);
       return;
     }

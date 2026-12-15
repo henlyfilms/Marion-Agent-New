@@ -38,6 +38,7 @@ import {
   builderStallTimeoutMs,
   type ForeignBuilderRun,
 } from "./marion-code/builder-thread-runs";
+import { marionCodeHostOptions } from "./marion-code/marion-code-client";
 import { ParkedCoderRequests } from "./parked-coder-requests";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
@@ -492,6 +493,7 @@ export class CoderRelay implements CoderHost {
         modelSelection: marionCodeBuilderModel(run.provider, run.model, run.effort),
         runtimeMode: this.#fullAccess() ? "full-access" : "auto",
         worktree: worktreeSpec,
+        hostOptions: marionCodeHostOptions(run.mcpServers, run.addDirs),
         signal: controller.signal,
         stallTimeoutMs: this.#stallTimeoutMs(),
         threadReady: (thread) => {
@@ -568,6 +570,7 @@ export class CoderRelay implements CoderHost {
       status: outcome.status,
       text: outcome.text,
       error: outcome.status === "failed" ? (outcome.error ?? "The Builder run failed.").slice(0, ERROR_LIMIT) : null,
+      ...(outcome.usageLimited ? { usageLimited: true } : {}),
       usage,
     };
   }

@@ -54,7 +54,7 @@ function result(text, failed, usage, cost) {
       is_error: failed,
       result: text,
       uuid: randomUUID(),
-      terminal_reason: "completed",
+      terminal_reason: failed ? "api_error" : "completed",
       duration_ms: 1,
       duration_api_ms: 1,
       num_turns: 1,

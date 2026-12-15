@@ -63,6 +63,7 @@ import {
 import { antigravityGeminiHome } from "../backend/acp-flavor-antigravity";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { BUILDER_SKILLS_FOLDER } from "../backend/agent/builder-skills";
+import { BUILDER_PROVIDERS, builderEngineProviders, MARION_CODE_PROVIDERS } from "../backend/agent/coder-relay-rules";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
@@ -1618,6 +1619,7 @@ export async function createApplicationServices({
   });
   await runCauseEffect(marionLifeKey.load());
   let marionCodeForBuilders: MarionCodeService | null = null;
+  let syncMarionCodeSettings: () => void = () => undefined;
   const marionCodeUnavailable = (detail: string) =>
     new ToolOperationFailed({
       cause: new Error(sourceText("error.agent.coderMarionCodeUnavailable", { detail })),
@@ -1815,6 +1817,7 @@ export async function createApplicationServices({
     saveProviderUse: (provider, on) =>
       providerUse.set(provider, on).pipe(
         Effect.tap(() => providerRuntimes.providerUseChanged()),
+        Effect.tap(() => Effect.sync(() => syncMarionCodeSettings())),
         Effect.mapError((error) => new AgentLifecycleFailed({ operation: "saveProviderUse", cause: error.cause })),
       ),
     installedCliProviders: providerUse.installed(),
@@ -2501,7 +2504,10 @@ export async function createApplicationServices({
     defaultRuntimeMode: () => (fullAccess.enabled() ? "full-access" : "auto"),
     changed: (status) => {
       rememberMarionCodeOrigin(status);
-      if (status.state === "ready") selfBuildSessions.ready();
+      if (status.state === "ready") {
+        selfBuildSessions.ready();
+        syncMarionCodeSettings();
+      }
       if (status.state === "ready" && status.url !== null) {
         void removeStaleMarionCodeCookies(session.defaultSession, status.url).catch((error: unknown) =>
           logger.warn("Could not remove old Marion Code sign-in cookies.", toLogValue(error)),
@@ -2514,22 +2520,30 @@ export async function createApplicationServices({
   marionCodeForBuilders = marionCode;
   providerRuntimes.on("ready", () => Effect.runFork(marionCode.refreshProviderCommands()));
   providerRuntimes.on("status", () => Effect.runFork(marionCode.refreshProviderCommands()));
-  fullAccess.subscribe(() => {
-    const restartWhenIdle = Effect.gen(function* () {
-      if ((yield* marionCode.connection()) === null || coderRelay.running().length > 0) return;
-      if ((yield* marionCodeClient.busyThreadCount()) > 0) return;
-      yield* marionCode.restart();
-    }).pipe(
-      Effect.catch((failure) =>
-        Effect.sync(() =>
-          logger.warn("Marion Code keeps its old default access mode until its next start.", {
-            detail: failure.detail,
-          }),
+  const syncMarionCode = Effect.gen(function* () {
+    if ((yield* marionCode.connection()) === null) return;
+    yield* marionCodeClient.setDefaultRuntimeMode(fullAccess.enabled() ? "full-access" : "auto");
+    const off = providerUse.off();
+    yield* Effect.forEach(
+      BUILDER_PROVIDERS,
+      (provider) =>
+        marionCodeClient.setProviderEnabled(
+          MARION_CODE_PROVIDERS[provider].instanceId,
+          !builderEngineProviders(provider).some((engine) => off.includes(engine)),
         ),
-      ),
+      { discard: true },
     );
-    Effect.runFork(restartWhenIdle);
-  });
+  }).pipe(
+    Effect.catch((failure) =>
+      Effect.sync(() =>
+        logger.warn("Marion Code did not take the access mode and provider switches.", { detail: failure.detail }),
+      ),
+    ),
+  );
+  syncMarionCodeSettings = () => {
+    Effect.runFork(syncMarionCode);
+  };
+  fullAccess.subscribe(() => syncMarionCodeSettings());
   teardown.push(TEARDOWN_ORDER.marionCode, "Marion Code", async () => {
     await runCauseEffect(marionCode.dispose());
   });

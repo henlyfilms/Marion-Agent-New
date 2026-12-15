@@ -3,10 +3,10 @@ import { basename } from "node:path";
 import { createMarionLogger, toLogValue } from "@marion/logging";
 import { Effect, Schema } from "effect";
 import WebSocket from "ws";
+import type { ClaudeMcpServer } from "../../backend/mcp-provider-shapes";
 import { rawDataText } from "../ws-raw-data";
 import type { MarionCodeConnection } from "./marion-code-service";
 import {
-  decodeBusyThreadCount,
   decodeCreatedProject,
   decodeLaunch,
   decodeProjects,
@@ -233,6 +233,73 @@ export interface MarionCodeModelSelection {
 
 type MarionCodeWorkspaceStrategy = { type: "root" } | { type: "worktree"; baseRef: string; branch: string };
 
+interface MarionCodeVariable {
+  name: string;
+  value: string;
+  sensitive: boolean;
+}
+
+interface MarionCodeMcpServer {
+  enabled: true;
+  transport:
+    | { type: "stdio"; command: string; args: readonly string[]; env: readonly MarionCodeVariable[] }
+    | { type: "http"; url: string; headers: readonly MarionCodeVariable[] };
+}
+
+export interface MarionCodeHostOptions {
+  mcpServers?: Readonly<Record<string, MarionCodeMcpServer>>;
+  additionalDirectories?: readonly string[];
+}
+
+const HOST_MCP_SERVER_LIMIT = 32;
+const HOST_DIRECTORY_LIMIT = 16;
+const HOST_MCP_NAME_LIMIT = 45;
+const IN_FOLDER_SCRIPT = 'cd "$0" && exec "$@"';
+
+function mcpServerName(name: string, index: number): string {
+  const accepted = name
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/gu, "-")
+    .replace(/^[^a-z]+/u, "")
+    .slice(0, HOST_MCP_NAME_LIMIT);
+  if (accepted === name) return name;
+  return `${accepted || "server"}-${index + 1}`;
+}
+
+function variables(values: Readonly<Record<string, string>>): MarionCodeVariable[] {
+  return Object.entries(values).map(([name, value]) => ({ name, value, sensitive: true }));
+}
+
+export function marionCodeHostOptions(
+  mcpServers: Readonly<Record<string, ClaudeMcpServer>>,
+  additionalDirectories: readonly string[],
+): MarionCodeHostOptions | undefined {
+  const servers = Object.entries(mcpServers)
+    .slice(0, HOST_MCP_SERVER_LIMIT)
+    .map(([name, server], index): [string, MarionCodeMcpServer] => [
+      mcpServerName(name, index),
+      {
+        enabled: true,
+        transport:
+          server.type === "stdio"
+            ? {
+                type: "stdio",
+                ...(server.cwd
+                  ? { command: "/bin/sh", args: ["-c", IN_FOLDER_SCRIPT, server.cwd, server.command, ...server.args] }
+                  : { command: server.command, args: server.args }),
+                env: variables(server.env),
+              }
+            : { type: "http", url: server.url, headers: variables(server.headers) },
+      },
+    ]);
+  const directories = [...new Set(additionalDirectories)].slice(0, HOST_DIRECTORY_LIMIT);
+  if (servers.length === 0 && directories.length === 0) return undefined;
+  return {
+    ...(servers.length > 0 ? { mcpServers: Object.fromEntries(servers) } : {}),
+    ...(directories.length > 0 ? { additionalDirectories: directories } : {}),
+  };
+}
+
 export interface MarionCodeLaunchInput {
   projectId: string;
   title: string;
@@ -241,6 +308,7 @@ export interface MarionCodeLaunchInput {
   modelSelection: MarionCodeModelSelection;
   runtimeMode: MarionCodeRuntimeMode;
   workspaceStrategy: MarionCodeWorkspaceStrategy;
+  hostOptions?: MarionCodeHostOptions | undefined;
 }
 
 type MarionCodeDispatchMode =
@@ -347,6 +415,16 @@ export class MarionCodeClient implements MarionCodeThreads {
     });
   }
 
+  setDefaultRuntimeMode(runtimeMode: MarionCodeRuntimeMode): Effect.Effect<void, MarionCodeRequestFailed> {
+    return Effect.asVoid(
+      this.#call("set the default access mode", "server.setHostDefaultRuntimeMode", { runtimeMode }),
+    );
+  }
+
+  setProviderEnabled(driver: string, enabled: boolean): Effect.Effect<void, MarionCodeRequestFailed> {
+    return Effect.asVoid(this.#call("switch a provider", "server.setHostProviderDriverEnabled", { driver, enabled }));
+  }
+
   threadExists(threadId: string): Effect.Effect<boolean, MarionCodeRequestFailed> {
     const operation = "read the thread";
     return Effect.tryPromise({
@@ -373,6 +451,7 @@ export class MarionCodeClient implements MarionCodeThreads {
       runtimeMode: input.runtimeMode,
       interactionMode: "default",
       workspaceStrategy: input.workspaceStrategy,
+      ...(input.hostOptions ? { hostOptions: input.hostOptions } : {}),
       initialMessage: { messageId: input.messageId, text: input.text, attachments: [] },
     }).pipe(
       Effect.flatMap((value) => {
@@ -435,21 +514,6 @@ export class MarionCodeClient implements MarionCodeThreads {
         if (!items)
           throw new MarionCodeRequestFailed({ operation, detail: "The answer is not a transcript.", retryable: false });
         return items;
-      },
-      catch: (error) => failure(operation, error),
-    });
-  }
-
-  busyThreadCount(): Effect.Effect<number, MarionCodeRequestFailed> {
-    const operation = "read the threads";
-    return Effect.tryPromise({
-      try: async () => {
-        const response = await this.#http(operation, "/api/orchestration/shell");
-        if (!response.ok) throw await this.#refused(operation, response);
-        const count = decodeBusyThreadCount(await response.json());
-        if (count === null)
-          throw new MarionCodeRequestFailed({ operation, detail: "The answer has no threads.", retryable: false });
-        return count;
       },
       catch: (error) => failure(operation, error),
     });

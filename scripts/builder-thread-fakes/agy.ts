@@ -52,7 +52,11 @@ serveFakeAcpAgent(
       }),
     "session/new": (request, peer) => {
       sessions += 1;
-      log({ method: "session/new", cwd: request.params.cwd });
+      log({
+        method: "session/new",
+        cwd: request.params.cwd,
+        mcpServers: (request.params.mcpServers ?? []).map((server) => server.name),
+      });
       peer.reply(request, { sessionId: `agy-${process.pid}-${sessions}`, models: MODELS, configOptions: CONFIG });
     },
     "session/resume": (request, peer) => peer.reply(request, { models: MODELS, configOptions: CONFIG }),

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import type { CoderRecovery, CoderRunUsage } from "../src/backend/agent/personal-tools";
@@ -172,6 +172,67 @@ try {
     const next = await runBuilder(stallRelay, harness.run(stallFolder, { newSession: true }));
     expect(next.report.status === "completed", `The next run in the folder ended ${next.report.status}.`);
     return `stopped after ${Date.now() - startedAt} ms; thread run ${runs[0]?.status}; next run completed`;
+  });
+
+  await step("A worktree run works in its own copy", async () => {
+    const treeFolder = harness.repository("tree-repo");
+    const before = harness.fakeLog().length;
+    const { report } = await runBuilder(relay, harness.run(treeFolder, { worktree: true }));
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    const opened = harness
+      .fakeLog()
+      .slice(before)
+      .find((entry) => entry.method === "session/new");
+    expect(opened?.cwd !== undefined && opened.cwd !== treeFolder, `The run worked in ${opened?.cwd}.`);
+    return `worked in ${opened?.cwd}`;
+  });
+
+  await step("A Codex run works in a thread and edits its folder", async () => {
+    const codexFolder = harness.repository("codex-repo");
+    const output = join(codexFolder, "codex.txt");
+    const { report } = await runBuilder(
+      relay,
+      harness.run(codexFolder, { provider: "codex", model: "gpt-6.2-sol", prompt: `EDIT ${output} Write the file.` }),
+    );
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    expect(readFileSync(output, "utf8") === "remaining change\n", "The file has other text.");
+    const started = harness.fakeLog().find((entry) => entry.fake === "codex" && entry.method === "thread/start");
+    expect(started?.cwd === codexFolder, `Codex worked in ${started?.cwd}`);
+    return `answered "${report.text}"`;
+  });
+
+  await step("Tool servers reach the provider session", async () => {
+    const toolFolder = harness.repository("tool-repo");
+    const before = harness.fakeLog().length;
+    const { report } = await runBuilder(
+      relay,
+      harness.run(toolFolder, {
+        mcpServers: {
+          "Owner Tools": { type: "stdio", command: "/usr/bin/true", args: [], env: { TOKEN: "x" }, cwd: toolFolder },
+        },
+      }),
+    );
+    expect(report.status === "completed", `status ${report.status}: ${report.error}`);
+    const names = harness
+      .fakeLog()
+      .slice(before)
+      .find((entry) => entry.method === "session/new")?.mcpServers;
+    expect(names?.includes("owner-tools-1") === true, `tool servers ${names?.join(",")}`);
+    return `session got ${names?.join(", ")}`;
+  });
+
+  await step("A provider switched off refuses new runs without a restart", async () => {
+    const offFolder = harness.repository("off-repo");
+    await Effect.runPromise(harness.client.setProviderEnabled("antigravity", false));
+    const refused = await runBuilder(relay, harness.run(offFolder));
+    expect(refused.report.status === "failed", `status ${refused.report.status}`);
+    expect((refused.report.error ?? "").includes("turned"), `error ${refused.report.error}`);
+    await Effect.runPromise(harness.client.setProviderEnabled("antigravity", true));
+    const accepted = await runBuilder(relay, harness.run(offFolder, { newSession: true }));
+    expect(accepted.report.status === "completed", `status ${accepted.report.status}: ${accepted.report.error}`);
+    await Effect.runPromise(harness.client.setDefaultRuntimeMode("full-access"));
+    await Effect.runPromise(harness.client.setDefaultRuntimeMode("auto"));
+    return `refused with "${refused.report.error}", then ran`;
   });
 
   await step("A long silent command is not a stall", async () => {

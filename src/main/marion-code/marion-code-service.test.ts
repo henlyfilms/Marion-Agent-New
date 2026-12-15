@@ -199,6 +199,7 @@ describe("MarionCodeService", () => {
     const env = fake.environments[0] ?? {};
     const commands = join(dir, "provider-bin");
     expect(env.PATH).toBe(`${commands}:/usr/bin:/bin`);
+    expect(env.MARION_CODE_PROVIDER_COMMANDS_DIRECTORY).toBe(commands);
     expect(readlinkSync(join(commands, "agy"))).toBe(antigravity);
     expect(readlinkSync(join(commands, "antigravity"))).toBe(antigravity);
     expect(existsSync(join(commands, "opencode"))).toBe(false);

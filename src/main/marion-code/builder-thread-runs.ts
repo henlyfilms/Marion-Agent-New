@@ -13,6 +13,7 @@ import { Effect } from "effect";
 import { tokenIntensity } from "../../backend/agent/coder-usage-meter";
 import type { CoderRunUsage } from "../../backend/agent/personal-tools";
 import {
+  type MarionCodeHostOptions,
   type MarionCodeModelSelection,
   MarionCodeRequestFailed,
   type MarionCodeThreadSubscription,
@@ -125,6 +126,7 @@ interface BuilderRunView {
   run: MarionCodeRun | null;
   text: string;
   error: string | null;
+  usageLimited: boolean;
   waiting: { requestId: string; detail: string } | null;
   usage: CoderRunUsage;
 }
@@ -135,6 +137,7 @@ class BuilderRunTracker {
   readonly #messages = new Map<string, MarionCodeMessage>();
   readonly #items = new Map<string, MarionCodeTurnItem>();
   readonly #turnTokens = new Map<string, ConversationWorkRunTokens>();
+  readonly #turnCosts = new Map<string, number>();
   #context: { used: number; window: number } | null = null;
   #model: string | null = null;
   #run: MarionCodeRun | null = null;
@@ -179,6 +182,7 @@ class BuilderRunTracker {
         if (event.turn.model) this.#model = event.turn.model;
         const usage = event.turn.turnTokenUsage;
         if (!usage) return;
+        if (usage.costUsd !== undefined) this.#turnCosts.set(event.turn.id, usage.costUsd);
         this.#turnTokens.set(event.turn.id, {
           input: Math.max(
             0,
@@ -204,7 +208,8 @@ class BuilderRunTracker {
     return {
       run,
       text: run ? this.#finalText(run.id, items) : "",
-      error: failed?.failure?.message ?? null,
+      error: failed?.failure ? (failed.failure.detail ?? failed.failure.message) : null,
+      usageLimited: failed?.failure?.kind === "usage_limit",
       waiting: waitingItem
         ? { requestId: waitingItem.requestId ?? waitingItem.id, detail: ownerRequestText(waitingItem) }
         : null,
@@ -274,7 +279,8 @@ class BuilderRunTracker {
       usage: metered
         ? {
             tokens,
-            costUsd: null,
+            costUsd:
+              this.#turnCosts.size > 0 ? [...this.#turnCosts.values()].reduce((sum, cost) => sum + cost, 0) : null,
             limit: null,
             taskPercent: tokenIntensity(tokens),
             taskBasis: "tokens",
@@ -297,6 +303,7 @@ export interface BuilderThreadStart {
   modelSelection: MarionCodeModelSelection;
   runtimeMode: MarionCodeRuntimeMode;
   worktree: { baseRef: string; branch: string } | null;
+  hostOptions?: MarionCodeHostOptions | undefined;
   signal: AbortSignal;
   stallTimeoutMs: number;
   threadReady: (thread: { threadId: string; resumed: boolean }) => void;
@@ -311,6 +318,7 @@ export interface BuilderThreadOutcome {
   error: string | null;
   usage: CoderRunUsage | null;
   silentMs?: number | undefined;
+  usageLimited?: boolean | undefined;
 }
 
 export interface ForeignBuilderRun {
@@ -407,10 +415,9 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         : null;
     if (start.signal.aborted) return stoppedEarly(null, false);
     const resumed = resumeId !== null;
-    const threadId =
-      resumeId ??
-      (
-        await Effect.runPromise(
+    const launched = resumeId
+      ? null
+      : await Effect.runPromise(
           threads.launchThread({
             projectId,
             title: start.title,
@@ -419,9 +426,13 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
             modelSelection: start.modelSelection,
             runtimeMode: start.runtimeMode,
             workspaceStrategy: start.worktree ? { type: "worktree", ...start.worktree } : { type: "root" },
+            hostOptions: start.hostOptions,
           }),
-        )
-      ).threadId;
+        );
+    const threadId = launched?.threadId ?? resumeId;
+    if (!threadId) throw new Error("Marion Code gave no thread.");
+    for (const { option, reason } of launched?.notApplied ?? [])
+      logger.warn("The provider cannot use an option of this Builder run.", { threadId, option, reason });
     if (resumed) await Effect.runPromise(threads.setRuntimeMode(threadId, start.runtimeMode));
     start.threadReady({ threadId, resumed });
     const tracker = new BuilderRunTracker((run) => run.userMessageId === messageId);
@@ -451,7 +462,16 @@ export class BuilderThreadRuns implements BuilderThreadRunner {
         if (settled) return;
         cleanup();
         const view = tracker.view();
-        resolve({ threadId, resumed, status, text: view.text, error, usage: view.usage, silentMs });
+        resolve({
+          threadId,
+          resumed,
+          status,
+          text: view.text,
+          error,
+          usage: view.usage,
+          silentMs,
+          usageLimited: view.usageLimited,
+        });
       };
       const fail = (error: unknown) => {
         if (settled) return;

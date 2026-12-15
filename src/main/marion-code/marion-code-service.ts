@@ -33,6 +33,8 @@ type MarionCodeProviderRuntime = "claude" | "codex" | "antigravity" | "opencode"
 
 const MARION_CODE_DEFAULT_RUNTIME_MODE_ENV = "MARION_CODE_DEFAULT_RUNTIME_MODE";
 
+const MARION_CODE_PROVIDER_COMMANDS_DIRECTORY_ENV = "MARION_CODE_PROVIDER_COMMANDS_DIRECTORY";
+
 const PROVIDER_COMMANDS: Readonly<Record<string, MarionCodeProviderRuntime>> = {
   claude: "claude",
   codex: "codex",
@@ -403,6 +405,7 @@ export class MarionCodeService {
       ...withoutLegacyMarionCodeVariables(process.env),
       ...this.#options.environment?.(),
       ...(path ? { PATH: path } : {}),
+      ...(providerCommands ? { [MARION_CODE_PROVIDER_COMMANDS_DIRECTORY_ENV]: providerCommands } : {}),
       ...(this.#options.defaultRuntimeMode
         ? { [MARION_CODE_DEFAULT_RUNTIME_MODE_ENV]: this.#options.defaultRuntimeMode() }
         : {}),

@@ -207,7 +207,7 @@ export const PERSONAL_TOOL_DEFINITIONS = [
   {
     name: ASK_CODER_TOOL,
     description:
-      "Start a Builder: Claude Code, Codex, Antigravity (Gemini), OpenCode or Ollama does coding, audit or research work in one of your folders. Each run is a thread in Marion Code that the owner can open, read and steer. Required: provider, prompt and folder (or location cloud with repo). Use this, never your own subagent tools, for project work; start several runs for parallel parts. The run shows in the chat as a Builder card, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, OpenCode low to xhigh, and Antigravity and Ollama have no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends. Set worktree to true to run in a separate copy without waiting.",
+      "Start a Builder: Claude Code, Codex, Antigravity (Gemini), OpenCode or Ollama does coding, audit or research work in one of your folders. Each run is a thread in Marion Code that the owner can open, read and steer. Required: provider, prompt and folder (or location cloud with repo). Use this, never your own subagent tools, for project work; start several runs for parallel parts. The run shows in the chat as a Builder card, runs as long as it needs, and its answer comes back to this chat as a coder report. It uses the requested provider unless an owner-authorized quota backup is listed and the request is blocked by quota before launch. After a late quota failure, inspect the current effects before proposing any continuation. Use continue_run_id with observed_file, completed_work, remaining_work and an authorized provider for owner review. If any effect is uncertain or outside the local folder, stop for review. The owner approves the first run in each folder unless you have full access. Without model or effort, each provider uses the owner's default from Settings > Models. Claude Code takes low to max effort, Codex minimal to xhigh, OpenCode and Antigravity low to xhigh, and Ollama has no effort setting; another level uses the nearest one. By default it continues your last session with that provider in that folder; set new_session to start fresh. Several runs in one folder are allowed and labeled; they take turns, so a new run waits until the earlier run in that folder ends. Set worktree to true to run in a separate copy without waiting.",
     shape: {
       ...Object.fromEntries(Object.entries(coderRequestSchema.shape).map(([key, field]) => [key, field.optional()])),
       location: z
@@ -308,6 +308,7 @@ export interface CoderRunReport {
   text: string;
   error: string | null;
   usage: CoderRunUsage | null;
+  usageLimited?: boolean | undefined;
 }
 
 export interface CoderHost {
@@ -400,6 +401,13 @@ function coderDispatchLock(host: CoderHost): Semaphore.Semaphore {
   return lock;
 }
 
+function reachedUsageLimit(report: CoderRunReport): boolean {
+  return (
+    report.status === "failed" &&
+    (report.usageLimited === true || (report.error !== null && isUsageLimitDiagnostic(report.error)))
+  );
+}
+
 function coderReportText(report: CoderRunReport, handoff: string, canContinue: boolean): string {
   const body = report.text.length > REPORT_TEXT_LIMIT ? `${report.text.slice(0, REPORT_TEXT_LIMIT)}…` : report.text;
   return [
@@ -411,7 +419,7 @@ function coderReportText(report: CoderRunReport, handoff: string, canContinue: b
           "The owner stopped this Builder. Do not start it again or continue its work unless the owner asks. Check what it changed before you describe it.",
         ]
       : []),
-    ...(report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error)
+    ...(reachedUsageLimit(report)
       ? [
           "The requested provider hit its usage limit. Check the actual effects. Do not replay the original request.",
           ...(canContinue
@@ -662,7 +670,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         detail: handedOff ? `${CODER_DEFAULTS[input.provider].label} → ${label} (${folder})` : folder,
       },
     });
-    const mcpServers = provider === "claude" ? yield* context.coderMcpServers() : {};
+    const mcpServers = yield* context.coderMcpServers();
     const quota = yield* context.readQuota?.(provider, model) ?? Effect.succeed(null);
     const dispatched = yield* coderDispatchLock(host.coder).withPermit(
       Effect.gen(function* () {
@@ -711,7 +719,7 @@ const handleAskCoder = Effect.fn("PersonalTools.askCoder")(function* (
         const recovery: CoderRecovery = { threadId: context.executionThreadId, turnId: params.turnId, card, handoff };
         const finished: CoderFinished = (report, checkpoint) => {
           done = true;
-          const lateQuota = report.status === "failed" && report.error && isUsageLimitDiagnostic(report.error);
+          const lateQuota = reachedUsageLimit(report);
           const continuationRoutes =
             lateQuota && host.coder.continuation
               ? providers.map((candidate) =>

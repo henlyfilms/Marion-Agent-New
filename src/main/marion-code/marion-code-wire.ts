@@ -52,7 +52,11 @@ const Message = Schema.Struct({
 });
 export type MarionCodeMessage = typeof Message.Type;
 
-const Failure = Schema.Struct({ message: Schema.String });
+const Failure = Schema.Struct({
+  message: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  kind: Schema.optionalKey(Schema.String),
+});
 
 const ApprovalOption = Schema.Struct({ decision: Schema.String, label: Schema.optionalKey(Schema.String) });
 
@@ -113,6 +117,7 @@ const TurnTokenUsage = Schema.Struct({
   cacheCreationTokens: Schema.optionalKey(Schema.Number),
   outputTokens: Schema.optionalKey(Schema.Number),
   reasoningTokens: Schema.optionalKey(Schema.Number),
+  costUsd: Schema.optionalKey(Schema.Number),
 });
 
 const ProviderTurn = Schema.Struct({
@@ -143,7 +148,15 @@ const Projection = Schema.Struct({
   providerTurns: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 });
 
-const LaunchResult = Schema.Struct({ threadId: Schema.String, projection: Projection });
+const LaunchResult = Schema.Struct({
+  threadId: Schema.String,
+  projection: Projection,
+  hostOptions: Schema.optionalKey(
+    Schema.Struct({
+      notApplied: Schema.Array(Schema.Struct({ option: Schema.String, reason: Schema.String })),
+    }),
+  ),
+});
 
 const StreamEnvelope = Schema.Struct({
   kind: Schema.String,
@@ -158,9 +171,6 @@ const StreamEnvelope = Schema.Struct({
     }),
   ),
 });
-
-const ThreadShell = Schema.Struct({ id: Schema.String, activeRunId: Schema.NullOr(Schema.String) });
-const ShellSnapshot = Schema.Struct({ threads: Schema.Array(Schema.Unknown) });
 
 const TranscriptRow = Schema.Struct({ item: Schema.Unknown });
 const Transcript = Schema.Struct({ items: Schema.Array(TranscriptRow) });
@@ -331,13 +341,14 @@ export function decodeCreatedProject(value: unknown): MarionCodeProject | null {
 export interface MarionCodeLaunchResult {
   threadId: string;
   snapshot: MarionCodeThreadSnapshot;
+  notApplied: readonly { readonly option: string; readonly reason: string }[];
 }
 
 export function decodeLaunch(value: unknown): MarionCodeLaunchResult | null {
   const result = Option.getOrNull(decodeLaunchResult(value));
   if (!result) return null;
   const snapshot = snapshotOf(0, result.projection);
-  return snapshot ? { threadId: result.threadId, snapshot } : null;
+  return snapshot ? { threadId: result.threadId, snapshot, notApplied: result.hostOptions?.notApplied ?? [] } : null;
 }
 
 export function decodeTranscriptItems(value: unknown): MarionCodeTurnItem[] | null {
@@ -348,15 +359,6 @@ export function decodeTranscriptItems(value: unknown): MarionCodeTurnItem[] | nu
         decodeTurnItem,
       )
     : null;
-}
-
-const decodeThreadShell = Schema.decodeUnknownOption(ThreadShell);
-const decodeShellSnapshot = Schema.decodeUnknownOption(ShellSnapshot);
-
-export function decodeBusyThreadCount(value: unknown): number | null {
-  const shell = Option.getOrNull(decodeShellSnapshot(value));
-  if (!shell) return null;
-  return decodeEach(shell.threads, decodeThreadShell).filter((thread) => thread.activeRunId !== null).length;
 }
 
 export function decodeRpcFrames(value: unknown): MarionCodeRpcFrame[] {

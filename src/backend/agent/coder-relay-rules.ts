@@ -17,6 +17,14 @@ export type CoderProvider = (typeof CODER_PROVIDERS)[number];
 
 export type CoderRunnerProvider = Exclude<CoderProvider, "gemini">;
 
+export const BUILDER_PROVIDERS = [
+  "claude",
+  "codex",
+  "antigravity",
+  "opencode",
+  "ollama",
+] as const satisfies readonly CoderRunnerProvider[];
+
 export function coderRunnerProvider(provider: CoderProvider): CoderRunnerProvider {
   return provider === "gemini" ? "antigravity" : provider;
 }

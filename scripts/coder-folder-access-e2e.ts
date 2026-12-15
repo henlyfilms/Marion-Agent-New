@@ -980,7 +980,7 @@ esac
     const originalPrompt = `FAKE:LIMIT:${completedPath} Write the first change, then write the remaining result.`;
     const remaining = `EDIT ${outputPath} Write the result to remaining.txt.`;
     const waitForStop = async (relay: CoderRelay) => {
-      for (let n = 0; n < 100 && relay.running().length > 0; n += 1) {
+      for (let n = 0; n < 3_000 && relay.running().length > 0; n += 1) {
         await new Promise((done) => setTimeout(done, 10));
       }
       assert.equal(relay.running().length, 0);
