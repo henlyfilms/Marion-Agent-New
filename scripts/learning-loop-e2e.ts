@@ -111,6 +111,8 @@ const answer = (message) => {
       const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text.split("--- current message ---").at(-1));
       turn.calls = named ? JSON.parse(named[1]) : [];
       log({ method: "turn", text });
+      if (text.split("--- current message ---").at(-1).includes("FAIL-THIS-TURN"))
+        return setTimeout(() => write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turnId, status: "failed", error: { message: "The run crashed." } } } }), 5);
       return callNext(turn);
     }
     case "turn/interrupt": {
@@ -401,7 +403,7 @@ async function createAgent(name: string) {
   return agent;
 }
 
-async function send(agentId: string, text: string) {
+async function send(agentId: string, text: string, expected = "completed") {
   const before = reviews().length;
   const receipt = await runCauseEffect(service.sendMessage({ agentId, text, attachmentDraftIds: [] }));
   const deliveryId = receipt.deliveries[0]?.id;
@@ -410,7 +412,7 @@ async function send(agentId: string, text: string) {
     const value = mailbox.getDelivery(deliveryId)?.delivery.status;
     return ended(value) ? value : null;
   });
-  assert.equal(status, "completed", `"${text.slice(0, 40)}" completes.`);
+  assert.equal(status, expected, `"${text.slice(0, 40)}" ends as ${expected}.`);
   return before;
 }
 
@@ -624,6 +626,27 @@ try {
     );
     assert.deepEqual(blocked, [{ n: 1 }]);
     return { notice: notice.text, regression };
+  });
+
+  const crashing = await createAgent("Crashing");
+  await check("a learned change that makes the provider turn fail is undone", async () => {
+    const lesson = "Lesson: Start every build with the largest project first.";
+    for (let index = 1; index < REGRESSION_RULE.sampleTurns; index += 1)
+      await sendAndReview(crashing.id, `Plain request ${index}.`);
+    control({ operations: [{ type: "add", kind: "lesson", text: lesson, inclusion: "searchable" }] });
+    await sendAndReview(crashing.id, "Plain request before the change.");
+    await waitFor("the learned lesson", () => service.listMemories(crashing.id).some((entry) => entry.text === lesson));
+    control({ operations: [] });
+    for (let index = 1; index <= REGRESSION_RULE.sampleTurns; index += 1)
+      if (index <= REGRESSION_RULE.extraFailedTurns + 1)
+        await send(crashing.id, `Plain request FAIL-THIS-TURN ${index}.`, "failed");
+      else await sendAndReview(crashing.id, `Plain request after ${index}.`);
+    await waitFor("the revert", () => !service.listMemories(crashing.id).some((entry) => entry.text === lesson));
+    const overview = await runCauseEffect(service.learningOverview());
+    const regression = overview?.regressions.find((entry) => entry.afterText === lesson);
+    assert.ok(regression?.reverted, "Learning shows the undone change.");
+    assert.equal(regression.afterFailures, REGRESSION_RULE.extraFailedTurns + 1, "Each failed turn counts once.");
+    return { regression };
   });
 
   await check("a failed review keeps the cursor, and the next review reads the same messages again", async () => {

@@ -294,6 +294,14 @@ export class ContextCompaction {
     return botCompactionTokens(agent, contextWindow, this.#claudeCompactWindow());
   }
 
+  settingsChanged(agentId: string): void {
+    for (const [threadId, budget] of this.#budgets) {
+      if (this.#threadAgents.get(threadId) !== agentId || !Number.isFinite(budget.threshold)) continue;
+      budget.threshold = this.compactionTokens(agentId, budget.contextWindow);
+      if (budget.phase === "idle" && budget.usedTokens < budget.threshold) budget.pending = false;
+    }
+  }
+
   #mainReporterChat(agentId: string, threadId: string): string | null {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent?.threadId) return null;

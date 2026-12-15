@@ -1794,7 +1794,7 @@ export async function createApplicationServices({
     stateFile: quotaFloorFile,
   });
   teardown.push(TEARDOWN_ORDER.quotaFloor, "the Gemini quota floor", () => quotaFloor.dispose());
-  const geminiBatchKey = geminiBatchKeyControl(providerCredentials);
+  const geminiBatchKey = geminiBatchKeyControl(providerCredentials, () => service.notifyAgentEnvironmentChanged());
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -2425,7 +2425,13 @@ export async function createApplicationServices({
       service
         .refreshAgentRuntime(agentId)
         .pipe(Effect.ensuring(Effect.sync(() => service.notifySkillsChanged(agentId)))),
-    new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
+    new LocalSkillLibrary(
+      join(app.getPath("userData"), "local-skills"),
+      () => service.listAgents(),
+      (skillId) => {
+        if (universalTeam.skillIds().includes(skillId)) universalSkillSync.request();
+      },
+    ),
     githubSkillSource((url, init) => fetch(url, init)),
   );
   const universalSkillSync = new UniversalSkillSync({

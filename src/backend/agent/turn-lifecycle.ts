@@ -86,6 +86,7 @@ import { type InstructionsChanges, instructionsChangeMessage } from "./instructi
 import { type LocalModelTarget, ModelLoadSignals, probeLocalModelResidency } from "./local-model-load";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
+import type { ConversationTurnResult } from "./memory-review";
 import { type FinishCheckMode, type PlanContinuation, promisesWork, waitsForUser } from "./plan-continuation";
 import { PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { codexAppNeedsAutoReview } from "./prompts";
@@ -302,7 +303,7 @@ export interface TurnHooks {
   conversationTurnEnded(
     agentId: string,
     sideThreadId: string | null,
-    counts: boolean,
+    result: ConversationTurnResult,
     memoryCommitted: boolean,
   ): Effect.Effect<void>;
   turnStopped(agentId: string, taskId: string | null, turnId: string): boolean;
@@ -2955,14 +2956,23 @@ export class TurnLifecycle {
       });
       if (proposed?.kind === "check") this.#hooks.emitRuntimeSnapshot();
       if (!channelTurn && !routineSession) {
-        const counts =
-          outcome === "completed" &&
-          !quiet &&
-          !continuation &&
-          deliveries.every(({ delivery }) => delivery.sender.kind !== "routine");
+        const observed =
+          !quiet && !continuation && deliveries.every(({ delivery }) => delivery.sender.kind !== "routine");
+        const providerRefused =
+          refused ||
+          limited ||
+          tokenRefused ||
+          (failureCause !== undefined && TEMPORARY_REQUEST_CAUSES.has(failureCause));
+        const result: ConversationTurnResult = !observed
+          ? "ignored"
+          : outcome === "completed"
+            ? "completed"
+            : outcome === "failed" && !providerRefused
+              ? "failed"
+              : "ignored";
         const memoryCommitted = memoryChanges.some((change) => change.action !== "notChanged");
         const sideThreadId = taskTurn ? snapshot.threadId : null;
-        yield* this.#hooks.conversationTurnEnded(agentId, sideThreadId, counts, memoryCommitted);
+        yield* this.#hooks.conversationTurnEnded(agentId, sideThreadId, result, memoryCommitted);
       }
       if (shouldCompact) yield* this.#compaction.request(agentId, threadId);
       else this.#hooks.scheduleDrain(agentId);

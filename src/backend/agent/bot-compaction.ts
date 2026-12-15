@@ -38,3 +38,13 @@ export function builderRunCompactionTokens(
   const compaction: AgentCompaction = bot?.compaction?.mode === "custom" ? bot.compaction : { mode: "builder" };
   return claudeSessionCompactionTokens({ provider: "claude", compaction }, claudeCompactWindow);
 }
+
+export function sameAgentCompaction(
+  left: Pick<CompactionBot, "compaction" | "roleMode">,
+  right: Pick<CompactionBot, "compaction" | "roleMode">,
+): boolean {
+  const first = resolveAgentCompaction(left);
+  const second = resolveAgentCompaction(right);
+  if (first.mode !== second.mode) return false;
+  return first.mode !== "custom" || second.mode !== "custom" || first.tokens === second.tokens;
+}

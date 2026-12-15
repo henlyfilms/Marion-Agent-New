@@ -5,6 +5,7 @@ import { access, open, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { agentProviderName, type KeyOnlyProviderId } from "@marion/contracts/agent-providers";
+import { isAgentCompaction } from "@marion/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, type LogValue, redactSecrets, redactText } from "@marion/logging";
@@ -276,9 +277,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       Effect.map((stats) => Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage"))),
       Effect.orElseSucceed(() => Option.none<typeof PiContextUsage.Type>()),
     );
+    const configured = isRecord(thread.params) ? thread.params.compaction : undefined;
+    const compaction = isAgentCompaction(configured) ? configured : undefined;
     const full = Option.exists(
       usage,
-      ({ tokens, contextWindow }) => tokens >= effectiveCompactionTokens(contextWindow),
+      ({ tokens, contextWindow }) => tokens >= effectiveCompactionTokens(contextWindow, compaction),
     );
     if (full && tooSmall) return yield* providerFailure(new Error(this.#contextTooSmall(message)));
     if (!noOp || full || Option.isNone(usage)) return yield* failure;

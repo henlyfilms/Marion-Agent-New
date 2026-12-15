@@ -19,6 +19,14 @@ export interface QuotaFloorInput {
   readonly model?: string | null | undefined;
 }
 
+export interface QuotaFloorGroup {
+  readonly name: string;
+  readonly gemini: boolean;
+  readonly decision: QuotaFloorDecision;
+}
+
+type QuotaWindows = Pick<AccountUsageLimit, "primary" | "secondary">;
+
 export interface QuotaFloorFile {
   readonly version: 1;
   readonly state: QuotaFloorState;
@@ -37,8 +45,34 @@ export function quotaFloorLimit(usage: AccountUsage): AccountUsageLimit | null {
 }
 
 export function quotaFloorDecision(input: QuotaFloorInput): QuotaFloorDecision {
+  const quota = input.limit ? (usageQuotaForModel(input.limit, input.model) ?? input.limit) : null;
+  return decide(quota, input);
+}
+
+export function quotaFloorGroups(input: Omit<QuotaFloorInput, "model">): QuotaFloorGroup[] {
+  const groups = input.limit?.groups?.filter((group) => group.models.length > 0) ?? [];
+  if (groups.length === 0) return [{ name: "", gemini: true, decision: decide(input.limit, input) }];
+  return groups.map((group) => ({
+    name: group.name,
+    gemini: [group.name, ...group.models].some((text) => /gemini/iu.test(text)),
+    decision: decide(group, input),
+  }));
+}
+
+export function lowestQuotaFloorGroup(groups: readonly QuotaFloorGroup[]): QuotaFloorDecision | null {
+  const gemini = groups.filter((group) => group.gemini);
+  const ranked = (gemini.length > 0 ? gemini : groups)
+    .map((group) => group.decision)
+    .sort((left, right) => (left.remainingPercent ?? 101) - (right.remainingPercent ?? 101));
+  return ranked[0] ?? null;
+}
+
+function decide(
+  quota: QuotaWindows | null,
+  input: Pick<QuotaFloorInput, "reservePercent" | "now">,
+): QuotaFloorDecision {
   const reservePercent = Math.max(0, input.reservePercent);
-  const remaining = input.limit ? remainingQuota(input.limit, input.now, input.model ?? null) : null;
+  const remaining = quota ? remainingQuota(quota, input.now) : null;
   const remainingPercent = remaining?.percent ?? null;
   const resetsAt = remaining?.resetsAt ?? null;
   if (reservePercent === 0) return { state: "off", reservePercent, remainingPercent, resetsAt };
@@ -62,12 +96,7 @@ export function quotaFloorFile(decision: QuotaFloorDecision, observedAt: number)
   };
 }
 
-function remainingQuota(
-  limit: AccountUsageLimit,
-  now: number,
-  model: string | null,
-): { percent: number; resetsAt: number | null } | null {
-  const quota = usageQuotaForModel(limit, model) ?? limit;
+function remainingQuota(quota: QuotaWindows, now: number): { percent: number; resetsAt: number | null } | null {
   const windows = [quota.primary, quota.secondary].filter(
     (window): window is AccountUsageWindow => window !== null && Number.isFinite(window.usedPercent),
   );

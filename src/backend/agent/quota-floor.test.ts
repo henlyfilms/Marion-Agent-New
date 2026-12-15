@@ -1,6 +1,13 @@
 import type { AccountUsage, AccountUsageLimit } from "@marion/contracts/ipc";
-import { describe, expect, it } from "vitest";
-import { quotaFloorDecision, quotaFloorFile, quotaFloorLimit } from "./quota-floor";
+import { describe, expect, it, vi } from "vitest";
+import {
+  lowestQuotaFloorGroup,
+  quotaFloorDecision,
+  quotaFloorFile,
+  quotaFloorGroups,
+  quotaFloorLimit,
+} from "./quota-floor";
+import { QuotaFloorGuard } from "./quota-floor-guard";
 
 const NOW = Date.parse("2026-12-15T12:00:00.000Z");
 const IN_ONE_HOUR = (NOW + 60 * 60_000) / 1_000;
@@ -107,5 +114,56 @@ describe("quotaFloorFile", () => {
       resetsAt: new Date(IN_ONE_HOUR * 1_000).toISOString(),
       updatedAt: "2026-12-15T12:00:00.000Z",
     });
+  });
+});
+
+describe("QuotaFloorGuard", () => {
+  const group = (name: string, usedPercent: number, resetsAt: number) => ({
+    name,
+    models: [name.toLowerCase()],
+    primary: { usedPercent, windowDurationMins: 300, resetsAt },
+    secondary: null,
+  });
+
+  it("wakes the held work of one model group when that group resets", () => {
+    vi.useFakeTimers({ now: NOW });
+    try {
+      const guard = new QuotaFloorGuard({ reservePercent: () => 15, stateFile: null });
+      const woken = vi.fn();
+      guard.subscribe(woken);
+      guard.observe({
+        limits: [
+          {
+            ...limit(10),
+            groups: [group("Gemini 4 Neon", 97, IN_ONE_HOUR), group("Gemini 4 Flash", 10, IN_ONE_HOUR + 3_600)],
+          },
+        ],
+      });
+      expect(guard.holds("antigravity", "gemini-4-neon")).toBe(true);
+      expect(guard.holds("antigravity", "gemini-4-flash")).toBe(false);
+      expect(woken).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60 * 60_000 + 2_000);
+      expect(woken).toHaveBeenCalledTimes(2);
+      expect(guard.holds("antigravity", "gemini-4-neon")).toBe(false);
+      guard.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports the lowest Gemini group, not the lowest other group", () => {
+    const groups = quotaFloorGroups({
+      limit: {
+        ...limit(10),
+        groups: [
+          group("Gemini 4 Neon", 80, IN_ONE_HOUR),
+          group("Gemini 4 Flash", 10, IN_ONE_HOUR),
+          group("Claude and GPT models", 99, IN_ONE_HOUR),
+        ],
+      },
+      reservePercent: 15,
+      now: NOW,
+    });
+    expect(lowestQuotaFloorGroup(groups)).toMatchObject({ state: "allowed", remainingPercent: 20 });
   });
 });

@@ -27,6 +27,7 @@ export class LocalSkillLibrary {
   constructor(
     readonly root: string,
     private readonly agents: () => AgentSummary[],
+    private readonly revised: (skillId: string) => void = () => {},
   ) {}
 
   list(): Effect.Effect<MarketplaceSkillDetail[], LocalSkillFailure> {
@@ -271,7 +272,9 @@ export class LocalSkillLibrary {
       if ((yield* localSync(() => inspectArchive(bytes))).slug !== current.slug)
         return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localKeepName")) });
       yield* this.publishEffect(current.id, current.version + 1, bytes);
-      return yield* this.get(current.id, current.version + 1);
+      const next = yield* this.get(current.id, current.version + 1);
+      this.revised(current.id);
+      return next;
     });
   }
 

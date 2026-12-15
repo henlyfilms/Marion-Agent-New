@@ -234,6 +234,7 @@ import { AutoCompactionLedger } from "./agent/auto-compaction-ledger";
 import type { AvatarImageDecoder } from "./agent/avatar-file";
 import { backgroundModel, withBackgroundEffort } from "./agent/background-model";
 import { BootRecovery } from "./agent/boot-recovery";
+import { sameAgentCompaction } from "./agent/bot-compaction";
 import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads } from "./agent/browser-uploads";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
@@ -2159,8 +2160,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         keepChannelDelivery: (deliveryId) => this.channels.keepForRetry(deliveryId),
         quietRoutineDelivery: (deliveryId) => this.#routines.quietRunForDelivery(deliveryId),
         closeRoutineSession: (externalThreadId, archive) => this.#threads.closeRoutineThread(externalThreadId, archive),
-        conversationTurnEnded: (agentId, sideThreadId, counts, memoryCommitted) =>
-          this.#memoryReview.turnEnded(agentId, sideThreadId, counts, memoryCommitted),
+        conversationTurnEnded: (agentId, sideThreadId, result, memoryCommitted) =>
+          this.#memoryReview.turnEnded(agentId, sideThreadId, result, memoryCommitted),
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId || (taskId === null && this.#requestedNewChats.has(agentId)),
         hasOpenWait: (agentId, deliveryIds) =>
@@ -3231,8 +3232,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   notifyOwnerFullAccessChanged(): void {
-    for (const agent of this.#store.list()) this.#conversation.unloadAgentThreads(agent.id);
+    this.notifyAgentEnvironmentChanged();
     this.notifyAgentsChanged();
+  }
+
+  notifyAgentEnvironmentChanged(): void {
+    for (const agent of this.#store.list()) this.#conversation.unloadAgentThreads(agent.id);
     this.#reloadProviderEnvironment();
   }
 
@@ -4744,7 +4749,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#drain.scheduleDrain(agent.id);
     }
     const isHeld = !this.#usageLimits.mayDrain(agent.id);
-    if (providerChanged || wasHeld !== isHeld) this.#emitRuntimeSnapshot();
+    const compactionChanged = previous !== undefined && !sameAgentCompaction(previous, agent);
+    if (compactionChanged) this.#compaction.settingsChanged(agent.id);
+    if (providerChanged || compactionChanged || wasHeld !== isHeld) this.#emitRuntimeSnapshot();
     if (wasHeld && !isHeld) {
       this.#drain.scheduleDrain(agent.id);
       yield* this.channels
@@ -4763,7 +4770,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     } else if (providerChanged && !isHeld) {
       this.#drain.scheduleDrain(agent.id);
-    } else if (isHeld && input.backupModels !== undefined) {
+    } else if (isHeld && (input.backupModels !== undefined || input.failoverPolicy !== undefined)) {
       this.#drain.scheduleDrain(agent.id);
       this.#emitRuntimeSnapshot();
     }

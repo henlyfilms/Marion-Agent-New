@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { isKeyOnlyProvider } from "@marion/contracts/agent-providers";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
+  type AgentCompaction,
   type AgentInstructionFileName,
   type AgentSummary,
   agentAutomationAllowed,
@@ -17,6 +19,7 @@ import {
   MARION_LIFE_MCP_SERVER_ID,
   type McpServerConfig,
   type ResponseStyle,
+  resolveAgentCompaction,
   type UniversalMemory,
 } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@marion/contracts/runtime-values";
@@ -1371,7 +1374,12 @@ export class ThreadLifecycle {
     } satisfies InstructionsFileInPrompt;
   });
 
-  #compactionWindowParam(agent: AgentSummary, client: AgentClient): { compactionWindowTokens?: number } {
+  #compactionWindowParam(
+    agent: AgentSummary,
+    client: AgentClient,
+  ): { compactionWindowTokens?: number; compaction?: AgentCompaction } {
+    if (client.provider === "pi" || isKeyOnlyProvider(client.provider))
+      return { compaction: resolveAgentCompaction(agent) };
     return client.provider === "claude"
       ? { compactionWindowTokens: claudeSessionCompactionTokens(agent, this.#claudeCompactWindow()) }
       : {};

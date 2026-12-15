@@ -1392,6 +1392,32 @@ try {
     holdsUntilReset("Hold chain", undefined, "hold"),
   );
 
+  await check("a bot that waits continues on the backup when the owner changes hold to backup", async () => {
+    await restart();
+    const agent = await createCodex("Hold then backup", automaticBackups, "hold");
+    const beforeClaude = turns().length;
+    const beforeCodex = readLog<CodexTurn>(codexLog).length;
+    const receipt = await runCauseEffect(
+      service.sendMessage({ agentId: agent.id, text: "usage-partial case:hold-then-backup" }),
+    );
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId, "The message has a delivery.");
+    await waitFor("the stopped work to wait", () =>
+      service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id),
+    );
+    assert.equal(turns().length, beforeClaude, "No backup runs while the bot holds.");
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, failoverPolicy: "backup" }));
+    const status = await waitFor("the work to continue on the backup", () => {
+      const value = mailbox.getDelivery(deliveryId)?.delivery.status;
+      return value === "completed" || value === "failed" ? value : null;
+    });
+    assert.equal(status, "completed", `The work completes: ${mailbox.getDelivery(deliveryId)?.delivery.error}`);
+    assert.equal(readLog<CodexTurn>(codexLog).length, beforeCodex + 1, "The spent provider is not run again.");
+    assert.equal(turns().length, beforeClaude + 1, "The backup runs the work once.");
+    assert.equal(agentOf(agent.id).provider, "claude");
+    return { deliveryId, status };
+  });
+
   await check("a backup policy moves started work to the backup at a mid-turn limit", async () => {
     await restart();
     const agent = await createCodex("Backup policy", automaticBackups, "backup");

@@ -3,10 +3,12 @@ import { createMarionLogger } from "@marion/logging";
 import { Effect, Semaphore } from "effect";
 import { writeJsonFileAtomically } from "../atomic-json-file";
 import {
+  lowestQuotaFloorGroup,
   QUOTA_FLOOR_PROVIDER,
   type QuotaFloorDecision,
   quotaFloorDecision,
   quotaFloorFile,
+  quotaFloorGroups,
   quotaFloorLimit,
 } from "./quota-floor";
 
@@ -26,7 +28,7 @@ export class QuotaFloorGuard {
   readonly #writes = Semaphore.makeUnsafe(1);
   #limit: AccountUsageLimit | null = null;
   #observedAt: number | null = null;
-  #paused = false;
+  #pausedGroups = "[]";
   #unknownLogged = false;
   #resetTimer: NodeJS.Timeout | null = null;
 
@@ -74,16 +76,23 @@ export class QuotaFloorGuard {
   }
 
   #evaluate(): void {
-    const decision = this.decision();
+    const groups = quotaFloorGroups({
+      limit: this.#limit,
+      reservePercent: this.#options.reservePercent(),
+      now: this.#now(),
+    });
+    const decision = lowestQuotaFloorGroup(groups) ?? this.decision();
     if (decision.state === "unknown") this.#logUnknown();
-    const paused = decision.state === "paused";
-    this.#armResetTimer(paused ? decision.resetsAt : null);
+    const paused = groups.filter((group) => group.decision.state === "paused");
+    const resets = paused.flatMap((group) => group.decision.resetsAt ?? []);
+    this.#armResetTimer(resets.length > 0 ? Math.min(...resets) : null);
     this.#writeState(decision);
-    if (paused === this.#paused) return;
-    this.#paused = paused;
-    if (paused)
-      logger.info("Gemini quota is below the reserve. Low-priority background work waits.", {
-        remainingPercent: decision.remainingPercent,
+    const pausedGroups = JSON.stringify(paused.map((group) => group.name).sort());
+    if (pausedGroups === this.#pausedGroups) return;
+    this.#pausedGroups = pausedGroups;
+    if (paused.length > 0)
+      logger.info("A quota group is below the reserve. Low-priority background work waits.", {
+        groups: paused.map((group) => ({ name: group.name, remainingPercent: group.decision.remainingPercent })),
         reservePercent: decision.reservePercent,
       });
     else logger.info("Gemini quota is above the reserve again. Low-priority background work continues.");

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { AgentCompaction } from "@marion/contracts/ipc";
 import { sourceText } from "@marion/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -17,51 +18,68 @@ interface Case {
   contextWindow: number;
   tokens: number;
   error: string;
+  compaction?: AgentCompaction;
   expect: { outcome: "compact" } | { outcome: "fail"; message: string };
 }
 
 const CASES: Case[] = [
   {
-    name: "1M window, no-op at 130K (over the 120K ceiling, under 80%) fails",
+    name: "1M window, no-op at 190K (over the 180K default) fails",
     contextWindow: 1_000_000,
-    tokens: 130_000,
+    tokens: 190_000,
     error: NO_OP,
     expect: { outcome: "fail", message: NO_OP },
   },
   {
-    name: "1M window, no-op at 80K (under the 120K ceiling) is already compact",
+    name: "1M window, no-op at 130K (under the 180K default) is already compact",
     contextWindow: 1_000_000,
-    tokens: 80_000,
+    tokens: 130_000,
     error: NO_OP,
     expect: { outcome: "compact" },
   },
   {
-    name: "32K window, no-op at 26K (over 80% = 25,600) fails",
+    name: "32K window, no-op at 21K (over 65% = 20,800) fails",
     contextWindow: 32_000,
-    tokens: 26_000,
+    tokens: 21_000,
     error: NO_OP,
     expect: { outcome: "fail", message: NO_OP },
   },
   {
-    name: "64K window, no-op at 52K (over 80% = 51,200) fails",
+    name: "64K window, no-op at 42K (over 65% = 41,600) fails",
     contextWindow: 64_000,
-    tokens: 52_000,
+    tokens: 42_000,
     error: NO_OP,
     expect: { outcome: "fail", message: NO_OP },
   },
   {
-    name: "64K window, no-op at 40K (under 80%) is already compact",
+    name: "64K window, no-op at 40K (under 65%) is already compact",
     contextWindow: 64_000,
     tokens: 40_000,
     error: NO_OP,
     expect: { outcome: "compact" },
   },
   {
-    name: "1M window, too-small at 130K (over the 120K ceiling) reports the context-too-small error",
+    name: "1M window, too-small at 190K (over the 180K default) reports the context-too-small error",
     contextWindow: 1_000_000,
-    tokens: 130_000,
+    tokens: 190_000,
     error: TOO_SMALL,
     expect: { outcome: "fail", message: CONTEXT_TOO_SMALL },
+  },
+  {
+    name: "a 400K bot setting, no-op at 190K is already compact",
+    contextWindow: 1_000_000,
+    tokens: 190_000,
+    error: NO_OP,
+    compaction: { mode: "custom", tokens: 400_000 },
+    expect: { outcome: "compact" },
+  },
+  {
+    name: "a 100K bot setting, no-op at 130K fails",
+    contextWindow: 1_000_000,
+    tokens: 130_000,
+    error: NO_OP,
+    compaction: { mode: "custom", tokens: 100_000 },
+    expect: { outcome: "fail", message: NO_OP },
   },
 ];
 
@@ -98,7 +116,7 @@ async function runCase(index: number, item: Case): Promise<void> {
   );
   clients.push(client);
   client.start();
-  const thread = await startThread(client, { cwd: dir });
+  const thread = await startThread(client, { cwd: dir, ...(item.compaction ? { compaction: item.compaction } : {}) });
   const result: CaseReport = await runCauseEffect(
     client.request("thread/compact/start", { threadId: thread }, (value) => value),
   ).then(

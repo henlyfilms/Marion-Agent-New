@@ -269,6 +269,7 @@ interface Threshold {
 }
 
 interface CompactionReport {
+  changedSetting?: { changedThreshold: number; compactions: number };
   passed: boolean;
   error?: string;
   reporterThreshold?: Threshold;
@@ -369,6 +370,21 @@ try {
   report.repeated = repeated;
   assert.equal(repeated.compactions, 3, "Reporter: did not compact 3 times");
   assert.ok(repeated.sameSession, "Reporter: the session changed");
+
+  const changed = await create(service, "Changed bot", "reporter", "usage:150000");
+  await runCauseEffect(
+    service.agents.updateAgent({ agentId: changed.agent.id, compaction: { mode: "custom", tokens: 100_000 } }),
+  );
+  const meter = service.agents
+    .getRuntimeSnapshot()
+    .contextStates?.find((state) => state.agentId === changed.agent.id)?.usage;
+  const changedThreshold = Math.round((meter?.autoCompactAt ?? 0) * (meter?.windowTokens ?? 0));
+  const changedSession = service.store.activeProviderSession(changed.agent.id)?.externalSessionId ?? changed.session;
+  await send(service, changed.agent.id, "usage:101000");
+  await send(service, changed.agent.id, "usage:40000");
+  report.changedSetting = { changedThreshold, compactions: compactStarts(changedSession) };
+  assert.equal(changedThreshold, 100_000, "Changed setting: the context meter keeps the old threshold");
+  assert.equal(compactStarts(changedSession), 1, "Changed setting: did not compact at the new threshold");
 
   const builder = await create(service, "Builder bot", "builder", "usage:20000");
   const builderBelow: Record<string, number> = {};

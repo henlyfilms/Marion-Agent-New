@@ -131,6 +131,8 @@ function strongerTrigger(current: ReviewTrigger | null, next: ReviewTrigger): Re
 
 const INDEXED_AUTHORS: ReadonlySet<ConversationMessage["author"]> = new Set(["user", "assistant", "agent"]);
 
+export type ConversationTurnResult = "completed" | "failed" | "ignored";
+
 export class MemoryReview {
   readonly #options: MemoryReviewOptions;
   readonly #conversations = new Map<string, ReviewedConversation>();
@@ -147,14 +149,15 @@ export class MemoryReview {
     this: MemoryReview,
     agentId: string,
     threadId: string | null,
-    counts: boolean,
+    result: ConversationTurnResult,
     memoryCommitted: boolean,
   ) {
+    const counts = result === "completed";
     const conversation = yield* this.#conversation(agentId, threadId);
     yield* this.#stopIdle(conversation);
     this.#flush(conversation);
     conversation.lastTurnAt = this.#now();
-    if (counts) yield* this.#observeTurn(agentId, threadId);
+    if (result !== "ignored") yield* this.#observeTurn(agentId, threadId, result === "failed");
     if (this.#learningOn(agentId)) {
       if (counts) {
         conversation.turns += 1;
@@ -853,6 +856,7 @@ export class MemoryReview {
     this: MemoryReview,
     agentId: string,
     threadId: string | null,
+    failed: boolean,
   ) {
     const learning = this.#options.learning;
     if (!learning) return;
@@ -889,7 +893,7 @@ export class MemoryReview {
       ),
     );
     if (!learning.enabled(agentId)) return;
-    const reverted = yield* learning.recordTurnOutcome(agentId, turnFailed(messages)).pipe(
+    const reverted = yield* learning.recordTurnOutcome(agentId, failed || turnFailed(messages)).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           logger.warn("Could not record the turn result for Learning.", { error: cause });

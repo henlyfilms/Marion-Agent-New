@@ -20,6 +20,7 @@ import { Effect, Exit, Schema, Semaphore } from "effect";
 import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import type { SidebarLayoutStore } from "../sidebar-layout-store";
+import { sameAgentCompaction } from "./bot-compaction";
 
 interface ProfileSaveHooks {
   create(
@@ -168,6 +169,7 @@ export function standingProfileChanged(
     previous.workspacePath !== agent.workspacePath ||
     previous.provider !== agent.provider ||
     resolveAgentRoleMode(previous) !== resolveAgentRoleMode(agent) ||
+    !sameAgentCompaction(previous, agent) ||
     workspaceAccessEnforced(previous) !== workspaceAccessEnforced(agent) ||
     (previous.additionalFolders ?? []).join("\n") !== (agent.additionalFolders ?? []).join("\n") ||
     (previous.excludedFolders ?? []).join("\n") !== (agent.excludedFolders ?? []).join("\n") ||
