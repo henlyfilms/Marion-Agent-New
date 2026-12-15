@@ -54,7 +54,7 @@ const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
 export function IssueTrackerSettings({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
-  const title = gt`Issue trackers`;
+  const title = gt`Issue apps`;
   const query = useEnvironmentQuery(
     issueTrackerEnvironment.connections({ environmentId, input: {} }),
   );
@@ -76,7 +76,7 @@ export function IssueTrackerSettings({ environmentId }: { readonly environmentId
     return (
       <SettingsSection id={searchableSetting("issue-trackers").id} title={title}>
         <SettingsRow
-          title={gt`Could not load issue trackers`}
+          title={gt`Could not load issue apps`}
           description={query.error}
           control={
             <Button size="xs" variant="outline" onClick={query.refresh}>

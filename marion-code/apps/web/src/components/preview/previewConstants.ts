@@ -17,4 +17,7 @@ export const PREVIEW_ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = Obj
   ERR_CERT_COMMON_NAME_INVALID: msg("Certificate hostname mismatch"),
   ERR_CERT_DATE_INVALID: msg("Certificate is expired or not yet valid"),
   ERR_TOO_MANY_REDIRECTS: msg("Too many redirects"),
+  ERR_UNSAFE_PORT: msg("The browser blocks this port. Use another port, such as 3000"),
+  ERR_ADDRESS_UNREACHABLE: msg("The address cannot be reached"),
+  ERR_ABORTED: msg("The page stopped loading"),
 });

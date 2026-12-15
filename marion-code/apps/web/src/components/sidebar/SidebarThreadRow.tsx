@@ -639,13 +639,13 @@ const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
   settle: (
     <>
       <CircleCheckIcon aria-hidden className="size-3" />
-      <T>Settle</T>
+      <T>Done</T>
     </>
   ),
   unsettle: (
     <>
       <Undo2Icon aria-hidden className="size-3" />
-      <T>Un-settle</T>
+      <T>Reopen</T>
     </>
   ),
   wake: (
@@ -2012,7 +2012,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     render={
                       <button
                         type="button"
-                        aria-label={gt`Un-settle thread`}
+                        aria-label={gt`Reopen thread`}
                         onClick={handleUnsettleClick}
                         onPointerDown={handleActionPointerDown}
                         className={cn(
@@ -2024,7 +2024,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     }
                     label={
                       <>
-                        <T>Un-settle thread</T>
+                        <T>Reopen thread</T>
                       </>
                     }
                   >
@@ -2055,7 +2055,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt`Settle thread`}
+                            aria-label={gt`Mark as done`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
                             className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground"
@@ -2063,7 +2063,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                         label={
                           <>
-                            <T>Settle thread</T>
+                            <T>Mark as done</T>
                           </>
                         }
                       >
@@ -2229,7 +2229,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         render={
                           <button
                             type="button"
-                            aria-label={gt`Settle thread`}
+                            aria-label={gt`Mark as done`}
                             onClick={handleSettleClick}
                             onPointerDown={handleActionPointerDown}
                             className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -2237,12 +2237,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         }
                         label={
                           <>
-                            <T>Settle thread</T>
+                            <T>Mark as done</T>
                           </>
                         }
                       >
                         <CheckIcon className="size-3.5" />
-                        <T>Settle</T>
+                        <T>Done</T>
                       </SharedTooltipTrigger>
                     ) : null}
                   </span>

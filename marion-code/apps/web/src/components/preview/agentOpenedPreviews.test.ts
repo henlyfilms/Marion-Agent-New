@@ -166,6 +166,30 @@ describe("floatPanelSurfaceOnClose", () => {
     });
     expect(miniPlayerSource()).toEqual(after);
   });
+
+  it("floats no browser whose page did not load", () => {
+    setup();
+    floatPanelSurfaceOnClose(ref, browser, {
+      autoShowFloatingPreview: true,
+      previewState: {
+        ...previewState,
+        sessions: {
+          tab_panel: {
+            ...previewState.sessions.tab_panel,
+            navStatus: {
+              _tag: "LoadFailed",
+              url: "http://localhost:9/",
+              title: "",
+              code: -312,
+              description: "ERR_UNSAFE_PORT",
+            },
+          },
+        },
+      },
+      deviceState: null,
+    });
+    expect(miniPlayerSource()).toBeUndefined();
+  });
 });
 
 describe("dockFloatingPreviewInPanel", () => {

@@ -4,6 +4,7 @@ import {
   SquareMenuIcon,
   Maximize2Icon,
   Minimize2Icon,
+  XIcon,
 } from "lucide-react";
 import { useGT } from "gt-react";
 import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
@@ -12,6 +13,7 @@ import { cn } from "~/lib/utils";
 import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
 
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
+import { Button } from "../ui/button";
 import { PopoverCreateHandle, PopoverTrigger } from "../ui/popover";
 import { useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { Toggle } from "../ui/toggle";
@@ -198,6 +200,31 @@ export const RightPanelMaximizeControl = memo(function RightPanelMaximizeControl
         </Toggle>
       }
       label={tooltipLabel}
+      side="bottom"
+    />
+  );
+});
+
+export const RightPanelSheetCloseControl = memo(function RightPanelSheetCloseControl({
+  onClose,
+}: {
+  onClose: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          className="shrink-0 [-webkit-app-region:no-drag]"
+          variant="ghost"
+          size="icon"
+          aria-label={gt`Close panel`}
+          onClick={onClose}
+        >
+          <XIcon className="size-4" />
+        </Button>
+      }
+      label={gt`Close panel (Esc)`}
       side="bottom"
     />
   );

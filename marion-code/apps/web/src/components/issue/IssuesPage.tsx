@@ -33,6 +33,7 @@ import {
   LayersIcon,
   PenLineIcon,
   Plug2Icon,
+  SettingsIcon,
   UserCheckIcon,
   UsersIcon,
 } from "lucide-react";
@@ -598,12 +599,21 @@ export function IssuesPage() {
       </EmptyMedia>
       <EmptyHeader>
         <EmptyTitle>
-          <T>No trackers to read</T>
+          <T>No issues to show</T>
         </EmptyTitle>
         <EmptyDescription>
-          <T>Add a project whose remote is on a supported tracker.</T>
+          <T>
+            Issues show here when a project has a GitHub or GitLab remote, or when you connect
+            Linear. Check this in Settings, Source control.
+          </T>
         </EmptyDescription>
       </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" onClick={() => void navigate({ to: "/settings/source-control" })}>
+          <SettingsIcon className="size-3.5" />
+          <T>Open Source control settings</T>
+        </Button>
+      </EmptyContent>
     </Empty>
   ) : (
     <div className="flex flex-col gap-6">
@@ -644,7 +654,7 @@ export function IssuesPage() {
             {!group.tracker.configured ? (
               <p className="px-3 text-sm text-muted-foreground">
                 {group.tracker.detail === null
-                  ? gt`This tracker cannot be read right now.`
+                  ? gt`This issue app cannot be read now.`
                   : issueTrackerDetailText(group.tracker.detail, resolve)}
               </p>
             ) : null}
@@ -819,7 +829,7 @@ export function IssuesPage() {
                 />
                 {hostOptions.length > 1 ? (
                   <FilterMenu
-                    label={gt`Filter by tracker`}
+                    label={gt`Filter by issue app`}
                     value={search.host ?? ""}
                     options={hostOptions}
                     onChange={(host) => updateSearch({ host: host || undefined })}

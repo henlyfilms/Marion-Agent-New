@@ -309,11 +309,6 @@ function DiscoveryItemRow({
               <SourceControlItemMark item={item} />
               <span className="truncate text-sm font-medium text-foreground">{item.label}</span>
               {version ? <code className="text-xs text-muted-foreground">{version}</code> : null}
-              {isVcsNotReady(item) ? (
-                <Badge variant="warning" size="sm">
-                  <T>Coming Soon</T>
-                </Badge>
-              ) : null}
               {authStatus?.badge ? (
                 <Badge variant={authStatus.badge} size="sm">
                   {authStatus.label}
@@ -473,7 +468,10 @@ export function SourceControlSettingsPanel() {
     useMessages(),
   );
   const result = discovery.data ?? EMPTY_DISCOVERY_RESULT;
-  const hasVersionControlSystems = result.versionControlSystems.length > 0;
+  const readyVersionControlSystems = result.versionControlSystems.filter(
+    (item) => !isVcsNotReady(item),
+  );
+  const hasVersionControlSystems = readyVersionControlSystems.length > 0;
   const hasDiscoveryItems = hasVersionControlSystems || result.sourceControlProviders.length > 0;
   const isInitialScanPending = discovery.isPending && discovery.data === null;
   const handleScan = () => {
@@ -603,7 +601,7 @@ export function SourceControlSettingsPanel() {
               title={`${gt`Version Control`}${environmentSuffix}`}
               headerAction={scanButton}
             >
-              {result.versionControlSystems.map((item) => (
+              {readyVersionControlSystems.map((item) => (
                 <DiscoveryItemRow key={`vcs:${item.kind}`} item={item} />
               ))}
             </SettingsSection>

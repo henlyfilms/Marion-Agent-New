@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { T, useGT } from "gt-react";
+import { useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
@@ -40,11 +40,9 @@ import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
-import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { isMarionAgentEmbedded, postToMarionAgentHost } from "~/lib/marionAgentHostBridge";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -317,32 +315,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
-function SidebarReturnToMarionAgent() {
-  if (!isMarionAgentEmbedded()) return null;
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <SidebarMenuButton
-          className="marion-agent-return"
-          onClick={() => postToMarionAgentHost({ type: "marion-code:toggle-host" })}
-        >
-          <ArrowLeftIcon className="marion-agent-return-arrow" />
-          <img
-            src="/marion-agent-logo.svg"
-            alt=""
-            aria-hidden="true"
-            className="marion-agent-return-logo"
-            draggable={false}
-          />
-          <span>
-            <T>Back to Marion Agent</T>
-          </span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  );
-}
-
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
     <SidebarFooter>
@@ -350,7 +322,6 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
         <SidebarHostPressureWarning />
         <SidebarProviderUpdatePill />
       </div>
-      <SidebarReturnToMarionAgent />
       <SidebarUtilityMenu />
     </SidebarFooter>
   );

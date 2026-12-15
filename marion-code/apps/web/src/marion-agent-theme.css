@@ -138,22 +138,20 @@
   background-color: var(--ma-accent-soft);
 }
 
-.marion-agent-return {
-  gap: 8px;
-  color: var(--ma-text-secondary, inherit);
+:root[data-marion-agent="dark"]:not([data-marion-agent=""])
+  [data-slot="button"][data-variant="default"] {
+  --primary: #f0f0f0;
+  --primary-foreground: #141414;
 }
 
-.marion-agent-return-logo {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  border-radius: 4px;
+:root[data-marion-agent="light"]:not([data-marion-agent=""])
+  [data-slot="button"][data-variant="default"],
+:root[data-marion-agent="soft"]:not([data-marion-agent=""])
+  [data-slot="button"][data-variant="default"] {
+  --primary: #1c1c1e;
+  --primary-foreground: #ffffff;
 }
 
-.marion-agent-return-arrow {
-  transition: translate 200ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.marion-agent-return:hover .marion-agent-return-arrow {
-  translate: -2px 0;
+:root[data-marion-agent]:not([data-marion-agent=""]) [data-slot="button"][data-variant="default"] {
+  box-shadow: none;
 }

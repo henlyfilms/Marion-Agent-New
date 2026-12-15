@@ -916,7 +916,7 @@ export function useThreadActions() {
       action: "Settled",
       claim: action,
       undo: () => runUndoPlan(target, undoPlan),
-      failureTitle: m(msg("Failed to undo settle")),
+      failureTitle: m(msg("Could not undo Mark as done")),
     });
     return result;
   };
