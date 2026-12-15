@@ -13,6 +13,7 @@ import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } fro
 import { Cause, Effect, Exit, Option, Schema, Scope, Semaphore } from "effect";
 import { effectiveCompactionTokens } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
+import type { ImageFitter } from "./agent/image-reader";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
@@ -148,6 +149,7 @@ export interface PiProviderOptions {
   customEndpoints?: CustomProviderSource;
   providerStateDirectory?: string;
   profileGeneration?: boolean;
+  fitImage?: ImageFitter | null;
   mcpServers?: McpServerSource;
   reportMcpDrops?: McpDropReporter;
   mcpToolRuntimes?: McpToolRuntimeSource;
@@ -835,7 +837,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   ) {
     if (thread.turn) return yield* providerFailure(this.#turnActiveError(thread.turn));
     yield* this.#configure(thread, params);
-    const prompt = yield* piPrompt(params);
+    const { prompt, problems } = yield* piPrompt(params, this.options.fitImage);
+    if (this.options.profileGeneration && problems[0] !== undefined)
+      return yield* providerFailure(new Error(problems[0]));
     if (this.options.profileGeneration && prompt.images && !(yield* this.#modelReadsImages(thread)))
       return yield* providerFailure(new Error(sourceText("error.workflow.modelImageUnsupported")));
     if (thread.turn) return yield* providerFailure(this.#turnActiveError(thread.turn));
@@ -847,6 +851,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     );
     this.#addUserMessage(turn, prompt.message);
     this.#notify("turn/started", thread, { turn: { id: turn.id, status: "inProgress" } });
+    for (const problem of problems) this.#notify("warning", thread, { message: problem });
     const fail = (failure: ProviderClientOperationError) =>
       thread.turn !== turn
         ? Effect.void
@@ -956,7 +961,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const turn = thread.turn;
     if (!turn || turn.id !== getString(params, "expectedTurnId") || turn.stopped || turn.finishing)
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
-    const prompt = yield* piPrompt(params);
+    const { prompt, problems } = yield* piPrompt(params, this.options.fitImage);
+    for (const problem of problems) this.#notify("warning", thread, { message: problem });
     yield* thread.rpc
       .request({ type: "steer", ...prompt }, this.options.requestTimeoutMs)
       .pipe(

@@ -7,7 +7,7 @@ import type { AgentService } from "../backend/agent-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { MailboxStore } from "../backend/mailbox-store";
 import { applicationContentType } from "./application-content-type";
-import type { AttachmentPreviews } from "./attachment-previews";
+import { type AttachmentPreviews, needsConvertedPreview } from "./attachment-previews";
 import {
   attachmentCorsHeaders,
   attachmentDocumentHeaders,
@@ -86,7 +86,7 @@ export function configureAttachmentProtocol({
       const attachment = id ? await runCauseEffect(mailbox.resolveAttachment(id)) : null;
       if (!id || !attachment) return new Response("Not found", { status: 404 });
       const copy =
-        asksForPreview(url) && attachment.mimeType.startsWith("image/")
+        needsConvertedPreview(attachment.mimeType) || (asksForPreview(url) && attachment.mimeType.startsWith("image/"))
           ? await runCauseEffect(attachmentPreviews.file(id, { path: attachment.path, mimeType: attachment.mimeType }))
           : null;
       const shown = copy ?? attachment;

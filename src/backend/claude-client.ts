@@ -3,7 +3,7 @@ import { randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { promisify } from "node:util";
 import {
@@ -23,7 +23,6 @@ import {
   type SpawnOptions,
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
-import { attachmentMimeTypeForName } from "@marion/contracts/attachment-files";
 import { INPUT_LIMITS } from "@marion/contracts/input-limits";
 import { type AgentContextCategoryUsage, agentProviderName, defaultProviderModel } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@marion/contracts/runtime-values";
@@ -35,7 +34,8 @@ import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { isTurnContextBlock } from "./agent/developer-instructions";
-import type { ImageFitter } from "./agent/image-reader";
+import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
+import type { FittedImage, ImageFitter } from "./agent/image-reader";
 import {
   claudeToolOwnerApproval,
   OWNER_APPROVAL_REQUIRED_PARAM,
@@ -176,7 +176,6 @@ import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP } from "./provider-proces
 const execFileAsync = promisify(execFile);
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 const CLAUDE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
-const CLAUDE_CHAT_IMAGE_BYTES = 3_500_000;
 type ClaudeEffort = (typeof CLAUDE_EFFORTS)[number];
 const CLAUDE_NATIVE_SCHEDULING = [
   "CronCreate",
@@ -1969,11 +1968,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const requestedTurnId = getString(params, "clientTurnId") ?? clientId;
     const turnId = promptUuid(runtime, requestedTurnId);
     const text = readInputText(params);
-    const images = runtime.config.profileGeneration
-      ? yield* readInputImages(params)
+    const { images, problems } = runtime.config.profileGeneration
+      ? { images: yield* readInputImages(params, this.#fitImage), problems: [] }
       : yield* readChatImages(params, this.#fitImage);
     if (runtime.activeTurn) return yield* providerFailure(this.#turnActiveError(runtime.activeTurn));
     const turn = this.#beginTurn(runtime, turnId, false);
+    for (const problem of problems) this.emit("notification", imageProblemWarning(threadId, turnId, problem));
     const context = this.#turnContext.take(threadId, text.startsWith("/"));
     takePrompt(runtime, turnId);
     const message: SDKUserMessage = {
@@ -1981,8 +1981,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message: {
         role: "user",
         content:
-          context.length > 0 || images.length > 0
-            ? [...context.map((block) => ({ type: "text" as const, text: block })), { type: "text", text }, ...images]
+          context.length > 0 || images.length > 0 || problems.length > 0
+            ? [
+                ...context.map((block) => ({ type: "text" as const, text: block })),
+                { type: "text", text },
+                ...problems.map((problem) => ({ type: "text" as const, text: problem })),
+                ...images,
+              ]
             : text,
       },
       parent_tool_use_id: null,
@@ -2127,7 +2132,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<{ turnId: string }, ProviderClientOperationError> {
     const threadId = yield* providerSync(() => requiredString(params, "threadId"));
     const expectedTurnId = yield* providerSync(() => requiredString(params, "expectedTurnId"));
-    const images = yield* readChatImages(params, this.#fitImage);
+    const { images, problems } = yield* readChatImages(params, this.#fitImage);
     const runtime = this.#threads.get(threadId);
     if (!runtime?.activeTurn || runtime.activeTurn.id !== expectedTurnId) {
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
@@ -2144,7 +2149,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const text = readInputText(params);
     runtime.input.push({
       type: "user",
-      message: { role: "user", content: images.length > 0 ? [{ type: "text", text }, ...images] : text },
+      message: {
+        role: "user",
+        content:
+          images.length > 0 || problems.length > 0
+            ? [
+                { type: "text", text },
+                ...problems.map((problem) => ({ type: "text" as const, text: problem })),
+                ...images,
+              ]
+            : text,
+      },
       parent_tool_use_id: null,
       uuid: messageId,
       session_id: threadId,
@@ -3809,51 +3824,46 @@ function readInputText(params: unknown): string {
     .join("\n");
 }
 
-const readInputImages = Effect.fnUntraced(function* (params: unknown) {
-  const paths = getArray(params, "input").flatMap((item) =>
+function localImagePaths(params: unknown): string[] {
+  return getArray(params, "input").flatMap((item) =>
     isRecord(item) && item.type === "localImage" && isString(item.path) ? [item.path] : [],
   );
-  return yield* Effect.forEach(paths, (path) =>
+}
+
+function claudeImage(image: FittedImage) {
+  return isOneOf(CLAUDE_IMAGE_TYPES, image.mimeType)
+    ? ({ type: "image", source: { type: "base64", media_type: image.mimeType, data: image.base64 } } as const)
+    : null;
+}
+
+const readInputImages = Effect.fnUntraced(function* (params: unknown, fitImage: ImageFitter | null) {
+  return yield* Effect.forEach(localImagePaths(params), (path) =>
     Effect.gen(function* () {
-      const mediaType = attachmentMimeTypeForName(path);
-      if (!isOneOf(CLAUDE_IMAGE_TYPES, mediaType))
-        return yield* providerFailure(new Error(sourceText("error.workflow.modelImageType")));
-      const data = yield* providerCall(() => readFile(path));
-      return {
-        type: "image",
-        source: { type: "base64", media_type: mediaType, data: data.toString("base64") },
-      } as const;
+      const prepared = yield* prepareImageFile(path, "claude", fitImage);
+      if (prepared.kind === "problem") return yield* providerFailure(new Error(prepared.message));
+      const image = claudeImage(prepared.image);
+      if (!image) return yield* providerFailure(new Error(sourceText("error.workflow.modelImageType")));
+      return image;
     }),
   );
 });
 
 const readChatImages = Effect.fnUntraced(function* (params: unknown, fitImage: ImageFitter | null) {
-  const paths = getArray(params, "input").flatMap((item) =>
-    isRecord(item) && item.type === "localImage" && isString(item.path) ? [item.path] : [],
-  );
-  const images = yield* Effect.forEach(paths, (path) =>
-    providerCall(() => readFile(path)).pipe(
-      Effect.map((bytes) => chatImage(bytes, attachmentMimeTypeForName(path), fitImage)),
-      Effect.catch(() => Effect.succeed(null)),
-    ),
-  );
-  return images.filter((image) => image !== null);
+  const images: Array<NonNullable<ReturnType<typeof claudeImage>>> = [];
+  const problems: string[] = [];
+  for (const path of localImagePaths(params)) {
+    const prepared = yield* prepareImageFile(path, "claude", fitImage);
+    const image = prepared.kind === "image" ? claudeImage(prepared.image) : null;
+    if (image) images.push(image);
+    else
+      problems.push(
+        prepared.kind === "problem"
+          ? prepared.message
+          : sourceText("error.attachment.imageConvertFailed", { name: basename(path) }),
+      );
+  }
+  return { images, problems };
 });
-
-function chatImage(bytes: Buffer, mediaType: string, fitImage: ImageFitter | null) {
-  if (!isOneOf(CLAUDE_IMAGE_TYPES, mediaType)) return null;
-  if (bytes.length <= CLAUDE_CHAT_IMAGE_BYTES)
-    return {
-      type: "image",
-      source: { type: "base64", media_type: mediaType, data: bytes.toString("base64") },
-    } as const;
-  const fitted = fitImage?.(bytes);
-  if (!fitted || typeof fitted === "string") return null;
-  const [, fittedType, data] = fitted.dataUrl.match(/^data:([^;]+);base64,(.+)$/s) ?? [];
-  if (fittedType === undefined || data === undefined || !isOneOf(CLAUDE_IMAGE_TYPES, fittedType)) return null;
-  if (Buffer.byteLength(data, "base64") > CLAUDE_CHAT_IMAGE_BYTES) return null;
-  return { type: "image", source: { type: "base64", media_type: fittedType, data } } as const;
-}
 
 function messageText(message: unknown): string {
   if (!isRecord(message)) return "";

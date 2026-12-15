@@ -2439,12 +2439,22 @@ export class MarionToolRouter {
         }),
       (sources) => Effect.promise(() => Promise.allSettled(sources.map((source) => source.handle.close()))),
     );
-    const image = fitImage(bytes);
-    if (image === "unsupported")
-      return marionToolFailure("Marion Agent can open only PNG and JPEG images. Make a PNG or JPEG copy first.");
-    if (image === "tooLarge")
-      return marionToolFailure("The image has too many pixels. Make a smaller copy first, such as 4000 pixels wide.");
-    const { dataUrl, ...size } = image;
+    const fitted = yield* Effect.result(fitImage(bytes, "tool"));
+    if (Result.isFailure(fitted)) {
+      const { reason, detail } = fitted.failure;
+      logger.warn("marion.read_image could not open an image.", { reason, detail });
+      if (reason === "unsupported")
+        return marionToolFailure(
+          `Marion Agent can open PNG, JPEG, GIF, WebP, HEIC, HEIF and AVIF images. This file is not one of them: ${detail}`,
+        );
+      if (reason === "tooLarge")
+        return marionToolFailure(
+          `The image is too large. Make a smaller copy first, such as 4000 pixels wide. ${detail}`,
+        );
+      return marionToolFailure(`Marion Agent could not convert the image. Make a PNG or JPEG copy first. ${detail}`);
+    }
+    const { dataUrl, width, height, sourceWidth, sourceHeight } = fitted.success;
+    const size = { width, height, sourceWidth, sourceHeight };
     return {
       success: true,
       contentItems: [

@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { readFile } from "node:fs/promises";
 import { composedCustomModelId, customProviderOfModel } from "@marion/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@marion/contracts/runtime-values";
 import { sourceText } from "@marion/i18n/source";
 import { createMarionLogger, redactText } from "@marion/logging";
 import { Cause, Effect, Exit, Option, Schema, Scope } from "effect";
 import { type AcpHistoryPersistence, isDynamicToolNamespace } from "./acp-client";
+import { prepareImageFile } from "./agent/image-fit";
+import type { ImageFitter } from "./agent/image-reader";
 import { TurnContext } from "./agent/turn-context";
 import type { AgentClient, AgentProvider, DiagnosticOrigin } from "./agent-client";
 import type { DynamicToolNamespace } from "./local-mcp-bridge";
@@ -45,6 +46,7 @@ export interface OllamaClientOptions {
   readonly discoveryTimeoutMs?: number;
   readonly history?: AcpHistoryPersistence | undefined;
   readonly profileGeneration?: boolean;
+  readonly fitImage?: ImageFitter | null;
 }
 
 interface ClientEvents {
@@ -360,7 +362,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     if (!model || !resolved)
       return yield* providerFailure(new Error(sourceText("error.provider.ollamaNoEndpoint", { model: model ?? "" })));
     thread.model = model;
-    const prompt = yield* userPrompt(params);
+    const prompt = yield* userPrompt(params, this.#options.fitImage);
     const context = this.#turnContext.take(thread.id, prompt.text.startsWith("/"));
     const user: OllamaMessage = {
       role: "user",
@@ -371,6 +373,7 @@ export class OllamaAgentClient extends EventEmitter<ClientEvents> implements Age
     thread.turn = turn;
     const startedAt = Date.now();
     this.#notify(thread, "turn/started", { turn: { id: turn.id, status: "inProgress" } });
+    for (const problem of prompt.problems) this.#notify(thread, "warning", { message: problem });
     yield* this.#runTurn(thread, turn, resolved, user, prompt.text, startedAt).pipe(Effect.forkIn(this.#scope));
     return { turn: { id: turn.id, status: "inProgress" } };
   });
@@ -731,23 +734,30 @@ function historyMessage(item: ThreadItem): OllamaMessage[] {
   return [];
 }
 
-const userPrompt = Effect.fn("OllamaAgentClient.userPrompt")(function* (params: unknown) {
+const userPrompt = Effect.fn("OllamaAgentClient.userPrompt")(function* (
+  params: unknown,
+  fitImage: ImageFitter | null | undefined,
+) {
   const texts: string[] = [];
   const images: string[] = [];
+  const problems: string[] = [];
   for (const item of getArray(params, "input")) {
     if (!isRecord(item)) continue;
     if (item.type === "text" && isString(item.text)) texts.push(item.text);
     if (item.type === "mention" && isString(item.path)) texts.push(`Attached local file: ${item.path}`);
     if (item.type === "localImage" && isString(item.path)) {
-      const path = item.path;
-      const bytes = yield* Effect.tryPromise({ try: () => readFile(path), catch: providerFailure });
-      images.push(bytes.toString("base64"));
+      const prepared = yield* prepareImageFile(item.path, "ollama", fitImage);
+      if (prepared.kind === "image") images.push(prepared.image.base64);
+      else {
+        problems.push(prepared.message);
+        texts.push(prepared.message);
+      }
     }
   }
   const text = texts.join("\n\n");
   if (!text && images.length === 0)
     return yield* providerFailure(new Error(sourceText("error.provider.ollamaEmptyInput")));
-  return { text, images };
+  return { text, images, problems };
 });
 
 function ollamaToolSet(namespaces: readonly DynamicToolNamespace[]): OllamaToolSet {

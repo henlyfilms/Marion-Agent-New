@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile, rm, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import {
   type ClientSideConnection,
   type ContentBlock,
@@ -57,7 +57,9 @@ import {
   SESSION_RELOAD_NOTE,
   withoutTurnContext,
 } from "./agent/developer-instructions";
+import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
 import type { GeneratedMediaKind } from "./agent/image-generation";
+import { acpImageTarget, type ImageTarget } from "./agent/image-limits";
 import type { ImageFitter } from "./agent/image-reader";
 import { acpPlanSteps, PLAN_UPDATED_METHOD } from "./agent/plan-updates";
 import { elicitationFieldQuestions, elicitationValue } from "./agent/prompts";
@@ -158,8 +160,6 @@ const ACP_HISTORY_REPLAY_QUEUE_LIMIT = 256;
 const ACP_PROMPT_AUDIO_BASE64_BYTES = 19 * 1024 * 1024;
 
 const ACP_PROMPT_MEDIA_BASE64_BYTES = 24 * 1024 * 1024;
-
-const ACP_PROMPT_IMAGE_FIT_BYTES = 1024 * 1024;
 
 const ACP_TURN_STALL_MS = 5 * 60_000;
 const ACP_SYSTEM_SLEEP_CREDIT_MS = 60_000;
@@ -1392,10 +1392,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const byPrompt = this.#steersByPrompt;
         if (!steer && !byPrompt) return yield* providerFailure(new Error(sourceText("error.backend.steerUnsupported")));
         const threadId = yield* providerSync(() => requiredString(params, "threadId"));
-        const blocks = yield* promptBlocksEffect(params, this.#promptMedia);
+        const { blocks, problems } = yield* promptBlocksEffect(params, this.#promptMedia);
         const thread = this.#threads.get(threadId);
         const turn = thread?.activeTurn;
         if (!thread || !turn) return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
+        for (const problem of problems) this.emit("notification", imageProblemWarning(threadId, turn.id, problem));
         const turnChanged = () =>
           thread.activeTurn !== turn ||
           turn.id !== getString(params, "expectedTurnId") ||
@@ -1699,6 +1700,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return {
       acceptsAudio: this.#acceptsAudio,
       fitImage: this.options.fitImage,
+      imageTarget: acpImageTarget(this.provider),
       base64Bytes: this.#flavor.promptMediaBase64Bytes ?? ACP_PROMPT_MEDIA_BASE64_BYTES,
     };
   }
@@ -2607,7 +2609,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     yield* this.#applyTurnSettings(thread, params, true);
     this.#publishSessionSettings(thread);
     const turnId = getString(params, "clientTurnId") ?? getString(params, "clientUserMessageId") ?? randomUUID();
-    const blocks = yield* promptBlocksEffect(params, this.#promptMedia);
+    const { blocks, problems } = yield* promptBlocksEffect(params, this.#promptMedia);
     yield* providerSync(() => this.#requireServedModel(thread));
     thread.promptsSinceInstructions += 1;
     const first = blocks[0];
@@ -2633,6 +2635,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       unprompted: false,
       answerOptional: isRecord(params) && params.answerOptional === true,
     });
+    for (const problem of problems) this.emit("notification", imageProblemWarning(thread.id, turn.id, problem));
     turn.task = yield* Effect.forkIn(this.#consumePrompt(thread, turn, blocks, params), this.#scope, {
       startImmediately: true,
     });
@@ -5009,11 +5012,13 @@ export function isDynamicToolNamespace(value: unknown): value is DynamicToolName
 interface PromptMedia {
   acceptsAudio: boolean;
   fitImage: ImageFitter | null | undefined;
+  imageTarget: ImageTarget;
   base64Bytes: number;
 }
 
 const promptBlocksEffect = Effect.fn("AcpAgentClient.promptBlocks")(function* (params: unknown, media: PromptMedia) {
   const blocks: ContentBlock[] = [];
+  const problems: string[] = [];
   let audioBase64Bytes = 0;
   let mediaBase64Bytes = 0;
   let imagesFull = false;
@@ -5036,29 +5041,31 @@ const promptBlocksEffect = Effect.fn("AcpAgentClient.promptBlocks")(function* (p
     }
     if (item.type === "localImage" && isString(item.path)) {
       const path = item.path;
-      const image = imagesFull ? null : promptImage(yield* providerCall(() => readFile(path)), path, media.fitImage);
-      if (!image || mediaBase64Bytes + image.data.length > media.base64Bytes) {
+      const leaveAsFile = () => {
         imagesFull = true;
+        problems.push(sourceText("error.attachment.imageAsFile", { name: basename(path) }));
         blocks.push({ type: "text", text: `Attached local file: ${path}` });
+      };
+      if (imagesFull) {
+        leaveAsFile();
         continue;
       }
-      mediaBase64Bytes += image.data.length;
-      blocks.push({ type: "image", data: image.data, mimeType: image.mimeType, uri: path });
+      const prepared = yield* prepareImageFile(path, media.imageTarget, media.fitImage);
+      if (prepared.kind === "problem") {
+        problems.push(prepared.message);
+        blocks.push({ type: "text", text: prepared.message });
+        continue;
+      }
+      if (mediaBase64Bytes + prepared.image.base64.length > media.base64Bytes) {
+        leaveAsFile();
+        continue;
+      }
+      mediaBase64Bytes += prepared.image.base64.length;
+      blocks.push({ type: "image", data: prepared.image.base64, mimeType: prepared.image.mimeType, uri: path });
     }
   }
-  return blocks;
+  return { blocks, problems };
 });
-
-function promptImage(
-  bytes: Buffer,
-  path: string,
-  fitImage: ImageFitter | null | undefined,
-): { data: string; mimeType: string } {
-  const fitted = fitImage && bytes.length > ACP_PROMPT_IMAGE_FIT_BYTES ? fitImage(bytes) : null;
-  const dataUrl = fitted && typeof fitted === "object" ? /^data:([^;,]+);base64,(.*)$/su.exec(fitted.dataUrl) : null;
-  if (dataUrl?.[1] && dataUrl[2]) return { mimeType: dataUrl[1], data: dataUrl[2] };
-  return { data: bytes.toString("base64"), mimeType: attachmentMimeTypeForName(path) };
-}
 
 function permissionFilePaths(toolCall: RequestPermissionRequest["toolCall"], cwd: string | undefined): string[] {
   const paths = [

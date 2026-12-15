@@ -8,6 +8,8 @@ import { createMarionLogger } from "@marion/logging";
 import { Effect, Fiber, Result, Schema } from "effect";
 import { CodexReporterGuard, sandboxedTurnParams } from "./agent/codex-reporter-guard";
 import { isTurnContextBlock } from "./agent/developer-instructions";
+import { imageProblemWarning, prepareImageFile } from "./agent/image-fit";
+import type { ImageFitter } from "./agent/image-reader";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { REPORTER_BUILD_GUARD_REASON } from "./agent/reporter-build-guard";
 import { TurnContext } from "./agent/turn-context";
@@ -142,6 +144,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
+  readonly #fitImage: ImageFitter | null;
 
   constructor(
     executable: string,
@@ -150,8 +153,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     turnContext = new TurnContext(),
     configOverrides: readonly string[] = [],
     modelAddressVariable?: string,
+    fitImage: ImageFitter | null = null,
   ) {
     super();
+    this.#fitImage = fitImage;
     this.#turnContext = turnContext;
     this.#executable = executable;
     this.#requestTimeoutMs = requestTimeoutMs;
@@ -420,6 +425,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         return yield* Effect.fail(new ProviderClientOperationError({ cause: new ProviderSessionBusyError("Codex") }));
     }
     let counted = false;
+    const sent = method === "turn/start" || method === "turn/steer" ? yield* this.#fitInputImages(params) : params;
     return yield* Effect.callback<T, ProviderClientOperationError>((resume) => {
       if (THREAD_WORK_METHODS.has(method)) {
         this.#threadWork += 1;
@@ -440,7 +446,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         reject: (cause) => resume(Effect.fail(new ProviderClientOperationError({ cause }))),
       });
       try {
-        this.#write({ method, id, params: this.#wireParams(method, params) });
+        this.#write({ method, id, params: this.#wireParams(method, sent) });
         if (method === "turn/interrupt" && isRecord(params) && isString(params.threadId) && isString(params.turnId)) {
           this.#interruptedTurns.add(JSON.stringify([params.threadId, params.turnId]));
           this.#cancelToolRequests(params.threadId, params.turnId);
@@ -470,6 +476,31 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         }),
       ),
     );
+  });
+
+  readonly #fitInputImages = Effect.fn("CodexAppServer.fitInputImages")(function* (
+    this: CodexAppServerClient,
+    params: unknown,
+  ) {
+    if (!isRecord(params) || !Array.isArray(params.input)) return params;
+    if (!params.input.some((item) => isRecord(item) && item.type === "localImage")) return params;
+    const threadId = isString(params.threadId) ? params.threadId : null;
+    const turnId = isString(params.expectedTurnId) ? params.expectedTurnId : null;
+    const input: unknown[] = [];
+    for (const item of params.input) {
+      if (!isRecord(item) || item.type !== "localImage" || !isString(item.path)) {
+        input.push(item);
+        continue;
+      }
+      const prepared = yield* prepareImageFile(item.path, "codex", this.#fitImage);
+      if (prepared.kind === "image") {
+        input.push(prepared.image.changed ? { type: "image", url: prepared.image.dataUrl } : item);
+        continue;
+      }
+      input.push({ type: "text", text: prepared.message, text_elements: [] });
+      if (threadId) this.emit("notification", imageProblemWarning(threadId, turnId, prepared.message));
+    }
+    return { ...params, input };
   });
 
   notify(method: string, params: unknown = {}): void {

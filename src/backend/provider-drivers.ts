@@ -657,6 +657,7 @@ function piClient(
     ...piKeyProvider(provider, context),
     ...(context.providerStateDirectory ? { providerStateDirectory: context.providerStateDirectory } : {}),
     mcpServers: context.mcpServers,
+    fitImage: context.fitImage ?? null,
     ...(context.reportMcpDrops ? { reportMcpDrops: context.reportMcpDrops } : {}),
     ...(context.mcpToolRuntimes ? { mcpToolRuntimes: context.mcpToolRuntimes } : {}),
     ...(context.mcpEndpoint ? { mcpEndpoint: context.mcpEndpoint } : {}),
@@ -692,6 +693,7 @@ function piProfileClient(
   return new PiAgentClient(cli, {
     requestTimeoutMs: timeout,
     profileGeneration: true,
+    fitImage: context.fitImage ?? null,
     ...piKeyProvider(provider, context),
     ...(context.providerStateDirectory ? { providerStateDirectory: context.providerStateDirectory } : {}),
   });
@@ -705,6 +707,7 @@ function ollamaClient(timeout: number, context: ProviderClientContext, profileGe
     requestTimeoutMs: timeout,
     history: profileGeneration ? undefined : context.history?.("ollama"),
     profileGeneration,
+    fitImage: context.fitImage ?? null,
   });
 }
 
@@ -822,6 +825,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.codexTurnContext,
         overrides,
         overrides.length > 0 ? CODEX_ADDRESS_VARIABLE : undefined,
+        context.fitImage ?? null,
       );
     },
     authState: (account) => ({ kind: "chatgpt", email: account?.email ?? null }),

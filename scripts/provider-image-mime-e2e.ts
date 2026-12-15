@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sourceText } from "@marion/i18n/source";
 import { EXPECTED_SCHEMA_FINGERPRINT } from "@muse-code/sdk";
+import { imageFitter, sipsImageCodec } from "../src/backend/agent/image-fit";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MuseAgentClient } from "../src/backend/muse-client";
@@ -16,6 +17,8 @@ const out = resolve(import.meta.dirname, "../.marion-build/provider-image-mime-e
 const root = await mkdtemp(join(tmpdir(), "marion-image-mime-"));
 const consumers = ["acp", "muse", "pi"] as const;
 type Consumer = (typeof consumers)[number];
+const fitImage = imageFitter(sipsImageCodec());
+const convertedMimes = new Set(["image/avif"]);
 
 const fixtures = [
   {
@@ -345,6 +348,7 @@ try {
             apiKey: () => null,
             customProviders: () => [],
             mcpServers: () => [],
+            fitImage,
             customAgents: () => [
               { id: "image-fixture", name: "Image fixture", command: executable, args: [], env: [], usagePrompt: null },
             ],
@@ -354,7 +358,7 @@ try {
       } else if (consumer === "muse") {
         client = new MuseAgentClient(cli, { apiKey: () => null, env: {}, requestTimeoutMs: 15_000 });
       } else {
-        client = new PiAgentClient(cli, { requestTimeoutMs: 15_000, providerStateDirectory: root });
+        client = new PiAgentClient(cli, { requestTimeoutMs: 15_000, providerStateDirectory: root, fitImage });
       }
       client.start();
       const model = consumer === "acp" ? "image-fixture/default" : undefined;
@@ -389,11 +393,15 @@ try {
             const observedSize = isRecord(image) && typeof image.size === "number" ? image.size : null;
             const observedMime = getString(image, "mime");
             const observedSha256 = getString(image, "sha256");
+            const converted = consumer !== "muse" && convertedMimes.has(fixture.mime);
+            const expectedSha256 = converted ? (observedSha256 ?? "") : hash(bytes);
+            const expectedSize = converted ? (observedSize ?? 0) : bytes.length;
+            const expectedMime = converted ? "image/jpeg" : fixture.mime;
             result.cases.push({
               name: variant,
-              expectedMime: fixture.mime,
-              expectedSha256: hash(bytes),
-              expectedSize: bytes.length,
+              expectedMime,
+              expectedSha256,
+              expectedSize,
               observedMime,
               observedSha256,
               observedSize,
@@ -401,9 +409,10 @@ try {
               completed: true,
               passed:
                 images.length === 1 &&
-                observedMime === fixture.mime &&
-                observedSha256 === hash(bytes) &&
-                observedSize === bytes.length,
+                observedMime === expectedMime &&
+                observedSha256 === expectedSha256 &&
+                observedSize === expectedSize &&
+                (!converted || (observedSha256 !== hash(bytes) && (observedSize ?? 0) > 0)),
             });
           }
         }
