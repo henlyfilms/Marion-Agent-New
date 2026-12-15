@@ -720,6 +720,7 @@ export class HostEventsService implements HostEventsApi {
           ...(input.limitPolicy === undefined ? {} : { limitPolicy: input.limitPolicy }),
           ...(input.missedPolicy === undefined ? {} : { missedPolicy: input.missedPolicy }),
           ...(input.runIn === undefined ? {} : { runIn: input.runIn }),
+          ...(input.lowPriority === undefined ? {} : { lowPriority: input.lowPriority }),
         }),
       );
       if (existing && (existing.trigger.kind === "webhook") !== (trigger.kind === "webhook"))

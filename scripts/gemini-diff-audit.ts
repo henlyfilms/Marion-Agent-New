@@ -10,6 +10,9 @@ const DEFAULT_MODEL = "gemini-4-neon-high";
 const DEFAULT_MIN_REMAINING_PERCENT = 10;
 const AUDIT_TIMEOUT_MS = 45 * 60_000;
 const USAGE_TIMEOUT_MS = 60_000;
+const RESERVE_CHECK_TIMEOUT_MS = 10_000;
+const RESERVE_PAUSED_EXIT = 75;
+const MARION_AGY = resolve(import.meta.dirname, "..", "resources", "cli", "marion-agy");
 const DIFF_BUFFER_BYTES = 256 * 1024 * 1024;
 const READ_ONLY_COMMANDS = ["git log", "git show", "git diff", "git grep", "git blame", "grep", "ls", "wc", "head"];
 const READ_ONLY_SETTINGS = JSON.stringify({
@@ -88,6 +91,18 @@ function checkQuota(minimum: number): void {
   }
 }
 
+function checkReserve(ignore: boolean): void {
+  const check = spawnSync("sh", [MARION_AGY, "--check"], { encoding: "utf8", timeout: RESERVE_CHECK_TIMEOUT_MS });
+  const line = check.stdout.trim() || check.stderr.trim();
+  if (check.status === RESERVE_PAUSED_EXIT) {
+    if (!ignore) throw new Error(`${line} Wait for the reset, or run again with --ignore-reserve.`);
+    logger.warn(`${line} The audit runs anyway because of --ignore-reserve.`);
+    return;
+  }
+  if (check.status !== 0) throw new Error(`marion-agy --check failed (status ${String(check.status)}): ${line}`);
+  logger.info(line);
+}
+
 function git(args: readonly string[]): string {
   const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: DIFF_BUFFER_BYTES });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
@@ -119,6 +134,7 @@ function auditPrompt(options: AuditOptions, diffFile: string, statFile: string):
 }
 
 const options = readOptions();
+checkReserve(process.argv.includes("--ignore-reserve"));
 checkQuota(options.minRemainingPercent);
 
 const name = slug([options.phase, option("part") ?? ""].join(" "));

@@ -103,6 +103,7 @@ import {
   DEFAULT_CLAUDE_USER_SETUP,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
+  DEFAULT_GEMINI_RESERVE,
   DEFAULT_LINUX_COMPUTER_SETTINGS,
   DEFAULT_MACHINE_ALERT_SETTINGS,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
@@ -122,6 +123,7 @@ import {
   type FilePreview,
   type FullAccessPreference,
   folderInside,
+  type GeminiReserveSetting,
   hostAgentMemoryLimit,
   hostBrowsingMemory,
   hostMemoryReview,
@@ -131,6 +133,8 @@ import {
   isAgentMemoryLimit,
   isAgentSummary,
   isClaudeCompactWindowTokens,
+  isGeminiBatchKeyInput,
+  isGeminiReservePercent,
   isMemoryReviewInterval,
   isPromptCacheTtl,
   isSkillLearningMode,
@@ -487,6 +491,8 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
   let claudeUserSetup: ClaudeUserSetupSetting = { ...DEFAULT_CLAUDE_USER_SETUP };
   let cacheExpiryCompaction: CacheExpiryCompactionSetting = { ...DEFAULT_CACHE_EXPIRY_COMPACTION };
   let claudeCompactWindow: ClaudeCompactWindowSetting = { ...DEFAULT_CLAUDE_COMPACT_WINDOW };
+  let geminiReserve: GeminiReserveSetting = { ...DEFAULT_GEMINI_RESERVE };
+  let geminiBatchKeySaved = false;
   const providerVariables = new Map<
     ProviderEnvironmentProvider,
     { name: string; value: string; sensitive: boolean }[]
@@ -3779,6 +3785,18 @@ export function createMockMarion(options: MockMarionOptions = {}): MockMarionCon
         if (!isClaudeCompactWindowTokens(tokens)) throw new Error("Invalid Claude compaction size.");
         claudeCompactWindow = { tokens };
         return clone(claudeCompactWindow);
+      },
+      getGeminiReserve: async () => clone(geminiReserve),
+      setGeminiReserve: async (percent) => {
+        if (!isGeminiReservePercent(percent)) throw new Error("Invalid Gemini reserve.");
+        geminiReserve = { percent };
+        return clone(geminiReserve);
+      },
+      getGeminiBatchKey: async () => ({ saved: geminiBatchKeySaved }),
+      setGeminiBatchKey: async (key) => {
+        if (!isGeminiBatchKeyInput(key)) throw new Error("Invalid Gemini batch key.");
+        geminiBatchKeySaved = key !== null;
+        return { saved: geminiBatchKeySaved };
       },
       getProviderEnvironment: async (provider): Promise<ProviderEnvironment> => ({
         provider,

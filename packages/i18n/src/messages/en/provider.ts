@@ -363,6 +363,22 @@ export const messages = defineMessages("provider", {
   "provider.settings.compactWindowDefault": "Claude Code default",
   "provider.settings.compactWindowTokens": "{size} tokens",
   "provider.settings.compactWindowLoadFailed": "Could not load the compaction size.",
+  "provider.settings.quota": "Quota",
+  "provider.settings.geminiReserve": "Gemini reserve",
+  "provider.settings.geminiReserveDescription":
+    "When less Gemini quota than this is left, memory reviews, learning reviews and low-priority routines wait. Chats, bot messages and Builder work never wait.",
+  "provider.settings.geminiReserveOff": "Off",
+  "provider.settings.geminiReservePercent": "{percent}%",
+  "provider.settings.geminiReserveLoadFailed": "Could not load the Gemini reserve.",
+  "provider.settings.geminiBatchKey": "Batch script key",
+  "provider.settings.geminiBatchKeyDescription":
+    "Optional Gemini API key for batch scripts that bots start with marion-agy. Those scripts then use this key, not your Gemini plan quota.",
+  "provider.settings.geminiBatchKeyPlaceholder": "Paste a Gemini API key",
+  "provider.settings.geminiBatchKeySaved": "Saved",
+  "provider.settings.geminiBatchKeyNotSaved": "Not saved",
+  "provider.settings.geminiBatchKeySave": "Save",
+  "provider.settings.geminiBatchKeyRemove": "Remove",
+  "provider.settings.geminiBatchKeyLoadFailed": "Could not load the batch script key status.",
   "provider.settings.environment": "Environment",
   "provider.settings.environmentVariables": "Variables",
   "provider.settings.environmentDescription":

@@ -401,6 +401,7 @@ function ServerSettings() {
           hostPromptCacheTtl={{}}
           claudeUserSetup={{}}
           claudeCompactWindow={{}}
+          geminiQuota={{}}
           providerEnvironment={{}}
           hostModelVisibility={{}}
           agentDefaults={{ listAgents: () => appPort().agent.listAgents(server().id) }}

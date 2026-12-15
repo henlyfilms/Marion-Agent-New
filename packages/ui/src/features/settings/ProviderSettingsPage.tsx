@@ -122,6 +122,7 @@ import { toast } from "../../toast";
 import { AccountUsageWindowList } from "../account/AccountUsageDetails";
 import type { AccountUsageProviderRow, AccountUsageWindowRow } from "../account/account-usage-view";
 import { providerUpdateAvailable, providerVersionLabel } from "../provider-updates/provider-update";
+import { GeminiQuotaSection, type ProviderGeminiBatchKey, type ProviderGeminiReserve } from "./GeminiQuotaSections";
 import { DangerZone, DetailHeader, type IntegrationStatus } from "./IntegrationLayout";
 import { type KeyDialogText, OpenCodeKeyDialog, type ProviderKeyApi } from "./OpenCodeKeyDialog";
 
@@ -205,6 +206,8 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   promptCache?: ProviderPromptCache | undefined;
   claudeUserSetup?: ProviderClaudeUserSetup | undefined;
   claudeCompactWindow?: ProviderClaudeCompactWindow | undefined;
+  geminiReserve?: ProviderGeminiReserve | undefined;
+  geminiBatchKey?: ProviderGeminiBatchKey | undefined;
   environment?: ((provider: AgentProviderId) => ProviderEnvironmentControl | undefined) | undefined;
   modelVisibility?: ((provider: AgentProviderId) => ProviderModelVisibilityControl) | undefined;
   openCodeShown?: { value: boolean; onChange: (shown: boolean) => void } | undefined;
@@ -671,6 +674,14 @@ function ProviderPage(props: PageProps) {
           {(compaction) => (
             <CompactWindowSection compaction={compaction()} disabled={props.disabled} menuMount={props.menuMount} />
           )}
+        </Show>
+        <Show when={props.option.id === "antigravity" && (props.geminiReserve || props.geminiBatchKey)}>
+          <GeminiQuotaSection
+            reserve={props.geminiReserve}
+            batchKey={props.geminiBatchKey}
+            disabled={props.disabled}
+            menuMount={props.menuMount}
+          />
         </Show>
         <Show when={props.option.id === "claude" && props.claudeUserSetup}>
           {(setup) => <ClaudeUserSetupSection setup={setup()} disabled={props.disabled} />}

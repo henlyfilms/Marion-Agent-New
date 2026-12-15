@@ -42,6 +42,8 @@ import {
   MARION_LIFE_MCP_SERVER_ID,
   PHONE_ACCESS_HTTPS_PORT,
   PHONE_ACCESS_LOCAL_PORT,
+  QUOTA_FLOOR_FILE_ENV,
+  QUOTA_FLOOR_STATE_FILE,
 } from "@marion/contracts/ipc";
 import { isValidSemver } from "@marion/contracts/release-version";
 import { localeDirection } from "@marion/i18n";
@@ -73,6 +75,7 @@ import {
 } from "../backend/agent/coder-relay-rules";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
+import { QuotaFloorGuard } from "../backend/agent/quota-floor-guard";
 import { ToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
@@ -215,6 +218,12 @@ import {
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
 import { FULL_ACCESS_PREFERENCE_FILE, FullAccessPreferenceStore } from "./full-access-preference-store";
+import { type GeminiBatchKeyControl, geminiBatchKeyControl } from "./gemini-batch-key";
+import {
+  createGeminiReservePreferenceStore,
+  type GeminiReserveControl,
+  geminiReserveControl,
+} from "./gemini-reserve-preference-store";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
 import { GitHubConnectorStore } from "./github-connector-store";
@@ -475,6 +484,7 @@ const CLAUDE_USER_SETUP_PREFERENCE_FILE = "marion-claude-user-setup-v1.json";
 const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "marion-cache-expiry-compaction-v1.json";
 const CRM_PREFERENCE_FILE = "marion-crm-v1.json";
 const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "marion-claude-compact-window-v1.json";
+const GEMINI_RESERVE_PREFERENCE_FILE = "marion-gemini-reserve-v1.json";
 const PROVIDER_ENVIRONMENT_PREFERENCE_FILE = "marion-provider-environment-v1.json";
 const MODEL_VISIBILITY_PREFERENCE_FILE = "marion-model-visibility-v1.json";
 const EXTERNAL_LINK_PREFERENCE_FILE = "marion-external-link-preference-v1.json";
@@ -562,6 +572,7 @@ const TEARDOWN_ORDER = {
   nearWallet: 107.6,
   automation: 108,
   storageUsage: 109,
+  quotaFloor: 109.5,
   service: 110,
   processLauncher: 110.25,
   cuaDriver: 110.5,
@@ -661,6 +672,8 @@ export interface ApplicationServices {
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
   claudeCompactWindow: ClaudeCompactWindowControl;
+  geminiReserve: GeminiReserveControl;
+  geminiBatchKey: GeminiBatchKeyControl;
   providerEnvironment: ProviderEnvironmentControl;
   modelVisibility: ModelVisibility;
   externalLinkPreference: ExternalLinkPreferenceStore;
@@ -1109,6 +1122,9 @@ export async function createApplicationServices({
   const claudeCompactWindow = createClaudeCompactWindowPreferenceStore(
     join(app.getPath("userData"), CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE),
   );
+  const geminiReserve = createGeminiReservePreferenceStore(
+    join(app.getPath("userData"), GEMINI_RESERVE_PREFERENCE_FILE),
+  );
   const providerEnvironment = createProviderEnvironmentPreferenceStore(
     join(app.getPath("userData"), PROVIDER_ENVIRONMENT_PREFERENCE_FILE),
   );
@@ -1145,6 +1161,7 @@ export async function createApplicationServices({
       cacheExpiryCompaction.load(),
       crmPreference.load(),
       claudeCompactWindow.load(),
+      geminiReserve.load(),
       providerEnvironment.load(),
       externalLinkPreference.load(),
       appBehavior.load(),
@@ -1771,6 +1788,13 @@ export async function createApplicationServices({
   });
   localMemory.start();
   teardown.push(TEARDOWN_ORDER.localMemory, "the memory monitor", () => Effect.runPromise(localMemory.stop()));
+  const quotaFloorFile = join(app.getPath("userData"), QUOTA_FLOOR_STATE_FILE);
+  const quotaFloor = new QuotaFloorGuard({
+    reservePercent: () => geminiReserve.get().percent,
+    stateFile: quotaFloorFile,
+  });
+  teardown.push(TEARDOWN_ORDER.quotaFloor, "the Gemini quota floor", () => quotaFloor.dispose());
+  const geminiBatchKey = geminiBatchKeyControl(providerCredentials);
   const service: AgentService = new AgentService({
     store,
     mailbox,
@@ -1906,6 +1930,8 @@ export async function createApplicationServices({
       agentEnvironment: (inherited, gitConfig) => ({
         ...agentDisplayEnvironment(process.platform),
         ...githubConnector.agentEnvironment(inherited, gitConfig),
+        [QUOTA_FLOOR_FILE_ENV]: quotaFloorFile,
+        ...geminiBatchKey.environment(),
       }),
     },
     computerUseMcpServer: () => cuaDriver.mcpServerForProviders(),
@@ -1948,6 +1974,7 @@ export async function createApplicationServices({
     busyMessageMode: () => busyMessageMode.get().mode,
     agentMemoryLimit: () => agentMemoryLimit.get().limit,
     memoryReviewInterval: () => memoryReview.get().interval,
+    quotaFloor,
     skillLearning: () => skillLearning.get().mode,
     userBrowsing: {
       pending: (agentId) => (browsingMemory.get().enabled ? userBrowsing.pending(agentId) : Effect.succeed([])),
@@ -2025,6 +2052,7 @@ export async function createApplicationServices({
   const claudeCompactWindowSetting = claudeCompactWindowControl(claudeCompactWindow, () =>
     service.notifyProviderSettingsChanged(),
   );
+  const geminiReserveSetting = geminiReserveControl(geminiReserve, () => quotaFloor.reserveChanged());
   const modelVisibility = new ModelVisibility({
     path: join(app.getPath("userData"), MODEL_VISIBILITY_PREFERENCE_FILE),
     catalog: modelReleaseCatalog,
@@ -3264,6 +3292,8 @@ export async function createApplicationServices({
     claudeUserSetup: claudeUserSetupSetting,
     cacheExpiryCompaction: cacheExpiryCompactionSetting,
     claudeCompactWindow: claudeCompactWindowSetting,
+    geminiReserve: geminiReserveSetting,
+    geminiBatchKey,
     providerEnvironment: providerEnvironmentSetting,
     modelVisibility,
     externalLinkPreference,

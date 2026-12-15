@@ -276,6 +276,7 @@
     "./features/settings/ProfileActivity": "./src/features/settings/ProfileActivity.tsx",
     "./features/settings/ProfileEditDialog": "./src/features/settings/ProfileEditDialog.tsx",
     "./features/settings/ProfileShareDialog": "./src/features/settings/ProfileShareDialog.tsx",
+    "./features/settings/GeminiQuotaSections": "./src/features/settings/GeminiQuotaSections.tsx",
     "./features/settings/ProviderSettingsPage": "./src/features/settings/ProviderSettingsPage.tsx",
     "./features/settings/BackgroundProcessesSection": "./src/features/settings/BackgroundProcessesSection.tsx",
     "./features/settings/MacPermissionsHealth": "./src/features/settings/MacPermissionsHealth.tsx",

@@ -49,6 +49,7 @@ import type {
 } from "../settings/provider-claude-compact-window";
 import type { HostClaudeUserSetupOptions, ProviderClaudeUserSetupSource } from "../settings/provider-claude-user-setup";
 import type { HostProviderEnvironmentOptions, ProviderEnvironmentSource } from "../settings/provider-environment";
+import type { HostGeminiQuotaOptions, ProviderGeminiQuotaSource } from "../settings/provider-gemini-quota";
 import type { HostModelVisibilityOptions, ProviderModelVisibilitySource } from "../settings/provider-model-visibility";
 import type { HostPromptCacheTtlOptions, ProviderPromptCacheSource } from "../settings/provider-prompt-cache";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
@@ -100,6 +101,7 @@ export interface ServerSettingsModalProps {
   hostPromptCacheTtl?: HostPromptCacheTtlOptions | undefined;
   claudeUserSetup?: HostClaudeUserSetupOptions | undefined;
   claudeCompactWindow?: HostClaudeCompactWindowOptions | undefined;
+  geminiQuota?: HostGeminiQuotaOptions | undefined;
   providerEnvironment?: HostProviderEnvironmentOptions | undefined;
   hostModelVisibility?: HostModelVisibilityOptions | undefined;
   agentDefaults?: ServerAgentDefaultsOptions | undefined;
@@ -248,6 +250,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     const options = props.claudeCompactWindow;
     if (!options || !actionsAvailable() || props.server === undefined) return undefined;
     return { ...options, serverId: props.server.id };
+  }
+  function geminiQuotaSource(): ProviderGeminiQuotaSource | undefined {
+    const options = props.geminiQuota;
+    if (!options || !actionsAvailable() || props.server === undefined) return undefined;
+    return { ...options, serverId: props.server.id, batchKey: local() };
   }
   function providerEnvironmentSource(): ProviderEnvironmentSource | undefined {
     const options = props.providerEnvironment;
@@ -676,6 +683,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   promptCache={promptCacheSource()}
                   claudeUserSetup={claudeUserSetupSource()}
                   claudeCompactWindow={claudeCompactWindowSource()}
+                  geminiQuota={geminiQuotaSource()}
                   providerEnvironment={providerEnvironmentSource()}
                   modelVisibility={modelVisibilitySource()}
                 />

@@ -346,6 +346,7 @@ import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } f
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
 import { decideQuotaFallback, type QuotaFallbackDecision, quotaFallbackCandidates } from "./agent/quota-fallback";
+import type { QuotaFloorGuard } from "./agent/quota-floor-guard";
 import { QuotaReservations, type QuotaScope } from "./agent/quota-reservations";
 import { burstSender, ReplyBursts } from "./agent/reply-bursts";
 import {
@@ -445,6 +446,7 @@ import { NO_PROVIDER_CREDENTIALS, type ProviderClientContext, requireProviderDri
 import { providerHistoryPersistence } from "./provider-history-persistence";
 import { recordAgentRestartActivity } from "./restart-activity";
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
+import { ROUTINE_PRIORITY_FILE, RoutinePriorityStore } from "./routine-priority-store";
 import { RoutineRecords } from "./routine-records";
 import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
@@ -572,6 +574,7 @@ export interface AgentServiceOptions {
   responseStyle?: () => ResponseStyle;
   agentMemoryLimit?: () => number;
   memoryReviewInterval?: () => number;
+  quotaFloor?: QuotaFloorGuard | undefined;
   timezone?: () => string;
   chosenTimezone?: () => string | null;
   extraRoutineSources?: () => Iterable<RoutineDueSource>;
@@ -672,6 +675,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #tables: AgentTables | null;
   readonly #routines: RoutineScheduler;
   readonly #routineTimer: RoutineTimer;
+  readonly #quotaFloor: QuotaFloorGuard | null;
   readonly #channelRoutines: ChannelRoutineScheduler;
   readonly #channelRequestReturns: ChannelRequestReturns;
   readonly routineRecords: RoutineRecords;
@@ -899,6 +903,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       committed: (agentId, turnId, changes) => this.#learningCommitted(agentId, turnId, changes),
     });
     this.#learning = this.#createLearning(options);
+    this.#quotaFloor = options.quotaFloor ?? null;
     const reviewSkills = options.reviewSkills;
     const reviewSkillsFull = options.reviewSkillsFull;
     const skillLearner = options.skillLearner;
@@ -954,6 +959,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.memoryReviewInterval ? { interval: options.memoryReviewInterval } : {}),
       cursors: new MemoryReviewCursors(join(store.database.userDataPath, "memory-review-cursors.json")),
       learning: this.#learning ?? undefined,
+      quotaHeld: (agent) => this.#quotaFloor?.holds(agent.provider, agent.model) === true,
     });
     this.#routineTimer = new RoutineTimer(
       () => [this.#routines, this.#channelRoutines, ...(options.extraRoutineSources?.() ?? [])],
@@ -978,6 +984,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       waits: this.#waits,
       ...(options.timezone ? { timezone: options.timezone } : {}),
       webhookRoutines: options.webhookRoutines,
+      priorities: new RoutinePriorityStore(join(store.database.userDataPath, ROUTINE_PRIORITY_FILE)),
       store,
       mailbox,
       conversation: this.#conversation,
@@ -997,6 +1004,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
         isRunning: () => this.#initialized && !this.#stopping,
         usageLimited: (agentId) => !this.#usageLimits.mayDrain(agentId) && this.#waitsForLimit(agentId),
+        quotaHeld: (agentId) => {
+          const agent = this.#store.get(agentId);
+          return agent !== undefined && this.#quotaFloor?.holds(agent.provider, agent.model) === true;
+        },
         ownerMessageAt: () => this.#ownerMessageAt,
         routineThread: (agentId, routineId, routineName) => this.#tasks.routineThread(agentId, routineId, routineName),
         waitThread: (agentId, taskId) => this.#tasks.waitThread(agentId, taskId),
@@ -1016,6 +1027,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
       },
     });
+    this.#quotaFloor?.subscribe(() => this.#quotaFloorChanged());
     this.#providers = new ProviderRuntime({
       offProviders: options.offProviders ?? [],
       ...(options.providerAccounts ? { accounts: options.providerAccounts } : {}),
@@ -2528,6 +2540,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       fullAccess: ownerFullAccess,
       ...(learning.changed ? { changed: learning.changed } : {}),
     });
+  }
+
+  #quotaFloorChanged(): void {
+    if (this.#stopping) return;
+    this.#routines.quotaFloorChanged();
+    Effect.runFork(
+      this.#memoryReview
+        .retryWaiting()
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() =>
+              logger.warn("Could not start the memory reviews that waited for quota.", { error: cause }),
+            ),
+          ),
+        ),
+    );
   }
 
   #learningConnection(): DatabaseSync {
@@ -8742,7 +8770,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #emit(event: AgentEvent, memberId?: string): void {
     recordAgentRestartActivity(event);
-    if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
+    if (event.type === "usage-changed") {
+      for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
+      this.#quotaFloor?.observe(event.usage);
+    }
     this.#liveVoice?.observe(event);
     if (event.type === "turn-started") this.#steerAfterTurnStart(event.agentId, event.threadId);
     if (this.channels?.event(event) || this.#tasks?.event(event)) return;

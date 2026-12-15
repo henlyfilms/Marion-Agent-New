@@ -462,6 +462,7 @@ import type {
   StopBuilderRunsInput,
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
+import type { GeminiBatchKeyStatus, GeminiReserveSetting } from "./ipc-quota-floor";
 import type { HostRemoteChatContent, RemoteChatContentChange } from "./ipc-remote-chat-content";
 import type {
   CreateRoutineInput,
@@ -1070,6 +1071,12 @@ export const IPC_ENDPOINTS = {
     ),
     setClaudeCompactWindow: scopedRequest<number | null, ClaudeCompactWindowSetting, "required">()(
       "host-admin:set-claude-compact-window",
+    ),
+    getGeminiReserve: scopedQuery<GeminiReserveSetting, "required">()("host-admin:get-gemini-reserve"),
+    setGeminiReserve: scopedRequest<number, GeminiReserveSetting, "required">()("host-admin:set-gemini-reserve"),
+    getGeminiBatchKey: scopedQuery<GeminiBatchKeyStatus, "required">()("host-admin:get-gemini-batch-key"),
+    setGeminiBatchKey: scopedRequest<string | null, GeminiBatchKeyStatus, "required">()(
+      "host-admin:set-gemini-batch-key",
     ),
     getProviderEnvironment: scopedRequest<ProviderEnvironmentProvider, ProviderEnvironment, "required">()(
       "host-admin:get-provider-environment",

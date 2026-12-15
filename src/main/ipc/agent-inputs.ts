@@ -331,6 +331,7 @@ export function parseCreateRoutine(value: unknown): CreateRoutineInput {
     ...optionalLimitPolicy(value.limitPolicy),
     ...optionalMissedPolicy(value.missedPolicy),
     ...optionalRunPlace(value.runIn),
+    ...optionalLowPriority(value.lowPriority),
   };
 }
 
@@ -354,6 +355,7 @@ export function parseUpdateRoutine(value: unknown): UpdateRoutineInput {
     optionalLimitPolicy(value.limitPolicy),
     optionalMissedPolicy(value.missedPolicy),
     optionalRunPlace(value.runIn),
+    optionalLowPriority(value.lowPriority),
   );
   if (Object.keys(parsed).length === 2) throw new Error("A routine update is required.");
   return parsed;
@@ -375,6 +377,12 @@ function optionalRunPlace(value: unknown): { runIn?: RoutineRunPlace } {
   if (value === undefined) return {};
   if (!isOneOf(ROUTINE_RUN_PLACES, value)) throw new Error("Invalid routine run place.");
   return { runIn: value };
+}
+
+function optionalLowPriority(value: unknown): { lowPriority?: boolean } {
+  if (value === undefined) return {};
+  if (!isBoolean(value)) throw new Error("lowPriority must be a boolean.");
+  return { lowPriority: value };
 }
 
 export function parseDeleteRoutine(value: unknown): DeleteRoutineInput {

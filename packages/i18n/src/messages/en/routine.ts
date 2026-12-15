@@ -363,6 +363,10 @@ export const messages = defineMessages("routine", {
   "routine.settings.missedPolicy.runOnce": "Run once when Marion Agent opens",
   "routine.settings.runInThread": "Run in a separate thread",
   "routine.settings.runInSaveFailed": "The routine is saved, but its separate thread setting is not. Try again.",
+  "routine.settings.lowPriority": "Low priority",
+  "routine.settings.lowPriorityDescription":
+    "On a Gemini bot, this routine waits while Gemini quota is below the reserve. It runs once when quota is back.",
+  "routine.settings.waitsForQuota": "Waits for Gemini quota",
   "routine.settings.discardTitle": "Discard changes?",
   "routine.settings.discardDescription": "Your unsaved changes to this routine will be lost.",
   "routine.settings.discardConfirm": "Discard changes",

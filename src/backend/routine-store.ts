@@ -139,6 +139,7 @@ export interface RoutineRecordInput {
   limitPolicy?: RoutineLimitPolicy;
   missedPolicy?: RoutineMissedPolicy;
   runIn?: RoutineRunPlace;
+  lowPriority?: boolean;
   trigger:
     | { kind: "schedule"; schedule: RoutineSchedule }
     | { kind: "webhook"; eventType: string | null; filters: EventFilter[]; secretCiphertext: string | null };
@@ -697,19 +698,26 @@ export class RoutineStore {
       .filter((due) => !excludedOwnerIds.has(due.routine.ownerId));
   }
 
-  nextDueAt(excludedOwnerIds: ReadonlySet<string> = new Set()): string | null {
+  nextDueAt(
+    excludedOwnerIds: ReadonlySet<string> = new Set(),
+    excludedRoutineIds: ReadonlySet<string> = new Set(),
+  ): string | null {
     const { triggerTable, routineTable, ownerColumn } = this.tables;
     const row = databaseRows(
       this.database.connection
         .prepare(
-          `SELECT trigger.next_run_at, routine.${ownerColumn}
+          `SELECT trigger.next_run_at, routine.routine_id, routine.${ownerColumn}
            FROM ${triggerTable} trigger
            JOIN ${routineTable} routine ON routine.routine_id = trigger.routine_id
            WHERE routine.active = 1
            ORDER BY trigger.next_run_at, trigger.trigger_id`,
         )
         .all(),
-    ).find((candidate) => !excludedOwnerIds.has(requiredStringColumn(candidate, ownerColumn)));
+    ).find(
+      (candidate) =>
+        !excludedOwnerIds.has(requiredStringColumn(candidate, ownerColumn)) &&
+        !excludedRoutineIds.has(requiredStringColumn(candidate, "routine_id")),
+    );
     return row && isString(row.next_run_at) ? row.next_run_at : null;
   }
 

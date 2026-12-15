@@ -1,0 +1,105 @@
+#!/bin/sh
+set -u
+
+EXIT_PAUSED=75
+STALE_SECONDS=1800
+
+state_file() {
+  if [ -n "${MARION_QUOTA_FLOOR_FILE:-}" ]; then
+    printf '%s\n' "$MARION_QUOTA_FLOOR_FILE"
+  else
+    printf '%s\n' "$HOME/Library/Application Support/Marion Agent Next/quota-floor.json"
+  fi
+}
+
+json_string() {
+  sed -n "s/.*\"$1\":\"\\([^\"]*\\)\".*/\\1/p" "$2" | head -n 1
+}
+
+json_number() {
+  sed -n "s/.*\"$1\":\\([0-9][0-9.]*\\).*/\\1/p" "$2" | head -n 1
+}
+
+iso_seconds() {
+  stamp=$(printf '%s' "$1" | sed 's/\.[0-9]*Z$//; s/Z$//')
+  date -j -u -f "%Y-%m-%dT%H:%M:%S" "$stamp" +%s 2>/dev/null ||
+    date -u -d "${stamp}Z" +%s 2>/dev/null ||
+    printf '\n'
+}
+
+check_reserve() {
+  if [ -n "${MARION_GEMINI_BATCH_API_KEY:-}" ]; then
+    CHECK_LINE="marion-agy: allowed: the Gemini batch script key is in use, so the reserve does not apply."
+    return 0
+  fi
+  file=$(state_file)
+  if [ ! -r "$file" ]; then
+    CHECK_LINE="marion-agy: allowed (warning): Marion Agent has no Gemini quota state at $file."
+    return 0
+  fi
+  state=$(json_string state "$file")
+  updated=$(json_string updatedAt "$file")
+  now=$(date -u +%s)
+  updated_seconds=$(iso_seconds "$updated")
+  if [ -z "$state" ] || [ -z "$updated_seconds" ]; then
+    CHECK_LINE="marion-agy: allowed (warning): the Gemini quota state at $file is not readable."
+    return 0
+  fi
+  if [ $((now - updated_seconds)) -gt "$STALE_SECONDS" ]; then
+    CHECK_LINE="marion-agy: allowed (warning): the Gemini quota state is older than 30 minutes ($updated)."
+    return 0
+  fi
+  remaining=$(json_number remainingPercent "$file")
+  reserve=$(json_number reservePercent "$file")
+  case "$state" in
+    paused)
+      resets=$(json_string resetsAt "$file")
+      if [ -n "$resets" ]; then
+        resets_seconds=$(iso_seconds "$resets")
+        if [ -n "$resets_seconds" ] && [ "$resets_seconds" -le "$now" ]; then
+          CHECK_LINE="marion-agy: allowed: the Gemini quota window reset at $resets."
+          return 0
+        fi
+        CHECK_LINE="marion-agy: paused: Gemini quota is at ${remaining}%, below the ${reserve}% reserve. It resets at $resets."
+      else
+        CHECK_LINE="marion-agy: paused: Gemini quota is at ${remaining}%, below the ${reserve}% reserve."
+      fi
+      return "$EXIT_PAUSED"
+      ;;
+    allowed)
+      CHECK_LINE="marion-agy: allowed: Gemini quota is at ${remaining}%, the reserve is ${reserve}%."
+      ;;
+    off)
+      CHECK_LINE="marion-agy: allowed: the Gemini reserve is off."
+      ;;
+    *)
+      CHECK_LINE="marion-agy: allowed: Marion Agent does not know the Gemini quota yet."
+      ;;
+  esac
+  return 0
+}
+
+CHECK_LINE=""
+if [ "${1:-}" = "--check" ]; then
+  check_reserve
+  status=$?
+  printf '%s\n' "$CHECK_LINE"
+  exit "$status"
+fi
+
+check_reserve
+status=$?
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' "$CHECK_LINE" >&2
+  exit "$status"
+fi
+case "$CHECK_LINE" in
+  *"(warning)"*) printf '%s\n' "$CHECK_LINE" >&2 ;;
+esac
+
+if [ -n "${MARION_GEMINI_BATCH_API_KEY:-}" ]; then
+  GEMINI_API_KEY=$MARION_GEMINI_BATCH_API_KEY
+  export GEMINI_API_KEY
+  unset MARION_GEMINI_BATCH_API_KEY
+fi
+exec "${MARION_AGY_BIN:-agy}" "$@"

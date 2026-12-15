@@ -1641,6 +1641,53 @@ minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-A
 SDK and the Codex app-server do not give Marion Agent that header, so the gate uses only the doubling.
 `scripts/usage-read-pacing-e2e.ts` checks the gate with a fake Codex.
 
+### Gemini quota floor
+
+Background work must not use up the Gemini quota that the owner needs for chats. The owner sets
+**Gemini reserve** in Settings, on the Gemini (Antigravity) provider page: 0 to 50 %, default 15 %,
+0 is off. The value is in `marion-gemini-reserve-v1.json` in the user data folder.
+
+`QuotaFloorGuard` (`src/backend/agent/quota-floor-guard.ts`) reads no usage itself. It keeps the last
+Gemini limit from each `usage-changed` event, so it adds no polling. The pure rule is in
+`src/backend/agent/quota-floor.ts`: the remaining quota is the smallest remaining percent of the
+windows of the bot's model (a window that has reset counts as full). Below the reserve, the guard
+pauses. When no Gemini usage is known, nothing pauses, and the guard logs this once. While it pauses,
+one timer waits for the reset time of the binding window.
+
+Only low-priority work on a bot whose provider is Gemini waits:
+
+- Memory reviews and Learning reviews (`MemoryReview`). A held review stays queued with its trigger
+  and starts when the guard releases. "Learn now" from the owner does not wait.
+- Routines that the owner marks **Low priority** in the routine editor. A due run stays due: the
+  scheduler skips it and leaves `next_run_at` unchanged, and the timer does not count it. When the
+  quota is back, the run starts once; missed occurrences collapse into that one run. The routine row
+  shows "Waits for Gemini quota". The flag is in `routine-priorities.json` in the user data folder,
+  not in SQLite, so no migration is necessary. A deleted routine is removed from that file. A routine
+  export, a duplicate and an instance transfer do not copy the flag.
+
+Chats, messages between bots, Builder work, normal routines and "Run now" never wait.
+
+Scripts check the same state without Bun. The guard writes `quota-floor.json` (state, remaining
+percent, reserve, reset time, time of the usage reading) atomically in the user data folder. Each bot
+gets its path in `MARION_QUOTA_FLOOR_FILE`. `resources/cli/marion-agy` (POSIX sh, shipped in the app's
+`cli` folder) reads it:
+
+- `marion-agy --check` writes one line and exits 0 when the work can run, and 75 when it waits.
+- `marion-agy <agy arguments>` checks, then starts `agy` with the same arguments (`MARION_AGY_BIN`
+  changes the command).
+- A missing file, or a file older than 30 minutes, means allowed with a warning line.
+
+`scripts/gemini-diff-audit.ts` runs the check first; `--ignore-reserve` runs the audit anyway.
+
+The owner can also save an optional **Batch script key** (a Gemini API key) on the same page. It is
+off by default. It is kept encrypted in the provider key file, is never logged, and the renderer gets
+only "saved: yes or no". Marion Agent puts it in `MARION_GEMINI_BATCH_API_KEY` in the environment of
+the bots' tools only. `marion-agy` never reads it from disk: when the variable is set, it skips the
+reserve check and starts `agy` with `GEMINI_API_KEY` set to the key. Limit: a script that Marion Agent
+did not start (for example from cron or a terminal) does not get the key, and uses the plan quota with
+the reserve check. `scripts/quota-floor-e2e.ts` checks the guard, the routine and review holds, and the
+script exit codes with a fake Gemini.
+
 ### How many accounts a provider keeps
 
 A provider keeps up to 20 accounts, the default account included (`MAX_PROVIDER_ACCOUNTS`).

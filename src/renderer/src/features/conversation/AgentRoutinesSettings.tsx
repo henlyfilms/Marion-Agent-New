@@ -95,6 +95,7 @@ interface RoutineDraft {
   limitPolicy: RoutineLimitPolicy;
   missedPolicy: RoutineMissedPolicy;
   runIn: RoutineRunPlace;
+  lowPriority: boolean;
   triggerKind: "schedule" | "webhook";
   eventType: string;
   eventFilters: EventFilterDraft[];
@@ -344,6 +345,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
             ? (routine.missedPolicy ?? "skip")
             : current.missedPolicy,
         runIn: current.runIn === (base.runIn ?? "chat") ? (routine.runIn ?? "chat") : current.runIn,
+        lowPriority:
+          current.lowPriority === (base.lowPriority ?? false) ? (routine.lowPriority ?? false) : current.lowPriority,
         ...(triggerEdited || scheduleEdited || webhookEdited ? {} : triggerDraftOf(routine)),
       };
     });
@@ -363,6 +366,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       limitPolicy: routine.limitPolicy ?? "wait",
       missedPolicy: routine.missedPolicy ?? "skip",
       runIn: routine.runIn ?? "chat",
+      lowPriority: routine.lowPriority ?? false,
       ...triggerDraftOf(routine),
     });
     resetWebhookState();
@@ -387,6 +391,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       limitPolicy: "wait",
       missedPolicy: "skip",
       runIn: "chat",
+      lowPriority: false,
       triggerKind: "schedule",
       eventType: "",
       eventFilters: [],
@@ -522,6 +527,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         missedPolicy: current.missedPolicy,
         ...(props.port.runIn && current.runIn !== ((current.id ? draftBase?.runIn : undefined) ?? "chat")
           ? { runIn: current.runIn }
+          : {}),
+        ...(props.port.lowPriority &&
+        current.lowPriority !== ((current.id ? draftBase?.lowPriority : undefined) ?? false)
+          ? { lowPriority: current.lowPriority }
           : {}),
       });
       const saved =
@@ -844,6 +853,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
                                   {(reason) => <small>{reason()}</small>}
                                 </Show>
+                                <Show when={routine().waitsForQuota}>
+                                  <small>{t("routine.settings.waitsForQuota")}</small>
+                                </Show>
                               </span>
                             </Button>
                             <Switch
@@ -1119,6 +1131,17 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                     label={t("routine.settings.runInThread")}
                     checked={current().runIn === "thread"}
                     onChange={(thread) => changeDraft((value) => ({ ...value, runIn: thread ? "thread" : "chat" }))}
+                  />
+                </div>
+              </Show>
+
+              <Show when={props.port.lowPriority && current().triggerKind === "schedule"}>
+                <div class="settings-field agent-routine-run-in">
+                  <SwitchField
+                    label={t("routine.settings.lowPriority")}
+                    description={t("routine.settings.lowPriorityDescription")}
+                    checked={current().lowPriority}
+                    onChange={(lowPriority) => changeDraft((value) => ({ ...value, lowPriority }))}
                   />
                 </div>
               </Show>

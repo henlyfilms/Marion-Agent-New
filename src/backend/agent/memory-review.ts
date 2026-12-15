@@ -96,6 +96,7 @@ export interface MemoryReviewOptions {
   cursors?: MemoryReviewCursors;
   browsing?: Pick<UserBrowsingLog, "pending" | "reviewed" | "forgetAgent">;
   learning?: LearningService | undefined;
+  quotaHeld?(agent: AgentSummary): boolean;
   now?: () => number;
 }
 
@@ -481,7 +482,7 @@ export class MemoryReview {
         return;
       }
     }
-    if (this.#running || !this.#options.profileClients.hasSpare()) {
+    if (this.#running || !this.#options.profileClients.hasSpare() || this.#quotaHeld(conversation, trigger)) {
       conversation.waiting = true;
       conversation.queuedTrigger = strongerTrigger(conversation.queuedTrigger, trigger);
       return;
@@ -515,6 +516,18 @@ export class MemoryReview {
     );
     this.#running = { key: conversation.key, agentId: conversation.agentId, fiber };
   }).bind(this);
+
+  readonly retryWaiting = Effect.fn("MemoryReview.retryWaiting")(function* (this: MemoryReview) {
+    if (this.#options.stopping()) return;
+    yield* this.#startWaiting();
+  }).bind(this);
+
+  #quotaHeld(conversation: ReviewedConversation, trigger: ReviewTrigger): boolean {
+    const held = this.#options.quotaHeld;
+    if (!held || trigger === "manual") return false;
+    const agent = this.#options.listAgents().find((candidate) => candidate.id === conversation.agentId);
+    return agent !== undefined && held(agent);
+  }
 
   readonly #startWaiting = Effect.fn("MemoryReview.startWaiting")(function* (
     this: MemoryReview,

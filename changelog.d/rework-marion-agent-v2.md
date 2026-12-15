@@ -21,6 +21,8 @@
   with your settings.
 - You can set for each agent what it does at a usage limit: wait for its own model, use a backup model,
   or follow the app setting.
+- You can keep a Gemini reserve (15% by default). Below it, background reviews and low-priority routines
+  wait, so your Gemini agents can still answer. Scripts can check it with `marion-agy`.
 
 ### Changed
 
