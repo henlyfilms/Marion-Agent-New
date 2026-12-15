@@ -45,7 +45,7 @@
   stroke-width: var(--marion-icon-stroke);
 }
 
-.agent-row-avatar > .agent-role-mark {
+:is(.agent-row-avatar, .simple-bot-avatar) > .agent-role-mark {
   position: absolute;
   z-index: 1;
   inset-inline-start: -4px;
@@ -54,7 +54,7 @@
   height: 16px;
 }
 
-.agent-row-avatar > .agent-role-mark > .agent-role-glyph {
+:is(.agent-row-avatar, .simple-bot-avatar) > .agent-role-mark > .agent-role-glyph {
   width: 10px;
   height: 10px;
   stroke-width: 2.4;

@@ -82,7 +82,17 @@ import {
   X,
 } from "@marion/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  createUniqueId,
+  For,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 import { ProviderAccountRenameField } from "../../components/ProviderAccountList";
 import type { ProviderPickerOption } from "../../components/ProviderPicker";
 import {
@@ -2448,6 +2458,7 @@ function UseSection(props: SectionProps) {
     const name = defaultName();
     return name ? t("provider.settings.startsWith", { name }) : null;
   };
+  const useSwitchId = createUniqueId();
   async function setOn(on: boolean) {
     if (!on && usedBy().length > 0) {
       showProviderInUse(t, usedBy(), props.option.name);
@@ -2500,7 +2511,9 @@ function UseSection(props: SectionProps) {
           <Show when={props.onSetProviderOn}>
             <Item class="settings-modal-row">
               <ItemContent>
-                <ItemTitle>{t("provider.settings.useTitle", { name: props.option.name })}</ItemTitle>
+                <ItemTitle>
+                  <label for={useSwitchId}>{t("provider.settings.useTitle", { name: props.option.name })}</label>
+                </ItemTitle>
                 <Show when={change.error}>
                   {(message) => (
                     <ItemDescription class="provider-settings-error" role="alert">
@@ -2511,6 +2524,7 @@ function UseSection(props: SectionProps) {
               </ItemContent>
               <ItemActions>
                 <Switch
+                  id={useSwitchId}
                   checked={!props.row.off()}
                   disabled={Boolean(props.disabled || change.pending)}
                   aria-busy={change.pending ? "true" : "false"}

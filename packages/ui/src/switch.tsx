@@ -242,6 +242,22 @@ export function Switch<T extends ValidComponent = "div">(props: SwitchProps<T>):
   const others = omit(props, "class", "size", "id", "aria-label", "aria-labelledby", "aria-describedby", "children");
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: Solid 2's omit cannot preserve Kobalte's generic polymorphic props.
   const rootProps = others as PolymorphicProps<T, SwitchPrimitive.SwitchRootProps<T>>;
+  const [inputElement, setInputElement] = createSignal<HTMLInputElement>();
+  let focusLostWhileDisabled = false;
+
+  createEffect(
+    () => ({ disabled: rootProps.disabled === true, input: inputElement() }),
+    ({ disabled, input }) => {
+      if (!input) return;
+      if (disabled) {
+        focusLostWhileDisabled ||= document.activeElement === input;
+        return;
+      }
+      const restore = focusLostWhileDisabled && document.activeElement === document.body;
+      focusLostWhileDisabled = false;
+      if (restore) input.focus({ preventScroll: true });
+    },
+  );
 
   return (
     <SwitchPrimitive.Root<T>
@@ -253,6 +269,7 @@ export function Switch<T extends ValidComponent = "div">(props: SwitchProps<T>):
       {...rootProps}
     >
       <SwitchPrimitive.Input
+        ref={setInputElement}
         id={props.id}
         data-slot="switch-input"
         class="ui-switch-input"

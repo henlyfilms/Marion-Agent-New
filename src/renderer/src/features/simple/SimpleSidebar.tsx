@@ -2,6 +2,7 @@ import { AppLogo } from "@marion/brand";
 import {
   type ChannelSummary,
   type OwnerProfile,
+  resolveAgentRoleMode,
   SIDEBAR_FOLDER_LEVELS,
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutAction,
@@ -42,6 +43,7 @@ import {
 } from "@marion/ui";
 import type { AgentProfile } from "@marion/ui/data";
 import { AgentAvatar } from "@marion/ui/features/agents/AgentAvatar";
+import { AGENT_ROLE_LABEL, AgentRoleBadge } from "@marion/ui/features/agents/AgentRoleBadge";
 import { PrivateChatBadge } from "@marion/ui/features/agents/PrivateChatBadge";
 import { createSidebarActivity, sidebarAgentActivitySource } from "@marion/ui/features/sidebar/sidebar-activity";
 import { sidebarSectionResolver, sortByLayoutOrder } from "@marion/ui/features/sidebar/sidebar-agent-order";
@@ -473,9 +475,12 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
     };
   };
 
+  const agentRowLabel = (agent: AgentProfile) => `${agent.name}. ${t(AGENT_ROLE_LABEL[resolveAgentRoleMode(agent)])}`;
+
   const agentAvatar = (agent: AgentProfile, status: ReturnType<typeof agentStatus>, extraClass?: string) => (
     <span class={["simple-bot-avatar", extraClass, { "is-working": status.working() }]}>
       <AgentAvatar agent={agent} mood={agentMoods()[agent.id]} />
+      <AgentRoleBadge mode={resolveAgentRoleMode(agent)} decorative />
       <Show when={status.waiting()}>
         <span class="simple-status-dot is-attention" aria-hidden="true" />
       </Show>
@@ -626,7 +631,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
             "simple-bot-row",
             { "is-selected": status.selected(), "is-working": status.working() },
           ]}
-          aria-label={agent.privateChat ? `${agent.name}. ${t("agent.privateChat.badge")}` : agent.name}
+          aria-label={`${agentRowLabel(agent)}${agent.privateChat ? `. ${t("agent.privateChat.badge")}` : ""}`}
           aria-current={status.selected() ? "page" : undefined}
           onClick={() => openAgent(agent.id)}
         >
@@ -886,7 +891,7 @@ export function SimpleSidebar(props: SimpleSidebarProps) {
                             "simple-pinned-tile",
                             { "is-selected": status.selected(), "is-working": status.working() },
                           ]}
-                          aria-label={agent.name}
+                          aria-label={agentRowLabel(agent)}
                           aria-current={status.selected() ? "page" : undefined}
                           onClick={() => openAgent(agent.id)}
                         >

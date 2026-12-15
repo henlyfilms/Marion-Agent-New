@@ -457,11 +457,16 @@
 }
 
 .work-run-activity-summary {
-  flex: 0 0 auto;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .work-run-activity-current {
   min-width: 0;
+  flex: 0 1000 auto;
   overflow: hidden;
   color: var(--marion-text-muted);
   text-overflow: ellipsis;

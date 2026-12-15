@@ -44,8 +44,8 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
   const serverUrlRefused = () => readyServerUrl() !== null && expectedOrigin() === null;
 
   const postToFrame = (message: HostToMarionCodeMessage) => {
-    const frame = iframeElement();
-    const origin = expectedOrigin();
+    const frame = untrack(iframeElement);
+    const origin = untrack(expectedOrigin);
     if (!frame?.contentWindow || !origin) return;
     frame.contentWindow.postMessage(message, origin);
   };
@@ -119,8 +119,8 @@ export function MarionCodeWorkspace(props: { simpleMode?: boolean | undefined })
 
   if (typeof window !== "undefined") {
     const onMessage = (event: MessageEvent) => {
-      const frame = iframeElement();
-      const origin = expectedOrigin();
+      const frame = untrack(iframeElement);
+      const origin = untrack(expectedOrigin);
       if (!frame || !origin || event.source !== frame.contentWindow || event.origin !== origin) return;
       const message = decodeFrameMessage(event.data);
       if (!message) return;
